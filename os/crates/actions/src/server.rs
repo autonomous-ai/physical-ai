@@ -3,7 +3,7 @@
 //! file that says it is serving (`ready`). The interface is the voice's
 //! (docs/tools.md): one line in, one line out, on a connection of its own.
 
-use crate::{Executive, Function, Outcome, catalog_file, light::Light, sound::Mixer};
+use crate::{Executive, Function, Outcome, catalog_file, sound::Mixer};
 use pai_bus::service::{Request, Server, Writer};
 // The service and its type, as every caller names them (#10709).
 use pai_ipc::actions_call::{SERVICE, TYPE};
@@ -139,9 +139,9 @@ fn wait(listener: &UnixListener, service: Option<&Server>) -> io::Result<()> {
 
 /// One caller: its line, the call, the answer. Names and outcomes are
 /// logged; nothing else of what was asked.
-fn answer<S: Mixer, L: Light>(
+fn answer<S: Mixer>(
     mut incoming: Incoming<'_>,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     schedule: Option<&crate::schedule::Adapter>,
     mut caps: Option<&mut crate::caps_service::Service>,
     mut speaker: Option<&mut crate::speaker_state::Service>,
@@ -220,8 +220,7 @@ fn answer<S: Mixer, L: Light>(
                 let hold = crate::gate::held()?;
                 let priority = request.as_ref().and_then(crate::gate::priority);
                 let (unit, root) = caller_unit(&incoming);
-                crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
-                    .then(|| name.to_owned())
+                crate::gate::holds(&hold, unit.as_deref(), root, priority).then(|| name.to_owned())
             });
         let (name, response, outcome) = if let Some(name) = held {
             held_by_gate = true;
@@ -465,8 +464,8 @@ fn operation_code(name: &str) -> &'static str {
         .unwrap_or("unknown")
 }
 
-fn refresh_speaker<S: Mixer, L: Light>(
-    executive: &mut Executive<S, L>,
+fn refresh_speaker<S: Mixer>(
+    executive: &mut Executive<S>,
     mut caps: Option<&mut crate::caps_service::Service>,
     speaker: Option<&mut crate::speaker_state::Service>,
     now: &dyn Fn() -> Instant,
@@ -484,9 +483,9 @@ fn refresh_speaker<S: Mixer, L: Light>(
 
 /// Serve until `stop` is set. Calls are taken one at a time: each is a few
 /// tens of milliseconds, and two changes to one control must not cross.
-pub fn serve<S: Mixer, L: Light>(
+pub fn serve<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
 ) -> io::Result<()> {
     serve_reporting(directory, executive, stop, None)
@@ -514,9 +513,9 @@ pub fn report(offered: &[Function], answered: u64) -> pai_msgs::Diagnostic {
 
 /// The same, saying on the bus once a second that it is well, when given
 /// where to say it.
-pub fn serve_reporting<S: Mixer, L: Light>(
+pub fn serve_reporting<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
 ) -> io::Result<()> {
@@ -526,9 +525,9 @@ pub fn serve_reporting<S: Mixer, L: Light>(
 /// Opt-in Schedule entry point. Existing wrappers pass no adapter and keep
 /// their original catalog and dispatch. Schedule owns persistence; this server
 /// never acknowledges reminders, opens an output device or retries a mutation.
-pub fn serve_reporting_with_schedule<S: Mixer, L: Light>(
+pub fn serve_reporting_with_schedule<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -538,9 +537,9 @@ pub fn serve_reporting_with_schedule<S: Mixer, L: Light>(
 
 /// Output caps are independent of Schedule and never enter the model catalog.
 /// Open their state only after owning the socket and clearing stale readiness.
-pub fn serve_reporting_with_caps<S: Mixer, L: Light>(
+pub fn serve_reporting_with_caps<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -550,9 +549,9 @@ pub fn serve_reporting_with_caps<S: Mixer, L: Light>(
 }
 
 /// Both optional outputs share the existing socket loop and mixer owner.
-pub fn serve_reporting_with_outputs<S: Mixer, L: Light>(
+pub fn serve_reporting_with_outputs<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -567,9 +566,9 @@ pub fn serve_reporting_with_outputs<S: Mixer, L: Light>(
 /// [`serve_reporting_with_outputs`] that also says the speaker's volume on
 /// the bus after each change (`speaker/volume`, [`crate::volume_out`]).
 #[allow(clippy::too_many_arguments)]
-pub fn serve_reporting_with_volume<S: Mixer, L: Light>(
+pub fn serve_reporting_with_volume<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -584,9 +583,9 @@ pub fn serve_reporting_with_volume<S: Mixer, L: Light>(
 
 /// Serve the same executive on its socket and an optional private service.
 #[allow(clippy::too_many_arguments)]
-pub fn serve_with_calls<S: Mixer, L: Light>(
+pub fn serve_with_calls<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -610,9 +609,9 @@ pub fn serve_with_calls<S: Mixer, L: Light>(
 }
 
 /// Requested audio alone preserves the baseline cap and storage behavior.
-pub fn serve_reporting_with_speaker<S: Mixer, L: Light>(
+pub fn serve_reporting_with_speaker<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -625,9 +624,9 @@ pub fn serve_reporting_with_speaker<S: Mixer, L: Light>(
 /// read on ([`LOOK_AGAIN`] and [`REPORT_EVERY`]): for a test that moves
 /// that clock on instead of waiting out the lamp's seconds. A caller's
 /// waits, the idle pause and the light's freshness stay on the host's.
-pub fn serve_with_clock<S: Mixer, L: Light>(
+pub fn serve_with_clock<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -638,9 +637,9 @@ pub fn serve_with_clock<S: Mixer, L: Light>(
 
 /// The existing fixture clock with an optional cap service using its own
 /// injected host/wall clock. Product startup uses `serve_reporting_with_caps`.
-pub fn serve_with_clock_and_caps<S: Mixer, L: Light>(
+pub fn serve_with_clock_and_caps<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -653,9 +652,9 @@ pub fn serve_with_clock_and_caps<S: Mixer, L: Light>(
 }
 
 /// The requested-audio fixture wrapper retains its original argument order.
-pub fn serve_with_clock_and_speaker<S: Mixer, L: Light>(
+pub fn serve_with_clock_and_speaker<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -669,9 +668,9 @@ pub fn serve_with_clock_and_speaker<S: Mixer, L: Light>(
 
 /// Both existing injectable clocks and optional services, on one owner loop.
 #[allow(clippy::too_many_arguments)]
-pub fn serve_with_clock_and_outputs<S: Mixer, L: Light>(
+pub fn serve_with_clock_and_outputs<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -726,9 +725,9 @@ fn set_ready(directory: &Path, ready: bool, previous: &mut Option<bool>) -> io::
 }
 
 #[allow(clippy::too_many_arguments)]
-fn serve_configured<S: Mixer, L: Light>(
+fn serve_configured<S: Mixer>(
     directory: &Path,
-    executive: &mut Executive<S, L>,
+    executive: &mut Executive<S>,
     stop: &AtomicBool,
     mut health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
@@ -769,7 +768,7 @@ fn serve_configured<S: Mixer, L: Light>(
             let _ = sound.level();
             out.after(sound.heard());
         }
-        let offered_now = |executive: &mut Executive<S, L>| {
+        let offered_now = |executive: &mut Executive<S>| {
             let mut offered = executive.offered();
             if schedule.is_some() {
                 offered.extend(crate::schedule::catalog());

@@ -327,3 +327,59 @@ fn the_functions_offered_are_the_ones_the_shared_table_sends_here() {
         );
     }
 }
+
+/// What the model reads of the function `name`.
+fn told(name: &str) -> &'static str {
+    let all = catalog();
+    all.iter().find(|f| f.name == name).unwrap().description
+}
+
+#[test]
+fn white_and_warm_are_named_as_colours_not_brightness() {
+    // lamp-4ace, 17 Oct 15:26 (the first builder on #1316): "make your
+    // light white" and "make it whiter" each went to light_brighter.
+    for colour in Light::COLOURS {
+        assert!(told("light_colour").contains(colour), "{colour}");
+    }
+    assert!(told("light_colour").contains("not brightness"));
+    assert!(told("light_brighter").contains("Not for white or whiter"));
+    assert!(told("light_cooler").contains("whiter, a cooler white"));
+    assert!(told("light_warmer").contains("Only a bare \"make it warm\""));
+}
+
+/// lamp-52e6, build 12104 (#6456): "Hold on, hey Lamp, make the light a
+/// little warmer" was heard as "...a little warm." and no tool was called,
+/// since light_colour took "make it warm" and light_warmer sent every "warm"
+/// to light_colour. A little, a bit, a touch or slightly warm(er) or cool(er)
+/// is a step; only a bare "make it warm" or "warm light" is the colour.
+#[test]
+fn a_little_warm_is_a_step_not_the_colour() {
+    for (step, way) in [("light_warmer", "warm"), ("light_cooler", "cool")] {
+        let text = told(step);
+        let little = format!("a little, a bit, a touch or slightly {way} or {way}er");
+        assert!(text.contains(&little), "{step}");
+        assert!(text.contains(&format!("\"make the light a little {way}\" is a step")));
+        assert!(text.contains("Only a bare"), "{step}");
+        assert!(!text.contains("included, use light_colour"), "{step}");
+    }
+    let colour = told("light_colour");
+    assert!(colour.contains("a bare \"make it warm\" or \"warm light\" is warm"));
+    assert!(colour.contains("a little, a bit, a touch or slightly warm(er) or cool(er)"));
+    assert!(colour.contains("use light_warmer or light_cooler"));
+    for function in catalog() {
+        assert!(function.description.len() <= 1_024, "{}", function.name);
+    }
+}
+
+/// "Softer" alone is the light's (18 Oct, #1367), and "turn yourself" up or
+/// down is the voice's (19 Oct, #1712).
+#[test]
+fn softer_is_the_light_and_turning_yourself_down_is_the_voice() {
+    let (dimmer, brighter) = (told("light_dimmer"), told("light_brighter"));
+    assert!(dimmer.contains("a touch softer"));
+    assert!(dimmer.contains("nothing said of your voice or sound is your light"));
+    assert!(dimmer.contains("turn the light down"));
+    assert!(dimmer.contains("Not for \"turn yourself down\": that is your voice (volume_down)"));
+    assert!(brighter.contains("turn the light up"));
+    assert!(brighter.contains("Not for \"turn yourself up\": that is your voice (volume_up)"));
+}

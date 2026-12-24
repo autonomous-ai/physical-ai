@@ -2,7 +2,6 @@
 use pai_actions::{
     Executive, caps,
     caps_service::{Config, Moment, Service},
-    light::Light,
     server::{self, CALL_SOCKET, CATALOG_FILE, READY_FILE},
     sound::{Mixer, Volume},
 };
@@ -37,18 +36,6 @@ impl Mixer for Shared {
         }
         self.raw.store(level, Ordering::SeqCst);
         Ok(())
-    }
-}
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        panic!("no light is configured")
     }
 }
 fn request() -> caps::Put {
@@ -127,7 +114,6 @@ impl Running {
         let worker = thread::spawn(move || {
             let mut executive = Executive {
                 sound: Some(Volume::new(mixer, 100)),
-                light: None::<NoLight>,
             };
             let now = || {
                 // The server reads this clock after updating readiness for
