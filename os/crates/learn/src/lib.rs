@@ -1,9 +1,10 @@
 //! pai-learn: what happened next (`docs/learn.md`, `docs/brain-v3.md`).
 //!
 //! Every act ends with one `robot/outcome`. pai-learn watches what the
-//! person does in the ten seconds after it, from the lines heard
-//! (`hearing/line`, never its words) and the world's events
-//! (`world/events`), and says one note for the act on `learn/notes`:
+//! person does in the ten seconds after it, from what just happened as
+//! `pai-world` lists it (`world/state`'s `happened`: a line heard, whether it
+//! was for the lamp, someone leaving; never a line's words), and says one
+//! note for the act on `learn/notes`:
 //!
 //! - `cut_in`: the act was cut, and a line said to the lamp began while it
 //!   ran (or within a second of its end, as a cut is said before the line
@@ -22,10 +23,7 @@
 pub mod learner;
 pub mod list;
 
-use pai_msgs::{
-    Actor, CallVerdict, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went, WorldEvent,
-    WorldEventKind,
-};
+use pai_msgs::{Actor, LearnNote, NoteWhat, RobotOutcome, Went, WorldEventKind, WorldHappened};
 use std::collections::VecDeque;
 
 /// pai-learn's name as a publisher.
@@ -69,16 +67,26 @@ struct Line {
     start_us: u64,
 }
 
+/// The one part of `world/state` pai-learn reads: the rest is passed over.
+#[derive(Debug, serde::Deserialize)]
+pub struct World {
+    pub happened: Option<WorldHappened>,
+}
+
+impl World {
+    /// Whether what it read is as the contract has it.
+    pub fn fits(&self) -> bool {
+        self.happened.iter().all(|list| list.check().is_ok())
+    }
+}
+
 /// What pai-learn keeps.
 #[derive(Debug, Default)]
 pub struct Learn {
     watched: VecDeque<Watched>,
     lines: VecDeque<Line>,
-    /// Lines heard and not said to be called yet, and calls whose line was
-    /// not read yet: `pai-call` says the one, `pai-voice` the other, and
-    /// nothing orders the two (contract 0.114).
-    heard: VecDeque<Line>,
-    called: VecDeque<String>,
+    /// How far into the world's list it has read; none before the first.
+    taken_n: Option<u64>,
     notes: Vec<LearnNote>,
     /// Acts let go unnoted because too many were watched at once.
     pub let_go: u64,
@@ -144,43 +152,41 @@ impl Learn {
         });
     }
 
-    /// A heard line. Only a line said to the lamp counts, once: by
-    /// `pai-call`'s word ([`Self::verdict`]), or by the line's own while it
-    /// still carries one.
-    pub fn line(&mut self, line: &HearingLine) {
-        let (id, start_us) = (&line.line, line.start_us);
-        if line.called.open || self.called.contains(id) {
-            self.said_to_the_lamp(id, start_us);
-        } else if !self.heard.iter().any(|kept| kept.id == *id) {
-            if self.heard.len() == LINES_KEPT {
-                self.heard.pop_front();
+    /// What just happened, as `pai-world` lists it: each entry new since the last list, once. True
+    /// when somebody was heard, whoever they spoke to. The first list is only read up to its end: what
+    /// is in it was answered, or not, before pai-learn was there.
+    pub fn happened(&mut self, list: &WorldHappened) -> bool {
+        let from = match self.taken_n.replace(list.n) {
+            None => return false,
+            // The lamp started again, and the count with it.
+            Some(taken) if taken > list.n => 0,
+            Some(taken) => taken,
+        };
+        let mut heard = false;
+        for entry in list.entries.iter().filter(|entry| entry.n > from) {
+            let called = match entry.kind {
+                WorldEventKind::Heard => {
+                    heard = true;
+                    entry.heard.as_ref().and_then(|line| line.called)
+                }
+                WorldEventKind::Judged => entry.judged,
+                WorldEventKind::Left => {
+                    self.left(entry.at_us);
+                    None
+                }
+                _ => None,
+            };
+            // Only a line said to the lamp counts. Judged later than it was told, it is further up.
+            if called.is_some_and(|called| called.open)
+                && let Some(id) = &entry.r#ref
+                && let Some(line) = list.entries.iter().find(|line| {
+                    line.kind == WorldEventKind::Heard && line.r#ref.as_ref() == Some(id)
+                })
+            {
+                self.said_to_the_lamp(id, line.since_us);
             }
-            self.heard.push_back(Line {
-                id: id.clone(),
-                start_us,
-            });
         }
-    }
-
-    /// `pai-call`'s verdict on a line (`call/verdict`).
-    pub fn verdict(&mut self, verdict: &CallVerdict) {
-        if !verdict.called.open {
-            return;
-        }
-        let id = &verdict.line;
-        if let Some(start_us) = self
-            .heard
-            .iter()
-            .find(|line| line.id == *id)
-            .map(|line| line.start_us)
-        {
-            self.said_to_the_lamp(id, start_us);
-        } else if !self.called.contains(id) {
-            if self.called.len() == LINES_KEPT {
-                self.called.pop_front();
-            }
-            self.called.push_back(id.clone());
-        }
+        heard
     }
 
     fn said_to_the_lamp(&mut self, id: &str, start_us: u64) {
@@ -209,13 +215,8 @@ impl Learn {
         }
     }
 
-    /// Something the world saw. A person leaving answers every act they
-    /// left within its watch.
-    pub fn event(&mut self, event: &WorldEvent) {
-        if event.kind != WorldEventKind::Left {
-            return;
-        }
-        let at_us = event.at_us;
+    /// A person leaving answers every act they left within its watch.
+    fn left(&mut self, at_us: u64) {
         let mut found = Vec::new();
         self.watched.retain(|act| {
             if at_us >= act.ended_us && at_us - act.ended_us <= WATCH_US {
