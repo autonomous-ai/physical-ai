@@ -138,8 +138,12 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     ));
     assert_eq!(attending(2), None);
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    // Several at once, and no `note` action: what it means to bring up is in its running notes.
-    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
+    // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
+    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk, Kind::Note]);
+    assert_eq!(
+        example.actions[3].what,
+        "(what he showed you, in your own words)"
+    );
     assert_eq!(example.actions[0].what, "happy_wiggle");
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
     // talker's.
@@ -150,7 +154,13 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .iter()
         .map(|action| (action.kind, action.what.as_str()))
         .collect();
-    assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    assert_eq!(acts[..2], [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    // What they told it is kept on their page, not on the day's.
+    let [.., told] = &sad.actions[..] else {
+        panic!("no action");
+    };
+    assert_eq!((acts.len(), told.kind), (3, Kind::Note));
+    assert_eq!(told.args["about"], "owner");
     // A step where a curious kid would do nothing takes no action.
     let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
@@ -314,8 +324,24 @@ fn to_keep_is_only_a_notes_and_needs_what_happened() {
     assert_eq!(refused, Refused("an action with nothing to do"));
 }
 
+/// What happened today is a note with nothing typed, and its head stays off the page.
+#[test]
+fn today_is_only_a_notes_head_and_needs_what_happened() {
+    let record = record::parse(
+        "thought: x\nactions:\n- note: Today: he got the job\n- talk: today: it went well\n- note: today he was late",
+    )
+    .unwrap();
+    assert_eq!(record.actions[0].what, "he got the job");
+    assert!(record.actions[0].args.is_empty());
+    assert_eq!(record.actions[1].what, "today: it went well");
+    assert_eq!(record.actions[2].what, "today he was late");
+    let refused = record::parse("thought: x\nactions:\n- note: today:").unwrap_err();
+    assert_eq!(refused, Refused("an action with nothing to do"));
+}
+
 #[test]
 fn the_opening_asks_for_the_note_the_parser_types() {
+    assert!(crate::stream::DEFAULT_OPENING.contains(record::TODAY));
     assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
     assert!(crate::stream::DEFAULT_OPENING.contains(record::TO_KEEP));
 }
