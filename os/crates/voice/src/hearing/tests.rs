@@ -1545,3 +1545,26 @@ fn the_rest_ends_as_something_comes() {
     assert!(begun.elapsed() >= Duration::from_millis(30));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A stop is told apart from a line said after it by when that line began.
+#[test]
+fn when_a_line_began_is_known_by_its_id() {
+    let line = |line: &str, start_us: u64| HearingLine {
+        line: line.to_owned(),
+        r#final: true,
+        called: not_called(),
+        who: None,
+        face: None,
+        faced: false,
+        start_us,
+        words: None,
+        sound: None,
+        opened: None,
+        care: false,
+    };
+    let id = format!("began{}-line-1", std::process::id());
+    assert_eq!(began(&id), None);
+    keep_began(&line(&id, 7));
+    keep_began(&line(&format!("{id}0"), 9));
+    assert_eq!(began(&id), Some(7));
+}

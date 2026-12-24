@@ -718,13 +718,38 @@ pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<Speaker> {
     })
 }
 
-/// How many lines' placements [`placed`] keeps: more than wait for their words.
+/// How many of the newest lines are kept: more than wait for their words.
 const PLACED_MOST: usize = 16;
 
 /// How many requests' final lines [`final_of`] keeps: as many. The tests share
 /// one table and run side by side, so there it is larger: with 16, others'
 /// lines push out the one a test still waits for.
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
+
+/// When each of the newest lines began, by its id, for [`began`]. Memory only.
+static BEGAN: std::sync::Mutex<VecDeque<(String, u64)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// When the line `line` began, as `hearing/line` last said it: a stop ends no
+/// answer to a line said after it (`pause_in::ends_answer`).
+pub fn began(line: &str) -> Option<u64> {
+    let kept = BEGAN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let kept = kept.iter().rev().find(|(said, _)| said == line);
+    kept.map(|(_, start_us)| *start_us)
+}
+
+/// Keeps when `line` began.
+fn keep_began(line: &HearingLine) {
+    let mut kept = BEGAN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(said, _)| *said != line.line);
+    kept.push_back((line.line.clone(), line.start_us));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
 
 /// The most of [`SttUses`] kept, were the thread held up.
 const STT_USES_MOST: usize = 64;
@@ -1477,6 +1502,7 @@ pub fn run(
             let _ = lines.publish_json(now, &line);
         }
         for line in said_lines {
+            keep_began(&line);
             // Kept before it is said: its verdict may be back at once.
             if line.r#final {
                 told.said(&line);
