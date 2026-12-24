@@ -90,8 +90,8 @@ function drawStrip() {
       g.fillStyle = m.good ? c["--soft"] : c["--faint"];
       if (m.good) g.fillRect(x0, y - 4, x1 - x0, 8); else { g.strokeStyle = c["--faint"]; g.lineWidth = 1; g.strokeRect(x0 + .5, y - 3.5, x1 - x0 - 1, 7); }
       if (opened && opened.id === m.id && opened.kind !== "step") { g.strokeStyle = c["--pick"]; g.lineWidth = 2; g.strokeRect(x0 - 2, y - 6, x1 - x0 + 4, 12); }
-      const line = m.open === "line" ? M.heard(m.id, words.items).text : null;
-      hits.push([x0, x1, y - ROW_H / 2, y + ROW_H / 2, { kind: m.open, id: m.id }, `${clock(m.at)}  ${row.name === "heard" ? (line ? "“" + line + "”" : "a line") + (m.good ? ", for it" : ", not for it") : plain(m.text)}`]);
+      const said = m.open === "line" ? M.heard(m.id, words.items) : {}, line = said.text;
+      hits.push([x0, x1, y - ROW_H / 2, y + ROW_H / 2, { kind: m.open, id: m.id }, `${clock(m.at)}  ${row.name === "heard" ? (line ? "“" + line + "”" : "a line") + (m.good ? ", for it" : said.unknown ? ", nobody could tell for whom" : ", not for it") : plain(m.text)}`]);
     }
   });
 }
@@ -167,7 +167,7 @@ function picture(m) {
 }
 function heardRow(x) {
   return h("div", { class: "answer", title: x.id }, go({ open: "line", id: x.id }, x.text ? "“" + x.text + "”" : "a line, its words not kept"),
-    h("span", {}, x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
+    h("span", {}, x.unknown ? "nobody could tell whether it was for it" : x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
       x.unsure ? ", unsure" : "", x.by ? `; step ${x.by.step ? MomentsLib.number(x.by.step) : "?"} judged it ${x.by.for_me ? "was" : "was not"} for it` : "", x.who ? `; said by ${x.who}` : ""));
 }
 const BY = { heard: "heard", judged: "judged", said: "it said", did: "it did", room: "in the room" };
@@ -184,7 +184,7 @@ function inColumn(m) {
   return h("section", { class: "col" }, h("h3", {}, "In: what it had"),
     h("div", { class: "seen" }, picture(m), h("div", {},
       d.cause && [h("h3", {}, "It began because"), h("div", {}, d.cause.open ? go(d.cause, d.cause.text) : h("span", { title: d.cause.id }, d.cause.text))],
-      m.made.turn && (m.made.turn.lines || []).length ? [h("h3", {}, "It answers"), d.heard.filter(x => m.made.turn.lines.some(l => l.line === x.id)).map(heardRow)] : "",
+      m.made.turn && (m.made.turn.lines || []).length ? [h("h3", {}, m.made.turn.half ? "It answers" : "It asked whether this was for it"), d.heard.filter(x => m.made.turn.lines.some(l => l.line === x.id)).map(heardRow)] : "",
       d.happened ? [h("h3", { title: d.happened.exact ? "The entries of pai-world's list that it read" : "By time: this build doesn't say how far it had read" }, "What had happened since" + (d.happened.exact ? "" : ", by time")),
         d.happened.entries.length ? d.happened.entries.map(happenedRow) : h("div", { class: "dim" }, "nothing new")] : [
       h("h3", {}, "It heard"), d.heard.length ? d.heard.map(heardRow) : h("div", { class: "dim" }, "nothing new"),
@@ -221,7 +221,7 @@ function actRow(a, m) {
       : a.choice || a.what === "the answer" || a.turns.some(t => ["passed", "refused", "dropped"].includes(t.turn)) ? "" : h("div", { class: "q" }, m.at > M.newest - 5000 ? "no word yet of how it went" : "no part said how it went"));
 }
 function outColumn(m) {
-  return h("section", { class: "col" }, h("h3", {}, "Out: what came of it"), m.came.length ? m.came.map(a => actRow(a, m)) : h("p", { class: "dim" }, m.result === "cut" ? "Nothing: it was cut short." : m.kind === "line" ? "Nothing came of it." : "Nothing: it chose to do nothing."));
+  return h("section", { class: "col" }, h("h3", {}, "Out: what came of it"), m.came.length ? m.came.map(a => actRow(a, m)) : h("p", { class: "dim" }, m.result === "cut" ? "Nothing: it was cut short." : m.result === "failed" ? "Nothing: it failed." : m.kind === "line" ? "Nothing came of it." : "Nothing: it chose to do nothing."));
 }
 function render() {
   const list = runs(), pick = live ? (list.length ? { kind: "step", id: list[list.length - 1].last.id } : null) : picked;

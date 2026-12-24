@@ -97,7 +97,7 @@
           this.minds.set(body.id, [at, body]);
           for (const l of body.lines || []) {                      // said as the turn begins and as it ends: one word on the line
             const v = this.line(l.line).verdicts, i = v.findIndex(([, x]) => x.turn === body.id);
-            if (i < 0) v.push([at, { line: l.line, called: l.called, waited_ms: l.took_ms, turn: body.id }]);
+            if (i < 0) v.push([at, { line: l.line, called: l.called || null, waited_ms: l.took_ms, turn: body.id }]);
           }
         }
         else if (topic === "thought/listening") this.line(body.line).listening = [at, body];
@@ -178,7 +178,7 @@
       }
       for (const [id, j] of this.ends) if (j.tend && !seen.has(id))
         out.push({ kind: "step", id, number: number(id), at: j.at, end: j.at, took: null, body: null, acts: [], result: j.tend.how === "failed" ? "failed" : "cut", ended: j.tend });
-      for (const [at, b] of this.minds.values()) if (b.half) out.push(this.turn(at, b));
+      for (const [at, b] of this.minds.values()) if (b.half || b.end === "failed") out.push(this.turn(at, b));
       out.sort((x, y) => x.at - y.at);
       for (const s of out) if (s.body) { s.same = this.same(s, before); before = s; }
       this.made = out; this.madeAt = this.version;
@@ -227,7 +227,7 @@
       return [
         { name: "heard", marks: [...lines.values()] },
         { name: "calls", marks: this.between("mind/turn", from, to).filter(([, b]) => !b.half || !b.end).flatMap(([at, b]) => (b.lines || []).map(l => (
-          { at, id: l.line, open: "line", good: l.called.open, text: l.called.open ? "for the lamp, " + (l.called.why || "?") : "not for the lamp" }))).concat(within("call/verdict", ([at, b]) => ({ at, id: b.line, open: "line", good: !!(b.called && b.called.open), text: (b.kind || "call") + ": " + (b.called && b.called.open ? "for the lamp, " + (b.called.why || "?") : "not for the lamp") }))) },
+          { at, id: l.line, open: "line", good: !!(l.called && l.called.open), text: !l.called ? "nobody could tell" : l.called.open ? "for the lamp, " + (l.called.why || "?") : "not for the lamp" }))).concat(within("call/verdict", ([at, b]) => ({ at, id: b.line, open: "line", good: !!(b.called && b.called.open), text: (b.kind || "call") + ": " + (b.called && b.called.open ? "for the lamp, " + (b.called.why || "?") : "not for the lamp") }))) },
         { name: "reflexes", marks: within("act/request", ([at, b]) => REFLEX.has(b.from) ? { at, id: b.id, open: "act", good: true, text: b.from + ": " + this.asked(b).what } : null) },
         { name: "moves", marks: span("body", "act") },
         { name: "its voice", marks: span("voice", "act") },
@@ -247,9 +247,10 @@
       const start = l.line ? this.unix(l.line[1].start_us, l.line[0]) : at;
       // its words: on the line itself, else the words heard nearest its time (voice/heard)
       const near = (words || []).filter(w => w.kind === "heard" && Math.abs(w.at - at) < 5000).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
-      return { id, at, start, text: (l.line && l.line[1].words) || (near && near.text) || null, called: !!(called && called.open), why: called ? called.why || null : null,
+      return { id, at, start, text: (l.line && l.line[1].words && l.line[1].words + (l.line[1].final === false ? " …" : "")) || (near && near.text) || null,   // " …": still being said (contract 0.158)
+               called: !!(called && called.open), why: called ? called.why || null : null,
                kind: verdict ? verdict.kind || null : null, score: verdict && verdict.score != null ? verdict.score : null, waited: verdict ? verdict.waited_ms : null,
-               unsure: !!(verdict && verdict.unsure), by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
+               unsure: !!(verdict && verdict.unsure), unknown: !!(verdict && !verdict.called), by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
                who: l.line ? l.line[1].who : null, model: l.model };
     }
 
@@ -292,7 +293,7 @@
       let p = i - 1;
       while (p >= 0 && !steps[p].body) p--;
       const before = p >= 0 ? steps[p] : null, then = before ? before.at : s.at - 5000;
-      const base = { kind: "step", id, number: s.number, title: (s.turn ? s.turn.half === "talk" ? "answer " : "thought " : "step ") + s.number, at: s.at, end: s.end, took: s.took, result: s.result, step: s };
+      const base = { kind: "step", id, number: s.number, title: (s.turn ? ({ talk: "answer ", think: "thought " }[s.turn.half] || "question ") : "step ") + s.number, at: s.at, end: s.end, took: s.took, result: s.result, step: s };
       if (!b) return Object.assign(base, { had: this.had(s.at, then, null, [], words), made: { ended: s.ended, answers: [] }, came: [] });
       const lines = [...new Set(this.between("hearing/line", then, s.at).map(([, x]) => x.line).filter(Boolean))];
       for (const x of s.lines || []) if (!lines.includes(x)) lines.push(x);

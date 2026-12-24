@@ -142,10 +142,19 @@ test("a turn of the mind: an answer is one moment from its yes to its end", () =
   assert.deepEqual(m.rows(T - 1000, T + 3000)[1].marks.map(x => [x.id, x.good]), [["h-9", true]]);
   assert.deepEqual(m.thoughts().map(x => x[1].id), ["t-1"]);
 });
+test("a line is told as it is being said, once, and whole when it is over", () => {
+  const so = (at, words, final) => msg("hearing/line", at, { line: "h-9", words, final, called: { open: false }, start_us: us(T - 900) });
+  const all = [so(T, "What is", false), so(T + 400, "What is that", false), so(T + 900, "What is that thing?", true)];
+  assert.deepEqual([2, 3].map(n => made(all.slice(0, n)).heard("h-9").text), ["What is that …", "What is that thing?"]);
+  assert.equal(made(all).rows(T - 1000, T + 2000)[0].marks.length, 1);
+});
 test("a turn that failed, was cut, or a line that was not for it", () => {
   const no = [{ line: "h-8", called: { open: false }, took_ms: 200 }];
   const m = made([turn(1, T, { half: "talk", lines: YES, end: "failed", why: "offline" }), turn(2, T + 100, { half: "talk", lines: YES, end: "superseded" }), turn(3, T + 200, { lines: no, end: "done" })]);
   assert.deepEqual(m.steps().map(s => [s.result, s.ended && s.ended.why]), [["failed", "offline"], ["cut", "a_newer_line"]]);      // and no step for the third
+  const lost = made([turn(4, T, { lines: [{ line: "h-7", took_ms: 8000 }], end: "failed", why: "no_answer" })]), x = lost.heard("h-7");        // asked, and no answer came: that is not a no
+  assert.deepEqual([x.unknown, x.called, m.heard("h-8").unknown, lost.steps()[0].result, lost.open("step", "t-4", []).title], [true, false, false, "failed", "question #4"]);
+  assert.deepEqual(lost.rows(T - 9000, T + 9000)[1].marks.map(k => k.text), ["nobody could tell"]);
   assert.equal(m.heard("h-8").called, false); assert.equal(m.lines.get("h-8").verdicts[0][1].waited_ms, 200);
 });
 test("thoughts that found nothing new are one, and each has the entries that were new to it", () => {
