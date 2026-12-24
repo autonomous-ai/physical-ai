@@ -46,7 +46,7 @@ pub(super) enum Operation {
     Remember,
     Recall,
     Forget,
-    /// A person's name, to its named caller alone (#10709's A42).
+    /// A person's name, to its two named callers alone (#10709's A42, contract 0.127).
     Person,
     /// A page of what the lamp remembers, to the stream alone (piece 13).
     Page,
@@ -79,7 +79,7 @@ impl Operation {
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
                 pai_msgs::memory_person::TYPE,
-                &[SKILLS],
+                &[SKILLS, THOUGHT],
             ),
             Self::Page => (
                 pai_msgs::memory_page::SERVICE,
@@ -322,11 +322,12 @@ impl Server {
             }
         };
         // A person's name (#10709's A42): only the owner's, only to
-        // `pai-skills`, from memory's own credential, never the store. The
+        // `pai-skills` and the stream (contract 0.127), from memory's own credential, never the store. The
         // library already took the call only from the unit it names; this
         // checks again, as every other answer here does.
         if op == Operation::Person {
-            let result = if request.caller.unit.as_deref() == Some(SKILLS.unit)
+            let caller = request.caller.unit.as_deref();
+            let result = if (caller == Some(SKILLS.unit) || caller == Some(THOUGHT.unit))
                 && pai_msgs::memory_person::asks_owner(&request.body)
             {
                 let person = self.owner_person();

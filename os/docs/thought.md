@@ -64,6 +64,12 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
+**The person's name comes first** (contract 0.127): "The person you live with is called NAME.
+They told you so themselves, when you were set up." It is asked with the pages, of memory's private `memory/person`, and
+is the name typed at setup. Memory keeps it off every page, so without this the stream only had a
+name it heard. No name set, no line. An ask that failed takes no name out, and is made again at
+memory's next word.
+
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the

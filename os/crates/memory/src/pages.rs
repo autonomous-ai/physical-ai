@@ -238,8 +238,8 @@ impl Pages {
     }
 
     /// `text` with the owner's name as "the person" ([`without`]): a
-    /// person's name passes between programs only by `memory/person`, to
-    /// `pai-skills` alone, and the pages go into the stream's opening.
+    /// person's name passes between programs only by `memory/person`, to its
+    /// named callers alone, and has one keeper: a page never holds it.
     pub fn without_name(&self, text: &str) -> String {
         match self.owner_name() {
             Some(name) => without(text, &name),
