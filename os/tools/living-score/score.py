@@ -3,6 +3,7 @@
 
   plan   DIR                    the clips to film, in a random order; what each shows goes to DIR/key.json
   film   DIR --film C --ask C   films each clip, and asks the lamp for its feeling a moment into it
+  held   DIR --bus FILE         throws out each clip whose feeling another one replaced; film again after it
   sheet  DIR                    one picture a clip, 12 frames in time order, and one page of them all to look at
   judge  DIR --model M          a model names each clip three times, from its picture alone
   table  DIR --build SHA        the build's table
@@ -73,14 +74,62 @@ def film(folder, film_with, ask_with, lead_s, rest_s, only=None, settle_with=Non
         time.sleep(rest_s)
         camera = subprocess.Popen(command(film_with, out=part), stdout=subprocess.DEVNULL)
         time.sleep(lead_s)
-        asked = 0
+        asked, began = 0, time.time_ns() // 1_000_000
         if row["feeling"] != NOTHING:
             asked = subprocess.run(command(ask_with, feeling=row["feeling"], strength=row["strength"]),
                                    stdout=subprocess.DEVNULL).returncode
         if camera.wait() or asked or not list(part.glob("frame-*.jpg")):
             raise SystemExit(f"{row['clip']}: not kept, and filmed again next time. The camera ended with "
                              f"{camera.returncode}, the ask with {asked}")
+        write(folder, "times.json", {**read(folder, "times.json", {}), row["clip"]: [began, time.time_ns() // 1_000_000]})
         part.rename(out)
+
+
+def felt_rows(recording):
+    """[(unix ms, felt or None)] from `mood/state` in a bus recording, in time order."""
+    rows = []
+    with recording.open(errors="replace") as lines:
+        for line in lines:
+            if '"mood/state"' not in line:
+                continue
+            entry = json.loads(line)
+            if entry.get("payload_b64") and entry["header"]["topic"] == "mood/state":
+                rows.append((entry["header"]["at_unix_ms"], json.loads(base64.b64decode(entry["payload_b64"])).get("felt")))
+    return sorted(rows, key=lambda row: row[0])
+
+
+def spoiled(rows, feeling, began, ended):
+    """Why a clip can't be scored, or None. The lamp goes on thinking while it is filmed, and may feel something of
+    its own. A feeling that simply ends is the lamp's own way, and counts."""
+    before = [felt for at, felt in rows if at <= began]
+    if not before or rows[-1][0] < ended:
+        return "the recording doesn't cover it"
+    during = [felt for at, felt in rows if began < at <= ended and felt]
+    if feeling == NOTHING:
+        return "it felt something" if before[-1] or during else None
+    # What was still felt when the ask went out may be told once more before the ask is taken.
+    left = before[-1] and (before[-1]["kind"], before[-1].get("step"))
+    names = [(felt["kind"], felt.get("step")) for felt in during]
+    while names and names[0] == left:
+        names.pop(0)
+    if not names or names[0][0] != feeling:
+        return "it never felt it" if feeling not in [kind for kind, _ in names] else "another feeling came first"
+    return "another feeling replaced it" if len(set(names)) > 1 else None
+
+
+def held(folder, recording, offset_ms):
+    """{clip: why} for the clips it throws out. `offset_ms` is the lamp's clock less this computer's."""
+    rows, times, out = felt_rows(recording), read(folder, "times.json", {}), {}
+    for row in read(folder, "key.json"):
+        clip = folder / "clips" / row["clip"]
+        if not clip.exists():
+            continue
+        began, ended = times[row["clip"]]
+        why = spoiled(rows, row["feeling"], began + offset_ms, ended + offset_ms)
+        if why:
+            out[row["clip"]] = why
+            shutil.rmtree(clip)
+    return out
 
 
 def chosen(frames, count=FRAMES):
@@ -204,7 +253,7 @@ def table(key, said, build, model):
 def main(argv=None):
     top = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     does = top.add_subparsers(dest="does", required=True)
-    for name in ("plan", "film", "sheet", "judge", "table"):
+    for name in ("plan", "film", "held", "sheet", "judge", "table"):
         sub = does.add_parser(name)
         sub.add_argument("dir", type=pathlib.Path)
         if name == "plan":
@@ -217,6 +266,9 @@ def main(argv=None):
             sub.add_argument("--rest", type=float, default=4, help="seconds before each clip, to settle")
             sub.add_argument("--settle", help="puts the lamp back to feeling nothing, before each clip")
             sub.add_argument("--only", nargs="*", help="these clips alone")
+        if name == "held":
+            sub.add_argument("--bus", type=pathlib.Path, required=True, help="the bus recorded meanwhile, with mood/state")
+            sub.add_argument("--offset-ms", type=int, required=True, help="the lamp's clock less this computer's")
         if name == "judge":
             sub.add_argument("--model", required=True)
             sub.add_argument("--url", required=True, help="an OpenAI-style chat/completions address")
@@ -234,6 +286,11 @@ def main(argv=None):
         write(args.dir, "key.json", plan(args.seed or os.urandom(8).hex(), strengths=args.strengths))
     elif args.does == "film":
         film(args.dir, args.film, args.ask, args.lead, args.rest, args.only, args.settle)
+    elif args.does == "held":
+        out = held(args.dir, args.bus, args.offset_ms)
+        for clip, why in out.items():
+            print(f"{clip}: {why}")
+        print(f"{len(out)} clips thrown out; `film` again films them" if out else "every clip held its feeling")
     elif args.does == "sheet":
         made = len(sheets(args.dir))
         if not made:
