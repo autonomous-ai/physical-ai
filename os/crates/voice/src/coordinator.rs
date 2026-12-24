@@ -2350,7 +2350,12 @@ impl Rig {
                                 // (a computer's, mid-answer: 1 in 5 on 14967) must not
                                 // end the voice for it (#8081). Every worker that holds
                                 // hardware keeps the strict rule.
-                                if verified && worker.role == "second" {
+                                // Its own sockets go with it, or the cycle's
+                                // directory can't be removed (lamp-bde1).
+                                let left = (verified && worker.role == "second")
+                                    .then(|| worker.remove_reaped_sockets())
+                                    .and_then(|removed| removed.err());
+                                if verified && worker.role == "second" && left.is_none() {
                                     eprintln!(
                                         "pai-voice: the second route's worker was still busy after {} ms at the stop and was killed and reaped; nothing is held open and the voice goes on ({error})",
                                         grace.as_millis()
@@ -2362,7 +2367,12 @@ impl Rig {
                                     );
                                     continue;
                                 }
-                                error
+                                match left {
+                                    Some(left) => {
+                                        io::Error::new(error.kind(), format!("{error}; {left}"))
+                                    }
+                                    None => error,
+                                }
                             }
                             Err(error) => worker.terminate_and_reap(
                                 io::ErrorKind::Other,
@@ -5522,7 +5532,7 @@ thread_local! {
         Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
     > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
-    /// stops (`gate/stop`).
+    /// stops (`act/request`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -7337,6 +7347,10 @@ fn conversation_with_gate_inner(
         });
         let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
+        let act_gone = asked.act_left && speaking;
+        if act_gone {
+            eprintln!("pai-voice: pai-act is gone: what the lamp is saying ends now");
+        }
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7446,6 +7460,7 @@ fn conversation_with_gate_inner(
                 || head_stop
                 || spoken_stop
                 || spoken_pause
+                || act_gone
                 || body_pushed
                 || control_ended
             {
@@ -7457,6 +7472,7 @@ fn conversation_with_gate_inner(
                         || head_stop
                         || spoken_stop
                         || spoken_pause
+                        || act_gone
                         || body_pushed
                         || control_ended),
                 ) {
@@ -7539,6 +7555,7 @@ fn conversation_with_gate_inner(
                     && !head_stop
                     && !spoken_stop
                     && !spoken_pause
+                    && !act_gone
                     && !body_pushed
                     && !control_ended
                     && !muted
@@ -7589,8 +7606,8 @@ fn conversation_with_gate_inner(
                 asked_in_busy_room = None;
                 busy_answer_since = None;
                 use crate::receipt_history::{
-                    BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
-                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
+                    ACT_GONE, BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP,
+                    HEAD_STOP, SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7622,6 +7639,8 @@ fn conversation_with_gate_inner(
                     SPOKEN_STOP
                 } else if spoken_pause {
                     SPOKEN_PAUSE
+                } else if act_gone {
+                    ACT_GONE
                 } else if body_pushed {
                     BODY_PUSHED
                 } else if control_ended {
