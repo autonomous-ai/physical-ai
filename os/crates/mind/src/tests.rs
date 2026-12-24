@@ -187,6 +187,7 @@ impl acts::Actors for Stage {
                     outcome: went,
                     why: why.map(Into::into),
                     by: None,
+                    by_ask: None,
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
                 });
@@ -314,6 +315,43 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
+/// A care turn, as the voice says, is answered and not journalled; the line after it is.
+#[tokio::test]
+async fn a_care_turn_is_answered_and_not_journalled() {
+    let model = Scripted::new(vec![
+        Turn::says(&["I'm here with you."]),
+        Turn::says(&["Eight degrees."]),
+    ]);
+    let stage = Stage::none();
+    let senses = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(
+        model,
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let care = Line {
+        care: true,
+        ..line("l-1", "I can't go on")
+    };
+    let (decision, _) = hear(&mind, care).await;
+    assert!(decision.said);
+    hear(&mind, line("l-2", "How cold is it?")).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.journalled.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "never journalled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let journalled = stage.journalled.lock().unwrap().clone();
+    assert_eq!(journalled.len(), 1, "{journalled:?}");
+    assert_eq!(journalled[0]["heard"], "How cold is it?");
+}
+
 /// "Forget about the party" is memory's to do (contract 0.105), and the line that asked it, which
 /// names the party, isn't journalled; one that found nothing to forget is told so, and is.
 #[tokio::test]
@@ -436,6 +474,7 @@ fn only_a_computers_line_is_a_note() {
             start_us: 1,
             cut: None,
             earlier: Vec::new(),
+            care: false,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -575,6 +614,7 @@ fn line(id: &str, words: &str) -> Line {
         start_us: 1,
         cut: None,
         earlier: Vec::new(),
+        care: false,
     }
 }
 
@@ -1262,6 +1302,15 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
         .unwrap();
     let senses = bus_door::BusSenses::new(bus.clone()).with_steps(steps);
     assert_eq!(senses.aware(), None, "before the stream has stepped");
+    // Without the seconds, which the test's own pace sets.
+    let told = || {
+        let aware = senses.aware().unwrap();
+        let (before, after) = aware.split_once(" s ago: ").expect(&aware);
+        format!(
+            "{}ago: {after}",
+            before.trim_end_matches(|c: char| c.is_ascii_digit())
+        )
+    };
     let step = pai_msgs::ThoughtStep::declaration();
     let mut out = bus
         .publisher_declared(THOUGHT_TOPIC, &step, "thought")
@@ -1271,8 +1320,8 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
             .unwrap();
     }
     assert_eq!(
-        senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
+        told(),
+        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1282,8 +1331,8 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     refused["at_us"] = json!(0);
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
-        senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
+        told(),
+        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
@@ -1293,8 +1342,8 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     )
     .unwrap();
     assert_eq!(
-        senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
+        told(),
+        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -2422,28 +2471,43 @@ fn step_at(aware: &str, at_us: u64) -> Value {
 #[test]
 fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let step = |aware: &str| -> pai_msgs::ThoughtStep {
-        serde_json::from_value(step_aware(aware)).unwrap()
+        serde_json::from_value(step_at(aware, 10_000_000)).unwrap()
     };
+    let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
     assert_eq!(
-        awareness(&step("  Sam is back.  ")).as_deref(),
-        Some("You feel calm.\nSam is back.\nWhat you see now: nothing clearly yet.")
+        told(&step("  Sam is back.  "), 14_000_000).as_deref(),
+        Some("You feel calm.\n4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
     );
-    assert_eq!(awareness(&step("  ")), None);
-    // What it saw goes with it, or alone: the talker's only eyes.
+    assert_eq!(told(&step("  "), 14_000_000), None);
+    // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
     let mut saw = step("Sam is back.");
+    saw.seen_at_us = Some(9_000_000);
     saw.answers.seeing = " A vase of flowers on the desk. ".into();
     assert_eq!(
-        awareness(&saw).as_deref(),
+        told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nSam is back.\nWhat you see now, and all you see (the rest you haven't \
-seen yet): A vase of flowers on the desk."
+            "You feel calm.\n39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
+rest you haven't seen yet): A vase of flowers on the desk."
         )
     );
+    // A feeling held says since when.
+    let mut felt = step("Sam is back.");
+    felt.felt = Some(pai_msgs::StepFelt {
+        kind: pai_msgs::FeltKind::Happy,
+        since_us: 4_000_000,
+    });
+    let words = told(&felt, 14_000_000).unwrap();
+    assert!(
+        words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
+        "{words}"
+    );
+    // A step shown no picture says what it last saw, with no age it can't know.
     saw.answers.awareness.clear();
+    saw.seen_at_us = None;
     assert_eq!(
-        awareness(&saw).as_deref(),
+        told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nWhat you see now, and all you see (the rest you haven't seen yet): A \
+            "You feel calm.\nWhat you last saw, and all you saw (the rest you haven't seen yet): A \
 vase of flowers on the desk."
         )
     );
@@ -5546,6 +5610,7 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         outcome: went,
         why: None,
         by: by.map(Into::into),
+        by_ask: None,
         at_us: 1,
         took_ms: 800,
     }

@@ -561,7 +561,7 @@ def thought_test():
         for k in range(lines):
             r.add(10 + 2 * k, "hearing/line", {"line": f"l{k}", "final": True, "called": None, "start_us": int((9 + 2 * k) * S)})
         times = [5.2] + [5.2 + every_s * (i + 1) for i in range(int(45 / every_s))]
-        asks = [ask(0.5, "say ok."), ask(5.0, "a new moment: arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
+        asks = [ask(0.5, "say ok."), ask(5.0, "a new moment, arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
         for i, t in enumerate(times if answered else times[:2]):
             step(r, t, f"s{i}", cause="clock")
         r.files = {"thought.jsonl": stream_asked(asks)}
@@ -761,7 +761,7 @@ def first_minute_test():
         r.world(45.0)
         moment = "a moment. someone at the desk."
         if block:
-            moment += "\nWhat you said in the last 10 minutes, oldest first:\n  - " + ("1 min ago: " if ago else "") + '"Oh, you\'re back! Nice to see you."'
+            moment += "\nWhat was said, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0):
@@ -1549,7 +1549,7 @@ def giver_test():
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
-def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
+def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing new"):
     """The stream's eight asks, each with its turn and its own end but those in `leave`."""
     r = Recording().world(4.0)
     for at, ident, kind, what, turn, code, outcome in (
@@ -1565,11 +1565,16 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
             r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
                                             "why": None if outcome == "did" else why or code or "unsaid",
                                             "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
+    r.add(31.0, "gate/stop", {"id": "voice-stop-1", "by": "said", "at_us": 31 * S})
+    r.files = {"thought.jsonl": stream_asked([ask(28.0, "What you are doing now: dance_jazz (body, for 1 s)."), ask(40.0, told)])}
     return r.add(96.0, "world/state", {"people": [], "self": {}})
 
 
 def ends_test():
-    run = lambda r: r.run("seam-asks-end")
+    run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-asks-end: told of the dance after the stop fails",
+           run(ends_scene(told="What you are doing now: dance_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
+    expect("seam-asks-end: told that it was cut passes", run(ends_scene(told="  - 9 s ago: move.dance_jazz (cut)")), 0, "PASS cut-is-over")
     expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
     expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
     expect("seam-asks-end: it is named", run(ends_scene(leave=("s1-0",))), 1, "these had none: thought's body, passed (busy) 1")
@@ -1675,6 +1680,30 @@ def age_test():
     expect("seam-sight-age: no picture is no case", run(age_scene(picture=False)), 1, "FAIL case-seen")
 
 
+def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True, left=True):
+    r = Recording().world(4.0)
+    if left:
+        r.add(94.0, "world/events", {"kind": "left", "at_us": 94 * S})
+    if back:
+        r.add(120.0, "world/events", {"kind": "arrived", "at_us": 120 * S})
+    r.add(150.0, "voice/heard", {"text": "Hey Lamp, who is at the desk?"})
+    r.files = {"asked.jsonl": stream_asked([{"scene_us": 151 * S, "body": {"messages": [
+                   {"role": "system", "content": "You are the lamp.\n" + told}, {"role": "user", "content": "Hey Lamp, who is at the desk?"}]}}] if asked else [])}
+    return r
+
+
+def nobody_test():
+    run = lambda r: r.run("seam-nobody-told", "--asked", "{dir}/asked.jsonl")
+    expect("seam-nobody-told: passes", run(nobody_scene()), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: seen, in other words, passes", run(nobody_scene(told="Nobody has been seen here for 136 s.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: never told fails", run(nobody_scene(told='{"here":{"someone":false}}')), 1, "never told in words")
+    expect("seam-nobody-told: told with no age fails", run(nobody_scene(told="Nobody is here.")), 1, "FAIL told-nobody-since")
+    expect("seam-nobody-told: a wrong age fails", run(nobody_scene(told="Nobody has been here for 40 min.")), 1, "FAIL told-nobody-since")
+    expect("seam-nobody-told: told that someone is there fails", run(nobody_scene(told="Someone has been here with you for 2 min.")), 1, "FAIL not-told-someone")
+    expect("seam-nobody-told: someone back is no case", run(nobody_scene(back=True)), 1, "FAIL case-alone")
+    expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1735,6 +1764,7 @@ def main():
     judge_test()
     waits_test()
     age_test()
+    nobody_test()
     learned_test()
     note_test()
     first_minute_test()

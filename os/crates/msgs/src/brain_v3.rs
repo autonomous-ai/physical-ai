@@ -214,6 +214,66 @@ impl BodyLease {
     }
 }
 
+/// What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body`
+/// alone: on change, and once a second. While `reflex` plays the head isn't
+/// free, so `pai-act` keeps what a person asked in its queue until it is null again. Both null: nothing asked by `body/move` plays, and no
+/// reflex does. The body's own small shifts at rest, which any ask ends, aren't told here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyNow {
+    /// The ask on `body/move` whose move plays, by its id.
+    pub ask: Option<String>,
+    /// The body's own reflex that plays, by short code: [`BodyNow::CALLED`].
+    pub reflex: Option<String>,
+    /// A move plays that didn't come by `body/move`: the voice's nod, an app's or a computer's, by the
+    /// mood socket or `body/request`. No turn was given for it and no ask can name it, so the head
+    /// isn't free until it ends.
+    #[serde(default)]
+    pub other: bool,
+    /// Since when, on the lamp's one clock.
+    pub since_us: u64,
+}
+
+impl BodyNow {
+    pub const TYPE: &str = "pai_msgs/BodyNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/now";
+    /// The look to someone who calls the lamp by its name.
+    pub const CALLED: &str = "called";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods, as [`BodyLease::LASTS`]: a body gone plays nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = BodyLease::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(ask) = &self.ask {
+            check_id("ask", ask)?;
+        }
+        if let Some(reflex) = &self.reflex {
+            check_code("reflex", reflex)?;
+        }
+        if [self.ask.is_some(), self.reflex.is_some(), self.other]
+            .iter()
+            .filter(|&&is| is)
+            .count()
+            > 1
+        {
+            return invalid("one thing plays at a time".into());
+        }
+        if self.since_us == 0 {
+            return invalid("since_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// The stand a person asked of the body (`body/stand_asked`, kept by the
 /// bus) as `body/posture` tells it: the share, 1 to 100 of the stand as
 /// made, and when the ask was said, in Unix milliseconds. An ask outlives a
@@ -352,6 +412,11 @@ pub struct RobotOutcome {
     /// skill's as `skill:<name>`). Never for `did`.
     #[serde(default)]
     pub by: Option<String>,
+    /// Which ask of that one's (stage 1, seam 1): the ask that took this one's place, or that held it
+    /// so that this one was dropped. Absent when no ask did, as for a person's hand or a stop, or when
+    /// the actor doesn't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
     /// When it ended.
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
@@ -412,6 +477,12 @@ impl RobotOutcome {
         }
         if let Some(by) = &self.by {
             check_code("by", by)?;
+        }
+        if let Some(by_ask) = &self.by_ask {
+            check_id("by_ask", by_ask)?;
+            if self.by.is_none() || *by_ask == self.ask {
+                return invalid("by_ask is another ask, of the one `by` names".into());
+            }
         }
         if self.outcome == Went::Did && self.by.is_some() {
             return invalid("an act that was done was cut or outranked by nobody".into());
@@ -1281,6 +1352,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
         (BodyPosture::TOPIC, BodyPosture::declaration()),
         (BodyLease::TOPIC, BodyLease::declaration()),
+        (BodyNow::TOPIC, BodyNow::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),

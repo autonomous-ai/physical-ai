@@ -101,6 +101,8 @@ mod brain_thought;
 pub use brain_thought::*;
 mod brain_act;
 pub use brain_act::*;
+mod changed;
+pub use changed::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -3279,7 +3281,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
-        .chain(skills_topics())
+        .chain(skills_topics().into_iter().chain(changed_topics()))
         .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())

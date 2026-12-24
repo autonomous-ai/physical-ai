@@ -55,6 +55,9 @@ pub struct Outcomes {
     given: (u64, u32),
     /// The body's gesture playing for an ask: its name and when it began.
     making: Option<(String, u64)>,
+    /// Whether the one playing took the place of one by the same name whose
+    /// own end is still to come.
+    handed_on: bool,
     /// When the last gesture of the lamp's own ended.
     ended_us: Option<u64>,
     /// The voice's state and since when.
@@ -166,6 +169,7 @@ impl Outcomes {
             outcome,
             why,
             by,
+            by_ask: None,
             at_us,
             took_ms: began_us.map_or(0, |began| at_us.saturating_sub(began) / 1_000),
         };
@@ -186,19 +190,45 @@ impl Outcomes {
                 .is_some_and(|(_, since)| at_us.saturating_sub(*since) <= GESTURE_US)
     }
 
+    /// The body's own word of how a move went. `body/gesture` says a move cut
+    /// short and an ask never begun alike, as dropped, so what was cut or
+    /// failed is over by this; one that was done says so there.
+    pub fn moved(&mut self, outcome: &RobotOutcome) {
+        if outcome.who != Actor::Body || !matches!(outcome.outcome, Went::Cut | Went::Failed) {
+            return;
+        }
+        let playing = self.making.as_ref().is_some_and(|(name, _)| {
+            let what = format!("move.{name}");
+            let what = if pai_msgs::is_name(&what) {
+                what.as_str()
+            } else {
+                "move.custom"
+            };
+            outcome.what == what
+        });
+        if playing && !std::mem::take(&mut self.handed_on) {
+            self.made(outcome.at_us);
+        }
+    }
+
     /// The gesture playing, if any, is over at `at_us`.
     fn made(&mut self, at_us: u64) {
+        self.handed_on = false;
         if self.making.take().is_some() {
             self.ended_us = Some(at_us);
         }
     }
 
     /// `body/gesture`: what the body plays now, for [`Self::doing`]. How it
-    /// went is the body's own `robot/outcome` (#11816).
+    /// went is the body's own `robot/outcome` (#11816), [`Self::moved`].
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
         let rest = gesture.source.is_none() && REST_MOVES.contains(&gesture.name.as_str());
         match gesture.state {
             GestureState::Began if !rest => {
+                self.handed_on = self
+                    .making
+                    .as_ref()
+                    .is_some_and(|(name, _)| *name == gesture.name);
                 self.making = Some((gesture.name.clone(), at_us));
             }
             GestureState::Began => self.made(at_us),

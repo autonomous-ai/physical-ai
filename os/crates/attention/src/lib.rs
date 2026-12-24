@@ -652,6 +652,7 @@ impl Attention {
             id: format!("attention-{boot}-{now_us}-{}", self.asks),
             at_us: now_us,
             cause: Some(TURN_CAUSE.to_owned()),
+            asked_by: None,
             from: ActFrom::Attention,
             action: StepAction {
                 kind: ActionKind::Body,
@@ -665,6 +666,7 @@ impl Attention {
                 .collect(),
             },
             when: None,
+            drawn: None,
         })
     }
 

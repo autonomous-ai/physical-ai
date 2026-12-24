@@ -301,6 +301,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-sight-age --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "seam 4: the talker is told that nobody is there, and since when (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-nobody-told --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "alone: a look left, right, up and down is seen in the room"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-looks-alone --root "$HOME/.lampsim" --no-build
