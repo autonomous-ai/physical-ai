@@ -330,7 +330,7 @@ def vietnamese() -> None:
 
 def piper() -> None:
     """The generated speech of speak.py, gathered into sets."""
-    for kind in ["asking", "near", "listening", "talk"]:
+    for kind in ["asking", "near", "listening", "talk", "calling", "calling-to-stop"]:
         for split in ["train", "test"]:
             folder = CACHE / "made" / "piper" / f"{kind}-{split}"
             clips, metas = [], []
