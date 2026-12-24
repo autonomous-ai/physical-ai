@@ -216,7 +216,7 @@ export const topics = Object.freeze({
   memory_forgot: new Topic("memory/forgot"),
   /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
   memory_forgot_one: new Topic("memory/forgot_one"),
-  /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers) and `at_us`… */
+  /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers), `forgot`,… */
   memory_pages: new Topic("memory/pages"),
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
   memory_rules: new Topic("memory/rules"),
@@ -228,9 +228,9 @@ export const topics = Object.freeze({
   mic2_audio: new Topic("mic2/audio"),
   /** Legacy audio topic. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
-  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… */
+  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   mind_decision: new Topic("mind/decision"),
-  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the words, only… */
+  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;… */
   mind_moment_reply: new Topic("mind/moment/reply"),
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   mind_moment_request: new Topic("mind/moment/request"),
@@ -334,6 +334,8 @@ export const topics = Object.freeze({
   tasks_step: new Topic("tasks/step"),
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   think_slow_events: new Topic("think/slow/events"),
+  /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
+  thought_now: new Topic("thought/now"),
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
   update_check: new Topic("update/check"),
   /** The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. */
@@ -350,7 +352,7 @@ export const topics = Object.freeze({
   voice_exchange: new Topic("voice/exchange"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_heard: new Topic("voice/heard"),
-  /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; the two… */
+  /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… */
   voice_line: new Topic("voice/line"),
   /** Ready, or unavailable with one of seven kinds of reason */
   voice_link: new Topic("voice/link"),

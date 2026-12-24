@@ -78,12 +78,19 @@ const SAME_WITHIN_US: u64 = 1_500_000;
 
 /// A temporary face id stays the same for as long as a
 /// face stays in view, nobody's once it has gone, and never a person's
-/// name. A face is followed by where its box is, one look to the next.
+/// name. A face is followed by where its box is, one look to the next, with
+/// the head's own turn between the two taken out ([`Ids::aim`]).
 #[derive(Debug, Default)]
 pub struct Ids {
     next: u32,
     /// The id, the box (xmin, ymin, xmax, ymax) and when it was last seen.
     seen: Vec<(u32, [f32; 4], u64)>,
+    /// Where the camera pointed when the next look's picture was taken
+    /// (`speaking::JointHistory::aim_at`), and at the last look: a turn moves
+    /// the whole picture, not the people. Unknown at either of the two, the
+    /// boxes stay where they were in the picture.
+    pub aim: Option<[f64; 2]>,
+    aimed: Option<[f64; 2]>,
     /// Each face's mouth, when speaking is judged (`PAI_EYES_SPEAKING=on`).
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
@@ -137,6 +144,17 @@ impl Ids {
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
         self.seen
             .retain(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
+        // Every box kept is where that face would be in this picture.
+        if let (Some(was), Some(now)) = (self.aimed, self.aim) {
+            let [across, down] = crate::full_look::picture_moved(was, now);
+            for (_, [left, top, right, bottom], _) in &mut self.seen {
+                *left += across;
+                *right += across;
+                *top += down;
+                *bottom += down;
+            }
+        }
+        self.aimed = self.aim.take();
         let kept = self.seen.len();
         let mut taken = vec![false; kept];
         let mut ids = Vec::with_capacity(boxes.len());
@@ -802,6 +820,12 @@ impl BusOut {
         }
     }
 
+    /// Where the camera pointed when the next look's picture was taken,
+    /// `None` unknown ([`Ids::aim`]).
+    pub fn set_aim(&mut self, aim: Option<[f64; 2]>) {
+        self.ids.aim = aim;
+    }
+
     /// `PAI_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
     /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
     pub fn drop_speaking_heard(&mut self) {
@@ -1297,6 +1321,40 @@ mod tests {
         assert_eq!(ids.of(&[at(0.15)], 3_000_000), [3]);
         // Two boxes on one old face: only one of them is that face.
         assert_eq!(ids.of(&[at(0.15), at(0.16)], 3_100_000), [3, 4]);
+    }
+
+    /// The lamp turns its head past two people sitting still: the picture
+    /// moves by a fifth, and each keeps their id, also one missed for a look
+    /// in the turn. Told no aim, both are new faces.
+    #[test]
+    fn a_turn_of_the_head_makes_nobody_new() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // 304 counts of base yaw: 0.2 of the picture's width.
+        let yaw = 304.0 * std::f64::consts::TAU / 4_096.0;
+        let level = || Ids {
+            aim: Some([0.0, 0.0]),
+            ..Ids::default()
+        };
+        let mut ids = level();
+        assert_eq!(ids.of(&[at(0.3), at(0.7)], 0), [1, 2]);
+        ids.aim = Some([yaw / 2.0, 0.0]);
+        assert_eq!(ids.of(&[at(0.6)], 250_000), [2]);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 500_000), [1, 2]);
+        // Somebody who comes to where one of them was is still new.
+        assert_eq!(ids.of(&[at(0.1), at(0.3), at(0.5)], 750_000), [1, 3, 2]);
+        // The head tilts down by a quarter of the picture's height: up they go.
+        let down = 277.5 * std::f64::consts::TAU / 4_096.0;
+        let mut ids = level();
+        assert_eq!(ids.of(&[[0.4, 0.5, 0.5, 0.7]], 0), [1]);
+        ids.aim = Some([0.0, down]);
+        assert_eq!(ids.of(&[[0.4, 0.25, 0.5, 0.45]], 250_000), [1]);
+        // No aim said at one of the two looks: by the picture alone.
+        let mut ids = level();
+        assert_eq!(ids.of(&[at(0.3)], 0), [1]);
+        assert_eq!(ids.of(&[at(0.1)], 250_000), [2]);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.1)], 500_000), [2]);
     }
 
     /// #4885: a face lost for one look and back with too little overlap to
