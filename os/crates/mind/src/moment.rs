@@ -642,22 +642,21 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
-        let face = match &talk.answers {
-            Some(answers) => self.face_of(&answers.line).await,
+        let told = match &talk.answers {
+            Some(answers) => self.line_told(&answers.line).await,
             None => None,
         };
-        system.push_str(&crate::own_lines_note(
-            &own,
-            face.as_deref(),
-            world.as_ref(),
-        ));
+        let face = told.as_ref().and_then(|told| told.face.as_deref());
+        system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
-        if talk.answers.is_some() {
-            system.push_str(crate::who_note(face.as_deref(), world.as_ref()));
+        // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
+        if let Some(told) = &told {
+            let why = told.called.why;
+            system.push_str(crate::who_note(&told.line, face, why, world.as_ref()));
         }
         let wording = Wording {
             id: &id,

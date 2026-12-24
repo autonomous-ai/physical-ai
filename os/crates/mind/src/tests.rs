@@ -2484,7 +2484,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         let told = format!(
             "from your own stream of thought (yours, not the person's):\n{}{}",
             aware.unwrap_or(SEES_NOTHING),
-            who_note(None, None)
+            who_note("l-26", None, None, None)
         );
         assert!(system.ends_with(&told), "{system}");
     }
@@ -8564,56 +8564,102 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
     }
 }
 
+/// Senses whose stream may answer a line: what the voice told of it, if that is still kept.
+struct ToldOf(Value, Option<pai_msgs::HearingLine>);
+
+impl Senses for ToldOf {
+    fn world(&self) -> Option<Value> {
+        Some(self.0.clone())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+        self.1.clone()
+    }
+}
+
 /// Whose line it is, is told by the face seen saying it and by nothing else: a voice with no face
 /// is nobody's the lamp can name, also with somebody it knows in view (25 Dec: a voice from out of
-/// its sight was wished goodnight by the name in the learned list). A program's note is nobody's.
+/// its sight was wished goodnight by the name in the learned list). Somebody it knew as they spoke
+/// is known after they turned away. The same for the line a stream's `talk` answers, and nothing
+/// at all of one whose telling is gone, or that nobody said aloud.
 #[tokio::test]
 async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
+    use pai_msgs::CalledWhy::{Computer, Name, Typed};
     let known = "You saw who said this line: somebody whose face you know.";
     let stranger = "You saw who said this line, and you don't know whose face it is.";
+    let seen = "You saw who said this line.";
     let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
-    let some_here = json!([
-        {"track": "f1", "ids": ["f1", "f4"], "known": true},
-        {"track": "f2", "ids": ["f2"], "known": false},
-        {"track": "f3", "ids": ["f3"], "known": false, "person": "p-0123456789abcdef"},
-    ]);
-    for (face, people, told) in [
-        (Some("f1"), &some_here, Some(known)),
+    let notes = [known, stranger, seen, unseen];
+    let heard = |id: &str, person: Option<&str>| {
+        json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": id,
+            "heard": {"face": "f9", "person": person}})
+    };
+    let person = Some("p-0123456789abcdef");
+    for (face, why, entry, told) in [
+        (Some("f1"), Name, None, Some(known)),
         // The same face, under the id it had before.
-        (Some("f4"), &some_here, Some(known)),
+        (Some("f4"), Name, None, Some(known)),
         // Not the nearest one, whom the eyes know too.
-        (Some("f3"), &some_here, Some(known)),
-        (Some("f2"), &some_here, Some(stranger)),
-        (Some("f9"), &some_here, Some(stranger)),
-        (None, &some_here, Some(unseen)),
-        (None, &json!([]), Some(unseen)),
-        // A note.
-        (None, &json!([]), None),
+        (Some("f3"), Name, None, Some(known)),
+        (Some("f2"), Name, None, Some(stranger)),
+        // Out of view by now: as it was when they said it, for this line alone.
+        (Some("f9"), Name, Some(heard("l-1", person)), Some(known)),
+        (Some("f9"), Name, Some(heard("l-1", None)), Some(seen)),
+        (Some("f9"), Name, Some(heard("l-0", person)), Some(seen)),
+        (Some("f9"), Name, None, Some(seen)),
+        (None, Name, None, Some(unseen)),
+        // Nobody said these aloud.
+        (None, Computer, None, None),
+        (None, Typed, None, None),
     ] {
         let mut world = standing();
-        world["people"] = people.clone();
-        let model = Scripted::new(vec![Turn::says(&["Good night!"])]);
-        let senses = Given {
-            world: Some(world),
-            recalled: Vec::new(),
-            recall_wait: Duration::ZERO,
+        world["people"] = json!([
+            {"track": "f1", "ids": ["f1", "f4"], "known": true},
+            {"track": "f2", "ids": ["f2"], "known": false},
+            {"track": "f3", "ids": ["f3"], "known": false, "person": "p-0123456789abcdef"},
+        ]);
+        world["happened"] = json!({"n": 1, "entries": Vec::from_iter(entry)});
+        let voices = pai_msgs::HearingLine {
+            line: "l-1".into(),
+            who: face.map(|_| 0),
+            face: face.map(str::to_owned),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(why),
+            },
+            ..serde_json::from_value(json!({"line": "l-1", "start_us": 1, "end_us": 2,
+                "final": true, "called": {"open": false}, "words": "good night"}))
+            .unwrap()
         };
-        let kept = Arc::new(Kept::default());
-        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
         let mut said = line("l-1", "good night");
-        said.who = face.map(|_| 0);
-        said.face = face.map(str::to_owned);
-        if told.is_none() {
-            said.why = Some(pai_msgs::CalledWhy::Computer);
-        }
-        hear(&mind, said).await;
-        let system = &model.asked()[0].system;
-        for note in [known, stranger, unseen] {
-            assert_eq!(
-                system.contains(note),
-                told == Some(note),
-                "{face:?}: {system}"
-            );
+        (said.who, said.face, said.why) = (voices.who, voices.face.clone(), Some(why));
+        let says = || Scripted::new(vec![Turn::says(&["Good night!"])]);
+        let mind = |model: &Arc<Scripted>, voices| {
+            let senses = Arc::new(ToldOf(world.clone(), voices));
+            let kept = Arc::new(Kept::default());
+            Mind::new(model.clone(), senses, kept, Stage::none())
+        };
+        let check = |model: &Scripted, told: Option<&str>, by: &str| {
+            let system = &model.asked()[0].system;
+            for note in notes {
+                let there = system.contains(&format!("\n\n{note}"));
+                assert_eq!(there, told == Some(note), "{by} {face:?} {why:?}: {system}");
+            }
+        };
+        let model = says();
+        hear(&mind(&model, None), said).await;
+        check(&model, told, "its line");
+        // The stream's `talk` that answers it, with the voice's telling of it, and with that gone.
+        for (voices, told) in [(Some(voices), told), (None, None)] {
+            let model = says();
+            let mind = mind(&model, voices);
+            let talk = json!({"id": "s-7-1", "what": "say good night", "answers": "l-1"});
+            let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+            let by = std::time::Instant::now() + Duration::from_secs(3);
+            mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+            check(&model, told, "a talk");
         }
     }
 }
