@@ -24,14 +24,49 @@ pub const MOST_DAY_BYTES: usize = 4 * 1024 * 1024;
 const TIDY_EVERY_MS: u64 = 10 * 60 * 1000;
 const FILE: &str = "seen.jsonl";
 
+/// What the lamp's newest step said it felt, as a description keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Felt {
+    Calm,
+    /// The step named no feeling this build knows.
+    Unknown,
+    #[serde(untagged)]
+    Kind(FeltKind),
+}
+
+impl Felt {
+    /// From a step's mood answer.
+    pub fn of(answer: &str) -> Self {
+        match crate::rest::named(answer) {
+            Some(Some(kind)) => Self::Kind(kind),
+            Some(None) => Self::Calm,
+            None => Self::Unknown,
+        }
+    }
+}
+
 /// One description.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seen {
     /// When its picture was taken, on the wall clock.
     pub at_ms: u64,
-    /// What the lamp felt then, if anything.
-    pub felt: Option<FeltKind>,
+    /// When the newest picture that showed nothing else was taken (contract 0.123): `at_ms` until
+    /// one has. How old the description is, is told from this.
+    #[serde(default)]
+    pub until_ms: u64,
+    /// What the lamp felt then; absent when no step had yet said.
+    pub felt: Option<Felt>,
     pub text: String,
+}
+
+/// A line of the file that only moves a description's `until_ms`, so the words aren't written again
+/// for each picture that shows the same.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Still {
+    at_ms: u64,
+    until_ms: u64,
 }
 
 /// Its size only: the words are never printed.
@@ -47,6 +82,9 @@ pub struct SeenDay {
     day: VecDeque<Seen>,
     bytes: usize,
     tidied_ms: u64,
+    /// The `at_ms` of the one last written: the latest by the clock is another when the clock was
+    /// set back, or was behind after a start.
+    written: Option<u64>,
     /// Whether the file holds something the day no longer does.
     stale: bool,
 }
@@ -65,16 +103,24 @@ impl SeenDay {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(error),
         };
-        let mut day: Vec<Seen> = kept
-            .split(|byte| *byte == b'\n')
-            .filter_map(|line| serde_json::from_slice(line).ok())
-            .collect();
+        let mut day: Vec<Seen> = Vec::new();
+        for line in kept.split(|byte| *byte == b'\n') {
+            if let Ok(still) = serde_json::from_slice::<Still>(line) {
+                if let Some(seen) = day.iter_mut().rev().find(|seen| seen.at_ms == still.at_ms) {
+                    seen.until_ms = seen.until_ms.max(still.until_ms);
+                }
+            } else if let Ok(mut seen) = serde_json::from_slice::<Seen>(line) {
+                seen.until_ms = seen.until_ms.max(seen.at_ms);
+                day.push(seen);
+            }
+        }
         day.sort_by_key(|seen| seen.at_ms);
         let mut this = Self {
             path,
             bytes: day.iter().map(|seen| seen.text.len()).sum(),
             day: day.into(),
             tidied_ms: now_ms,
+            written: None,
             stale: false,
         };
         this.let_go(now_ms);
@@ -83,14 +129,19 @@ impl SeenDay {
         Ok(this)
     }
 
-    /// Keeps a description. An empty one, or the same words as the newest, is not kept: false.
-    pub fn add(&mut self, at_ms: u64, felt: Option<FeltKind>, text: &str) -> io::Result<bool> {
+    /// Keeps a description. An empty one is not kept: false. Nor is one in the same words as the
+    /// last written, which is still so then.
+    pub fn add(&mut self, at_ms: u64, felt: Option<Felt>, text: &str) -> io::Result<bool> {
         let text = cut(text.trim());
-        if text.is_empty() || self.day.back().is_some_and(|last| last.text == text) {
+        if text.is_empty() {
             return Ok(false);
+        }
+        if self.last_written().is_some_and(|last| last.text == text) {
+            return self.still(at_ms).map(|()| false);
         }
         let seen = Seen {
             at_ms,
+            until_ms: at_ms,
             felt,
             text: text.to_owned(),
         };
@@ -99,11 +150,32 @@ impl SeenDay {
         // A description written beside the thought may end after a later picture's.
         let at = self.day.partition_point(|kept| kept.at_ms <= at_ms);
         self.day.insert(at, seen);
+        self.written = Some(at_ms);
         private(OpenOptions::new().append(true), &self.path)?.write_all(&line)?;
         Ok(true)
     }
 
-    /// Lets go what is over a day old at `now_ms`; call it often. The file follows within
+    fn last_written(&mut self) -> Option<&mut Seen> {
+        let at_ms = self.written?;
+        self.day.iter_mut().rev().find(|seen| seen.at_ms == at_ms)
+    }
+
+    /// The picture taken at `at_ms` shows nothing else than the description last written.
+    pub fn still(&mut self, at_ms: u64) -> io::Result<()> {
+        let Some(last) = self.last_written().filter(|last| last.until_ms < at_ms) else {
+            return Ok(());
+        };
+        last.until_ms = at_ms;
+        let still = Still {
+            at_ms: last.at_ms,
+            until_ms: at_ms,
+        };
+        // The file's next tidying puts it into the description's own line.
+        self.stale = true;
+        private(OpenOptions::new().append(true), &self.path)?.write_all(&line_of(&still)?)
+    }
+
+    /// Lets go what was last seen so over a day before `now_ms`; call it often. The file follows within
     /// ten minutes.
     pub fn tick(&mut self, now_ms: u64) -> io::Result<()> {
         self.let_go(now_ms);
@@ -116,7 +188,7 @@ impl SeenDay {
         Ok(())
     }
 
-    /// The descriptions of the last `within_ms`, oldest first.
+    /// The descriptions of pictures from the last `within_ms`, oldest first.
     pub fn recent(&self, now_ms: u64, within_ms: u64) -> impl Iterator<Item = &Seen> {
         let from = self
             .day
@@ -172,20 +244,23 @@ impl SeenDay {
     /// Something was forgotten: every description goes, from the disk too, at once.
     pub fn forget(&mut self) -> io::Result<()> {
         self.day.clear();
+        self.written = None;
         self.bytes = 0;
         // A disk too full to write the empty file afresh still lets the old one go.
         self.write_all().or_else(|_| fs::remove_file(&self.path))
     }
 
     fn let_go(&mut self, now_ms: u64) {
-        while self.day.front().is_some_and(|seen| {
-            now_ms.saturating_sub(seen.at_ms) >= KEEPS_MS || self.bytes > MOST_DAY_BYTES
-        }) {
-            if let Some(gone) = self.day.pop_front() {
-                self.bytes -= gone.text.len();
-                self.stale = true;
-            }
+        let before = self.day.len();
+        self.day
+            .retain(|seen| now_ms.saturating_sub(seen.until_ms) < KEEPS_MS);
+        self.bytes = self.day.iter().map(|seen| seen.text.len()).sum();
+        while self.bytes > MOST_DAY_BYTES
+            && let Some(gone) = self.day.pop_front()
+        {
+            self.bytes -= gone.text.len();
         }
+        self.stale |= self.day.len() < before;
     }
 
     /// The file afresh, whole or not at all.
@@ -209,8 +284,8 @@ fn private(options: &mut OpenOptions, path: &Path) -> io::Result<File> {
     options.create(true).mode(0o600).open(path)
 }
 
-fn line_of(seen: &Seen) -> io::Result<Vec<u8>> {
-    let mut line = serde_json::to_vec(seen)?;
+fn line_of(line: &impl Serialize) -> io::Result<Vec<u8>> {
+    let mut line = serde_json::to_vec(line)?;
     line.push(b'\n');
     Ok(line)
 }
@@ -255,7 +330,7 @@ mod tests {
         let dir = dir.path().join("thought");
         let mut day = SeenDay::open(&dir, NOON).unwrap();
         assert!(
-            day.add(NOON, Some(FeltKind::Happy), " he holds a cake ")
+            day.add(NOON, Some(Felt::Kind(FeltKind::Happy)), " he holds a cake ")
                 .unwrap()
         );
         assert!(
@@ -274,8 +349,69 @@ mod tests {
         assert!(day.add(NOON + MINUTE, None, "he left").unwrap());
         let day = SeenDay::open(&dir, NOON + MINUTE).unwrap();
         assert_eq!(texts(day.all()), ["he holds a cake", "he left"]);
-        assert_eq!(day.all().next().unwrap().felt, Some(FeltKind::Happy));
+        assert_eq!(
+            day.all().next().unwrap().felt,
+            Some(Felt::Kind(FeltKind::Happy))
+        );
         assert!(!format!("{:?}", day.all().next().unwrap()).contains("cake"));
+    }
+
+    /// A scene that stays says until when it was seen so, in the file too and after a restart; and
+    /// its day runs from then.
+    #[test]
+    fn a_scene_that_stays_says_until_when() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut day = SeenDay::open(dir.path(), NOON).unwrap();
+        day.add(NOON, Some(Felt::Calm), "an empty desk").unwrap();
+        day.still(NOON + MINUTE).unwrap();
+        day.still(NOON + 2 * MINUTE).unwrap();
+        let path = dir.path().join(FILE);
+        let on_disk = fs::read_to_string(&path).unwrap();
+        assert_eq!(on_disk.matches("an empty desk").count(), 1);
+        assert!(on_disk.contains("\"felt\":\"calm\""), "{on_disk}");
+        let mut day = SeenDay::open(dir.path(), NOON + 3 * MINUTE).unwrap();
+        let seen = day.all().next().unwrap();
+        assert_eq!((seen.at_ms, seen.until_ms), (NOON, NOON + 2 * MINUTE));
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
+        day.tick(NOON + KEEPS_MS + MINUTE).unwrap();
+        assert_eq!(day.all().count(), 1);
+        day.tick(NOON + KEEPS_MS + 2 * MINUTE).unwrap();
+        assert_eq!(day.all().count(), 0);
+    }
+
+    /// The clock was set back: a description from later than now stays in the day, and the same
+    /// words are still kept once.
+    #[test]
+    fn a_clock_set_back_keeps_no_words_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut day = SeenDay::open(dir.path(), NOON).unwrap();
+        day.add(NOON + 60 * MINUTE, None, "he waves").unwrap();
+        for n in 0..8 {
+            day.add(NOON + n * MINUTE, None, "a man types").unwrap();
+        }
+        assert_eq!(texts(day.all()), ["a man types", "he waves"]);
+        assert_eq!(day.all().next().unwrap().until_ms, NOON + 7 * MINUTE);
+    }
+
+    /// An older build's line, with no `until_ms`, was seen at its own time; a feeling is one of
+    /// the known ones, calm, or not known.
+    #[test]
+    fn an_older_line_is_read_and_a_feeling_is_told_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = format!("{{\"at_ms\":{NOON},\"felt\":null,\"text\":\"a mug\"}}\n");
+        fs::write(dir.path().join(FILE), old).unwrap();
+        let day = SeenDay::open(dir.path(), NOON + MINUTE).unwrap();
+        let seen = day.all().next().unwrap();
+        assert_eq!((seen.until_ms, seen.felt), (NOON, None));
+        for (answer, felt, line) in [
+            ("Calm", Felt::Calm, "\"calm\""),
+            ("sad", Felt::Kind(FeltKind::Sad), "\"sad\""),
+            ("wistful, a little", Felt::Unknown, "\"unknown\""),
+        ] {
+            assert_eq!(Felt::of(answer), felt);
+            assert_eq!(serde_json::to_string(&felt).unwrap(), line);
+            assert_eq!(serde_json::from_str::<Felt>(line).unwrap(), felt);
+        }
     }
 
     /// Gone a day after its picture, from the disk too, and a day too big lets its oldest go.

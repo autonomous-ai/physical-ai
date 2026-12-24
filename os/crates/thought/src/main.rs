@@ -630,7 +630,8 @@ fn run(args: Args) -> Result<(), String> {
                 .ok()
         });
         let mut describer = Describer::new(Arc::clone(&model));
-        let mut felt = None;
+        // What the last step said it felt, for the day's descriptions.
+        let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
@@ -753,14 +754,14 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
                 stream.forget_said();
-                felt = None;
+                mood = None;
             }
             // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
             // can't tell which description or picture shows what was forgotten. The conversation
             // goes on after one thing's.
             if all_forgotten || one_forgotten {
                 glimpses.forget();
-                describer.forget();
+                describer.let_go();
                 moments.forget();
                 if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
@@ -871,7 +872,7 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
             }
             if !eyes_open {
-                describer.stop();
+                describer.let_go();
                 moments.let_go();
             }
             eyes_were_open = eyes_open;
@@ -892,12 +893,13 @@ fn run(args: Args) -> Result<(), String> {
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
-                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, felt, &text).map(drop),
+                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, mood, &text).map(drop),
+                    Some(Ended::Same { at_ms }) => seen.still(at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");
                         Ok(())
                     }
-                    Some(Ended::Same) | None => Ok(()),
+                    None => Ok(()),
                 };
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
@@ -964,7 +966,8 @@ fn run(args: Args) -> Result<(), String> {
                             }
                         }
                         rest.step(&step);
-                        felt = pai_thought::rest::named(&step.answers.mood).flatten();
+                        let felt = pai_thought::rest::named(&step.answers.mood).flatten();
+                        mood = Some(pai_thought::seen::Felt::of(&step.answers.mood));
                         if let Some(note) = step
                             .actions
                             .iter()
