@@ -12,6 +12,7 @@ use crate::Call;
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Claim, Light, LightOutranked, LightPattern, LightReached, LightRequest, PatternKind, Priority,
+    Went,
 };
 use std::{
     collections::HashMap,
@@ -344,13 +345,21 @@ impl Glow {
     /// Asks the ring for what `call`, a light, a dim or the light going
     /// out, makes of the light, and says how it went.
     pub fn ask(&mut self, call: &Call) -> String {
+        self.step(call).0
+    }
+
+    /// [`Glow::ask`], with how it went and its code when the ring was not asked.
+    pub fn step(&mut self, call: &Call) -> (String, Option<(Went, &'static str)>) {
         let (what, verb) = match call {
             Call::Light { colour, .. } => (format!("light {colour}"), "dim"),
             Call::Out { .. } => ("light out".into(), "put out"),
             _ => ("dim".into(), "dim"),
         };
         let Some(light) = asked(call, self.light.as_ref()) else {
-            return format!("{what}: left alone, since no light is on to {verb}");
+            return (
+                format!("{what}: left alone, since no light is on to {verb}"),
+                Some((Went::Dropped, "light_off")),
+            );
         };
         // The skill's steps build on each other as written, whether or not
         // the last one could be asked. A dim is steady.
@@ -372,8 +381,11 @@ impl Glow {
             .subscribers(LightRequest::TOPIC)
             .is_ok_and(|subscribers| !subscribers.is_empty());
         if !taken {
-            return format!(
-                "{what}: left alone, since nothing takes light/request (the ring needs {REQUESTS_ENVIRONMENT}=on)"
+            return (
+                format!(
+                    "{what}: left alone, since nothing takes light/request (the ring needs {REQUESTS_ENVIRONMENT}=on)"
+                ),
+                Some((Went::Failed, "not_reached")),
             );
         }
         // Listened to before the first ask, and by the renewals after it.
@@ -390,13 +402,19 @@ impl Glow {
             until_us,
         ) {
             Ok(delivered) => delivered,
-            Err(error) => return format!("{what}: light/request not written ({error})"),
+            Err(error) => {
+                return (
+                    format!("{what}: light/request not written ({error})"),
+                    Some((Went::Failed, "not_reached")),
+                );
+            }
         };
         let untaken = if delivered == 0 {
             ", but no subscriber took it"
         } else {
             ""
         };
+        let undone = (delivered == 0).then_some((Went::Failed, "not_reached"));
         let level = light.level;
         let moving = pattern.map_or(String::new(), |pattern| self.moving(pattern));
         let fading = fade.map_or(String::new(), |ms| format!(", faded into over {ms} ms"));
@@ -433,9 +451,15 @@ impl Glow {
             }
         }
         if matches!(call, Call::Out { .. }) {
-            return format!("{what}: asked of the ring{fading}{untaken}");
+            return (
+                format!("{what}: asked of the ring{fading}{untaken}"),
+                undone,
+            );
         }
-        format!("{what}: asked of the ring at level {level}{moving}{untaken}")
+        (
+            format!("{what}: asked of the ring at level {level}{moving}{untaken}"),
+            undone,
+        )
     }
 
     /// How the run's line says a pattern (#940 item 3), and for a pulse

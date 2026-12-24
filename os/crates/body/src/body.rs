@@ -11792,6 +11792,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        // The pose a move is laid over, before the arm's own bounds: what the
+        // move did is told against it (`crate::travel`).
+        let under_move: [f32; 5] = std::array::from_fn(|index| match index {
+            0..3 => commanded[index],
+            _ => f32::from(arm_goals[index - 3]) - gesture_now[index],
+        });
         // V1's anti-tip rule (src/cog.rs, V1 `limit_lean_back`): no step
         // leans the lamp back farther than 16 mm (V1's bound for where the
         // eyes and the moods take it, `MAX_LEAN_BACK_MM`), or 22 mm while
@@ -12310,6 +12316,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The goals as written, once every bound is kept.
                 [goals[0], goals[1], goals[2], arm_goals[0], arm_goals[1]],
                 crate::travel::ORDER.map(|joint| samples[joint.index()].position),
+                under_move,
             );
         }
         let mut glimpse = Glimpse {

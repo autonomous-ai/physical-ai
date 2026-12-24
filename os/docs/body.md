@@ -2646,7 +2646,6 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 | sad | 0.18 | 7.5 s |
 | sleepy | 0.20 | 9.0 s |
 
-- **A breath quicker than 4.4 s is shallower,** by as much as it is quicker (`WHOLE_SECONDS`): about 47 counts of the shoulder when excited, 52 when surprised or scared. So no joint's goal goes as fast as 0.1 rad a second (65 counts), which is where `pai-stop` and `pai-call` take the lamp to be moving and listen for a stop said to it. Test: `no_breath_goes_as_fast_as_a_move_does`, for an arm whose way is up to 700 counts.
 - **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
 - **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
 - **It stays exactly where it is** while a turn to someone arriving is due and the eyes' looks come with no picture's age (`a_breathing_lamp_turns_to_someone_arriving`: the gaze then needs the lamp still for 0.4 s, which a breath never is; with an age it breathes on, `a_breathing_lamp_turns_to_someone_arriving_and_breathes_on`), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
@@ -5228,10 +5227,14 @@ recording of the same name. `look_left`, `look_right` and `look_down` are looks 
 that side: the base turns up to 200 counts (about 18 degrees) or the head goes
 down up to 100 (about 9), stays there 1.2 seconds and comes back, 2.4 seconds
 in all (`clips::LOOKS_AT`), so someone in the room sees where the lamp looks
-and its eyes get a picture. **At `level` 1 each is a glance:** 60 counts of the
+and its eyes get a picture. **`look_up` is made by the arm**, since a standing
+head has no room above it: the elbow opens 140 counts and the shoulder comes
+45 forward under it, with the head's 40 where it has them (`clips::up`). The
+camera tilts up about 8 degrees with no head at all, and the lamp stretches
+up instead of leaning back; 2.8 seconds in all, 1.2 of them there. Folded,
+only the head's part is made. **At `level` 1 each is a glance:** 60 counts of the
 base or 40 of the head, 1.2 seconds in all (`clips::LOOKS`), as `pai-act` asks
-for a `glance`. `look_up` is the glance's size at any level, since a standing
-head has no room above it. The claimed `look_up` is separate from the idle shift.
+for a `glance`. A glance up is the head's alone (40). The claimed `look_up` is separate from the idle shift.
 The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
@@ -5337,12 +5340,14 @@ existing rules. A stop, fold or protective sit that interrupts playback
 reports `cut`. Only a clip that runs out of frames can report `did`, and only
 if the lamp made it: when every joint it asks 20 counts or more of went less
 than half as far as asked, the move ends `failed`, `why` `servo`, and the
-journal names the joint (`travel.rs`). So a `look_up` on a head already at the
+journal names the joint (`travel.rs`). So a glance up on a head already at the
 highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
 When the body's own bounds held it, so that no such joint's written goal went
 half as far as asked either (the head's upward floor or window, the reach),
 the `why` is `reach`, not `servo`, and the journal adds the goal the bounds
-held it to (Peter-actor on #12464, c7994411350). A goal written and not
+held it to (Peter-actor on #12464, c7994411350). A joint counts as gone, or
+sent, only as far as it both moved and moved apart from the pose under the
+move, so the breath or a face followed meanwhile is never taken for the look. A goal written and not
 followed stays `servo`.
 What Body itself cuts from a turn, at the base's own reach, is not counted as
 asked.

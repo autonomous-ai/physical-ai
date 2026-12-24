@@ -462,7 +462,10 @@ the day.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
   day at once, the description under way and the picture held, since any of them may hold what was
   forgotten; so does
-  a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the one under way and the picture held go. A factory reset wipes the folder.
+  a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the
+  one under way and the picture held go. A factory reset wipes the folder.
+- **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
+  go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look

@@ -305,6 +305,15 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
     }
+    // Of a skill's run: what of it wasn't done, so "danced, without its light" isn't told as danced.
+    for step in &outcome.undone {
+        went.push_str(&format!(
+            "; its {} {}, {}",
+            step.what,
+            named(&step.outcome),
+            step.why
+        ));
+    }
     let what = outcome.what.clone();
     let own = outcome.ask.starts_with(&format!("{run}-"));
     if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
@@ -794,20 +803,33 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 stream.forget_said();
                 mood = None;
-                // What it saw goes too: it can't tell which description or picture shows what was
-                // forgotten.
+            }
+            let heard = take(&mut pages_said).into_iter().rev();
+            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
+            // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
+            // can't tell which description or picture shows what was forgotten. A forget this program
+            // was down for shows in memory's mark (`memory/pages`' `forgot`); its conversation began
+            // after that one.
+            let missed = heard
+                .as_ref()
+                .map(|pages| &pages.forgot)
+                .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            if all_forgotten || one_forgotten || missed.is_some() {
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();
-                if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
+                // The mark after the wipe: with neither written it is all done again.
+                let wiped = seen.as_mut().map(|seen| {
+                    seen.forget()?;
+                    missed.map_or(Ok(()), |mark| seen.forgotten(mark))
+                });
+                if let Some(Err(error)) = wiped {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
                 } else if seen.is_some() {
                     eprintln!("pai-thought: memory forgot: the day's descriptions go");
                 }
             }
             // The newest count heard: one that isn't had is asked for now.
-            let heard = take(&mut pages_said).into_iter().rev();
-            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
             if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
                 && asking.is_none()
                 && pages_had.moved(&mark)
@@ -1282,6 +1304,19 @@ mod tests {
         );
         // None is among those that start a step.
         assert!(fresh.events.is_empty());
+        // A skill's run says what of it wasn't done.
+        let danced: RobotOutcome = serde_json::from_value(serde_json::json!({
+            "ask": "run-6-0", "who": "skills", "what": "run", "outcome": "did", "at_us": 5,
+            "took_ms": 1,
+            "undone": [{"what": "light", "outcome": "failed", "why": "not_reached"}],
+        }))
+        .unwrap();
+        danced.check().unwrap();
+        outcome_told(&danced, "run", 9, &mut fresh);
+        assert_eq!(
+            fresh.own.last().unwrap(),
+            "your ask: run (did; its light failed, not_reached)"
+        );
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.

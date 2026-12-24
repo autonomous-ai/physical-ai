@@ -244,8 +244,10 @@ impl Door {
             why,
             by: by.filter(|_| outcome != Went::Did),
             by_ask: None,
+            from: None,
             at_us,
             took_ms: at_us.saturating_sub(asked_us) / 1_000,
+            undone: Vec::new(),
         };
         debug_assert!(value.check().is_ok(), "{value:?}");
         if self.outcomes.publish_json(at_us, &value).is_err() {
