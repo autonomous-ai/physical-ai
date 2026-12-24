@@ -156,6 +156,7 @@ fn line(request: u64, words: &str) -> AgentLine {
         words: words.into(),
         why: CalledWhy::Name,
         cut: None,
+        unheard: false,
         earlier: Vec::new(),
         care: false,
     }
@@ -223,7 +224,8 @@ fn a_cut_answer_is_named_by_its_line() {
         asked(9_604, "world-line-4", Some((9_603, 41))),
         Some(pai_msgs::CutHeard {
             line: "world-line-3".into(),
-            heard: 41
+            heard: 41,
+            unheard: false
         })
     );
     assert_eq!(asked(9_605, "world-line-5", Some((9_602, 7))), None);

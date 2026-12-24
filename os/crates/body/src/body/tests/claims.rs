@@ -59,8 +59,23 @@ impl Fixture {
         }
     }
     fn ask(&mut self, id: &str, name: &str, priority: Priority, clock: &str, until: u64) -> bool {
-        let body = serde_json::json!({"id":id,"cause":"line-1","move":name,
+        self.ask_at(id, name, None, priority, clock, until)
+    }
+    /// The same, at the asker's `level`.
+    fn ask_at(
+        &mut self,
+        id: &str,
+        name: &str,
+        level: Option<u8>,
+        priority: Priority,
+        clock: &str,
+        until: u64,
+    ) -> bool {
+        let mut body = serde_json::json!({"id":id,"cause":"line-1","move":name,
         "claim":{"source":"mind","priority":priority,"clock_id":clock,"until_us":until}});
+        if let Some(level) = level {
+            body["level"] = level.into();
+        }
         let reply: BodyMoveReply =
             serde_json::from_value(self.client.call(id, &body, Duration::from_secs(2)).unwrap())
                 .unwrap();
@@ -167,7 +182,6 @@ fn a_look_to_a_side_is_a_real_one_and_level_1_a_glance() {
         ("look_left", 2, -200, -60),
         ("look_right", 2, 200, 60),
         ("look_down", 0, 100, 40),
-        ("look_up", 0, -40, -40),
     ] {
         let most = |clip: &clips::Clip| {
             let at = |frame: &&[i16; 5]| frame[axis].abs();
@@ -181,12 +195,39 @@ fn a_look_to_a_side_is_a_real_one_and_level_1_a_glance() {
         assert_eq!((look.name, glance.name), (name, name));
         assert_eq!(look.frames[0], [0; 5]);
         assert_eq!(look.frames.last(), Some(&[0; 5]));
-        if far != near {
-            let there = look.frames.iter().filter(|frame| frame[axis] == far);
-            assert!(there.count() * 100 >= 1_200, "{name}");
-        }
+        let there = look.frames.iter().filter(|frame| frame[axis] == far);
+        assert!(there.count() * 100 >= 1_200, "{name}");
     }
     assert!(clips::look("nod", None).is_none());
+}
+
+/// A look up is seen though a standing head has no room above it: by the
+/// lamp's own geometry the arm alone tilts the camera more than 7 degrees up
+/// and lifts it, without taking it back by more than a centimetre; and it is
+/// held over a second. Level 1 stays the head's glance.
+#[test]
+fn a_look_up_is_made_by_the_arm() {
+    let (look, glance) = (
+        clips::look("look_up", None).unwrap(),
+        clips::look("look_up", Some(1)).unwrap(),
+    );
+    assert_eq!((look.name, glance.name), ("look_up", "look_up"));
+    assert!(clips::LOOKS.contains(glance));
+    assert_eq!(look.frames[0], [0; 5]);
+    assert_eq!(look.frames.last(), Some(&[0; 5]));
+    let most = look.frames[look.frames.len() / 2];
+    let there = look.frames.iter().filter(|frame| **frame == most);
+    assert!(there.count() * 100 >= 1_200);
+    let stand = crate::aim::SHAPES[0].1.map(f32::from);
+    let mut arm = stand;
+    arm[1] += f32::from(most[3]);
+    arm[2] += f32::from(most[4]);
+    let (way, at) = crate::aim::camera(stand);
+    let (up, there) = crate::aim::camera(arm);
+    let degrees = |way: [f64; 3]| way[2].asin().to_degrees();
+    assert!(degrees(up) - degrees(way) > 7.0, "{up:?} from {way:?}");
+    assert!(there[2] > at[2], "{there:?} from {at:?}");
+    assert!(at[0] - there[0] < 0.01, "{there:?} from {at:?}");
 }
 
 /// A lean asked through `body/move` is said done once it is in
@@ -1692,8 +1733,12 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
 
 /// `name` played three times on a standing lamp, whose head's pitch cannot
 /// lift (go under) `stop`: each end, and how far that head went in it.
-fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
-    played_within(stop, name, gesture_limits())
+fn played_against(
+    stop: Option<f32>,
+    name: &str,
+    level: Option<u8>,
+) -> Vec<(Went, Option<String>, u16)> {
+    played_within(stop, name, level, gesture_limits())
 }
 
 /// As [`played_against`], under `limits` (with the product's give-way and
@@ -1701,14 +1746,16 @@ fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u
 fn played_within(
     stop: Option<f32>,
     name: &str,
+    level: Option<u8>,
     limits: Limits,
 ) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
-        assert!(f.ask(
+        assert!(f.ask_at(
             id,
             name,
+            level,
             Priority::Conversation,
             pai_bus::kernel_boot_id().unwrap(),
             pai_bus::monotonic_us() + 25_000_000
@@ -1775,19 +1822,20 @@ fn played_within(
 
 /// The main test lamp's head lifts no farther than about 1,904 (21 Dec,
 /// #11876), and its body told each `look_up` as done, the head never having
-/// moved. A nod there still goes down, and a look to the side is the base's.
+/// moved. A nod there still goes down, a look to the side is the base's, and
+/// a look up that isn't a glance is the arm's.
 #[test]
 fn a_move_the_head_could_not_make_is_not_told_as_done() {
     let servo = Some("servo".to_owned());
-    for (outcome, why, went) in played_against(Some(1_904.0), "look_up") {
+    for (outcome, why, went) in played_against(Some(1_904.0), "look_up", Some(1)) {
         assert_eq!((outcome, &why, went), (Went::Failed, &servo, 0));
     }
-    for name in ["nod", "look_down", "look_left"] {
-        for (outcome, why, _) in played_against(Some(1_904.0), name) {
+    for name in ["nod", "look_down", "look_left", "look_up"] {
+        for (outcome, why, _) in played_against(Some(1_904.0), name, None) {
             assert_eq!((outcome, why), (Went::Did, None), "{name}");
         }
     }
-    for (outcome, why, went) in played_against(None, "look_up") {
+    for (outcome, why, went) in played_against(None, "look_up", Some(1)) {
         assert_eq!((outcome, why), (Went::Did, None));
         assert!(went >= 35, "{went}");
     }
@@ -1806,12 +1854,12 @@ fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
         pitch_floor: 1_900,
         ..gesture_limits()
     };
-    for (outcome, why, went) in played_within(None, "look_up", held) {
+    for (outcome, why, went) in played_within(None, "look_up", Some(1), held) {
         assert_eq!((outcome, &why), (Went::Failed, &reach));
         assert!(went <= 5, "{went}");
     }
-    for name in ["nod", "look_left"] {
-        for (outcome, why, _) in played_within(None, name, held) {
+    for name in ["nod", "look_left", "look_up"] {
+        for (outcome, why, _) in played_within(None, name, None, held) {
             assert_eq!((outcome, why), (Went::Did, None), "{name}");
         }
     }

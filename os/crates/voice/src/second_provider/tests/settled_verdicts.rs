@@ -434,8 +434,9 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
 
 /// Two called lines, the second begun before the first's words were back: the
 /// first is asked while the second is still open, and the second's ask says that
-/// nobody heard that answer. A stop between the first and a later sound lets the
-/// first's answer go.
+/// nobody heard that answer. It never waits for the agent to be done with the
+/// first (Reviewer 4: an act of that one can wait for the second's words). A
+/// stop between the first and a later sound lets the first's answer go.
 #[tokio::test(start_paused = true)]
 async fn an_answer_asked_ahead_is_told_as_unheard_or_let_go_by_a_stop() {
     for (at, stopped) in [false, true].into_iter().enumerate() {
@@ -444,6 +445,7 @@ async fn an_answer_asked_ahead_is_told_as_unheard_or_let_go_by_a_stop() {
         let second = if stopped { "" } else { "Turn on the light." };
         let script = Arc::new(Script {
             agent_route: true,
+            hold_chat: true,
             finish_after: Some(Duration::from_millis(800)),
             heard: Mutex::new(
                 ["What time is it?", second, ""]
@@ -452,7 +454,7 @@ async fn an_answer_asked_ahead_is_told_as_unheard_or_let_go_by_a_stop() {
             ),
             chats: Mutex::new(
                 [
-                    vec![text("It's three."), Ok(ChatEvent::Done)],
+                    vec![text("It's three. ")],
                     vec![text("It's three, and it's on."), Ok(ChatEvent::Done)],
                 ]
                 .into(),
@@ -498,6 +500,7 @@ async fn an_answer_asked_ahead_is_told_as_unheard_or_let_go_by_a_stop() {
             let said = said_by(&mut engine, base + 1).await.concat();
             assert_eq!(said, "It's three, and it's on.");
             assert_eq!(*script.cuts.lock().unwrap(), [None, Some((base, 0))]);
+            assert_eq!(*script.unheard.lock().unwrap(), [false, true]);
         }
     }
 }

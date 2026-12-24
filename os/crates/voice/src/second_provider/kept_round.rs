@@ -570,23 +570,13 @@ pub(super) fn coming_answer(
     Some(replay(Arc::clone(&kept.log), None))
 }
 
-/// The line whose answer, asked while `request` was open, nobody heard, once
-/// the agent is done with it: `request` had words, and is asked itself. The
-/// agent is told so, knowing by then all it said and did for that line.
-pub(super) async fn unheard_ahead(shared: &Shared, request: u64) -> Option<u64> {
-    let (of, mut answer) = {
-        let slot = shared.kept_answer.lock().ok()?;
-        let kept = slot
-            .as_ref()
-            .filter(|kept| kept.goes_on && may_be_said(shared, kept, request))?;
-        (kept.request, replay(Arc::clone(&kept.log), None))
-    };
-    while let Some(Ok(event)) = answer.next().await {
-        if matches!(event, ChatEvent::Done) {
-            break;
-        }
-    }
-    Some(of)
+/// The line whose answer, asked while `request` was open, nobody heard:
+/// `request` had words, and is asked itself. The agent is told so.
+pub(super) fn unheard_ahead(shared: &Shared, request: u64) -> Option<u64> {
+    let slot = shared.kept_answer.lock().ok()?;
+    slot.as_ref()
+        .filter(|kept| kept.goes_on && may_be_said(shared, kept, request))
+        .map(KeptAnswer::request)
 }
 
 /// `request`, a sound with no words so far, is ended for the answer it says in
