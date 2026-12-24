@@ -628,6 +628,7 @@ fn run_with_notice_policy(
                                 Some(
                                     ProviderInput::Audio { .. }
                                     | ProviderInput::Written { .. }
+                                    | ProviderInput::Talk { .. }
                                     | ProviderInput::Called { .. }
                                     | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }

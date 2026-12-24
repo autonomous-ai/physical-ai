@@ -1867,6 +1867,7 @@ impl BusOut {
         let ask = answers
             .as_deref()
             .and_then(|line| self.phrases.ask_of(line));
+        let answers = answers.filter(|line| !self.phrases.is_remark(line));
         let line = SaidLine {
             text: words.to_owned(),
             by: LineBy::Lamp,

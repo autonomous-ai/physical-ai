@@ -92,17 +92,33 @@ struct Held {
     cut_line: Option<(u64, Vec<String>)>,
     /// The talks the say door has open.
     talks: Vec<Talk>,
-    /// The newest talks' lines, each with the ask that said it: a cut
-    /// answer's line is told after its talk is closed.
-    asks: VecDeque<(String, String)>,
+    /// The newest talks: a cut answer's line is told after its talk is
+    /// closed.
+    opened: VecDeque<Opened>,
     /// The line of a talk cut before any of it was heard, and until when its
     /// end is kept back, as [`Self::kept`]'s.
     kept_talk: Option<(String, u64)>,
 }
 
+/// A talk the say door opened.
+#[derive(Debug)]
+struct Opened {
+    /// The heard line it answers, or a remark's own name.
+    line: String,
+    remark: bool,
+    /// The ask that said it, if it is one.
+    ask: Option<String>,
+}
+
 impl Held {
     fn talk(&mut self, line: &str) -> Option<&mut Talk> {
         self.talks.iter_mut().find(|talk| talk.line == line)
+    }
+
+    fn remark(&self, line: &str) -> bool {
+        self.opened
+            .iter()
+            .any(|talk| talk.remark && talk.line == line)
     }
 
     fn talk_over(&mut self, line: Option<&str>, end: TalkEnd) {
@@ -482,19 +498,23 @@ impl Phrases {
         }
         let (request, of, seen) = held.line.as_mut()?;
         *seen = reply == Some(*request);
-        seen.then(|| of.clone())
+        let answering = seen.then(|| of.clone())?;
+        (!held.remark(&answering)).then_some(answering)
     }
 
     /// The say door opened the talk that answers `line`, as the
-    /// ask `ask` if it is one.
-    pub fn talk_opened(&self, line: &str, ask: Option<&str>) {
+    /// ask `ask` if it is one. A `remark` answers none: `line` is its own
+    /// name.
+    pub fn talk_opened(&self, line: &str, remark: bool, ask: Option<&str>) {
         let mut held = self.held();
-        held.asks.retain(|(of, _)| of != line);
-        if let Some(ask) = ask {
-            held.asks.push_back((line.to_owned(), ask.to_owned()));
-        }
-        if held.asks.len() > crate::say::MOST_WAITING {
-            held.asks.pop_front();
+        held.opened.retain(|talk| talk.line != line);
+        held.opened.push_back(Opened {
+            line: line.to_owned(),
+            remark,
+            ask: ask.map(str::to_owned),
+        });
+        if held.opened.len() > crate::say::MOST_WAITING {
+            held.opened.pop_front();
         }
         held.talks.retain(|talk| talk.line != line);
         // Its turn may have begun to wait for it already.
@@ -510,8 +530,13 @@ impl Phrases {
     /// tells that ask's one outcome.
     pub fn ask_of(&self, line: &str) -> Option<String> {
         let held = self.held();
-        let asked = held.asks.iter().find(|(of, _)| of == line);
-        asked.map(|(_, ask)| ask.clone())
+        let opened = held.opened.iter().find(|talk| talk.line == line)?;
+        opened.ask.clone()
+    }
+
+    /// Whether `line` is the name of a remark, which no line was heard for.
+    pub fn is_remark(&self, line: &str) -> bool {
+        self.held().remark(line)
     }
 
     /// Where the talk that answers `line` is; none when it isn't open.

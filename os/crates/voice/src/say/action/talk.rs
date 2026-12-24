@@ -5,6 +5,11 @@
 //! it ends as the words do, by what the speaker played
 //! ([`crate::phrases::Phrases::talk`]), with how much of them was heard. A
 //! later piece's goal ends as soon as its words are taken.
+//!
+//! The voice has a turn open for a line it heard and took as for the lamp,
+//! and its talk is said in that. A line only the stream could call has none
+//! (`call/verdict`'s `for_me`), nor has a remark, which answers no line: a
+//! turn is opened for their talk, as an exact line's is.
 use super::{
     Answer, Cancel, Lines, POLL, Pending, STOPPED_BY_ASKER, Slot, TOO_LATE,
     ask::{self, ACT, Ask, End, MIND, Teller},
@@ -13,17 +18,18 @@ use super::{
 };
 use crate::{
     phrases::{Phrases, Talk},
-    say::Outcome,
+    say::{Asked, Outcome, Request},
     second_provider::{Hand, Handed},
 };
 use pai_bus::{
-    Bus,
+    Bus, Subscriber,
     action::{Goal, Outcome as ResultKind, Server},
 };
-use pai_msgs::{AnswerEnd, PhrasesEnd, TalkPiece};
+use pai_msgs::{AnswerEnd, CallVerdict, CalledWhy, PhrasesEnd, TalkPiece};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU32, AtomicU64, Ordering},
@@ -59,6 +65,10 @@ pub(super) struct Talks {
     hand: Option<Arc<Mutex<Hand>>>,
     phrases: Arc<Phrases>,
     open: Vec<Open>,
+    verdicts: Option<Subscriber>,
+    /// The newest lines only the stream called: the voice's turn for each is
+    /// over.
+    streams: VecDeque<String>,
 }
 
 /// Whether `body` is a piece of a talk.
@@ -88,11 +98,34 @@ impl Talks {
             .inspect_err(|error| eprintln!("pai-voice: talks in pieces unavailable: {error}"))
             .ok()
             .map(|hand| Arc::new(Mutex::new(hand)));
+        let verdicts = crate::settled::verdicts(bus, "voice_talk")
+            .inspect_err(|error| eprintln!("pai-voice: a talk can't tell whose line: {error}"))
+            .ok();
         Self {
             hand,
             phrases,
             open: Vec::new(),
+            verdicts,
+            streams: VecDeque::new(),
         }
+    }
+
+    /// Whether only the stream called `line`. Its verdict came before the
+    /// mind was asked for an answer, so before any piece of one.
+    fn only_streams(&mut self, line: &str) -> bool {
+        while let Some(Ok(Some(message))) = self.verdicts.as_mut().map(|v| v.recv(Duration::ZERO)) {
+            let Ok(verdict) = message.parse::<CallVerdict>() else {
+                continue;
+            };
+            self.streams.retain(|of| *of != verdict.line);
+            if verdict.called.why == Some(CalledWhy::ForMe) {
+                self.streams.push_back(verdict.line);
+            }
+            if self.streams.len() > crate::settled::KEPT {
+                self.streams.pop_front();
+            }
+        }
+        self.streams.iter().any(|of| of == line)
     }
 
     /// Takes a piece's goal, or refuses it: a talk to watch for its first.
@@ -151,7 +184,12 @@ impl Talks {
             return None;
         }
         let asked_us = pai_ipc::monotonic_us();
-        let line = goal.body.get("answers_line").and_then(Value::as_str);
+        let remark = goal.body.get("answers_line").is_none_or(Value::is_null);
+        let line = if remark {
+            Some(piece.talk.as_str())
+        } else {
+            goal.body.get("answers_line").and_then(Value::as_str)
+        };
         let line = line.filter(|line| pai_msgs::is_id(line)).map(str::to_owned);
         let admitted = ask::split(&goal.body)
             .and_then(|(_, cause, claim)| Ask::admit(&goal.call_id, cause, claim, unit, asked_us));
@@ -201,8 +239,8 @@ impl Talks {
             watched,
         };
         // Before its words go on, so that no end of them is missed.
-        self.phrases
-            .talk_opened(&line, ask.as_ref().map(|ask| ask.id.as_str()));
+        let by_ask = ask.as_ref().map(|ask| ask.id.as_str());
+        self.phrases.talk_opened(&line, remark, by_ask);
         let taken = open.take(&hand, piece, Some(line.clone()), by_us, goal.deadline);
         if let Err(why) = taken {
             self.phrases.talk_closed(&line);
@@ -210,6 +248,20 @@ impl Talks {
             return None;
         }
         let cancel = Cancel::default();
+        let turn = (remark || self.only_streams(&line)).then(|| {
+            let (answer, turn) = mpsc::channel();
+            let request = Request::for_talk(line.clone(), !remark, by_us);
+            let _ = lines.ask.send(Asked {
+                expires_at_us: request.expires_at_us(asked_us),
+                read_at_us: asked_us,
+                request,
+                answer,
+                cancel: cancel.clone(),
+                gone: None,
+                guard: None,
+            });
+            turn
+        });
         let heard = Arc::new(AtomicU32::new(0));
         let (send, receive) = mpsc::channel();
         let watch = Watch {
@@ -218,6 +270,7 @@ impl Talks {
             talk: open.talk.clone(),
             line,
             by_us,
+            turn,
             quiet: open.quiet.clone(),
             cancel: cancel.clone(),
             heard: heard.clone(),
@@ -287,6 +340,8 @@ struct Watch {
     talk: String,
     line: String,
     by_us: Option<u64>,
+    /// How the turn opened for it goes, if it has one of its own.
+    turn: Option<mpsc::Receiver<Answer>>,
     quiet: Arc<Mutex<Option<Outcome>>>,
     cancel: Cancel,
     heard: Arc<AtomicU32>,
@@ -342,6 +397,12 @@ impl Watch {
         }
         if talk.taken {
             return None;
+        }
+        // Its own turn was never begun, or ended before a word of it.
+        let turn = self.turn.as_ref().and_then(|turn| turn.try_iter().last());
+        if let Some(Answer::Done(outcome)) = turn {
+            self.stop();
+            return Some(outcome);
         }
         if stopped {
             return Some(Outcome::Dropped(STOPPED_BY_ASKER.into()));
