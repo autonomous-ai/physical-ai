@@ -41,7 +41,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3120,6 +3120,29 @@ def scene_seam_need_focus(messages, report, args, requests):
                    + ", ".join(f"{(m.at_us - line.at_us) / 1e6:.0f}" for m in again) + " s after he said it")
     else:
         report.check(True, "not-asked-again", "the question wasn't said again")
+
+
+def scene_seam_looks_line(messages, report, args, requests):
+    """The eyes lose and find his face each second under a new id, so attention asks for one turn after another. A turn that is
+    played was the newest asked for as it began: one asked for a face the lamp no longer attends to isn't played after it."""
+    turns = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention"
+             and (m.payload.get("action") or {}).get("what") == "look"]
+    faces = {m.payload.get("track") for m in on(messages, "attention/focus") if m.payload.get("track")}
+    if not report.check(len(turns) >= 8, "case-asked", f"attention asked for {len(turns)} turn(s), to {len(faces)} face ids"):
+        return
+    asked = {m.payload.get("id"): m for m in turns}
+    # By receipt: the body's ends are stamped on the computer's clock, the asks on the scene's.
+    played = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") in ("did", "cut") and m.payload.get("ask") in asked]
+    if not need(report, played, "case-played", "a turn of attention's that was played"):
+        return
+    stale = []
+    for end in played:
+        ask, began = asked[end.payload["ask"]], end.recv_us - 1000 * (end.payload.get("took_ms") or 0)
+        if any(ask.recv_us < m.recv_us < began for m in turns):
+            stale.append((began - ask.recv_us) / 1e6)
+    report.check(not stale, "newest-played", f"{len(stale)} of {len(played)} turns were played after a newer one had been asked "
+                 f"for, the latest {max(stale):.1f} s after its ask" if stale
+                 else f"each of the {len(played)} turns played was the newest asked for as it began")
 
 
 def scene_seam_forget(messages, report, args, requests):

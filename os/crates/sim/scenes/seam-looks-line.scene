@@ -1,0 +1,23 @@
+# A turn to someone who is no longer the one it looks at isn't played (the test lamp, 24 Dec 16:05 to 16:34, c8028589169 on
+# #12831: 882 looks, half of them over 45 s late, the head swinging out and back each 1.7 s). The eyes lose and find his face
+# every second, each time under a new id, so the lamp's attention asks for one turn after another, faster than a turn plays.
+# Each turn played must be the newest asked for, and none is left to play once his face keeps its id. Run it with `pai-sim run
+# DIR --kit --full --brain --thought-script thought-look-stays.thought.json`.
+0:05 arrive
+0:08 sit
+0:14 face new
+0:15 face new
+0:16 face new
+0:17 face new
+0:18 face new
+0:19 face new
+0:20 face new
+0:21 face new
+0:22 face new
+0:23 face new
+0:24 face new
+0:25 face new
+0:26 face new
+0:27 face new
+0:28 face new
+0:50 end
