@@ -1677,10 +1677,6 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_role_worker_environment(
-            role,
-            var(crate::remember::role::ENVIRONMENT).as_deref(),
-        ))
         .envs(service_records_worker_environment(
             role,
             var(crate::service_records::ENVIRONMENT).as_deref(),
@@ -2247,17 +2243,6 @@ fn memory_note_bytes_worker_environment(
                 })
         })
         .map(|value| (crate::remember::NOTE_BYTES_ENVIRONMENT, value.to_owned()))
-}
-
-// A person's role (the memory owner's design, 6 Nov), passed the same
-// narrow way: the exact `on`, to the second route alone, the one that tells
-// each turn its role line (`remember::role`).
-fn memory_role_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::role::ENVIRONMENT, "on"))
 }
 
 // Service records (the connector records plan, PR 1a), passed the same
@@ -3642,12 +3627,6 @@ mod tests {
                         "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY",
                         ["provider", "second"].as_slice(),
                     ),
-                    // A person's role: the second route alone.
-                    (
-                        memory_role_worker_environment,
-                        "PAI_MEMORY_ROLE",
-                        ["second"].as_slice(),
-                    ),
                     // Service records: the second route alone.
                     (
                         service_records_worker_environment,
@@ -4063,7 +4042,6 @@ mod tests {
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT,
-                    crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
                     crate::service_contacts::ENVIRONMENT,
@@ -4325,7 +4303,6 @@ mod tests {
                     "PAI_MEMORY_REMEMBER_ONCE=on",
                     "PAI_MEMORY_RENEW_BEFORE_BOUND=on",
                     "PAI_MEMORY_REPLACES=on",
-                    "PAI_MEMORY_ROLE=on",
                     "PAI_MEMORY_ROOM_NOT_ASKER=on",
                     "PAI_MEMORY_RULES=on",
                     "PAI_MEMORY_SEMANTIC=on",

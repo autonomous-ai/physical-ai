@@ -132,19 +132,12 @@ impl DaysClient {
     }
 }
 
-/// Forgets asked through this process's Days clients (each `forget`,
-/// `forget_everything` and rule forget, done or refused).
+/// Forgets asked through this process's Days clients (each `forget`
+/// and `forget_everything`, done or refused).
 static FORGETS: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn forget_asked() {
     FORGETS.fetch_add(1, Ordering::AcqRel);
-}
-
-/// A rule's call: its forgets count too, the light's included.
-pub(super) fn rule_asked(call: &ToolCall) {
-    if call.name == crate::rules::FORGET_RULE || crate::rules::forgets_light(call) {
-        forget_asked();
-    }
 }
 
 /// Everything that counts a forget, as it was at one moment: equal at two

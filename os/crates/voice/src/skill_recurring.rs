@@ -102,9 +102,9 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// "I'll tell you when …" is no claim (`action_claim`'s `PROMISED`).
 ///
 /// With the switch, and only while `make_skill` is declared, the model is
-/// told in the four functions' own words: `make_skill`'s description
+/// told in the three functions' own words: `make_skill`'s description
 /// ([`STANDING_TOLD`], within the second route's 16,384 bytes, past Live's
-/// 1,024), `remember` ([`REMEMBER_TOLD`]), `keep_rule` ([`RULE_TOLD`]) and `web_search`
+/// 1,024), `remember` ([`REMEMBER_TOLD`]) and `web_search`
 /// ([`SEARCH_TOLD`]). The line between a make and a rule is who starts the
 /// act: a lamp act the lamp starts by itself (a time, a repeat, a sensed
 /// event, a web value, a lamp act or a fetch on a phrase) is a make, even
@@ -164,9 +164,7 @@ pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, w
      reminder. An ask a built-in skill does is a make too: \
      the lamp turns that skill on when it is off. A hello when they come back or sit down is \
      Welcome back's, the lamp's one greeter: the lamp names it and its undo when it is \
-     on. How you \
-     answer when they speak to you (units, answer length, what to call them) is keep_rule's. \
-     Never say a standing skill will act later, on a repeat or on \
+     on. Never say a standing skill will act later, on a repeat or on \
      their phrase unless this call made it; a reminder or timer its own function set is none. \
      When a watch's mark as you have it may be a spoken number that lost its scale (a small \
      mark with cents, such as \"$2.20\" heard or written for \"two twenty\"), look up the \
@@ -179,19 +177,6 @@ pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself start a 
      event, when a web value passes a mark, or each time they say a phrase with an action \
      (\"when I say space news, tell me the latest launch\"): that is make_skill's. What a \
      phrase means to them (\"when I say the usual I mean an oat latte\") stays a remember.";
-
-/// What `keep_rule`'s description adds with [`STANDING_ENVIRONMENT`] on:
-/// its "how you should behave from now on" fit "when I say X, do Y" (the
-/// coordinator's count of kit-10046's live runs on Alex, Kai and Finn,
-/// 10 Dec 16:3x: `keep_rule` the most-called among the `words-no-call`
-/// lines of ~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/
-/// asks.tsv).
-pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, even on a phrase (units, answer length, \
-     what to call them, the words you greet them with), or a limit on speaking first (not \
-     after 10 pm). A lamp act the lamp starts by itself is make_skill's, never this, even one \
-     a built-in skill does (\"greet me when I sit down\"): at a time, on a repeat, on a sensed \
-     event, when a web value passes a mark, or a lamp act or a fetch each time they say a \
-     phrase (\"when I say movie time, dim the light\").";
 
 /// Each of `tools` named `name` told `told` after its own words, once, when
 /// the two still fit `most`, the route's bound for a description; one that
@@ -345,18 +330,13 @@ mod tests {
         }
 
         assert!(REMEMBER_TOLD.contains("make_skill's"));
-        assert!(RULE_TOLD.contains("make_skill's"));
-        // #10046's P2: how the lamp talks or behaves stays a rule; no told
-        // text sends a repeat to a make by "again".
-        assert!(RULE_TOLD.starts_with(" A rule is how you answer when they speak to you"));
+        // #10046's P2: no told text sends a repeat to a make by "again".
         assert!(REMEMBER_TOLD.ends_with("stays a remember."));
         // Drawn by who starts the act, never the topic: a greeting the lamp
         // starts on a sitting down is a make, even one a built-in skill
         // does, which the core offer turns on or names, never made twice
         // (#10046's fourth pre-review); words at a time stay a reminder
         // (`REMINDER_TOLD`).
-        assert!(RULE_TOLD.contains("is make_skill's, never this"));
-        assert!(RULE_TOLD.contains("greet me when I sit down"));
         assert!(STANDING_TOLD.contains("Welcome back's, the lamp's one greeter"));
         assert!(STANDING_TOLD.contains("names it and its undo when it is on"));
         assert!(!STANDING_TOLD.contains("never makes a second one"));
@@ -366,8 +346,7 @@ mod tests {
         assert!(REMEMBER_TOLD.contains("with an action"));
 
         assert!(!STANDING_TOLD.contains("greetings"));
-        assert!(!RULE_TOLD.contains("greetings"));
-        for told in [STANDING_TOLD, REMEMBER_TOLD, RULE_TOLD] {
+        for told in [STANDING_TOLD, REMEMBER_TOLD] {
             assert!(!told.contains(" again"), "{told}");
         }
 

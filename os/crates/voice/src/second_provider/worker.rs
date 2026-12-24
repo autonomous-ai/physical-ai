@@ -1446,7 +1446,6 @@ mod forget_fanout_tests {
             )
             .unwrap();
         let person = pai_msgs::known::person_id("Synthetic inline owner");
-        crate::remember::role::hold(&person, Some("Synthetic role".into()));
         crate::services::pending_for_test(Some(crate::services::Pending::new(
             "synthetic",
             1,
@@ -1468,7 +1467,6 @@ mod forget_fanout_tests {
             !crate::services::pending_for_test_is_some(),
             "the thread's forget ran inline on this thread"
         );
-        assert_eq!(crate::remember::role::cached(&person), None);
         assert!(!task.is_finished(), "no cleanup stop on the off path");
         task.abort();
         crate::services::pending_for_test(None);

@@ -136,7 +136,7 @@ fn a_note_read_ahead_spends_the_last_follow_up_offer_only_when_a_turn_takes_it()
     assert_eq!(lamp.offers(), (2, 0), "offered twice, never asked");
 
     // Canceled before its context: read as a line begins, never answered.
-    let read = client.read_note_within(1, Some(&id), false, BUDGET, (true, false));
+    let read = client.read_note_within(1, Some(&id), BUDGET, (true, false));
     assert!(read.complete() && read.wants_follow_up());
     drop(read);
     assert_eq!(
@@ -146,7 +146,7 @@ fn a_note_read_ahead_spends_the_last_follow_up_offer_only_when_a_turn_takes_it()
     );
 
     // Taken by an answered turn: its follow-up read then, and told.
-    let mut read = client.read_note_within(2, Some(&id), false, BUDGET, (true, false));
+    let mut read = client.read_note_within(2, Some(&id), BUDGET, (true, false));
     read.follow_up(BUDGET);
     let note = read.adopt().expect("taken");
     assert!(note.complete && note.text.contains(THREAD), "{}", note.text);
