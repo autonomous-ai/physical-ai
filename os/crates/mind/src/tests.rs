@@ -187,6 +187,7 @@ impl acts::Actors for Stage {
                     outcome: went,
                     why: why.map(Into::into),
                     by: None,
+                    by_ask: None,
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
                     undone: Vec::new(),
@@ -315,6 +316,43 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
+/// A care turn, as the voice says, is answered and not journalled; the line after it is.
+#[tokio::test]
+async fn a_care_turn_is_answered_and_not_journalled() {
+    let model = Scripted::new(vec![
+        Turn::says(&["I'm here with you."]),
+        Turn::says(&["Eight degrees."]),
+    ]);
+    let stage = Stage::none();
+    let senses = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(
+        model,
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let care = Line {
+        care: true,
+        ..line("l-1", "I can't go on")
+    };
+    let (decision, _) = hear(&mind, care).await;
+    assert!(decision.said);
+    hear(&mind, line("l-2", "How cold is it?")).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.journalled.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "never journalled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let journalled = stage.journalled.lock().unwrap().clone();
+    assert_eq!(journalled.len(), 1, "{journalled:?}");
+    assert_eq!(journalled[0]["heard"], "How cold is it?");
+}
+
 /// "Forget about the party" is memory's to do (contract 0.105), and the line that asked it, which
 /// names the party, isn't journalled; one that found nothing to forget is told so, and is.
 #[tokio::test]
@@ -437,6 +475,7 @@ fn only_a_computers_line_is_a_note() {
             start_us: 1,
             cut: None,
             earlier: Vec::new(),
+            care: false,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -576,6 +615,7 @@ fn line(id: &str, words: &str) -> Line {
         start_us: 1,
         cut: None,
         earlier: Vec::new(),
+        care: false,
     }
 }
 
@@ -5571,6 +5611,7 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         outcome: went,
         why: None,
         by: by.map(Into::into),
+        by_ask: None,
         at_us: 1,
         took_ms: 800,
         undone: Vec::new(),

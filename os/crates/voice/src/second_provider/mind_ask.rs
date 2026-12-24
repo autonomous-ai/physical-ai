@@ -64,6 +64,8 @@ pub struct AgentLine {
     pub cut: Option<(u64, u32)>,
     /// The lines called before it and never asked ([`super::overtaken`]).
     pub earlier: Vec<Overtook>,
+    /// A care turn ([`crate::care_line::Care::is_turn`]).
+    pub care: bool,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -209,6 +211,7 @@ fn request(
             .max(1),
         line: id,
         cut,
+        care: line.care,
         // One with no line of its own was never judged, so never called.
         earlier: line
             .earlier

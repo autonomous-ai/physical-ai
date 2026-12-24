@@ -55,7 +55,7 @@ fn cut(text: &str) -> String {
 }
 
 /// A line's label and the rest, with a leading bullet or number taken off.
-fn labelled(line: &str) -> Option<(String, &str)> {
+pub(crate) fn labelled(line: &str) -> Option<(String, &str)> {
     let line = line
         .trim()
         .trim_start_matches(|c: char| c == '-' || c == '*' || c == '#' || c.is_ascii_digit())

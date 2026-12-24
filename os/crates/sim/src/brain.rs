@@ -729,6 +729,7 @@ fn answer_lines(
             start_us: line.start_us.max(1),
             cut: cut.clone(),
             earlier: Vec::new(),
+            care: false,
         };
         match ask_mind_unless(asks, &request, &newer) {
             Ok(_) if newer() => {
@@ -2006,6 +2007,7 @@ mod tests {
             start_us,
             cut: None,
             earlier: Vec::new(),
+            care: false,
         }
     }
 

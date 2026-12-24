@@ -213,7 +213,7 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
-  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… */
+  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
@@ -951,7 +951,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean };
@@ -1364,7 +1364,7 @@ export type VoiceTurnTime = { after_ms: number };
 export type Went = "did" | "dropped" | "failed" | "cut";
 
 /** Something that happened, or a change in the picture (`world/events`). */
-export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null };
+export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
 export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound";

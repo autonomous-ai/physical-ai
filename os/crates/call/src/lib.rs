@@ -689,7 +689,8 @@ impl Call {
                 line.named = true;
                 if !stopped {
                     line.a_call = true;
-                    self.called_us = Some(line.ended_us.unwrap_or(now_us));
+                    // A newer call's end stands: the name may be an older line's.
+                    self.called_us = self.called_us.max(Some(line.ended_us.unwrap_or(now_us)));
                 }
                 verdicts.push(verdict_on(line, false, now_us));
             }

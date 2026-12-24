@@ -175,6 +175,7 @@ pub fn dropped_outcome(
         outcome: pai_msgs::Went::Dropped,
         why: Some(why.to_owned()),
         by: by.map(str::to_owned),
+        by_ask: None,
         at_us,
         took_ms: 0,
         undone: Vec::new(),

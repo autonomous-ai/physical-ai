@@ -260,6 +260,11 @@ async fn stream_reply(
         why,
         cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
         earlier: shared.overtaken.beside(request),
+        // Marked before the answer is asked, alone or for a line beside it.
+        care: shared
+            .care
+            .as_ref()
+            .is_some_and(|care| care.is_turn(request)),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's
