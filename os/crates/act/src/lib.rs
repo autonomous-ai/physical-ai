@@ -2309,6 +2309,7 @@ mod tests {
             by_ask: None,
             at_us: 5,
             took_ms: 2_400,
+            undone: Vec::new(),
         };
         let mut next = || {
             heard
