@@ -33,7 +33,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/faces/tracked` | – | `pai-eyes` |
-| `light/command` | kept | `pai-actions`, `pai-cloud` |
+| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `room/presence` | – | `pai-eyes` |
@@ -59,7 +59,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `expression/body` | – | `pai-body`, `pai-peek`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
 | `expression/state` | – | `pai-seen`, `pai-skills`, `pai-voice` |
-| `expression/unplug_state` | – | `pai-skills` |
+| `expression/unplug_state` | – | `pai-skills`, `pai-voice` |
 | `light/request` | event | `pai-light` |
 
 ## Its code and tests
@@ -68,7 +68,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 - **On a lamp:** `os/deploy/product/pai-expression.service`
 - **Tests:** beside the code and in `os/crates/expression/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-expression`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-record`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
 
 <!-- /facts -->
 

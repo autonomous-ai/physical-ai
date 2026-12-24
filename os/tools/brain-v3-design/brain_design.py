@@ -81,6 +81,11 @@ def table_after(lines, header_start):
     raise ValueError("no table starting %r" % header_start)
 
 
+def without_asides(text):
+    """"`pai-world`, for `self.light`, which `pai-thought` and `pai-mind` tell": the last two are no ends of the topic."""
+    return re.sub(r"\bwhich `pai-[a-z]+`(?:(?:,| and) `pai-[a-z]+`)*", "which", text)
+
+
 def split_top(text, seps):
     """`text` split at the first of `seps` outside parentheses: (head, sep, tail)."""
     depth = 0
@@ -99,6 +104,7 @@ def split_top(text, seps):
 def split_all(text, pattern):
     """`text` split at every match of `pattern` outside parentheses."""
     out, depth, start, i = [], 0, 0, 0
+    text = without_asides(text)
     rx = re.compile(pattern)
     while i < len(text):
         ch = text[i]
@@ -135,6 +141,7 @@ def parens(text):
 def names_in(text):
     """Programs and the design's group words in a piece of text, in order."""
     found = []
+    text = without_asides(text)
     for m in re.finditer(r"`([^`]+)`|(every actor|every sense|every program|the choice|the bridge|the why tool)", text):
         if m.group(1) and PROG.match(m.group(1)):
             found.append(m.group(1))
