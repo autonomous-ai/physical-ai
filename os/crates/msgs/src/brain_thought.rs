@@ -176,6 +176,10 @@ pub struct ThoughtStep {
     pub id: String,
     /// When the step began, on the host's monotonic clock.
     pub at_us: u64,
+    /// When the newest picture the step was shown was taken (0.116), on the same clock: how old
+    /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -217,6 +221,9 @@ impl ThoughtStep {
         check_id("id", &self.id)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        if self.seen_at_us == Some(0) {
+            return invalid("seen_at_us is 0".into());
         }
         match (self.cause, &self.cause_id) {
             (StepCause::Change, Some(id)) => check_id("cause_id", id)?,

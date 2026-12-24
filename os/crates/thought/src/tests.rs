@@ -1432,6 +1432,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     let step = ThoughtStep {
         id: "r1-7".into(),
         at_us: 5,
+        seen_at_us: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers,
@@ -2592,9 +2593,19 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         }],
         ..Fresh::default()
     };
-    stream.poll(4_000_000, &awake(), picture);
+    // The step says when its newest picture was taken, and nothing when it was shown none.
+    let seen = |out: Vec<Out>| -> Vec<Option<u64>> {
+        out.iter()
+            .filter_map(|out| match out {
+                Out::Step(step, _) => Some(step.seen_at_us),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(seen(stream.poll(4_000_000, &awake(), picture)), [None]);
     settle().await;
-    stream.poll(4_000_001, &awake(), Fresh::default());
+    let out = stream.poll(4_000_001, &awake(), Fresh::default());
+    assert_eq!(seen(out), [Some(4_000_000)]);
     let asked = model.asked();
     let words = &asked[1].words;
     assert!(

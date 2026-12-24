@@ -216,6 +216,14 @@ pub const OWN_KEEPS: Duration = Duration::from_secs(600);
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
 
+/// How long ago, in words, as both models are told it.
+pub fn ago(since: Duration) -> String {
+    match since.as_secs() {
+        s @ 0..60 => format!("{s} s ago"),
+        s => format!("{} min ago", s / 60),
+    }
+}
+
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. Nothing when nothing was said.
@@ -225,12 +233,7 @@ pub fn own_lines_note(lines: &[Own]) -> String {
     }
     let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
     for line in lines {
-        let ago = line.ago.as_secs();
-        let ago = if ago < 60 {
-            format!("{ago} s ago")
-        } else {
-            format!("{} min ago", ago / 60)
-        };
+        let ago = ago(line.ago);
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
@@ -541,13 +544,22 @@ pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
 /// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
 /// named: what the lamp says, and how it moves saying it, starts from how it feels.
-pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
+/// Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told as
+/// what it sees now (seam 4, 24 Dec).
+pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
+    let since = |at_us: u64| ago(Duration::from_micros(now_us.saturating_sub(at_us)));
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = if seeing.is_empty() {
-        SEES_NOTHING.to_owned()
-    } else {
-        format!("What you see now, and all you see (the rest you haven't seen yet): {seeing}")
+    let sees = match step.seen_at_us {
+        _ if seeing.is_empty() => SEES_NOTHING.to_owned(),
+        Some(at_us) => format!(
+            "What you saw {}, and all you saw (the rest you haven't seen yet): {seeing}",
+            since(at_us)
+        ),
+        // It was shown no picture: its words are from an earlier one.
+        None => {
+            format!("What you last saw, and all you saw (the rest you haven't seen yet): {seeing}")
+        }
     };
     let mood = step
         .answers
@@ -556,7 +568,7 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let feels = (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase()));
     let parts: Vec<String> = feels
         .into_iter()
-        .chain((!aware.is_empty()).then(|| aware.to_owned()))
+        .chain((!aware.is_empty()).then(|| format!("{}: {aware}", since(step.at_us))))
         .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
@@ -590,7 +602,7 @@ an older memory called them. Someone who gives another name is a guest:",
 /// the lamp's own stream of thought holds it, so the talker answers from what the lamp has noticed.
 pub fn aware_note(aware: &str) -> String {
     let mut text = String::from(
-        "\n\nWhat you are aware of now, from your own stream of thought (yours, not the person's):\n",
+        "\n\nWhat you are aware of, from your own stream of thought (yours, not the person's):\n",
     );
     let aware = aware.trim();
     match aware.char_indices().nth(MOST_AWARE_CHARS) {

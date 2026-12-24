@@ -557,12 +557,7 @@ pub const SAID_CHARS: usize = 300;
 
 /// How long ago, said simply.
 fn ago(us: u64) -> String {
-    let s = us / 1_000_000;
-    if s < 60 {
-        format!("{s} s ago")
-    } else {
-        format!("{} min ago", s / 60)
-    }
+    pai_mind::ago(Duration::from_micros(us))
 }
 
 /// One picture from the camera, as `pai-eyes` gives it: a small JPEG, never journaled.
@@ -853,6 +848,8 @@ struct Running {
     took: (usize, usize),
     /// Whether the ask carried a picture.
     seeing: bool,
+    /// When the newest picture it carried was taken.
+    seen_at_us: Option<u64>,
     call: Call,
 }
 
@@ -1367,6 +1364,9 @@ impl Stream {
             .conversation
             .ask_seeing(&self.moment(cause, view, now_us, shown), &images);
         let seeing = shown > 0;
+        let seen_at_us = (self.recent.back())
+            .filter(|frame| seeing && frame.at_us > 0)
+            .map(|frame| frame.at_us);
         self.seen_counts.0 += 1;
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
@@ -1386,6 +1386,7 @@ impl Stream {
             line: self.line(cause, shown),
             took: (self.events.len(), self.lines.len()),
             seeing,
+            seen_at_us,
             call: Call::start(&self.model, ask, STEP_WITHIN),
         });
     }
@@ -1559,6 +1560,7 @@ impl Stream {
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
+                                seen_at_us: running.seen_at_us,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,

@@ -2209,6 +2209,16 @@ fn step() -> Value {
 #[test]
 fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
     let read: ThoughtStep = contract(step(), &["id", "at_us", "cause", "answers"]);
+    // When its newest picture was taken (0.116): a time, or absent.
+    let mut seen = step();
+    seen["seen_at_us"] = json!(4);
+    let seen: ThoughtStep = serde_json::from_value(seen).unwrap();
+    assert!(seen.seen_at_us == Some(4) && seen.check().is_ok());
+    let no_time = ThoughtStep {
+        seen_at_us: Some(0),
+        ..seen
+    };
+    assert!(no_time.check().is_err());
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.cause, StepCause::Change);
     assert_eq!(read.actions[2].kind, ActionKind::Talk);
