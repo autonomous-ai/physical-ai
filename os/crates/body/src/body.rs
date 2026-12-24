@@ -1214,6 +1214,10 @@ pub struct Asked {
     /// [`Self::held_still`] (the PM's 13:35 on #12464); a person's stop ends
     /// it as any other.
     pub program: bool,
+    /// The gesture asked is a skill's or a program's ([`Self::program`]), told by the unit that
+    /// sent it: something somebody started, played whole. A move the lamp makes on its own, such
+    /// as one marked in its words, doesn't end it (`claims::must_beat`).
+    pub whole: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1265,6 +1269,7 @@ impl Asked {
         stopped: false,
         held_still: false,
         program: false,
+        whole: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1305,6 +1310,7 @@ impl Asked {
         stopped: false,
         held_still: false,
         program: false,
+        whole: false,
     };
 }
 
@@ -6156,6 +6162,7 @@ pub(crate) fn run_looking(
         stopped: false,
         held_still: false,
         program: false,
+        whole: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -7920,6 +7927,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Whether each is a program's (`Asked::program`), and the second dance's.
     let (mut playing_program, mut pending_program) = (false, false);
     let mut repeat_program = false;
+    let (mut playing_whole, mut pending_whole, mut repeat_whole) = (false, false, false);
     let mut yielding = false;
     // Such a gesture's ease back: steps since it ended, its offsets then and
     // how far they moved in the step before, counts a step.
@@ -9569,6 +9577,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 asked_by = by;
                 asked_source = source;
                 asked_now.program = repeat_program;
+                asked_now.whole = repeat_whole;
             }
         } else if let Some(clip) = asked_now.gesture
             && asked_by == playing_by.0
@@ -9593,6 +9602,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 (old, since),
             ));
             repeat_program = asked_now.program;
+            repeat_whole = asked_now.whole;
             asked_now.gesture = None;
         }
         match repeat {
@@ -9759,6 +9769,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     (asked_by, asked_source),
                     by,
                     playing.is_some_and(|(old, _)| from_outside(old)),
+                    playing_whole,
                 ) {
                     (!wins && !own_next).then(|| (crate::moves::busy(by.0), by.1))
                 } else if handing_on
@@ -9785,7 +9796,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             } else if let Some((old, _)) = pending
                 && from_outside(old)
-                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by, true)
+                && let Some(wins) =
+                    crate::claims::wins((asked_by, asked_source), pending_by, true, pending_whole)
             {
                 (!wins).then(|| (crate::moves::busy(pending_by.0), pending_by.1))
             } else if !limits.arbitration
@@ -10023,6 +10035,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     pending = Some((clip, begins));
                     pending_by = (asked_by, asked_source);
                     pending_program = asked_now.program;
+                    pending_whole = asked_now.whole;
                     pending_app = asked_now.app;
                     // It stays up for the whole of it: a window that ran
                     // out mid-clip, or `--awake-seconds` shorter than the
@@ -10282,6 +10295,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     (blended.is_none() && gesture_now != [0.0; 5]).then_some((now, gesture_now));
                 playing_by = pending_by;
                 playing_program = pending_program;
+                playing_whole = pending_whole;
                 playing_app = std::mem::take(&mut pending_app);
                 pending = None;
                 carry = blended.map(|(fade, looked)| (fade, now, looked));

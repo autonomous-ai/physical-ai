@@ -4807,6 +4807,7 @@ fn gesture_run_full(
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             };
             (asked, by, source)
         },
@@ -4975,6 +4976,7 @@ fn expression_stream(
             stopped: false,
             held_still: false,
             program: false,
+            whole: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
@@ -5526,6 +5528,7 @@ fn speaking_run_with(
             stopped: false,
             held_still: false,
             program: false,
+            whole: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -6373,6 +6376,7 @@ fn rest_glances_watched(
             stopped: false,
             held_still: false,
             program: false,
+            whole: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -6574,6 +6578,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
@@ -8227,6 +8232,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             stopped: false,
             held_still: false,
             program: false,
+            whole: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -8311,6 +8317,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             stopped: false,
             held_still: false,
             program: false,
+            whole: false,
         },
         |_| {},
     );
@@ -8413,6 +8420,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             }
         },
         |glimpse| {
@@ -9194,6 +9202,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     stopped: false,
                     held_still: false,
                     program: false,
+                    whole: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -9291,6 +9300,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -9393,6 +9403,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -12062,6 +12073,7 @@ fn called_run_by(
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             }
         },
         |glimpse| {
@@ -12177,6 +12189,7 @@ fn called_standing_run(
                 stopped: false,
                 held_still: false,
                 program: false,
+                whole: false,
             }
         },
         |glimpse| {
@@ -16973,72 +16986,78 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
 
 /// A dance someone asked for is danced whole: the move marked in the words that answer them
 /// (`pai-act`'s, at the conversation's rank) is dropped as busy and doesn't end it (hear-m2's 08:08
-/// on #12464, 24 Dec). A move the person asks for still ends it.
+/// on #12464, 24 Dec). So is one over an app's move (blue's 08:25). A move the person asks for still ends it.
 #[test]
 fn a_move_marked_in_the_answer_does_not_end_the_dance_a_person_asked_for() {
     let ms = Duration::from_millis;
     let dance = crate::clips::named("dance_groove").unwrap();
     let look = &crate::clips::LOOKS[1];
-    let run = |asker: &'static str, by: Priority, arbitration: bool| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
-        lamp.arm_moves = true;
-        lamp.overload_clears = 1;
-        let limits = Limits {
-            arbitration,
-            ..gesture_limits()
-        };
-        let time = clock.time.clone();
-        let mut asked = 0;
-        let mut fates = Vec::new();
-        let report = run_told(
-            &mut lamp,
-            &mut clock,
-            limits,
-            Some(HOME),
-            Some(standing(100, 60)),
-            None,
-            || Some((Mood::Resting, 0)),
-            move || {
-                let now = time.get();
-                let (clip, by, source) = match asked {
-                    0 if now >= ms(8_000) => (dance, Priority::Skill, Source::new("skill:dance")),
-                    // Folded, it stands up for the dance first.
-                    1 if now >= ms(14_000) => {
-                        let claimed = Source::new(asker).map(|mut source| {
-                            source.claim = Some(crate::moves::MoveTag {
-                                ticket: 1,
-                                until_us: u64::MAX,
+    let run =
+        |dancer: Option<&'static str>, asker: &'static str, by: Priority, arbitration: bool| {
+            let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let limits = Limits {
+                arbitration,
+                ..gesture_limits()
+            };
+            let time = clock.time.clone();
+            let mut asked = 0;
+            let mut fates = Vec::new();
+            let report = run_told(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some(HOME),
+                Some(standing(100, 60)),
+                None,
+                || Some((Mood::Resting, 0)),
+                move || {
+                    let now = time.get();
+                    let (clip, by, source) = match asked {
+                        0 if now >= ms(8_000) => {
+                            (dance, Priority::Conversation, dancer.and_then(Source::new))
+                        }
+                        // Folded, it stands up for the dance first.
+                        1 if now >= ms(14_000) => {
+                            let claimed = Source::new(asker).map(|mut source| {
+                                source.claim = Some(crate::moves::MoveTag {
+                                    ticket: 1,
+                                    until_us: u64::MAX,
+                                });
+                                source
                             });
-                            source
-                        });
-                        (look, by, claimed)
-                    }
-                    _ => return (Asked::default(), Priority::Conversation, None),
-                };
-                asked += 1;
-                let gesture = Asked {
-                    gesture: Some(clip),
-                    ..Asked::default()
-                };
-                (gesture, by, source)
-            },
-            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
-        );
-        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        fates
-    };
+                            (look, by, claimed)
+                        }
+                        _ => return (Asked::default(), Priority::Conversation, None),
+                    };
+                    asked += 1;
+                    let gesture = Asked {
+                        gesture: Some(clip),
+                        whole: clip.name == dance.name,
+                        ..Asked::default()
+                    };
+                    (gesture, by, source)
+                },
+                |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+            fates
+        };
     let ended = ("dance_groove", "ended: by conversation");
-    for arbitration in [false, true] {
-        let fates = run("pai-act", Priority::Conversation, arbitration);
+    // Its skill's name, or none, as the product sends all but the long dances; and no priority,
+    // so it is the conversation's.
+    for (dancer, arbitration) in [(Some("skill:dance"), false), (None, false), (None, true)] {
+        let fates = run(dancer, "pai-act", Priority::Conversation, arbitration);
         let begun =
             |(name, why): &(&str, &str)| *name == "dance_groove" && why.starts_with("taken");
         assert!(fates.iter().any(begun), "{fates:?}");
         assert!(!fates.contains(&ended), "{fates:?}");
         assert!(
-            fates.contains(&("look_right", "dropped: busy, skill")),
+            fates.contains(&("look_right", "dropped: busy, conversation")),
             "{fates:?}"
         );
-        let fates = run("pai-mind", Priority::Person, arbitration);
+        let fates = run(dancer, "pai-mind", Priority::Person, arbitration);
         assert!(
             fates.contains(&("dance_groove", "ended: by person")),
             "{fates:?}"
