@@ -726,6 +726,10 @@ impl Senses for BusSenses {
         self.said.lock().map_or(0, |said| said.forgot_us)
     }
 
+    fn any_forgot_us(&self) -> u64 {
+        self.said.lock().map_or(0, |said| said.heard_forgot_us)
+    }
+
     fn aware(&self) -> Option<String> {
         let mut held = self.steps.lock().ok()?;
         let (subscriber, newest) = &mut *held;

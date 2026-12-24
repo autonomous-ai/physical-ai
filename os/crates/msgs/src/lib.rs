@@ -313,6 +313,8 @@ pub mod memory_note;
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// `memory/record`: what the lamp did and why, a row at a time, kept for a day (contract 0.124).
+pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
 

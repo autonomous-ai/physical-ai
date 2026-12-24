@@ -24,6 +24,7 @@ pub mod model;
 pub mod moment;
 pub mod outcomes;
 pub mod own;
+mod record;
 pub mod repair;
 pub mod rules;
 pub mod search;
@@ -32,6 +33,7 @@ pub mod time;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
+use pai_msgs::memory_record::Withheld;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -361,6 +363,10 @@ pub trait Senses: Send + Sync + 'static {
     fn forgot_us(&self) -> u64 {
         0
     }
+    /// As [`Senses::forgot_us`], a forget of one thing too, after which the talk goes on.
+    fn any_forgot_us(&self) -> u64 {
+        self.forgot_us()
+    }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
@@ -475,6 +481,11 @@ pub struct Mind {
     /// lamp's only once it is over ([`Self::saying_note`]).
     saying: std::sync::Mutex<Option<(u64, String)>>,
     line_ended: tokio::sync::Notify,
+    /// The day's record (`record`), once it is kept.
+    record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
+    /// When words the record may not have were last said here, or words told from them, on the
+    /// mind's clock, and why it may not ([`Self::withheld`]).
+    withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -733,7 +744,81 @@ impl Mind {
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
+            record: std::sync::OnceLock::new(),
+            withheld_us: std::sync::Mutex::default(),
         })
+    }
+
+    /// Hands what it asks and is answered to the day's record from now on (contract 0.124).
+    pub fn recording(&self, record: pai_ipc::day_record::DayRecord) {
+        let _ = self.record.set(record);
+    }
+
+    /// The record's rows for the decision `id`, which begins now. `care`: a care turn's own.
+    fn telling(&self, id: &str, cause: Value, care: bool) -> record::Telling {
+        let mut telling = record::Telling::new(self.record.get(), id, cause);
+        if care {
+            self.withhold(Withheld::Care);
+        }
+        if let Some(why) = self.withheld() {
+            telling.withhold(why);
+        }
+        telling
+    }
+
+    /// What an answer is told before it asks the model: the world view, and which of its first
+    /// reads gave nothing. A forget read with them counts for it.
+    fn told_from(&self, telling: &mut record::Telling, world: Option<&Value>, none: &[bool]) {
+        if let Some(why) = self.withheld() {
+            telling.withhold(why);
+        }
+        telling.facts(world, none);
+    }
+
+    /// The last row of `telling`. What it said may say again the words kept out of it, and the next
+    /// answer is told of it.
+    fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
+        if decision.said
+            && let Some(why) = telling.withheld().or_else(|| self.withheld())
+        {
+            self.withhold(why);
+        }
+        telling.ended(decision, ended, sent);
+    }
+
+    /// Words the record may not have were heard or said now.
+    fn withhold(&self, why: Withheld) {
+        if let Ok(mut told) = self.withheld_us.lock() {
+            *told = Some((clock::now_us(), why));
+        }
+    }
+
+    /// Whether an answer now is told of words the record may not have: a care turn's, or some from
+    /// before a forget, as the talker is told what was said for [`OWN_KEEPS`].
+    fn withheld(&self) -> Option<Withheld> {
+        let since = |at_us| Duration::from_micros(clock::now_us().saturating_sub(at_us));
+        self.withheld_since()
+            .filter(|(at_us, _)| since(*at_us) < OWN_KEEPS)
+            .map(|(_, why)| why)
+    }
+
+    /// When such words were last heard or said, however long ago, and why they may not be kept.
+    fn withheld_since(&self) -> Option<(u64, Withheld)> {
+        let ours = self.withheld_us.lock().ok().and_then(|told| *told);
+        let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
+        ours.into_iter()
+            .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+            .max_by_key(|(at_us, _)| *at_us)
+    }
+
+    /// The lamp's lines, as they were heard to their end: one within [`OWN_KEEPS`] of such words may
+    /// say them, and it is told for as long from its own time, not from when it was written.
+    fn withhold_while_told(&self, said: &[Own], now_us: u64) {
+        if let Some((at_us, why)) = self.withheld_since()
+            && let Ok(mut told) = self.withheld_us.lock()
+        {
+            *told = Some((record::carried_to(at_us, said, now_us), why));
+        }
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -825,6 +910,11 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            telling: self.telling(
+                &id,
+                serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
+                line.care,
+            ),
         };
         // No words, of a sound that cut an answer: the model says what is said now.
         let wordless = line.words.trim().is_empty();
@@ -905,6 +995,7 @@ impl Mind {
             said: answer.said,
             quiet: quiet.map(str::to_owned),
         };
+        self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
             self.publish(decision.clone()).await;
@@ -953,6 +1044,8 @@ impl Mind {
             .iter()
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
@@ -1025,6 +1118,10 @@ impl Mind {
             let results = self
                 .act(turn, id, line, (&settings, &apps), &calls, answer)
                 .await;
+            for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
+                let ask = format!("{id}-a{}", at + 1);
+                answer.telling.result(&ask, &call.name, result);
+            }
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -1074,6 +1171,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+        self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
@@ -1106,7 +1204,7 @@ impl Mind {
         ask: Ask,
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
-        let mut pieces = self.model.ask(ask);
+        let mut pieces = answer.telling.ask(self.model.as_ref(), ask);
         answer.rounds.push(Round {
             asked: answer.asked_at(),
             came: None,
@@ -1800,6 +1898,7 @@ impl Mind {
                 .await
                 .unwrap_or_default();
         let now_us = clock::now_us();
+        self.withhold_while_told(&said, now_us);
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
@@ -1943,6 +2042,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Its rows of the day's record.
+    telling: record::Telling,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.
