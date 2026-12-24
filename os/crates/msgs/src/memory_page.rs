@@ -6,12 +6,15 @@
 //! is private: only the server subscribes, and the reply goes to that caller
 //! alone, as `memory/person`'s does.
 //!
-//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned"}`, or
+//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments"}`, or
 //! `{"page": "person", "who": SLOT}`. The answer is `{"page", "day", "text"}`:
 //! `day` is the page's local day (`YYYY-MM-DD`) for a day's page, else null,
 //! and `text` is the page as written, its newest lines when it is longer than
 //! [`MOST_BYTES`]. An empty `text` means there is no such page yet; it is not
 //! an error.
+//!
+//! `moments` is the moments kept for good (contract 0.103), oldest first:
+//! `- YYYY-MM-DD HH:MM what happened (felt happy)` a line, never a picture.
 //!
 //! `learned` is `pai-learn`'s list of what it has learned about the people
 //! the lamp talks with (contract 0.100), one `- sentence` a line, written by
@@ -41,6 +44,8 @@ pub enum Page {
     Myself,
     /// What `pai-learn` has learned about the people (contract 0.100).
     Learned,
+    /// The moments kept for good, a line each (contract 0.103).
+    Moments,
     /// One person's page, by memory's id for them (`owner` for the owner).
     Person(String),
 }
@@ -56,6 +61,7 @@ impl Page {
             ("place", 1) => Some(Self::Place),
             ("self", 1) => Some(Self::Myself),
             ("learned", 1) => Some(Self::Learned),
+            ("moments", 1) => Some(Self::Moments),
             ("person", 2) => {
                 let who = ask.get("who")?.as_str()?;
                 person_id(who).then(|| Self::Person(who.to_owned()))
@@ -72,6 +78,7 @@ impl Page {
             Self::Place => "place",
             Self::Myself => "self",
             Self::Learned => "learned",
+            Self::Moments => "moments",
             Self::Person(_) => "person",
         }
     }

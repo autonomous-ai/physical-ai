@@ -1,0 +1,8 @@
+# A sudden sound reaches the stream (contract 0.106, the PM's 03:16 on 24 Dec: a strange sound got no reaction of its own).
+# He arrives and sits, quiet; at 0:20 a knock, and its rattle a second later. `pai-world` tells it once on `world/events`
+# (`sudden_sound`); `pai-thought` steps at once on it, is told it, and what the step asks of the body plays.
+0:05 arrive
+0:08 sit
+0:20 knock
+0:21 knock
+0:35 end

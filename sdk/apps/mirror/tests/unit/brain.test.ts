@@ -96,6 +96,36 @@ test('a decision names its skill, its verdict and its reason, and an outcome of 
   assert.deepEqual(trace[0].followed, ['voice say hello · 1210 ms did']);
 });
 
+const turn = { id: 's1-0', cause: 's1', from: 'thought', kind: 'body', turn: 'given', at_us: 5 };
+const verdict = { about: 'impulse', choice: 'go', probability: 1, answers: {}, by: 'rule', took_ms: 0, shadow: false,
+  impulse: 's1-0', verdict: 'go', why: 'given', to: 'skill', opening: 'settled', deadline_ms: 20_000 };
+const nodded = { ask: 's1-0', cause: 's1', who: 'body', what: 'nod', outcome: 'did', at_us: 9, took_ms: 700 };
+
+test('an asked act is one entry named by its kind and who asked, whichever of its two topics comes first', () => {
+  for (const order of [['act/turns', 'policy/decisions'], ['policy/decisions', 'act/turns']]) {
+    const { brain } = model();
+    for (const topic of order) brain.hear(topic, topic === 'act/turns' ? turn : verdict);
+    brain.hear('robot/outcome', nodded);
+    const { trace } = brain.view();
+    assert.equal(trace.length, 1, order[0] + ' first');
+    assert.deepEqual([trace[0].label, trace[0].verdict, trace[0].why], ['body, asked by thought → skill · opening settled', 'go', 'given']);
+    assert.deepEqual(trace[0].followed, ['body nod · 700 ms did'], 'joined by its ask, as its cause names the step');
+  }
+});
+
+test('act/turns alone tells every turn, so the panel works once policy/decisions is gone', () => {
+  const { brain } = model();
+  brain.hear('act/turns', { ...turn, turn: 'follows' });
+  brain.hear('act/turns', turn);
+  brain.hear('act/turns', { ...turn, id: 's2-0', kind: 'talk', turn: 'passed', why: 'busy' });
+  brain.hear('robot/outcome', nodded);
+  assert.deepEqual(brain.view().trace.map(e => [e.label, e.verdict, e.why, e.followed.length]), [
+    ['talk, asked by thought', 'dropped', 'busy', 0],
+    ['body, asked by thought', 'go', 'given', 1],
+    ['body, asked by thought', 'wait', 'follows', 0],
+  ]);
+});
+
 test('an outcome with no decision before it stands on its own, with who cut or outranked it', () => {
   const { brain } = model();
   brain.hear('robot/outcome', { ask: 'a9', cause: null, who: 'body', what: 'nod', outcome: 'cut', why: 'higher', by: 'person', at_us: 1, took_ms: 90 });
@@ -125,7 +155,7 @@ test('the trace is newest first and never longer than its limit', () => {
 test('messages that are not what the contract says are ignored, never thrown on', () => {
   const { brain } = model();
   for (const bad of [null, 'text', 3, [], {}, { impulses: 'x' }, { self: 5 }]) {
-    for (const topic of ['world/state', 'skills/impulses', 'policy/decisions', 'mind/decision', 'robot/outcome']) brain.hear(topic, bad);
+    for (const topic of ['world/state', 'skills/impulses', 'act/turns', 'policy/decisions', 'mind/decision', 'robot/outcome']) brain.hear(topic, bad);
   }
   const view = brain.view();
   assert.deepEqual([view.held, view.trace], [[], []]);

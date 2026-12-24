@@ -8,7 +8,7 @@ It moves nothing itself: `pai-choice` carries out a step's actions.
 ## Command line
 
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
+pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID]
 ```
 
 - `--second-config`: the voice's `second.json`. The stream reads its `llm_credential_file`, and
@@ -38,6 +38,8 @@ door.
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
   into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
   `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
+- `--seen-dir`: where the day's descriptions of what it saw are kept ("What it saw today", below);
+  the unit gives `/var/lib/pai-thought`. With none, nothing is described or kept.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
@@ -64,7 +66,8 @@ parts it holds, never their words (`src/day.rs`).
 
 **Asked again.** `pai-thought` may start before `pai-memory` answers (its unit starts after
 `pai-world` only, and memory opens its store first). So memory is asked again in the background:
-every 30 s until it has answered, then every hour. When the pages it gives differ from the
+1 s after a miss, then after twice as long each time, to every 30 s at most, until it has
+answered, then every hour. When the pages it gives differ from the
 opening's, they take the opening's place, and the conversation, its history and the day so far
 stay (`Stream::set_opening`). An hour's ask also brings the new yesterday after midnight. No
 answer changes nothing, so a memory down for a moment never takes the pages out (`day::Refresh`).
@@ -79,8 +82,8 @@ second); what arrives during that ask came after the forget, and is told.
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
 it does and, for one with several steps, their names. A forget keeps it. At a switch every
-program starts at once, so a list not given in those 5 s is asked again in the background every
-30 s, never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+program starts at once, so a list not given in those 5 s is asked again in the background as
+memory's pages are (after 1 s, up to every 30 s), never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
 place at the opening's end, the day's parts and the conversation kept. The journal says "the
 skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
 skills", never a skill's words.
@@ -327,7 +330,7 @@ to say, and the talker words it), args that are no object, an action with nothin
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
 whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
-`set_timer` (the writer that asks it lands with the switch after 10:00); one without seconds the contract takes is left out, and the rest of
+`set_timer` (`pai-act` asks it); one without seconds the contract takes is left out, and the rest of
 the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
 
@@ -351,6 +354,8 @@ feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no ac
 their own, so nothing plays twice and `pai-talk` has the last say. The moves go by the body's own
 names (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
+
+**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none: the talker asks the person first, and nothing starts without a yes.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.
@@ -394,6 +399,44 @@ newest 4 exchanges, starting from the previous summary. It's swapped in at a qui
 step running and no change waiting. A failed summary is asked again only once the history has
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
+
+## What it saw today
+
+A picture is shown to the stream as it comes and then dropped. What it showed is written down
+fully (`describe.rs`; the PM's 23:49 on #12464, point 5), so the stream can remember it later in
+the day.
+
+- **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
+  at a time, and one starts at most every 10 s. One not whole in 20 s is let go.
+- **What is asked:** `deploy/robots/lamp/thought/describe.md`, with the last description and the
+  picture. For the same scene the model answers `same`, and nothing is written.
+- **What is kept** (`seen.rs`): `{at_ms, felt, text}` in `seen.jsonl`, for one day: the picture's time,
+  the feeling the last step named, and the description, up to 4,096 bytes. The day is at most 4 MB of
+  words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
+- **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
+  day at once, and the description under way, since any of them may hold what was forgotten; so does
+  a forget of one thing (`memory/forgot_one`, contract 0.108), which leaves the conversation. When the
+  camera closes, the one under way goes. A factory reset wipes the folder.
+- **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
+  written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
+- **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
+  up the rest of the day (`SeenDay::look_up`).
+
+### A moment kept for good
+
+A moment with strong feeling, like a birthday or big news, is kept with its picture (`moment.rs`,
+contract 0.103). Only the model decides that: it writes `- note: to keep: <what happened>`, and the
+parser gives the note `args.keep`.
+
+- **Which picture:** the newest one taken by the time that step began, at most 15 s before it. With none,
+  only the note's words are kept, as any note's are, and the journal says so.
+- **Then:** a call of its own describes that picture fully, beside the thought, and both go to
+  `pai-memory` as a private `memory/remember` ask, `{op: "moment", …}`, the picture attached. With no
+  description the picture still goes, with what happened.
+- **At most one a minute,** so a long moment named at every step is one.
+- **Let go:** when the camera closes or something is forgotten, a moment not yet handed over goes.
+- **Asked once:** a memory that isn't there or refuses loses the picture; the journal says why, never
+  its words.
 
 ## `thought/listening`
 

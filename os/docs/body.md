@@ -1904,7 +1904,8 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 - **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
   followed. A stop is not a freeze.
 
-Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
+lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.
 
 ### Its moves held (`gate/hold`)
 
@@ -2950,8 +2951,8 @@ What the body does with the request:
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
   outside stands a folded lamp up at any hour. On Brain v3 a skill such as
-  Stretch break that starts by itself is raised as an impulse, and
-  `pai-choice` decides the moment ([skills.md](skills.md), "The ask"); the
+  Stretch break starts nothing by itself: the stream picks when it runs
+  ([skills.md](skills.md), "The stream picks when a skill runs"); the
   old Policy's question ("not late at night or early in the morning") and
   the ask switch went with `pai-policy` (#11999).
 - Each gesture asked, taken or dropped, is one journal line with why; one
@@ -5179,9 +5180,9 @@ lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
 over 0.8 s, held a second and eased back over one, with the head and the base
 left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
 level, as the clips are. **A lean and the look after it overlap** (the PM's 05:58 item 1 on #12464):
-- **Said done once it's in.** Its `robot/outcome` is `did` 35 body steps (0.7 s) after it begins playing (`clips::LEAN_IN_STEPS`), all the way in, and its later end isn't said again: the ask's slot takes one end. `pai-choice`'s next move of the step (a "lean, then look") then follows a beat later, over the lean's way back. Before this, the look waited for the whole 2.9 s.
+- **Said done once it's in.** Its `robot/outcome` is `did` 35 body steps (0.7 s) after it begins playing (`clips::LEAN_IN_STEPS`), all the way in, and its later end isn't said again: the ask's slot takes one end. `pai-act`'s next move of the step (a "lean, then look") then follows a beat later, over the lean's way back. Before this, the look waited for the whole 2.9 s.
 - **It hands over 60 % in** (`clips::LEAN_HANDS_OVER`, 4 of its 29 frames), the one built-in clip with a hand-over point (`blend::hand_over_at`), at the same share at any pace it's played. A newer move from there is laid over its way back, so the arm eases back while the head turns, the way a person leaning in turns their head as they lean.
-- **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-choice`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
+- **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-act`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
 - **A call ends a lean rather than pausing it**, as it does every gesture with a hand-over point.
 - Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`.
 

@@ -24,12 +24,21 @@ pub const LEAST: f32 = 0.9;
 /// 49 reach [`LEAST`]. Talk reaches it two to three times as often, which costs
 /// something only in the minutes the lamp speaks.
 pub const LEAST_OVER_ITS_VOICE: f32 = 0.7;
+/// The bar while a skill moves the lamp, as a dance does, and it doesn't speak. Of 72 bare
+/// "stop"s by computer voices with room echo, 43 reach it and 27 reach [`LEAST`]
+/// (hear-m2, #12464, 24 Dec). Talk reaches it about twice as often, and a wrong
+/// one holds the body for 3 s.
+pub const LEAST_OVER_A_MOVE: f32 = 0.8;
 /// Its voice counts for this long after it: the model looks back over 1.3 s,
 /// and the voice falls silent at a person's first sound, before the word is out.
 pub const ITS_VOICE_LASTS_US: u64 = 1_500_000;
 /// A word's score counts from here in the journal, though it is not said:
 /// one played run then shows what every bar would have heard.
 pub const NEAR: f32 = 0.5;
+/// The same while the lamp speaks. Its voice hides a word: two real "stop"s
+/// over a story left no trace from [`NEAR`] (24 Dec, #12464), so the journal
+/// couldn't say whether they were faint or not listened to.
+pub const NEAR_OVER_ITS_VOICE: f32 = 0.3;
 /// Two grids of 80 ms steps, 40 ms apart: over 20 of the Mac's voices a
 /// bare "Wait." reached the bar for 12, and for 4 with one grid.
 pub const STEP_MS: usize = 40;
@@ -47,9 +56,10 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// The bar for `score` at `now_us`, the lamp last speaking at `spoke_us`.
-    pub fn at(&mut self, score: f32, spoke_us: Option<u64>, now_us: u64) -> f32 {
-        let least = bar(spoke_us, now_us);
+    /// The bar for `score` at `now_us`, the lamp last speaking at `spoke_us`,
+    /// and `acts` if a skill moves it.
+    pub fn at(&mut self, score: f32, spoke_us: Option<u64>, acts: bool, now_us: u64) -> f32 {
+        let least = bar(spoke_us, acts, now_us);
         if score < LEAST_OVER_ITS_VOICE {
             self.run = None;
             return least;
@@ -64,16 +74,18 @@ impl Bar {
 }
 
 /// The bar at `now_us`, the lamp last speaking at `spoke_us`.
-fn bar(spoke_us: Option<u64>, now_us: u64) -> f32 {
+fn bar(spoke_us: Option<u64>, acts: bool, now_us: u64) -> f32 {
     if spoke_us.is_some_and(|us| now_us.saturating_sub(us) <= ITS_VOICE_LASTS_US) {
         LEAST_OVER_ITS_VOICE
+    } else if acts {
+        LEAST_OVER_A_MOVE
     } else {
         LEAST
     }
 }
 
-/// The best score of each run that stays from [`NEAR`] to under the bar, for
-/// the journal alone.
+/// The best score of each run that stays from [`NEAR`], or over its voice
+/// from [`NEAR_OVER_ITS_VOICE`], to under the bar, for the journal alone.
 #[derive(Default)]
 pub struct Nears {
     best: f32,
@@ -84,13 +96,18 @@ impl Nears {
     /// A step's score, and the bar at that step: a run's best, once it is
     /// over and never reached the bar.
     pub fn score(&mut self, score: f32, least: f32) -> Option<f32> {
-        if score >= NEAR {
+        let from = if least <= LEAST_OVER_ITS_VOICE {
+            NEAR_OVER_ITS_VOICE
+        } else {
+            NEAR
+        };
+        if score >= from {
             self.best = self.best.max(score);
             self.reached |= score >= least;
             return None;
         }
         let run = std::mem::take(self);
-        (run.best >= NEAR && !run.reached).then_some(run.best)
+        (run.best > 0.0 && !run.reached).then_some(run.best)
     }
 }
 
@@ -171,17 +188,36 @@ mod tests {
 
     #[test]
     fn the_bar_is_lower_over_the_lamps_voice_and_a_moment_after_it() {
-        assert_eq!(bar(None, 9_000_000), LEAST);
-        assert_eq!(bar(Some(9_000_000), 9_000_000), LEAST_OVER_ITS_VOICE);
-        assert_eq!(bar(Some(9_000_000), 10_500_000), LEAST_OVER_ITS_VOICE);
-        assert_eq!(bar(Some(9_000_000), 10_500_001), LEAST);
+        assert_eq!(bar(None, false, 9_000_000), LEAST);
+        assert_eq!(bar(None, true, 9_000_000), LEAST_OVER_A_MOVE);
+        assert_eq!(bar(Some(9_000_000), true, 9_000_000), LEAST_OVER_ITS_VOICE);
+        assert_eq!(bar(Some(9_000_000), false, 9_000_000), LEAST_OVER_ITS_VOICE);
+        assert_eq!(
+            bar(Some(9_000_000), false, 10_500_000),
+            LEAST_OVER_ITS_VOICE
+        );
+        assert_eq!(bar(Some(9_000_000), false, 10_500_001), LEAST);
+    }
+
+    #[test]
+    fn a_word_over_a_move_counts_from_its_own_bar() {
+        let (mut bar, mut once, now) = (Bar::default(), Once::default(), Instant::now());
+        let mut heard = |score, acts| {
+            let least = bar.at(score, None, acts, 9_000_000);
+            once.score(score, least, now)
+        };
+        assert!(!heard(0.75, true), "its voice's bar is not a move's");
+        assert!(heard(0.82, true));
+        assert!(!heard(0.1, false));
+        assert!(!heard(0.82, false), "begun in the quiet");
+        assert!(!heard(0.82, true), "the same word, as a move begins");
     }
 
     #[test]
     fn a_score_up_since_the_quiet_is_no_stop_as_the_lamp_begins_to_speak() {
         let (mut bar, mut once, now) = (Bar::default(), Once::default(), Instant::now());
         let mut heard = |score, spoke_us| {
-            let least = bar.at(score, spoke_us, 9_000_000);
+            let least = bar.at(score, spoke_us, false, 9_000_000);
             once.score(score, least, now)
         };
         assert!(!heard(0.8, None));
@@ -190,10 +226,13 @@ mod tests {
         assert!(heard(0.8, Some(9_000_000)), "a word over its voice");
         // A run begun over its voice keeps its bar too.
         let mut bar = Bar::default();
-        assert_eq!(bar.at(0.75, Some(1), 1), LEAST_OVER_ITS_VOICE);
-        assert_eq!(bar.at(0.75, Some(1), 9_000_000), LEAST_OVER_ITS_VOICE);
+        assert_eq!(bar.at(0.75, Some(1), false, 1), LEAST_OVER_ITS_VOICE);
+        assert_eq!(
+            bar.at(0.75, Some(1), false, 9_000_000),
+            LEAST_OVER_ITS_VOICE
+        );
         bar.forget();
-        assert_eq!(bar.at(0.75, Some(1), 9_000_000), LEAST);
+        assert_eq!(bar.at(0.75, Some(1), false, 9_000_000), LEAST);
     }
 
     #[test]
@@ -213,6 +252,17 @@ mod tests {
         assert_eq!(nears.score(0.8, LEAST_OVER_ITS_VOICE), None);
         assert_eq!(nears.score(0.8, LEAST), None);
         assert_eq!(nears.score(0.1, LEAST), None);
+    }
+
+    #[test]
+    fn a_faint_word_is_near_only_over_the_lamps_voice() {
+        for (least, near) in [(LEAST_OVER_ITS_VOICE, Some(0.35)), (LEAST, None)] {
+            let mut nears = Nears::default();
+            let said = [0.1, 0.35, 0.32, 0.1]
+                .iter()
+                .find_map(|&s| nears.score(s, least));
+            assert_eq!(said, near);
+        }
     }
 
     #[test]

@@ -14,8 +14,8 @@ use pai_name::{
     said::GAP,
 };
 use pai_stop::{
-    Bar, LEAST, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own,
-    speech::Speech as Speaks,
+    Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
+    STEP_MS, own::Own, speech::Speech as Speaks,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -225,7 +225,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let mut voice = Voice::on(&bus)?;
     let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
     log(&format!(
-        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} step_ms={STEP_MS}",
+        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} over_a_move={LEAST_OVER_A_MOVE} step_ms={STEP_MS}",
         started.elapsed().as_millis()
     ));
     let mut bar = Bar::default();
@@ -313,9 +313,18 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                             counts.steps += given.scores.len() as u64;
                             let steps = given.scores.len();
                             for (at, score) in given.scores.iter().enumerate() {
-                                let least = bar.at(score.name, voice.spoke_us, monotonic_us());
+                                let now_us = monotonic_us();
+                                let least = bar.at(
+                                    score.name,
+                                    voice.spoke_us,
+                                    voice.acting.performs(now_us),
+                                    now_us,
+                                );
                                 if let Some(best) = nears.score(score.name, least) {
-                                    log(&format!("near a stop word: score={best:.3}"));
+                                    log(&format!(
+                                        "near a stop word: score={best:.3} lamp={}",
+                                        voice.doing(now_us)
+                                    ));
                                 }
                                 // A word counts from the step there is
                                 // speech with it, if its score is still up.

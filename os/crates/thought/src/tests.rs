@@ -281,9 +281,25 @@ fn about_them_is_only_a_notes_and_needs_a_fact() {
     assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
 }
 
+/// A moment to keep is a note, typed, with its words alone; any other kind keeps its text.
+#[test]
+fn to_keep_is_only_a_notes_and_needs_what_happened() {
+    let record = record::parse(
+        "thought: x\nactions:\n- note: To keep: her birthday, a cake\n- talk: to keep: it short",
+    )
+    .unwrap();
+    assert_eq!(record.actions[0].what, "her birthday, a cake");
+    assert_eq!(record.actions[0].args.get("keep"), Some(&json!(true)));
+    assert_eq!(record.actions[1].what, "to keep: it short");
+    assert!(record.actions[1].args.is_empty());
+    let refused = record::parse("thought: x\nactions:\n- note: to keep:").unwrap_err();
+    assert_eq!(refused, Refused("an action with nothing to do"));
+}
+
 #[test]
 fn the_opening_asks_for_the_note_the_parser_types() {
     assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
+    assert!(crate::stream::DEFAULT_OPENING.contains(record::TO_KEEP));
 }
 
 #[test]
@@ -1899,10 +1915,6 @@ fn the_light_is_told_in_words_with_whose_it_is() {
     let warm = json!({"on": true, "colour": "warm", "level": 3});
     let told = |s: serde_json::Value| lit_of(&show(s), 7).map(|lit| (lit.shows, lit.whose));
     assert_eq!(
-        told(json!({"request": request("pai-choice", warm.clone()), "taken_at_us": 5})),
-        Some(("warm at level 3".into(), "the light you asked for".into()))
-    );
-    assert_eq!(
         told(json!({"request": request("pai-act", warm.clone()), "taken_at_us": 5})),
         Some(("warm at level 3".into(), "the light you asked for".into()))
     );
@@ -1926,12 +1938,12 @@ fn the_light_is_told_in_words_with_whose_it_is() {
     // brightest, a person's light without its time (Reviewer 1 on #12687).
     let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
     assert_eq!(
-        told(json!({"request": request("pai-choice", odd), "taken_at_us": 5})),
+        told(json!({"request": request("pai-act", odd), "taken_at_us": 5})),
         None
     );
     let bright = json!({"on": true, "colour": "warm", "level": 9});
     assert_eq!(
-        told(json!({"request": request("pai-choice", bright), "taken_at_us": 5})),
+        told(json!({"request": request("pai-act", bright), "taken_at_us": 5})),
         None
     );
     assert_eq!(told(json!({"person": warm.clone()})), None);
@@ -2330,6 +2342,37 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     std::thread::sleep(AT_MOST_EVERY);
     glimpses.ask();
     assert_eq!(take(&mut glimpses), Given::NoPicture);
+}
+
+/// A picture asked for before a forget is never taken, though it comes after it; the next is.
+#[test]
+fn a_picture_on_its_way_at_a_forget_is_let_go() {
+    use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
+    let (give, given) = std::sync::mpsc::channel::<Given>();
+    let mut glimpses = Glimpses::start_with(move |calls| {
+        calls.serve(|| given.recv().unwrap_or(Given::Failed));
+    });
+    let picture = |mark: u8| Given::Picture(vec![mark], None);
+    let within = |glimpses: &mut Glimpses| {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_millis(300) {
+            if let Some(given) = glimpses.taken() {
+                return Some(given);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        None
+    };
+    glimpses.ask();
+    glimpses.forget();
+    give.send(picture(1)).unwrap();
+    assert_eq!(within(&mut glimpses), None, "asked for before the forget");
+    std::thread::sleep(AT_MOST_EVERY);
+    // With none on its way, a forget costs the next picture nothing.
+    glimpses.forget();
+    glimpses.ask();
+    give.send(picture(2)).unwrap();
+    assert_eq!(within(&mut glimpses), Some(picture(2)));
 }
 
 /// The camera's permission taken back with a picture in the history, one in the step under way
@@ -2773,6 +2816,28 @@ fn a_talk_carries_the_steps_move_light_and_feeling() {
     assert!(packed.actions[0].check().is_ok());
     let quiet = record::parse("the mood: calm\nactions:\n- body: lean\n- light: warm\n").unwrap();
     assert_eq!(record::packaged(quiet.clone(), true), quiet);
+}
+
+/// A step's task goes with its talk, or as one: the talker asks first, and hears the yes
+/// (contract 0.109).
+#[test]
+fn a_task_is_asked_with_the_steps_talk_or_as_one() {
+    let both = "actions:\n- task: find a pancake recipe\n- body: nod\n- talk: tell him you can\n";
+    let packed = record::packaged(record::parse(both).unwrap(), true);
+    assert_eq!(packed.actions.len(), 1);
+    assert_eq!(packed.actions[0].what, "tell him you can");
+    let args = serde_json::to_value(&packed.actions[0].args).unwrap();
+    assert_eq!(
+        args,
+        json!({"moves": ["nod"], "task": "find a pancake recipe"})
+    );
+    let alone = "actions:\n- light: warm\n- task: find a pancake recipe\n- note: he cooks\n";
+    let packed = record::packaged(record::parse(alone).unwrap(), true);
+    let kinds: Vec<Kind> = packed.actions.iter().map(|act| act.kind).collect();
+    assert_eq!(kinds, [Kind::Talk, Kind::Note]);
+    assert_eq!(packed.actions[0].args["task"], "find a pancake recipe");
+    assert_eq!(packed.actions[0].args["light"], "warm");
+    assert!(packed.actions[0].check().is_ok());
 }
 
 /// Every move the record takes reaches the talker by a name it has a mark for, so a look goes

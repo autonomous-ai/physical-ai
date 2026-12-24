@@ -445,6 +445,17 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
     assert_eq!(said(&mut call, 302 * S), []);
 }
 
+#[test]
+fn only_a_hearing_under_the_bar_is_nearly_the_name() {
+    for (score, nearly) in [(0.899, Some(0.899)), (0.9, None)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        assert_eq!(call.nearly_named("l-1"), None);
+        call.heard(score, 100 * S);
+        assert_eq!(call.nearly_named("l-1"), nearly);
+    }
+}
+
 /// A name nearly heard, and nearly written after a greeting, is a call; neither
 /// is one alone, nor a greeting to someone else.
 #[test]
@@ -840,6 +851,72 @@ fn a_stop_word_after_the_name_still_stops_at_once() {
         let verdicts = said(&mut call, 100 * S + 40 * MS);
         assert_eq!(verdicts, [("l-1".into(), false, Some(CallKind::Pause))]);
         assert_eq!(said(&mut call, 102 * S), []);
+    }
+}
+
+#[test]
+fn words_that_end_in_the_stop_the_model_heard_never_take_it_back() {
+    let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
+    for moves in [false, true] {
+        let over = || {
+            if moves {
+                over_a_move()
+            } else {
+                over_its_words()
+            }
+        };
+        // The name written wrong: the sound and the words both have the stop.
+        let mut call = over();
+        call.stop_heard(None, 101 * S);
+        assert_eq!(said(&mut call, 101 * S), [("l-1".into(), false, pause)]);
+        words(&mut call, "l-1", "Hey land, stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
+
+        // The model heard it in the name, and the pause was taken back.
+        let mut call = over();
+        call.stop_heard(None, 100 * S + 200 * MS);
+        said(&mut call, 100 * S + 200 * MS);
+        call.heard(0.97, 100 * S + 400 * MS);
+        said(&mut call, 101 * S);
+        words(&mut call, "l-1", "Hey land, stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
+
+        // Its own name set the model off: a request that ends so is answered.
+        let mut call = over();
+        call.stop_heard(None, 100 * S + 200 * MS);
+        let mut verdicts = said(&mut call, 100 * S + 200 * MS);
+        call.heard(0.97, 100 * S + 400 * MS);
+        verdicts.extend(said(&mut call, 101 * S));
+        words(&mut call, "l-1", "Hey Lamp, something quiet.", 102 * S);
+        verdicts.extend(said(&mut call, 102 * S));
+        assert!(
+            verdicts.last().is_some_and(|(_, open, _)| *open),
+            "{verdicts:?}"
+        );
+        assert!(
+            verdicts.iter().all(|(.., kind)| *kind != stop),
+            "{verdicts:?}"
+        );
+
+        // A request is still answered, and with no sound of a stop nothing stops.
+        let mut call = over();
+        call.stop_heard(None, 101 * S);
+        said(&mut call, 101 * S);
+        words(&mut call, "l-1", "Hey Lamp, stop the music.", 102 * S);
+        let verdicts = said(&mut call, 102 * S);
+        assert!(
+            verdicts
+                .iter()
+                .all(|(_, open, kind)| *open && *kind != stop)
+        );
+        assert_eq!(verdicts.len(), 1);
+        let mut call = over();
+        words(&mut call, "l-1", "Hey Tom, stop.", 102 * S);
+        assert!(
+            said(&mut call, 102 * S)
+                .iter()
+                .all(|(.., kind)| *kind != stop)
+        );
     }
 }
 

@@ -873,7 +873,9 @@ skills".)
   begun moves nothing and lights nothing.
 - **The light is given back.** Before a run, the light shown is read from
   `light/state`. When the say ends, however it ends, or after the run's
-  longest `for` in a run with no say, and after its last clip ends, it is set back from the light shown then:
+  longest `for` in a run with no say, and after its last clip ends, it is set back
+  from the light shown then (as the body says on `body/gesture`, so a dance cut short frees the
+  light and the skill at once; at its longest length, if no end is said):
   off if it was off, else its colour again and its level stepped back to
   the one before. A dim at the lowest level that changed nothing is given
   back as nothing. If `light/state` has said nothing for 3 s, a light step
@@ -1733,8 +1735,8 @@ camera, so I can't take photos…" with `calls=none`.
   its function, with no arguments, given the id
   `skill_named::CALL_ID`. It goes through the round's own call path, as a
   model's round-1 call does: the rule's hold (the old **Policy's**,
-  `PAI_POLICY_HOLDS_ACTIONS`, went with the old Policy); the pause's grace
-  (`PAI_ENDPOINT_PAUSE_JOIN`); the turn's runner, with the recording a
+  `PAI_POLICY_HOLDS_ACTIONS`, went with the old Policy); the turn's
+  runner, with the recording a
   skill offers checked as any; and what the skill's **answer asks for**: a
   look (`"look": true` with `PAI_SECOND_SKILL_LOOK`) is asked of the
   coordinator and the lamp says "Let me look.", a search walks on as after
@@ -11064,6 +11066,9 @@ A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every r
 - **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.
 - **A show or a search:** no next frame or look, as when someone speaks.
 - **Steps after a line:** not made.
+- **A first line still waiting,** in a run the lamp started itself (the voice holds such a line until a minute after a talk): taken back within 0.1 s, and nothing of the run is made. An owed line, such as a reminder's, waits as before.
+
+While such a line waits, **a person who asks for the same skill** (`skills/run` with a `person` claim) ends that run too, `dropped`, `superseded`, with nothing made. Their ask is then a run of its own, with their choices and its note. It waits at most 0.8 s for the first to end, and is refused `under_way` past that. Before, every ask was refused for as long as the talk went on: 5 minutes on the test lamp, 24 Dec.
 
 Its Done says `a person's stop`. A warning (`gate::WARNINGS`) goes on. A task already handed to `pai-tasks` goes on too: "stop" ends that by the voice's own ask, named by its skill (`cancel_run`).
 

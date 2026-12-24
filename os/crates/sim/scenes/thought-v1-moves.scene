@@ -4,6 +4,7 @@
 # to its start-up call). Each plays on the head as a
 # `robot/outcome` `did` for `move.NAME`, one at a time, every joint inside `body/limits`. Needs #12597's names in the
 # record and #12606's clips in the body. Run it with `pai-sim run DIR --brain --thought-script thought-v1-moves.thought.json`.
+# Two quiet answers come first: until `pai-act` has heard the gate, every move is passed over (`held`).
 0:05 arrive
 0:08 sit
-4:15 end
+4:30 end

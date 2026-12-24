@@ -85,7 +85,9 @@ step under way ends before the one that answers it begins, each up to 4.9 s on
 while it waits are for the next line, never this one. `score` is the
 best hearing of the name in the line's window, at the bar or not, so a near
 miss shows: real calls scored 0.56 to 0.93 on the base microphone on
-21 Dec, against the 0.9 bar.
+21 Dec, against the 0.9 bar. When a line with such a miss ends, the journal
+says what kind of opening its words have ("a greeting and another word"),
+never the words.
 
 The numbers of the first three are the voice's own. A turn a paired computer opened, and one the
 lamp opened itself, have no topic `pai-call` reads yet, so the voice calls
@@ -141,6 +143,10 @@ by a model, with the words as backup, and `pai-call` decides.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.
+  **Where the model heard a stop too,** a line of up to 4 words that ends in
+  one is it, whatever the rest was written as ("Hey land, stop"), but not
+  "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
+  don't take the pause back.
   Words come after the line, so they don't stop what the lamp began to say
   since.
   A line that cuts into the lamp's words can come with no turn before its

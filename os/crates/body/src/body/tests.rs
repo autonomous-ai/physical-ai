@@ -2102,6 +2102,87 @@ fn a_held_lamp_looks_where_its_holder_asks_and_comes_back_when_let_go() {
     );
 }
 
+/// A bang while an app holds the body: a startle comes as offsets from
+/// Expression (`skills/startle`), and a held head stays exactly where the
+/// app put it. As big as the skill's 0.07 and 0.03 rad, but down and with
+/// some turn: this standing head is already as far up as it may go, and
+/// the same ask has to move it when nobody holds it.
+#[test]
+fn a_startle_leaves_a_held_head_where_the_app_put_it() {
+    const COUNTS: f32 = 4096.0 / std::f32::consts::TAU;
+    let run = |holds: bool, bang: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap();
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut seen = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 60)),
+            move || {
+                let now = time.get();
+                let startled =
+                    bang && now >= Duration::from_secs(8) && now < Duration::from_millis(9_600);
+                let asked = Asked {
+                    expression: startled.then_some([0.07 * COUNTS, 0.03 * COUNTS, 0.03 * COUNTS]),
+                    ..Asked::default()
+                };
+                if holds {
+                    asked.under_hold(Some([-30.0, 0.0]), false, None, false)
+                } else {
+                    asked
+                }
+            },
+            |glimpse| seen.push((seen_at.get(), glimpse.goals)),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (report.expression_steps, seen)
+    };
+    let (taken, startled) = run(false, true);
+    assert!(taken > 0);
+    let still = startled
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(8))
+        .unwrap()
+        .1;
+    let moved: [i32; 3] = std::array::from_fn(|axis| {
+        startled
+            .iter()
+            .filter(|(at, _)| (Duration::from_secs(8)..Duration::from_secs(11)).contains(at))
+            .map(|(_, goals)| (i32::from(goals[axis]) - i32::from(still[axis])).abs())
+            .max()
+            .unwrap()
+    });
+    assert!(moved[0] >= 10, "nobody holds it, the head moves: {moved:?}");
+    // And no farther than anything Expression asks may move it.
+    for (moved, most) in moved.iter().zip(EXPRESSION_REACH) {
+        assert!(*moved as f32 <= most + 1.0, "{moved} past {most}");
+    }
+    let (taken, held) = run(true, true);
+    assert_eq!(taken, 0);
+    let looks = held
+        .iter()
+        .find(|step| step.0 >= Duration::from_secs(9))
+        .unwrap()
+        .1;
+    let turned = i32::from(looks[2]) - i32::from(HOME[2]);
+    assert!((turned + 30).abs() <= 3, "the app's look: {turned}");
+    assert_eq!(held, run(true, false).1, "the bang moved a held head");
+}
+
 /// The look as the body applies it (`Glimpse::look_aimed`): whole inside the
 /// bounds, cut where a joint's own bound cuts it, as the pitch window cuts a
 /// head asked up past it (lamp-a0ae on 29 Oct: asked 5 degrees up, kept 4,
@@ -16858,7 +16939,7 @@ fn told_run(asks: Vec<NamedAsk>, seconds: u64) -> (Vec<ToldFate>, Vec<Step>) {
     (fates, seen)
 }
 
-/// `pai-choice`'s "lean, then look" (the PM's 05:58 item 1 on #12464): its
+/// `pai-act`'s "lean, then look" (the PM's 05:58 item 1 on #12464): its
 /// look, asked by the lean's own asker once the lean is in, is taken over
 /// the lean's way back, so the head turns about a second after the lean
 /// begins and not after its 2.9 s. Another asker's look then is busy, as
@@ -16910,7 +16991,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                 }
                 asked += 1;
                 let (clip, by) = if asked == 1 {
-                    (&crate::clips::LEAN, "pai-choice")
+                    (&crate::clips::LEAN, "pai-act")
                 } else {
                     (&crate::clips::LOOKS[1], looker)
                 };
@@ -16940,7 +17021,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
         (fates, look)
     };
     // Its own asker, 0.9 s after the lean began: taken, turning before 2 s.
-    let (fates, look) = run(ms(900), "pai-choice");
+    let (fates, look) = run(ms(900), "pai-act");
     assert!(
         fates
             .iter()
@@ -16962,7 +17043,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
         "{fates:?}"
     );
     // Its own asker before the hand-over point: busy too.
-    let (fates, _) = run(ms(200), "pai-choice");
+    let (fates, _) = run(ms(200), "pai-act");
     assert!(
         fates
             .iter()
@@ -30031,6 +30112,70 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
             assert!(
                 fates.contains(&("nod", crate::body::STOP_DROPPED)),
                 "{by:?} {fates:?}"
+            );
+        }
+    }
+}
+
+/// A hand on the head leaves the conversation's and a person's gestures to play
+/// on, so a stop said while the head is held, or in the step it is taken, has
+/// to end them itself: all but safety's. A hand alone is as it was.
+#[test]
+fn a_persons_stop_ends_what_plays_with_a_hand_on_the_head() {
+    let secs = Duration::from_secs;
+    let earlier = Duration::from_millis(8_500);
+    // The ranks a hand leaves alone come first: those are the ones a lost stop let play on.
+    for by in PRIORITIES.into_iter().rev() {
+        for (hand_from, stops) in [(secs(9), true), (earlier, true), (secs(9), false)] {
+            let (mut lamp, mut clock) = folded(secs(14));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let limits = Limits {
+                arbitration: true,
+                ..gesture_limits()
+            };
+            let time = clock.time.clone();
+            let (mut stretched, mut stopped) = (false, false);
+            let mut fates = Vec::new();
+            let report = run_arbitrated(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some(HOME),
+                Some(standing(100, 60)),
+                None,
+                || Some((Mood::Speaking, 60)),
+                move || {
+                    let now = time.get();
+                    let stretch = !stretched && now >= secs(8);
+                    stretched |= stretch;
+                    let stop = stops && !stopped && now >= secs(9);
+                    stopped |= stop;
+                    let asked = Asked {
+                        gesture: stretch.then_some(&crate::clips::STRETCHING),
+                        held_by_test: now >= hand_from && now < secs(10),
+                        stopped: stop,
+                        ..Asked::default()
+                    };
+                    (asked, by)
+                },
+                |glimpse| fates.extend(glimpse.gesture_fates),
+            );
+            let case = format!("{by:?}, a hand from {hand_from:?}, a stop {stops}: {fates:?}");
+            assert_eq!(report.stop, Stop::Cancelled, "{case}");
+            assert!(fates.contains(&("stretching", "taken: it plays")), "{case}");
+            // A hand ends only what nobody asked for, and at once.
+            let hand_ends = by <= Priority::Skill && !(stops && hand_from == secs(9));
+            let stop_ends = stops && by != Priority::Safety && !hand_ends;
+            assert_eq!(
+                fates.contains(&("stretching", crate::moves::ENDED_BY_HAND)),
+                hand_ends,
+                "{case}"
+            );
+            assert_eq!(
+                fates.contains(&("stretching", crate::body::STOPPED)),
+                stop_ends,
+                "{case}"
             );
         }
     }

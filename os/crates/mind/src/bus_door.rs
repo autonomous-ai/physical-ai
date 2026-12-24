@@ -90,7 +90,7 @@ pub struct BusSenses {
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
-    said: Mutex<SaidLately>,
+    said: Arc<Mutex<SaidLately>>,
 }
 
 /// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
@@ -140,10 +140,20 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
     }
 }
 
-/// `voice/line` and memory's forgets, read as a line is answered, and the lamp's lines of the
-/// last [`crate::OWN_KEEPS`]: when each was told, its words, and whether it was cut.
+/// `voice/line`, `hearing/line` and memory's forgets, read as a line is answered and by a thread of
+/// its own ([`keep_said`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
+/// told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
+    /// Every line a person said, handed to the mind or not.
+    heard: Option<pai_bus::Subscriber>,
+    /// The newest [`crate::LINES_KEPT`] of those with words: when, its id, and its words.
+    heard_kept: VecDeque<(u64, String, String)>,
+    /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so every line heard
+    /// is let go. What the lamp said stays: the talk goes on.
+    forgets_one: Option<pai_bus::Subscriber>,
+    /// The newest forget of either kind.
+    heard_forgot_us: u64,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<(u64, String, bool)>,
     /// When the newest forget came: 0 before any.
@@ -154,17 +164,101 @@ impl SaidLately {
     /// Subscribed from the start: both are events, which keep no value to read later. With no
     /// forgets to be had, no line is taken either: one that held what was forgotten would stay.
     fn new(bus: &Bus) -> Self {
-        use pai_msgs::SaidLine;
+        use pai_msgs::{HearingLine, SaidLine};
         let forgets = subscribe_forgets(bus).ok();
+        let forgets_one = subscribe_forgets_one(bus).ok();
         Self {
             lines: forgets.as_ref().and_then(|_| {
                 bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
                     .ok()
             }),
+            heard: forgets.as_ref().zip(forgets_one.as_ref()).and_then(|_| {
+                bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
+                    .ok()
+            }),
+            heard_kept: VecDeque::new(),
+            forgets_one,
+            heard_forgot_us: 0,
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
         }
+    }
+
+    /// Takes in what waits on the topics.
+    fn read(&mut self) {
+        let Self {
+            lines,
+            heard,
+            heard_kept,
+            forgets_one,
+            heard_forgot_us,
+            forgets,
+            kept,
+            forgot_us,
+        } = self;
+        if let Some(lines) = lines {
+            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
+                }
+            }
+        }
+        if let Some(heard) = heard {
+            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
+                    && line.check().is_ok()
+                    && let Some(words) = line.words
+                {
+                    heard_kept.push_back((message.header.at_us, line.line, words));
+                }
+            }
+        }
+        // Read after the lines, so a line is never kept past a forget that came after it.
+        if let Some(forgets) = forgets {
+            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_us = message.header.at_us.max(*forgot_us);
+            }
+        }
+        if let Some(forgets) = forgets_one {
+            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *heard_forgot_us = message.header.at_us.max(*heard_forgot_us);
+            }
+        }
+        *heard_forgot_us = (*heard_forgot_us).max(*forgot_us);
+        // Each time, as a line said before a forget may be read after it.
+        kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
+        heard_kept.retain(|(at_us, _, _)| *at_us > *heard_forgot_us);
+        while heard_kept.len() > crate::LINES_KEPT {
+            heard_kept.pop_front();
+        }
+        while kept.len() > crate::OWN_MOST {
+            kept.pop_front();
+        }
+    }
+}
+
+/// Reads `said`'s topics as they come, for as long as anyone else holds it: every line heard in the
+/// room is one, and a talk between people, with nothing for the lamp to answer, would fill the queue.
+/// The bus then drops the newest, the very line a late answer is for.
+fn keep_said(said: &Arc<Mutex<SaidLately>>) {
+    const READ_EVERY: Duration = Duration::from_millis(500);
+    let said = Arc::downgrade(said);
+    let reading = std::thread::Builder::new()
+        .name("mind-said".into())
+        .spawn(move || {
+            while let Some(said) = said.upgrade() {
+                if let Ok(mut said) = said.lock() {
+                    said.read();
+                }
+                drop(said);
+                std::thread::sleep(READ_EVERY);
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: lines are read only as one is answered: {error}");
     }
 }
 
@@ -180,6 +274,20 @@ fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::MemoryForgot;
     bus.subscribe_typed(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE)
+}
+
+/// `memory/forgot_one`, from memory alone, as [`subscribe_forgets`].
+#[cfg(target_os = "linux")]
+fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgotOne;
+    let (topic, kind) = (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE);
+    bus.subscribe_from(topic, "mind", kind, &[MEMORY])
+}
+
+#[cfg(not(target_os = "linux"))]
+fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgotOne;
+    bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
 /// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
@@ -255,9 +363,10 @@ impl BusSenses {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
         }
-        let said = SaidLately::new(&bus);
+        let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
+        keep_said(&said);
         Self {
-            said: Mutex::new(said),
+            said,
             bus,
             asks,
             recall: Mutex::new(None),
@@ -337,8 +446,10 @@ pub fn lent<C, R>(
 }
 
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
-/// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
+/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
+/// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
@@ -351,21 +462,24 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
                 .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-                match (side("heard"), side("said")) {
-                    (None, None) => None,
-                    (heard, said) => Some(format!(
-                        "earlier{}{}, heard: {}; said: {}",
-                        whose(entry),
-                        now.zip(entry["at_unix_ms"].as_u64())
-                            .map(|((zone, now_ms), at)| format!(
-                                ", on {}",
-                                crate::time::said_day(zone, now_ms, at)
-                            ))
-                            .unwrap_or_default(),
-                        heard.unwrap_or("-"),
-                        said.unwrap_or("-")
-                    )),
-                }
+                let sides = match (side("heard"), side("said")) {
+                    (None, None) => return None,
+                    (Some(heard), None) => format!("they said: {heard}"),
+                    (None, Some(said)) => format!("you said: {said}"),
+                    (Some(heard), Some(said)) => {
+                        format!("they said: {heard} (you answered then: {said})")
+                    }
+                };
+                Some(format!(
+                    "earlier{}{}, {sides}",
+                    whose(entry),
+                    now.zip(entry["at_unix_ms"].as_u64())
+                        .map(|((zone, now_ms), at)| format!(
+                            ", on {}",
+                            crate::time::said_day(zone, now_ms, at)
+                        ))
+                        .unwrap_or_default(),
+                ))
             }
             _ => None,
         })
@@ -514,34 +628,11 @@ impl Senses for BusSenses {
         let Ok(mut said) = self.said.lock() else {
             return Vec::new();
         };
-        let SaidLately {
-            lines,
-            forgets,
-            kept,
-            forgot_us,
-        } = &mut *said;
-        if let Some(lines) = lines {
-            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
-                    && !line.text.trim().is_empty()
-                {
-                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
-                }
-            }
-        }
-        // Read after the lines, so a line is never kept past a forget that came after it.
-        if let Some(forgets) = forgets {
-            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
-                *forgot_us = message.header.at_us.max(*forgot_us);
-                kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
-            }
-        }
+        said.read();
+        let kept = &mut said.kept;
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
         kept.retain(|(at_us, _, _)| now_us.saturating_sub(*at_us) < keeps);
-        while kept.len() > crate::OWN_MOST {
-            kept.pop_front();
-        }
         kept.iter()
             .map(|(at_us, text, cut)| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
@@ -550,6 +641,15 @@ impl Senses for BusSenses {
                 cut: *cut,
             })
             .collect()
+    }
+
+    fn heard_words(&self, line: &str) -> Option<String> {
+        let mut said = self.said.lock().ok()?;
+        said.read();
+        let mut heard = said.heard_kept.iter().rev();
+        heard
+            .find(|(_, id, _)| id == line)
+            .map(|(_, _, words)| words.clone())
     }
 
     fn forgot_us(&self) -> u64 {
@@ -1015,11 +1115,12 @@ pub fn serve_on(
             answers.retain(|open| open.line != line.line);
             serial += 1;
             let (stop_tx, stop_rx) = oneshot::channel();
+            let marks = crate::WordMarks::default();
             answers.push(Open {
                 serial,
                 line: line.line.clone(),
                 pieces: Vec::new(),
-                marks: crate::WordMarks::default(),
+                marks: marks.clone(),
                 ended: None,
                 limit: None,
                 held: None,
@@ -1027,7 +1128,7 @@ pub fn serve_on(
                 _stop: stop_tx,
             });
             let news = news_tx.clone();
-            runtime.spawn(answer(mind.clone(), line, serial, news, stop_rx));
+            runtime.spawn(answer(mind.clone(), line, marks, serial, news, stop_rx));
         }
         if let Some(request) = asked {
             take_words(&mut words, request, &mut answers);
@@ -1055,15 +1156,13 @@ fn take_line(server: &mut Server, request: Request) -> Option<Line> {
 async fn answer(
     mind: Arc<Mind>,
     line: Line,
+    marks: crate::WordMarks,
     serial: u64,
     news: std::sync::mpsc::Sender<(u64, News)>,
     mut stop: oneshot::Receiver<()>,
 ) {
     let (tx, mut rx) = mpsc::channel::<String>(16);
-    // No marks for the voice yet, so a marked move goes at once: the voice reads an answer in its
-    // second worker's process and tells `voice/phrase` from the coordinator's, and a mark does not
-    // cross between the two. Told to wait, none of 37 ever went (Quiet 2 on #12464, 24 Dec).
-    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, None).await });
+    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, Some(marks)).await });
     loop {
         let piece = tokio::select! {
             piece = rx.recv() => piece,

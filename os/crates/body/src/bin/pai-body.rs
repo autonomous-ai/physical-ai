@@ -1782,7 +1782,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
         Some((file, boot)) => {
             eprintln!(
-                "pai-body: robot/outcome on the scene's clock {} ({boot}), and its aims, moods and room/presence judged by it too; its door, pose and joints on the host's",
+                "pai-body: robot/outcome on the scene's clock {} ({boot}), and its aims, moods, room/presence and the gate's stop and hold judged by it too; its door, pose and joints on the host's",
                 file.display()
             );
             Some(pai_body::claims::SceneClock::new(file, boot)?)
@@ -2045,6 +2045,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             .map(|scene| pai_bus::Bus::from_environment().map(|bus| scene.bus(bus)))
             .transpose()
     };
+    // `pai-gate` runs on a scene's clock, so its stop and its hold are read on
+    // it: the host's takes them for another boot's and drops them unseen.
+    let gate_bus = || scene_bus().and_then(|on| on.map_or_else(pai_bus::Bus::from_environment, Ok));
     let mut mood_targets = pai_bus::Bus::from_environment()
         .and_then(|bus| Targets::moods(&bus))
         .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))
@@ -2863,9 +2866,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // A person's stop, straight from pai-gate (`gate/stop`, contract 0.57):
     // the motors stop on it without waiting on any other part. Looked at
     // each step and never waited for.
-    let mut stop_in = match pai_bus::Bus::from_environment()
-        .and_then(|bus| pai_body::stop_in::StopIn::on(&bus))
-    {
+    let mut stop_in = match gate_bus().and_then(|bus| pai_body::stop_in::StopIn::on(&bus)) {
         Ok(stop_in) => {
             eprintln!("pai-body: it stops on a person's stop, from gate/stop");
             Some(stop_in)
@@ -2877,9 +2878,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     };
     // What the gate holds of the motors (`gate/hold`): the lamp is still
     // while it is settled whether it heard a stop.
-    let mut hold_in = match pai_bus::Bus::from_environment()
-        .and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus))
-    {
+    let mut hold_in = match gate_bus().and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus)) {
         Ok(hold_in) => Some(hold_in),
         Err(error) => {
             eprintln!("pai-body: no hold is taken from gate/hold: {error}");
@@ -3100,17 +3099,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                         }
                     }
                     if holds {
-                        pai_body::body::Asked {
-                            still: true,
-                            expression: None,
-                            breath: None,
-                            held: true,
-                            aim: door.aim(now),
-                            pose: door.pose(now),
-                            limp: door.limp(now),
-                            aim_from_home: door.looking.from_home(),
-                            ..asked
-                        }
+                        asked.under_hold(
+                            door.aim(now),
+                            door.looking.from_home(),
+                            door.pose(now),
+                            door.limp(now),
+                        )
                     } else {
                         asked
                     }

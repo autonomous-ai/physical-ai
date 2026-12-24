@@ -164,7 +164,7 @@ score of 0.9 for one step):
   microphone after the canceller say whether it is worth it ("Where it is
   most likely to be wrong on the lamp").
 - **The model:** `models/stop/stop.onnx`, 816,471 bytes, 203,716 weights,
-  SHA-256 `1e21ff488b6a59dee646cad4d1feb26bd7d9206d968e96104b3ea471a8724d51`
+  SHA-256 `3e658282ce7512939e6fcce3f9bd0614a82a78bcf8a05782004bc11f3546afb7`
   ([SOURCE.md](../../models/stop/SOURCE.md)). The model of 14 October, run inside `hear.rs` under
   tract 0.23.8, on the Mac and in a Linux ARM64 container, gave the
   scores it gave in training's onnxruntime to within 6e-6.
@@ -226,6 +226,41 @@ speech rule of `speech.rs`, through `--example room` on a Mac:
   simply added, only 30 % of the targets it learned from were under another
   voice, not 78 %, and it heard 78 and 40 of the 263 under a reader.
   `--over 0.6` puts the share back.
+
+## Taught that "Hey Lamp" is no stop
+
+The model built in now, made later on 24 December. On a test lamp the one before
+it took "Hey Lamp" for a stop word in 4 of 8 lines; it had never been given the
+name as something that is not one. Two of its three parts were trained again
+with 3,000 calls by its name, and 1,500 of "Hey Lamp, stop" and the like, so
+that the name doesn't hide the stop; one of them also with fainter words under a
+voice. October's part stays: without it, one of 9 recorded words with no other
+sound wasn't heard even at 0.7. At the bar over the lamp's voice, 0.7, and at
+0.9, on a Mac:
+
+| | Before, 0.7 | Now, 0.7 | Before, 0.9 | Now, 0.9 |
+|---|---:|---:|---:|---:|
+| "Hey Lamp" taken for a stop, alone, of 400 | 25 | 4 | 10 | 1 |
+| The same under a voice as loud, of 400 | 16 | 14 | 7 | 4 |
+| "Hey Lamp, stop" heard, alone, of 300 | 262 | 297 | 242 | 289 |
+| The same under a voice as loud, of 300 | 73 | 124 | 43 | 86 |
+| Real people's words with no other sound, of 246 | 231 | 231 | 207 | 198 |
+| Real people's words under a voice, 0 to -15 dB, of 3,936 | 1,348 | 1,394 | 868 | 843 |
+| False in the office hour | 9 | 5 | 3 | 2 |
+| False, an hour of read English | 18 | 24 | 6 | 7 |
+| False, an hour of read Vietnamese | 26 | 25 | 8 | 7 |
+
+- **What it costs:** at 0.7, more false ones an hour of read English; at 0.9, 9
+  fewer of 246 words with no other sound. Of 9 recorded words
+  it hears all at 0.7, 8 at 0.8 and 4 at 0.9, where the one before heard all 9.
+- **What it doesn't cure:** a "stop" under the lamp's own voice. Real words under
+  a voice are heard about as seldom as before.
+- **How far to trust it:** the calls are generated voices, none trained on, by
+  the generator that made the training's. On a lamp half the lines were taken
+  for a stop, far more than here, so only a lamp can show the cure. It was
+  chosen among eleven mixes by these same tests, so expect a little less. The
+  first four rows are `calls.py`, the next two `evaluate.py --every 4`, the last
+  three `--example room`.
 
 ## What was made
 
@@ -666,8 +701,8 @@ stop model; the offline replay example below still does.
   listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
   eight grids, not measured on a lamp).
 - **It says** `stop/heard` at the step the score first reaches the bar, 0.9,
-  or 0.7 over the lamp's own voice and for 1.5 s after it, once a word: the
-  next counts after the score has fallen and 1 s has passed. A score that
+  or 0.7 over the lamp's own voice and for 1.5 s after it, or 0.8 while a
+  skill moves it and it is silent, once a word: the next counts after the score has fallen and 1 s has passed. A score that
   rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
   the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
@@ -686,8 +721,8 @@ stop model; the offline replay example below still does.
   far into the reply the word is.
 - **Why the bar is lower over the lamp's voice.** A word under a voice scores
   lower. On 24 Dec a real "stop" over a story reached 0.881 on a lamp, and the
-  story went on for 11 s; the model built in now gives such a sound about
-  0.78. With this model, on a Mac:
+  story went on for 11 s; the first model of that day gives such a sound about
+  0.78. With that model, the one before [this](#taught-that-hey-lamp-is-no-stop), on a Mac:
 
   | | At 0.9 | At 0.8 | At 0.7 |
   |---|---:|---:|---:|
@@ -695,19 +730,27 @@ stop model; the offline replay example below still does.
   | Words under a voice 10 dB quieter, of 263 | 101 | 118 | 137 |
   | Words over a quiet office, of 263 | 217 | 229 | 240 |
   | False in the office hour the rule was picked on | 3 | 6 | 10 |
-  | False an hour in two other office hours | 0 | 1.5 | 5 |
   | False an hour of read English | 6 | 10 | 18 |
   | False an hour of read Vietnamese | 8 | 16 | 26 |
 
+  One office hour is all there is to go by: the two others kept are the ones
+  this model was trained on, so what it does there (0, 1.5 and 5) shows nothing.
   The false ones are for an hour with the lamp speaking all of it: a lamp that
   speaks 6 minutes in the hour would hear a tenth of them more. A false one
   holds its voice until the person's words lift it. No canceller was in these,
   and no lamp has run it.
+- **In a dance, or any skill that moves it, the bar is 0.8.** Its breath and
+  its own small moves keep 0.9: an excited lamp breathes for about 45 % of the
+  time, with nothing to stop. Of 72 bare "stop"s by computer voices
+  with room echo, 43 reached it and 27 reached 0.9 (24 Dec, on a Mac). The
+  "At 0.8" column above is what it hears and mistakes. A wrong one holds the
+  body for 3 s. No lamp has run it.
 - **What it can't tell:** the model's mistakes on the lamp's other words
   (3 an hour of a clean generated voice at 0.9, above), and its own word
   when the voice gives a reply's text only after its sound.
 - **The journal** has each hearing's score, each of its own words', and the
-  best of each run from 0.5 that never reached the bar, never a word of what was
+  best of each run from 0.5 (0.3 while the lamp speaks) that never reached the
+  bar with what the lamp was doing, never a word of what was
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.

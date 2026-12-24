@@ -371,6 +371,7 @@ fn connected(
                         )
                     {
                         sudden.publish_json(at_us, &sound)?;
+                        log(&crate::sudden_line(&sound));
                     }
                 }
                 Ok(Output::Health {
