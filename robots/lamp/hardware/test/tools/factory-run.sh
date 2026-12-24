@@ -56,7 +56,7 @@
 #
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
-# device-tests.sh, lamp-updates.sh, hatv2/; the prompts in
+# device-tests.sh, lamp-updates.sh, lamp-guard.sh, hatv2/; the prompts in
 # /var/lib/lamp-test/prompts.
 # Each unset and selftest run, pass or fail, ends by sending the record to the
 # Device Tests API (device-tests.sh; the key in /run/lamp-test, never kept).
@@ -275,7 +275,7 @@ cleanup() {
 # names only, so a renamed lamp is refused here, before anything on it is stopped or written: the run would check files
 # nobody reads, and a real file left at an old name stops that lamp's next factory reset for good.
 RENAMED="this lamp runs the renamed lampOS (pai-*), which this kit cannot test yet: nothing on it was stopped or changed. Flash it again and hold its updates before factory env (README, The lamp's own updates)"
-[[ -f $HOME_DIR/lamp-updates.sh ]] || fail "no $HOME_DIR/lamp-updates.sh: copy the kit again"
+for f in lamp-updates.sh lamp-guard.sh; do [[ -f $HOME_DIR/$f ]] || fail "no $HOME_DIR/$f: copy the kit again"; done
 # SET_UP_OK=yes: a lamp set up from the app before its factory steps (lamp-ee17), as every one is since 24 Dec.
 [[ $MODE == unset && -e /var/lib/lampos-setup/done && ${SET_UP_OK:-} != yes ]] &&
   fail "already set up: the unset run is for a lamp before the app setup (SET_UP_OK=yes runs it anyway)"
@@ -346,7 +346,14 @@ if [[ $MODE == selftest ]]; then
   # part waited on (a part writing as it stops wrote back into what the reset
   # had just emptied, lamp-29e7 on 26 Oct), the path unit first, then
   # lamp-setup's reset-now in a unit of its own, which reboots into setup.
+  # It is a pass-mode reset: lamp-guard.sh says what stands in its way, as for every reset of the bench.
   status "RUNNING reset"
+  out=$(bash "$HOME_DIR/lamp-guard.sh" pass 2>&1); echo "$out"; why=$(tail -1 <<<"$out")
+  if [[ $why != "GUARD|ok" ]]; then
+    why=${why#GUARD|refused|}
+    rec "RESET=refused $(date '+%F %T %z'): $why"
+    status "FAIL selftest: passed, but not reset: $why"; speak factory_failed; exit 1
+  fi
   listed=$(systemctl show -p ConsistsOf --value lampos.target) || fail "the lamp's parts could not be read to stop them before the reset"
   read -ra lamp_parts <<<"$listed"
   systemctl stop lampos-setup-done.path && systemctl stop lampos.target ${lamp_parts[@]+"${lamp_parts[@]}"} \
@@ -961,6 +968,6 @@ if (( ${#not_tested[@]} )); then
   exit 1
 fi
 at=$(date '+%F %T %z')
-rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent} $at"   # this PASS is this kit's
+rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent} $at"   # this PASS is this kit's (lamp-guard.sh)
 status "PASS unset"
 [[ $spoke_done == yes ]] || speak factory_all_done

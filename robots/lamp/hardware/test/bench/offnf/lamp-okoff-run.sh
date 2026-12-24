@@ -9,7 +9,7 @@ for id in "$@"; do
   [ -n "$ok" ] || { echo "lamp-$id: no ssh on 192.168.100.1"; continue; }
   h=$(sshpass -p orangepi ssh $O $L hostname 2>/dev/null)
   [ "$h" = "lamp-$id" ] || { echo "lamp-$id: hostname is '$h', skipped"; continue; }
-  sshpass -p orangepi scp -q $O /tmp/lamp-check.sh /tmp/lamp-okoff.sh $L:/tmp/ && sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash /tmp/lamp-okoff.sh'
+  sshpass -p orangepi scp -q $O /tmp/lamp-check.sh /tmp/lamp-okoff.sh /tmp/lamp-guard.sh $L:/tmp/ && sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash /tmp/lamp-okoff.sh'
   for i in $(seq 20); do timeout 2 bash -c '</dev/tcp/192.168.100.1/22' 2>/dev/null || break; sleep 2; done
   timeout 2 bash -c '</dev/tcp/192.168.100.1/22' 2>/dev/null && echo "lamp-$id: still answering" || echo "lamp-$id: off"
 done

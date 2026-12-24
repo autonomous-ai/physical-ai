@@ -1,5 +1,6 @@
 #!/bin/bash
-# On a lamp, as root: read-only check, then power off on the lead's order whatever the checks say.
+# On a lamp, as root: read-only check, then power off on the lead's order whatever the checks say, but for what lamp-guard.sh
+# refuses: an update or the rename under way, what one left behind, the privacy slide.
 # Park variant: "reset and turn it off" for a lamp whose factory record is not PASS; the record stays as it is.
 bash /tmp/lamp-check.sh
 bad=""
@@ -15,4 +16,5 @@ grep -q "^PASS" /var/lib/lamp-test/factory-run.status 2>/dev/null || bad="$bad f
 test -e /var/lib/lampos-setup/done && bad="$bad still-set-up"
 for f in /etc/lampOS/kit/updates-held /var/lib/lamp-test/updates-held; do test -e $f && bad="$bad updates-held"; done   # tools/lamp-updates.sh: it would never update
 [ "$V2" ] || grep -qs "sset Speaker" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-speaker-level"
+g=$(bash /tmp/lamp-guard.sh state 2>&1 | tail -1); [ "$g" = "GUARD|ok" ] || { echo "VERDICT: NOT powered off: ${g#GUARD|refused|}"; exit 1; }
 echo "VERDICT: powered off on the lead's order (not a ship verdict); notes:${bad:- none}"; systemctl poweroff

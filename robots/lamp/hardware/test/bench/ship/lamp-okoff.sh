@@ -14,6 +14,8 @@ for id in $U; do lsusb | grep -q $id || bad="$bad missing-$id"; done
 grep -q "^PASS" /var/lib/lamp-test/factory-run.status 2>/dev/null || grep -q "^SHIP_VERDICT=lead ships" /var/lib/lamp-test/factory.env 2>/dev/null || bad="$bad factory-not-passed-no-ship-verdict"
 test -e /var/lib/lampos-setup/done && bad="$bad still-set-up"
 for f in /etc/lampOS/kit/updates-held /var/lib/lamp-test/updates-held; do test -e $f && bad="$bad updates-held"; done   # tools/lamp-updates.sh: it would never update
+# what stands in the way (tools/lamp-guard.sh, sent with this): an update or the rename, what one left behind, the slide
+g=$(bash /tmp/lamp-guard.sh state 2>&1 | tail -1); [ "$g" = "GUARD|ok" ] || bad="$bad ${g#GUARD|refused|}"
 [ "$V2" ] || grep -qs "sset Speaker" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-speaker-level"
 [ "$V2" ] || grep -qs "device_cmedia ] && exit 0" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-boot-wait"
 if [ -z "$bad" ]; then echo "VERDICT: all ok (ship verdict), powering off"; systemctl poweroff; else echo "VERDICT: NOT powered off:$bad"; fi

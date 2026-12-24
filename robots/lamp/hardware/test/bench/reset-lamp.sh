@@ -1,12 +1,16 @@
 # usage: reset-lamp.sh ID IP MODE — the factory reset over ssh through remote/reset.sh (MODE pass, ship or any);
-# exit 0 only when the lamp says its reset unit started. Gates (SEN63C, burn-in) are the caller's. Its test results
-# are saved first (../tools/results.py); a lamp whose results did not reach this Mac is not reset.
+# exit 0 only when the lamp says its reset unit started. ../tools/lamp-guard.sh goes with it and says what stands in the
+# way. Gates (SEN63C, burn-in) are the caller's. Its test results are saved first (../tools/results.py); a lamp whose
+# results did not reach this Mac is not reset.
 D=$(cd "$(dirname "$0")" && pwd); ID=$1; IP=$2; MODE=$3
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"
+G=$(base64 < "$D/../tools/lamp-guard.sh" | tr -d '\n'); [ -n "$G" ] || { echo "lamp-$ID not reset: no ../tools/lamp-guard.sh here"; exit 1; }
 python3 "$D/../tools/results.py" save "$ID" "$IP"
 # 2: the backend gets them later. 3, no record on the lamp, is refused in every mode: a lamp with nothing
 # saved is never reset, the lead's order (any) included
 case $? in 0|2) ;; 3) echo "lamp-$ID not reset: it has no test record to save"; exit 1;; *) echo "lamp-$ID not reset: its test results are not saved on this Mac"; exit 1;; esac
-r=$(sshpass -p orangepi ssh $O orangepi@$IP "bash -s -- $ID $MODE" < "$D/remote/reset.sh" 2>/dev/null | grep '^RESET|' | tail -1)
-IFS='|' read -r _ k why <<<"$r"
-if [ "$k" = started ]; then echo "$why reset-started"; else echo "lamp-$ID not reset: ${why:-no answer from $IP}"; exit 1; fi
+out=$({ echo "GUARD_B64=$G"; cat "$D/remote/reset.sh"; } | sshpass -p orangepi ssh $O orangepi@$IP "bash -s -- $ID $MODE" 2>/dev/null)
+IFS='|' read -r _ k why <<<"$(grep '^RESET|' <<<"$out" | tail -1)"
+[ "$k" = started ] || { echo "lamp-$ID not reset: ${why:-no answer from $IP}"; exit 1; }
+sed -n "s/^NOTE|/lamp-$ID, not a pass: /p" <<<"$out"
+echo "$why reset-started (its updates start at its next power-on)"
