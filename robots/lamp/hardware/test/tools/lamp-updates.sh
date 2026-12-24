@@ -20,7 +20,8 @@
 #
 # HOLD is in /etc/lampOS/kit, an old folder nothing reads any more and every factory reset of 18890, 20540 and 21233
 # empties (reset-plan.json), so any reset ends the hold: the bench's (bench/remote/reset.sh, which takes the drop-in away
-# too), the lamp's own button, the app. On a renamed lamp it is /etc/pai/kit, which every reset from 23970 on empties the same
+# too), the lamp's own button, the app. The builds up to 17414 do not empty it, and there a customer's reset by the button would
+# leave the updates held for good: hold asks the lamp's own plan, and holds nothing on such a lamp. On a renamed lamp it is /etc/pai/kit, which every reset from 23970 on empties the same
 # way, and which is not one of the names the rename moved: a real file at one of those stops the lamp's next factory reset for
 # good (retire-rename refuses it after the set-up marker is gone). lamp-update keeps its name there, so its drop-in too.
 # OLD_HOLD is where the first kits kept it: no reset empties that, and it counts as held until a new hold, free or
@@ -45,6 +46,9 @@ busy() {   # says what is under way; nothing: 1
   [ -e "$U/.lampos-rename-fence" ] && { echo "the rename's fence"; return 0; }
   systemctl is-active -q lamp-product-migration.service && { echo lamp-product-migration.service; return 0; }
   return 1
+}
+ends() {   # whether this lamp's own factory reset empties the hold's folder, and so ends the hold
+  local dir=${HOLD%/*}; jq -e --arg d "${dir#"${LAMP_ROOT:-}"}" '.wipe | index($d) != null' "$RESET_PLAN" >/dev/null 2>&1
 }
 held() { local f; for f in "$HOLD" "$OLD_HOLD" $HELDS; do [ -e "$f" ] && return 0; done; return 1; }
 free() { rm -f "$HOLD" "$OLD_HOLD" $HELDS "$CONF"; rmdir "${HOLD%/*}" "${CONF%/*}" 2>/dev/null; }
@@ -87,6 +91,7 @@ hold)
       sleep "$STEP_S"; continue
     fi
     names || { echo "mixed: $MIXED"; exit 2; }
+    ends || { echo "this lampOS (build $(jq -r .installed.sequence "$R/state.json" 2>/dev/null)) is too old for a hold: its own factory reset would not end it (${HOLD%/*} is not in ${RESET_PLAN##*/}). Let it update itself first, set up and on the network, or flash it"; exit 1; }
     was=$(systemctl is-active lamp-update)
     trap cut TERM INT HUP
     # Stopped before anything is written, so that a hold never lands on an updater in the middle of something.

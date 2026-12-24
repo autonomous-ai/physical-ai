@@ -87,6 +87,7 @@ names() {
 # (PL9 HIGH muted): 19998 (#9964). Empty: the early way on every build.
 V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
 export V2_PRIVACY_FROM_BUILD   # hatv2-controls.sh's
+V2_FROM_BUILD=21233            # the oldest build a HAT v2 lamp passes on
 [[ $MODE == unset || $MODE == selftest || $MODE == note ]] && [[ $ID =~ ^[0-9a-f]{4}$ ]] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 mkdir -p "$DIR"
 exec >>"$LOG" 2>&1
@@ -143,7 +144,9 @@ card_check() {
   status "RUNNING 4i the card"
   pin=$(journalctl -b --no-pager -o cat 2>/dev/null | grep -E "does not match the pinned SHA256|invalid_model" | sort -u | head -3)
   [[ -z $pin ]] || fail "the card (4i): a lampOS model does not match its pinned SHA256: ${pin//$'\n'/; }"
-  failed=""; for u in lamp-eyes lamp-ears pai-eyes pai-ears; do systemctl is-failed -q "$u" 2>/dev/null && failed="$failed $u"; done
+  # Failed because it was started too often in 10 min (its start limit) is not the card's doing, and a flash does not mend it.
+  failed=""; for u in lamp-eyes lamp-ears pai-eyes pai-ears; do systemctl is-failed -q "$u" 2>/dev/null &&
+    failed="$failed $u$([[ $(systemctl show -p Result --value "$u") == start-limit-hit ]] && echo " (started too often, not the card: switch the lamp off and on)")"; done
   [[ -z $failed ]] || fail "the card (4i):$failed failed (journalctl -u for why)"
   [[ -n $CARD_PID ]] && wait "$CARD_PID"
   [[ $(tail -1 "$CARD_VERIFY" 2>/dev/null) == rc=0 ]] || fail "the card (4i): dpkg --verify did not run ($(tail -1 "$CARD_VERIFY" 2>/dev/null))"
@@ -175,6 +178,17 @@ old=$(sed -n "s/^RESULT_${MODE^^}=//p" "$REC" 2>/dev/null)
 # A run that was itself interrupted keeps the result before it.
 [[ -n $old && $old != "FAIL: interrupted"* ]] && rec "RESULT_${MODE^^}_BEFORE=$old ($(sed -n "s/^RESULT_${MODE^^}_AT=//p" "$REC"))"
 rec "RESULT_${MODE^^}=FAIL: interrupted (this run did not finish)" "RESULT_${MODE^^}_AT=$(date '+%F %T %z')"
+# What the run before found is not this run's, which may stop before it looks: a fan that passed, then a new HAT and a run that
+# stopped at the camera, read as a passed fan. Its own copy is in history/.
+if [[ $MODE == unset ]]; then
+  for k in CAMERA_4B UPDATE_CHANNEL_4F V1_UNITS_4G CARD_4I FAN_TEST FAN_RPM_100 FAN_RPM_50 FAN_RPM_0 FACTORY_FAN \
+           INPUTS HEAD_PAD_LINES HEAD_PADS HEAD_PAD_DROPOUT BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH BUTTON_BT3 SLIDE_SWITCH \
+           SERVO_STRESS SERVO_STRESS_CPU_RESULT SERVO_RELEASED HATV2_SETUP FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D FACTORY_4H; do
+    grep -q "^$k=" "$REC" && rec "$k=not run in this run"
+  done
+  # and what a run writes only when there is something to say
+  sed -i -E '/^(SERVO_CAL_NEEDED|DAC_DROPPED|PWM5_REBOOT|BODY_V2_FROM|BODY_V2_STAND|MAC_END0_OTHERS)=/d' "$REC"
+fi
 rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
     "BUILD_COMMIT=$(jq -r .installed.commit /var/lib/lampos-update/state.json)" \
@@ -190,6 +204,7 @@ if [[ $MODE == unset ]]; then rec "KIT=${KIT:-not sent}"; else rec "KIT_${MODE^^
 say "start $MODE on $(hostname), lamp $ID"
 # Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
 # the team traces a lamp by its MAC as well as its name).
+sed -i '/^MAC_/{/^MAC_END0_OTHERS=/!d;}' "$REC"   # an address that cannot be read now must not be the one of an earlier board
 for n in wlan0 end0 eth0; do
   [[ -r /sys/class/net/$n/address ]] && rec "MAC_${n^^}=$(cat /sys/class/net/$n/address)"
 done
@@ -355,7 +370,7 @@ cleanup() {
   fi
   # HAT v2: lamp-controls stays held off (CTL_HOLD) and is NOT started again: it comes back with a boot, on v2's lines,
   # or when a passed run ends with hatv2-setup.sh (below).
-  [[ $voice_on == yes ]] && systemctl start $PRE-voice
+  [[ $voice_on == yes ]] && { systemctl reset-failed $PRE-voice 2>/dev/null; systemctl start $PRE-voice; }   # its start limit
   # Every unset run ends with torque off on all five, a passed one too (the
   # hardware lead, 23 Dec). Last, after the daemon-reloads.
   systemctl stop $PRE-body 2>/dev/null; systemctl reset-failed $PRE-body 2>/dev/null
@@ -374,6 +389,11 @@ for f in lamp-names.sh lamp-updates.sh lamp-guard.sh; do [[ -f $HOME_DIR/$f ]] |
 # SET_UP_OK=yes: a lamp set up from the app before its factory steps (lamp-ee17), as every one is since 24 Dec.
 [[ $MODE == unset && -e $SETUP_DONE && ${SET_UP_OK:-} != yes ]] &&
   fail "already set up: the unset run is for a lamp before the app setup (SET_UP_OK=yes runs it anyway)"
+# A servo benchmark, the wire test or a burn-in is on, or a benchmark has left the lamp's body off until the next boot, as hands
+# may be on the arm; a hold put there by hand means the same. The run would only find out after the whole stress. Nothing is
+# stopped or let go here: the arm may be up.
+for u in servo-bench servo-bench-loop wire-test lamp-burn-in; do systemctl is-active -q $u && fail "$u is on: let it end first"; done
+[[ ! -e /run/lamp-test/hold-body ]] || fail "the lamp's body is held off (/run/lamp-test/hold-body: a servo benchmark, the wire test, or hands on the arm): switch the lamp off and on first, nobody's hands in it"
 if [[ $MODE == unset || ${RESET:-no} == yes ]]; then   # a self-test that ends in a reset must not meet an update either
   # The hold's reload would start a stopped lamp-body, the lamp left so by the unset run before: kept off here too, until the
   # self-test itself starts it, after it has said that the lamp will stand up.
@@ -399,6 +419,14 @@ if [[ $steps_for != "$PRE" && $MODE == unset ]]; then
 fi
 [[ $steps_for == "$PRE" ]] || { body_may_start; fail "steps.sh is for lampOS's $([[ $PRE == pai ]] && echo "old names, and this lamp has the renamed lampOS" || echo "new names, and this lamp has the old ones"): start the run again (bench/frun.sh takes the lamp's own; STEPS=<file> another)"; }
 stage=run
+# What a reset would refuse at the end, asked before a person calibrates and 25 min of stress: a build lampOS refused for good, a
+# mark a rename left, a file at a moved old name (lamp-guard.sh). A lamp that renamed itself before its first calibration has not
+# every old folder it needs, and is given it first.
+if [[ $MODE == unset || ${RESET:-no} == yes ]]; then
+  lamp_old_folders mend
+  out=$(bash "$HOME_DIR/lamp-guard.sh" start 2>&1); why=$(tail -1 <<<"$out")
+  [[ $why == "GUARD|ok" ]] || { echo "$out"; fail "this lamp could not be reset after the run: ${why#GUARD|refused|}"; }
+fi
 # On the renamed lampOS the record says so, and whether the old names are still there as links. lamp-guard.sh asks for it: a
 # PASS from before a lamp renamed itself is not one for the lamp it is now.
 case $MODE$KIND in
@@ -490,6 +518,11 @@ if [[ $MODE == selftest ]]; then
 fi
 
 # unset
+# lampOS's body starts only on a lamp set up from the app (a condition of its unit, since 18890 at the latest), and this run ends
+# by seeing it run on the new lamp.env: a lamp not set up failed there, after the whole stress (11 Dec).
+if [[ ! -e $SETUP_DONE && $'\n'$(systemctl cat $PRE-body 2>/dev/null)$'\n' == *$'\n'"ConditionPathExists=$SETUP_DONE"$'\n'* ]]; then
+  fail "not set up from the app: this lampOS's body starts only on a set-up lamp, and the run ends by seeing it run. Set the lamp up, then start again (bench/frun.sh)"
+fi
 status "RUNNING checks"
 quiet_voice
 # "Hands off me until I ask", before anything can move: lamp-body folds the arm as it stops, so it is stopped only once this
@@ -518,10 +551,8 @@ if [[ -n $cam ]]; then rec "CAMERA_4B=PASS $cam 01da:5875"
 elif [[ -e /home/orangepi/NO_CAMERA_OK ]]; then rec "CAMERA_4B=FAIL no camera, rest tested anyway"; say "WARN no camera (4b): testing the rest"
   not_tested+=("the camera (4b): none on USB, NO_CAMERA_OK")
 else fail "no camera 01da:5875 on any USB port (4b)"; fi
-# The stable feed: its CDN mirror (#6256 F2) or the GitHub release it mirrors. The unit whole, then looked through: grep stops at
-# the address, and systemctl, ended by its next write, failed good lamps now and then under pipefail.
-feed=$(systemctl cat lamp-update)
-grep -Eq 'cdn\.autonomous\.ai/lampos/stable/|releases/download/lampos-stable/' <<<"$feed" && rec "UPDATE_CHANNEL_4F=PASS the stable feed" || fail "lamp-update is not on the stable feed (4f)"
+# The stable feed: the command lamp-update really runs, and that it starts at a power-on (lamp-names.sh, lamp_feed).
+feed=$(lamp_feed); [[ -z $feed ]] && rec "UPDATE_CHANNEL_4F=PASS the stable feed" || fail "$feed (4f)"
 r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u"; done
 [[ -z $r ]] && rec "V1_UNITS_4G=PASS none running" || fail "V1 units running:$r (4g)"
 card_start
@@ -554,7 +585,17 @@ export HAT
 rec "$(grep -m1 '^HAT=' <<<"$out")"
 # HAT v2's wiring at once, before anything can fail or reboot the lamp: from here on its privacy slide is read the right way
 # round at every power-on, and lampOS's updater knows it for a HAT v2 lamp.
-if [[ $HAT == v2 ]]; then v2_wiring || fail "HAT v2: $V2_WHY"
+if [[ $HAT == v2 ]]; then
+  v2_wiring || fail "HAT v2: $V2_WHY"
+  # lampOS's updater takes a HAT v2 lamp nowhere while it holds them, not even the step to 21233: it asks for the mark first
+  # (migration/job/automatic.rs). One on an older build would stay on it at its customer's. Said now, before the arm moves or
+  # anyone touches the lamp. V2_ANY_BUILD=yes tests it all the same, and never passes it.
+  build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
+  if [[ $PRE == lamp ]] && (( build < V2_FROM_BUILD )); then
+    why="build $build is older than $V2_FROM_BUILD, and lampOS's updater takes no HAT v2 lamp further"
+    [[ ${V2_ANY_BUILD:-no} == yes ]] || fail "HAT v2: $why. Flash the lamp with a newer image"
+    not_tested+=("a build this lamp can be sold on: $why")
+  fi
 else
   v1_wiring || fail "HAT v1: $V2_WHY"
   # Its slide reads right again, but the amp's service takes a head pad's line and asound.conf names cards this board has not.
@@ -899,13 +940,14 @@ if ! grep -q ^BODY_POSES= "$ENV_FILE" 2>/dev/null; then
 
   # A v2 arm on a lampOS that knows its stand (23970 and later): step 1 takes the lower stand itself, on the same offsets as
   # below (pai-body-measure --low-stand), and the arm is seen to reach it. The head servo's own limits first: past one it would
-  # only stop there and strain. Everywhere else it is the v1 stand, as before.
+  # only stop there and strain, and lampOS stays 20 counts inside them (body.rs, OWN_RANGE_MARGIN). Everywhere else it is the v1
+  # stand, as before.
   low=()
   if [[ $PRE == pai && ${BODY_V2:-no} == yes && ${BODY_V2_LOWER:-431,1,-994} == 431,1,-994 ]] && grep -q -- --low-stand "$HOME_DIR/steps.sh"; then
     help=$("$MEASURE" --help 2>&1)
     if [[ $help == *--low-stand* ]]; then
       up=$(grep -o 'pitch [0-9]*;' <<<"$out" | head -1 | tr -dc 0-9); up=$(( ${up:-0} - 994 ))
-      (( up > lo && up < hi )) || fail "body v2: the lower stand wants the head at $up, and its servo goes $lim: calibrate again with the head moved all the way up (CALIBRATE=yes)"
+      (( up >= lo + 20 && up <= hi - 20 )) || fail "body v2: the lower stand wants the head at $up, and its servo goes $lim: calibrate again with the head moved all the way up (CALIBRATE=yes)"
       low=(--low-stand)
     fi
   fi
@@ -968,8 +1010,8 @@ if [[ ${BODY_V2:-no} == yes ]]; then
   help=""; [[ -x $bbin ]] && help=$("$bbin" --help 2>&1)   # whole, then looked through: a grep that stops early ends the writer
   if [[ $help == *'--body v2'* ]]; then
     v2s=$(low_stand "${BODY_V2_LOWER:-431,1,-994}") || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
-    # lampOS's body does not start on a head pitch outside that servo's own limits (lo and hi, read above).
-    (( ${v2s%%,*} > lo && ${v2s%%,*} < hi )) || fail "body v2: the lower stand wants the head at ${v2s%%,*}, and its servo goes $lim: lamp.env not changed. Calibrate again with the head moved all the way up (CALIBRATE=yes)"
+    # lampOS's body does not start on a head pitch nearer than 20 counts to that servo's own limits (lo and hi, read above).
+    (( ${v2s%%,*} >= lo + 20 && ${v2s%%,*} <= hi - 20 )) || fail "body v2: the lower stand wants the head at ${v2s%%,*}, and its servo goes $lim: lamp.env not changed. Calibrate again with the head moved all the way up (CALIBRATE=yes)"
     grep -q -- "--stand $v2s" "$ENV_FILE" && grep -q -- '--body v2' "$ENV_FILE" ||
       { cp -p "$ENV_FILE" "$ENV_FILE.before-v2-stand-$(date +%Y%m%d%H%M%S)" &&
         sed -i -E "/^BODY_POSES=/{s/--stand [0-9,]+/--stand $v2s/; / --body v2/!s/\"\$/ --body v2\"/;}" "$ENV_FILE"; }
