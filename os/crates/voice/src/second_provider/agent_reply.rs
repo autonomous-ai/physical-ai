@@ -271,6 +271,12 @@ async fn stream_reply(
             .care
             .as_ref()
             .is_some_and(|care| care.is_turn(request)),
+        was: shared
+            .settled
+            .as_ref()
+            .and_then(|settled| settled.now(request))
+            .as_ref()
+            .map(pai_msgs::LineWas::from),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's

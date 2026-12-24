@@ -583,6 +583,7 @@ fn only_a_computers_line_is_a_note() {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            was: None,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -723,6 +724,7 @@ fn line(id: &str, words: &str) -> Line {
         cut: None,
         earlier: Vec::new(),
         care: false,
+        was: None,
     }
 }
 
@@ -2012,6 +2014,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "move",
             "run_skill",
             "set_pose",
+            "stop",
             "remember",
             "forget",
             "volume_down",
@@ -2798,12 +2801,12 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             (
                 "body/move",
                 a1.clone(),
-                json!({"id": a1, "cause": "l-21", "claim": claim, "move": "nod"})
+                json!({"id": a1, "cause": "l-21", "claim": claim, "said_us": 1, "move": "nod"})
             ),
             (
                 "skills/run",
                 a2.clone(),
-                json!({"id": a2, "cause": "l-21", "claim": claim, "skill": "dance",
+                json!({"id": a2, "cause": "l-21", "claim": claim, "said_us": 1, "skill": "dance",
                     "args": {"style": "calm", "times": 2}})
             ),
         ]
@@ -2912,7 +2915,14 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     };
     assert_eq!(
         names(acts::tools(&[], &[])),
-        ["move", "run_skill", "set_pose", "remember", "forget"]
+        [
+            "move",
+            "run_skill",
+            "set_pose",
+            "stop",
+            "remember",
+            "forget"
+        ]
     );
     let settings = [
         volume_down(),
@@ -2925,6 +2935,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "move",
             "run_skill",
             "set_pose",
+            "stop",
             "remember",
             "forget",
             "volume_down"
@@ -3199,6 +3210,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "move",
             "run_skill",
             "set_pose",
+            "stop",
             "remember",
             "forget",
             "volume_down",
@@ -3349,6 +3361,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         after_acts: false,
         id: "d-1".into(),
         cause_id: "l-41".into(),
+        asked_us: 1,
         also: Vec::new(),
         told_acts: None,
         first: None,
@@ -5631,6 +5644,7 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         assert_eq!(body["skill"], "pose", "{words}");
         assert_eq!(body["args"], json!({"pose": pose}), "{words}");
         assert_eq!(body["cause"], "l-170");
+        assert_eq!(body["said_us"], 1, "the line's own time");
         assert!(body["impulse"].is_null(), "a person asked: no impulse");
         assert_eq!(
             decision.acts,
@@ -6016,6 +6030,9 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         kind: Some(kind),
         unsure: false,
         settled: false,
+        over: Vec::new(),
+        stop_sound: false,
+        ended_us: None,
     }
 }
 
@@ -6047,6 +6064,9 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         kind: Some(pai_msgs::CallKind::Pause),
         unsure: false,
         settled: false,
+        over: Vec::new(),
+        stop_sound: false,
+        ended_us: None,
     };
     call.publish_json(pai_bus::monotonic_us(), &verdict)
         .unwrap();
@@ -7856,4 +7876,103 @@ async fn a_line_with_an_earlier_one_answers_both() {
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
+}
+
+/// Contract 0.122: the talker finds a stop in words no list has, and `pai-gate` is asked for it, at
+/// the time the line ended. The model is told what the lamp was at, and says nothing more.
+#[tokio::test]
+async fn a_stop_the_talker_finds_in_the_words_is_asked_of_the_gate() {
+    let stage = Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling(acts::STOP, json!({})),
+            Turn::says(&["[quiet]"]),
+        ],
+        stage,
+    );
+    let said = Line {
+        was: Some(pai_msgs::LineWas {
+            over: vec![pai_msgs::OverWhat::Words],
+            stop_sound: true,
+            ended_us: Some(77),
+        }),
+        ..line("l-180", "Be quiet.")
+    };
+    let (decision, words) = hear(&mind, said).await;
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "gate/ask_stop");
+    assert_eq!(asked[0].2, json!({"line": "l-180", "said_us": 77}));
+    assert!(words.is_empty(), "{words:?}");
+    assert!(!decision.said);
+    let system = &model.asked()[0].system;
+    assert!(system.contains("You were speaking when they said this. It sounded as if"));
+    assert_eq!(told_of_acts(&model), [json!({"ok": true, "state": "done"})]);
+}
+
+/// "Stop, and nod": the stop goes first wherever the model put it, so it doesn't end what was asked
+/// beside it, and each result stays beside its own call. A line whose end nobody said stops from its
+/// start, and a gate that doesn't answer is asked again.
+#[tokio::test]
+async fn a_stop_goes_before_what_is_asked_beside_it() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling(acts::STOP, json!({})),
+            Turn::says(&["Okay."]),
+        ],
+        stage,
+    );
+    let start_us = line("l-181", "").start_us;
+    hear(&mind, line("l-181", "Stop, and nod.")).await;
+    let asked = stage.asked();
+    let services: Vec<&str> = asked.iter().map(|(service, ..)| *service).collect();
+    assert_eq!(services, ["gate/ask_stop", "gate/ask_stop", "body/move"]);
+    assert_eq!(asked[0].1, asked[1].1, "one ask, said again");
+    assert_eq!(asked[0].2["said_us"], start_us);
+    let told = told_of_acts(&model);
+    assert_eq!(told[0]["ok"], true, "the move's");
+    assert_eq!(told[1], json!({"ok": false, "why": "not_there"}));
+}
+
+/// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of
+/// it was heard, and its stop is asked all the same, at its own line's time. Nothing else of it is.
+/// A newer line that takes it back ("No, go on.") keeps it from being asked.
+#[tokio::test]
+async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
+    for (newer, stops) in [("Okay.", true), ("No, go on.", false)] {
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&[" "])
+                    .every(Duration::from_millis(300))
+                    .calling("move", json!({"move": "nod"}))
+                    .calling(acts::STOP, json!({})),
+                Turn::says(&["All right."]),
+            ],
+            Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
+        );
+        let (tx, _rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-190", "Be quiet."), tx).await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        hear(&mind, line("l-191", newer)).await;
+        assert_eq!(older.await.unwrap().ended, quiet::SUPERSEDED, "{newer}");
+        // Longer than the older answer's model takes to its end, so a stop not asked is none.
+        for _ in 0..150 {
+            if stops && !stage.asked().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let asked = stage.asked();
+        assert_eq!(asked.len(), usize::from(stops), "{newer}: {asked:?}");
+        if let Some((service, _, body)) = asked.first() {
+            assert_eq!(*service, "gate/ask_stop");
+            assert_eq!(*body, json!({"line": "l-190", "said_us": 1}));
+        }
+    }
 }

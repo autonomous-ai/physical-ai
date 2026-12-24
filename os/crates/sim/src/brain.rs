@@ -775,6 +775,7 @@ fn answer_lines(
             cut: cut.clone(),
             earlier: Vec::new(),
             care: false,
+            was: None,
         };
         answers(Some(line.line.clone()));
         match ask_mind_unless(asks, &request, &newer) {
@@ -1544,6 +1545,9 @@ mod tests {
                         kind,
                         unsure: false,
                         settled,
+                        over: Vec::new(),
+                        stop_sound: false,
+                        ended_us: None,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {
@@ -1578,6 +1582,9 @@ mod tests {
             kind,
             unsure: false,
             settled: true,
+            over: Vec::new(),
+            stop_sound: false,
+            ended_us: None,
         };
         for why in [CalledWhy::Name, CalledWhy::Window, CalledWhy::Touch] {
             assert!(is_the_minds(&verdict(Some(why), None)), "{why:?}");
@@ -2057,6 +2064,7 @@ mod tests {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            was: None,
         }
     }
 
