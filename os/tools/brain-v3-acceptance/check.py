@@ -41,7 +41,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-one-judge", "seam-stand-fold",
+           "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2807,6 +2807,26 @@ def scene_seam_one_giver(messages, report, args, requests):
     free = turnless(messages)
     report.check(not free, "one-turn-giver", f"each of {len(acts)} acts had its turn from `pai-act`" if not free
                  else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)}")
+
+
+def scene_seam_offer_yes(messages, report, args, requests):
+    """Contract 0.109: work the stream offers is asked about, said whole, and starts on his yes and not before, once."""
+    lines = [m for m in heard_lines(messages) if "yes please" in m.payload["text"].lower()]
+    decisions = on(messages, "mind/decision")
+    offers = [m for m in decisions if ("prepare", "accepted") in task_acts(m)]
+    if not (need(report, lines, "the-yes", "his yes") and need(report, offers, "offered", "a `mind/decision` with the work prepared")):
+        return
+    yes, offer = lines[0], offers[0]
+    report.check(len(offers) == 1 and offer.n < yes.n and bool(offer.payload.get("said")), "asked-first",
+                 f"offered {len(offers)} time(s), said {offer.payload.get('said')}, " + ("before his yes" if offer.n < yes.n else "after his yes"))
+    ran = [m for m in decisions if any(verb == "run" for verb, _ in task_acts(m))]
+    early = [m for m in ran if m.n < yes.n]
+    report.check(not early, "nothing-before-the-yes", f"{len(early)} run(s) before it")
+    started = [m for m in ran if m.n > yes.n and ("run", "accepted") in task_acts(m)]
+    report.check(len(started) == 1, "run-on-the-yes", "his yes started it" if len(started) == 1
+                 else f"{len(started)} runs accepted after his yes; the tasks' acts since: {[task_acts(m) for m in decisions if m.n > yes.n]}")
+    did = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and str(m.payload.get("what") or "").startswith("run")]
+    report.check([m.payload.get("outcome") for m in did] == ["did"], "task-did", f"the runs' ends: {[m.payload.get('outcome') for m in did]}")
 
 
 def scene_seam_asks_end(messages, report, args, requests):
