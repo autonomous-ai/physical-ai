@@ -6341,9 +6341,16 @@ impl Stopped {
         }
     }
 
-    /// A person's stop.
+    /// A person's stop: `gate/stop` is nobody else's.
     fn by_a_stop() -> Self {
-        Self::new(stops::WHY, Went::Cut, "stop")
+        Self::by_a_person(stops::WHY, "stop")
+    }
+
+    /// Something a person did ended it, by the name the body gives them for the same.
+    fn by_a_person(words: &str, why: &str) -> Self {
+        let mut stopped = Self::new(words, Went::Cut, why);
+        stopped.cut.by = Some("person".into());
+        stopped
     }
 
     /// The body ended the clip `gesture` is about, or never began it, for the reason it gives.
@@ -6409,6 +6416,9 @@ struct Sent {
     /// ends meanwhile under the same name. `Some(true)` once that end was
     /// read; `None` for any other clip.
     behind: Option<bool>,
+    /// Whether the body was reached: a clip it was never told of is waited out as any other, and
+    /// never counts as played.
+    told: bool,
 }
 
 impl Sent {
@@ -6774,7 +6784,7 @@ fn perform(
                     by: stopped.cut.by,
                 });
             }
-            None => said.went.begun = true,
+            None => said.went.begun |= last.told,
         }
     }
     // A light held until its trigger ends (a dim, or a colour such as a
@@ -6944,7 +6954,7 @@ fn act(
                 // The run then lasts for both.
                 let mut before = Duration::ZERO;
                 let mut behind = None;
-                let waited = played.last.is_some();
+                let waited = played.last.as_ref().is_some_and(|last| last.told);
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
@@ -6974,6 +6984,7 @@ fn act(
                 played.last = length_us.map(|us| Sent {
                     gestures: body_gestures(bus),
                     behind,
+                    told: true,
                     at: clock::now(),
                     rest: before + Duration::from_micros(us + CLIP_GAP_US),
                     name,
@@ -7013,6 +7024,9 @@ fn act(
                 _ => make(call, sockets, bus, asker),
             },
         };
+        if let (Some(last), Call::Gesture(_) | Call::Move(_)) = (&mut played.last, call) {
+            last.told = step.undone.is_none();
+        }
         // A clip counts once the body played it, which is known later.
         said.went.begun |= step.undone.is_none()
             && played
@@ -7326,7 +7340,7 @@ fn body_stopped(bus: &Bus) -> Option<Stopped> {
         .and_then(|message| message.parse::<Hand>().ok())
         .is_some_and(|hand| hand.pushed)
     {
-        return Some(Stopped::new("the body was pushed", Went::Cut, "hand"));
+        return Some(Stopped::by_a_person("the body was pushed", "hand"));
     }
     if latest(Pause::TOPIC)
         .and_then(|message| message.parse::<Pause>().ok())
@@ -12338,6 +12352,7 @@ mod tests {
             .unwrap();
         let mut sent = Sent {
             behind: None,
+            told: true,
             gestures: body_gestures(&bus),
             at: clock::now() - Duration::from_secs(6),
             rest: Duration::from_secs(8),
@@ -12458,6 +12473,7 @@ mod tests {
             let mut last = Sent {
                 gestures: body_gestures(&bus),
                 behind: long.then_some(false),
+                told: true,
                 at: clock::now(),
                 rest: Duration::from_millis(1_500),
                 name: "dance_groove".into(),
@@ -12509,6 +12525,7 @@ mod tests {
         let mut last = Sent {
             gestures: body_gestures(&bus),
             behind: None,
+            told: true,
             at: clock::now(),
             rest: Duration::from_secs(20),
             name: "dance_groove".into(),
@@ -12524,7 +12541,7 @@ mod tests {
             begun: true,
             ..RunWent::default()
         };
-        assert_eq!(went.ended(), (Went::Cut, Some("stop"), None));
+        assert_eq!(went.ended(), (Went::Cut, Some("stop"), Some("person")));
     }
 
     /// "Do a dance" as a lamp plays it: one clip, asked with no name (`PAI_BODY_REQUESTS` off),
@@ -13211,6 +13228,39 @@ mod tests {
                 ("move.nod", Went::Dropped)
             );
         }
+    }
+
+    /// A clip the body was never told of (its socket is gone) isn't one that played: a run of it
+    /// alone is `failed`, and says which step.
+    #[test]
+    fn a_move_the_body_was_never_told_of_is_not_done() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        let (made, _told) = mpsc::channel();
+        let ran = perform(
+            "nods",
+            (&[Call::Gesture("nod".into())], &[], &[]),
+            &sockets,
+            &bus,
+            None,
+            (None, false, false, None),
+            (made, None),
+        );
+        let said = ran.joined();
+        assert_eq!(
+            ran.went.ended(),
+            (Went::Failed, Some("not_reached"), None),
+            "{said}"
+        );
+        assert_eq!(ran.went.undone.len(), 1, "{said}");
+        assert_eq!(ran.went.undone[0].what, "move.nod");
     }
 
     /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
