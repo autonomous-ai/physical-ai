@@ -8022,7 +8022,7 @@ How much of a cut answer was heard (`MindHearRequest::cut`).
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `line` | string | — | The line it answered. |
-| `heard` | integer | — | The characters of it played to their end, spaces left out. |
+| `heard` | integer | — | How many of its characters were played, to the last word before the cut, spaces left out. |
 | `unheard` | boolean (may be absent) | — | None of it was played at all, as the line came first (0.131). |
 
 <a id="type-deviceanswer"></a>
