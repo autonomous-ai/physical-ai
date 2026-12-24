@@ -2371,7 +2371,7 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     let mut two_lines = read.clone();
     two_lines.answers.seeing = "one\ntwo".into();
     assert!(two_lines.check().is_err());
-    // Only a talk names the line it answers, by its id.
+    // A talk names the line it answers, by its id.
     assert_eq!(read.actions[2].answers.as_deref(), Some("line-9"));
     let mut own_talk = read.clone();
     own_talk.actions[2].answers = None;
@@ -2379,9 +2379,10 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     let mut not_a_line = read.clone();
     not_a_line.actions[2].answers = Some("the last line".into());
     assert!(not_a_line.check().is_err());
-    let mut a_light_answering = read.clone();
-    a_light_answering.actions[1].answers = Some("line-9".into());
-    assert!(a_light_answering.check().is_err());
+    // Any other act names the line in which a person asked for it.
+    let mut a_light_asked_for = read.clone();
+    a_light_asked_for.actions[1].answers = Some("line-9".into());
+    assert_eq!(a_light_asked_for.check(), Ok(()));
     let mut empty_what = read.clone();
     empty_what.actions[0].what = String::new();
     assert!(empty_what.check().is_err());
