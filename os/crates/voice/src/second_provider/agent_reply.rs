@@ -2,10 +2,6 @@
 //! Only speech packet delivery and turn accounting are shared with local chat.
 use super::*;
 
-pub(super) fn handles(services: &dyn Services, asked: Asker) -> bool {
-    services.agent_route() && matches!(asked, Asker::Spoken | Asker::Written { quoted: false, .. })
-}
-
 /// A quoted say has already passed the say service's admission checks.
 /// Its framing is for local models only. Never forward it as a user request.
 pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {

@@ -35,17 +35,6 @@ impl Message {
         }
     }
 
-    /// [`Message::assistant_calls`], with the reasoning the model gave for
-    /// them, if any ([`ChatEvent::Reasoning`]).
-    pub fn assistant_calls_with(
-        text: Option<String>,
-        calls: &[ToolCall],
-        reasoning: Option<Value>,
-    ) -> Self {
-        let mut message = Self::assistant_calls(text, calls);
-        message.reasoning_details = reasoning;
-        message
-    }
     pub fn system(text: impl Into<String>) -> Self {
         Self::new("system", Some(text.into()))
     }

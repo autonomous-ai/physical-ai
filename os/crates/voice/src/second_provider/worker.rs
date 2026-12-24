@@ -7967,15 +7967,6 @@ type Levels = Arc<Mutex<std::collections::VecDeque<(u64, f32)>>>;
 /// The eyes' looks of the last 30 s ([`crate::addressed::Looks`]).
 type Looked = Arc<Mutex<crate::addressed::Looks>>;
 
-/// Told beside the lamp's name when it is answered in the place of the line
-/// after it, held because nothing showed the one who said the name said it
-/// (`PAI_SECOND_NAME_CARRIES`, `one_speaker`): that line's words are never
-/// told, as they may be someone else's, only that words came. On lamp-4ace on
-/// 26 Oct, the first line after a start, "Lamp." and then "Remember that the
-/// plant by the window needs water on Fridays." in a room not yet known to be
-/// quiet, got "Mm? I'm here.", and the request was lost with nothing asked.
-pub(crate) const NAME_THEN_HELD: &str = "(For you to know, not to answer: right after your name someone went on talking, but you could not tell it was the one who called you, so you did not take in what they said. Say, briefly, that you didn't catch it, and ask them to say it again.)";
-
 /// Told beside a line the rule let out only as the conversation going on
 /// (`attention::Attention::played_on_the_conversation_alone`), with
 /// `not_for_me` offered. Gemini Live hears who is talking to whom; this

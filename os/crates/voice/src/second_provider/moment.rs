@@ -7,27 +7,6 @@
 //! `unsaid` when none of the answer's words went out.
 use super::*;
 
-/// Whether the turn is a moment: a written turn marked so by its source
-/// (`ProviderInput::Written`'s `moment`), never by its words.
-pub(super) fn of_asker(asked: Asker) -> bool {
-    matches!(
-        asked,
-        Asker::Written {
-            moment: true,
-            looking: false,
-            search: false,
-            quoted: false,
-            news: false,
-            typed: false,
-        }
-    )
-}
-
-/// Whether `name`, called in this turn, is the model leaving it unsaid.
-pub(super) fn quiet_call(moment: bool, name: &str) -> bool {
-    moment && name == crate::say::STAY_QUIET
-}
-
 /// The turn ends after the round that called [`quiet_call`]. With none of
 /// its words out, the coordinator is told, so the say is answered
 /// `unsaid` ([`crate::say::STAYED_QUIET`]); with words out, it is what

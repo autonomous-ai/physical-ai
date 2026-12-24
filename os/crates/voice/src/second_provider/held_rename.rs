@@ -14,11 +14,6 @@ use crate::known_faces::Said;
 /// How long a held rename waits for the yes: as long as a held forget.
 const HELD_RENAME_FOR: Duration = crate::remember::HELD_FORGET_FOR;
 
-/// How long a rename asked and not run is told to the model on each turn
-/// of its session ([`asked_note`]): as long as the thread remembers the
-/// conversation it was asked in.
-const ASKED_TOLD_FOR: Duration = crate::thread::REMEMBERED_FOR;
-
 /// A `remember_my_face` the lamp answered by asking whether to know the
 /// face by the new name instead (`known_faces::rename_asked`), held as
 /// `{name, replace: true}` for the asker's yes on the same session's next
@@ -66,26 +61,6 @@ impl HeldRenames {
     }
 }
 
-/// Whom a rename is held for, or whose yes runs one: the line's session and
-/// known person, its own ([`forget_asker`]) or theirs only by their face
-/// alone in view with no other voice heard
-/// (`memory_scope::ScopeLease::by_one_face`). A line carried into a
-/// conversation going on counts only when read as its carried person's
-/// ([`carried_one_face`]); any other may be someone else's (the 29e7
-/// requests 19 to 24). Never a line held only by a face's gap, nor one
-/// whose keep waits for a yes (`saves_carried`, a keep-only carry among
-/// them).
-fn rename_asker(scope: Option<&crate::memory_scope::ScopeLease>) -> Option<(u64, String)> {
-    let lease = scope?;
-    if held_by_gap(scope) || lease.saves_carried().is_some() {
-        return None;
-    }
-    if lease.carried_for().is_some() {
-        return carried_one_face(lease).map(|person| (lease.key().session, person));
-    }
-    forget_asker(scope).or_else(|| Some((lease.key().session, lease.kept_by_one_face()?)))
-}
-
 /// The carried person a line carried in full into their conversation going
 /// on is read and kept as (`PAI_CONVERSATION_CARRIED_MEMORY`,
 /// `ScopeLease::read_carried`): their own face the one face in view through
@@ -123,14 +98,6 @@ fn on_carried(scope: Option<&crate::memory_scope::ScopeLease>) -> &'static str {
     } else {
         " (PAI_NAMES_RENAME_YES)"
     }
-}
-
-/// The journal line for a rename held for its yes ([`after_face_save`]).
-fn held_line(request: u64, scope: Option<&crate::memory_scope::ScopeLease>) -> String {
-    format!(
-        "pai-voice second: request {request}: held the face rename for the yes to its question{}",
-        on_carried(scope)
-    )
 }
 
 /// The journal line for a yes that runs the rename held in `held` ([`take`]).
@@ -215,80 +182,6 @@ fn spoke_it(person: &str, seen: Option<&Seen>, one_face: Option<&str>) -> Result
         }
         _ if one_face == Some(person) => Ok(()),
         _ => Err("their face was not seen saying the yes, and they were not alone in view"),
-    }
-}
-
-/// Holds a rename after a `remember_my_face` answer that asks about it
-/// (`known_faces::rename_asked`), in place of any; any other answer to a
-/// face save drops one held, and one that kept a face ends the asked rename
-/// told to the model. Only with the switch on, on a spoken turn.
-pub(super) fn after_face_save(
-    shared: &Shared,
-    request: u64,
-    heard: bool,
-    call: &net::ToolCall,
-    told: &Value,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-) {
-    if !shared.rename_yes || call.name != crate::known_faces::REMEMBER {
-        return;
-    }
-    let Ok(mut renames) = shared.held_rename.lock() else {
-        return;
-    };
-    let asked = heard
-        .then(|| crate::known_faces::rename_asked(told))
-        .flatten();
-    let name = call
-        .args
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|name| !name.is_empty());
-    match (asked, name, rename_asker(scope)) {
-        (Some(from), Some(name), Some(asker)) => {
-            eprintln!("{}", held_line(request, scope));
-            let now = (shared.clock)();
-            renames.asked = Some(RenameAsked {
-                to: name.to_owned(),
-                from,
-                session: asker.0,
-                person: asker.1.clone(),
-                at: now,
-            });
-            renames.held = Some(HeldRename {
-                call: net::ToolCall {
-                    args: serde_json::json!({"name": name, "replace": true}),
-                    ..call.clone()
-                },
-                request,
-                asker,
-                at: now,
-                asked_again: false,
-            });
-        }
-        (Some(_), _, _) => {
-            if let Some(was) = renames.held.take() {
-                eprintln!(
-                    "pai-voice second: request {request}: dropped the held face rename (held in request {}): asked again with no one known",
-                    was.request
-                );
-            }
-            eprintln!(
-                "pai-voice second: request {request}: the face rename is not held: no one known whose yes would run it"
-            );
-        }
-        (None, _, _) => {
-            if let Some(was) = renames.held.take() {
-                eprintln!(
-                    "pai-voice second: request {request}: dropped the held face rename (held in request {}): a new save call",
-                    was.request
-                );
-            }
-            if told["ok"] == true {
-                renames.asked = None;
-            }
-        }
     }
 }
 
@@ -492,24 +385,6 @@ pub(super) fn forgot(shared: &Shared, request: u64) {
     renames.sight = None;
 }
 
-/// The answer of a rename a held one already ran for `name` in `request`,
-/// for a model call after the yes: never a second.
-pub(super) fn renamed_already(
-    shared: &Shared,
-    request: u64,
-    call: &net::ToolCall,
-) -> Option<Value> {
-    if !shared.rename_yes || call.name != crate::known_faces::REMEMBER {
-        return None;
-    }
-    let name = call.args.get("name").and_then(Value::as_str)?.trim();
-    let renames = shared.held_rename.lock().ok()?;
-    let (at, renamed) = renames.ran.as_ref()?;
-    (*at == request && renamed.eq_ignore_ascii_case(name)).then(|| {
-        serde_json::json!({"ok": true, "remembered": renamed, "note": "Already renamed on their yes; nothing more to do."})
-    })
-}
-
 /// Whose a turn of the asked rename's session is, for [`asked_note`].
 #[derive(Debug, PartialEq)]
 enum Whose {
@@ -548,95 +423,10 @@ fn whose(person: &str, seen: Option<&Seen>, one_face: Option<&str>) -> Whose {
     }
 }
 
-/// What a turn of the asked rename's session is told while it has not run,
-/// so the lamp never says the name changed when it did not (lamp-29e7, 6
-/// Nov: "That's what I'll use.", the face still under the old name). Only
-/// within [`ASKED_TOLD_FOR`]; a turn of another session ends it. Told in
-/// full only on the asker's own turn, by the yes's test ([`spoke_it`]); a
-/// turn not proven theirs is told no rename has run without the old name,
-/// which can't be shown to whoever is speaking (the Reviewer-lead on
-/// #5586); one proven someone else's is told nothing ([`whose`]).
-pub(super) fn asked_note(
-    shared: &Shared,
-    request: u64,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-    now: Instant,
-) -> Option<String> {
-    if !shared.rename_yes {
-        return None;
-    }
-    let mut renames = shared.held_rename.lock().ok()?;
-    let asked = renames.asked.as_ref()?;
-    let session = scope.map(|scope| scope.key().session);
-    if now.saturating_duration_since(asked.at) > ASKED_TOLD_FOR
-        || session.is_some_and(|session| session != asked.session)
-    {
-        renames.asked = None;
-        return None;
-    }
-    // A turn with no scope is told nothing, and ends nothing.
-    session?;
-    // The old name only on the asker's turn, by the yes's own test; a turn
-    // proven someone else's is told nothing and leaves it for the asker's
-    // next.
-    let seen = renames
-        .sight
-        .as_ref()
-        .filter(|(seen, _, _)| *seen == request)
-        .map(|(_, speakers, known)| (speakers.as_slice(), known.clone()));
-    let one_face = scope.and_then(crate::memory_scope::ScopeLease::kept_by_one_face);
-    match whose(&asked.person, seen.as_ref(), one_face.as_deref()) {
-        Whose::Theirs => Some(not_renamed_note(&asked.to, asked.from.as_deref())),
-        Whose::Unproven => Some(unproven_note(&asked.to)),
-        Whose::SomeoneElse => None,
-    }
-}
-
-/// The note [`asked_note`] tells a turn not proven the asker's: no rename
-/// has run, never the old name.
-fn unproven_note(to: &str) -> String {
-    format!(
-        "(For you to know, not to answer: no rename has run, and nothing was renamed. Never say the name was changed or that you will call anyone {to}. Only remember_my_face with replace true, answered ok, renames it.)"
-    )
-}
-
-/// The note [`asked_note`] tells.
-fn not_renamed_note(to: &str, from: Option<&str>) -> String {
-    let kept = match from {
-        Some(from) => format!("the face is still saved as {from}"),
-        None => "the face still has the name it had".to_owned(),
-    };
-    format!(
-        "(For you to know, not to answer: you asked whether this face should be known as {to} instead, and no rename has run: {kept}, and nothing was renamed. Never say the name was changed or that you will call them {to}. Only remember_my_face with replace true, answered ok, renames it.)"
-    )
-}
-
 /// What the model is told when the held rename ran on their yes.
 pub(super) fn ran_note(name: &str, result: &Value) -> String {
     format!(
         "(For you to know: they said yes to being known as {name}, so this face is renamed now, with this result: {result}. Say in a few words that you will call them {name}, and do not call remember_my_face again for it.)"
-    )
-}
-
-/// What the model is told when the held rename ran and renamed nothing.
-pub(super) fn not_ran_note(name: &str, why: &str) -> String {
-    format!(
-        "(For you to know: they said yes to being known as {name}, but the face was not renamed: {why}. The face keeps the name it had: do not say it changed.)"
-    )
-}
-
-/// What the model is told when the held rename's question was cut before
-/// its name was heard ([`Taken::AskAgain`]).
-pub(super) fn ask_again_note(name: &str) -> String {
-    format!(
-        "(For you to know, not to answer: your question whether to know them as {name} was cut before they heard it, so nothing was renamed and their words were no answer to it. Ask it again, in a few words: whether you should know them as {name} instead.)"
-    )
-}
-
-/// What the model is told when their yes to the held rename did not count.
-pub(super) fn dropped_note(name: &str, why: &str) -> String {
-    format!(
-        "(For you to know: their yes to being known as {name} did not count: {why}. Nothing was renamed, and the face keeps the name it had: do not say it changed; you may ask them to look at you and say it again.)"
     )
 }
 

@@ -17,7 +17,7 @@
 //! asked a function (the cut turn may have run it), nor past [`KEPT_FOR`].
 //! Let go with the words it answers: a Stop, a forget, the words let go.
 
-use super::{ChatEvent, Message, Prepared, Shared, net};
+use super::{ChatEvent, Message, Shared, net};
 use futures_util::{StreamExt, stream::BoxStream};
 use std::{
     sync::{
@@ -309,70 +309,6 @@ fn replay(log: Arc<RoundLog>, guard: Option<Guard>) -> BoxStream<'static, net::R
 /// Whether `event` asks a function, or names one about to be asked.
 fn calls(event: &net::Result<ChatEvent>) -> bool {
     matches!(event, Ok(ChatEvent::ToolCalls(_) | ChatEvent::Calling(_)))
-}
-
-/// The kept round of `request`, taken as a [`Prepared`] round for the line
-/// that answers its words in their place, in `scope`: `Err` with why when
-/// there is none for it, it was asked in another scope, it asked a function,
-/// or it was begun past [`KEPT_FOR`] ago.
-pub(super) fn take_for(
-    shared: &Shared,
-    request: u64,
-    scope: &Scope,
-) -> Result<Prepared, &'static str> {
-    let kept = shared
-        .kept_round
-        .lock()
-        .ok()
-        .and_then(|mut slot| slot.take_if(|kept| kept.request == request))
-        .ok_or("none was kept for them")?;
-    if kept.scope != *scope {
-        return Err("it was asked in another memory scope");
-    }
-    if kept.at.elapsed() > KEPT_FOR {
-        return Err("it was begun too long ago");
-    }
-    if kept
-        .log
-        .events
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .any(calls)
-    {
-        return Err("it asked a function");
-    }
-    let (words, notes, messages, at, example) = (
-        kept.words.clone(),
-        kept.notes.clone(),
-        kept.messages.clone(),
-        kept.at,
-        kept.example,
-    );
-    let (sent, events) = mpsc::unbounded_channel();
-    let log = Arc::clone(&kept.log);
-    // The forwarder holds the round: dropping the Prepared stops both.
-    let task = tokio::spawn(async move {
-        let mut round = replay(log, Some(Guard::Round { _round: kept }));
-        while let Some(event) = round.next().await {
-            if sent.send(event).is_err() {
-                break;
-            }
-        }
-    });
-    Ok(Prepared {
-        words,
-        exact_user_text: false,
-        notes,
-        remembered: None,
-        messages,
-        events,
-        wire: None,
-        at,
-        task: Some(task),
-        in_place: true,
-        example,
-    })
 }
 
 /// Lets the kept round go, with the words it answers, and the agent's
