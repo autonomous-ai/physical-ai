@@ -7,4 +7,5 @@ update/migration/host/settings/carry_21233.rs SETTINGS_21233	plumbing	where each
 update/migration/job.rs V2_TRACES	plumbing	the files the factory leaves only on a HAT v2 board
 update/migration/job/switch.rs FENCE_ASKS	plumbing	how many times an unread grant is asked for again
 update/migration/job/switch.rs FENCE_PAUSE	plumbing	the wait between those asks
+update/refusal.rs NAMES	plumbing	which name a refused update gives for each error line; it says what stopped it and decides nothing; from main
 update/rollout.rs ROLLOUT_LEVEL	plumbing	the first updater that knows a staged release's signature
