@@ -99,6 +99,8 @@ SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
+SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
+SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
 SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
 SEAM_GIVER_THOUGHT = os.path.join(SCENE_FILES, "seam-one-giver.thought.json")
@@ -147,6 +149,9 @@ SCENES = {
                            run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
     "seam-nobody-told": dict(file="seam-nobody-told.scene", at="10:00", speed=1,
                              run=("--brain", "--thought-script", SEAM_NOBODY_THOUGHT, "--mind-script", SEAM_NOBODY_MIND)),
+    # The lamp stands and folds because it chose to (contract 0.119), and folds when nobody can choose.
+    "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
                           run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
