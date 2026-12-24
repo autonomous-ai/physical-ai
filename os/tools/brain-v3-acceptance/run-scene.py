@@ -92,6 +92,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
+THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
@@ -149,6 +150,8 @@ SCENES = {
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
+    "thought-finds-thing": dict(file="thought-finds-thing.scene", at="10:00", speed=1,
+                                run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
