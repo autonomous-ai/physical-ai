@@ -11,7 +11,9 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 
 - `fenv.sh ID IP` / `frun.sh ID IP` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `LAMP_COLOR=dune frun.sh ID IP` records the lamp's colour (default charcoal). `frun.sh` clears the old
   `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's;
-  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says
+  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says. It sends the kit's commit (`KIT`) and the
+  lamp's end0 address (`END0`): a name that this Mac knows on another board is said and recorded, and only another board
+  than the one started for stops the run (`END0=<address> frun.sh ID IP` starts it on that board only)
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`
 - `burn.sh ID IP` — burn-in --quick, watched to its verdict
 - `finish.sh ID IP` — burn-in, its record, then `rst.sh`; stops on anything but a heat-only failure
@@ -30,11 +32,17 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS: the SEN63C gate,
   a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
 - every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the results saved, the right
-  host, the record (`pass`, `ship` or `any`), the path unit and every lampOS part stopped first, and the reset
-  unit's launch checked; if one fails, nothing is reset. A lamp with no test record is never reset
-- `rstoff.sh`, `rstoff-ship.sh`, `rstoff-park.sh`, `rstoff-nf.sh` (`offnf/`: no factory PASS needed) — the hotspot
+  host, the record (`pass`, `ship` or `any`), nothing in the way (`../tools/lamp-guard.sh`, below), the path unit and
+  every lampOS part stopped first, and the reset unit's launch checked; if one fails, nothing is reset. A lamp with no
+  test record is never reset. A reset ends the factory run's hold on the lamp's updates
+- `rstoff.sh` (`off/`), `rstoff-ship.sh`, `rstoff-park.sh`, `rstoff-nf.sh` (`offnf/`: no factory PASS needed) — the hotspot
   check and power-off through opidev1. Each exits 1 when the lamp was not reached, its check said `VERDICT: NOT`,
   or it still answers; `rst*.sh` and `finish.sh` then report the failure
+- **`../tools/lamp-guard.sh` goes to the lamp with every one of them**, `hotchk.sh` and `offhot.sh` too, and no lamp is
+  reset or switched off without its `GUARD|ok`: not while an update or the rename is under way, not after lampOS refused
+  one for good or a rename left a mark, not with a real file at a moved old name, not with the privacy slide closed. A
+  pass also needs the whole factory record, by a kit that says which one it is. The lead's `ship` and `park` ways print
+  what a pass would miss, and go on. `~/.factory-lamp/kit` is no longer used for the power-off check
 - every lamp's results are saved on this Mac and in the backend (`../tools/results.py save ID IP`) by `fenv.sh`,
   `frun50.sh` and `burn.sh` as they end, and before every reset; `../tools/results.py` reads them back
 
@@ -43,8 +51,9 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `hotchk.sh ID` — `chk/`'s read-only check; the lamp is left on
 - `hotnote.sh 09c4` — `note/`'s fixed ship note for lamp-09c4, refused on any other lamp
 - `camhot.sh ID` — camera on USB, video node, one frame to `cam/`
-- `offhot.sh ID` — power it off
-- `lamp-plainoff-run.sh` — opidev1-side runner: power off with no check (no script sends it)
+- `offhot.sh ID` — power it off, exit 1 when `lamp-guard.sh` says what stands in the way
+- `lamp-plainoff-run.sh` — opidev1-side runner: power off without the hotspot check (no script sends it; put
+  `../tools/lamp-guard.sh` beside it in `/tmp`)
 
 The `lamp-check.sh` these run (in `chk/`, `park/`, `ship/`, `offnf/`; `rstoff.sh` sends `chk/`'s) holds lamp-body
 off while it reads the servos: a drop-in `[Unit] ConditionPathExists=!/run/lamp-test/hold-body` in
