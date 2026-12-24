@@ -163,8 +163,8 @@ unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), or with nobody seen, `You see
-no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with no face in view (`people_in_view` 0, also while a
+voice alone says someone is here), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same, `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
@@ -390,9 +390,11 @@ Looking is most of what it does, and the big moves are for big moments (his 23:0
 also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
-**What it feels is told back with since when** (`You feel happy, since 40 s ago.`, contract 0.116): from
-the first of the steps that named it one after another. Another feeling takes its place, `calm` ends it,
-and an answer that names none leaves it. `thought/step` says it as `felt`.
+**What it feels is said with since when** (`felt` on `thought/step`, contract 0.116): from the first of
+the steps that named it one after another. Another feeling takes its place, `calm` ends it, and an
+answer that names none leaves it. The talker is told it (`You feel happy, since 40 s ago.`), the stream
+isn't: told its own word it names it again, and a small sadness over a hard report held for all 200 s of
+quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. The next moment gives
