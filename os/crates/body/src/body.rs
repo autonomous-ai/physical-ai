@@ -8802,14 +8802,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
-        // A person's stop (`gate/stop`): everything but safety's ends. Looked
-        // at before a hand: a hand leaves the conversation's and a person's
-        // to play on, and a stop said while the head is held must not be lost.
+        // A person's stop (`gate/stop`): everything but safety's ends.
         let stopped = asked_now.stopped;
-        let ends = if stopped {
-            Some(STOPPED)
-        } else if in_hand_now {
+        let ends = if in_hand_now {
             Some(crate::moves::ENDED_BY_HAND)
+        } else if stopped {
+            Some(STOPPED)
         } else if quiet_began {
             Some(QUIET_HELD)
         } else if asked_now.held_still {
