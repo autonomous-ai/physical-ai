@@ -977,3 +977,85 @@ fn a_restart_on_the_same_boot_makes_no_id_twice() {
     // The longest id still holds in the contract's 64 bytes.
     first_turn(u64::MAX).check().unwrap();
 }
+
+fn attends(attention: &mut Attention, at: u64, step: &str, to: &str) {
+    let said = serde_json::from_value(json!({
+        "step": step, "to": to, "since_us": 1,
+    }))
+    .unwrap();
+    attention.attends(&said, at);
+}
+
+/// Whether the head follows someone after a look with `faces`.
+fn follows(attention: &mut Attention, at: u64, faces: Vec<Value>) -> bool {
+    look(attention, at, faces);
+    attention.aim(at).face.is_some()
+}
+
+/// #12872, piece 4: someone sits at the desk and the stream looks at the mug.
+/// The head lets them go and they stay the focus; it comes back for their
+/// words, for their call, and when the stream comes back to them.
+#[test]
+fn while_the_stream_attends_to_a_thing_the_head_does_not_follow_who_is_there() {
+    for to in ["thing", "nothing"] {
+        let mut attention = Attention::new();
+        let there = || looking(face("a", 0.3, 0.3));
+        assert!(follows(&mut attention, T0, vec![there()]));
+        attends(&mut attention, T0 + S, "s-1", to);
+        assert!(!follows(&mut attention, T0 + S, vec![there()]), "{to}");
+        assert_eq!(focus(&mut attention, T0 + S), on("a", Why::Facing));
+        // Said again each second, however long: still there.
+        for second in 2..600 {
+            attends(&mut attention, T0 + second * S, "s-1", to);
+            assert!(!follows(&mut attention, T0 + second * S, vec![there()]));
+        }
+        let t = T0 + 600 * S;
+        assert!(follows(&mut attention, t, vec![speaking(there())]));
+        attends(&mut attention, t + S, "s-1", to);
+        assert!(!follows(&mut attention, t + S, vec![there()]));
+        attends(&mut attention, t + 2 * S, "s-2", "person");
+        assert!(follows(&mut attention, t + 2 * S, vec![there()]));
+        attends(&mut attention, t + 3 * S, "s-3", to);
+        assert!(!follows(&mut attention, t + 3 * S, vec![there()]));
+        attention.name_heard(t + 3 * S);
+        assert!(follows(&mut attention, t + 3 * S, vec![there()]));
+    }
+}
+
+/// Someone who comes is looked at: the stream chose the mug before it knew of
+/// them. Once it has thought again and still chooses it, the head goes back.
+#[test]
+fn someone_new_is_looked_at_though_the_stream_attends_to_a_thing() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![]);
+    let _ = attention.aim(T0);
+    attends(&mut attention, T0 + S, "s-1", "thing");
+    let came = || face("a", 0.3, 0.3);
+    assert!(follows(&mut attention, T0 + 2 * S, vec![came()]));
+    attends(&mut attention, T0 + 2 * S, "s-1", "thing");
+    assert!(follows(&mut attention, T0 + 2 * S + 100 * MS, vec![came()]));
+    attends(&mut attention, T0 + 3 * S, "s-2", "thing");
+    assert!(!follows(&mut attention, T0 + 3 * S, vec![came()]));
+}
+
+/// A conversation is with a person, and while the lamp speaks it looks at who
+/// it speaks to. A stream that stops saying what it attends to holds nothing.
+#[test]
+fn a_talk_and_a_silent_stream_give_the_head_back() {
+    let mut attention = Attention::new();
+    let there = || looking(face("a", 0.3, 0.3));
+    look(&mut attention, T0, vec![there()]);
+    let _ = attention.aim(T0);
+    attends(&mut attention, T0 + S, "s-1", "nothing");
+    assert!(!follows(&mut attention, T0 + S, vec![there()]));
+    attention.conversation(true);
+    assert!(follows(&mut attention, T0 + S, vec![there()]));
+    attention.conversation(false);
+    attention.lamp_speaks(true);
+    assert!(follows(&mut attention, T0 + S, vec![there()]));
+    attention.lamp_speaks(false);
+    assert!(!follows(&mut attention, T0 + S + 100 * MS, vec![there()]));
+    assert!(!follows(&mut attention, T0 + 2 * S, vec![there()]));
+    assert!(!follows(&mut attention, T0 + 3 * S, vec![there()]));
+    assert!(follows(&mut attention, T0 + 5 * S, vec![there()]));
+}

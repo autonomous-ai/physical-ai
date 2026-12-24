@@ -36,6 +36,14 @@
 //! someone ([`Attention::looks_stopped`]). A face is the eyes' passing id: the focus never carries
 //! a name.
 //!
+//! **The stream may attend to something else** (`thought/attends`, contract
+//! 0.140): a thing, or nothing, lost in thought. Once it turns to that after
+//! someone became the focus, the head no longer follows them, until they call
+//! the lamp, speak, or a conversation opens, or the stream comes back to a
+//! person ([`Attention::attends`]). They stay the focus: only the head's aim
+//! lets go. Someone new is looked at first, since the stream didn't know of
+//! them.
+//!
 //! Turning to someone is asked of the shared action layer (`act/request`,
 //! `pai-act` its reader, rank 3): once each time the focus moves to a person
 //! who called, came, or speaks ([`Attention::ask`]): a `look` with that reason
@@ -44,8 +52,8 @@
 //! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, Bodies, Body, Face, Faces, FacesAged, SpeakingState,
-    StepAction,
+    ActFrom, ActRequest, ActionKind, AttendsTo, Bodies, Body, Face, Faces, FacesAged,
+    SpeakingState, StepAction, ThoughtAttends,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -292,6 +300,20 @@ pub struct Attention {
     /// Where the newest person's head must be ([`head_of`]), and when it
     /// was read: none when the newest run found nobody near.
     person: Option<(Sight, u64)>,
+    /// What the stream attends to ([`Self::attends`]).
+    attends: Option<Attends>,
+}
+
+/// What the stream attends to, on this part's own clock: its own stamps may
+/// be on another one.
+#[derive(Clone, Debug)]
+struct Attends {
+    to: AttendsTo,
+    /// The step that named it, as said: another one is a new turn.
+    step: String,
+    /// When that was first read, and when it was last.
+    first_us: u64,
+    last_us: u64,
 }
 
 impl Attention {
@@ -421,6 +443,41 @@ impl Attention {
             self.lines_called.pop_front();
         }
         self.name_heard(now_us);
+    }
+
+    /// What the stream attends to (`thought/attends`), read at `now_us`. Said
+    /// again each second, it is the same turn of its attention for as long as
+    /// the step that named it is the same.
+    pub fn attends(&mut self, said: &ThoughtAttends, now_us: u64) {
+        let first_us = self
+            .attends
+            .as_ref()
+            .filter(|was| was.step == said.step && was.to == said.to && was.held(now_us))
+            .map_or(now_us, |was| was.first_us);
+        self.attends = Some(Attends {
+            to: said.to,
+            step: said.step.clone(),
+            first_us,
+            last_us: now_us,
+        });
+    }
+
+    /// Whether the stream's attention is on a thing or on nothing, and nothing
+    /// calls the head back: it turned there after the focus became who it is,
+    /// they neither call nor speak, and no conversation is open.
+    fn elsewhere(&self, now_us: u64) -> bool {
+        let focus_since = match &self.held {
+            Some(held) if matches!(held.why, Why::Called | Why::Speaking) => return false,
+            Some(held) => Some(held.since_us),
+            None => self.nobody_since,
+        };
+        !self.conversation_open
+            && !self.lamp_speaks
+            && self.attends.as_ref().is_some_and(|attends| {
+                attends.to != AttendsTo::Person
+                    && attends.held(now_us)
+                    && focus_since.is_none_or(|since| attends.first_us > since)
+            })
     }
 
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
@@ -574,7 +631,8 @@ impl Attention {
     /// [`NEAR`]. A focused face missing from the look is held as the focus
     /// for [`GONE_US`], but no aim is made from where it was. A look with no
     /// face in it at all, while a person near was read in the last
-    /// [`PERSON_FRESH_US`]: where that person's head must be. Else no face.
+    /// [`PERSON_FRESH_US`]: where that person's head must be. Else no face; and
+    /// none while the stream attends to something else ([`Self::elsewhere`]).
     pub fn aim(&mut self, now_us: u64) -> Gaze {
         self.settle(now_us);
         let face = self
@@ -606,7 +664,7 @@ impl Attention {
                 let since = u32::try_from(now_us.saturating_sub(at) / 1_000);
                 age.saturating_add(since.unwrap_or(u32::MAX))
             });
-        let face = face.or(person);
+        let face = face.or(person).filter(|_| !self.elsewhere(now_us));
         self.aimed_at_someone = face.is_some();
         Gaze { face, age_ms }
     }
@@ -713,6 +771,13 @@ impl Attention {
         }
         self.said = Some((focus.track.clone(), focus.why, now_us));
         Some(focus)
+    }
+}
+
+impl Attends {
+    /// Still said: a stream that can't think stops saying it.
+    fn held(&self, now_us: u64) -> bool {
+        u128::from(now_us.saturating_sub(self.last_us)) < ThoughtAttends::LASTS.as_micros()
     }
 }
 

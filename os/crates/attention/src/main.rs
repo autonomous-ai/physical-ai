@@ -8,7 +8,7 @@ use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
     ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, Level,
-    NameHeard, WorldState, WorldView,
+    NameHeard, ThoughtAttends, WorldState, WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -152,6 +152,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // name is still being said): the caller is glanced at before the line is.
     let mut rising = bus.subscribe_typed(NameHeard::RISING_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
+    // What the stream attends to when nothing asks for its head (contract 0.140).
+    let mut attends =
+        bus.subscribe_typed(ThoughtAttends::TOPIC, SUBSCRIBER, ThoughtAttends::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
     // The head's aim: pai-body takes it from pai-attention.service as pai
     // (`pai_body::targets::GAZE`), within its 250 ms.
@@ -239,6 +242,15 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     true
                 }
                 Err(_) => false,
+            }
+        });
+        any |= take(&mut attends, &mut counts, |message| {
+            match message.parse::<ThoughtAttends>() {
+                Ok(said) if said.check().is_ok() => {
+                    attention.attends(&said, now());
+                    true
+                }
+                _ => false,
             }
         });
         let now_us = now();

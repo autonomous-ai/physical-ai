@@ -15,6 +15,7 @@ no aim of their own.
 | `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
 | `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line |
 | `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
+| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, speak, a talk opens or the stream comes back to a person. They stay the focus (0.140) |
 
 ## The order
 
