@@ -48,9 +48,12 @@ at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
 else called first. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
-line was, for good. It repeats what was said before it and cuts nothing, so
-`pai-gate`, `pai-act`, `pai-mind` and `pai-tasks` skip it. A line only the
-stream can call is settled by the stream, or 14 s after its end. The journal
+line was, for good. It repeats what was said before it and cuts nothing: a
+stop or a pause always has a verdict of its own first, so what cuts passes over
+a settled one. A line only the
+stream can call gets an early verdict, not called and with no `kind`, as soon as
+its words are read, so the voice doesn't hold its turn. It is settled by the
+stream, or 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 

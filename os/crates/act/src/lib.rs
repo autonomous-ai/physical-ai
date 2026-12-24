@@ -512,11 +512,7 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
-            // A settled one repeats how a line was called, and is no "no" to a line the stream may
-            // still take as for the lamp.
-            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
-                && !verdict.settled
-            {
+            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
                 }
@@ -1089,12 +1085,13 @@ fn label_of(request: &ActRequest) -> String {
     request.action.what.trim().to_lowercase()
 }
 
-/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
-/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
+/// `pai-call`'s newest verdict on a line. A no is one only once it is settled (contract 0.114): before
+/// that the stream may still call the line, and a pause it is still unsure of ("Hey Lamp" itself can
+/// sound like a stop) decides nothing. A talk answering the line waits for the next verdict, up to
 /// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
 fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
     lines.retain(|(id, _)| *id != verdict.line);
-    if verdict.unsure && !verdict.called.open {
+    if !verdict.settled && !verdict.called.open {
         return;
     }
     lines.push_back((verdict.line, verdict.called.open));
@@ -1296,8 +1293,13 @@ mod tests {
         // In doubt again after it was called: its answer waits, and isn't lost.
         judged(&mut lines, verdict(false, true));
         assert_eq!(said(&lines), None);
+        // Only the stream can still call it: no no yet.
         judged(&mut lines, verdict(false, false));
-        assert_eq!(said(&lines), Some(false), "it was a stop");
+        assert_eq!(said(&lines), None);
+        let mut last = verdict(false, false);
+        last.settled = true;
+        judged(&mut lines, last);
+        assert_eq!(said(&lines), Some(false), "for good");
     }
 
     /// `voice/phrase` as the voice says it: a phrase as it begins, then the

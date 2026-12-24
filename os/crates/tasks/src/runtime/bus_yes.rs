@@ -60,7 +60,6 @@ fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
 /// before `kind`), never a stop or a pause, and never one with no line.
 pub(super) fn is_a_yes(verdict: &CallVerdict) -> bool {
     verdict.called.open
-        && !verdict.settled
         && !verdict.line.is_empty()
         && matches!(verdict.kind, None | Some(CallKind::Start))
 }

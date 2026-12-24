@@ -4,8 +4,8 @@
 //! - The mind keeps the words of its last answer, while it says them and after ([`Held::telling`]).
 //! - `pai-call` judges the "wait" (`call/verdict`, `kind: "pause"`); the voice cuts the speech, and
 //!   tells how much was heard with the next line it hands over (`mind/hear`'s `cut`).
-//! - The "wait" itself is answered with nothing, and so is a "stop" `pai-call` heard, however its
-//!   words were written ([`Held::asks_for_quiet`]).
+//! - The "wait" itself never comes here, nor does a "stop": the voice hands over only a line
+//!   `pai-call` settled as called (contract 0.114).
 //! - The next line is given what was heard and what was not, once ([`Held::for_the_next`]), and the
 //!   model decides: go on with it, or turn to the new thing. No word list decides that here.
 //!
@@ -17,25 +17,11 @@ use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
 pub const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
-/// One heard before any line began names none: the first line handed over within this is it.
-/// `pai-call` takes a line for its own as long after (`HEARD_BEFORE_WORDS_US`): one came after 1.94 s.
-pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(3);
-
-/// How long after a line that cut the lamp's words came its verdict may still be on its way:
-/// `pai-call` judges it from the same final words the voice hands over, and nothing orders the
-/// two. Nothing is said or done for such a line before this. The model is asked meanwhile, and its
-/// first words mostly take longer.
-pub const JUDGED_WITHIN: Duration = Duration::from_millis(300);
-
 /// The last pause or stop `pai-call` judged, and when it came here.
 #[derive(Debug, Clone)]
 pub struct Judged {
     pub kind: CallKind,
-    /// The line it judged; empty when it was heard before any began.
-    pub line: String,
     pub at: Instant,
-    /// The line's words then said it asks something after all: it is answered.
-    pub reopened: bool,
 }
 
 /// The newest pause or stop, kept by the thread that reads `call/verdict`.
@@ -43,27 +29,18 @@ pub struct Judged {
 pub struct Calls(Mutex<Option<Judged>>);
 
 impl Calls {
-    /// `verdict`, come now. The newest for a line stands: one that calls the line a pause or a
-    /// stop was judged on opens it again.
-    /// A `settled` one repeats it (contract 0.114), and is no newer pause.
-    pub fn keep(&self, verdict: CallVerdict) {
+    /// `verdict`, come now. A settled one repeats what was said before it, so it is passed over.
+    pub fn keep(&self, verdict: &CallVerdict) {
         if verdict.settled {
             return;
         }
-        let Ok(mut last) = self.0.lock() else {
-            return;
-        };
-        if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind {
+        if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind
+            && let Ok(mut last) = self.0.lock()
+        {
             *last = Some(Judged {
                 kind,
-                line: verdict.line,
                 at: Instant::now(),
-                reopened: false,
             });
-        } else if verdict.called.open
-            && let Some(last) = last.as_mut()
-        {
-            last.reopened |= last.line.is_empty() || last.line == verdict.line;
         }
     }
 
@@ -73,7 +50,6 @@ impl Calls {
 }
 
 /// The last answer, as far as the model has written it.
-#[derive(Clone)]
 pub struct Telling {
     line: String,
     decision: String,
@@ -85,12 +61,10 @@ pub struct Telling {
     heard: Option<u32>,
 }
 
-/// The last answer, and the pause or stop that already had its line.
+/// The last answer.
 #[derive(Default)]
 pub struct Held {
     telling: Mutex<Option<Telling>>,
-    /// The one that named no line, once it was matched to one.
-    spent: Mutex<Option<Instant>>,
 }
 
 impl Held {
@@ -126,42 +100,6 @@ impl Held {
                 told.heard = Some(heard.heard);
             }
         }
-    }
-
-    /// Whether `line` is itself the "wait" or the "stop", which kind it is.
-    pub fn asks_for_quiet(&self, line: &str, last: Option<&Judged>) -> Option<CallKind> {
-        let last = last.filter(|last| !last.reopened)?;
-        self.is_its_line(line, last).then_some(last.kind)
-    }
-
-    /// As [`Held::asks_for_quiet`], for a line already being answered: only a verdict that names it.
-    /// One that names none may be of the person's next words, over this very answer.
-    pub fn asks_after_all(line: &str, last: Option<&Judged>) -> Option<CallKind> {
-        last.filter(|last| !last.reopened && last.line == line)
-            .map(|last| last.kind)
-    }
-
-    /// The last answer as it is held now, to be put back by [`Held::put_back`].
-    pub fn now(&self) -> Option<Telling> {
-        self.telling.lock().ok()?.clone()
-    }
-
-    /// The line being answered was the "wait" after all: what it let go is held again.
-    pub fn put_back(&self, before: Option<Telling>) {
-        if let Ok(mut telling) = self.telling.lock() {
-            *telling = before;
-        }
-    }
-
-    fn is_its_line(&self, line: &str, last: &Judged) -> bool {
-        if !last.line.is_empty() {
-            return last.line == line;
-        }
-        self.spent.lock().is_ok_and(|mut spent| {
-            let its = last.at.elapsed() <= ITS_LINE_WITHIN && *spent != Some(last.at);
-            *spent = Some(last.at);
-            its
-        })
     }
 
     /// What the model is asked when a sound cut the last answer and no words came of it: what was
@@ -241,12 +179,10 @@ fn was(words: &str, heard: Option<u32>) -> String {
 mod tests {
     use super::*;
 
-    fn judged(kind: CallKind, line: &str) -> Judged {
+    fn judged(kind: CallKind) -> Judged {
         Judged {
             kind,
-            line: line.into(),
             at: Instant::now(),
-            reopened: false,
         }
     }
 
@@ -259,61 +195,34 @@ mod tests {
         assert_eq!(split("Một hai. Ba.", 7), ("Một hai.", "Ba."));
     }
 
+    /// A settled verdict says again what was heard: it is no second pause.
     #[test]
-    fn a_pause_that_names_no_line_is_one_line_only() {
-        let held = Held::default();
-        let pause = judged(CallKind::Pause, "");
-        let quiet = |line: &str, last: &Judged| held.asks_for_quiet(line, Some(last));
-        assert_eq!(quiet("l-2", &pause), Some(CallKind::Pause));
-        assert_eq!(quiet("l-3", &pause), None, "that is the next");
-        // A line that cut its words is handed over once its words are in.
-        let ago = |ms| Judged {
-            at: Instant::now()
-                .checked_sub(Duration::from_millis(ms))
-                .expect("up that long"),
-            ..judged(CallKind::Pause, "")
-        };
-        assert_eq!(quiet("l-3", &ago(2_500)), Some(CallKind::Pause));
-        assert_eq!(quiet("l-3", &ago(3_500)), None);
-        for kind in [CallKind::Pause, CallKind::Stop] {
-            let named = judged(kind, "l-4");
-            assert_eq!(quiet("l-4", &named), Some(kind));
-            assert_eq!(quiet("l-5", &named), None);
-        }
-        assert_eq!(held.asks_for_quiet("l-4", None), None);
-    }
-
-    /// The newest verdict for a line stands: "stop, what time is it?" is answered.
-    #[test]
-    fn a_line_called_after_its_stop_is_answered() {
-        let verdict = |line: &str, open: bool, kind: Option<CallKind>| CallVerdict {
-            line: line.into(),
+    fn a_settled_verdict_is_no_second_pause() {
+        let verdict = |settled: bool| CallVerdict {
+            line: "l-2".into(),
             called: pai_msgs::Called {
-                open,
-                why: open.then_some(pai_msgs::CalledWhy::Window),
+                open: false,
+                why: None,
             },
             score: None,
             waited_ms: 0,
             at_us: 1,
-            kind,
+            kind: Some(CallKind::Pause),
             unsure: false,
-            settled: false,
+            settled,
         };
-        let held = Held::default();
-        for named in ["l-2", ""] {
-            let calls = Calls::default();
-            calls.keep(verdict(named, false, Some(CallKind::Stop)));
-            calls.keep(verdict("l-2", false, None));
-            assert!(!calls.last().unwrap().reopened);
-            calls.keep(verdict("l-2", true, Some(CallKind::Start)));
-            assert!(calls.last().unwrap().reopened);
-            assert_eq!(held.asks_for_quiet("l-2", calls.last().as_ref()), None);
-        }
+        let calls = Calls::default();
+        calls.keep(&verdict(true));
+        assert!(calls.last().is_none());
+        calls.keep(&verdict(false));
+        let first = calls.last().unwrap().at;
+        calls.keep(&verdict(true));
+        assert_eq!(calls.last().unwrap().at, first);
     }
 
     #[test]
     fn only_a_cut_answer_paused_since_it_began_is_held() {
-        let before = judged(CallKind::Pause, "l-0");
+        let before = judged(CallKind::Pause);
         std::thread::sleep(Duration::from_millis(2));
         let told = || {
             let held = Held::default();
@@ -326,7 +235,7 @@ mod tests {
             heard: 7,
         };
         let held = told();
-        let pause = || judged(CallKind::Pause, "l-2");
+        let pause = || judged(CallKind::Pause);
         held.cut(None, Some(&cut));
         let note = held.for_the_next(Some(&pause())).expect("held");
         assert!(note.contains("They heard: \"One two.\""), "{note}");
@@ -338,7 +247,7 @@ mod tests {
         assert!(held.for_the_next(Some(&pause())).is_some());
         // Said whole; a stop; no verdict; a pause from before it began; another answer's cut.
         assert!(told().for_the_next(Some(&pause())).is_none());
-        for last in [Some(judged(CallKind::Stop, "l-2")), None, Some(before)] {
+        for last in [Some(judged(CallKind::Stop)), None, Some(before)] {
             let held = told();
             held.cut(None, Some(&cut));
             assert!(held.for_the_next(last.as_ref()).is_none(), "{last:?}");
