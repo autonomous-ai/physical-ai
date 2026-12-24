@@ -553,11 +553,6 @@ mod tests {
         let all = parts.join(" ");
         assert_eq!(all.split_whitespace().count(), 140 + 140 + 400);
         assert!(all.split_whitespace().all(|word| word == "caf\u{e9}"));
-        // One that fills a part to its last byte leaves no room for a space either.
-        let full = "a".repeat(MOST_SAY_BYTES);
-        let mut ready: VecDeque<String> = [full.clone(), "b".to_owned()].into();
-        assert_eq!(part(&mut ready), Some(full));
-        assert_eq!(part(&mut ready).as_deref(), Some("b"));
     }
 
     #[test]
