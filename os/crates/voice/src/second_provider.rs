@@ -10947,6 +10947,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
+        | ProviderOutput::Answering { request, .. }
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::StayedQuiet { request } => Some(*request),
@@ -24042,8 +24043,12 @@ async fn answer(
                     }
                 }
                 match event {
-                    // Only the mind marks phrases (`agent_reply`).
-                    ChatEvent::Calling(_) | ChatEvent::Argued(..) | ChatEvent::Mark(..) => {}
+                    // Only the mind names its line and marks phrases
+                    // (`agent_reply`).
+                    ChatEvent::Calling(_)
+                    | ChatEvent::Argued(..)
+                    | ChatEvent::Line(_)
+                    | ChatEvent::Mark(..) => {}
                     ChatEvent::Text(piece) => {
                         let piece = match silent_after.as_mut() {
                             Some(silent) => silent.piece(piece),

@@ -152,7 +152,12 @@ impl MindAsk {
         let Some(clients) = kept.as_mut() else {
             return Err(net::Error::Transport("mind ask").into());
         };
-        let answered = clients.answer(&self.request(bus, line)?, out);
+        let request = self.request(bus, line)?;
+        // Its id is chosen once, here: the voice says which line it answers
+        // (`voice/now`) under the one the mind has.
+        out.send(Ok(ChatEvent::Line(request.line.clone())))
+            .map_err(|_| Stopped::Cut)?;
+        let answered = clients.answer(&request, out);
         // A client whose reply socket may be gone is made again next time.
         if let Err(Stopped::Failed(net::Error::Transport(_))) = answered {
             *kept = None;

@@ -28536,12 +28536,19 @@ pub(crate) fn whole_turn_engine(
     if cut {
         lines.push(("Please stop talking.", "Okay."));
     }
+    let of_the_mind = marked.is_some();
     let mut marks = marked.unwrap_or_default();
-    for (words, reply) in &lines {
+    for (at, (words, reply)) in lines.iter().enumerate() {
         // The marks stand before the words they are in, as the mind gives them.
-        let mut events: Vec<_> = std::mem::take(&mut marks)
+        // First of all the mind's answer names its line.
+        let line = of_the_mind.then(|| Ok(ChatEvent::Line(format!("line-{}", at + 1))));
+        let mut events: Vec<_> = line
             .into_iter()
-            .map(|mark| Ok(ChatEvent::Mark("line-1".into(), mark)))
+            .chain(
+                std::mem::take(&mut marks)
+                    .into_iter()
+                    .map(|mark| Ok(ChatEvent::Mark("line-1".into(), mark))),
+            )
             .collect();
         events.extend([text(reply), Ok(ChatEvent::Done)]);
         script

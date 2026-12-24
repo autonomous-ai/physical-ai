@@ -81,12 +81,13 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.117 | a request whose words come back after a newer sound has begun is still asked, as itself: `earlier` on `mind/hear`, `also` on `mind/decision` | stage 1, seam 2 | Hearing | #12835 | yes |
 | 0.118 | the skills' list says what each skill takes, and which values | I | Quiet | #12832 | no |
 | 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet | the lines are read; not built | no |
-| 0.120 | `voice/phrase` tells every answer's beginning and end, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | the lines are being read | no |
+| 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | both halves built; the group after #12830 | yes |
 | 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
 | 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
-| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | the design is read | no |
+| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | Builder 2b's half built; the group after #12830 | in part |
+| 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | the lines are being read | no |
 
-The next free number is 0.124: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.125: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
