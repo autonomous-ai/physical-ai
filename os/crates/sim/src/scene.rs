@@ -1956,7 +1956,7 @@ mod tests {
                     _ => 1.5,
                 };
             joints.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
-            if [1, 3, 5].contains(&at.as_secs()) && at.subsec_millis() == 500 {
+            if [1, 3, 5].contains(&at.as_secs()) && at.subsec_millis() == 600 {
                 let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
                 let face = &faces.parse::<Faces>().unwrap().faces[0];
                 seen.push((face.xmin + face.xmax) / 2.0 - 0.5);
