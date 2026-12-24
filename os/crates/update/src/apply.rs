@@ -1971,19 +1971,39 @@ mod tests {
             assert_eq!(pins["button_chip"], crate::hatv2_buttons::button_chip());
             assert_eq!(pins["buttons"], serde_json::json!([]));
             assert!(pins.get("reset").is_none());
-            for kept in ["chip", "head_pads", "every_ms"] {
+            for kept in ["chip", "every_ms"] {
                 assert_eq!(pins[kept], v1[kept], "{kept}");
             }
+            // Its one touch pad, by the name controls.json has in that place,
+            // so line 37, the amplifier's mute, is let go.
+            assert_eq!(
+                pins["head_pads"],
+                serde_json::json!([
+                    {"name": "head-1", "line": 98, "active_low": true, "pull": "up"}
+                ])
+            );
             // The next update finds nothing to do, whatever the board says.
             let (again, wired) = left(&lamp, &pins.to_string(), recorded, Board::V2);
             assert!(!wired);
             assert_eq!(again, pins);
         }
-        // Its factory head calibration is the lamp's own, and stays.
+        // A baseline measured on v1's lines goes with them; pads on none of
+        // those lines are the lamp's own, and stay with theirs.
         let mut own = v1.clone();
-        own["head_rest"] = serde_json::json!([1, 2]);
+        let rest = |name: &str, rest: &str| serde_json::json!([{"name": name, "rest": rest, "reads": "level"}]);
+        own["head_pads"] = serde_json::json!([v1["head_pads"][0]]);
+        own["head_rest"] = rest("head-1", "low");
         let (pins, wired) = left(&lamp, &own.to_string(), true, Board::V2);
         assert!(wired);
+        assert!(pins.get("head_rest").is_none());
+        assert_eq!(pins["head_pads"][0]["line"], 98);
+        own["head_pads"] = serde_json::json!([
+            {"name": "head-4", "line": 98, "active_low": true, "pull": "up"}
+        ]);
+        own["head_rest"] = rest("head-4", "high");
+        let (pins, wired) = left(&lamp, &own.to_string(), true, Board::V2);
+        assert!(wired);
+        assert_eq!(pins["head_pads"], own["head_pads"]);
         assert_eq!(pins["head_rest"], own["head_rest"]);
         assert_eq!(pins["privacy"], crate::hatv2_buttons::v2_privacy());
     }

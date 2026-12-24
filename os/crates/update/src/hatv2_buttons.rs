@@ -176,12 +176,13 @@ pub fn reads_builds_slide(pins: &Map<String, Value>, build: &Map<String, Value>)
 
 /// `pins`, which read the slide as the build's v1 map does
 /// ([`reads_builds_slide`]), wired for the HAT v2 board they are on: v2's
-/// slide, and with `buttons` BT_2 and BT_3 in place of the build's own v1
-/// button and reset. A button or a reset that isn't the build's is the
-/// lamp's own and keeps its buttons as they are; so does every other key,
-/// the head pads among them.
+/// slide, its touch pad ([`touch_pad`]), and with `buttons` BT_2 and BT_3 in
+/// place of the build's own v1 button and reset. A button or a reset that
+/// isn't the build's is the lamp's own and keeps its buttons as they are;
+/// every other key is kept.
 pub fn wire(pins: &mut Map<String, Value>, build: &Map<String, Value>, buttons: bool) {
     pins.insert("privacy".into(), v2_privacy());
+    touch_pad(pins);
     let builds = |key: &str| pins.get(key).is_none_or(|own| build.get(key) == Some(own));
     if buttons && builds("buttons") && builds("reset") {
         let mut wired = pins.clone();
@@ -191,6 +192,39 @@ pub fn wire(pins: &mut Map<String, Value>, build: &Map<String, Value>, buttons: 
             *pins = wired;
         }
     }
+}
+
+/// v1's head pad lines on chip 0 that are no pad on a HAT v2 board
+/// (`robots/lamp/hardware/hat-v2/pinmap.md`): 37 mutes the amplifier, 96 is
+/// the fan's speed, 97 the 12 V enable. While Controls holds 37, nothing can
+/// unmute the lamp.
+const NO_PAD_LINES: [u64; 3] = [37, 96, 97];
+
+/// `pins`' head pads, when one is on a line of [`NO_PAD_LINES`], given as
+/// v2's one: Touch 2, line 98, LOW when touched. Touch 1 is line 99, v1's
+/// primary button, and stays unread, as the factory kit leaves it. The pad
+/// takes the first one's name: `controls.json` names it in that place
+/// already, and Controls won't start on another name there, which would close
+/// the microphones. A baseline measured on v1's lines (`head_rest`) means
+/// nothing on these and goes.
+fn touch_pad(pins: &mut Map<String, Value>) {
+    let name = match pins.get("head_pads").and_then(Value::as_array) {
+        Some(pads)
+            if pads.iter().any(|pad| {
+                pad["line"]
+                    .as_u64()
+                    .is_some_and(|line| NO_PAD_LINES.contains(&line))
+            }) =>
+        {
+            pads[0]["name"].clone()
+        }
+        _ => return,
+    };
+    pins.insert(
+        "head_pads".into(),
+        json!([{"name": name, "line": 98, "active_low": true, "pull": "up"}]),
+    );
+    pins.remove("head_rest");
 }
 
 /// Whether the kit's dev drop-in is on the lamp under `root`: its `[Unit]`

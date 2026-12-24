@@ -3478,13 +3478,17 @@ pins' `privacy` is the build's own, exactly, and isn't v2's, the board is
 asked (`hat_board.rs`). A clear v2 gets v2's slide (`active_low: false`),
 and `button_chip` in place of the build's v1 `buttons` and `reset`. The
 buttons stay as they are when one of them is the lamp's own, or when a unit
-not the kit's own holds BT_3; the slide is put right all the same. Every
-other key is kept, the head pads and their calibration among them. A v1
-board, one that cannot be told and one that isn't there change nothing; the
+not the kit's own holds BT_3; the slide is put right all the same. The
+head pads go when one is on a line that is no pad on a v2 board (line 37 mutes
+the amplifier, 96 is the fan's speed, 97 the 12 V enable): v2's one pad, Touch 2
+on line 98, LOW when touched, takes the first one's name, so `controls.json`
+still names it, and a baseline measured on v1's lines goes. Every other key is
+kept. A v1 board, one that cannot be told and one that isn't there change nothing; the
 one that cannot be told is asked again at the next build. It is said as
 `wired PATH for HAT v2, which its board says it is: …`, isn't recorded, so it
 is the lamp's own from then on, and a put-back restores the old file, so the
-slide reads backwards again until a build is kept. Sound is not part of it.
+slide reads backwards again until a build is kept. Unmuting the amplifier is
+not part of it, but line 37 is free for what does.
 
 Tests (`crates/update/tests/round/install_settings.rs`):
 `a_round_over_an_older_installed_expression_gives_the_builds`,

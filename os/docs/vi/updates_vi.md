@@ -1009,11 +1009,15 @@ mạch (`hat_board.rs`). Bo mạch trả lời rõ ràng là v2 thì máy nhận
 của v2 (`active_low: false`) và `button_chip` thay cho `buttons` và `reset`
 v1 của bản dựng. Các nút được giữ nguyên nếu có nút là của riêng máy, hoặc
 nếu một unit không phải của bộ công cụ đang giữ BT_3; công tắc trượt vẫn được
-sửa. Mọi mục khác được giữ, gồm cả các điểm chạm trên đầu và hiệu chỉnh của
-chúng. Bo mạch v1, bo mạch không xác định được hoặc không có thì không đổi
+sửa. Các điểm chạm trên đầu được thay khi có điểm nằm trên một đường không phải
+điểm chạm của bo v2 (đường 37 tắt tiếng ampli, 96 là tốc độ quạt, 97 là chân bật
+12 V): điểm chạm duy nhất của v2, Touch 2 trên đường 98, mức thấp khi chạm, nhận
+tên của điểm đầu tiên nên `controls.json` vẫn gọi đúng tên, còn hiệu chỉnh đo
+trên các đường của v1 thì bỏ. Mọi mục khác được giữ. Bo mạch v1, bo mạch không xác định được hoặc không có thì không đổi
 gì; bo mạch không xác định được sẽ được hỏi lại ở bản dựng sau. Nếu bản cập
 nhật bị hoàn tác, tệp cũ trở lại, nên công tắc lại bị đọc ngược cho đến khi
-một bản dựng được giữ. Phần âm thanh không nằm trong thay đổi này.
+một bản dựng được giữ. Việc bật tiếng ampli không nằm trong thay đổi này, nhưng
+đường 37 đã được nhả cho chương trình làm việc đó.
 
 Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
