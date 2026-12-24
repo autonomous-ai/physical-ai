@@ -477,6 +477,7 @@ fn earlier(line: &Line) -> EarlierLine {
             why: line.why,
         },
         start_us: line.start_us,
+        early: line.early,
     }
 }
 
