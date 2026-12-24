@@ -204,7 +204,8 @@ function actRow(a, m) {
     a.said.map(s => h("div", { class: "say" }, "“" + s.text + "”" + (s.cut ? " (cut short)" : ""))),
     a.choice ? h("div", {}, "pai-choice: ", h("span", { class: "warn" }, plain(a.choice.how) + (a.choice.code ? ", " + plain(a.choice.code) : ""))) : "",
     a.turns.map(t => h("div", {}, "pai-act: ", h("span", { class: (TURN[t.turn] || [])[1] }, (TURN[t.turn] || [plain(t.turn)])[0]), t.why ? ", " + plain(t.why) : "", h("span", { class: "q" }, "  " + clock(t.at)))),
-    out ? h("div", {}, `${plain(out.who)}: `, h("span", { class: (WENT[out.outcome] || [])[1] }, (WENT[out.outcome] || [plain(out.outcome)])[0]), out.why ? ", " + plain(out.why) : "", out.by ? ", by " + plain(out.by) : "", out.took_ms ? h("span", { class: "q" }, "  after " + span(out.took_ms)) : "")
+    out ? h("div", {}, `${plain(out.who)}: `, h("span", { class: (WENT[out.outcome] || [])[1] }, (WENT[out.outcome] || [plain(out.outcome)])[0]), out.why ? ", " + plain(out.why) : "", out.by ? ", by " + plain(out.by) : "", out.took_ms ? h("span", { class: "q" }, "  after " + span(out.took_ms)) : "",
+      (out.undone || []).map(u => h("div", { class: "q" }, `not done: ${plain(u.what)}, `, h("span", { class: (WENT[u.outcome] || [])[1] }, (WENT[u.outcome] || [plain(u.outcome)])[0]), u.why ? ", " + plain(u.why) : "", u.by ? ", by " + plain(u.by) : "")))
       : a.choice || a.what === "the answer" || a.turns.some(t => ["passed", "refused", "dropped"].includes(t.turn)) ? "" : h("div", { class: "q" }, m.at > M.newest - 5000 ? "no word yet of how it went" : "no part said how it went"));
 }
 function outColumn(m) {

@@ -55,7 +55,8 @@ test("a step cut short is a moment too, though the bus never had it", () => {
 const LINE = [
   msg("hearing/line", T, { line: "h-9", called: { open: true, why: "name" }, start_us: us(T - 1800), words: "Hey Lamp, do you like it?" }),
   msg("call/verdict", T + 50, { line: "h-9", called: { open: true, why: "name" }, score: 0.9, waited_ms: 40 }),
-  msg("mind/decision", T + 900, { id: "d-4", cause_id: "h-9", acts: [{ actor: "body", verb: "nod" }], says: ["I do."] }),
+  msg("mind/decision", T + 900, { id: "d-4", cause_id: "h-9", acts: [{ actor: "body", verb: "nod" }] }),
+  msg("voice/line", T + 1000, { text: "I do.", by: "lamp", answers: "h-9" }),
   msg("robot/outcome", T + 1500, { ask: "d-4-a1", who: "body", what: "nod", outcome: "did", cause: "h-9" }),
 ];
 test("a line someone said opens with its answer and the acts that came of it", () => {
@@ -63,6 +64,12 @@ test("a line someone said opens with its answer and the acts that came of it", (
   assert.equal(o.had.heard[0].text, "Hey Lamp, do you like it?"); assert.equal(o.had.heard[0].why, "name");
   assert.deepEqual(o.came.map(a => [a.kind, a.said.map(s => s.text).join()]), [["talk", "I do."], ["body", ""]]);
   assert.equal(o.result, "spoke");
+});
+test("a talk shows the words of every ask that carried them, and never an ask's id", () => {
+  const talk = [step(1, T, { actions: [{ kind: "talk", what: "the plant" }] }), msg("mind/decision", T + 900, { id: "d-5", cause: "moment", cause_id: "e8-1-0", said: true, says: ["d-5-s1", "d-5-s2"] })];
+  assert.deepEqual(made(talk).open("step", "e8-1").came[0].said, []);
+  const o = made([...talk, msg("voice/line", T + 1000, { text: "It grew.", by: "lamp", ask: "d-5-s1" }), msg("voice/line", T + 2000, { text: "A new leaf.", by: "lamp", ask: "d-5-s2", cut: true })]).open("step", "e8-1");
+  assert.deepEqual(o.came[0].said.map(s => [s.text, s.cut]), [["It grew.", false], ["A new leaf.", true]]);
 });
 test("the voice's own word on an answer is that answer's, not a second act", () => {
   const o = made([...LINE, msg("robot/outcome", T + 3000, { ask: "d-4-v", who: "voice", what: "line", outcome: "did", cause: "h-9" })]).open("line", "h-9");

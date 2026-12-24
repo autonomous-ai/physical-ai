@@ -101,11 +101,12 @@
       const turns = (this.turns.get(id) || []).map(([at, b]) => ({ at, turn: b.turn, why: b.why || null }));
       const last = (this.outcomes.get(id) || []).slice(-1)[0];
       const choice = this.choices.get(id) || null;
-      const said = this.all("voice/line").filter(([, b]) => b.ask === id).map(([at, b]) => ({ at, text: b.text, cut: !!b.cut }));
-      // the talker words a talk of the stream's as a decision of its own, whose cause is the talk
+      // the talker words a talk of the stream's as a decision of its own, whose cause is the talk; `says` names the voice's asks
+      // that carry its words, never the words
       const worded = this.all("mind/decision").filter(([, b]) => b.cause_id === id);
-      const words = said.length ? said : worded.flatMap(([at, b]) => (b.says || []).map(text => ({ at, text, cut: false })));
-      return { id, turns, outcome: last ? Object.assign({ at: last[0] }, last[1]) : null, choice, said: words, by: worded.map(([, b]) => b.id) };
+      const asks = new Set([id, ...worded.flatMap(([, b]) => b.says || [])]);
+      const said = this.all("voice/line").filter(([, b]) => asks.has(b.ask)).map(([at, b]) => ({ at, text: b.text, cut: !!b.cut }));
+      return { id, turns, outcome: last ? Object.assign({ at: last[0] }, last[1]) : null, choice, said, by: worded.map(([, b]) => b.id) };
     }
     result(acts) {
       const one = a => {
@@ -254,8 +255,7 @@
       if (d) for (const map of [this.requests, this.turns, this.outcomes]) for (const k of map.keys()) if (parent(k) === d[1].id) ids.add(k);
       for (const map of [this.requests, this.outcomes]) for (const [k, v] of map) if (v.some(([, b]) => b.cause === id)) ids.add(k);
       const came = [...ids].sort().map(k => this.whole(k));
-      const at = d ? d[0] : h.at, said = this.all("voice/line").filter(([, b]) => b.answers === id).map(([t, b]) => ({ at: t, text: b.text, cut: !!b.cut }));
-      const answered = said.length ? said : d ? (d[1].says || []).map(text => ({ at: d[0], text, cut: false })) : [];
+      const at = d ? d[0] : h.at, answered = this.all("voice/line").filter(([, b]) => b.answers === id).map(([t, b]) => ({ at: t, text: b.text, cut: !!b.cut }));
       const voiced = came.find(a => a.kind === "voice" && !a.said.length);          // the voice's own word on that answer
       if (answered.length && voiced) voiced.said = answered;
       else if (answered.length && !came.some(a => a.said.length)) came.unshift({ id: d ? d[1].id : id, kind: "talk", what: "the answer", answers: id, args: {}, turns: [], outcome: null, choice: null, said: answered });
