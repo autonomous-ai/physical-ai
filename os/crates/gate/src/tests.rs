@@ -787,3 +787,15 @@ fn a_press_on_a_lamp_asleep_or_muted_wakes_it_and_stops_nothing() {
     gate.muted(Mute::Open);
     assert!(gate.controls(&pressed(4, true), 4 * S).is_some());
 }
+
+/// A settled verdict (contract 0.114) repeats a stop said before its line had
+/// an id: no second stop.
+#[test]
+fn a_settled_verdict_is_no_second_stop() {
+    let mut gate = Gate::new();
+    let mut said = judged("", Some(CallKind::Stop), 5_000_000);
+    assert!(gate.verdict(&said, 5_000_000).is_some());
+    said.line = "l-1".into();
+    said.settled = true;
+    assert_eq!(gate.verdict(&said, 5_500_000), None);
+}

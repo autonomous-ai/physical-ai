@@ -43,8 +43,16 @@ the detector missed: the bridge.
 On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
 
-It says `call/verdict` once for each line: `{line, called: {open, why},
-score, waited_ms, at_us, kind}`, and one more for a stop or a pause in it.
+It says `call/verdict` as `{line, called: {open, why}, score, waited_ms,
+at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
+the call, a stop or a pause, and the name when it is heard in a line something
+else called first. **One `settled: true`** follows for every line (contract
+0.114), once its final `hearing/line` is read and its call is known: what the
+line was, for good. It repeats what was said before it and cuts nothing, so
+`pai-gate`, `pai-act`, `pai-mind` and `pai-tasks` skip it. A line only the
+stream can call is settled by the stream, or 14 s after its end. The journal
+marks it "settled:", and `called` and `not_called` on `diagnostics` count
+these, each line once.
 
 ## The rules
 
@@ -69,7 +77,9 @@ A line is called, in this order:
    then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
    answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
-   lamp is one, if the name scores 0.8. The verdict's `kind` is `start`.
+   lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
+   so is that of a line called by a tap or the window with the name in it: the
+   lamp turns to who said it.
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
    `for_me`): a step's `listening` answer started with `for me:`, and its
@@ -153,6 +163,9 @@ by a model, with the words as backup, and `pai-call` decides.
   A line that cuts into the lamp's words can come with no turn before its
   words. A stop the model heard up to 3 s before them is that line's, so one
   odd word ("Top.") is never answered.
+- **Only `pai-call` turns a pause into a stop,** by the line's words. A stop word
+  that asks nothing, the lamp neither speaking, moving nor running a skill, or
+  paused already, is said in the journal.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
   answered. `pai-gate` says a stop on `gate/stop`; the pause is the talker's.
 - **The newest verdict on a line stands.** A line over the lamp's words is
@@ -223,6 +236,6 @@ for that verdict.
 - The voice doesn't read the verdict. Reading it is the voice's change,
   after that session. Holding a line's sound until it, and sending it to be
   transcribed only then, comes once the detector alone is shown enough.
-- A computer's turn and the lamp's own turn: no topic carries them yet.
-- `pai-attention` doesn't read it: its focus's `called` still comes from
-  `hearing/line`.
+- `hearing/line`'s `opened` (`computer`, `touch`, `typed`) is read here, and
+  calls the line; the voice doesn't send it yet. A computer's line has its
+  settled verdict alone.
