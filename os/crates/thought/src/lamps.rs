@@ -1,7 +1,7 @@
 //! Other lamps in the stream (`docs/lamps.md`): what is new of them in `world/state`'s `happened`, and
 //! what a step asks of them. The words they are told in are `pai_mind::lamps`', as the talker's.
 use crate::record::{Action, Refused};
-use pai_mind::lamps::{ANSWERS, INVITE, TELL_OP, action};
+use pai_mind::lamps::{ANSWERS, INVITE, JOIN, TELL_OP, action};
 use pai_msgs::Happened;
 use serde_json::Value;
 
@@ -46,7 +46,7 @@ pub fn now(world: &Value, now_us: u64) -> String {
 }
 
 /// Reads `tell lamp-1a2b: words`, `tell all: words`, `invite all: happy wiggle` (`, warm` for a light with
-/// it), `join ab12`, `decline ab12` or `stop ab12`.
+/// it), `join ab12`, `decline ab12: why` or `stop ab12: why`.
 pub fn read(text: &str) -> Result<Action, Refused> {
     let refused = || Refused(NOT_FOR_LAMPS);
     let (op, rest) = text
@@ -56,11 +56,18 @@ pub fn read(text: &str) -> Result<Action, Refused> {
     let op = op.to_ascii_lowercase();
     let rest = rest.trim();
     let asked = if ANSWERS.contains(&op.as_str()) {
-        let code = rest.trim_end_matches(['.', ' ']);
+        // `decline ab12: my clock isn't set`: why, for the lamp that asked. A yes carries none.
+        let (code, why) = rest.split_once(':').unwrap_or((rest, ""));
+        let code = code.trim().trim_end_matches('.');
         if code.contains(char::is_whitespace) {
             return Err(refused());
         }
-        action(&op, code, None, None)
+        let mut answer = action(&op, code, None, None);
+        let why = pai_msgs::lamps_line(why, pai_msgs::LAMPS_WHY_MOST);
+        if op != JOIN && !why.is_empty() {
+            answer.args.insert("why".to_owned(), Value::from(why));
+        }
+        answer
     } else {
         let (to, what) = rest.split_once(':').ok_or_else(refused)?;
         let to = Some(to.trim()).filter(|to| !to.eq_ignore_ascii_case("all"));
@@ -128,10 +135,16 @@ mod tests {
             (
                 "Invite lamp-ee17: nod, warm",
                 "nod",
-                json!({"do": "invite", "to": "lamp-ee17", "light": "warm"}),
+                json!({"do": "invite", "to": "lamp-ee17", "light": {"what": "warm"}}),
             ),
             ("join ab12.", "ab12", json!({"do": "join"})),
             ("decline ab12", "ab12", json!({"do": "decline"})),
+            (
+                "decline ab12: sorry, my clock isn't set",
+                "ab12",
+                json!({"do": "decline", "why": "sorry, my clock isn't set"}),
+            ),
+            ("join ab12: yes!", "ab12", json!({"do": "join"})),
         ] {
             let read = read(text).unwrap();
             assert_eq!(

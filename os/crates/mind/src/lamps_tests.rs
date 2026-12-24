@@ -25,7 +25,7 @@ fn heard(n: u64, to: Option<&str>, mine: bool, in_a_row: u32) -> Happened {
 
 fn wiggle() -> Vec<LampsAct> {
     vec![LampsAct {
-        kind: ActionKind::Body,
+        kind: LampsActKind::Body,
         what: "happy_wiggle".into(),
         args: Default::default(),
     }]
@@ -51,6 +51,8 @@ fn plan(n: u64, state: LampsPlanState) -> Happened {
     Happened {
         plan: Some(LampsPlan {
             code: "ab12".into(),
+            ask: "a-1".into(),
+            at_us: n * 1_000_000,
             by: "lamp-ee17".into(),
             with: vec!["lamp-ee17".into()],
             index: 1,
@@ -167,7 +169,7 @@ fn a_call_becomes_one_act_or_a_code() {
     .unwrap();
     assert_eq!(
         (asked.what.as_str(), &asked.args["light"]),
-        ("nod", &json!("warm"))
+        ("nod", &json!({"what": "warm"}))
     );
     assert!(!asked.args.contains_key("to"));
     let joined = called(&call(TOGETHER, json!({"do": "join", "code": "ab12"}))).unwrap();
@@ -184,4 +186,36 @@ fn a_call_becomes_one_act_or_a_code() {
         assert_eq!(called(&call(TOGETHER, args)), Err(why));
     }
     assert_eq!(called(&call(TELL, json!({}))), Err("no_words"));
+}
+
+#[test]
+fn who_has_what_it_sent_is_told_by_name() {
+    let sent = |more: Value| {
+        let mut said = json!({"id": "a-1", "got": [], "others": [], "at_us": 1});
+        said.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        told(&Happened {
+            sent: serde_json::from_value(said).unwrap(),
+            ..entry(1, WorldEventKind::LampsSent)
+        })
+        .unwrap()
+    };
+    let told = |rest: &str| format!("what you sent the lamps: {rest}");
+    assert_eq!(
+        sent(json!({"got": ["lamp-a", "lamp-b"]})),
+        told("lamp-a, lamp-b has it")
+    );
+    assert_eq!(
+        sent(json!({"others": ["lamp-c"]})),
+        told("no lamp has it; heard lately: lamp-c")
+    );
+    let no = json!({"joined": ["lamp-a"], "declined": [{"name": "lamp-b", "why": "too_late"}], "got": ["lamp-a", "lamp-b"]});
+    assert_eq!(sent(no), told("lamp-a said yes; lamp-b said no: too late"));
+}
+
+#[test]
+fn a_long_text_in_letters_of_many_bytes_is_cut_and_not_refused() {
+    let act = action(TELL_OP, &"đ".repeat(400), None, None);
+    assert!(act.check().is_ok() && act.what.len() == ThoughtStep::TEXT_MOST);
 }

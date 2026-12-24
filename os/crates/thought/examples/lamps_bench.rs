@@ -84,7 +84,7 @@ fn invited(n: u64, at_us: u64, start_us: u64, why_not: Option<&str>) -> Value {
 
 fn agreed(n: u64, at_us: u64, start_us: u64) -> Value {
     json!({"n": n, "kind": "lamps_plan", "at_us": at_us, "since_us": at_us, "ref": "k7f2",
-        "plan": {"code": "k7f2", "by": "lamp-ee17", "with": ["lamp-ee17"], "index": 1, "of": 2,
+        "plan": {"code": "k7f2", "ask": "a-1", "at_us": at_us, "by": "lamp-ee17", "with": ["lamp-ee17"], "index": 1, "of": 2,
             "actions": [{"kind": "body", "what": "music_groove"}], "start_us": start_us, "state": "agreed"}})
 }
 

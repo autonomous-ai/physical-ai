@@ -932,7 +932,7 @@ impl World {
         self.signals.verdict(verdict);
     }
 
-    /// `lamps/heard`, `lamps/invited` and `lamps/plan`, for `happened`.
+    /// `lamps/heard`, `lamps/invited`, `lamps/sent` and `lamps/plan`, for `happened`.
     pub fn lamp_said(&mut self, said: pai_msgs::LampsHeard, at_us: u64) {
         self.grown
             .lamps
@@ -943,6 +943,10 @@ impl World {
         self.grown
             .lamps
             .invited(&mut self.grown.happened, asked, at_us);
+    }
+
+    pub fn lamps_sent(&mut self, sent: pai_msgs::LampsSent, at_us: u64) {
+        self.grown.lamps.sent(&mut self.grown.happened, sent, at_us);
     }
 
     pub fn lamps_plan(&mut self, plan: pai_msgs::LampsPlan, at_us: u64) {

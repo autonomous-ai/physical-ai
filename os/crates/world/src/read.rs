@@ -11,10 +11,10 @@ use pai_msgs::{
     ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
     ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
     HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, LampsHeard, LampsInvited, LampsPlan,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, MoodState,
-    NameHeard, RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech,
-    StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    LampsSent, Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState,
+    MoodState, NameHeard, RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -23,9 +23,6 @@ pub const BODY: &str = "body";
 
 /// `light/show`'s one writer, as the ring and the stream name it.
 pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
-
-/// Who says what other lamps say: `pai-lamps` alone.
-const LAMPS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-lamps.service", "pai")];
 
 /// What the ring drew at rest, said on change and each second by the
 /// voice's ring worker, and not at all while it draws something else.
@@ -135,11 +132,12 @@ pub enum Input {
     /// What other lamps say and ask, and what becomes of it, from `pai-lamps` alone.
     LampSaid,
     LampInvited,
+    LampsSent,
     LampsPlan,
 }
 
 impl Input {
-    pub const ALL: [Input; 58] = [
+    pub const ALL: [Input; 59] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -197,6 +195,7 @@ impl Input {
         Input::LightState,
         Input::LampSaid,
         Input::LampInvited,
+        Input::LampsSent,
         Input::LampsPlan,
     ];
 
@@ -215,10 +214,10 @@ impl Input {
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
-            Input::LampSaid | Input::LampInvited | Input::LampsPlan
+            Input::LampSaid | Input::LampInvited | Input::LampsSent | Input::LampsPlan
                 if cfg!(target_os = "linux") =>
             {
-                Some(LAMPS)
+                Some(LampsHeard::WRITERS)
             }
             _ => None,
         }
@@ -259,6 +258,7 @@ impl Input {
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
             Input::LampSaid => (LampsHeard::TOPIC, LampsHeard::TYPE),
             Input::LampInvited => (LampsInvited::TOPIC, LampsInvited::TYPE),
+            Input::LampsSent => (LampsSent::TOPIC, LampsSent::TYPE),
             Input::LampsPlan => (LampsPlan::TOPIC, LampsPlan::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Bodies => (Bodies::TOPIC, Bodies::TYPE),
@@ -546,6 +546,11 @@ pub fn feed(
         Input::LampInvited => message.parse::<LampsInvited>().map(|v| {
             if v.check().is_ok() {
                 world.lamp_invited(v, at);
+            }
+        }),
+        Input::LampsSent => message.parse::<LampsSent>().map(|v| {
+            if v.check().is_ok() {
+                world.lamps_sent(v, at);
             }
         }),
         Input::LampsPlan => message.parse::<LampsPlan>().map(|v| {

@@ -1,7 +1,9 @@
 //! Other lamps (`docs/lamps.md`), from `pai-lamps` alone: what they say, what they ask of this lamp and
 //! what becomes of it, as entries of `happened`. Told as they came, judged nowhere.
 use crate::happened::{List, entry};
-use pai_msgs::{Happened, LampsHeard, LampsInvited, LampsPlan, LampsPlanState, WorldEventKind};
+use pai_msgs::{
+    Happened, LampsHeard, LampsInvited, LampsPlan, LampsPlanState, LampsSent, WorldEventKind,
+};
 
 /// The plan told last: a kept topic says the same one again.
 #[derive(Debug, Default)]
@@ -21,6 +23,13 @@ impl Lamps {
         list.add(Happened {
             invited: Some(asked.clone()),
             ..entry(WorldEventKind::LampInvited, at_us, at_us, Some(asked.code))
+        });
+    }
+
+    pub(crate) fn sent(&self, list: &mut List, sent: LampsSent, at_us: u64) {
+        list.add(Happened {
+            sent: Some(sent.clone()),
+            ..entry(WorldEventKind::LampsSent, at_us, at_us, Some(sent.id))
         });
     }
 
@@ -56,18 +65,20 @@ mod tests {
     fn plan(state: LampsPlanState) -> LampsPlan {
         LampsPlan {
             code: "ab12".into(),
+            ask: "a-1".into(),
+            at_us: 5,
             by: "lamp-ee17".into(),
             with: vec!["lamp-ee17".into()],
             index: 1,
             of: 2,
             actions: vec![pai_msgs::LampsAct {
-                kind: pai_msgs::ActionKind::Body,
+                kind: pai_msgs::LampsActKind::Body,
                 what: "nod".into(),
                 args: Default::default(),
             }],
             start_us: 90,
             state,
-            why: None,
+            why: (state == LampsPlanState::Off).then(|| "person".into()),
         }
     }
 

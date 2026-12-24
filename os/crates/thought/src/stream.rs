@@ -682,7 +682,9 @@ impl Happening {
             What::Said(said) => !said.own,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
             What::After(learned) => learned.is_news(),
-            What::World(_) | What::Heard(_) | What::Lamps(_) => true,
+            What::World(_) | What::Heard(_) => true,
+            // Who has what it sent is how its own act went.
+            What::Lamps(entry) => entry.sent.is_none(),
         }
     }
 

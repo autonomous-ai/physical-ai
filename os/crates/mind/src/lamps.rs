@@ -5,7 +5,8 @@ use crate::ago;
 use crate::marks::LIGHTS;
 use crate::model::Call;
 use pai_msgs::{
-    ActionKind, Happened, LampsAct, LampsPlan, LampsPlanState, StepAction, WorldHappened,
+    ActionKind, Happened, LAMPS_TEXT_MOST, LampsAct, LampsActKind, LampsPlan, LampsPlanState,
+    LampsSent, StepAction, ThoughtStep, WorldHappened, lamps_line,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -18,15 +19,16 @@ pub const TOGETHER: &str = "lamps_together";
 pub const TELL_OP: &str = "tell";
 pub const INVITE: &str = "invite";
 /// The ops whose `what` is an invitation's code.
-pub const ANSWERS: [&str; 3] = ["join", "decline", "stop"];
+pub const ANSWERS: [&str; 3] = [JOIN, "decline", "stop"];
+pub const JOIN: &str = "join";
 /// The newest entries the talker is told: as many as of its own lines.
 const TOLD_MOST: usize = crate::OWN_MOST;
 
 fn acts(actions: &[LampsAct]) -> String {
     let named: Vec<String> = (actions.iter())
         .map(|act| match act.kind {
-            ActionKind::Light => format!("the light {}", act.what),
-            _ => act.what.replace('_', " "),
+            LampsActKind::Light => format!("the light {}", act.what),
+            LampsActKind::Body => act.what.replace('_', " "),
         })
         .collect();
     named.join(" and ")
@@ -41,6 +43,31 @@ fn with(plan: &LampsPlan) -> String {
         true => "other lamps".to_owned(),
         false => plan.with.join(", "),
     }
+}
+
+/// Who has what this lamp sent, who is in and who said no.
+fn who_has(sent: &LampsSent) -> String {
+    let mut parts = Vec::new();
+    if !sent.joined.is_empty() {
+        parts.push(format!("{} said yes", sent.joined.join(", ")));
+    }
+    for no in &sent.declined {
+        parts.push(format!(
+            "{} said no: {}",
+            no.name,
+            quoted(&no.why).replace('_', " ")
+        ));
+    }
+    if parts.is_empty() {
+        parts.push(match sent.got.is_empty() {
+            false => format!("{} has it", sent.got.join(", ")),
+            true if sent.others.is_empty() => {
+                "no lamp has it, and none was heard lately".to_owned()
+            }
+            true => format!("no lamp has it; heard lately: {}", sent.others.join(", ")),
+        });
+    }
+    format!("what you sent the lamps: {}", parts.join("; "))
 }
 
 fn nth(n: u32) -> String {
@@ -89,6 +116,9 @@ pub fn told(entry: &Happened) -> Option<String> {
             acts(&asked.actions),
             asked.code
         ));
+    }
+    if let Some(sent) = &entry.sent {
+        return Some(who_has(sent));
     }
     let plan = entry.plan.as_ref()?;
     let what = format!(
@@ -213,15 +243,18 @@ pub fn tools() -> Vec<Value> {
         function(
             TELL,
             "Send a short message to the other lamps on this network, when someone asks you to tell \
-             them something or you answer one. Everyone on the network can read it.",
+             them something or you answer one. This call alone reaches them: what you say aloud is \
+             heard only in this room. Everyone on the network can read it.",
             json!({"text": {"type": "string", "description": "the words the other lamp gets, as you say them to it"}, "to": to}),
             json!(["text"]),
         ),
         function(
             TOGETHER,
-            "Do a move at the same moment as other lamps. \"invite\" asks them to do `move` with you: \
-             those that say yes begin with you about 12 seconds later. \"join\" and \"decline\" answer \
-             a lamp that asked you, and \"stop\" calls off what was agreed, each with its `code`.",
+            "Do a move or a dance at the same moment as other lamps, when someone asks you to do one \
+             with them. This call alone reaches them: a move of your own you make alone. \"invite\" \
+             asks them to do `move` with you: those that say yes begin with you about 12 seconds \
+             later. \"join\" and \"decline\" answer a lamp that asked you, and \"stop\" calls off \
+             what was agreed, each with its `code`.",
             json!({
                 "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
                 "move": {"type": "string", "enum": crate::acts::offered()},
@@ -244,10 +277,17 @@ pub fn action(op: &str, what: &str, to: Option<&str>, light: Option<&str>) -> St
     let mut args = std::collections::BTreeMap::from([("do".to_owned(), Value::from(op))]);
     let to = to.map(str::trim).filter(|to| !to.is_empty());
     args.extend(to.map(|to| ("to".to_owned(), Value::from(to))));
-    args.extend(light.map(|light| ("light".to_owned(), Value::from(light))));
+    args.extend(light.map(|light| ("light".to_owned(), json!({"what": light}))));
+    let mut what = match op {
+        TELL_OP => lamps_line(what, LAMPS_TEXT_MOST),
+        _ => what.trim().to_owned(),
+    };
+    while what.len() > ThoughtStep::TEXT_MOST {
+        what.pop();
+    }
     StepAction {
         kind: ActionKind::Lamps,
-        what: what.trim().to_owned(),
+        what,
         answers: None,
         args,
     }
