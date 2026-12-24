@@ -132,7 +132,9 @@ pub struct StepAction {
 
 impl StepAction {
     pub fn check(&self) -> Result<(), Invalid> {
-        check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
+        // A note may only take lines out of a page, and then has no words (contract 0.130).
+        let wordless = self.kind == ActionKind::Note && self.args.contains_key("in_place_of");
+        check_text("what", &self.what, ThoughtStep::TEXT_MOST, wordless)?;
         if let Some(line) = &self.answers {
             check_id("answers", line)?;
         }

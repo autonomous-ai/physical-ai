@@ -1027,6 +1027,41 @@ fn a_note_from_the_action_layer_is_on_its_page() {
 }
 
 /// `memory/note` names `pai-act` alone: the stream itself, which writes the step, is refused, so
+/// A correction by the same ask: the line named goes with the note, and one that isn't there
+/// any more is told as gone, with nothing written (contract 0.130).
+#[test]
+fn a_note_in_place_of_a_line_says_when_the_line_is_gone() {
+    let root = PathBuf::from(format!("/tmp/lmp{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+    let scratch = Scratch(root);
+    let pages = crate::pages::Pages::open(&scratch.0, LocalTime::Offset(0), 30).unwrap();
+    let ask = |what: &str, args: Value| {
+        let mut body = json!({"id": "s-1-0", "cause": "s-1", "what": what, "about": "owner"});
+        for (name, value) in args.as_object().unwrap() {
+            body[name] = value.clone();
+        }
+        take_note(&body, Some(&pages), NOW).unwrap()
+    };
+    let page = || {
+        let page = pai_msgs::memory_page::Page::Person("owner".into());
+        pages.answer(&page, NOW).unwrap().lines
+    };
+    assert_eq!(
+        ask("likes tea", json!({"said_by": "unknown"})),
+        json!({"taken": true})
+    );
+    let tea = page()[0].id.clone();
+    let instead = json!({"said_by": "known", "in_place_of": [tea]});
+    assert_eq!(ask("likes coffee", instead.clone()), json!({"taken": true}));
+    assert_eq!(page().len(), 1);
+    assert_eq!(
+        ask("likes cocoa", instead),
+        json!({"taken": false, "why": "gone"})
+    );
+    assert_eq!(page()[0].text, "likes coffee");
+}
+
 /// a note reaches a page only through the action layer.
 #[test]
 fn only_the_action_layer_may_write_a_note() {

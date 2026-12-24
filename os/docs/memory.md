@@ -127,7 +127,8 @@ They start with `--bus-root`.
 
 - **Written from the stream's notes.** Each `note` action comes through the
   private ask `memory/note` (contract 0.58), from `pai-act.service` as `pai`
-  alone: `{id, cause, what, about?}` (`pai_msgs::memory_note`). Nothing else of
+  alone: `{id, cause, what, about?, said_by?, in_place_of?}`
+  (`pai_msgs::memory_note`; the last two are contract 0.130, below). Nothing else of
   a step comes here. It adds one line to today's page, `- HH:MM what` at the
   lamp's local time (`what`, then `args.text` after a colon if it has one). The
   line is one line of at most 280 characters, with breaks, controls and
@@ -173,6 +174,17 @@ They start with `--bus-root`.
   day), with memory's count of forgets, which the write hands back: a write after
   any forget since the read is refused (`forgotten`). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
   night's tidy for routines").
+- **A person's page keeps who said a line, and a line can be corrected**
+  (contract 0.130). A note's `said_by` (`known`, `other`, `unknown`, `nobody`) is kept at
+  the end of its line, in words, so whoever reads the page reads it. An ending
+  like that in the note's own words comes off first. A line with none is from
+  before contract 0.130. The page's answer also
+  gives `lines: [{id, day, text, said_by}]`. An `id` is made from the whole
+  line, so it stays through a restart, and lines that are the same share one.
+  With `in_place_of: [id, ...]` those lines go and the note is written, in one
+  write; with no `what` they only go. If one of them isn't on the page any
+  more, nothing changes: `{taken: false, why: "gone"}`. Memory never settles
+  two lines that disagree.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`
   and `pai-learn.service` (contract 0.100) as root, and by `pai-mind.service` as `pai`:
   `yesterday` (the newest day before today with a page), `today`, `place`,

@@ -864,3 +864,83 @@ fn a_changed_page_is_told_on_the_bus() {
     stop.store(true, Ordering::Relaxed);
     telling.join().unwrap();
 }
+
+/// The wrong name of 24 Dec: four lines that say one thing become one, and the page never settles
+/// two that disagree by itself (contract 0.130).
+#[test]
+fn a_note_takes_the_place_of_the_lines_it_names() {
+    let scratch = Scratch::new("in-place");
+    let pages = scratch.pages();
+    let note = |text, who| assert!(pages.note_said("owner", MORNING, text, who).unwrap());
+    note("likes tea", Some(SaidBy::Known));
+    note("name is Dan", Some(SaidBy::Unknown));
+    note("name is Dan", Some(SaidBy::Unknown));
+    note("name is Tom", Some(SaidBy::Other));
+    let walk = routines::Routine::parse("- 18:00 sat-sun: a walk outside").unwrap();
+    assert!(pages.set_routines("owner", &[walk]).unwrap());
+    let read = || {
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+    };
+    let texts = || -> Vec<(String, Option<SaidBy>)> {
+        (read()
+            .lines
+            .into_iter()
+            .map(|line| (line.text, line.said_by)))
+        .collect()
+    };
+    let before = read();
+    assert_eq!(texts().len(), 4, "a routine is no note: {}", before.text);
+    let id = |text: &str| {
+        before
+            .lines
+            .iter()
+            .find(|l| l.text == text)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let (dan, tom) = (id("name is Dan"), id("name is Tom"));
+    let change = |text, ids: &[String]| {
+        pages
+            .note_in_place("owner", MORNING, text, Some(SaidBy::Known), ids)
+            .unwrap()
+    };
+    // Both of the lines that are the same go by their one id.
+    assert_eq!(change("has a dog", &[dan.clone(), tom.clone()]), Some(true));
+    let known = Some(SaidBy::Known);
+    assert_eq!(
+        texts(),
+        [
+            ("likes tea".to_owned(), known),
+            ("has a dog".to_owned(), known)
+        ]
+    );
+    assert!(read().text.contains("- 18:00 sat-sun: a walk outside"));
+    // One of them is gone already: nothing changes, not the other line either.
+    let now = read();
+    let tea = now.lines[0].id.clone();
+    assert_eq!(change("likes coffee", &[tea.clone(), dan]), None);
+    assert_eq!(read(), now);
+    // No words: the line only goes. An id is the line's own after a restart too.
+    let pages = scratch.pages();
+    assert_eq!(
+        pages
+            .note_in_place("owner", MORNING, "", None, &[tea])
+            .unwrap(),
+        Some(true)
+    );
+    let left = pages
+        .answer(&Page::Person("owner".into()), MORNING)
+        .unwrap()
+        .lines;
+    assert_eq!(
+        left.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(),
+        ["has a dog"]
+    );
+    // No other page has ids.
+    assert!(pages.note(now_unix_ms(), "they came in").unwrap());
+    let today = pages.answer(&Page::Today, now_unix_ms()).unwrap();
+    assert!(!today.text.is_empty() && today.lines.is_empty());
+}
