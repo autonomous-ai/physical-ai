@@ -92,6 +92,8 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
+SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
 SEAM_GIVER_THOUGHT = os.path.join(SCENE_FILES, "seam-one-giver.thought.json")
 SEAM_GIVER_MIND = os.path.join(SCENE_FILES, "seam-one-giver.model.json")
 THOUGHT_LOOKS_ALONE = os.path.join(SCENE_FILES, "thought-looks-alone.thought.json")
@@ -131,6 +133,8 @@ SCENES = {
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
+    "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
+                          run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),

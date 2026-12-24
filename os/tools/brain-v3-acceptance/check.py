@@ -39,7 +39,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -382,6 +382,35 @@ def acts_by_actor(outcomes):
     return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
 
 
+# How long before a recording's end an ask may still be under way, so isn't judged.
+ASK_ENDS_US = 5_000_000
+
+
+def asks_ended(messages, speed=1.0):
+    """Each ask on `act/request`, the first message of each id, with its `robot/outcome`s and its last turn on `act/turns`;
+    those of the recording's last moments left out."""
+    ends, turns, asks = {}, {}, {}
+    for m in on(messages, "robot/outcome"):
+        ends.setdefault(m.payload.get("ask"), []).append(m)
+    for m in on(messages, "act/turns"):
+        turns[m.payload.get("id")] = m
+    last = messages[-1].at_us if messages else 0
+    for m in on(messages, "act/request"):
+        if m.at_us <= last - ASK_ENDS_US * speed:
+            asks.setdefault(m.payload.get("id"), m)
+    return [(m, ends.get(i, []), turns.get(i)) for i, m in asks.items()]
+
+
+def unended(asks):
+    counts = {}
+    for m, ends, turn in asks:
+        if not ends:
+            how = "no turn" if turn is None else turn.payload.get("turn") + (f" ({turn.payload.get('why')})" if turn.payload.get("why") else "")
+            name = f"{m.payload.get('from')}'s {act_kind(m)}, {how}"
+            counts[name] = counts.get(name, 0) + 1
+    return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -408,6 +437,9 @@ def common(messages, report, speed=1.0):
         free = turnless(messages)
         if free:
             report.say("WARN", "one-turn-giver", f"{len(free)} of {len(acts_done(messages))} acts done with no turn from `pai-act`: {acts_by_actor(free)}")
+        asked = asks_ended(messages, speed)
+        if any(not ends for _, ends, _ in asked):
+            report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
@@ -2636,6 +2668,40 @@ def scene_seam_one_giver(messages, report, args, requests):
     free = turnless(messages)
     report.check(not free, "one-turn-giver", f"each of {len(acts)} acts had its turn from `pai-act`" if not free
                  else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)}")
+
+
+def scene_seam_asks_end(messages, report, args, requests):
+    """Seam 3: every ask ends once, and one not done says why; the five ways an ask ends are each taken."""
+    if not need(report, on(messages, "act/turns"), "act-turns", "`act/turns` (a build without `pai-act` shows nothing)"):
+        return
+    asked = asks_ended(messages, args.speed)
+    mine = [a for a in asked if a[0].payload.get("from") == "thought"]
+
+    def ended(name, kind, what, want, says=None):
+        found = [a for a in mine if act_kind(a[0]) == kind and act_what(a[0]).startswith(what)]
+        if not need(report, [a[0] for a in found], "asked-" + name, f"the stream's {kind} `{what}` on `act/request`"):
+            return
+        ask, ends, turn = found[0]
+        if not ends:
+            report.check(False, "ends-" + name, f"no `robot/outcome` for it ({'no turn' if turn is None else turn.payload.get('turn')})")
+            return
+        p = ends[0].payload
+        ok = p.get("outcome") == want and (says is None or bool(p.get(says)))
+        report.check(ok, "ends-" + name, f"ended `{p.get('outcome')}`, why {p.get('why')}, by {p.get('by')}"
+                     + ("" if ok else f"; it was to end `{want}`" + (f" with its `{says}`" if says else "")))
+        if want == "dropped" and turn is not None and turn.payload.get("turn") == "passed":
+            report.check(p.get("why") == turn.payload.get("why"), "same-why-" + name,
+                         f"`robot/outcome` says {p.get('why')}, `act/turns` {turn.payload.get('why')}")
+
+    ended("passed", "body", "glance", "dropped", "why")
+    ended("no-such-move", "body", "somersault", "dropped", "why")
+    ended("unsaid", "talk", "say something funny", "dropped", "why")
+    ended("cut", "skill", "dance", "cut", "by")
+    ended("said", "talk", "ask what was", "did")
+    ended("done", "body", "nod", "did")
+    lost = unended(asked)
+    report.check(not lost, "every-ask-ends", f"each of {len(asked)} asks had its own `robot/outcome`" if not lost
+                 else f"of {len(asked)} asks these had none: {lost}")
 
 
 JOKE_WORDS = "trust atoms"

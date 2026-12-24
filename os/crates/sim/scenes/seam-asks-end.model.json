@@ -1,0 +1,9 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "something funny back", "first_ms": 400, "say": "[quiet]"},
+    {"when": "what was so funny", "first_ms": 400, "say": "What was so funny?"},
+    {"role": "tool", "first_ms": 300, "say": "There."},
+    {"again": true, "first_ms": 300, "say": "Okay."}
+  ]
+}

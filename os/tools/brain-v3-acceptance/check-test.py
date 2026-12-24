@@ -1529,6 +1529,38 @@ def giver_test():
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
+def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
+    """The stream's six asks, each with its turn and its own end but those in `leave`."""
+    r = Recording().world(4.0)
+    for at, ident, kind, what, turn, code, outcome in (
+            (6.0, "s1-0", "body", "glance", "passed", "busy", "dropped"),
+            (17.0, "s2-0", "talk", "say something funny back", "given", None, "dropped"),
+            (17.0, "s2-1", "body", "somersault", "passed", "unknown_move", "dropped"),
+            (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what was so funny", "given", None, "did"),
+            (53.0, "s4-1", "body", "nod", "given", None, "did")):
+        r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident[:2], "from": "thought", "action": {"kind": kind, "what": what}})
+        r.add(at + 0.01, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": code})
+        if ident not in leave:
+            r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
+                                            "why": None if outcome == "did" else why or code or "unsaid",
+                                            "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
+    return r.add(70.0, "world/state", {"people": [], "self": {}})
+
+
+def ends_test():
+    run = lambda r: r.run("seam-asks-end")
+    expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
+    expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
+    expect("seam-asks-end: it is named", run(ends_scene(leave=("s1-0",))), 1, "these had none: thought's body, passed (busy) 1")
+    expect("seam-asks-end: a talk left unsaid and not told fails", run(ends_scene(leave=("s2-0",))), 1, "FAIL ends-unsaid")
+    expect("seam-asks-end: a cut dance told as done fails", run(ends_scene(dance="did")), 1, "FAIL ends-cut")
+    expect("seam-asks-end: a cut with nobody named fails", run(ends_scene(by=None)), 1, "FAIL ends-cut")
+    expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-passed")
+    late = ends_scene().add(69.0, "act/request", {"id": "s5-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
+    expect("seam-asks-end: one asked as it ends isn't judged", run(late), 0, "PASS every-ask-ends")
+    expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1585,6 +1617,7 @@ def main():
     look_stays_test()
     looks_alone_test()
     giver_test()
+    ends_test()
     learned_test()
     note_test()
     first_minute_test()
