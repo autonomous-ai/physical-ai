@@ -45,12 +45,18 @@ fn wall_s() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64())
 }
 
-fn now() -> Now {
+/// The kernel is asked, not one time client's files: a lamp may keep time by chrony or by
+/// timesyncd. A kernel that can't be asked counts as a clock not set.
+fn now_with(synced: Option<bool>) -> Now {
     Now {
         mono_us: monotonic_us(),
         wall_s: wall_s(),
-        synced: std::path::Path::new("/run/systemd/timesync/synchronized").exists(),
+        synced: synced.unwrap_or(false),
     }
+}
+
+fn now() -> Now {
+    now_with(pai_ipc::ntp_synced())
 }
 
 fn name() -> String {
@@ -553,5 +559,15 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         let out = program.invitations.tick(now());
         program.carry(out);
         program.say();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_clock_is_set_only_when_the_kernel_says_so() {
+        assert!(super::now_with(Some(true)).synced);
+        assert!(!super::now_with(Some(false)).synced);
+        assert!(!super::now_with(None).synced);
     }
 }
