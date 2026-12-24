@@ -189,6 +189,49 @@ fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// With the chat door's port taken it has no door, and still judges a stop and takes the lines that
+/// are the lamp's: on a lamp nobody uses the door.
+#[test]
+fn with_its_port_taken_it_still_judges_a_stop() {
+    let root = std::path::PathBuf::from(format!("/tmp/pjudge-{}-port", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut stops = bus
+        .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
+        .unwrap();
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().to_string();
+    let mut running = judge(&bus, &root, &["--listen", &port]);
+    // Up whole: this one starts after the door is tried.
+    let up_by = Instant::now() + Duration::from_secs(10);
+    let answers = || {
+        let readers = bus.subscribers(CallVerdict::TOPIC).unwrap();
+        readers
+            .iter()
+            .any(|one| one.socket.starts_with("mind_for_me."))
+    };
+    while !answers() {
+        let ended = running.0.try_wait().unwrap();
+        assert!(ended.is_none(), "pai-mind ended: {ended:?}");
+        assert!(Instant::now() < up_by, "it never read the verdicts");
+        sleep(Duration::from_millis(10));
+    }
+    voice
+        .publish_json(monotonic_us(), &json!({"state": "speaking"}))
+        .unwrap();
+    sleep(Duration::from_millis(100));
+    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop"});
+    stops.publish_json(monotonic_us(), &heard).unwrap();
+    let said = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
+    assert_eq!(said.kind, Some(CallKind::Stop), "{said:?}");
+    assert!(running.0.try_wait().unwrap().is_none(), "pai-mind ended");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A lamp whose model has no settings and no key (blank credentials, as its unit gives them) can't
 /// answer, and still stops when it is told to; and asked to end, it ends by itself.
 #[test]

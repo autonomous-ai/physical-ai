@@ -98,6 +98,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   streamed. The model's text goes on piece by piece as written, so the voice cuts its own first
   words. A whole answer ends with `[DONE]` (one that only acted, with no words, too); a cut one
   doesn't; a line with nothing said and nothing done gets a 502.
+  When it can't have its port, or fails later, the journal says so and the program goes on without it.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. It is
   answered at once, and the answer's words come by **`mind/words`** (`{line, from, stop}`): the pieces
   written since, at once, or none after 500 ms, until a reply says how the answer ended (`whole`, `cut`,

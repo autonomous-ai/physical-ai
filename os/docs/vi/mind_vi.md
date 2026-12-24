@@ -82,6 +82,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   `lamp-mind`, dạng luồng. Chữ của mô hình được gửi tiếp từng mảnh đúng như viết, nên giọng nói tự
   cắt những từ đầu. Câu trả lời trọn vẹn kết thúc bằng `[DONE]` (kể cả câu chỉ hành động, không có
   lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
+  Khi không lấy được cổng, hoặc hỏng về sau, nhật ký ghi lại và chương trình vẫn chạy tiếp mà không có cửa này.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Nó được
   trả lời ngay, và lời của câu trả lời đến qua **`mind/words`** (`{line, from, stop}`): các mảnh viết
   thêm, ngay khi có, hoặc không có gì sau 500 ms, cho đến khi một hồi đáp nói câu trả lời kết thúc thế

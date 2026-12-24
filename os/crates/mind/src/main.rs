@@ -225,19 +225,12 @@ fn run(args: Args) -> Result<(), String> {
         }
         runtime.spawn(warm_ahead(bus.clone(), first));
     }
-    let listener = runtime
-        .block_on(tokio::net::TcpListener::bind(args.listen))
-        .map_err(|error| format!("listen on {}: {error}", args.listen))?;
-    let login_callers = pai_mind::caller::login_callers(args.login_callers);
-    eprintln!(
-        "pai-mind: the chat door on {}, mind/hear on the bus; {}",
+    // On its own: the voice asks on the bus, and the judge, which hears a stop, runs here too.
+    runtime.spawn(chat_door(
         args.listen,
-        if login_callers {
-            "a caller in no service is taken too"
-        } else {
-            "the voice's service only"
-        }
-    );
+        Arc::clone(&mind),
+        pai_mind::caller::login_callers(args.login_callers),
+    ));
     {
         let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
@@ -278,7 +271,6 @@ fn run(args: Args) -> Result<(), String> {
                 Ok(judged) => judged.map_err(|error| format!("call/verdict: {error}")),
                 Err(_) => Err("call/verdict: it panicked".to_owned()),
             },
-            served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
                 Ok(Ok(Ok(()))) => Ok(()),
                 Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
@@ -290,6 +282,28 @@ fn run(args: Args) -> Result<(), String> {
     // answering nobody, and systemd would start no other.
     runtime.shutdown_background();
     ended
+}
+
+/// The chat door, for the eval and a developer's machine. Without it the program goes on: it still
+/// judges every line, and answers those the voice hands it on the bus.
+async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
+    let ended = match tokio::net::TcpListener::bind(listen).await {
+        Ok(listener) => {
+            eprintln!(
+                "pai-mind: the chat door on {listen}, mind/hear on the bus; {}",
+                if login_callers {
+                    "a caller in no service is taken too"
+                } else {
+                    "the voice's service only"
+                }
+            );
+            http::serve(listener, mind, login_callers).await
+        }
+        Err(error) => Err(error),
+    };
+    if let Err(error) = ended {
+        eprintln!("pai-mind: no chat door on {listen}: {error}; mind/hear on the bus goes on");
+    }
 }
 
 /// The model asked whom a line was said to: the stream's own, by its line in the door, at
