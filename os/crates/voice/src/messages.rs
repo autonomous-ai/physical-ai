@@ -280,6 +280,7 @@ impl Model for Chat {
                     | ChatEvent::Searched
                     | ChatEvent::Calling(_)
                     | ChatEvent::Argued(..)
+                    | ChatEvent::Line(_)
                     | ChatEvent::Mark(..) => {}
                     ChatEvent::Done => break,
                 }

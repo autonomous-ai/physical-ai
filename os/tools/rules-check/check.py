@@ -42,6 +42,8 @@ RULED = re.compile(r"\bruled c[0-9]{6,}\b")
 NUMBER = r"(?:u8|u16|u32|u64|u128|i8|i16|i32|i64|i128|usize|isize|f32|f64)"
 NAMED = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const|static)\s+([A-Z][A-Z0-9_]*)\s*:\s*([^=]+?)\s*=\s*(.*)$")
 RULE_TYPE = re.compile(rf"^(?:{NUMBER}|(?:std::time::|core::time::)?Duration|&?(?:'static )?\[.*(?:str|\b{NUMBER}\b|Duration).*\])$")
+# A list built on first use: `static WORDS: LazyLock<Vec<&str>>`, a set, a map.
+LAZY = re.compile(rf"^(?:\w+::)*(?:LazyLock|OnceLock|Lazy|OnceCell)<.*(?:Vec|Set|Map|\[).*(?:str\b|String|\b{NUMBER}\b|Duration).*>$")
 BARE = re.compile(r"Duration::from_(?:secs|millis|micros|nanos|mins|hours)(?:_f32|_f64)?\(\s*[0-9][0-9_.]*\s*\)")
 # Comments and character literals are read as themselves, so a quote mark inside one (`'"'`) opens no string.
 OWNER = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:impl(?:<.*?>)?\s+(?:.*\sfor\s+)?&?(?:\w+::)*(?P<type>\w+)|"
@@ -137,7 +139,7 @@ def rules(files):
         lines = code.splitlines()
         for n, line in enumerate(lines):
             named = NAMED.match(line)
-            if named and RULE_TYPE.match(named[2]) and named[1] != "VERSION":
+            if named and (RULE_TYPE.match(named[2]) or LAZY.match(named[2])) and named[1] != "VERSION":
                 name = owner(lines, n) + named[1]
                 found[("number", where, name)] += 1
                 values[(where, name)] = whole_value(named[3], lines[n + 1:])

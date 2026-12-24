@@ -1,8 +1,10 @@
 # Seam 3 of the product owner's order of work (24 Dec, #12464), Brain Loop's contract lines: every ask on `act/request` ends
 # with exactly one `robot/outcome` under its own id, and one not done says why. The stream asks one of each: a glance
 # inside the turn to who came in (passed over, `busy`); a talk its talker leaves unsaid and a move the lamp doesn't have; a
-# dance that "stop" cuts; a talk that is said; a nod by itself (beside a talk it goes inside it);
-# a timer, then the same one again while it runs (Reviewer 4's find: the second ended with nothing). Until the seam holds it fails and lists the asks nobody ended.
+# talk that is said; a nod by itself (beside a talk it goes inside it); a timer, then the same one again while it runs
+# (Reviewer 4's find: the second ended with nothing); and last a dance that "stop" cuts, as after a stop the gate holds every
+# move and word until someone speaks to the lamp or touches it. From then on the stream isn't told that it still dances.
+# Until the seam holds it fails and lists the asks nobody ended.
 # Run it with `pai-sim run DIR --kit --full --brain --mind-script seam-asks-end.model.json --thought-script
 # seam-asks-end.thought.json`.
 0:05 arrive left stays
@@ -10,11 +12,10 @@
 0:08 sit
 0:10 look back
 0:16 laugh 0:18
-0:26 look away
-0:31 say stop
-0:44 look back
-0:52 knock
-1:02 say what a funny old day
-1:12 say the tea needs ten minutes
-1:22 say don't forget the tea
-1:36 end
+0:26 knock
+0:36 say what a funny old day
+0:46 say the tea needs ten minutes
+0:56 say don't forget the tea
+1:06 look away
+1:11 say stop
+1:28 end

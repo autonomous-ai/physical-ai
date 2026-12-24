@@ -101,6 +101,8 @@ mod brain_thought;
 pub use brain_thought::*;
 mod brain_act;
 pub use brain_act::*;
+mod changed;
+pub use changed::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -1331,6 +1333,48 @@ pub struct SaidLine {
     /// another for the line. An id ([`is_id`]); absent for every other line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// Which of the voice's own lines it is, when no model and no skill gave
+    /// its words (contract 0.124). [`OwnLine::Care`] has no `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<OwnLine>,
+    /// The heard line it was said to (`hearing/line`'s id), as in
+    /// `voice/now`. Absent when it answers none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+}
+
+/// The voice's own lines ([`SaidLine::own`]): words nobody asked a model
+/// for. It names the line and decides nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnLine {
+    /// An answer was lost, and the person is asked to say it again.
+    TurnLost,
+    /// The internet can't be reached.
+    Offline,
+    /// It can again.
+    BackOnline,
+    /// The internet answers and the voice service does not.
+    ServiceDown,
+    /// The answer to its name alone.
+    CallAnswered,
+    /// The answer to a sound with no words that ended the lamp's own.
+    NoWords,
+    /// A run it was told to stop is stopped.
+    Stopped,
+    /// A skill it was told not to make is let go.
+    MakeLetGo,
+    /// A due reminder or timer.
+    Reminder,
+    /// The line of who to call, after words of self-harm.
+    Care,
+    /// It goes to sleep.
+    Sleep,
+    /// It is back after a power cut.
+    Back,
+    /// One a later build knows.
+    #[serde(other)]
+    Other,
 }
 
 /// Whose a line is ([`SaidLine::scope`]).
@@ -3279,7 +3323,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
-        .chain(skills_topics())
+        .chain(skills_topics().into_iter().chain(changed_topics()))
         .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())
@@ -4028,6 +4072,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Good morning.\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":7}",
         );
@@ -4041,6 +4087,8 @@ mod tests {
                 cut: true,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"It is a long\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":8,\"cut\":true}",
         );
@@ -4054,6 +4102,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Build passed.\",\"by\":\"computer\",\"source\":\"exact\",\"app\":\"desk-wave\"}",
         );
@@ -4068,9 +4118,30 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: Some("say-b0-1".into()),
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Tea's ready.\",\"by\":\"lamp\",\"source\":\"exact\",\"ask\":\"say-b0-1\"}",
         );
+        // One of the voice's own lines names itself and the line it answers
+        // (contract 0.124); a name a later build says is read as another.
+        let own = SaidLine {
+            text: "Yes?".into(),
+            by: LineBy::Lamp,
+            source: LineSource::Reply,
+            app: None,
+            request: Some(9),
+            cut: false,
+            scope: None,
+            ask: None,
+            own: Some(OwnLine::CallAnswered),
+            answers: Some("line-9".into()),
+        };
+        let told = "{\"text\":\"Yes?\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":9,\"own\":\"call_answered\",\"answers\":\"line-9\"}";
+        round_trip(&own, told);
+        let later: SaidLine =
+            serde_json::from_str(&told.replace("call_answered", "a_later_one")).unwrap();
+        assert_eq!(later.own, Some(OwnLine::Other));
         for (source, word) in [
             (LineSource::Reply, "reply"),
             (LineSource::Exact, "exact"),
@@ -4087,6 +4158,8 @@ mod tests {
                     cut: false,
                     scope: None,
                     ask: None,
+                    own: None,
+                    answers: None,
                 },
                 &format!(
                     "{{\"text\":\"x\",\"by\":\"skill\",\"source\":\"{word}\",\"app\":\"reminder\"}}"

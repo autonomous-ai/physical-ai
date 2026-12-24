@@ -292,6 +292,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
         outcome: end.went,
         why: end.why.map(str::to_owned),
         by: end.by.filter(|by| is_code(by)),
+        by_ask: None,
         at_us: at_us.max(1),
         took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
     };
