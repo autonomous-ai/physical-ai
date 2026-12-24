@@ -547,10 +547,8 @@ fn memory_forgotten_from(
     summaries: &Mutex<Summaries>,
     thread: &Mutex<crate::thread::Thread>,
 ) -> usize {
-    // A role went with its person's everything (`PAI_MEMORY_ROLE`).
     for person in forgotten {
-        crate::remember::role::forgot(person.as_deref());
-        // And the service records the voice holds (`PAI_SERVICE_RECORDS`).
+        // The service records the voice holds (`PAI_SERVICE_RECORDS`).
         crate::service_records::forgot(person.as_deref());
         // And the mail contacts planned for a waiting write
         // (`PAI_SERVICE_CONTACTS`).
@@ -592,11 +590,9 @@ pub(crate) fn memory_forgotten_waiting(forgotten: &[Option<String>]) -> usize {
     // as [`memory_forgot_from`] drops them with the summary on: an app's
     // forget of a person reaches them here too (Jarvis's P3 on #6073), so
     // what the records tell (`PAI_SERVICE_RECORDS_TOLD`) never keeps them.
-    // A role goes with its person's everything (`PAI_MEMORY_ROLE`), and so
-    // do the mail contacts planned for their waiting write
+    // The mail contacts planned for their waiting write go too
     // (`PAI_SERVICE_CONTACTS`), as with the summary on.
     for person in forgotten {
-        crate::remember::role::forgot(person.as_deref());
         crate::service_records::forgot(person.as_deref());
         crate::service_contacts::forgot(person.as_deref());
     }

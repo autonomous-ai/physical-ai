@@ -13,7 +13,7 @@ use pai_memory::{
 };
 use pai_voice::remember::{
     Carry, DaysClient, FORGET, FORGET_EVERYTHING, RECALL, REMEMBER, name_with_face,
-    named_forget_with, person_id, switch_forget_all, tools_with,
+    named_forget_with, person_id, switch_forget_all, tools,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -199,12 +199,9 @@ fn forget_that_removes_what_recall_gave_and_nothing_else() {
 #[test]
 fn forget_everything_removes_all_of_someone_known_and_never_the_room_s() {
     assert!(switch_forget_all(true));
-    let names: Vec<String> = tools_with(false)
-        .into_iter()
-        .map(|tool| tool.name)
-        .collect();
+    let names: Vec<String> = tools().into_iter().map(|tool| tool.name).collect();
     assert!(names.contains(&FORGET_EVERYTHING.to_owned()), "{names:?}");
-    let forget = tools_with(false)
+    let forget = tools()
         .into_iter()
         .find(|tool| tool.name == FORGET)
         .unwrap();

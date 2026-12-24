@@ -348,7 +348,7 @@ fn with_the_switch_off_nothing_changes() {
                 .is_none()
         );
     }
-    for tool in tools_with(false) {
+    for tool in tools() {
         assert!(!tool.description.contains("give guest true"));
     }
 }

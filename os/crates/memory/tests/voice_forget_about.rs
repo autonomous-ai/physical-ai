@@ -116,7 +116,7 @@ fn an_unknown_guests_room_observation_is_forgettable() {
             .unwrap();
     });
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
-    let note = client.told_for_session_within(1, None, false, BUDGET);
+    let note = client.told_for_session_within(1, None, BUDGET);
     assert!(note.contains("Allergic to nuts"), "{note}");
     let (told, ok) = client.run_for(&call(FORGET, json!({"about":"allergy"})), BUDGET, None);
     assert!(
@@ -248,7 +248,7 @@ fn a_one_face_forget_about_takes_the_room_line_that_says_their_keep() {
     const HENRY: &str = "p-927a0000000000aa";
     let fixture = Fixture::new("one-face");
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
-    let _ = client.told_for_session_within(1, None, false, BUDGET);
+    let _ = client.told_for_session_within(1, None, BUDGET);
     remember(
         &client,
         Some(HENRY),

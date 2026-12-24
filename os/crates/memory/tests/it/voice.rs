@@ -546,7 +546,7 @@ fn forget_that_after(events: bool, asked: bool, journalled: bool) -> (Fixture, V
     if events {
         client.telling_events();
     }
-    let note = client.told_for_session_within(1, Some(&id), false, SESSION);
+    let note = client.told_for_session_within(1, Some(&id), SESSION);
     assert!(note.contains(ABOUT), "offered: {note}");
     let offered = fixture.next("follow_up").1["follow_up"]["id"].clone();
     assert_eq!(fixture.count("follow_up_offers"), 1);
@@ -708,7 +708,7 @@ fn a_follow_up_forget_preserves_an_unrelated_keep_with_shared_evidence() {
     let (said, kept, noticed) = seeded.unwrap();
     let client = fixture.client();
     client.following_up();
-    let note = client.told_for_session_within(1, Some(&id), false, SESSION);
+    let note = client.told_for_session_within(1, Some(&id), SESSION);
     assert!(note.contains(ABOUT), "offered: {note}");
     assert_eq!(fixture.next("follow_up").1["follow_up"]["id"], noticed);
     client.mark_if_asked(ASK, Some(&id));
@@ -906,7 +906,7 @@ fn a_refused_follow_up_forget_survives_the_next_turn_note_refresh() {
     let (said, kept, noticed) = seeded.unwrap();
     let client = fixture.client();
     client.following_up();
-    let note = client.told_for_session_within(1, Some(&id), false, SESSION);
+    let note = client.told_for_session_within(1, Some(&id), SESSION);
     assert!(note.contains(ABOUT), "offered: {note}");
     assert_eq!(fixture.next("follow_up").1["follow_up"]["id"], noticed);
     client.mark_if_asked(ASK, Some(&id));
@@ -930,7 +930,7 @@ fn a_refused_follow_up_forget_survives_the_next_turn_note_refresh() {
     client.mark_if_asked("Sorry, I could not forget that.", Some(&id));
     // Second-route Sessions::tidy invalidates the note after changing();
     // ask_if_due opens the next numbered session before the next turn.
-    let refreshed = client.told_for_session_within(2, Some(&id), false, SESSION);
+    let refreshed = client.told_for_session_within(2, Some(&id), SESSION);
     assert!(
         refreshed.contains(KEEP),
         "real next-session snapshot must be adopted: {refreshed}"

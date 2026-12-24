@@ -1120,12 +1120,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
                 crate::skill_recurring::REMEMBER_TOLD,
                 described,
             );
-            crate::skill_recurring::tell(
-                &mut tools,
-                crate::rules::KEEP_RULE,
-                crate::skill_recurring::RULE_TOLD,
-                described,
-            );
         }
         // A change to a skill the person made, its own function beside it
         // (#8008, [`crate::made_change::FUNCTION`]).
@@ -6802,23 +6796,12 @@ mod tests {
         };
         let remember = crate::remember::REMEMBER;
         let make = crate::made_skill::MAKE;
-        let rule = crate::rules::KEEP_RULE;
-        crate::rules::set_on_for_test(true);
         crate::skill_recurring::set_standing_here(Some(false));
         let (remember_off, make_off) = (described(true, remember), described(true, make));
-        let rule_off = described(true, rule);
         crate::skill_recurring::set_standing_here(Some(true));
         let (remember_on, make_on) = (described(true, remember), described(true, make));
-        let (rule_on, rule_unmade) = (described(true, rule), described(false, rule));
         let unmade = described(false, remember);
         crate::skill_recurring::set_standing_here(None);
-        crate::rules::set_on_for_test(false);
-        let rule_off = rule_off.unwrap();
-        assert_eq!(
-            rule_on.unwrap(),
-            format!("{rule_off}{}", crate::skill_recurring::RULE_TOLD)
-        );
-        assert_eq!(rule_unmade.unwrap(), rule_off);
         let remember_off = remember_off.unwrap();
         assert_eq!(
             remember_on.unwrap(),

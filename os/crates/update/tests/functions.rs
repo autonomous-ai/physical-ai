@@ -59,7 +59,8 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 31 (its
+/// five for rules and roles gone; before that 36: the
 /// voice asked out loud's `change_voice` beside it, #10737, with
 /// `PAI_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
@@ -80,9 +81,7 @@ const SERVICES: &str = "services";
 /// skill's `make_skill` since fourteen-P15 (its `put_on_made_skill` gone
 /// since #5977: a made skill goes on as soon as it is kept), and
 /// the Harness sign-in's `sign_in_computer` and `sign_in_answer` since
-/// `PAI_TASKS_SIGN_IN` is on in the product, #5198, a person's role's
-/// `set_role` and `end_role` since `PAI_MEMORY_ROLE` is on in the
-/// product, the memory owner's call of 9 Nov, and a face from a photo's
+/// `PAI_TASKS_SIGN_IN` is on in the product, #5198, a face from a photo's
 /// `photo_face_yes` and `photo_face_no` since `PAI_PHOTO_FACES` is on in
 /// the product, #5750, and Harness's `harness_status` since
 /// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
@@ -94,12 +93,12 @@ const SERVICES: &str = "services";
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 56, within the bound of 64.
+/// light's `point_light` since #5744): 51, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 56;
+const PRODUCT_FUNCTIONS: usize = 51;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -120,8 +119,7 @@ fn voice_environment(unit: &str) -> Vec<(String, String)> {
 /// [`a_product_lamp_declares_every_function_it_has_within_the_bound`] with
 /// the product voice unit's environment and no inherited `PAI_` or legacy `LAMP_` setting, as
 /// the voice's provider worker works it out: its flags from that
-/// environment, its memory started (the rules' functions are told only
-/// then), a Live session's functions, the product's second route's, and
+/// environment, its memory started, a Live session's functions, the product's second route's, and
 /// what that route would refuse of them, by its own description bound
 /// (`pai_voice::second_provider::MOST_DESCRIPTION_BYTES`, #8756). Does
 /// nothing in any other run.
