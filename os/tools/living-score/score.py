@@ -20,6 +20,7 @@ import pathlib
 import random
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -56,22 +57,30 @@ def command(text, **values):
     return [re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]), word) for word in shlex.split(text)]
 
 
-def film(folder, film_with, ask_with, lead_s, rest_s, only=None):
-    """Films each clip not filmed yet. `lead_s` is how long the camera takes to begin, and a moment of rest."""
+def film(folder, film_with, ask_with, lead_s, rest_s, only=None, settle_with=None):
+    """Films each clip not filmed yet. `lead_s` is how long the camera takes to begin, and a moment of rest.
+    A clip gets its name once the camera and the ask both worked: one that failed or was cut short shows a lamp at
+    rest, and would be scored as if it had been asked."""
     for row in read(folder, "key.json"):
         out = folder / "clips" / row["clip"]
-        if (only and row["clip"] not in only) or list(out.glob("frame-*.jpg")):
+        if (only and row["clip"] not in only) or out.exists():
             continue
-        out.mkdir(parents=True, exist_ok=True)
-        camera = subprocess.Popen(command(film_with, out=out), stdout=subprocess.DEVNULL)
+        part = out.with_name(out.name + ".part")
+        shutil.rmtree(part, ignore_errors=True)
+        part.mkdir(parents=True)
+        if settle_with and subprocess.run(command(settle_with), stdout=subprocess.DEVNULL).returncode:
+            raise SystemExit(f"{row['clip']}: the lamp was not settled; nothing filmed")
+        time.sleep(rest_s)
+        camera = subprocess.Popen(command(film_with, out=part), stdout=subprocess.DEVNULL)
         time.sleep(lead_s)
-        asked = None
+        asked = 0
         if row["feeling"] != NOTHING:
             asked = subprocess.run(command(ask_with, feeling=row["feeling"], strength=row["strength"]),
                                    stdout=subprocess.DEVNULL).returncode
-        if camera.wait() or asked:
-            raise SystemExit(f"{row['clip']}: the camera ended with {camera.returncode}, the ask with {asked}")
-        time.sleep(rest_s)
+        if camera.wait() or asked or not list(part.glob("frame-*.jpg")):
+            raise SystemExit(f"{row['clip']}: not kept, and filmed again next time. The camera ended with "
+                             f"{camera.returncode}, the ask with {asked}")
+        part.rename(out)
 
 
 def chosen(frames, count=FRAMES):
@@ -92,6 +101,8 @@ def tiled(pictures, out, columns, rows, width):
 def sheets(folder):
     made = []
     for clip in sorted((folder / "clips").iterdir()):
+        if clip.suffix == ".part":
+            continue
         frames = sorted(clip.glob("frame-*.jpg"))
         if frames:
             tiled(chosen(frames), clip / "strip.jpg", 4, 3, 300)
@@ -203,7 +214,8 @@ def main(argv=None):
             sub.add_argument("--film", required=True, help="writes {out}/frame-NNN.jpg and ends")
             sub.add_argument("--ask", required=True, help="asks the lamp for {feeling} at {strength}")
             sub.add_argument("--lead", type=float, default=5, help="seconds from the camera's start to the ask")
-            sub.add_argument("--rest", type=float, default=4, help="seconds between clips, to settle")
+            sub.add_argument("--rest", type=float, default=4, help="seconds before each clip, to settle")
+            sub.add_argument("--settle", help="puts the lamp back to feeling nothing, before each clip")
             sub.add_argument("--only", nargs="*", help="these clips alone")
         if name == "judge":
             sub.add_argument("--model", required=True)
@@ -221,7 +233,7 @@ def main(argv=None):
             raise SystemExit(f"{args.dir} has a plan already")
         write(args.dir, "key.json", plan(args.seed or os.urandom(8).hex(), strengths=args.strengths))
     elif args.does == "film":
-        film(args.dir, args.film, args.ask, args.lead, args.rest, args.only)
+        film(args.dir, args.film, args.ask, args.lead, args.rest, args.only, args.settle)
     elif args.does == "sheet":
         made = len(sheets(args.dir))
         if not made:

@@ -105,6 +105,20 @@ class Score(unittest.TestCase):
         self.assertEqual((len(picked), picked[0], picked[-1]), (12, 0, 99))
         self.assertEqual(score.chosen([1, 2]), [1, 2])
 
+    def test_a_clip_whose_ask_or_camera_failed_is_filmed_again(self):
+        score.write(self.dir, "key.json", [{"clip": "c01", "feeling": "sad", "strength": "big"}])
+        camera = f"{sys.executable} -c \"import sys;open(sys.argv[1]+'/frame-000.jpg','w');sys.exit(%d)\" {{out}}"
+        ask = f"{sys.executable} -c \"import sys;sys.exit(%d)\""
+        for camera_ends, ask_ends in ((0, 3), (4, 0)):
+            with self.assertRaisesRegex(SystemExit, "c01: not kept"):
+                score.film(self.dir, camera % camera_ends, ask % ask_ends, 0, 0)
+            self.assertFalse((self.dir / "clips" / "c01").exists())
+        self.assertEqual(score.sheets(self.dir), [], "a clip not kept has no strip")
+        with self.assertRaisesRegex(SystemExit, "not settled"):
+            score.film(self.dir, camera % 0, ask % 0, 0, 0, settle_with=ask % 1)
+        score.film(self.dir, camera % 0, ask % 0, 0, 0, settle_with=ask % 0)
+        self.assertEqual([p.name for p in (self.dir / "clips").iterdir()], ["c01"])
+
     def test_a_folder_with_no_film_says_so(self):
         (self.dir / "clips" / "c01").mkdir(parents=True)
         with self.assertRaisesRegex(SystemExit, "no film"):
