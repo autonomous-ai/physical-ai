@@ -674,7 +674,6 @@ fn conversation_sends_hand_stop_before_a_provider_fault_queued_in_the_same_tick(
         .unwrap();
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         faint_level: None,
@@ -1705,7 +1704,6 @@ fn run_loop_ringed(
     });
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         faint_level: None,

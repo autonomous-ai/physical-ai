@@ -73,6 +73,9 @@ breaks, a part that says whether the lamp is online, show it) come after it.
 
 ## Each part with no internet
 
+The voice's rows below are the Gemini Live route's, removed on 23 Dec; the
+voice's one route now is "When the second route is the only voice", below.
+
 | Part | Uses the internet | With none | Crash-loop or flood | Back by itself |
 |---|---|---|---|---|
 | voice, **already running** | Gemini Live, one link per session (connect 10 s, setup 10 s) | Redials without end, 0.5 → 4 s apart (`recovery.rs:93-94,1263-1270`); `diagnostics` Warn after 5 s; speech heard meanwhile is dropped silently (`coordinator.rs:1490-1510`); the ring shows nothing different (`ring_wire.rs`: listening, waiting, speaking only) | No: one Unavailable per outage, no line per attempt | Yes, within 4 s of the link (plus up to 20 s for a dial that hangs), the conversation told again |
@@ -237,8 +240,8 @@ it showed "not set", and none has since.
 
 ## The relay is not the internet
 
-On a product lamp the voice's link goes through the company's relay
-(campaign-api's proxy for Gemini Live, `voice-provider.json`), so the link is
+On a product lamp the voice's services go through the company's relay
+(campaign-api), so the link is
 down whenever the relay is: on 17 Oct from 02:29, about half an hour (the
 sixth's relay log). Following the link alone, the lamp would then say it
 cannot reach the internet, and breathe amber, with the internet fine.

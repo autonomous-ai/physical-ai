@@ -625,7 +625,6 @@ mod tests {
         camera.pending_failure = Some("simulated absent camera before first frame");
         let mut rig = Rig {
             expression_out: None,
-            second: None,
             microphone: crate::options::Microphone::Mic2,
             end_silence_blocks: None,
             early_end_blocks: None,

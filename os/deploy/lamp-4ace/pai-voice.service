@@ -107,9 +107,9 @@ Environment=PAI_PROGRESS_NEWS=on
 # The second route (#778, #1712, lampOS/docs/second-voice.md): from 2026-10-15 21:00 the backup voice standing by, and
 # since 19 Oct the lamp's only voice, as lamp-4ace runs it from its deploy copy (the first builder, #1712 20:01).
 # Speech to text, DeepSeek's text model and search, and the configured voice (second.json's ElevenLabs,
-# eleven_v4_turbo) answer every turn, all through the Autonomous relay, as on a product lamp; Gemini Live is not used.
-# Live stays a per-lamp setting: a drop-in with Environment=PAI_VOICE_ROUTE=gemini. Without second.json or a key file
-# below the voice does not start, and never falls back to Live. This lamp's own, root-only (0600), in /etc/pai/voice:
+# eleven_v4_turbo) answer every turn, all through the Autonomous relay, as on a product lamp.
+# Without second.json or a key file
+# below the voice does not start. This lamp's own, root-only (0600), in /etc/pai/voice:
 #   second.json      the route's services and key paths (deploy/product/settings/second.json is the product's);
 #   second-llm.key   second.json's llm_credential_file, the relay key (DeepSeek through the relay takes it too), and
 #                    Gemini's key (the gemini.key credential, LoadCredential below);

@@ -100,12 +100,14 @@ product unit's "who it answers" switches at the product's values (with
 same, and fails on a switch `docs/attention.md` names that is in neither list. `PAI_NAMES` is
 left out: it needs the eyes' who service on the bus (`eyes/who`), which the
 generic eyes unit does not serve. `busy-near` judges a busy room as `busy` does until the package runs
-`pai-ears`. The second route (`PAI_VOICE_ROUTE=second`) is left out too,
-since nothing in this package writes `/etc/pai/voice/second.json`.
+`pai-ears`. The voice's route is the product's (`PAI_VOICE_ROUTE=second`,
+the only one there is) with its chat, search and speech model. Nothing in
+this package writes `/etc/pai/voice/second.json`: the voice places the
+product's own as it starts when none is there, and keeps a lamp's own.
 
 The generic voice also carries the product's `PAI_TOOLS`, `PAI_CLOCK`,
 `PAI_TIME_PLACES`, `PAI_KERNEL_CLOCK` and `PAI_SESSION_FACT`, all `on`.
-Its Live session receives the `the_time` function and opening time and
+Its session receives the `the_time` function and opening time and
 session context. The clock uses the kernel clock, `/etc/localtime` and
 `/usr/share/zoneinfo`; it needs no product-only file, socket or service.
 An unsynchronised clock is reported as unset, and an unknown place is

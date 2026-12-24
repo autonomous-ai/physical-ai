@@ -812,7 +812,7 @@ went the same way, each noticed only in the journal.
 The voice's processes are now named once, in
 [`pai-voice-processes`](../crates/voice-processes/src/lib.rs): its
 commands (`serve`, `directed`, `directed-fixture`, `camera-inspect`,
-`provider-check`, `schedule-consumer`, `worker`, and the read-only reports
+`schedule-consumer`, `worker`, and the read-only reports
 run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,
 `probe-cascade`, `probe-cache`, `probe-tools`, `probe-reminders`), its worker
 roles

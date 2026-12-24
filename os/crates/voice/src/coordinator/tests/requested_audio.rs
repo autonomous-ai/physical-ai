@@ -1898,36 +1898,8 @@ fn an_accepted_offer_stays_bound_to_its_original_worker_session_and_privacy() {
     let offer = test.load(1);
     let current = test.reply.as_ref().unwrap();
     assert!(current.requested_audio_bound());
-    assert!(!current.cloud.movable);
-    assert!(!current.cloud.same_session_only);
     assert!(!current.requested_audio_invalid(test.worker, test.snapshot, monotonic_us()));
     assert!(current.requested_audio_invalid(new_boot().unwrap(), test.snapshot, monotonic_us()));
-    let mut replacement = CloudAvailability::default();
-    replacement
-        .observe(ready_link(1, 2), monotonic_us())
-        .unwrap();
-    let mut replay = VecDeque::from([ProviderInput::Start {
-        request: offer.context.request,
-        session: offer.context.provider_session,
-        privacy_generation: offer.context.privacy_generation,
-        continues: false,
-        continues_cut_off: false,
-        over_the_lamp: false,
-        after_stop: false,
-        follows_on: false,
-        over_the_lamps_voice: false,
-        heard_of_cut: None,
-        soft_lead_us: 0,
-    }]);
-    assert!(second::rebind(&replacement, test.reply.as_mut().unwrap(), &mut replay,).is_err());
-    assert_eq!(
-        test.reply.as_ref().unwrap().cloud.session,
-        offer.context.provider_session
-    );
-    assert!(
-        matches!(replay.front(), Some(ProviderInput::Start { session, .. })
-        if *session == offer.context.provider_session)
-    );
     test.reply.as_mut().unwrap().cloud.session += 1;
     assert!(test.reply.as_ref().unwrap().requested_audio_invalid(
         test.worker,
