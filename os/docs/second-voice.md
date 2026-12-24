@@ -12,37 +12,37 @@ lamp-52e6 with Gemini made unreachable (the last kept in
 second route answered eight of eight questions there. A switch mid-line and
 Gemini's return have run on the host only.
 
-## Local agent as the mind (#10529)
+## `pai-mind` answers (#10529)
 
-Select `PAI_SECOND_CHAT=agent` and set `PAI_SECOND_AGENT_URL` to the adapter
-base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
-is `[::1]`. An explicit nonzero port is required. A personal chat credential
-conflicts with this route. The product default remains unchanged.
-
-`PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
-instead: by the private ask `mind/hear`, under the line's own id from
-`hearing/turn` (matched by the voice's request number; a typed line, or one
-the person has already followed with another, goes under an id of the voice's
-own), with the answer's words taken by `mind/words` as they are
-written ([mind.md](mind.md), "What it answers"). It needs the bus, and the
-voice does not start without one. A line is at most 4,000 bytes there. What
-follows holds for both, but for the form of the request.
+The voice hears and speaks; it has no chat of its own for what is said to the
+lamp or typed on it. (Texts from the app, `PAI_MESSAGES`, off in the product,
+still have theirs: [messages.md](messages.md).) Every line it lets through goes to `pai-mind` on the bus: by the private ask `mind/hear`, under
+the line's own id from `hearing/turn` (matched by the voice's request number;
+a typed line, or one the person has already followed with another, goes under
+an id of the voice's own), and the answer's words come back by `mind/words` as
+they are written ([mind.md](mind.md), "What it answers"). A line is at most
+4,000 bytes there. `PAI_SECOND_AGENT_URL=bus:mind/hear` names it and is the only
+value taken. Without it, or without the bus, the voice does not start: it never
+falls back to another mind.
 
 After the wake, echo, privacy and stop checks, the voice sends the final
-spoken line as one user message to `POST /v1/chat/completions` with model
-`lamp-mind` and streaming enabled. No preliminary transcript, tool list,
-camera frame, memory note or relay credential goes with it. A rejected or
-empty line cannot replay a previous action. An adapter error cannot send
-the request to a different mind. The speech services keep their own routes.
+spoken line. No early words, tool list, camera frame, memory note or key goes
+with it. A rejected or empty line cannot replay a previous action. The speech
+services keep their own routes.
 
-The agent owns the answer. The voice preserves literal function names and
-does not infer a camera request from the reply. Conversation history still
-respects the current person's identity, forgetting and privacy rules. The
-regional support line remains separate and care turns stay out of memory.
-See the first 37 agent rows in the [rule audit](cleanup-1214/old-rules-audit.md)
-for the claim checks, memory prompts, picture handling and speech filters
-that the agent path bypasses. See [speech from the agent](agent-reply.md)
-for rows 38–74, stream handling and playback tests.
+Three things the voice says without asking the mind: a due reminder and a line
+another program gave it word for word, both said as written, and nothing at all
+for a running app's own trigger, which goes to the app.
+
+The mind owns the answer. The voice's conversation history still respects the
+current person's identity, forgetting and privacy rules. The regional support
+line remains separate and care turns stay out of memory. See
+[speech from the agent](agent-reply.md) for the stream's handling and the
+playback tests.
+
+The voice's own chat, its tools, its rounds and its checks of what a reply
+claimed were removed on 24 December 2026. Where this page still describes them,
+it records what was measured or decided while they were there.
 
 ## Why
 
@@ -64,7 +64,7 @@ not start. The coordinator passes the path to the worker as
 `worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [flags]`,
 where the flags are the provider worker's
 after this route's own `--wait-cue`, `--down-line`, `--only-voice`,
-`--deepseek-chat`, `--gemini-speech`, and one of `--deepseek-search` and
+`--gemini-speech`, and one of `--deepseek-search` and
 `--exa-search` (each only when switched on, in that order; `RouteFlags` in
 `second_provider/worker.rs`).
 
@@ -97,8 +97,8 @@ refused (unknown fields are refused).
 | `search_extra` | no | fields of the search request of its own (Exa's `type`, say) |
 | `openrouter_model` | no | still accepted, and used by no switch since `PAI_SECOND_CHAT=openrouter` was removed |
 | `openrouter_reasoning_effort` | no | as `openrouter_model`: still accepted, not used |
-| `deepseek_model` | no | the model `PAI_SECOND_CHAT=deepseek` asks of DeepSeek's own API; absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
-| `deepseek_base_url` | no | the relay `PAI_SECOND_CHAT=deepseek` and `PAI_SECOND_SEARCH=deepseek` go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `PAI_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
+| `deepseek_model` | no | the model the memory's nightly pass asks; `pai-mind` reads it here too ([mind.md](mind.md), "The model"); absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
+| `deepseek_base_url` | no | the relay these go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `PAI_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
 
 Always (#2882; its switch removed on 11 Dec) the second worker asks the relay which
 of its services this lamp should reach at a nearer address:
@@ -827,7 +827,8 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   24 kHz 16-bit PCM (another rate is refused), and is passed on as it
   comes, at its own level: no +6 dB
   (not measured on a lamp).
-- **DeepSeek's text model** (`PAI_SECOND_CHAT=deepseek`, `Chat::deepseek`):
+- **DeepSeek's text model** (`Chat::deepseek`; now for the memory's nightly
+  pass, texts from the app and the probes):
   `POST https://api.deepseek.com/chat/completions`, `Authorization: Bearer
   <key>`, `thinking: {"type": "disabled"}`, set always and never left to
   DeepSeek's default (on). A chat that replies to a person (the three
@@ -3470,7 +3471,7 @@ whose unit still asks for Live says why it is silent:
 
 **The lamps' voice since 19 October** (the owner, #1712). The product unit
 (`deploy/product/pai-voice.service`), lamp-52e6's, the repo's lamp-4ace
-unit and the attended pilot set `PAI_VOICE_ROUTE=second`, as lamp-4ace runs
+unit and the attended pilot set `PAI_VOICE_ROUTE=second`, as lamp-4ace ran
 it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
@@ -3478,8 +3479,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
 drop-in set them before. The voice hands every line it would answer to `pai-mind`
 over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
-and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
-above keep `deepseek` until the voice's own chat is removed.
+and `pai-call` are product units beside it ([mind.md](mind.md)). The voice's own chat, and
+`PAI_SECOND_CHAT` with it, was removed on 24 December.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
 and 21:14). Every service goes through the Autonomous relay with the one key
@@ -3689,8 +3690,7 @@ record is written.
   Live worker's is since 40de19327 (`WorkerChannels::taking_late_input`): its
   input is checked against fresh authority when used, and its end would end
   the voice. Standing by it keeps the bound, as before.
-- The wait's sound and the down line (always on), `PAI_SECOND_CHAT` and
-  `PAI_SECOND_SPEECH` work as with a standby.
+- The wait's sound and the down line (always on) and `PAI_SECOND_SPEECH` work as with a standby.
 
 **What differs from Gemini Live**, for the A/B to watch. All of it is as
 after a take-over, but now for every turn:
@@ -8202,23 +8202,15 @@ service.
 ## DeepSeek
 
 The owner, 19 October (08:5x and 09:0x): test DeepSeek's models and its web
-search. `PAI_SECOND_CHAT` takes `deepseek`, or `agent` (above); `gemini` and
-`openrouter` were removed on 23 December and are refused like any other
-value:
+search. The chat they chose, `PAI_SECOND_CHAT=deepseek`, is gone with the voice's
+own chat; `pai-mind` asks the same model ([mind.md](mind.md)). What is left here:
 
-- **`PAI_SECOND_CHAT=deepseek`:** the text model on DeepSeek's own API,
-  `deepseek_model` (absent: `deepseek-flash`, which DeepSeek serves with
-  DeepSeek-V4.1-Flash-1017; its docs give no dated name to ask for), thinking
-  off. `deepseek-v4-pro` (V4-Pro-0813, no pictures) is a probe candidate:
-  set, it is never sent a look's picture.
 - **`PAI_SECOND_SEARCH`:** `deepseek` (DeepSeek's Search & Fetch as
   `web_search` and `fetch_page`, with any chat) or `exa` (`search_url`). The
   journal at start: `pai-voice second: the model may search the web
   (web_search, fetch_page; PAI_SECOND_SEARCH)`.
 
-Any other value of either is refused at start, and the voice does not start:
-`pai-voice: PAI_SECOND_CHAT is deepseek, agent or nothing, not "…": the voice
-does not start`.
+Any other value is refused at start, and the voice does not start.
 
 **The keys** are the voice unit's systemd credentials, never in a
 configuration file, a log, a test or this page. The unit loads each with
@@ -8235,7 +8227,6 @@ drop-in for lamp-4ace's unit:
 [Service]
 LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key
 LoadCredential=gemini.key:/etc/pai/voice/gemini.key
-Environment=PAI_SECOND_CHAT=deepseek
 Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH=gemini
 ```

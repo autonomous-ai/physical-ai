@@ -78,11 +78,12 @@ Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc �
 
 ## Trợ lý cục bộ (#10529)
 
-Chọn `PAI_SECOND_CHAT=agent` và đặt `PAI_SECOND_AGENT_URL` thành
-`bus:mind/hear`, giá trị duy nhất được nhận, so đúng từng chữ: giọng nói hỏi
+Giọng nói không còn mô hình trả lời của riêng nó (bỏ ngày 24/12/2026).
+`PAI_SECOND_AGENT_URL` phải là `bus:mind/hear`, giá trị duy nhất được nhận, so
+đúng từng chữ; thiếu dòng này thì giọng nói không khởi động. Giọng nói hỏi
 `pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Dạng cũ
 `http://127.0.0.1:<cổng>/v1` hay `http://[::1]:<cổng>/v1` bị từ chối như mọi
-giá trị khác. Unit sản phẩm đặt sẵn hai dòng này từ quy định 1 ngày 23/12/2026:
+giá trị khác. Unit sản phẩm đặt sẵn dòng này từ quy định 1 ngày 23/12/2026:
 mind trả lời mọi câu. Tuyến này không dùng khóa mô hình cá nhân: nếu người dùng
 có khóa riêng, giọng nói để khóa đó không dùng và ghi một dòng nhật ký, không từ
 chối khởi động. Sau khi kiểm tra tiếng gọi,
