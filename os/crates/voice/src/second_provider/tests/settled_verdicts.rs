@@ -109,6 +109,65 @@ async fn words_on_the_way_are_told_and_not_judged_here() {
     }
 }
 
+/// A line in the clear whose final words came back empty (hear-m2 on #12831, 24
+/// Dec: 13 lines `pai-call` had said were for the lamp lost their words here):
+/// the words on the way are told, and asked as `pai-call` says, by the window as
+/// by the name. A result that is not final gives way to the next.
+#[tokio::test]
+async fn words_on_the_way_are_asked_when_pai_call_says_they_were_for_the_lamp() {
+    for (request, why) in [
+        (9_334, Some(CalledWhy::Window)),
+        (9_335, Some(CalledWhy::Name)),
+        (9_336, None),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new([Ok(String::new())].into()),
+            said: Mutex::new([vec!["Win I".to_owned(), "When is lunch?".to_owned()]].into()),
+            said_finals: Mutex::new([vec![false, false]].into()),
+            chats: Mutex::new([vec![text("At noon."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (tell, judge) = (settled.clone(), settled.clone());
+        let told: Arc<Mutex<Vec<String>>> = Arc::default();
+        let every = told.clone();
+        let mut engine = engine
+            .telling_unfinished_words(true)
+            .telling_every_line(Arc::new(move |request, words| {
+                every.lock().unwrap().push(words.to_owned());
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                tell.take(verdict(&line, why, None));
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged only once settled");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled);
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        let events = turn(&mut engine).await;
+        assert_eq!(*told.lock().unwrap(), ["When is lunch?"], "{why:?}");
+        let expected = if why.is_some() {
+            vec![vec![Message::user("When is lunch?".to_owned())]]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            *script.asked.lock().unwrap(),
+            expected,
+            "{why:?}: {events:?}"
+        );
+    }
+}
+
 /// A line longer than the sound kept for the next one, so that its words come
 /// on their own: a shorter one's all goes first in the next line's.
 async fn long_line(engine: &mut Engine, request: u64) {
@@ -433,6 +492,51 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
             "case {at}: {events:?}"
         );
         assert_eq!(script.asked.lock().unwrap().len(), 1, "case {at}");
+    }
+}
+
+/// A line asked in its own turn, and the next begun before a sound of its answer
+/// (Reviewer 4): the next one's ask says that nobody heard it. An answer that was
+/// over with no words is no such one.
+#[tokio::test]
+async fn an_answer_overtaken_before_its_first_sound_is_told_as_unheard() {
+    for (at, worded) in [true, false].into_iter().enumerate() {
+        let _thread = thread_held();
+        let base = 9_871 + 10 * at as u64;
+        let first = if worded {
+            vec![text("Ten minutes."), Ok(ChatEvent::Done)]
+        } else {
+            vec![Ok(ChatEvent::Done)]
+        };
+        let script = Arc::new(Script {
+            agent_route: true,
+            first_event_after: Some(Duration::from_millis(500)),
+            heard: Mutex::new(
+                ["Set a timer for ten minutes.", "And turn on the light."]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([first, vec![text("Both are done."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(start(base));
+        engine.submit(audio(base, 1));
+        engine.submit(end(base));
+        if worded {
+            until_the_agent_asked(&mut engine, &script, 1).await;
+        } else {
+            turn(&mut engine).await;
+        }
+        engine.submit(start(base + 1));
+        engine.retire_through(base);
+        engine.submit(audio(base + 1, 1));
+        engine.submit(end(base + 1));
+        let said = said_by(&mut engine, base + 1).await.concat();
+        assert_eq!(said, "Both are done.", "worded: {worded}");
+        let cuts = [None, worded.then_some((base, 0))];
+        assert_eq!(*script.cuts.lock().unwrap(), cuts, "worded: {worded}");
+        assert_eq!(*script.unheard.lock().unwrap(), [false, worded]);
     }
 }
 
