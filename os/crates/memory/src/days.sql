@@ -233,6 +233,17 @@ CREATE TABLE IF NOT EXISTS nightly_nights (
     added INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(person,day)
 );
+-- How far a day of a known person's was read by the night: the last record
+-- id of its last applied job. A record after it still waits, however long
+-- ago the day was (`Days::nightly_pending`). Goes with the day's exchanges,
+-- `forget_all` and `forget_person`. Older builds pass this table over;
+-- `user_version` stays 1.
+CREATE TABLE IF NOT EXISTS nightly_read (
+    person TEXT NOT NULL,
+    day TEXT NOT NULL,
+    upto INTEGER NOT NULL,
+    PRIMARY KEY(person,day)
+);
 -- A role a known person asked the lamp to play (the voice's PAI_MEMORY_ROLE,
 -- the memory owner's design of 6 Nov): the name it answers to with them,
 -- until they end it. One row a known person (`p-` ids only), set by
