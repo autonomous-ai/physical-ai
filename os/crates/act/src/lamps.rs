@@ -155,6 +155,9 @@ impl Act {
     /// `busy`, and `pai-lamps` hears so on `robot/outcome`.
     pub(crate) fn start_plans(&mut self, gate: &turns::Gate, now_us: u64) {
         for act in self.together.due(now_us) {
+            if act.action.kind == pai_msgs::ActionKind::Body {
+                self.turns.agreed(&act.id);
+            }
             let mut taken = self.turns.request(&act, gate, &|_| Some(true), now_us);
             if matches!(taken, turns::Taken::Waits | turns::Taken::Follows) {
                 self.turns.withdraw(&act.id, act.from);

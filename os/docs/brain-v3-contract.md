@@ -97,7 +97,7 @@ Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that tak
 - `source` is the asking part's name, or a skill's as `skill:<name>`.
 - A claim lapses at `until_us` unless it is asked again, and holds for 30 s at most.
 - **Who asks at which priority.** `person`: what a person asked for: the mind for a line said to the lamp (its `cause` is that line), the touch controls, the app. `conversation`: the mind's own acts inside a talk, and the listening signs. `skill`: what the choice let through, the lamp's own line at an opening included. `idle`: the idle life.
-- **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-act` (for an ask with `asked_by` or a talk with `answers`; never for a light), `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
+- **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-act` (for an ask with `asked_by`, a talk with `answers`, or a move agreed with other lamps, `lamps/plan`; never for a light), `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
 - A higher claim takes the actor, and the act it ends reports `cut`, with `by` the new claim's source. An ask that cannot be taken reports `dropped`, with `by` the holder. Only the asker cancels its own ask; a person's stop and a higher claim are settled inside the actor.
 
 ## What changed, and how it went (0.115, built: #12828, #12830)

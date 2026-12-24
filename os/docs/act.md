@@ -323,6 +323,10 @@ turn: `pai-tasks` keeps its own queue.
   act that would wait for its device then doesn't: begun late it isn't together, so it ends as `busy` on
   `robot/outcome`, and `pai-lamps` tells the others. A plan under an ask this program doesn't know (it started
   again since) starts nothing.
+- **Agreed comes before the lamp's own:** the plan's move cuts a glance or a move of the lamp's own minds, and
+  none of those cuts it while it plays. It is sent as `person`, as the body cuts what plays only for a higher
+  claim. What a person asked for, a turn to a call by name, a person's app and a stop go before it, and every hold
+  holds it as before.
 - **Off:** a plan called off before its start never starts; a move under way is ended by the body, and a light lapses with its claim.
 - **A person's stop** ends it here as it ends any turn, with no word from `pai-lamps` or the network: a plan waiting
   for its start, asked before the stop, never starts.
