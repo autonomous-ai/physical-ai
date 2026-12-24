@@ -4,6 +4,7 @@
 //! Do not call the product constructors here: they can import, rotate or repair.
 
 use crate::manifest::hex;
+use pai_msgs::known::{MEMORY_FOLDERS, MEMORY_TIERS};
 use ring::hmac;
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use serde::{Deserialize, Serialize};
@@ -362,10 +363,10 @@ fn legacy(inv: &mut Inventory, memory: &Path) -> Check<()> {
         if item.file_type()?.is_symlink() {
             return Err("unexpected link".into());
         }
-        if !item.file_type()?.is_dir() || item.file_name() == "memory-tiers.d" {
+        let name = item.file_name();
+        if !item.file_type()?.is_dir() || MEMORY_FOLDERS.iter().any(|own| name == *own) {
             continue;
         }
-        let name = item.file_name();
         let id = name.to_str().ok_or("invalid directory")?;
         let (account, mac) = inv.scope(id)?;
         let mut files = fs::read_dir(item.path())?.collect::<Result<Vec<_>, _>>()?;
@@ -513,7 +514,7 @@ fn inspect_private(memory: &Path, eyes: &Path, secret: &[u8; 32]) -> Check<Proof
             proof.days = Some(days(&mut inv, &database)?);
         }
         legacy(&mut inv, memory)?;
-        proof.mirror = tiers(&mut inv, &memory.join("memory-tiers.d"))?;
+        proof.mirror = tiers(&mut inv, &memory.join(MEMORY_TIERS))?;
     }
     if directory(eyes)? {
         let gallery = eyes.join("people.json");
