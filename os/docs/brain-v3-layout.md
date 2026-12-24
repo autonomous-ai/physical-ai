@@ -71,8 +71,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.107 | the v1 lamp's eight dances, each asked for by its name | the 24 Dec build | Builder #2 | #12806 | no |
 | 0.108 | `memory/forgot_one`: `pai-memory` tells the programs that keep a person's words of their own that one thing was forgotten, so they drop it too | I | Builder 2b | the group after #12809 | no |
 | 0.109 | the stream offers a task or a timer, and it starts only on a person's yes | I | World, Quiet 2 | the group after #12809 | no |
+| 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | waits for the PM's yes | no |
 
-The next free number is 0.110: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.111: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 
