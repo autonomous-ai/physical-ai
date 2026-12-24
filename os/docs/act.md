@@ -61,6 +61,12 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   in `what`. Waiting, it leaves its queue and ends `dropped`, `withdrawn`; a move
   under way is ended by the body. A talk or a run under way can't be yet
   (`not_carried`), nor a light or a timer already set (`over`).
+- A skill's step (`from: skill`) names its run as `cause`: the id of the ask
+  that started it. It ranks as whoever asked for the run, which `pai-act` knows
+  and the step can't say. A run keeps its own beat: its next move goes as it is
+  asked, in the place of its last one, which the body blends into when that one
+  is on its way home. A stop ends the run, so a step of it that comes later
+  is `held`.
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
