@@ -555,19 +555,22 @@ def thought_test():
     expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
            1, "FAIL asks-timed")
 
-    def busy(every_s=1.2, lines=20, answered=True):
+    def busy(every_s=1.2, lines=20, answered=True, whom=False):
         """Someone arrives at 5 s; a line every 2 s from 10 s; a step on arrival and then every `every_s`."""
         r = Recording().world(1.0)
         for k in range(lines):
             r.add(10 + 2 * k, "hearing/line", {"line": f"l{k}", "final": True, "called": None, "start_us": int((9 + 2 * k) * S)})
         times = [5.2] + [5.2 + every_s * (i + 1) for i in range(int(45 / every_s))]
         asks = [ask(0.5, "say ok."), ask(5.0, "a new moment, arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
+        if whom:
+            asks += [ask(11 + 2 * k, "Answer with one word: lamp, person, phone, self, pet or radio.") for k in range(lines)]
         for i, t in enumerate(times if answered else times[:2]):
             step(r, t, f"s{i}", cause="clock")
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run("thought-busy", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-busy: steps back to back through the talk, each ended, passes", busy(), 0, "PASS nonstop")
     expect("thought-busy: steps on the old 6 s rhythm aren't nonstop, and fail", busy(every_s=6.0), 1, "FAIL nonstop")
+    expect("thought-busy: \"was it said to me?\" asked beside the steps is no step, and passes", busy(whom=True), 0, "PASS steps-end")
     expect("thought-busy: asks that never end in a step fail", busy(answered=False), 1, "FAIL steps-end")
     expect("thought-busy: a quiet room doesn't make the case", busy(lines=3), 1, "FAIL lines-heard")
 
