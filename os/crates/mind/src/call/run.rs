@@ -8,6 +8,7 @@ use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard};
 use crate::model::Model;
+use crate::{Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
     Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
@@ -109,6 +110,8 @@ fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subsc
 pub struct Asking {
     pub model: Arc<dyn Model>,
     pub runtime: tokio::runtime::Handle,
+    /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
+    pub talk: Option<Arc<Mind>>,
 }
 
 impl Asking {
@@ -380,8 +383,15 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let line = over.iter().find(|line| line.r#final && line.line == id);
             let asked = asking
                 .zip(line)
-                .is_some_and(|(asking, line)| asking.ask(bus, line, now_us, &told));
-            if !asked {
+                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told));
+            if let Some((asking, line)) = asked {
+                let talk = call
+                    .if_for_me(&id, now_us)
+                    .and_then(|yes| aloud::line_of(line.clone(), &yes));
+                if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
+                    mind.begin(talk, &asking.runtime);
+                }
+            } else {
                 eprintln!("pai-call: line {id}: nobody could be asked whom it was said to");
                 call.answered(&id, Answer::NobodyKnows);
             }

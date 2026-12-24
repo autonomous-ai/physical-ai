@@ -303,11 +303,27 @@ this one answer.)",
     /// The note for the line after a pause. The last answer is let go here, paused or not: any
     /// line that is no pause ends it.
     pub fn for_the_next(&self, last: Option<&Judged>) -> Option<String> {
-        let told = self.telling.lock().ok()?.take()?;
+        let note = self.to_tell_next(None, None, last);
+        self.telling.lock().ok()?.take()?;
+        note
+    }
+
+    /// What [`Held::for_the_next`] would say once [`Held::cut`] was told the same: only looked at.
+    pub fn to_tell_next(
+        &self,
+        decision: Option<&str>,
+        heard: Option<&CutHeard>,
+        last: Option<&Judged>,
+    ) -> Option<String> {
+        let telling = self.telling.lock().ok()?;
+        let told = telling.as_ref()?;
+        let heard = heard.filter(|heard| heard.line == told.line);
+        let cut = told.cut || heard.is_some() || decision == Some(told.decision.as_str());
         let paused = last.is_some_and(|last| {
             last.kind == CallKind::Pause && last.at >= told.began && last.at.elapsed() <= KEPT_FOR
         });
-        (paused && told.cut).then(|| note(&told.words, told.heard))
+        let heard = heard.map(|heard| heard.heard).or(told.heard);
+        (paused && cut).then(|| note(&told.words, heard))
     }
 }
 

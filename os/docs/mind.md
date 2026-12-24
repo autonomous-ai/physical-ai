@@ -328,6 +328,21 @@ is the mind's (`--key-file`). `pai-mind` runs as `pai`, so an owner's `/etc/pai/
 with one that only root can read there is nobody to ask, and `pai-mind` says so in its journal as it starts. With either missing the question has no answer, and only the name and a tap call the lamp.
 A line of self-harm is asked about like any other: the stream hears it from the same model already, and nothing of it is kept.
 
+### The talk begins beside it
+
+While the model is asked, the talker's first ask of its own model goes out too (`mind/src/begun.rs`), so a yes costs
+the person no second wait. That ask is made of what it would be made of after the yes, and it only reads: nothing is
+said, done, kept or written in the day's record, and work that waits for a yes still waits. A yes goes on from what
+the model has written by then.
+
+A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
+`not_called` (the answer was no, or there was none), `ended` (a stop, a forget, or it was answered along with a newer
+line), `a_forget`, `another_line` (an older line waits with it now) or `something_said` (the lamp or a person said more
+meanwhile). After the last three the line is asked anew:
+
+    pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
+    pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
+
 ## The day's record
 
 What each answer was asked with and all the model wrote goes to the lamp's own record

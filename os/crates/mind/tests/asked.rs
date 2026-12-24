@@ -1,6 +1,9 @@
 //! A line no name and no hand called, asked about on a real bus: the judge calls it when the model
 //! says it was said to the lamp, and goes on judging the others while the model thinks.
 use pai_bus::{Bus, Subscriber, monotonic_us};
+use pai_mind::Mind;
+use pai_mind::acts::BusActors;
+use pai_mind::bus_door::{BusDecisions, BusSenses};
 use pai_mind::call::run::{Asking, serve};
 use pai_mind::model::{Model, Scripted, Turn};
 use pai_msgs::{CallVerdict, CalledWhy, HearingLine, WorldState};
@@ -23,6 +26,15 @@ struct Lamp {
 impl Lamp {
     /// The judge on a bus of its own, asking `model`.
     fn new(name: &str, model: Option<Arc<dyn Model>>) -> Self {
+        Self::with_talker(name, model, None)
+    }
+
+    /// The same, with a talker that answers by `talker`.
+    fn with_talker(
+        name: &str,
+        model: Option<Arc<dyn Model>>,
+        talker: Option<Arc<dyn Model>>,
+    ) -> Self {
         let root = PathBuf::from(format!("/tmp/pasked-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
@@ -34,9 +46,18 @@ impl Lamp {
             .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
             .unwrap();
         let stop = Arc::new(AtomicBool::new(false));
+        let mind = talker.map(|talker| {
+            Mind::new(
+                talker,
+                Arc::new(BusSenses::reading(bus.clone(), bus.clone())),
+                Arc::new(BusDecisions::new(&bus).unwrap()),
+                Arc::new(BusActors::new(bus.clone())),
+            )
+        });
         let asking = model.map(|model| Asking {
             model,
             runtime: tokio::runtime::Handle::current(),
+            talk: mind,
         });
         let judge = {
             let (bus, stop) = (bus.clone(), Arc::clone(&stop));
@@ -155,4 +176,28 @@ async fn a_line_nobody_can_judge_is_not_called_and_holds_nothing_up() {
     failing.room();
     failing.says("l-2", "And tomorrow?");
     assert!(!failing.settled("l-2").await.called.open, "no answer");
+}
+
+/// The talker's model has the line while the other one still thinks whom it was said to.
+#[tokio::test]
+async fn the_talk_begins_beside_the_question() {
+    let question = Scripted::new(vec![
+        Turn::says(&["person"]).every(Duration::from_millis(500)),
+    ]);
+    let talker = Scripted::new(vec![Turn::says(&["Here you go."])]);
+    let mut lamp = Lamp::with_talker("beside", Some(question.clone()), Some(talker.clone()));
+    lamp.room();
+    lamp.says("l-1", "Can you pass me that?");
+    let by = Instant::now() + Duration::from_secs(10);
+    while talker.asked().is_empty() {
+        assert!(Instant::now() < by, "the talk never began");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let called = lamp.settled("l-1").await.called;
+    assert!(!called.open, "{called:?}");
+    let asked = talker.asked();
+    assert_eq!(
+        (asked.len(), asked[0].words.as_str()),
+        (1, "Can you pass me that?")
+    );
 }

@@ -260,6 +260,18 @@ impl Call {
         std::mem::take(&mut self.to_ask)
     }
 
+    /// The settled verdict on `line` if the model says yes: what its answer would be told of it.
+    pub fn if_for_me(&self, line: &str, now_us: u64) -> Option<CallVerdict> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        Some(CallVerdict {
+            called: Called {
+                open: true,
+                why: Some(CalledWhy::ForMe),
+            },
+            ..verdict_on(line, true, now_us)
+        })
+    }
+
     /// What the model said of `line`. The first answer stands.
     pub fn answered(&mut self, line: &str, answer: Answer) {
         if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {

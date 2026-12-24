@@ -276,7 +276,8 @@ trả lời "không". Nhật ký ghi câu trả lời bằng một mã, kèm mã
 
 Địa chỉ và mô hình là dòng của chính dòng suy nghĩ trong cửa của robot (`--models`, `/etc/pai/models`), còn khóa là của
 bộ óc (`--key-file`). `pai-mind` chạy bằng người dùng `pai`, nên tệp `/etc/pai/models` của chủ đèn phải cho người dùng đó đọc (mode 0644): nếu chỉ root đọc được
-thì không có ai để hỏi, và `pai-mind` ghi điều đó vào nhật ký lúc khởi động. Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
+thì không có ai để hỏi, và `pai-mind` ghi điều đó vào nhật ký lúc khởi động. Trong khi hỏi, câu trả lời đã được bắt đầu
+song song (`mind/src/begun.rs`): chưa nói, chưa làm, chưa giữ gì cho đến khi có câu trả lời là có; nếu không thì bỏ đi. Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
 Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác: dòng suy nghĩ đã nghe nó từ cùng mô hình đó rồi, và không gì của nó được giữ lại.
 
 ## Chưa có

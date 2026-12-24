@@ -170,17 +170,6 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
-    let asking = match asked_model(&args) {
-        Ok(model) => Some(Asking {
-            model,
-            runtime: runtime.handle().clone(),
-        }),
-        Err(why) => {
-            eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
-            None
-        }
-    };
-    let judging = judge(bus.clone(), asking, stop)?;
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -207,6 +196,18 @@ fn run(args: Args) -> Result<(), String> {
         Ok(record) => mind.recording(record),
         Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
     }
+    let asking = match asked_model(&args) {
+        Ok(model) => Some(Asking {
+            model,
+            runtime: runtime.handle().clone(),
+            talk: Some(Arc::clone(&mind)),
+        }),
+        Err(why) => {
+            eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
+            None
+        }
+    };
+    let judging = judge(bus.clone(), asking, stop)?;
     if let Some((chat, first)) = warmed {
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.

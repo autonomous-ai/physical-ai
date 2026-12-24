@@ -73,15 +73,26 @@ pub fn serve(
         let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) else {
             continue;
         };
-        let Some(id) = ours(&verdict) else { continue };
+        let Some(id) = ours(&verdict) else {
+            if verdict.settled {
+                mind.let_go(&verdict.line, "not_called");
+            }
+            continue;
+        };
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
         let heard = mind.senses.heard_line(id);
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
-            eprintln!("pai-mind: line {id}: the stream's, and its words aren't here");
+            eprintln!("pai-mind: line {id}: for the lamp, and its words aren't here");
+            mind.let_go(id, "no_words");
             continue;
         };
         let mind = Arc::clone(&mind);
-        runtime.spawn(async move { mind.hear_aloud(line).await });
+        runtime.spawn(async move {
+            let id = line.line.clone();
+            mind.hear_aloud(line).await;
+            // Ended before it was asked about, by a stop, a forget or an answer it went along with.
+            mind.let_go(&id, "ended");
+        });
     }
     Ok(())
 }
@@ -224,6 +235,14 @@ impl Mind {
         along
     }
 
+    /// `line` with the older ones that still wait, as [`Self::answer_aloud`] would answer it now.
+    pub(crate) fn with_the_waiting(&self, line: Line) -> Line {
+        let mut lines = self.all_waiting();
+        lines.retain(|one| one.line != line.line && one.start_us < line.start_us);
+        lines.push(line.clone());
+        together(&lines).unwrap_or(line)
+    }
+
     /// Every line that waits by itself, the oldest first.
     fn all_waiting(&self) -> Vec<Line> {
         let waiting = self.waiting.lock();
@@ -300,10 +319,7 @@ impl Mind {
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor
     /// a stop ended it. None for no line.
     async fn answer_aloud(&self, lines: Vec<Line>) -> Option<(Heard, bool)> {
-        let (newest, older) = lines.split_last()?;
-        let mut line = newest.clone();
-        line.care |= older.iter().any(|one| one.care);
-        line.earlier = older.iter().map(earlier).collect();
+        let line = together(&lines)?;
         let asked_us = lines.first()?.said_us();
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
         let _speaking = Counted::begin(&self.aloud);
@@ -471,6 +487,15 @@ async fn ended(on: &impl Fn() -> bool) {
     while on() {
         tokio::time::sleep(LOOK_EVERY).await;
     }
+}
+
+/// The last of `lines`, with the others beside it, as one to answer. None for no line.
+fn together(lines: &[Line]) -> Option<Line> {
+    let (newest, older) = lines.split_last()?;
+    let mut line = newest.clone();
+    line.care |= older.iter().any(|one| one.care);
+    line.earlier = older.iter().map(earlier).collect();
+    Some(line)
 }
 
 /// `line` as one that goes beside a newer.
