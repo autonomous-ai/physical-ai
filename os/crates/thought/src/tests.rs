@@ -2539,7 +2539,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     );
     until_said(&mut stream, 4, &awake()).await;
     // New once; then it is in the history.
-    assert!(stream.history()[1].0.contains("body somersault (dropped"));
+    assert!(stream.history()[1].0.contains("body somersault (not done"));
     let words = model.asked()[2].words.clone();
     assert!(
         !words.contains("Events since") && !words.contains("somersault"),
@@ -2631,7 +2631,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
     until_said(&mut stream, 611_000_001, &awake()).await;
     let words = all_told(&stream, &model);
     assert!(
-        words.contains("your act: say (dropped") && !words.contains("the noise"),
+        words.contains("your act: say (not done") && !words.contains("the noise"),
         "{words}"
     );
     stream.afresh("opening".into());
