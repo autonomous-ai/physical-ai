@@ -68,19 +68,18 @@ pub enum Device {
     Head,
     Voice,
     Skills,
-    Tasks,
 }
 
 /// The device a kind takes: none for the light, which takes every request,
-/// nor for a timer or a setting (two set in one step are both set), nor for a note, which
+/// nor for work for the agent, which `pai-tasks` queues itself, nor for a timer or a setting (two set in one step are both set), nor for a note, which
 /// memory writes down, nor for an intention, which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
         ActionKind::Body => Some(Device::Head),
         ActionKind::Talk => Some(Device::Voice),
         ActionKind::Skill => Some(Device::Skills),
-        ActionKind::Task => Some(Device::Tasks),
         ActionKind::Light
+        | ActionKind::Task
         | ActionKind::Note
         | ActionKind::Timer
         | ActionKind::Call
@@ -191,9 +190,16 @@ pub enum Ask {
     End { id: String, of: String },
     /// A note memory keeps (`memory/note`).
     Note(Note),
-    /// Not carried yet: a task. Let go by the bus side until its part's ask
-    /// is agreed.
-    Other { id: String, kind: ActionKind },
+    /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
+    /// `start`, the work that ask offered started. `line` is the person's line
+    /// it came from: a start's yes.
+    Task {
+        id: String,
+        line: Option<String>,
+        work: String,
+        start: Option<String>,
+        priority: Priority,
+    },
 }
 
 impl Ask {
@@ -206,7 +212,7 @@ impl Ask {
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
-            | Self::Other { id, .. } => id,
+            | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
         }
     }
@@ -1008,9 +1014,6 @@ impl Turns {
                 args: Value::Object(action.args.clone().into_iter().collect()),
                 priority,
             }),
-            ActionKind::Talk | ActionKind::Skill | ActionKind::Withdraw | ActionKind::Intention => {
-                None
-            }
             ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
                 id,
                 cause,
@@ -1025,16 +1028,29 @@ impl Turns {
                 args: action.args.clone().into_iter().collect(),
                 priority,
             }),
+            ActionKind::Talk
+            | ActionKind::Skill
+            | ActionKind::Timer
+            | ActionKind::Call
+            | ActionKind::Withdraw
+            | ActionKind::Intention => None,
             ActionKind::Note => {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)
             }
-            // A task.
-            _ if !what.is_empty() => Some(Ask::Other {
-                id,
-                kind: action.kind,
-            }),
-            _ => None,
+            ActionKind::Task => {
+                let start = action.args.get(ActRequest::START).and_then(Value::as_str);
+                let work = request.work.as_deref().unwrap_or(what).trim();
+                (start.is_some() || !work.is_empty()).then(|| Ask::Task {
+                    id,
+                    // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the
+                    // step for its cause.
+                    line: heard_line(request).or(cause),
+                    work: work.to_owned(),
+                    start: start.map(str::to_owned),
+                    priority,
+                })
+            }
         }
     }
 
@@ -1213,6 +1229,12 @@ fn heard_in(request: &ActRequest) -> Option<&str> {
     let stream = request.from == ActFrom::Thought;
     let asked = request.asked_by.as_deref().filter(|_| stream);
     request.action.answers.as_deref().or(asked)
+}
+
+/// The person's line a request came from, by whichever name it gives it.
+fn heard_line(request: &ActRequest) -> Option<String> {
+    let line = request.action.answers.as_ref();
+    line.or(request.asked_by.as_ref()).cloned()
 }
 
 /// A request as `pai-call`'s verdict on its line leaves it; none before the

@@ -22,17 +22,12 @@ mod yes;
 const CONTROL: &str = "pai-control.service";
 const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
-/// Brain v3's mind (`docs/brain-v3-contract.md`, "The agents' asks"): a caller of
-/// `tasks/status`, `tasks/prepare` and `tasks/run`, beside the voice, on the
-/// voice's route. Its cancel of an offer it lets go is not among them: such
-/// prepared work lapses here (`CONFIRM_MS`).
-const MIND: &str = "pai-mind.service";
-/// Brain v3's action layer (the PM's 09:39 and 09:40 on #12464): `pai-act` is the one writer of
-/// the parts' asks, a step's task among them, in `pai-choice`'s place, so it is a caller of the
-/// mind's ops, on the same route and no more. Its confirm is checked here for a person's yes
-/// (`yes`).
+/// Brain v3's action layer: `pai-act` is the one writer of the parts' asks, so it asks
+/// `tasks/status`, `tasks/prepare` and `tasks/run` for either half of the mind, beside the voice, on
+/// the voice's route. A cancel is not among them: an offer nobody says yes to lapses here
+/// (`CONFIRM_MS`). Its confirm is checked here for a person's yes (`yes`).
 const ACT: &str = "pai-act.service";
-const MIND_OPS: &[&str] = &["status", "prepare", "confirm"];
+const ACT_OPS: &[&str] = &["status", "prepare", "confirm"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -214,14 +209,14 @@ fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
 
 fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
     match unit {
-        // The mind only for its own ops (`MIND_OPS`), in the route itself as well as in the
+        // The action layer only for its own ops (`ACT_OPS`), in the route itself as well as in the
         // bus's writers, so neither alone admits it to more.
         Some(VOICE) if !request.app() => Ok(if request.trusted() {
             Route::Voice
         } else {
             Route::Public
         }),
-        Some(MIND | ACT) if !request.app() && MIND_OPS.contains(&request.name()) => {
+        Some(ACT) if !request.app() && ACT_OPS.contains(&request.name()) => {
             Ok(if request.trusted() {
                 Route::Voice
             } else {
@@ -252,8 +247,7 @@ fn writers(op: &str) -> Vec<Writer> {
     if CONTROL_READS.contains(&op) {
         writers.push(Writer::new(CONTROL, "pai"));
     }
-    if MIND_OPS.contains(&op) {
-        writers.push(Writer::new(MIND, "pai"));
+    if ACT_OPS.contains(&op) {
         writers.push(Writer::new(ACT, "pai"));
     }
     writers
@@ -674,13 +668,15 @@ mod tests {
     use super::*;
 
     #[test]
-    /// Brain v3's mind asks `tasks/status`, `tasks/prepare` and `tasks/run`
-    /// beside the voice, on the voice's route, and nothing else.
-    fn the_mind_may_prepare_and_confirm_only() {
+    /// The action layer asks `tasks/status`, `tasks/prepare` and `tasks/run`
+    /// beside the voice, on the voice's route, and nothing else. The mind asks
+    /// it, and not `pai-tasks`.
+    fn the_action_layer_may_prepare_and_confirm_only() {
+        const MIND: &str = "pai-mind.service";
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
         for op in ["status", "prepare", "confirm"] {
-            assert!(writers(op).contains(&mind), "{op}");
+            assert!(!writers(op).contains(&mind), "{op}");
             assert!(writers(op).contains(&act), "{op}");
         }
         for op in [
@@ -698,15 +694,13 @@ mod tests {
             "confirm",
             &json!({"id":1,"guard":{"store_id":"s","revision":0,"request_id":"r"},
                 "prepared_digest":"d","session_id":"x","cause":"l-1",
-                "claim":{"source":"pai-mind","priority":"person","clock_id":"b","until_us":1}}),
+                "claim":{"source":"pai-act","priority":"person","clock_id":"b","until_us":1}}),
         )
         .unwrap();
-        assert_eq!(route(&confirm, Some(MIND)), Ok(Route::Voice));
+        assert!(route(&confirm, Some(MIND)).is_err());
         assert_eq!(route(&confirm, Some(ACT)), Ok(Route::Voice));
-        // The route admits the mind and the action layer only for their own ops.
-        for unit in [MIND, ACT] {
-            assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(unit)).is_err());
-        }
+        // The route admits it only for its own ops.
+        assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(ACT)).is_err());
         // A claim that is not the contract's `Claim` is refused.
         let bad = parse(
             "confirm",
@@ -719,7 +713,7 @@ mod tests {
             panic!("a confirm")
         };
         assert_eq!(cause.as_deref(), Some("l-1"));
-        assert_eq!(claim.as_ref().unwrap().source, "pai-mind");
+        assert_eq!(claim.as_ref().unwrap().source, "pai-act");
     }
 
     #[test]

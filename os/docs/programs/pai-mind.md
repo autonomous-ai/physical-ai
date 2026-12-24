@@ -62,6 +62,7 @@ The lamp's words, and what it does because a person asked.
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
 | `eyes/who` (not yet) | `pai-eyes` |
@@ -71,9 +72,9 @@ The lamp's words, and what it does because a person asked.
 | `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
 | `skills/run` | `pai-skills` |
-| `tasks/prepare` | `pai-tasks` |
-| `tasks/run` | `pai-tasks` |
-| `tasks/status` | `pai-tasks` |
+| `tasks/prepare` (not yet) | `pai-tasks` |
+| `tasks/run` (not yet) | `pai-tasks` |
+| `tasks/status` (not yet) | `pai-tasks` |
 | `voice/say` | `pai-voice` |
 
 ## Its code and tests

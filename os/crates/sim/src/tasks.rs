@@ -61,9 +61,9 @@ struct Store {
 
 /// pai-control, the caller of the two reads, as pai-tasks' table names it.
 const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pai");
-/// Brain v3's mind, the caller of its three ops, as pai-tasks admits it today
-/// (`bus_tasks.rs`, `writers`: `pai-mind.service` runs as `pai`).
-const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
+/// The action layer, the caller of its three ops for Brain v3's minds, as pai-tasks admits it
+/// (`bus_tasks.rs`, `writers`).
+const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
@@ -127,7 +127,7 @@ const RUN: &str = "tasks/run";
 const RUN_TYPE: &str = "pai_msgs/TasksRun";
 
 /// The stand-in's doors on the bus: each op's server and whether its route is
-/// trusted, and the mind's `tasks/run`.
+/// trusted, and the action layer's `tasks/run`.
 struct Doors {
     reads: Vec<(pai_bus::service::Server, bool)>,
     runs: Option<run::Door>,
@@ -136,9 +136,9 @@ struct Doors {
 impl Doors {
     /// The ops on the bus, as pai-tasks binds them (its `bus_tasks.rs`:
     /// `tasks/<op>`, `pai_msgs/Tasks<Op>`), each taken only from its callers
-    /// as the table names them: pai-control's two reads, and the mind's status
-    /// and prepare, of which only the prepare is on a trusted route; and the
-    /// mind's `tasks/run`. A door that can't be bound is said and left out.
+    /// as the table names them: pai-control's two reads, and the action layer's
+    /// status and prepare, of which only the prepare is on a trusted route; and
+    /// its `tasks/run`. A door that can't be bound is said and left out.
     fn bind(
         outcomes: &Bus,
         service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
@@ -146,9 +146,9 @@ impl Doors {
     ) -> Self {
         let mut reads = Vec::new();
         for (op, callers, trusted) in [
-            ("status", &[CONTROL, MIND][..], false),
+            ("status", &[CONTROL, ACT][..], false),
             ("targets", &[CONTROL][..], false),
-            ("prepare", &[MIND][..], true),
+            ("prepare", &[ACT][..], true),
         ] {
             let type_name = format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]);
             match service(&format!("tasks/{op}"), &type_name, callers) {
@@ -158,7 +158,7 @@ impl Doors {
                 }
             }
         }
-        let runs = match action(&[MIND]).and_then(|server| run::Door::new(server, outcomes)) {
+        let runs = match action(&[ACT]).and_then(|server| run::Door::new(server, outcomes)) {
             Ok(door) => Some(door),
             Err(error) => {
                 eprintln!("pai-sim: --tasks: {RUN} is not served on the bus: {error}");
