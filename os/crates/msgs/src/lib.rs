@@ -130,7 +130,7 @@ pub use people_topics::*;
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
-/// So do the lamps' own topics (`lamps/heard`, `lamps/invited`, `lamps/plan`, `lamps/sent`):
+/// So do the lamps' own topics (`lamps/ask`'s two, `lamps/heard`, `lamps/invited`, `lamps/plan`, `lamps/sent`):
 /// the words and names of other lamps, for this lamp's mind.
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
@@ -152,6 +152,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
+    LampsAsk::TOPIC,
+    LampsAskReply::TOPIC,
     LampsHeard::TOPIC,
     LampsInvited::TOPIC,
     LampsPlan::TOPIC,
@@ -3722,6 +3724,8 @@ mod tests {
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
+                super::LampsAsk::TOPIC,
+                super::LampsAskReply::TOPIC,
                 super::LampsHeard::TOPIC,
                 super::LampsInvited::TOPIC,
                 super::LampsPlan::TOPIC,
