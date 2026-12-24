@@ -24,6 +24,7 @@
 //! their own ways to the parts, above the rank.
 
 pub mod fold;
+mod lamps;
 pub mod opening;
 pub mod phrases;
 mod pieces;
@@ -314,6 +315,9 @@ pub struct Act {
     talks: talks::Talks,
     /// The talks said as they are written, open now.
     pieces: pieces::Pieces,
+    /// The lamps' asks and the plan agreed, and `lamps/plan` (`lamps.rs`).
+    together: lamps::Together,
+    plans: pai_bus::Subscriber,
     /// `mind/decision`: the voice's asks that carry a talk's words.
     minds: Subscriber,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
@@ -465,6 +469,13 @@ impl Act {
             lit: Vec::new(),
             talks: talks::Talks::default(),
             pieces: pieces::Pieces::default(),
+            together: lamps::Together::default(),
+            plans: one_writer(
+                bus,
+                pai_msgs::LampsPlan::TOPIC,
+                pai_msgs::LampsPlan::TYPE,
+                pai_msgs::LampsPlan::WRITERS,
+            )?,
             minds: one_writer(
                 bus,
                 pai_msgs::MindDecision::TOPIC,
@@ -637,6 +648,8 @@ impl Act {
         for (request, why) in self.turns.passed_over() {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
+        self.plans_said();
+        self.start_plans(&gate, now_us);
         self.fold_alone(&gate, now_us);
         self.say_now(now_us);
     }
@@ -940,6 +953,9 @@ impl Act {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
                 }
+                if let turns::Ask::Lamps(request) = &ask {
+                    self.together.sent((**request).clone());
+                }
                 self.parts.send(ask);
             }
         }
@@ -1184,6 +1200,7 @@ impl Act {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+                self.unasked(&id, &replied.why, now_us);
             }
             if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.
@@ -1228,6 +1245,7 @@ impl Act {
         self.record.stop(stop, now_us);
         let mut dropped = self.turns.stop(stop.said(), stop.at_us);
         let turns = &self.turns;
+        self.together.stop(|act| turns.ended_by_stop(act));
         self.pieces.stop(|ask| turns.has(ask));
         dropped.extend(self.phrases.let_go(|request| turns.ended_by_stop(request)));
         (self.note)(format!(
@@ -1550,6 +1568,7 @@ struct Parts {
     memory: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
     voice: Sender<turns::Ask>,
+    lamps: Sender<turns::Ask>,
 }
 
 impl Parts {
@@ -1563,6 +1582,7 @@ impl Parts {
             memory: part("act-memory"),
             tasks: part("act-tasks"),
             voice: part("act-voice"),
+            lamps: part("act-lamps"),
         }
     }
 
@@ -1574,6 +1594,7 @@ impl Parts {
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Task { .. } => &self.tasks,
+            turns::Ask::Lamps(_) => &self.lamps,
             turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
                 &self.voice
             }
@@ -1597,6 +1618,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut memory = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
+        let mut lamps = None::<Client>;
         for ask in asks {
             let id = ask.id().to_owned();
             let talk = match &ask {
@@ -1634,6 +1656,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 memory: &mut memory,
                 tasks: &mut tasks,
                 voice: &mut voice,
+                lamps: &mut lamps,
             };
             let replied = act(&bus, clients, ask);
             let answer = Answer {
@@ -1663,6 +1686,7 @@ struct Clients<'a> {
     tasks: &'a mut Option<tasks::Work>,
     /// `pai-voice`, with the talk it says.
     voice: &'a mut Option<voice::Voice>,
+    lamps: &'a mut Option<Client>,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -1822,6 +1846,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.actions)
         }
+        Ask::Lamps(request) => lamps::ask(bus, clients.lamps, &request),
         Ask::Note(note) => {
             let asked = json!(note);
             let reply = held(clients.memory, || memory_client(bus))
