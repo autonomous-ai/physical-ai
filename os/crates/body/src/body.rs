@@ -8454,7 +8454,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .is_some();
             if !face_look_waits {
                 asked_now.gesture = None;
-            } else if let Some(gaze) = gaze.as_mut() {
+            } else if let Some(gaze) = gaze.as_mut().filter(|_| !asked_now.quiet) {
+                // Kept quiet, the look is dropped below, and nothing follows it.
                 gaze.look_asked();
             }
             if asked_now.gesture.is_none() {
