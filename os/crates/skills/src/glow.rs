@@ -336,6 +336,11 @@ impl Glow {
         self
     }
 
+    /// Whether the ring was asked for any of the run's light.
+    pub fn is_asked(&self) -> bool {
+        self.renewing.is_some()
+    }
+
     /// Asks the ring for what `call`, a light, a dim or the light going
     /// out, makes of the light, and says how it went.
     pub fn ask(&mut self, call: &Call) -> String {
