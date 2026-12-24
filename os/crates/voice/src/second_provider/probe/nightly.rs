@@ -95,8 +95,8 @@ impl Lamp for Still {
     fn stirs(&self) -> u64 {
         0
     }
-    fn quiet_for(&self) -> Duration {
-        nightly::QUIET_FOR
+    fn talking(&self) -> bool {
+        false
     }
     fn open(&self) -> bool {
         true
@@ -493,15 +493,10 @@ pub fn past_night<M: Memory, K: Model>(
         ));
     }
     if let Some(monday) = past.week {
-        // Noted on its Monday, the week waits for its chapter; that Monday
-        // itself, older than DAYS_BACK on the night after the week, is let
-        // go unpassed.
-        let (noon, night_after) = (
-            at_local(&night.local, monday, 12 * 60),
-            at_local(&night.local, monday + 7, 3 * 60 + 30),
-        );
+        // Only the week is noted, for its chapter: its days are not passed.
+        let night_after = at_local(&night.local, monday + 7, 3 * 60 + 30);
         night.chapters = true;
-        night.note(&past.person, noon);
+        night.note_week(&past.person, monday);
         now.store(night_after, Ordering::Relaxed);
         lines.extend(looks(
             &mut night,

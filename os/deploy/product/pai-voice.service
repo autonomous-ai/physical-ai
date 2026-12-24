@@ -431,7 +431,7 @@ Environment=PAI_MEMORY_PROFILE=on
 # route (#9389); Leo's call, 3 Dec. Needs a pai-memory from the same build, which a product install ships. Its row
 # in docs/switches.md.
 Environment=PAI_MEMORY_NOTE_RICH=on
-# The nightly pass, 03:00-06:00 (docs/memory.md, "The nightly pass"); needs pai-memory's --memory-days.
+# The nightly pass, each day over and unread (docs/memory.md, "The nightly pass"); needs pai-memory's --memory-days.
 Environment=PAI_MEMORY_NIGHTLY=on
 Environment=PAI_MEMORY_NIGHTLY_PATTERNS=on
 Environment=PAI_MEMORY_NIGHTLY_FEELINGS=on

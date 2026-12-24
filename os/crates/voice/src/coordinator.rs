@@ -6348,8 +6348,8 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     if lifetime.continuous() {
         // The memory's nightly pass through the relay, with
-        // PAI_MEMORY_NIGHTLY=on (`nightly`): idle, at night, with the slide
-        // open; never said.
+        // PAI_MEMORY_NIGHTLY=on (`nightly`): while nobody is talking, with
+        // the slide open; never said.
         crate::nightly::start_from_environment();
         // The memory's night through the relay, with PAI_MEMORY_TIERS
         // (`tiers_night`): idle, at night, with the slide open; never said.
@@ -6358,6 +6358,8 @@ fn conversation_with_gate_inner(
         // PAI_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
         crate::day_tally::start_from_environment();
     }
+    // No turn is open once this loop is left, however it is left.
+    let _talk_ends = crate::nightly::TalkEnds;
     leases.keep(rig, owner, &mut stalls)?;
     // A legacy level for diagnostics only, with a separate room estimate,
     // the speech blocks of the turn in hand and of the moment before it,
@@ -11435,6 +11437,8 @@ fn conversation_with_gate_inner(
         // pai-skills reads the topic (`PAI_SKILL_SAY_WAITS`, #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
+        // The memory's nightly pass begins nothing during a person's turn.
+        crate::nightly::talk(persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
                 crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),

@@ -57,8 +57,8 @@ impl Lamp for Owned {
     fn stirs(&self) -> u64 {
         self.0.stirs()
     }
-    fn quiet_for(&self) -> Duration {
-        self.0.quiet_for()
+    fn talking(&self) -> bool {
+        self.0.talking()
     }
     fn open(&self) -> bool {
         self.0.open()
@@ -273,7 +273,7 @@ fn no_summary_without_a_day_applied_and_one_a_person_a_night() {
     );
     let (mut night, _) = summing(memory.clone(), None, &[(ANNA, YESTERDAY_MS)], true);
     night.model.text = "not json".into();
-    assert_eq!(night.step(), Step::Emptied(Emptied::Unread));
+    assert_eq!(night.step(), Step::Unread(Emptied::Unread));
     assert_eq!(night.step(), Step::NoWork);
     assert!(memory.lines().is_empty());
     // A second day of theirs applied after their summary: none again.
@@ -368,8 +368,8 @@ fn a_part_done_day_preempted_by_the_owner_resumes_at_its_cursor() {
 
 #[test]
 fn with_retry_once_a_job_is_asked_at_most_twice_when_the_owner_preempts() {
-    // Anna's job fails once; the owner's job fails twice and closes empty;
-    // Anna's job failing again is closed empty, never asked a third time.
+    // Anna's job fails once; the owner's job fails twice and is set aside;
+    // Anna's job failing again is set aside, never asked a third time.
     let memory = Summing::with(
         FakeMemory::with(vec![
             input(ANNA, "a1", 1, 2, false),
@@ -385,8 +385,8 @@ fn with_retry_once_a_job_is_asked_at_most_twice_when_the_owner_preempts() {
     assert!(matches!(night.step(), Step::Retrying(_)));
     night.note(BINH, YESTERDAY_MS);
     assert!(matches!(night.step(), Step::Retrying(_)));
-    assert!(matches!(night.step(), Step::Emptied(_)));
+    assert!(matches!(night.step(), Step::Unread(_)));
     let step = night.step();
-    assert!(matches!(step, Step::Emptied(_)), "{step:?}");
+    assert!(matches!(step, Step::Unread(_)), "{step:?}");
     assert_eq!(memory.days.prepared()[3]["person"], ANNA);
 }
