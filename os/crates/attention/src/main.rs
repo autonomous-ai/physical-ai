@@ -7,8 +7,8 @@
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
-    ActRequest, Actor, Bodies, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard,
-    WorldState, WorldView,
+    ActRequest, Actor, Bodies, CalledWhy, Diagnostic, Faces, FacesAged, HearingLine, Level,
+    NameHeard, WorldState, WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -187,9 +187,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         // a message arrives within milliseconds of being said.
         let mut looked = false;
         let mut any = take(&mut faces, &mut counts, |message| {
-            match message.parse::<Faces>() {
+            match message.parse::<FacesAged>() {
                 Ok(seen) => {
-                    attention.faces(&seen, now());
+                    attention.faces_aged(&seen, now());
                     looked = true;
                     true
                 }
@@ -248,9 +248,10 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         let gaze = if looked {
             Some(attention.aim(now_us))
         } else {
-            attention
-                .looks_stopped(now_us)
-                .then_some(Gaze { face: None })
+            attention.looks_stopped(now_us).then_some(Gaze {
+                face: None,
+                age_ms: None,
+            })
         };
         if gaze.is_some_and(|gaze| aim.publish_json(now_us, &gaze).is_ok()) {
             counts.aimed += 1;
