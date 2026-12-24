@@ -2717,15 +2717,15 @@ LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after ta
 CALLED_BACK_US = 5_000_000               # and is turned to him again this long after his call
 
 
-def attended_things(messages):
-    """Each `mind/state` that says the mind attends to a thing."""
-    return [m for m in on(messages, "mind/state") if (m.payload.get("attends") or {}).get("to") == "thing"]
+def attends_to_a_thing(state):
+    """Whether this `mind/state` says the mind attends to a thing."""
+    return (state.payload.get("attends") or {}).get("to") == "thing"
 
 
 def scene_thought_lets_go(messages, report, args, requests):
     """While the stream attends to a thing, the head no longer follows him, though every aim still says he is there; his call
     brings it back. By receipt: joints are on the host's clock."""
-    things = attended_things(messages)
+    things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
     if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
     since = things[0].recv_us
@@ -2778,7 +2778,7 @@ THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more ste
 def scene_thought_finds_thing(messages, report, args, requests):
     """A step names a thing, a question of its own finds it, and the head goes there from him and stays, though each step asks
     again where it is. By receipt: joints are on the host's clock."""
-    things = attended_things(messages)
+    things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
     if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
     placed = [m for m in things if m.payload["attends"].get("at")]
