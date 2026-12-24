@@ -58,7 +58,7 @@ struct Answer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TalkEnd {
     pub how: PhrasesEnd,
-    /// Its characters played to their end, spaces left out.
+    /// How many of its characters were played, to the last word before the cut, spaces left out.
     pub heard: u32,
 }
 
@@ -258,6 +258,19 @@ fn sentences(words: &str) -> Vec<&str> {
     all
 }
 
+impl Piece {
+    /// Its samples. Still coming, it is as long as its words take, or as what
+    /// has come of it, if that is more.
+    fn length(&self) -> u64 {
+        if self.over {
+            self.samples
+        } else {
+            self.samples
+                .max(spoken_whole(&self.words) * CHARACTER_SAMPLES)
+        }
+    }
+}
+
 impl Answer {
     /// How much of it was heard, as it ended.
     fn talk_end(&self, how: PhrasesEnd) -> TalkEnd {
@@ -266,14 +279,14 @@ impl Answer {
             .iter()
             .map(|piece| crate::said_as_heard::Piece {
                 words: Some(piece.words.clone()),
-                samples: piece.samples,
+                samples: piece.length(),
             })
             .collect();
         let played = match how {
             PhrasesEnd::Done => u64::MAX,
             PhrasesEnd::Cut => self.handed,
         };
-        let heard = crate::said_as_heard::heard_whole(&pieces, played);
+        let heard = crate::said_as_heard::heard_to_the_cut(&pieces, played);
         TalkEnd {
             how,
             heard: u32::try_from(heard).unwrap_or(u32::MAX),
@@ -303,13 +316,7 @@ impl Answer {
             let whole = spoken_whole(&piece.words);
             // Past its last word is its end: the next piece's start.
             let ahead = spoken(&ahead).min(whole);
-            // Still coming, it is as long as its words take, or as what has
-            // come of it, if that is more.
-            let samples = if piece.over {
-                piece.samples
-            } else {
-                piece.samples.max(whole * CHARACTER_SAMPLES)
-            };
+            let samples = piece.length();
             let share = samples * ahead / whole;
             return (piece.over || share < piece.samples).then_some(sound + share);
         }

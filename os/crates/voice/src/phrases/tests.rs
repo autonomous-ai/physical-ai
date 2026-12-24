@@ -465,3 +465,39 @@ fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
     let end = phrases.talk("h-1").unwrap().ended.unwrap();
     assert_eq!((end.how, end.heard), (PhrasesEnd::Done, 6));
 }
+
+/// A cut talk's end has the words heard of the piece it was cut in, also while
+/// that piece's sound is still coming: what has come is not all of it.
+#[test]
+fn a_cut_talk_is_heard_to_the_last_word_played() {
+    let two = "Three came at night.";
+    let whole = spoken_whole(two) * CHARACTER_SAMPLES;
+    for (over, come, handed, heard) in [
+        (true, whole, whole / 2, "Yes.Threecame"),
+        (true, whole, whole / 9, "Yes."),
+        // Half of it has come, and all of that was played.
+        (false, whole / 2, whole / 2, "Yes.Threecame"),
+        (true, whole, whole, "Yes.Threecameatnight."),
+    ] {
+        let phrases = Phrases::default();
+        phrases.talk_opened("h-1", false, Some("a-1"));
+        answering(&phrases, 7, "h-1");
+        phrases.piece(7, Some("Yes. "));
+        phrases.samples(7, SECOND);
+        phrases.piece(7, Some(two));
+        phrases.samples(7, usize::try_from(come).unwrap());
+        if over {
+            phrases.piece_over(7);
+        }
+        phrases.answering(Some(7));
+        let playing = Playing {
+            handed: SECOND as u64 + handed,
+            until_us: 11_000_000,
+        };
+        phrases.tick(Some(7), Some(playing), 10_000_000);
+        phrases.tick(None, None, 10_100_000);
+        let end = phrases.talk("h-1").unwrap().ended.unwrap();
+        let heard = u32::try_from(heard.len()).unwrap();
+        assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, heard), "{handed}");
+    }
+}
