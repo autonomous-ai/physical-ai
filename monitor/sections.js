@@ -142,6 +142,13 @@ function renderFollow(t){
     `<div class="kv q">the picture: ${frame.at ? clock(frame.at) : "none"}</div>` + key);
 }
 
+// -- all that happened, as pai-world tells it: the newest first ------------------------------------------------------------
+function renderHappened(t){
+  const list = M.happened.filter(e => e.came <= t), key = list.length + "/" + (list.length && list[list.length - 1].n), el = $("happened");
+  if (!list.length || el.dataset.h === key) return;
+  el.dataset.h = key; el.classList.remove("q"); el.replaceChildren(...list.reverse().map(happenedRow));
+}
+
 // -- the conversation: each line heard and whether it was for the robot, and each line it said. A line opens its moment -----
 const OUT = {did: "ok", dropped: "warn", failed: "bad", cut: "warn"};
 function renderTalk(t){
@@ -429,6 +436,7 @@ function renderSections(t, force){
   drawn = Date.now();
   if (isOpen("d-flow")) renderFlow(t);
   if (isOpen("d-senses")){ renderSenses(t); renderFollow(t); }
+  if (isOpen("d-happened")) renderHappened(t);
   if (isOpen("d-talk")) renderTalk(t);
   if (isOpen("d-steps")){ renderRest(t); renderSteps(t); }
   if (isOpen("d-record")) renderRecord();
