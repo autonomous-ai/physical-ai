@@ -2102,6 +2102,87 @@ fn a_held_lamp_looks_where_its_holder_asks_and_comes_back_when_let_go() {
     );
 }
 
+/// A bang while an app holds the body: a startle comes as offsets from
+/// Expression (`skills/startle`), and a held head stays exactly where the
+/// app put it. As big as the skill's 0.07 and 0.03 rad, but down and with
+/// some turn: this standing head is already as far up as it may go, and
+/// the same ask has to move it when nobody holds it.
+#[test]
+fn a_startle_leaves_a_held_head_where_the_app_put_it() {
+    const COUNTS: f32 = 4096.0 / std::f32::consts::TAU;
+    let run = |holds: bool, bang: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap();
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut seen = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 60)),
+            move || {
+                let now = time.get();
+                let startled =
+                    bang && now >= Duration::from_secs(8) && now < Duration::from_millis(9_600);
+                let asked = Asked {
+                    expression: startled.then_some([0.07 * COUNTS, 0.03 * COUNTS, 0.03 * COUNTS]),
+                    ..Asked::default()
+                };
+                if holds {
+                    asked.under_hold(Some([-30.0, 0.0]), false, None, false)
+                } else {
+                    asked
+                }
+            },
+            |glimpse| seen.push((seen_at.get(), glimpse.goals)),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (report.expression_steps, seen)
+    };
+    let (taken, startled) = run(false, true);
+    assert!(taken > 0);
+    let still = startled
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(8))
+        .unwrap()
+        .1;
+    let moved: [i32; 3] = std::array::from_fn(|axis| {
+        startled
+            .iter()
+            .filter(|(at, _)| (Duration::from_secs(8)..Duration::from_secs(11)).contains(at))
+            .map(|(_, goals)| (i32::from(goals[axis]) - i32::from(still[axis])).abs())
+            .max()
+            .unwrap()
+    });
+    assert!(moved[0] >= 10, "nobody holds it, the head moves: {moved:?}");
+    // And no farther than anything Expression asks may move it.
+    for (moved, most) in moved.iter().zip(EXPRESSION_REACH) {
+        assert!(*moved as f32 <= most + 1.0, "{moved} past {most}");
+    }
+    let (taken, held) = run(true, true);
+    assert_eq!(taken, 0);
+    let looks = held
+        .iter()
+        .find(|step| step.0 >= Duration::from_secs(9))
+        .unwrap()
+        .1;
+    let turned = i32::from(looks[2]) - i32::from(HOME[2]);
+    assert!((turned + 30).abs() <= 3, "the app's look: {turned}");
+    assert_eq!(held, run(true, false).1, "the bang moved a held head");
+}
+
 /// The look as the body applies it (`Glimpse::look_aimed`): whole inside the
 /// bounds, cut where a joint's own bound cuts it, as the pitch window cuts a
 /// head asked up past it (lamp-a0ae on 29 Oct: asked 5 degrees up, kept 4,
