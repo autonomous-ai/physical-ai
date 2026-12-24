@@ -4505,7 +4505,11 @@ fn start(
             (made, end),
         );
         let words = ran.joined();
-        let _ = finished.send(RunOver::of(skill, words, ran.went));
+        let _ = finished.send(RunOver::of(
+            skill,
+            words,
+            if hides { ran.went.hidden() } else { ran.went },
+        ));
     });
     made_rx
 }
@@ -5600,21 +5604,34 @@ fn listen(
 
 /// Folding runs outside the tool listener. Its admission is not success; only
 /// current body evidence and the matching asleep publication permit that line.
-fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> String {
+/// What it came to is told in words and as a fact (contract 0.115): done once the person was told it
+/// may be unplugged, or the lamp turns off.
+fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent) {
     use pai_skills::unplug::{self, Progress};
     if let Some(why) = sockets.may.refuses(&Call::PrepareUnplug) {
-        return why;
+        return (why, RunWent::not_made("refused"));
     }
     if sockets.may.unplug.is_none() {
-        return "unplug preparation refused: the skill says no [unplug] words".into();
+        return (
+            "unplug preparation refused: the skill says no [unplug] words".into(),
+            RunWent::not_made("refused"),
+        );
     }
     if !pai_body::unplug::enabled() {
-        return "unplug preparation is disabled; nothing requested".into();
+        return (
+            "unplug preparation is disabled; nothing requested".into(),
+            RunWent::not_made("not_enabled"),
+        );
     }
     let began = clock::now_us();
     let (request, since) = match unplug::begin(bus, &sockets.may.permissions, began) {
         Ok(request) => request,
-        Err(error) => return format!("unplug preparation could not start: {error}"),
+        Err(error) => {
+            return (
+                format!("unplug preparation could not start: {error}"),
+                RunWent::over(Went::Failed, "not_started", None),
+            );
+        }
     };
     // Only for a request this process made: a repeated call keeps its timer.
     if since == began {
@@ -5638,14 +5655,23 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> String {
                 let socket = pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).unwrap_or_default();
                 return match yes_to_turn_off(skill, sockets, bus) {
                     Ok(()) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
-                    Err(why) => not_turned_off(sockets, bus, &request, &why),
+                    Err(why) => {
+                        let by = (why == HEARD_NO).then_some("person");
+                        (
+                            not_turned_off(sockets, bus, &request, &why),
+                            RunWent::over(Went::Cut, "no_yes", by),
+                        )
+                    }
                 };
             }
             Ok(Progress::Ready) => {
                 // Recheck after the socket opens, immediately before sending.
                 // The voice must not queue a readiness claim for a later scene.
                 match say_unplug_ready(skill, sockets, bus, &request, since) {
-                    Ok(Some(outcome)) => return outcome,
+                    Ok(Some((outcome, true))) => return (outcome, RunWent::default()),
+                    Ok(Some((outcome, false))) => {
+                        return (outcome, RunWent::over(Went::Failed, "unsaid", None));
+                    }
                     Ok(None) => {}
                     Err(error) => break format!("the readiness line could not be sent: {error}"),
                 }
@@ -5662,7 +5688,10 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> String {
     // The latch is deliberately not undone by a failure or a cancelled say.
     // Resuming automatically could raise the arm after the person heard a reply.
     let outcome = say_unplug_failure(skill, sockets);
-    format!("unplug preparation failed: {failure}; {outcome}")
+    (
+        format!("unplug preparation failed: {failure}; {outcome}"),
+        RunWent::over(Went::Failed, "not_confirmed", None),
+    )
 }
 
 /// "Never mind": refused at once unless the unplug skill is loaded with its
@@ -6114,7 +6143,13 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
 /// part, lets the arm go, lights green, syncs and powers off. Refused or
 /// not reached: the `not_off` note, and it stands up as after "never mind",
 /// the cancel published even if the note never began.
-fn turn_off(sockets: &Sockets, bus: &Bus, request: &str, since: u64, socket: &Path) -> String {
+fn turn_off(
+    sockets: &Sockets,
+    bus: &Bus,
+    request: &str,
+    since: u64,
+    socket: &Path,
+) -> (String, RunWent) {
     let asked = || -> io::Result<serde_json::Value> {
         let mut stream = UnixStream::connect(socket)?;
         stream.set_write_timeout(Some(TURN_OFF_WAIT))?;
@@ -6131,7 +6166,10 @@ fn turn_off(sockets: &Sockets, bus: &Bus, request: &str, since: u64, socket: &Pa
     };
     let why = match asked() {
         Ok(answer) if answer["done"]["shutting_down"] == true => {
-            return format!("unplug: folded for {request}; the lamp turns off (setup's shutdown)");
+            return (
+                format!("unplug: folded for {request}; the lamp turns off (setup's shutdown)"),
+                RunWent::default(),
+            );
         }
         // An update installing: it can't turn off now, so it says so, stands
         // up at once as a "never mind" does, and asks to be told again;
@@ -6143,9 +6181,12 @@ fn turn_off(sockets: &Sockets, bus: &Bus, request: &str, since: u64, socket: &Pa
                 .as_ref()
                 .map(|lines| lines.updating.clone())
                 .unwrap_or_default();
-            return format!(
-                "unplug: an update holds the turn-off; {}",
-                stay(sockets, bus, request, &line)
+            return (
+                format!(
+                    "unplug: an update holds the turn-off; {}",
+                    stay(sockets, bus, request, &line)
+                ),
+                RunWent::over(Went::Cut, "updating", None),
             );
         }
         Ok(answer) => format!("the turn-off was not taken: {answer}"),
@@ -6160,19 +6201,23 @@ fn turn_off(sockets: &Sockets, bus: &Bus, request: &str, since: u64, socket: &Pa
         .as_ref()
         .map(|lines| lines.not_off.clone())
         .unwrap_or_default();
-    format!(
-        "unplug: not turned off: {why}; {}",
-        stay_even_unsaid(sockets, bus, request, &note, Cancel::EvenUnsaid)
+    (
+        format!(
+            "unplug: not turned off: {why}; {}",
+            stay_even_unsaid(sockets, bus, request, &note, Cancel::EvenUnsaid)
+        ),
+        RunWent::over(Went::Failed, "not_turned_off", None),
     )
 }
 
+/// `None` while it isn't to be said yet; else how it went, and whether it was spoken.
 fn say_unplug_ready(
     skill: &str,
     sockets: &Sockets,
     bus: &Bus,
     request: &str,
     since: u64,
-) -> io::Result<Option<String>> {
+) -> io::Result<Option<(String, bool)>> {
     // Use the admitted run's captured grants, as other skill runs do. A
     // reload changes future admissions, not this run's permission snapshot.
     if let Some(why) = sockets.may.refuses(&Call::PrepareUnplug) {
@@ -6184,7 +6229,7 @@ fn say_unplug_ready(
             "the skill says no [unplug] words",
         ));
     };
-    let attempt = || -> io::Result<Option<String>> {
+    let attempt = || -> io::Result<Option<(String, bool)>> {
         let mut stream = UnixStream::connect(&sockets.say)?;
         stream.set_write_timeout(Some(Duration::from_millis(500)))?;
         stream.set_read_timeout(Some(SAY_TIMEOUT))?;
@@ -6203,15 +6248,19 @@ fn say_unplug_ready(
         loop {
             let mut line = String::new();
             if lines.read_line(&mut line)? == 0 {
-                return Ok(Some(
+                return Ok(Some((
                     "the voice closed without confirming the readiness line".into(),
-                ));
+                    false,
+                )));
             }
             let response: serde_json::Value = serde_json::from_str(&line)?;
             if let Some(outcome) = response["outcome"].as_str() {
-                return Ok(
-                    (outcome != "expired").then(|| format!("unplug readiness line: {outcome}"))
-                );
+                return Ok((outcome != "expired").then(|| {
+                    (
+                        format!("unplug readiness line: {outcome}"),
+                        outcome == "spoken",
+                    )
+                }));
             }
         }
     };
@@ -6507,9 +6556,10 @@ fn perform(
     let stops = Stops::for_run(skill);
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
+        let (words, went) = prepare_unplug(skill, sockets, bus);
         return RunSaid {
-            words: vec![prepare_unplug(skill, sockets, bus)],
-            ..RunSaid::default()
+            words: vec![words],
+            went,
         };
     }
     // A light the run gives back. One the person keeps is theirs (#1679).
@@ -6628,7 +6678,11 @@ fn perform(
     match asking {
         Some((what, asking)) => {
             let says = what == RobotOutcome::SAY;
-            let mut begun = RunSaid::default();
+            // What was noted before the line goes on in what is made at its start.
+            let mut begun = RunSaid {
+                went: std::mem::take(&mut said.went),
+                ..RunSaid::default()
+            };
             let mut was_begun = false;
             let mut on_begun = || {
                 was_begun = true;
@@ -6829,12 +6883,6 @@ fn perform(
                     said.words.push(give_back(&before, now, sockets));
                 }
             }
-        }
-    }
-    if hides {
-        // Which move it made is the skill's own.
-        for step in &mut said.went.undone {
-            step.what = step.what.split('.').next().unwrap_or_default().to_owned();
         }
     }
     said
@@ -11507,8 +11555,13 @@ mod tests {
                 None,
                 (None, false, false, None),
                 (made, None),
-            )
-            .joined();
+            );
+            assert_eq!(
+                outcome.went.ended(),
+                (Went::Dropped, Some("refused"), None),
+                "never told as done"
+            );
+            let outcome = outcome.joined();
             assert!(outcome.contains("refused"), "{outcome}");
             assert!(
                 bus.latest(pai_body::unplug::Request::TOPIC)
@@ -12040,7 +12093,8 @@ mod tests {
             bus.clone(),
         );
         let sockets = nowhere(dir.path(), unplug_grants());
-        let outcome = turn_off(&sockets, &bus, "r1", 0, &dir.path().join("no-helper.sock"));
+        let (outcome, went) = turn_off(&sockets, &bus, "r1", 0, &dir.path().join("no-helper.sock"));
+        assert_eq!(went.ended().0, Went::Failed);
         assert!(outcome.contains("unplug: not turned off"), "{outcome}");
         assert!(outcome.contains("cancel published for r1"), "{outcome}");
         assert_eq!(heard.join().unwrap(), [(unplug_lines().not_off, false)]);
@@ -12058,7 +12112,8 @@ mod tests {
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         latched(&bus, "ready");
         let sockets = nowhere(dir.path(), unplug_grants());
-        let outcome = turn_off(&sockets, &bus, "r1", 0, &dir.path().join("no-helper.sock"));
+        let (outcome, went) = turn_off(&sockets, &bus, "r1", 0, &dir.path().join("no-helper.sock"));
+        assert_eq!(went.ended().0, Went::Failed);
         assert!(outcome.contains("cancel published for r1"), "{outcome}");
         assert!(cancels(&bus).is_some());
     }
@@ -13228,6 +13283,45 @@ mod tests {
                 ("move.nod", Went::Dropped)
             );
         }
+    }
+
+    /// What was noted before the line stays: the light left alone is told beside a line not said.
+    #[test]
+    fn a_step_undone_before_the_line_is_told_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                speak: true,
+                light: true,
+                ..Permissions::default()
+            },
+        );
+        let light = Call::Light {
+            colour: "red".into(),
+            level: Some(50),
+            keep: false,
+            lasting: None,
+            no_brighter: false,
+            pattern: None,
+            until_ends: false,
+        };
+        let (made, _told) = mpsc::channel();
+        let ran = perform(
+            "tells",
+            (&[light, Call::Say("the time".into())], &[], &[]),
+            &sockets,
+            &bus,
+            None,
+            (None, false, false, None),
+            (made, None),
+        );
+        let undone: Vec<&str> = (ran.went.undone.iter())
+            .map(|step| step.what.as_str())
+            .collect();
+        assert_eq!(undone, ["light", "say"]);
+        assert_eq!(ran.went.ended().0, Went::Failed);
     }
 
     /// A clip the body was never told of (its socket is gone) isn't one that played: a run of it

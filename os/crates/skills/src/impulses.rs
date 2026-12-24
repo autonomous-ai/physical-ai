@@ -682,14 +682,27 @@ pub struct RunWent {
 impl RunWent {
     /// A run that was never made.
     pub fn not_made(why: &str) -> Self {
+        Self::over(Went::Dropped, why, None)
+    }
+
+    /// A run that ended so, with no steps of its own to tell of.
+    pub fn over(went: Went, why: &str, by: Option<&str>) -> Self {
         Self {
             cut: Some(RunCut {
-                went: Went::Dropped,
+                went,
                 why: why.to_owned(),
-                by: None,
+                by: by.map(str::to_owned),
             }),
             ..Self::default()
         }
+    }
+
+    /// The same, of a run that hides itself: which move it made is the skill's own.
+    pub fn hidden(mut self) -> Self {
+        for step in &mut self.undone {
+            step.what = step.what.split('.').next().unwrap_or_default().to_owned();
+        }
+        self
     }
 
     /// The end of a run told in words alone: a linked service's read or write, an add-on's
@@ -1055,6 +1068,13 @@ mod tests {
             by: None,
         };
         let light = undone("light", Went::Failed, "not_reached");
+        // A run that hides itself names the verb alone.
+        let hid = RunWent {
+            undone: vec![undone("move.dance_chill", Went::Cut, "stop"), light.clone()],
+            ..RunWent::default()
+        };
+        let named = hid.hidden().undone;
+        assert_eq!((&*named[0].what, &*named[1].what), ("move", "light"));
         let cases = [
             // Every step done, with a say and without.
             (

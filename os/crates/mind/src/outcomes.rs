@@ -171,6 +171,10 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
         }
         None => taken["state"] = "started".into(),
     }
+    // A run that was done may still have a step that wasn't: which one matters is the model's.
+    if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {
+        taken["undone"] = serde_json::json!(outcome.undone);
+    }
     taken
 }
 
@@ -258,6 +262,21 @@ mod tests {
         assert_eq!(
             told(taken.clone(), Some(&did)),
             json!({"ok": true, "state": "done"})
+        );
+        // A dance whose move never reached the body, with its light shown.
+        let lit = RobotOutcome {
+            undone: vec![pai_msgs::Undone {
+                what: "move.dance_chill".into(),
+                outcome: Went::Failed,
+                why: "not_reached".into(),
+                by: None,
+            }],
+            ..did
+        };
+        assert_eq!(
+            told(taken.clone(), Some(&lit)),
+            json!({"ok": true, "state": "done", "undone": [
+                {"what": "move.dance_chill", "outcome": "failed", "why": "not_reached"}]})
         );
         let failed = outcome("d-a1", Went::Failed, Some("stalled"));
         assert_eq!(
