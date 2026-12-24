@@ -9482,6 +9482,7 @@ impl Engine {
                     // The task already failed the turn itself.
                     Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
                     Err(mpsc::error::TrySendError::Full(_)) => {
+                        crate::hearing::words_unknown(request);
                         self.turn = None;
                         // Given up unheard: a person's (#10680).
                         crate::make_skill_local::lines_since().worded(request);

@@ -652,7 +652,7 @@ impl Hearing {
             sound: None,
             opened: Some(OpenedBy::Typed),
             care: crate::care_line::said_harm(words),
-            words_unknown: words.is_empty() && take_unknown(waiting.request),
+            words_unknown: false,
         });
         Some(line)
     }
