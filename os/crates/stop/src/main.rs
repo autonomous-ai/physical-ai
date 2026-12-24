@@ -99,9 +99,10 @@ impl Voice {
         self.speaking || self.own.sounds_until_us().is_some_and(|us| now_us <= us)
     }
 
-    /// Whether the lamp moves or runs a skill.
-    fn acts(&self, now_us: u64) -> bool {
-        self.acting.moves(now_us) == Some(true) || self.acting.runs(now_us)
+    /// Whether a skill moves the lamp, as a dance does. Its breath moves it too,
+    /// for much of the day, and there is nothing in it to stop.
+    fn performs(&self, now_us: u64) -> bool {
+        self.acting.moves(now_us) == Some(true) && self.acting.runs(now_us)
     }
 
     /// What the lamp was doing as it heard a word, for the log.
@@ -165,7 +166,8 @@ impl Voice {
         if self.speaks(now_us) {
             self.spoke_us = Some(now_us);
         }
-        if self.speaking || self.acts(now_us) {
+        let moves = self.acting.moves(now_us) == Some(true);
+        if self.speaking || moves || self.acting.runs(now_us) {
             self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
         }
         if let Some(sounds_us) = self.own.sounds_until_us() {
@@ -318,8 +320,12 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                             let steps = given.scores.len();
                             for (at, score) in given.scores.iter().enumerate() {
                                 let now_us = monotonic_us();
-                                let least =
-                                    bar.at(score.name, voice.spoke_us, voice.acts(now_us), now_us);
+                                let least = bar.at(
+                                    score.name,
+                                    voice.spoke_us,
+                                    voice.performs(now_us),
+                                    now_us,
+                                );
                                 if let Some(best) = nears.score(score.name, least) {
                                     log(&format!("near a stop word: score={best:.3}"));
                                 }
