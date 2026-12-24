@@ -54,6 +54,8 @@ pub(super) enum Operation {
     Routines,
     /// A note the stream keeps, from `pai-act` alone (piece I).
     Note,
+    /// A row of what the lamp did and why (contract 0.124), from the three that ask and act.
+    Record,
 }
 
 impl Operation {
@@ -93,6 +95,11 @@ impl Operation {
                 pai_msgs::memory_note::SERVICE,
                 pai_msgs::memory_note::TYPE,
                 &[ACT],
+            ),
+            Self::Record => (
+                pai_msgs::memory_record::SERVICE,
+                pai_msgs::memory_record::TYPE,
+                &[THOUGHT, MIND, ACT],
             ),
         }
     }
@@ -257,6 +264,7 @@ impl Server {
             Operation::Page,
             Operation::Routines,
             Operation::Note,
+            Operation::Record,
         ] {
             services.push((op, bind(op)?));
         }
@@ -414,6 +422,37 @@ impl Server {
                 )
             } else {
                 Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A row of the day's record (contract 0.124), whose it is by the caller's own unit: never
+        // the store.
+        if op == Operation::Record {
+            let by = match request.caller.unit.as_deref() {
+                Some(unit) if unit == THOUGHT.unit => Some("stream"),
+                Some(unit) if unit == MIND.unit => Some("talker"),
+                Some(unit) if unit == ACT.unit => Some("act"),
+                _ => None,
+            };
+            let row = request
+                .attachment(pai_msgs::memory_record::MOST_BYTES)
+                .ok()
+                .flatten()
+                .and_then(|bytes| {
+                    serde_json::from_slice::<pai_msgs::memory_record::Row>(&bytes).ok()
+                })
+                .filter(|row| row.check().is_ok());
+            let result = match (by, row, self.record.as_ref()) {
+                (None, ..) => Err("not allowed".to_owned()),
+                (_, None, _) => Err("bad request".to_owned()),
+                (_, _, None) => Err("none".to_owned()),
+                (Some(by), Some(row), Some(record)) => record
+                    .take(by, row)
+                    .then(|| serde_json::json!({"ok": true}))
+                    .ok_or_else(|| "full".to_owned()),
             };
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");

@@ -447,6 +447,7 @@ mod tests {
                 today,
                 ..Default::default()
             },
+            forgot: "1".into(),
             at_us: 1,
         };
         let mut had = Follow::new();

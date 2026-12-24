@@ -52,7 +52,8 @@
 /// (`pai_msgs::head_settle`, #10152).
 pub use pai_msgs::head_settle::{
     ASKED_RADIANS, DRIFT_RADIANS, FRESH_MS, GIVE_UP_US, HEAD, Head, SETTLE_AT_MOST_US,
-    STILL_FOR_US, STILL_RADIANS_A_SECOND, Wanted, aim_speeds, head, head_by, head_of, unix_ms,
+    STILL_FOR_US, STILL_RADIANS_A_SECOND, Wanted, aim, aim_speeds, head, head_by, head_of,
+    picture_moved, unix_ms,
 };
 
 /// Whether a look waits for a `camera/image` frame: the voice subscribes to

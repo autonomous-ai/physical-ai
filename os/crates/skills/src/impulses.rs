@@ -26,7 +26,7 @@
 //! are read from Schedule only when they are said, into the framing
 //! [`PLAIN_REMINDER`] carries.
 use crate::{Call, Run};
-use pai_msgs::Went;
+use pai_msgs::{RobotOutcome, Undone, Went};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -176,8 +176,10 @@ pub fn dropped_outcome(
         why: Some(why.to_owned()),
         by: by.map(str::to_owned),
         by_ask: None,
+        from: None,
         at_us,
         took_ms: 0,
+        undone: Vec::new(),
     }
 }
 
@@ -664,33 +666,73 @@ pub struct RunCut {
     pub by: Option<String>,
 }
 
-/// How a run `skills/run` let through ended: as what cut it says, else from what its end said of each
-/// step (`say: spoken; …`): `outcome` and its code for `robot/outcome`, its
-/// act (`say` for a run with a say), and whether its say was spoken. A say
-/// that ended any other way, an outcome lost included ("the voice ended
-/// without an outcome"), is never `did`.
-pub fn run_ended(
-    why: &str,
-    cut: Option<&RunCut>,
-) -> (&'static str, Option<String>, &'static str, bool) {
-    let parts = || why.split("; ");
-    let spoke = parts().any(|part| part.starts_with("say: spoken"));
-    let has_say = parts().any(|part| part.starts_with("say:"));
-    let (outcome, code) = match (cut, spoke, has_say, outcome_of_run(why)) {
-        (Some(cut), ..) => (
-            match cut.went {
-                Went::Did => "did",
-                Went::Dropped => "dropped",
-                Went::Failed => "failed",
-                Went::Cut => "cut",
-            },
-            Some(cut.why.clone()),
-        ),
-        (None, true, _, _) => ("did", None),
-        (None, false, true, ("did", _)) => ("failed", Some("unsaid".to_owned())),
-        (None, _, _, other) => other,
-    };
-    (outcome, code, if has_say { "say" } else { "run" }, spoke)
+/// What a run's steps came to, as facts: each is told where it is known, and none is read back out
+/// of the words the journal has. The default is a run with every step done and no say.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunWent {
+    /// What ended the run before all of it was made.
+    pub cut: Option<RunCut>,
+    /// Each step that wasn't done.
+    pub undone: Vec<Undone>,
+    /// Whether any of it was made: its line begun, a light shown, a clip played.
+    pub begun: bool,
+    /// Of a run with a say, whether it was spoken to its end.
+    pub spoken: Option<bool>,
+}
+
+impl RunWent {
+    /// A run that was never made.
+    pub fn not_made(why: &str) -> Self {
+        Self::over(Went::Dropped, why, None)
+    }
+
+    /// A run that ended so, with no steps of its own to tell of.
+    pub fn over(went: Went, why: &str, by: Option<&str>) -> Self {
+        Self {
+            cut: Some(RunCut {
+                went,
+                why: why.to_owned(),
+                by: by.map(str::to_owned),
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// The same, of a run that hides itself: which move it made is the skill's own.
+    pub fn hidden(mut self) -> Self {
+        for step in &mut self.undone {
+            step.what = step.what.split('.').next().unwrap_or_default().to_owned();
+        }
+        self
+    }
+
+    /// The whole run's end, with why and by whom, for `robot/outcome`. What cut the run is its end.
+    /// Else a run whose say wasn't spoken ends as that say did, and one of which nothing was made
+    /// ends as its first step did. Any other run is done, and [`RunWent::undone`] says what of it
+    /// wasn't.
+    pub fn ended(&self) -> (Went, Option<&str>, Option<&str>) {
+        if let Some(cut) = &self.cut {
+            // `dropped` says of a run that none of it was made.
+            let went = match cut.went {
+                Went::Dropped if self.begun => Went::Cut,
+                went => went,
+            };
+            return (went, Some(&cut.why), cut.by.as_deref());
+        }
+        let step = match self.spoken {
+            Some(false) => self
+                .undone
+                .iter()
+                .find(|step| step.what == RobotOutcome::SAY),
+            _ if !self.begun => self.undone.first(),
+            _ => None,
+        };
+        match step {
+            Some(step) => (step.outcome, Some(&step.why), step.by.as_deref()),
+            None if self.spoken == Some(false) => (Went::Failed, Some("unsaid"), None),
+            None => (Went::Did, None, None),
+        }
+    }
 }
 
 /// Why an ask's claim (contract: `{source, priority, clock_id, until_us}`,
@@ -722,24 +764,6 @@ pub fn claim_refused(
         return Some("claim_too_long");
     }
     None
-}
-
-/// `robot/outcome`'s `outcome` for a run let through, from what its end
-/// said of each step: `did` unless a step was refused, dropped, let go or
-/// failed.
-pub fn outcome_of_run(why: &str) -> (&'static str, Option<String>) {
-    let why = why.to_ascii_lowercase();
-    for word in ["superseded", "refused", "dropped", "expired", "unsaid"] {
-        if why.contains(word) {
-            return ("dropped", Some(word.into()));
-        }
-    }
-    for word in ["not reached", "failed", "error"] {
-        if why.contains(word) {
-            return ("failed", Some(word.replace(' ', "_")));
-        }
-    }
-    ("did", None)
 }
 
 #[cfg(test)]
@@ -864,22 +888,6 @@ mod tests {
     }
 
     #[test]
-    fn a_runs_outcome_is_did_unless_a_step_was_not_made() {
-        assert_eq!(
-            outcome_of_run("body.gaze: sent; gesture: played"),
-            ("did", None)
-        );
-        assert_eq!(
-            outcome_of_run("gesture: dropped (another skill holds the body)").0,
-            "dropped"
-        );
-        assert_eq!(
-            outcome_of_run("the body's socket was not reached").0,
-            "failed"
-        );
-    }
-
-    #[test]
     fn an_asks_claim_is_checked_before_anything_runs() {
         let claim = |clock: &str, until_us: u64| json!({"source": "policy", "priority": "skill", "clock_id": clock, "until_us": until_us});
         assert_eq!(
@@ -999,26 +1007,85 @@ mod tests {
     }
 
     #[test]
-    fn a_say_that_ended_with_no_outcome_is_never_did() {
-        assert_eq!(
-            run_ended("body.gaze: sent; say: spoken", None),
-            ("did", None, "say", true)
-        );
-        assert_eq!(
-            run_ended(
-                "body.gaze: sent; say: the voice ended without an outcome",
-                None
+    fn a_runs_end_is_told_from_its_steps_as_facts() {
+        let undone = |what: &str, outcome: Went, why: &str| Undone {
+            what: what.into(),
+            outcome,
+            why: why.into(),
+            by: None,
+        };
+        let light = undone("light", Went::Failed, "not_reached");
+        // A run that hides itself names the verb alone.
+        let hid = RunWent {
+            undone: vec![undone("move.dance_chill", Went::Cut, "stop"), light.clone()],
+            ..RunWent::default()
+        };
+        let named = hid.hidden().undone;
+        assert_eq!((&*named[0].what, &*named[1].what), ("move", "light"));
+        let cases = [
+            // Every step done, with a say and without.
+            (
+                RunWent {
+                    spoken: Some(true),
+                    begun: true,
+                    ..RunWent::default()
+                },
+                "did",
+                None,
             ),
-            ("failed", Some("unsaid".into()), "say", false)
-        );
-        assert_eq!(
-            run_ended("say: refused (the lamp is muted)", None).0,
-            "dropped"
-        );
-        assert_eq!(
-            run_ended("gesture: played", None),
-            ("did", None, "run", false)
-        );
+            (RunWent::default(), "did", None),
+            // Danced, without the light: done, and the light is told as undone.
+            (
+                RunWent {
+                    undone: vec![light.clone()],
+                    begun: true,
+                    ..RunWent::default()
+                },
+                "did",
+                None,
+            ),
+            // Nothing of it was made.
+            (
+                RunWent {
+                    undone: vec![light.clone()],
+                    ..RunWent::default()
+                },
+                "failed",
+                Some("not_reached"),
+            ),
+            // A say that wasn't spoken is the run's end, whatever else was made.
+            (
+                RunWent {
+                    undone: vec![light, undone("say", Went::Cut, "user_interrupted")],
+                    begun: true,
+                    spoken: Some(false),
+                    ..RunWent::default()
+                },
+                "cut",
+                Some("user_interrupted"),
+            ),
+            (
+                RunWent {
+                    spoken: Some(false),
+                    ..RunWent::default()
+                },
+                "failed",
+                Some("unsaid"),
+            ),
+            (RunWent::not_made("refused"), "dropped", Some("refused")),
+            (
+                RunWent {
+                    begun: true,
+                    ..RunWent::not_made("hand")
+                },
+                "cut",
+                Some("hand"),
+            ),
+        ];
+        for (n, (went, outcome, why)) in cases.into_iter().enumerate() {
+            let (told, code, _) = went.ended();
+            assert_eq!((json!(told), code), (json!(outcome), why), "case {n}");
+        }
     }
 
     #[test]

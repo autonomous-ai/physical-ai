@@ -1116,7 +1116,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // without it skill push is off, as on a lamp that has no helper.
     let skills_bin = bin.join("pai-skills");
     let manage_on = skills_bin.is_file();
-    // `pai skill push` through the kit's door, on this computer only (the container has its own).
+    // `pai skill deploy` through the kit's door, on this computer only (the container has its own).
     let kit_push =
         if manage_on && kit_port.is_some() && !pai_sim::real_voice::services_outside(args) {
             Some(pai_sim::kit_skills::push(&bin, dir)?)
@@ -2298,6 +2298,8 @@ fn stand_in_voice(
     if real_voice {
         return None;
     }
+    // What it says is taken from the voice's own unit alone, on Linux by this process's row.
+    pai_sim::units::standing_in("pai-voice.service", "root");
     let (say, bus) = (say.to_owned(), bus.clone());
     Some(spawn_named("say socket", move || {
         if let Err(error) = voice::serve_say_in(&say, &bus, for_expression, scene) {
