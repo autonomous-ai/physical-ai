@@ -5461,7 +5461,6 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
     let _one = super::pilot_faults::one_session();
     for had_words in [false, true] {
         let run = run(Script {
-            second: false,
             only: true,
             second_holds: true,
             // Heard from frame 20 to 130, and ended for the answer at 110.
