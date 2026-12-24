@@ -1141,14 +1141,15 @@ impl World {
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
             // Gone from the moment its last word ran out, so that it is one state and not a new one
-            // at every look.
-            mind: grown.mind.as_ref().map(|(at, mind)| {
-                if fresh(*at, MIND_US) {
-                    mind.clone()
-                } else {
-                    MindState::gone(at.saturating_add(MIND_US))
+            // at every look. One never heard is given as long from the start, and isn't known till then.
+            mind: match &grown.mind {
+                Some((at, mind)) if fresh(*at, MIND_US) => Some(mind.clone()),
+                None if fresh(begun_at, MIND_US) => None,
+                heard => {
+                    let since = heard.as_ref().map_or(begun_at, |(at, _)| *at);
+                    Some(MindState::gone(since.saturating_add(MIND_US)))
                 }
-            }),
+            },
         };
         let called = self
             .called_at
