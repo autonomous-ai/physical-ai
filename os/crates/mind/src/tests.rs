@@ -2600,7 +2600,7 @@ fn step_aware(aware: &str) -> Value {
 fn step_at(aware: &str, at_us: u64) -> Value {
     json!({"id": "t-7f3a.12", "at_us": at_us, "cause": "clock",
         "answers": {"seeing": "", "listening": "", "people": "One person, near.",
-            "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
+            "mood": "Calm, small.", "awareness": aware, "thought": "", "habits": "", "selection": "",
             "learning": ""},
         "actions": []})
 }

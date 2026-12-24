@@ -27,7 +27,7 @@ that someone is low.
 |---|---|
 | `kind` | Its name |
 | `dials` | What it is made of: `energy` 0 to 1, `warmth` -1 (cold) to 1 (warm), `direction` -1 (away) to 1 (toward). Each name has its own (`FeltKind::dials`, authored from the living lamp's table, #12872) |
-| `strength` | `small`, `medium` or `big`: how much shows. The stream names none yet, so it is always `small` |
+| `strength` | `small`, `medium` or `big`: how much shows, as the step said it after the name ("happy, big"); a name alone is `small`. Named again stronger, the feeling begins anew at that (`since_us`); weaker, it stays as it began |
 | `since_us`, `step` | When it began, and the step that named it first. A later step that names it again changes neither |
 | `until_us` | When it ends |
 

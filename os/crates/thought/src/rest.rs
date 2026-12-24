@@ -106,20 +106,31 @@ impl Rest {
         self.around_us = now_us;
     }
 
-    /// The feeling a step named. A name only: it is nobody around, and none is taken asleep.
-    pub fn named(&mut self, kind: FeltKind, step: Option<&str>, now_us: u64) {
+    /// The feeling a step named, and how strong. It is nobody around, and none is taken asleep.
+    /// Named again it goes on. Named stronger than it is, it begins anew at that; weaker, it stays as
+    /// it began: nothing is played twice for one feeling.
+    pub fn named(
+        &mut self,
+        kind: FeltKind,
+        strength: FeltStrength,
+        step: Option<&str>,
+        now_us: u64,
+    ) {
         if self.asleep {
             return;
         }
         let until_us = now_us.saturating_add(FELT_HOLD_US);
         match &mut self.held {
-            Some(held) if held.kind == kind => held.until_us = until_us,
-            Some(held) if now_us.saturating_sub(held.since_us) < FELT_STAYS_US => {}
+            Some(held) if held.kind == kind && strength <= held.strength => {
+                held.until_us = until_us;
+            }
+            Some(held)
+                if held.kind != kind && now_us.saturating_sub(held.since_us) < FELT_STAYS_US => {}
             _ => {
                 self.held = Some(Held {
                     kind,
                     dials: kind.dials(),
-                    strength: FeltStrength::Small,
+                    strength,
                     step: step.map(str::to_owned),
                     since_us: now_us,
                     until_us,
@@ -266,23 +277,41 @@ impl Rest {
     }
 }
 
-/// What a step's mood answer names: the whole answer is the name, in any case. `Some(None)` is
-/// `calm`. An empty answer and anything outside the twelve name nothing: no word is looked for
-/// in it.
+/// What a step's mood answer names ([`felt`]), without how strong it is.
 pub fn named(answer: &str) -> Option<Option<FeltKind>> {
-    let answer = answer.trim();
-    if answer.eq_ignore_ascii_case("calm") {
+    felt(answer).map(|felt| felt.map(|(kind, _)| kind))
+}
+
+/// What a step's mood answer says: the whole answer is the name, in any case, and after a comma how
+/// strong it is ("happy, big"); a name alone is a small one. `Some(None)` is `calm`, however strong.
+/// An empty answer and anything outside the twelve names and the three strengths say nothing: no word
+/// is looked for in it.
+pub fn felt(answer: &str) -> Option<Option<(FeltKind, FeltStrength)>> {
+    let (name, strength) = match answer.split_once(',') {
+        None => (answer.trim(), FeltStrength::Small),
+        Some((name, strength)) => (
+            name.trim(),
+            match strength.trim().to_ascii_lowercase().as_str() {
+                "small" => FeltStrength::Small,
+                "medium" => FeltStrength::Medium,
+                "big" => FeltStrength::Big,
+                _ => return None,
+            },
+        ),
+    };
+    if name.eq_ignore_ascii_case("calm") {
         return Some(None);
     }
-    FeltKind::NAMED
-        .into_iter()
-        .find_map(|(kind, name)| answer.eq_ignore_ascii_case(name).then_some(Some(kind)))
+    FeltKind::NAMED.into_iter().find_map(|(kind, own)| {
+        name.eq_ignore_ascii_case(own)
+            .then_some(Some((kind, strength)))
+    })
 }
 
 /// The rule at work on the bus, on its own thread.
 pub struct Keeper {
     asleep: Arc<AtomicBool>,
-    steps: mpsc::Sender<(Option<FeltKind>, String)>,
+    steps: mpsc::Sender<(Option<(FeltKind, FeltStrength)>, String)>,
     thread: std::thread::JoinHandle<()>,
 }
 
@@ -301,7 +330,7 @@ impl Keeper {
         let mut tests = Tests::on(bus, source);
         let asleep = Arc::new(AtomicBool::new(false));
         let told = Arc::clone(&asleep);
-        let (steps, named) = mpsc::channel::<(Option<FeltKind>, String)>();
+        let (steps, named) = mpsc::channel::<(Option<(FeltKind, FeltStrength)>, String)>();
         // Never asleep: sleep is parked.
         let mut rest = Rest::new(now_us(), None);
         says.say(&mut rest, now_us());
@@ -314,9 +343,9 @@ impl Keeper {
                     // Before anything changes the pace.
                     rest.breathe(now);
                     senses.take(&mut rest, now);
-                    for (kind, step) in named.try_iter() {
-                        match kind {
-                            Some(kind) => rest.named(kind, Some(&step), now),
+                    for (felt, step) in named.try_iter() {
+                        match felt {
+                            Some((kind, strength)) => rest.named(kind, strength, Some(&step), now),
                             None => rest.calm(now),
                         }
                     }
@@ -350,8 +379,8 @@ impl Keeper {
 
     /// A step as it is published: only the feeling its mood answer names is taken.
     pub fn step(&self, step: &ThoughtStep) {
-        if let Some(kind) = named(&step.answers.mood) {
-            let _ = self.steps.send((kind, step.id.clone()));
+        if let Some(felt) = felt(&step.answers.mood) {
+            let _ = self.steps.send((felt, step.id.clone()));
         }
     }
 }
@@ -613,7 +642,7 @@ mod tests {
         let day = 24 * 3_600 * S;
         rest.tick(day, false);
         assert!(!rest.asleep());
-        rest.named(FeltKind::Happy, None, day);
+        rest.named(FeltKind::Happy, FeltStrength::Small, None, day);
         rest.tick(day + S, false);
         assert_eq!(rest.felt(), Some(FeltKind::Happy));
     }
@@ -652,17 +681,17 @@ mod tests {
     fn a_feeling_stays_five_seconds_and_goes_ninety_after_its_last_name() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let felt = Rest::felt;
-        rest.named(FeltKind::Happy, None, 10 * S);
-        rest.named(FeltKind::Sad, None, 14 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, None, 10 * S);
+        rest.named(FeltKind::Sad, FeltStrength::Small, None, 14 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Happy));
-        rest.named(FeltKind::Happy, None, 14 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, None, 14 * S);
         rest.tick(14 * S + FELT_HOLD_US - 1, false);
         assert_eq!(
             felt(&rest),
             Some(FeltKind::Happy),
             "the same name holds it on"
         );
-        rest.named(FeltKind::Sad, None, 15 * S);
+        rest.named(FeltKind::Sad, FeltStrength::Small, None, 15 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Sad));
         rest.tick(15 * S + FELT_HOLD_US - 1, false);
         assert_eq!(felt(&rest), Some(FeltKind::Sad));
@@ -673,11 +702,16 @@ mod tests {
     #[test]
     fn sleep_ends_a_feeling_and_takes_none() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
-        rest.named(FeltKind::Excited, None, SLEEP_AFTER_US);
+        rest.named(FeltKind::Excited, FeltStrength::Small, None, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
         assert_eq!(rest.felt(), None);
-        rest.named(FeltKind::Happy, None, 2 * SLEEP_AFTER_US);
+        rest.named(
+            FeltKind::Happy,
+            FeltStrength::Small,
+            None,
+            2 * SLEEP_AFTER_US,
+        );
         assert_eq!(rest.felt(), None);
     }
 
@@ -685,7 +719,7 @@ mod tests {
     #[test]
     fn a_feeling_does_not_keep_it_awake() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
-        rest.named(FeltKind::Happy, None, SLEEP_AFTER_US);
+        rest.named(FeltKind::Happy, FeltStrength::Small, None, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
     }
@@ -716,7 +750,7 @@ mod tests {
         ] {
             let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
             let before = said(&mut rest, 3 * S);
-            rest.named(kind, None, 3 * S);
+            rest.named(kind, FeltStrength::Small, None, 3 * S);
             let after = said(&mut rest, 3 * S);
             assert_eq!(after.felt.unwrap().kind, kind);
             let (was, now) = (before.breath.unwrap(), after.breath.unwrap());
@@ -724,7 +758,7 @@ mod tests {
             assert!((now.pace - pace).abs() < 1e-6, "{kind:?} {}", now.pace);
         }
         let mut low = Rest::new(S, Some(SLEEP_AFTER_US));
-        low.named(FeltKind::Sad, None, 2 * S);
+        low.named(FeltKind::Sad, FeltStrength::Small, None, 2 * S);
         let low = said(&mut low, 2 * S);
         assert_eq!(
             (low.awake, low.energy, low.warmth, low.breath),
@@ -736,6 +770,53 @@ mod tests {
         let slept = said(&mut rest, S + SLEEP_AFTER_US);
         assert!(slept.asleep && slept.awake == 0.0 && slept.felt.is_none());
         assert_eq!(slept.breath.unwrap().pace, pai_msgs::MOOD_PACE_SLOWEST);
+    }
+
+    /// "happy, big": the strength after the name. Any other word there and it says nothing.
+    #[test]
+    fn a_step_says_how_strong_its_feeling_is() {
+        for (answer, strength) in [
+            ("happy", FeltStrength::Small),
+            ("happy, small", FeltStrength::Small),
+            (" Happy ,Medium", FeltStrength::Medium),
+            ("happy, big", FeltStrength::Big),
+        ] {
+            assert_eq!(
+                felt(answer),
+                Some(Some((FeltKind::Happy, strength))),
+                "{answer}"
+            );
+            assert_eq!(named(answer), Some(Some(FeltKind::Happy)), "{answer}");
+        }
+        assert_eq!(felt("calm, big"), Some(None));
+        for answer in ["happy, very", "happy, big, sad", "big", "happy big", ","] {
+            assert_eq!(felt(answer), None, "{answer}");
+        }
+    }
+
+    /// Named again, at its strength or a weaker one, it goes on as it began; stronger, it begins anew.
+    #[test]
+    fn a_feeling_that_grows_begins_anew_and_one_that_fades_does_not() {
+        let mut rest = Rest::new(S, None);
+        let held = |rest: &Rest| {
+            let held = rest.held.as_ref().unwrap();
+            (held.strength, held.since_us, held.step.clone())
+        };
+        let steps = [
+            (10, FeltStrength::Small, FeltStrength::Small, 10),
+            (12, FeltStrength::Big, FeltStrength::Big, 12),
+            (14, FeltStrength::Big, FeltStrength::Big, 12),
+            (16, FeltStrength::Small, FeltStrength::Big, 12),
+            (18, FeltStrength::Big, FeltStrength::Big, 12),
+        ];
+        for (at, said, is, since) in steps {
+            rest.named(FeltKind::Happy, said, Some(&format!("t-{at}")), at * S);
+            assert_eq!(
+                held(&rest),
+                (is, since * S, Some(format!("t-{since}"))),
+                "{at}"
+            );
+        }
     }
 
     #[test]
@@ -768,8 +849,8 @@ mod tests {
             state.felt.unwrap()
         };
         let mut rest = Rest::new(S, None);
-        rest.named(FeltKind::Happy, Some("t-1"), 10 * S);
-        rest.named(FeltKind::Happy, Some("t-2"), 14 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, Some("t-1"), 10 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, Some("t-2"), 14 * S);
         let felt = felt_at(&rest, 14 * S);
         assert_eq!(
             (felt.since_us, felt.step.as_deref()),
@@ -777,7 +858,7 @@ mod tests {
         );
         assert_eq!(felt.until_us, 14 * S + FELT_HOLD_US);
         assert_eq!(felt.dials(), FeltKind::Happy.dials());
-        rest.named(FeltKind::Sad, Some("t-3"), 20 * S);
+        rest.named(FeltKind::Sad, FeltStrength::Small, Some("t-3"), 20 * S);
         let felt = felt_at(&rest, 20 * S);
         assert_eq!(
             (felt.kind, felt.since_us, felt.step.as_deref()),
@@ -804,9 +885,9 @@ mod tests {
         assert_eq!(held.strength, FeltStrength::Big);
         assert_eq!(held.dials.energy, 0.5);
         assert_eq!(held.step, Some(step));
-        rest.named(FeltKind::Happy, Some("t-1"), 14 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, Some("t-1"), 14 * S);
         assert_eq!(rest.felt(), Some(FeltKind::Sad));
-        rest.named(FeltKind::Happy, Some("t-2"), 15 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, Some("t-2"), 15 * S);
         let held = rest.held.clone().unwrap();
         assert_eq!(
             (held.kind, held.strength),
@@ -824,7 +905,7 @@ mod tests {
     #[test]
     fn a_tests_calm_ends_a_feeling_at_once() {
         let mut rest = Rest::new(S, None);
-        rest.named(FeltKind::Happy, Some("t-1"), 10 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, Some("t-1"), 10 * S);
         let calm = ask(serde_json::json!({"kind": "calm"}));
         assert_eq!(rest.asked(&calm, 11 * S), Ok(None));
         assert_eq!(rest.felt(), None);
@@ -838,7 +919,7 @@ mod tests {
     #[test]
     fn a_tests_ask_that_is_not_taken_changes_nothing_and_says_why() {
         let mut rest = Rest::new(S, None);
-        rest.named(FeltKind::Happy, Some("t-1"), 10 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, Some("t-1"), 10 * S);
         let held = rest.held.clone();
         for body in [
             serde_json::json!({"kind": "wistful"}),
@@ -901,7 +982,7 @@ mod tests {
     fn calm_ends_a_feeling_once_it_has_been_seen() {
         let mut rest = Rest::new(S, None);
         rest.calm(2 * S);
-        rest.named(FeltKind::Happy, None, 10 * S);
+        rest.named(FeltKind::Happy, FeltStrength::Small, None, 10 * S);
         rest.calm(12 * S);
         rest.calm(10 * S + CALM_WAITS_US - 1);
         assert_eq!(rest.felt(), Some(FeltKind::Happy));

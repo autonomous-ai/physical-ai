@@ -219,7 +219,7 @@ impl Dials {
 }
 
 /// How strongly it is felt, in the mind's own word, which sets the size of what shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeltStrength {
     /// Posture and light alone.
