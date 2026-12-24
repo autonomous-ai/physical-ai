@@ -457,14 +457,19 @@ def happened_once(messages, report):
     began, until = lists[0][0].at_us, max(m.at_us for m, _ in lists) - HAPPENED_WITHIN_US
     came = lambda topic: [m for m in on(messages, topic) if began <= m.at_us <= until]
     wrong = []
+    # A forget takes what was heard and said before it off the list, and the answer to such a line never comes onto it.
+    forgot = [m.at_us for m in on(messages, "memory/forgot_one")]
+    heard_at = {m.payload.get("line"): m.at_us for m in on(messages, "hearing/line")}
+    let_go = lambda m: any(heard_at.get(m.payload.get("answers"), m.at_us) <= at and m.at_us > at - HAPPENED_WITHIN_US for at in forgot)
     heard = of("heard", "heard")
     for line in {m.payload.get("line"): m for m in came("hearing/line")}.values():
         its = [h for ref, h in heard if ref == line.payload.get("line")]
         if len(its) != 1 or (its[0].get("words") or "") != (line.payload.get("words") or ""):
             wrong.append(f"a line heard is there {len(its)} time(s)")
     said, spoken = of("said", "said"), {}
+    went_with = {m.payload["ask"] for m in came("voice/line") if m.payload.get("ask") and let_go(m)}
     for m in came("voice/line"):
-        if (m.payload.get("text") or "").strip() and m.payload.get("own") != "care":
+        if (m.payload.get("text") or "").strip() and m.payload.get("own") != "care" and not let_go(m):
             key = (m.payload.get("ask"), m.payload["text"].strip())
             spoken[key] = spoken.get(key, 0) + 1
     for (ask, text), times in spoken.items():
@@ -472,6 +477,9 @@ def happened_once(messages, report):
         if there != times:
             wrong.append(f"what the lamp said {times} time(s) is there {there}")
     went = [ref for ref, _ in of("outcome", "went")]
+    # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it.
+    by_skill = lambda p, s: p.get("who") == "skills" and (s.get("app") or "") == str(p.get("what")).partition(".")[2] or (
+        p.get("what") == "say.reminders" and s.get("own") == "reminder")
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         # The body's own moves at rest, which nobody asked for, are no entry (World, #12831 c8034591135).
         if ask.payload.get("who") == "body" and not ask.payload.get("cause"):
@@ -481,9 +489,18 @@ def happened_once(messages, report):
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
         by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
-                                                          or what == "say" and any(ref == p.get("ask") for ref, _ in said))
+                                                          or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
+                                                          or what == "say" and p.get("ask") in went_with)
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
+    for at in forgot:
+        before = [listed for m, listed in lists if m.at_us < at][-1:]
+        after = [listed for m, listed in lists if m.at_us > at + HAPPENED_WITHIN_US]
+        gone = {e.get("n") for listed in before for e in listed.get("entries") or [] if e.get("heard") or e.get("said")}
+        kept = {e.get("n") for listed in after for e in listed.get("entries") or []} & gone
+        if gone and after:
+            report.check(not kept, "forget-empties-list", f"the {len(gone)} line(s) heard and said before the forget are off the list" if not kept
+                         else f"{len(kept)} of the {len(gone)} line(s) heard and said before the forget are still on the list")
     counts = {w: wrong.count(w) for w in wrong}
     report.check(not wrong, "happened-once", f"{len(heard)} line(s) heard, {len(said)} said and {len(went)} act(s) ended, each on the list once"
                  if not wrong else "; ".join(f"{w}{f', {n} such' if n > 1 else ''}" for w, n in sorted(counts.items())))
@@ -3081,7 +3098,7 @@ def scene_thought_learned(messages, report, args, requests):
             report.say("WARN", f"{word}-told", "no --thought-asked: the stream's requests were not given")
         elif noted:
             later = [r for r in args.thought_requests if request_us(r) >= noted[0].at_us]
-            told = [r for r in later if re.search(rf"\b{what}, \d", newest_text(r))]
+            told = [r for r in later if re.search(rf"\b{what.replace('_', '[ _]')}, \d", newest_text(r))]
             report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{what}`")
 
 

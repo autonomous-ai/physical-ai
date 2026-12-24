@@ -1476,6 +1476,7 @@ def learned_test():
     expect("thought-learned: a cut move noted as gone on fails", run(learned_scene(lean="went_on")), 1, "FAIL lean-noted")
     expect("thought-learned: a move noted twice fails", run(learned_scene(nod="went_on,left")), 1, "FAIL nod-noted")
     expect("thought-learned: no note at all fails", run(learned_scene().without("learn/notes")), 1, "FAIL lean-noted")
+    expect("thought-learned: told in words passes", run(learned_scene(told=("they: cut in, 0.6 s after", "they: went on, 10.0 s after"))), 0, "PASS nod-told")
     expect("thought-learned: a note the stream is never told fails", run(learned_scene(told=("cut_in, 0.6 s after lean", ""))), 1,
            "FAIL nod-told")
     expect("thought-learned: a lean his call didn't cut fails", run(learned_scene(lean_went="did")), 1, "FAIL lean-ended")
@@ -2083,7 +2084,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, reply=False, in_state=False):
+    def run(*lists, reply=False, in_state=False, forget=None, reminder=False):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -2091,10 +2092,15 @@ def happened_test():
             r.add(at, "world/state" if in_state else "world/happened", {**now, "happened": listed} if in_state else listed, source="lamp_world")
         tell(5.0, {"n": 10, "entries": []})
         r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
-        r.add(23.0, "voice/line", {"ask": "a1", "text": "Okay.", "by": "lamp", "source": "reply"}, source="voice")
+        r.add(23.0, "voice/line", {"ask": "a1", "text": "Okay.", "by": "lamp", "source": "reply", "answers": "l1"}, source="voice")
         r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome="did").outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
         if reply:
             r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
+        if forget:
+            r.add(forget, "memory/forgot_one", {}, source="memory")
+        if reminder:
+            r.add(24.4, "voice/line", {"text": "You have a reminder.", "by": "lamp", "source": "reply", "own": "reminder"}, source="voice")
+            r.outcome(24.5, "remind-1", "remind", who="skills", what="say.reminders", outcome="did")
         for k, entries in enumerate(lists):
             tell(25.0 + 5 * k, {"n": 20, "entries": entries})
         _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
@@ -2118,6 +2124,15 @@ def happened_test():
     expect("happened: a reply told by its words and again by its end fails", run([line, said, nod], [reply], reply=True), 1,
            "FAIL happened-once: voice reply did is there 2")
     expect("happened: a reply told by its words alone passes", run([line, said, nod], [nod], reply=True), 0, "PASS happened-once")
+    rang = {"n": 15, "kind": "said", "at_us": 4, "said": {"text": "You have a reminder.", "by": "lamp", "own": "reminder"}}
+    expect("happened: a reminder told by its words alone passes", run([line, said, nod, rang], [nod], reminder=True), 0, "PASS happened-once")
+    expect("happened: a reminder never told fails", run([line, said, nod], [nod], reminder=True), 1, "FAIL happened-once: ")
+    expect("happened: the answer to a line being forgotten needn't come", run([line, nod], [nod], forget=22.5), 0, "PASS happened-once")
+    expect("happened: with no forget the answer has to come", run([line, nod], [nod]), 1, "what the lamp said 1 time(s) is there 0")
+    _, printed = run([line, said, nod], [nod], forget=27.0)
+    expect("happened: a forget empties the list of words", (int("FAIL forget-" in printed), printed), 0, "PASS forget-empties-list")
+    _, printed = run([line, said, nod], [line, said, nod], forget=27.0)
+    expect("happened: words still there after a forget fail", (int("FAIL forget-" in printed), printed), 1, "2 of the 2 line(s)")
     expect("happened: an entry whose words change fails", run([line, said, nod], [dict(line, heard={"words": "I need"}), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
