@@ -44,7 +44,7 @@
     const call = c => c ? (c.open ? "for it" + (c.why ? ": " + plain(c.why) : "") : "not for it" + (c.why ? ": " + plain(c.why) : "")) : "not judged yet";
     if (e.heard) {
       const x = e.heard, whose = x.who || (x.face ? "face " + x.face : null);
-      return { by: "heard", quote: x.words || null, open: line, words: [x.words ? null : "a sound with no words" + (x.sound ? ": " + plain(x.sound) : ""), whose, x.faced ? "turned to it" : "not turned to it", call(x.called), x.care ? "care" : null].filter(Boolean) };
+      return { by: "heard", quote: x.words || null, open: line, words: [x.words ? null : "no words came" + (x.sound ? ": " + plain(x.sound) : ""), whose, x.faced ? "turned to it" : "not turned to it", call(x.called), x.care ? "care" : null].filter(Boolean) };
     }
     if (e.judged) return { by: "judged", quote: null, open: line, words: [(e.ref || "a line") + " was " + call(e.judged)] };
     if (e.said) return { by: "said", quote: e.said.text, open: act, words: [e.said.answers ? "answers " + e.said.answers : null, e.said.app ? "for " + plain(e.said.app) : null, e.said.cut ? "cut short" : null, e.said.care ? "care" : null].filter(Boolean) };
