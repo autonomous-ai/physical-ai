@@ -131,6 +131,9 @@ class Ends:
             self.uses[program] = {name for name, other in homes.items() if other.resolve() in folders}
         self.shared, self.code = shared_names(repo), {}
         self.programs = set(data["programs"]) | {p for p in homes if (repo / f"os/deploy/product/{p}.service").is_file()}
+        # a library that one program alone links is that program's code; one that many link says nothing of each
+        linked = {lib: [p for p, uses in self.uses.items() if lib in uses] for lib in homes if lib not in self.programs}
+        self.owned = {lib: by[0] for lib, by in linked.items() if len(by) == 1 and by[0] in self.programs}
 
     def names_it(self, program, name):
         if program not in self.homes:
@@ -148,6 +151,7 @@ class Ends:
                 for sort, programs in kinds.items():
                     code.setdefault(sort, {}).update(programs)
         seen = {p for p in code.get(kind, {}) if p in self.programs}
+        seen |= {self.owned[lib] for lib in code.get(kind, {}) if lib in self.owned}
         later, alone = set(), set()
         for program, flag in self.links.get((name, kind), ()):
             by_library = any(library in self.uses.get(program, ()) for library in code.get(kind, {}))
@@ -161,6 +165,8 @@ class Ends:
 
     def of(self, program, kind):
         named = {n for n, kinds in self.names.items() if "*" not in n and program in kinds.get(kind, {})}
+        own = {program} | {lib for lib, owner in self.owned.items() if owner == program}
+        named |= {n for n, kinds in self.names.items() if "*" not in n and own & set(kinds.get(kind, {}))}
         named |= {n for (n, k), links in self.links.items() if k == kind and any(p == program for p, _ in links)}
         return sorted(named)
 

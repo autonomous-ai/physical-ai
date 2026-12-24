@@ -392,9 +392,9 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   person's words, and no topic carries those.
 - **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual
   lamp's `DIR/scene-clock` and `pai-sim-scene`): the lines and the world
-  view it reads, its times above and what it says follow the scene. Every
-  service, the store's days and `memory/forgot` stay on the lamp's own
-  clock. A clock file that can't be read ends the start.
+  view it reads, its times above and what it says follow the scene, and so
+  do the forgets it tells (`memory/forgot`, `memory/forgot_one`). Every
+  service and the store's days stay on the lamp's own clock. A clock file that can't be read ends the start.
 - **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
   own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
   while the eyes said within the last 1.5 s that it is still the same
