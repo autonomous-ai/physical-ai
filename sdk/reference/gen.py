@@ -310,14 +310,15 @@ def split_top(text: str, sep: str = ",") -> list[str]:
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def parse_fields(body: str, public: bool = True) -> list[tuple[str, str, str, list[str]]]:
+def parse_fields(body: str, public: bool = True, private: bool = False) -> list[tuple[str, str, str, list[str]]]:
     """Each `pub name: Type` of a struct body (each `name: Type` of an enum
-    variant's, with `public` false), with its doc and attributes."""
+    variant's, with `public` false; both kinds with `private`), with its doc
+    and attributes."""
     out = []
     lines = body.split("\n")
     i = 0
     while i < len(lines):
-        m = re.match(r"\s*pub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*(.*)$", lines[i]) if public else \
+        m = re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)" + ("?" if private else "") + r"(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i]) if public else \
             re.match(r"\s*(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i])
         if not m:
             i += 1
@@ -469,7 +470,9 @@ class Rust:
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             fields = []
-            for fname, rust, fdoc, fattrs in parse_fields(body):
+            # A struct that serde writes puts its private fields on the wire too (`Hardware`).
+            written = any(a.startswith("#[derive") and re.search(r"\bSerialize\b", a) for a in attrs)
+            for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
