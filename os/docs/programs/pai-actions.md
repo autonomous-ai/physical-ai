@@ -92,6 +92,6 @@ Until there is one, its own tests are the real check.
 
 - `os/crates/actions/src/lib.rs`: the list of functions, with the words the model reads, and the `Executive` that does one.
 - `os/crates/actions/src/server.rs`: one call from start to end (`answer`), and who may ask (`CALLERS`).
-- `os/crates/actions/src/sound.rs` and `os/crates/actions/src/light.rs`: the volume's rules and the light's.
+- `os/crates/actions/src/sound.rs`: the volume's rules.
 - `os/crates/actions/src/schedule.rs`: the timer and reminder tools, and what the model is told after each.
 - The long pages: [actions.md](../actions.md) and [tools.md](../tools.md).
