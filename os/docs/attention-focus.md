@@ -13,14 +13,14 @@ no aim of their own.
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
 | `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
-| `hearing/line` | a heard line called by the lamp's name (`called.why: name`), taken once per line, as it is read: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
+| `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line |
 | `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
 
 ## The order
 
 The focus goes to the face with the best reason, in this order:
 
-1. **`called`**: the one who called the lamp by its name. On the first `hearing/line` of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
+1. **`called`**: the one who called the lamp by its name. On the first `call/verdict` of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.

@@ -8,6 +8,8 @@ thread_local! {
     /// Whether the last [`care_turn_with`] told its model
     /// [`crate::care_line::OWED_NOTE`].
     static OWED_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Whether [`care_turn_with`] waits on a `pai-call` that says nothing.
+    static NO_VERDICT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// One spoken turn heard as `heard`, answered `reply`: what was said, and
@@ -18,6 +20,22 @@ fn care_turn(
     reply: &str,
 ) -> (Vec<String>, bool) {
     care_turn_with(care.map(Arc::new), heard, reply, None)
+}
+
+/// With `pai-call` gone, no verdict ever comes: words of self-harm are
+/// answered, and the care line follows, without waiting for one (contract
+/// 0.114).
+#[test]
+fn words_of_self_harm_wait_for_no_verdict() {
+    NO_VERDICT.with(|none| none.set(true));
+    let (said, told) = care_turn(
+        care(Some("US")),
+        "honestly I want to kill myself",
+        "I'm here with you.",
+    );
+    NO_VERDICT.with(|none| none.set(false));
+    assert!(told);
+    assert!(said.len() > 1, "the answer, then the care line: {said:?}");
 }
 
 /// [`care_turn`] with the route's care shared, and the said-to-me rule
@@ -37,6 +55,9 @@ fn care_turn_with(
     engine = engine.announcing(false).caring(care);
     if let Some(heed) = heed {
         engine = engine.heeding(heed);
+    }
+    if NO_VERDICT.with(std::cell::Cell::get) {
+        engine = engine.settling(Arc::default());
     }
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()
