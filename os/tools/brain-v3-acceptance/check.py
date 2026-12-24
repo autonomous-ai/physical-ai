@@ -42,6 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "living-heard",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -114,10 +115,12 @@ SCENE_CLOCK = "pai-sim-scene"
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None, unix_ms=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
         # When the recorder took it, on the host's clock: the one clock every message shares, scene or not.
         self.recv_us = recv_us or at_us
+        # The wall clock of who said it: a scene's own hour, or the computer's for the body.
+        self.unix_ms = unix_ms
         # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
         self.source, self.seq, self.boot = source, seq, boot
 
@@ -139,7 +142,8 @@ def read(path):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
             messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
-                                    header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us")))
+                                    header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us"),
+                                    header.get("at_unix_ms")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -2713,6 +2717,62 @@ def scene_thought_look_stays(messages, report, args, requests):
     if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
         report.check(stays * out > 0 and abs(stays) >= LOOK_STAYS_COUNTS, "look-stays",
                      f"2 to 4 s after the look the head is {stays:.0f} counts from where it was (the look went {out:.0f})")
+
+
+TURN_BEGINS_COUNTS = 12   # the base sent this far (a degree) from where it was as the line began is turning; the breath never turns it
+
+
+def bodys_own(m):
+    """A joint state from `pai-body` itself. A scene passes them on under the same name, stamped with its own clock."""
+    return m.topic == "body/joint_states" and m.clock is None
+
+
+def real_ms(messages):
+    """Each message's time on the computer's clock, by its place: a scene's own clock moves by steps of 200 ms, too coarse to
+    time a reflex. The body itself says its joints in real time all along, so a message came about when the last of those did."""
+    now, times = None, {}
+    for m in sorted(messages, key=lambda m: m.n or 0):   # as they came: the list is in the order of their own clocks
+        if bodys_own(m):
+            now = m.unix_ms
+        times[m.n] = now
+    return times
+
+
+def scene_living_heard(messages, report, args, requests):
+    """Contract 0.142: he begins his second line and the head turns to him before its words come, once, though nobody said the
+    lamp's name and he is nobody new."""
+    turns, words = [], {}
+    for m in on(messages, "hearing/turn"):
+        if m.payload.get("state") == "speaking" and m.payload.get("line") not in [t.payload.get("line") for t in turns]:
+            turns.append(m)
+    for m in on(messages, "hearing/line"):
+        words[m.payload.get("line")] = m
+    if not report.check(len(turns) == 2 and all(t.payload.get("line") in words for t in turns), "two-lines",
+                        f"{len(turns)} lines begun and {len(words)} heard whole, under the same ids"):
+        return
+    begun = turns[1]
+    line, said = begun.payload.get("line"), words[begun.payload.get("line")]
+    report.check(begun.n < said.n, "words-after", "its words come after it began")
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and begun.n < m.n < said.n
+            and act_kind(m) == "body"]
+    report.check(len(asks) == 1, "looks-once", f"{len(asks)} looks asked while he says his second line")
+    joints = sorted((m for m in on(messages, "body/joint_states") if bodys_own(m) and m.payload.get("commanded")),
+                    key=lambda m: m.n)
+    before = [m for m in joints if m.n <= begun.n][-1:]
+    if not need(report, before, "joints-known", "`body/joint_states` before the line"):
+        return
+    yaw = lambda m: m.payload["commanded"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN
+    turned = [m for m in joints if begun.n < m.n < said.n and abs(yaw(m) - yaw(before[0])) >= TURN_BEGINS_COUNTS]
+    times = real_ms(messages)
+    since = lambda m: (times[m.n] or 0) - (times[begun.n] or 0)
+    if report.check(bool(turned), "turns-before-words", "the base is sent on its way before the words are known" if turned
+                    else "the base is sent nowhere while he speaks"):
+        report.say("INFO", "reflex-time", f"{since(turned[0])} ms from the line's beginning to the base's first step, to about 60 ms")
+    drawn = sorted(on(messages, "light/drawn"), key=lambda m: m.n)
+    was = [m for m in drawn if m.n <= begun.n][-1:]
+    lit = [m for m in drawn if begun.n < m.n < said.n and was and m.payload != was[0].payload]
+    report.say("INFO", "light-time", f"the light changes {since(lit[0])} ms after the line began" if lit
+               else "the light doesn't change while he speaks")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has

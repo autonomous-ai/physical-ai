@@ -21,6 +21,9 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The ring as the lamp draws it (`ring_film.rs`): the lamp's own face, no worker and no device.
+pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
 # The lamp's local time (`scene-clock DIR --at HH:MM`): the hour of the day as the parts read it, from the system's zone.
 pai-local-time = { path = "../local-time" }
 serde.workspace = true

@@ -309,6 +309,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-stand-fold --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "I heard you: the head turns to who begins a line, before its words (fails until 0.142 is in)"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py living-heard --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.lampsim" --no-build
