@@ -1299,7 +1299,7 @@ impl VoiceRemarked {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineBy {
-    /// The lamp's own words: its answers, its fixed phrases.
+    /// The lamp's own words: its answers, its remarks, its fixed phrases.
     Lamp,
     /// A paired computer's `say`, word for word.
     Computer,

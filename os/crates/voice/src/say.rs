@@ -1968,6 +1968,8 @@ impl Ticket {
             LineSource::Exact if self.skill == TURN_SKILL => {
                 (LineBy::Computer, self.line.by.clone())
             }
+            // A remark the talker words is the lamp's own, whoever's words it carries.
+            LineSource::Exact if self.skill == MIND_SKILL => (LineBy::Lamp, None),
             LineSource::Exact => (LineBy::Skill, Some(self.skill.clone())),
         };
         Some(SaidLine {
@@ -8625,6 +8627,12 @@ mod tests {
         assert_eq!(
             said("stand-up", None, "Stand up.", LineSource::Exact).map(|line| (line.by, line.app)),
             Some((LineBy::Skill, Some("stand-up".into())))
+        );
+        // What the talker says is the lamp's own, not a skill's.
+        assert_eq!(
+            said(MIND_SKILL, None, "What was that knock?", LineSource::Exact)
+                .map(|line| (line.by, line.app)),
+            Some((LineBy::Lamp, None))
         );
         // A cached phrase is the lamp's own.
         assert_eq!(

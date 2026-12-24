@@ -1692,6 +1692,8 @@ mod tests {
                 to: SaidTo::Client("c_1".into())
             }]
         );
+        // A remark of the lamp's own is not a reply said to the owner alone.
+        assert!(said(json!({"text": "Hi.", "by": "lamp", "source": "exact"})).is_empty());
         // One that names nobody, a skill's line, a recording and an empty
         // line are not sent.
         assert!(said(json!({"text": "Hi.", "by": "computer", "source": "exact"})).is_empty());

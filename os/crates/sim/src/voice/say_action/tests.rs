@@ -170,7 +170,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
         .unwrap();
     assert_eq!(
         (line.by, line.ask.as_deref()),
-        (LineBy::Skill, Some("d-1-s1"))
+        (LineBy::Lamp, Some("d-1-s1"))
     );
     let outcome: RobotOutcome = outcomes
         .recv(Duration::from_secs(30))

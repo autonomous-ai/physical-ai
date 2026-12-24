@@ -397,8 +397,8 @@ pub fn serve_say_in(
 /// Tells a word-for-word line on `voice/line`, as the real voice does when it
 /// begins to play (`SaidLine`, docs/msgs.md): the words, `source` `exact`, and
 /// `by` `computer` with the computer's id as `app` for pai-control's say, or
-/// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
-/// told: pai-control's line without `by` is a written turn for the model
+/// `by` `skill` with the skill's name (`pai say` is `bridge`), or `by` `lamp`
+/// with no `app` for the talker's own words. Nothing else is told: pai-control's line without `by` is a written turn for the model
 /// (there is none here), a cue has no words, and an empty line is none. A
 /// line said for a Brain v3 ask on `voice/say` names that ask (`ask`).
 fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) {
@@ -409,9 +409,11 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         return;
     };
     let (by, app) = match (skill, asked["by"].as_str()) {
-        ("control", Some(computer)) => (LineBy::Computer, computer),
+        ("control", Some(computer)) => (LineBy::Computer, Some(computer)),
         ("control", None) => return,
-        (skill, _) => (LineBy::Skill, skill),
+        // The talker's words are the lamp's own.
+        ("mind", _) => (LineBy::Lamp, None),
+        (skill, _) => (LineBy::Skill, Some(skill)),
     };
     let text = text.trim();
     if text.is_empty() {
@@ -421,7 +423,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         text: text.to_owned(),
         by,
         source: LineSource::Exact,
-        app: Some(app.to_owned()),
+        app: app.map(str::to_owned),
         request: None,
         cut: false,
         scope: None,
