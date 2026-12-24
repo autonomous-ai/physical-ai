@@ -5112,7 +5112,9 @@ fn breathing_run(
         &mut clock,
         limits,
         Some(HOME),
-        Some(standing(100, 60)),
+        // At rest it stays up for the whole run: a lamp left alone for
+        // `awake` seconds folds.
+        Some(standing(100, u16::try_from(seconds.max(60)).unwrap())),
         None,
         move || Some((mood_told(mood_at.get()).0, 60)),
         move || {
