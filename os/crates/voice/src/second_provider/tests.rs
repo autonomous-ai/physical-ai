@@ -125,6 +125,10 @@ struct Script {
     silent_once: Mutex<Vec<&'static str>>,
     /// Every sentence asked of the voice, in order.
     spoken: Mutex<Vec<String>>,
+    /// Of an answer's pieces, whether each was asked as a later one.
+    later: Mutex<Vec<bool>>,
+    /// When the audio given to the speaker was said to end, by request.
+    audio_ends: Mutex<Vec<(u64, Instant)>>,
     /// Pieces the voice could not start twice (`services::UNSAID`, #4338).
     unsaid: &'static [&'static str],
     /// Speech of this sentence never ends.
@@ -378,6 +382,19 @@ impl Services for Script {
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
         self.told_only.lock().unwrap().push(only);
         self.chat(messages)
+    }
+
+    fn speak_for(
+        &self,
+        text: String,
+        turn: net::Turn,
+    ) -> BoxStream<'static, net::Result<Vec<i16>>> {
+        self.later.lock().unwrap().push(turn.later);
+        self.speak(text)
+    }
+
+    fn audio_ends(&self, request: u64, at: Instant) {
+        self.audio_ends.lock().unwrap().push((request, at));
     }
 
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
@@ -23926,6 +23943,35 @@ async fn a_piece_not_started_twice_is_said_with_the_next_one() {
             "complete".into(),
         ]
     );
+}
+
+/// The voice is told what it needs to wait well for an answer's later
+/// pieces: which they are, and when the audio given to the speaker so far
+/// ends, later with each piece's audio.
+#[tokio::test]
+async fn the_voice_is_told_the_later_pieces_and_when_the_audio_ends() {
+    let said = [
+        "The first one is here.",
+        "The second one is here.",
+        "The third one follows.",
+    ];
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text(&said.join(" ")), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false);
+    let began = Instant::now();
+    engine.submit(written(1, "Tell me three things."));
+    turn(&mut engine).await;
+    assert_eq!(*script.spoken.lock().unwrap(), said);
+    assert_eq!(*script.later.lock().unwrap(), [false, true, true]);
+    let ends = script.audio_ends.lock().unwrap();
+    assert_eq!(ends.len(), 3);
+    assert!(ends.iter().all(|(request, _)| *request == 1));
+    assert!(ends.windows(2).all(|two| two[0].1 < two[1].1), "{ends:?}");
+    // Three pieces of 1,500 samples at 24 kHz.
+    assert!(ends[2].1 >= began + Duration::from_micros(3 * 62_500));
 }
 
 /// #4338: the answer's last piece not started twice has nothing to go

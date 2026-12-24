@@ -170,7 +170,11 @@ async fn stream_reply(
                 shared,
                 &mut speech,
                 piece.clone(),
-                net::Turn { request, heard_at },
+                net::Turn {
+                    request,
+                    heard_at,
+                    later: false,
+                },
             );
             tx.send((piece, packets, false))
                 .await
