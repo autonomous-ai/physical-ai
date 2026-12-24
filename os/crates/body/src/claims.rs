@@ -314,7 +314,8 @@ fn admitted(
             })?
         }
         Some(_) => return Err(REFUSED),
-        None => clips::look(&ask.r#move, ask.level)
+        None => clips::posture(&ask.r#move)
+            .or_else(|| clips::look(&ask.r#move, ask.level))
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
@@ -387,6 +388,8 @@ fn reason(why: &str) -> &'static str {
         "replaced"
     } else if why == moves::CANT_STAND {
         "not_standing"
+    } else if why == moves::RAISED {
+        "interrupted"
     } else if why == moves::TURN_TAKEN {
         BodyMoveRequest::PLAYING
     } else if why.contains("servo reads in a row were missed") {
@@ -479,7 +482,10 @@ impl Ledger {
                     since: at,
                 }
             };
-            let outcome = if reason(why) == "servo" || why == moves::CANT_STAND {
+            // A `stand` or `fold` that what keeps the lamp as it is doesn't let happen has failed.
+            let kept = clips::posture(name).is_some()
+                && ["hand", "paused", "asleep"].contains(&reason(why));
+            let outcome = if reason(why) == "servo" || why == moves::CANT_STAND || kept {
                 Went::Failed
             } else if interrupted {
                 Went::Cut
@@ -501,7 +507,9 @@ impl Ledger {
             .zip(current)
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
-            let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
+            // The arm got there, whatever the head does or a hand holds by then.
+            let there = glimpse.gesture_finished && clips::posture(motion.name).is_some();
+            let cut = !there && (!glimpse.gesture_finished || glimpse.hand || current.is_some());
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {

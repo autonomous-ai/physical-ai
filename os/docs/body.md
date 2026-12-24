@@ -5241,6 +5241,23 @@ move. If it plays, it eases out as any cut one does; if it waits, it's let go. I
 `dropped`, why `withdrawn`, under its own id, and no other move is touched. A move that has already ended is
 refused `over`.
 
+**Standing and folding because it was asked to** (`stand`, `fold` on `body/move`, contract 0.119). Each has
+the head's turn like any other move, and is over once the lamp is there: `did`, at once if it is so already.
+`body/now` says it plays until then, and what is asked next with its id as `instead` ends it.
+
+- **`stand`** raises the lamp to the height in force, **`fold`** lowers it. What the body does once folded is as ever.
+- **It then stays so, whatever `--awake-seconds`, `QUIET_STAND` and a face in front of it say.** This changes it:
+  the next `stand` or `fold`; being called by name or spoken to, or any move, which stand a folded lamp, and it
+  stays up; and the body's own safety.
+- **Kept down for a reason of its own** (a rest after a load or heat, its seat, the plug, a pause, a hand's sleep,
+  a slump) a `stand` ends `failed` with why: `paused`, `asleep`, `hand`, or `not_standing` for the rest. It isn't
+  kept for later. An arm joint at the warm mark (55 degrees) ends the staying up too: the lamp then folds
+  by its clocks, calmly, before the strain guard would sit it down.
+- **A person's stop,** or a claim that lapses, ends one on its way as `cut`; the arm goes on to a rest by the body's clocks.
+- **Nobody asked yet, or `act/now` older than its 3 s** (`act_in.rs`: `pai-act` is gone): the body's own clocks, as before.
+
+The mood socket and `body/request` know neither name.
+
 **What plays now** (`body/now`, `BodyNow`): the id of the ask that plays, or `called` while the body looks to
 someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
 id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
