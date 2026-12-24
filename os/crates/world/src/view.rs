@@ -237,6 +237,9 @@ fn news_of(kind: WorldEventKind) -> Option<&'static str> {
         | Kind::Talking
         | Kind::TalkingOver
         | Kind::FacedLine
+        | Kind::Heard
+        | Kind::Judged
+        | Kind::Said
         | Kind::Health => return None,
     })
 }
