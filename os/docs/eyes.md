@@ -5,7 +5,8 @@
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds the faces in what it sees and says on the bus where in the
-picture each is (`humans/faces/tracked`). It sends the body nothing: which
+picture each is, and how old that picture is (`humans/faces/tracked`, whose
+`age_ms` is left out when the camera gives no time). It sends the body nothing: which
 face the head turns to is `pai-attention`'s, on `body/gaze_command`
 ([attention-focus.md](attention-focus.md), "Aiming the head"). It
 also says each frame the camera makes on `camera/image`, and that topic
@@ -86,6 +87,12 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   ([attention-focus.md](attention-focus.md), "Aiming the head").
   `--body-socket`, which units from before it pass, is taken once and
   ignored.
+- A face keeps its passing id by where it is from one picture to the next,
+  with the head's own turn between the two taken out: the eyes read where the
+  camera pointed for each picture from `body/joint_states`, and a turn moves
+  the picture by what the body aims the head with (`head_settle::CAMERA_TURN`).
+  With no reading near one of the two pictures it goes by the picture alone.
+  They read the joints with `PAI_EYES_SPEAKING_STEADY=on`, the product's.
 - No frame is written anywhere other than the camera stream's file ("The
   camera stream" below), kept between looks or sent anywhere, but for one:
   with `PAI_EYES_NPU=shadow` or `on`, each

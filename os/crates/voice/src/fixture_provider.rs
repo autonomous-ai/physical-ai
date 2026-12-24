@@ -926,6 +926,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
+        | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,

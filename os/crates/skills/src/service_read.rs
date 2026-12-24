@@ -53,7 +53,8 @@
 //!   NOT_LINKED`, never one that couldn't be reached) says so once, as
 //!   exact words behind the same gate, kept per skill ([`Room::link_note`])
 //!   until a read of it succeeds again. Off, a refused read says nothing.
-use pai_msgs::{SkillTask, SkillTaskStage};
+use crate::impulses::RunWent;
+use pai_msgs::{SkillTask, SkillTaskStage, Went};
 use pai_services::{serve::NOT_LINKED, spoken};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -501,6 +502,21 @@ impl Closed {
         }
     }
 
+    /// For `robot/outcome`.
+    fn code(self) -> &'static str {
+        match self {
+            Self::NoOwner => "no_owner",
+            Self::Private => "private",
+            Self::Paused => "paused",
+            Self::Quiet => "quiet",
+            Self::NotAlone => "not_alone",
+            Self::NotOwner => "not_owner",
+            Self::Nobody => "nobody",
+            Self::VoiceHeard => "voice_heard",
+            Self::AnotherRead => "another_read",
+        }
+    }
+
     /// Someone came: the lamp stops with [`STOP_LINE`]. Anything else ends
     /// it with nothing said, as nobody is there to tell, or it may not speak.
     fn someone_came(self) -> bool {
@@ -585,10 +601,10 @@ pub trait Room {
 /// Runs a read that came due, and says how it went for the journal:
 /// `read N`, `skipped: <why>`, `stopped: <why>, N of M read` or
 /// `not read: <why>`. Counts and the gate's words only.
-pub fn run(step: &ReadStep, room: &mut impl Room) -> String {
+pub fn run(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
     let taken = match wait_for_gate(room) {
         Ok(taken) => taken,
-        Err(skipped) => return skipped,
+        Err(why) => return (skipped(why), RunWent::not_made(why.code())),
     };
     let outcome = speak(step, room);
     if let Some(taken) = taken {
@@ -785,7 +801,7 @@ fn tell_within(
     }
     let taken = match wait_for_gate_within(room, within, quiet_drops) {
         Ok(taken) => taken,
-        Err(skipped) => return skipped,
+        Err(why) => return skipped(why),
     };
     let all = lines.len();
     let mut outcome = format!("told {all}");
@@ -815,7 +831,7 @@ fn tell_within(
 /// Waits up to [`WAIT`] for the gate to stay open [`STEADY`] and the
 /// lamp's turn: the turn taken (none with no [`Room::turns`]), or why it
 /// was skipped, for the journal.
-fn wait_for_gate<R: Room>(room: &mut R) -> Result<Option<Taken<'static>>, String> {
+fn wait_for_gate<R: Room>(room: &mut R) -> Result<Option<Taken<'static>>, Closed> {
     wait_for_gate_within(room, WAIT, false)
 }
 
@@ -825,7 +841,7 @@ fn wait_for_gate_within<R: Room>(
     room: &mut R,
     within: Duration,
     quiet_drops: bool,
-) -> Result<Option<Taken<'static>>, String> {
+) -> Result<Option<Taken<'static>>, Closed> {
     let began = room.now_ms();
     let turns = room.turns();
     let mut steady: Option<u64> = None;
@@ -844,9 +860,9 @@ fn wait_for_gate_within<R: Room>(
         });
         match judged {
             // Nobody to wait for: never on a lamp with no owner's face.
-            Err(Closed::NoOwner) => return Err(format!("skipped: {}", Closed::NoOwner.words())),
+            Err(Closed::NoOwner) => return Err(Closed::NoOwner),
             Err(Closed::Quiet) if quiet_drops => {
-                return Err(format!("skipped: {}", Closed::Quiet.words()));
+                return Err(Closed::Quiet);
             }
             Err(why) => {
                 steady = None;
@@ -878,7 +894,7 @@ fn wait_for_gate_within<R: Room>(
             }
         }
         if now.saturating_sub(began) >= within.as_millis() as u64 {
-            return Err(format!("skipped: {}", last.words()));
+            return Err(last);
         }
         room.wait(POLL);
     };
@@ -887,14 +903,17 @@ fn wait_for_gate_within<R: Room>(
 
 /// A read whose gate opened, with the lamp's turn: the read itself and
 /// its lines, each behind the gate again.
-fn speak(step: &ReadStep, room: &mut impl Room) -> String {
+fn speak(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
     let args = match step.args(room.local()) {
         Ok(args) => args,
-        Err(why) => return format!("not read: {why}"),
+        Err(why) => return (format!("not read: {why}"), RunWent::not_made("not_read")),
     };
     let answer = match room.read(&args) {
         Ok(answer) => answer,
-        Err(why) => return not_read(step, room, &why),
+        Err(why) => {
+            let went = RunWent::over(Went::Failed, "not_read", None);
+            return (not_read(step, room, &why), went);
+        }
     };
     // Read: linked again, so a link lost later is told again.
     if room.link_note() == Some(true) {
@@ -905,9 +924,14 @@ fn speak(step: &ReadStep, room: &mut impl Room) -> String {
     for (at, line) in lines.iter().enumerate() {
         // Judged again before each line: the count's, then each item's.
         let read = at.saturating_sub(1);
+        let went = |went, why| RunWent {
+            begun: at > 0,
+            ..RunWent::over(went, why, None)
+        };
         if let Err(why) = judge_through_blinks(room) {
+            let ended = went(Went::Dropped, why.code());
             if at == 0 {
-                return format!("stopped: {} before a word", why.words());
+                return (format!("stopped: {} before a word", why.words()), ended);
             }
             if why.someone_came() {
                 let _ = room.say(STOP_LINE);
@@ -916,15 +940,21 @@ fn speak(step: &ReadStep, room: &mut impl Room) -> String {
                 } else {
                     "someone came in"
                 };
-                return format!("stopped: {why}, {read} of {items} read");
+                return (format!("stopped: {why}, {read} of {items} read"), ended);
             }
-            return format!("stopped: {}, {read} of {items} read", why.words());
+            let words = format!("stopped: {}, {read} of {items} read", why.words());
+            return (words, ended);
         }
         if let Err(why) = room.say(line) {
-            return format!("stopped: a line was not said ({why}), {read} of {items} read");
+            let words = format!("stopped: a line was not said ({why}), {read} of {items} read");
+            return (words, went(Went::Failed, "unsaid"));
         }
     }
-    format!("read {items}")
+    let went = RunWent {
+        begun: true,
+        ..RunWent::default()
+    };
+    (format!("read {items}"), went)
 }
 
 /// A read `pai-services` refused, `why`, for the journal. Refused because
@@ -950,6 +980,11 @@ fn not_read(step: &ReadStep, room: &mut impl Room, why: &str) -> String {
         }
         Err(not) => format!("not read: {said}; not told ({not})"),
     }
+}
+
+/// The journal's words for a gate that never opened.
+fn skipped(why: Closed) -> String {
+    format!("skipped: {}", why.words())
 }
 
 /// The gate judged before a line: the owner not told, or nobody, is
@@ -1455,7 +1490,7 @@ mod tests {
             ),
         ] {
             let mut lamp = Lamp::new(vec![seen], events());
-            assert_eq!(run(&calendar(), &mut lamp), why);
+            assert_eq!(run(&calendar(), &mut lamp).0, why);
             assert!(lamp.said.is_empty() && lamp.reads.is_empty());
             assert!(lamp.now - 1_000 >= WAIT.as_millis() as u64, "waited");
         }
@@ -1527,7 +1562,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], events());
         lamp.turns = Some(turns);
         lamp.other_ends_at = Some(120_000);
-        assert_eq!(run(&calendar(), &mut lamp), "read 2");
+        assert_eq!(run(&calendar(), &mut lamp).0, "read 2");
         let first = lamp.said_at[0];
         assert!(
             first >= 120_000 + (AFTER_ANOTHER + STEADY).as_millis() as u64,
@@ -1550,7 +1585,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], events());
         lamp.turns = Some(turns);
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "skipped: another read under way"
         );
         assert!(lamp.reads.is_empty() && lamp.said.is_empty());
@@ -1622,7 +1657,7 @@ mod tests {
                     turns,
                     answer,
                 };
-                std::thread::spawn(move || run(&step, &mut room))
+                std::thread::spawn(move || run(&step, &mut room).0)
             })
             .collect();
         for read in reads {
@@ -1850,7 +1885,7 @@ mod tests {
             {"name": "Plans"},
         ]});
         let mut lamp = Lamp::new(vec![alone()], answer);
-        assert_eq!(run(&drive, &mut lamp), "read 2");
+        assert_eq!(run(&drive, &mut lamp).0, "read 2");
         assert_eq!(
             lamp.said,
             ["2 items from Google Drive.", "Tax 2026.", "Plans."]
@@ -1921,7 +1956,7 @@ mod tests {
     #[test]
     fn the_owner_alone_hears_it() {
         let mut lamp = Lamp::new(vec![alone()], events());
-        let outcome = run(&calendar(), &mut lamp);
+        let outcome = run(&calendar(), &mut lamp).0;
         assert_eq!(outcome, "read 2");
         assert_eq!(lamp.reads.len(), 1);
         assert_eq!(lamp.said.len(), 3);
@@ -1936,7 +1971,7 @@ mod tests {
         let mut two = alone();
         two.faces = Some(2);
         let mut lamp = Lamp::new(vec![two], events());
-        assert_eq!(run(&calendar(), &mut lamp), "skipped: not alone");
+        assert_eq!(run(&calendar(), &mut lamp).0, "skipped: not alone");
         assert!(lamp.reads.is_empty() && lamp.said.is_empty());
         assert!(lamp.now - 1_000 >= WAIT.as_millis() as u64);
     }
@@ -1950,7 +1985,7 @@ mod tests {
         let mut seen = vec![heard; 200];
         seen.push(alone());
         let mut lamp = Lamp::new(seen, events());
-        assert_eq!(run(&calendar(), &mut lamp), "read 2");
+        assert_eq!(run(&calendar(), &mut lamp).0, "read 2");
         assert!(lamp.now - 1_000 >= 200 * POLL.as_millis() as u64);
     }
 
@@ -1966,7 +2001,7 @@ mod tests {
         }
         let mut lamp = Lamp::new(seen, events());
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "skipped: the owner not in view"
         );
         assert!(lamp.said.is_empty());
@@ -2081,16 +2116,38 @@ mod tests {
         let mut quiet = alone();
         quiet.quiet = true;
         let mut lamp = Lamp::new(vec![quiet], events());
-        assert_eq!(run(&calendar(), &mut lamp), "skipped: quiet hours");
+        assert_eq!(run(&calendar(), &mut lamp).0, "skipped: quiet hours");
         assert!(lamp.reads.is_empty() && lamp.said.is_empty());
         let mut none = alone();
         none.owner_known = false;
         let mut lamp = Lamp::new(vec![none], events());
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "skipped: no owner's face enrolled"
         );
         assert_eq!(lamp.now, 1_000);
+    }
+
+    /// Each read says how it ended as a fact, for `robot/outcome` (contract 0.115).
+    #[test]
+    fn a_read_says_how_it_ended() {
+        let two = || Seen {
+            faces: Some(2),
+            ..alone()
+        };
+        let ended = |lamp: &mut Lamp| {
+            let (_, went) = run(&calendar(), lamp);
+            let (went, why, _) = went.ended();
+            (went, why.map(str::to_owned))
+        };
+        let why = |code: &str| Some(code.to_owned());
+        let whole = &mut Lamp::new(vec![alone()], events());
+        assert_eq!(ended(whole), (Went::Did, None));
+        let never_alone = &mut Lamp::new(vec![two()], events());
+        assert_eq!(ended(never_alone), (Went::Dropped, why("not_alone")));
+        let mut met = Lamp::new(vec![alone()], events());
+        met.after_read = Some((2, two()));
+        assert_eq!(ended(&mut met), (Went::Cut, why("not_alone")));
     }
 
     /// "A second face mid-read": it stops after the item said and says
@@ -2103,7 +2160,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], events());
         lamp.after_read = Some((2, two));
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "stopped: someone came in, 1 of 2 read"
         );
         assert_eq!(
@@ -2119,7 +2176,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], events());
         lamp.after_read = Some((1, heard));
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "stopped: a voice heard, 0 of 2 read"
         );
         assert_eq!(lamp.said.last().unwrap(), STOP_LINE);
@@ -2127,7 +2184,10 @@ mod tests {
         private.private = Some("the privacy switch is closed".into());
         let mut lamp = Lamp::new(vec![alone()], events());
         lamp.after_read = Some((1, private));
-        assert_eq!(run(&calendar(), &mut lamp), "stopped: private, 0 of 2 read");
+        assert_eq!(
+            run(&calendar(), &mut lamp).0,
+            "stopped: private, 0 of 2 read"
+        );
         assert_eq!(lamp.said, ["You have 2 events tomorrow."]);
     }
 
@@ -2140,13 +2200,13 @@ mod tests {
         let answer = json!({"quoted": [{"name": "Tax 2026"}, {"name": "Plans"}]});
         let mut lamp = Lamp::new(vec![alone()], answer.clone());
         lamp.blinks = 8;
-        assert_eq!(run(&drive, &mut lamp), "read 2");
+        assert_eq!(run(&drive, &mut lamp).0, "read 2");
         assert_eq!(lamp.said.len(), 3);
         let mut lamp = Lamp::new(vec![alone()], answer.clone());
         lamp.blinks = usize::MAX;
         let read_at = lamp.now;
         assert_eq!(
-            run(&drive, &mut lamp),
+            run(&drive, &mut lamp).0,
             "stopped: not the owner before a word"
         );
         assert!(lamp.said.is_empty());
@@ -2158,7 +2218,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], answer.clone());
         lamp.blinks = 8;
         lamp.blink_as = Some(unsaid);
-        assert_eq!(run(&drive, &mut lamp), "read 2");
+        assert_eq!(run(&drive, &mut lamp).0, "read 2");
         // And a second face mid-blink stops it at once, not after BLINK.
         let mut two = alone();
         two.faces = Some(2);
@@ -2166,7 +2226,7 @@ mod tests {
         lamp.blinks = 2;
         lamp.after_read = Some((0, two));
         let read_at = lamp.now;
-        assert_eq!(run(&drive, &mut lamp), "stopped: not alone before a word");
+        assert_eq!(run(&drive, &mut lamp).0, "stopped: not alone before a word");
         assert!(lamp.said.is_empty());
         assert!(lamp.now - read_at < (STEADY + BLINK).as_millis() as u64);
     }
@@ -2177,7 +2237,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], events());
         lamp.answer = Err("Gmail couldn't be reached".into());
         assert_eq!(
-            run(&mail(), &mut lamp),
+            run(&mail(), &mut lamp).0,
             "not read: Gmail couldn't be reached"
         );
         assert!(lamp.said.is_empty());
@@ -2195,7 +2255,7 @@ mod tests {
         lamp.noted = Some(false);
         lamp.answer = Err(not_linked.clone());
         assert_eq!(
-            run(&mail(), &mut lamp),
+            run(&mail(), &mut lamp).0,
             format!("not read: {}; told once", spoken::said(&not_linked))
         );
         assert_eq!(
@@ -2207,7 +2267,7 @@ mod tests {
         assert_eq!(lamp.noted, Some(true));
         // Again: nothing more said.
         assert_eq!(
-            run(&mail(), &mut lamp),
+            run(&mail(), &mut lamp).0,
             format!("not read: {}", spoken::said(&not_linked))
         );
         assert_eq!(lamp.said.len(), 1);
@@ -2217,7 +2277,7 @@ mod tests {
         assert_eq!(lamp.noted, Some(false));
         lamp.answer = Err(not_linked.clone());
         let before = lamp.said.len();
-        assert!(run(&mail(), &mut lamp).ends_with("; told once"));
+        assert!(run(&mail(), &mut lamp).0.ends_with("; told once"));
         assert_eq!(lamp.said.len(), before + 1);
         // Couldn't be reached: nothing said, nothing kept.
         let mut reached = Lamp::new(vec![alone()], events());
@@ -2232,7 +2292,7 @@ mod tests {
         let mut off = Lamp::new(vec![alone()], events());
         off.answer = Err(not_linked.clone());
         assert_eq!(
-            run(&mail(), &mut off),
+            run(&mail(), &mut off).0,
             format!("not read: {}", spoken::said(&not_linked))
         );
         assert!(off.said.is_empty());
@@ -2248,7 +2308,7 @@ mod tests {
                 ..alone()
             },
         ));
-        assert!(run(&mail(), &mut came).contains("not told"));
+        assert!(run(&mail(), &mut came).0.contains("not told"));
         assert!(came.said.is_empty());
         assert_eq!(came.noted, Some(false));
     }
@@ -2300,19 +2360,19 @@ mod tests {
 
         // A whole read with one stranger's face and no owner known.
         let mut lamp = Lamp::new(vec![private_one()], events());
-        assert_eq!(run(&calendar(), &mut lamp), "read 2");
+        assert_eq!(run(&calendar(), &mut lamp).0, "read 2");
         assert_eq!(lamp.said.len(), 3);
         // A second face that comes mid-read: stopped, with the stop line.
         let mut lamp = Lamp::new(vec![private_one()], events());
         lamp.after_read = Some((2, private_two()));
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "stopped: someone came in, 1 of 2 read"
         );
         assert_eq!(lamp.said.last().unwrap(), STOP_LINE);
         // Two faces from the start: nothing read or said.
         let mut lamp = Lamp::new(vec![private_two()], events());
-        let two = run(&calendar(), &mut lamp);
+        let two = run(&calendar(), &mut lamp).0;
         assert!(two.starts_with("skipped"), "{two}");
         assert!(lamp.reads.is_empty() && lamp.said.is_empty());
         // A voice heard mid-read: stopped, with the stop line.
@@ -2325,7 +2385,7 @@ mod tests {
             },
         ));
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "stopped: a voice heard, 1 of 2 read"
         );
         assert_eq!(lamp.said.last().unwrap(), STOP_LINE);
@@ -2338,7 +2398,7 @@ mod tests {
             events(),
         );
         assert_eq!(
-            run(&calendar(), &mut lamp),
+            run(&calendar(), &mut lamp).0,
             "skipped: the owner not in view"
         );
         assert!(lamp.reads.is_empty() && lamp.said.is_empty());

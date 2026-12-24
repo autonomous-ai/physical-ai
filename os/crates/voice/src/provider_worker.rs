@@ -909,6 +909,15 @@ pub enum ProviderOutput {
         request: u64,
         unfinished: Option<crate::unfinished_words::Trailing>,
     },
+    /// The second route only: `request` is a sound still heard, with no words
+    /// so far, and the answer to the line before it can be said. The
+    /// coordinator ends the sound, and gives no newer one the turn until that
+    /// answer begins. Not `ready`: the sound had words after all, so it is a
+    /// line of its own, and the turn is free again.
+    AnswerReady {
+        request: u64,
+        ready: bool,
+    },
     TurnFailed {
         request: u64,
         stage: FailedStage,

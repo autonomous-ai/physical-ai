@@ -312,6 +312,11 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         if pages.is_err() {
             log("the pages could not start; serving without them");
         }
+        // What the lamp did today and why (contract 0.124), in memory's own directory.
+        match pai_memory::day_record::DayRecord::open(&arguments.dir, log) {
+            Ok(record) => server.keeping_record(record),
+            Err(_) => log("the day's record could not start; serving without it"),
+        }
         // Not said, a reader keeps what it has.
         if server.telling_pages(root, log).is_err() {
             log("changed pages are not told: memory/pages could not be opened");

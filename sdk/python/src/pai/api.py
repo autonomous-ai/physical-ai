@@ -219,7 +219,7 @@ class topics:
     memory_forgot_one = Topic("memory/forgot_one")
     """Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about."""
     memory_pages = Topic("memory/pages")
-    """How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers) and `at_us`…"""
+    """How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers), `forgot`,…"""
     memory_rules = Topic("memory/rules")
     """What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n…"""
     messages_out = Topic("messages/out")
@@ -231,9 +231,9 @@ class topics:
     mic2_sleep_audio = Topic("mic2/sleep_audio")
     """Legacy audio topic."""
     mind_decision = Topic("mind/decision")
-    """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,…"""
+    """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`…"""
     mind_moment_reply = Topic("mind/moment/reply")
-    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
+    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;…"""
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
     mood_state = Topic("mood/state")
@@ -341,6 +341,8 @@ class topics:
     """One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w…"""
     think_slow_events = Topic("think/slow/events")
     """Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`)."""
+    thought_now = Topic("thought/now")
+    """Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:…"""
     update_check = Topic("update/check")
     """The app's Check for update (#4153, cloud.md): `{}`, or `{'retry': SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round."""
     update_engine_install = Topic("update/engine_install")
@@ -358,11 +360,13 @@ class topics:
     voice_heard = Topic("voice/heard")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_line = Topic("voice/line")
-    """A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; recordi…"""
+    """A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor…"""
     voice_link = Topic("voice/link")
     """Ready, or unavailable with one of seven kinds of reason"""
     voice_mute = Topic("voice/mute")
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
+    voice_now = Topic("voice/now")
+    """Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so."""
     voice_permission = Topic("voice/permission")
     """voice/permission"""
     voice_phrase = Topic("voice/phrase")

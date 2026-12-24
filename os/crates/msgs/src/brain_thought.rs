@@ -187,6 +187,15 @@ pub struct StepFelt {
     pub since_us: u64,
 }
 
+/// What the stream last saw, in its own words, and when that picture was taken (0.123).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepSaw {
+    /// On the host's monotonic clock.
+    pub at_us: u64,
+    /// The `seeing` of the last step that was shown a picture.
+    pub what: String,
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -198,10 +207,19 @@ pub struct ThoughtStep {
     /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at_us: Option<u64>,
+    /// What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave
+    /// none for a while. Absent when it was shown one, and when it has seen nothing since it woke
+    /// or was told to forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_saw: Option<StepSaw>,
     /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
     /// step whose `mood` names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
+    /// It was told of a care turn's words, or may have been: it, and each act it asks, may say them
+    /// again, so no record keeps their words (0.124). Absent when not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -246,6 +264,17 @@ impl ThoughtStep {
         }
         if self.seen_at_us == Some(0) {
             return invalid("seen_at_us is 0".into());
+        }
+        if let Some(saw) = &self.last_saw {
+            if saw.at_us == 0 || saw.at_us > self.at_us || self.seen_at_us.is_some() {
+                return invalid("last_saw is at 0, after its step, or beside a picture".into());
+            }
+            if saw.what.trim().is_empty() || saw.what.len() > Self::TEXT_MOST {
+                return invalid(format!(
+                    "last_saw is empty or over {} bytes",
+                    Self::TEXT_MOST
+                ));
+            }
         }
         if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
             return invalid("felt began at 0, or after its step".into());
@@ -320,6 +349,64 @@ impl ThoughtListening {
         check_id("line", &self.line)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
+/// Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on
+/// a change, and once a second. While it can't, nobody chooses how the lamp stands, so `pai-act`
+/// asks it down once nobody is there. No words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThoughtNow {
+    pub thinking: bool,
+    /// What keeps it from thinking, one of [`ThoughtNow::WHYS`]; none while it thinks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Since when, on the lamp's one clock.
+    pub since_us: u64,
+}
+
+impl ThoughtNow {
+    pub const TYPE: &str = "pai_msgs/ThoughtNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/now";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods, as [`crate::ActNow`]: a stream gone doesn't think.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+    /// The sleep rule has it asleep.
+    pub const ASLEEP: &str = "asleep";
+    /// `robot/online` says the lamp isn't.
+    pub const OFFLINE: &str = "offline";
+    /// It has no model to ask.
+    pub const NO_MODEL: &str = "no_model";
+    /// No fresh `world/state`, so there is nothing to think about.
+    pub const NO_WORLD: &str = "no_world";
+    /// Its last ask of the model failed, and none has been answered since.
+    pub const UNANSWERED: &str = "unanswered";
+    pub const WHYS: [&str; 5] = [
+        Self::ASLEEP,
+        Self::OFFLINE,
+        Self::NO_MODEL,
+        Self::NO_WORLD,
+        Self::UNANSWERED,
+    ];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let known = self.why.as_deref().map(|why| Self::WHYS.contains(&why));
+        if known != (!self.thinking).then_some(true) {
+            return invalid("why is one of its reasons exactly while it can't think".into());
+        }
+        if self.since_us == 0 {
+            return invalid("since_us is 0".into());
         }
         Ok(())
     }
@@ -454,5 +541,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
+        (ThoughtNow::TOPIC, ThoughtNow::declaration()),
     ]
 }

@@ -63,7 +63,7 @@ pub enum Input {
     HearingLine,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
-    /// Brain v3: `mind/decision`, the cause of the voice's next line.
+    /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
     /// Brain v3: `mood/state`, the feeling.
     Mood,
@@ -273,7 +273,10 @@ pub fn feed(
     }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
-        Input::Faces => message.parse::<Faces>().map(|v| world.faces(&v, at)),
+        Input::Faces => message.parse::<Faces>().map(|v| {
+            world.eyes_boot(&message.header.boot);
+            world.faces(&v, at);
+        }),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),
@@ -359,9 +362,11 @@ pub fn feed(
                 return;
             }
         },
-        Input::Decision => message
-            .parse::<MindDecision>()
-            .map(|v| world.decision(&v, at)),
+        Input::Decision => message.parse::<MindDecision>().map(|v| {
+            if v.check().is_ok() {
+                world.decision(&v);
+            }
+        }),
         // What pai-world published itself it took in as it made it.
         Input::Outcome if message.header.source == crate::OUTCOMES => return,
         Input::Outcome => match message.parse::<RobotOutcome>() {

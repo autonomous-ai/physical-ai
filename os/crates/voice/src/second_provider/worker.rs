@@ -5103,17 +5103,11 @@ pub fn serve(
             );
             engine = engine.taking_simple_calls();
             if let Some(root) = files.bus_root.as_deref() {
-                match crate::settled::start(root) {
-                    Ok(settled) => {
-                        if let Ok(mut heeding) = heeding.lock() {
-                            heeding.following_pai_call(settled.clone());
-                        }
-                        engine = engine.settling(settled);
-                    }
-                    Err(error) => {
-                        eprintln!("pai-voice second: pai-call's verdicts can't be read: {error}");
-                    }
+                let settled = crate::settled::start(root)?;
+                if let Ok(mut heeding) = heeding.lock() {
+                    heeding.following_pai_call(settled.clone());
                 }
+                engine = engine.settling(settled);
             }
             let unasked = heeding.clone();
             engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {

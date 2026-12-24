@@ -295,7 +295,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| pai-memory | what the lamp remembers across days: remember, recall, forget, scoped to a person or the room | [memory.md](memory.md) |
+| pai-memory | what the lamp remembers across days: remember, recall, forget, scoped to a person or the room. It also keeps the day's record: what the lamp did, who asked and why, on the lamp only, for a day at most, until a forget (contract 0.124) | [memory.md](memory.md) |
 | (in pai-eyes) | known faces, kept on the lamp only | [eyes.md](eyes.md) |
 | (in pai-voice) | the same voice: voice prints, kept on the lamp only | [same-voice.md](same-voice.md) |
 

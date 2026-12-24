@@ -164,6 +164,40 @@ pub fn aim_speeds(joints: &JointState) -> [f64; 3] {
     ]
 }
 
+/// The product camera's picture, in servo counts: how far the base's yaw,
+/// and the head's pitch, turn to bring what is at the picture's right edge,
+/// and at its bottom edge, to the middle. Measured with a face
+/// (`pai_body::gaze::PRODUCT_TURN`, which is this).
+pub const CAMERA_TURN: [i16; 2] = [760, 555];
+
+/// Where the camera's aim points, in radians: about the base's yaw, and down
+/// in the arm's plane, as [`aim_speeds`] has it. `None` when the reading
+/// doesn't place every joint of the two.
+pub fn aim(joints: &JointState) -> Option<[f64; 2]> {
+    let of = |name: &str| {
+        let index = joints.name.iter().position(|joint| joint == name)?;
+        joints
+            .position
+            .get(index)
+            .copied()
+            .filter(|at| at.is_finite())
+    };
+    Some([
+        of("base_yaw")?,
+        of("head_pitch")? + of("shoulder")? - of("elbow")?,
+    ])
+}
+
+/// How far a turn of the aim from `was` to `now` moves a still thing in the
+/// product camera's picture, as shares of its width and height: the other
+/// way.
+pub fn picture_moved(was: [f64; 2], now: [f64; 2]) -> [f32; 2] {
+    std::array::from_fn(|axis| {
+        let edge_to_edge = 2.0 * f64::from(CAMERA_TURN[axis]) * TAU / 4_096.0;
+        ((was[axis] - now[axis]) / edge_to_edge) as f32
+    })
+}
+
 /// One full look asked for: when the head has settled, and the first frame
 /// after that is the still.
 #[derive(Debug)]

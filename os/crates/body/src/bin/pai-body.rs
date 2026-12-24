@@ -2025,6 +2025,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
+    // Whether `pai-act` is there to choose how the lamp stands (`act/now`, contract 0.119).
+    let mut act_in = pai_bus::Bus::from_environment().ok().map(|bus| {
+        let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
+        pai_body::act_in::ActIn::on(bus, on_scene)
+    });
     // Open again after that sleep, told once: it stands at once.
     let woken = std::cell::Cell::new(false);
     let mut unknown_said = Hush::default();
@@ -2816,7 +2821,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
-                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen),
+                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen.into()),
                 Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => break,
@@ -2976,9 +2981,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            let aimed: Option<pai_body::targets::Aimed> = eyes();
             let asked = pai_body::body::Asked {
                 deadlines,
-                seen: eyes(),
+                seen: aimed.map(|aimed| aimed.seen),
+                seen_age: aimed.and_then(|aimed| aimed.age),
                 gesture,
                 expression: expression
                     .as_mut()
@@ -3009,6 +3016,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 pose: None,
                 limp: false,
                 unseat: false,
+                act_gone: act_in.as_mut().is_none_or(|act| act.gone()),
                 aim_from_home: false,
                 replace,
                 lively,
