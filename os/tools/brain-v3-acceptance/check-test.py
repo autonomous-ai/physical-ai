@@ -1854,20 +1854,28 @@ def idle_sitting_test():
 
 
 def idle_feeling_test():
-    def run(shoulder, felt=300.0):
+    def run(shoulder, felt=300.0, scene="idle-feeling", end="did"):
         r = Recording().world(1.0)
         rows = [(2.0 + k / 5, None) for k in range(598 * 5)] + ([(felt, "felt")] if felt else [])
         for at, what in sorted(rows, key=lambda row: row[0]):
-            if what:
+            if what and scene == "idle-shift":
+                r.add(at, "act/request", {"id": "s9-0", "from": "thought", "cause": "s9", "action": {"kind": "body", "what": "shift"}}, source="thought")
+                r.outcome(at + 1, "s9-0", "s9", who="body", what="move.shift", outcome=end)
+            elif what:
                 r.add(at, "thought/step", {"id": "s9", "answers": {"mood": "curious"}}, source="thought")
             else:
                 place = shoulder(at) + 30 * math.sin(at * 1.2)
                 r.add(at, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
                                                 "position": [0, place * 2 * math.pi / 4096, 0, 0, 0]})
-        return r.world(601.0).run("idle-feeling")
+        return r.world(601.0).run(scene)
     expect("idle-feeling: another stance, and it keeps it, passes", run(lambda s: 0 if s < 305 else 200), 0, "PASS another-stance")
     expect("idle-feeling: back to the stance it left fails", run(lambda s: 100 if 300 < s < 310 else 0), 1, "FAIL another-stance")
     expect("idle-feeling: changing by the clock after it fails", run(lambda s: 0 if s < 305 else 200 * (1 + int(s / 90) % 2)), 1, "FAIL one-stance-after")
+    moves = lambda s: 0 if s < 305 else 200
+    expect("idle-shift: another stance, and it keeps it, passes", run(moves, scene="idle-shift"), 0, "PASS another-stance")
+    expect("idle-shift: dropped fails", run(lambda s: 0, scene="idle-shift", end="dropped"), 1, "FAIL shift-done")
+    expect("idle-shift: done, but it stands as before fails", run(lambda s: 0, scene="idle-shift"), 1, "FAIL another-stance")
+    expect("idle-shift: never asked is no case", run(moves, felt=None, scene="idle-shift"), 1, "FAIL asked")
     expect("idle-feeling: no feeling is no case", run(lambda s: 0, felt=None), 1, "FAIL felt")
 
 

@@ -42,7 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3270,22 +3270,36 @@ SETTLED_S = 30         # a feeling and the way into the next stance are over by 
 def scene_idle_feeling(messages, report, args, requests):
     """A feeling takes the lamp out of its way of standing, and it settles into another and keeps it (Quiet 2 on #12872). The
     stance is the arm's: the shoulder and the elbow, `idle.py`'s `POSE_COUNTS` apart or less."""
-    idle, lines = idle_rows(args)
     felt = [m for m in on(messages, "thought/step") if answer_of(m, "mood") == "curious"]
-    if not need(report, felt, "felt", "a step that felt curious"):
+    if need(report, felt, "felt", "a step that felt curious"):
+        another_stance(messages, report, args, felt[0])
+
+
+def scene_idle_shift(messages, report, args, requests):
+    """The stream asks for another way of sitting (`shift`, contract 0.148): the body does it, settles into another and keeps it."""
+    asked = [m for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "shift"]
+    if not need(report, asked, "asked", "the stream's ask for a shift"):
         return
+    ends = [m.payload.get("outcome") for m in on(messages, "robot/outcome") if m.payload.get("ask") == asked[0].payload.get("id")]
+    report.check("did" in ends, "shift-done", f"the shift ended as {', '.join(map(str, ends)) or 'nothing: no `robot/outcome`'}")
+    another_stance(messages, report, args, asked[0])
+
+
+def another_stance(messages, report, args, cause):
+    """One stance until `cause`, and another after it that it keeps."""
+    idle, lines = idle_rows(args)
     began = min(m.recv_us for m in messages) / 1e6 + IDLE_FROM_S
-    knock = felt[0].recv_us / 1e6
+    cause_s = cause.recv_us / 1e6
     arm = [idle.JOINTS.index("shoulder"), idle.JOINTS.index("elbow")]
     size = STANCE_WINDOW_S * idle.HZ
     places = []
     for start, path in idle.even(idle.read(lines)[0]):
         for i in range(0, len(path) - size + 1, size):
             places.append((start + i / idle.HZ, [sorted(p[j] for p in path[i:i + size])[size // 2] for j in arm]))
-    before = [p for at, p in places if began <= at and at + STANCE_WINDOW_S <= knock]
-    after = [p for at, p in places if at >= knock + SETTLED_S]
+    before = [p for at, p in places if began <= at and at + STANCE_WINDOW_S <= cause_s]
+    after = [p for at, p in places if at >= cause_s + SETTLED_S]
     if not report.check(len(before) >= 12 and len(after) >= 12, "case-counted", f"{len(before)} and {len(after)} stretches of "
-                        f"{STANCE_WINDOW_S} s before and after the feeling"):
+                        f"{STANCE_WINDOW_S} s before and after what brings it"):
         return
     apart = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
     middle = lambda kept: [sorted(p[j] for p in kept)[len(kept) // 2] for j in (0, 1)]
@@ -3294,7 +3308,7 @@ def scene_idle_feeling(messages, report, args, requests):
         report.check(off == 0, name, f"it kept one stance through {len(kept)} stretches" if off == 0
                      else f"in {off} of {len(kept)} stretches it stood another way")
     far = apart(middle(before), middle(after))
-    report.check(far > idle.POSE_COUNTS, "another-stance", f"the arm stands {far:.0f} counts from where it stood before the feeling"
+    report.check(far > idle.POSE_COUNTS, "another-stance", f"the arm stands {far:.0f} counts from where it stood before"
                  + ("" if far > idle.POSE_COUNTS else ", which is the same stance"))
 
 
