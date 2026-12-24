@@ -2816,7 +2816,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
-                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen),
+                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen.into()),
                 Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => break,
@@ -2976,9 +2976,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            let aimed: Option<pai_body::targets::Aimed> = eyes();
             let asked = pai_body::body::Asked {
                 deadlines,
-                seen: eyes(),
+                seen: aimed.map(|aimed| aimed.seen),
+                seen_age: aimed.and_then(|aimed| aimed.age),
                 gesture,
                 expression: expression
                     .as_mut()
