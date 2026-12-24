@@ -46,6 +46,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tasks::{Offer, TaskAsk, Tasks};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 /// The topic each line's decision goes on.
 pub const DECISION_TOPIC: &str = "mind/decision";
@@ -480,6 +481,12 @@ pub trait Senses: Send + Sync + 'static {
     /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
     /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
     fn learned(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of each of `people`'s own list (contract 0.176), each sentence with whose it is:
+    /// theirs who said the line (`asker`), or, as in [`Self::recall_of`], everybody's in view.
+    /// None by default.
+    fn learned_of(&self, _people: &[String], _asker: bool) -> Vec<String> {
         Vec::new()
     }
     /// What `person` asked of the lamp from then on ([`asked`]), or the room with nobody named: none
@@ -1381,7 +1388,7 @@ impl Mind {
             timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
-            self.learned()
+            self.learned(asker, world.0.as_ref())
         );
         answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
         let (world, time, recalled, offered, aware) =
@@ -2499,12 +2506,16 @@ impl Mind {
             .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
     }
 
-    /// The learned list, inside its own short wait, beside the recall.
-    async fn learned(&self) -> Vec<String> {
+    /// The learned lists, beside the recall and inside the same wait: the room's, then that of the
+    /// one who said the line (`asker`), or, with nobody known to have, of each person in view.
+    /// Nobody else's is asked for.
+    async fn learned(&self, asker: Option<&str>, world: Option<&Value>) -> Vec<String> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.learned())
-            .await
-            .unwrap_or_default()
+        let room = tokio::task::spawn_blocking(move || senses.learned());
+        let (senses, known) = (self.senses.clone(), asker.is_some());
+        let people = whose_memory(asker, world);
+        let theirs = tokio::task::spawn_blocking(move || senses.learned_of(&people, known));
+        both(room, theirs).await
     }
 
     async fn aware(&self) -> Option<String> {
@@ -2552,7 +2563,7 @@ impl Mind {
     ) -> Vec<String> {
         let (senses, line, said) = (self.senses.clone(), line.to_owned(), words.to_owned());
         let room = tokio::task::spawn_blocking(move || senses.recall(&line, &said));
-        let people = asker.map_or_else(|| asked::people_in(world), |one| vec![one.to_owned()]);
+        let people = whose_memory(asker, world);
         let (senses, known, said) = (self.senses.clone(), asker.is_some(), words.to_owned());
         let theirs = tokio::task::spawn_blocking(move || {
             if people.is_empty() {
@@ -2560,18 +2571,28 @@ impl Mind {
             }
             senses.recall_of(&people, known, &said)
         });
-        let (room, theirs) = tokio::join!(
-            tokio::time::timeout(RECALL_WITHIN, room),
-            tokio::time::timeout(RECALL_WITHIN, theirs)
-        );
-        let lines = |asked: Result<Result<Vec<String>, _>, _>| match asked {
-            Ok(Ok(lines)) => lines,
-            _ => Vec::new(),
-        };
-        let mut all = lines(room);
-        all.extend(lines(theirs));
-        all
+        both(room, theirs).await
     }
+}
+
+/// Whose own memory is asked: theirs who said the line, or everybody's in view.
+fn whose_memory(asker: Option<&str>, world: Option<&Value>) -> Vec<String> {
+    asker.map_or_else(|| asked::people_in(world), |one| vec![one.to_owned()])
+}
+
+/// The room's lines and then theirs, waited for at once, so one that is late never loses the other.
+async fn both(room: JoinHandle<Vec<String>>, theirs: JoinHandle<Vec<String>>) -> Vec<String> {
+    let (room, theirs) = tokio::join!(
+        tokio::time::timeout(RECALL_WITHIN, room),
+        tokio::time::timeout(RECALL_WITHIN, theirs)
+    );
+    let lines = |asked: Result<Result<Vec<String>, _>, _>| match asked {
+        Ok(Ok(lines)) => lines,
+        _ => Vec::new(),
+    };
+    let mut all = lines(room);
+    all.extend(lines(theirs));
+    all
 }
 
 /// A decision for the decisions' thread, and who waits for it to have gone out.

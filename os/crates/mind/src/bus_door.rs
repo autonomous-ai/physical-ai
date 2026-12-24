@@ -103,6 +103,8 @@ pub struct BusSenses {
     /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
     /// once.
     page: Mutex<Option<Client>>,
+    /// The same service's, for a person's own list, asked beside the room's.
+    their_page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     calls: AtomicU64,
@@ -516,6 +518,7 @@ impl BusSenses {
             bus,
             recall: Mutex::new(None),
             theirs: Mutex::new(None),
+            their_page: Mutex::new(None),
             page: Mutex::new(None),
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
@@ -669,6 +672,18 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// [`learned_lines`] of one person's own list, each with whose it is.
+pub fn learned_lines_of(reply: &Value, asker: bool) -> Vec<String> {
+    let whose = if asker {
+        "of the person here now"
+    } else {
+        "of somebody in view now"
+    };
+    (learned_lines(reply).iter())
+        .map(|line| format!("{whose}: {line}"))
+        .collect()
+}
+
 /// Whose a recalled entry is, against the person of this line: told only when memory knows.
 fn whose(entry: &Value) -> &'static str {
     match entry["speaker"].as_str() {
@@ -786,6 +801,28 @@ impl Senses for BusSenses {
             .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
             .map(|reply| learned_lines(&reply))
             .unwrap_or_default()
+    }
+
+    fn learned_of(&self, people: &[String], asker: bool) -> Vec<String> {
+        use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+        let Ok(mut held) = self.their_page.lock() else {
+            return Vec::new();
+        };
+        if held.is_none() {
+            *held = self.memory(SERVICE, TYPE).ok();
+        }
+        let Some(client) = held.as_mut() else {
+            return Vec::new();
+        };
+        let mut lines = Vec::new();
+        for person in people {
+            let id = crate::new_id("learned");
+            let ask = json!({"page": Page::Learned.name(), "who": person});
+            if let Ok(reply) = client.call(&id, &ask, RECALL_LIMIT) {
+                lines.extend(learned_lines_of(&reply, asker));
+            }
+        }
+        lines
     }
 
     fn own_lines(&self) -> Vec<crate::Own> {

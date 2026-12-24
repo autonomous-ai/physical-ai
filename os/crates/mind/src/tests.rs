@@ -73,6 +73,81 @@ async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
     assert!(bus_door::learned_lines(&json!({"text": ""})).is_empty());
 }
 
+/// Senses with two people memory knows in view, each with a learned list, that keep whose was
+/// asked for.
+#[derive(Default)]
+struct LearnedOf(Mutex<Vec<(Vec<String>, bool)>>);
+
+const BEN: &str = "p-fedcba9876543210";
+
+impl Senses for LearnedOf {
+    fn world(&self) -> Option<Value> {
+        Some(json!({"people": [
+            {"person": ADA, "ids": ["face-3"]},
+            {"person": BEN, "ids": ["face-4"]}]}))
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn learned(&self) -> Vec<String> {
+        vec!["The desk is by the window.".to_owned()]
+    }
+    fn learned_of(&self, people: &[String], asker: bool) -> Vec<String> {
+        self.0.lock().unwrap().push((people.to_vec(), asker));
+        (people.iter())
+            .flat_map(|person| {
+                let text = format!("# Learned\n\n- Told by {person}.\n");
+                bus_door::learned_lines_of(&json!({"page": "learned", "text": text}), asker)
+            })
+            .collect()
+    }
+}
+
+/// The talk is told the room's learned list and that of the one who said the line, and nobody
+/// else's is asked for. Where nobody can tell who did, and at a remark of the lamp's own, it is
+/// told those of the people in view, as somebody's in view.
+#[tokio::test]
+async fn the_talk_is_told_the_rooms_learned_list_and_the_speakers_own() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Hi."]),
+        Turn::says(&["Hello."]),
+        Turn::says(&["Tea?"]),
+    ]);
+    let senses = Arc::new(LearnedOf::default());
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let theirs = Line {
+        face: Some("face-3".into()),
+        ..line("l-1", "hi")
+    };
+    hear(&mind, theirs).await;
+    hear(&mind, line("l-2", "hi")).await;
+    let remark: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(mind.talk_of(&remark), by, |_| {}).await;
+    let everybody = (vec![ADA.to_owned(), BEN.to_owned()], false);
+    assert_eq!(
+        *senses.0.lock().unwrap(),
+        [(vec![ADA.to_owned()], true), everybody.clone(), everybody]
+    );
+    let room = "\n- The desk is by the window.";
+    let own = format!("{room}\n- of the person here now: Told by {ADA}.");
+    let in_view = format!(
+        "{room}\n- of somebody in view now: Told by {ADA}.\n- of somebody in view now: Told by {BEN}."
+    );
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    for (ask, told) in asked.iter().zip([&own, &in_view, &in_view]) {
+        assert!(ask.system.contains(told.as_str()), "{}", ask.system);
+    }
+    assert!(!asked[0].system.contains(BEN));
+}
+
 /// Senses with somebody memory knows in view, and what they and the room asked of the lamp.
 struct AskedOf;
 

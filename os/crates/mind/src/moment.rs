@@ -507,7 +507,7 @@ impl Mind {
             self.last_lines(&[]),
             self.briefed(&taken),
             self.recall(&id, &words, None, world.as_ref()),
-            self.learned()
+            self.learned(None, world.as_ref())
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false);
@@ -618,7 +618,7 @@ impl Mind {
             self.last_lines(&answering),
             self.aware(),
             self.recall(&id, &talk.what, None, world.as_ref()),
-            self.learned(),
+            self.learned(None, world.as_ref()),
             self.offer_of(
                 &id,
                 &cause_id,
