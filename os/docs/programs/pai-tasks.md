@@ -70,15 +70,16 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 319 fixed rules here and marked 80 to go. The ones people notice most:
 
-**Look at these first** (my reading of the code, not a ruling; [design-rules.md](../design-rules.md) has the ruling):
-
-- `ALONE_FOR`, 15 min, and `AGAIN_AFTER_MS`, 20 h: when the person's routines are tidied.
-- `KEPT_MS`, 12 h: a record of work with no change for this long goes.
-- `WATCH_AT_MOST_MS`, 24 h: how long it keeps looking at one piece of work.
-
-The person's yes is not one of these: it is a promise to the person, and stays.
+| Rule | What replaces it |
+|---|---|
+| How long a task's spoken answer is (`TELL_LINE`, and the 800 and 1,200 characters in `guidance_for`) | The agent's answer reaches the brain as a fact, and the brain words it |
+| A result can be said for 10 min only (`SPEECH_AGE_MS`) | It comes with its age |
+| An answer is told only after a second look 10 s later (`WATCH_CONFIRM_MS`) | The fault under it: a turn that waits for its own background work reads as idle |
+| An answer not yet told loses its session after 60 s (`UNTOLD_CLOSE_MS`) | It closes when the answer was told |
+| A skill's agent that stops to ask something is ended as failed (`ended_as`) | The question goes to the person, through the brain |
+| A watch's answer is read from its first word, "holds:" or a dash (`WATCH_LINE`) | A typed result: holds, doesn't, or can't tell |
 
 ## Run it alone
 

@@ -66,14 +66,17 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 35 fixed rules here and marked 12 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- `ATTENTION_TURNS` (called, arrived, speaking): the only reasons for which attention may turn the head.
-- `TALKERS_LINE_US` (15 s): a timer the stream asks for this soon after a called line is taken as already set by `pai-mind`, and passed over.
-- `VERDICT_WITHIN_US` (8 s): a talk that answers a line is dropped if no verdict came by then. `pai-call` itself may wait 14 s.
-- `DIM_BY` (2 of the 5 levels) and `LEVEL` (3): how far "dim" goes, and how bright a colour is when the request names no level.
+| Rule | What replaces it |
+|---|---|
+| A talk is begun within 3 s or dropped (`TALK_WITHIN_MS`) | The talker is told how old the thought is, and decides whether it is still worth saying. Only a long limit stays, as plumbing |
+| A light asked for holds 10 s at most (`HOLDS_US`), and 25 s when marked in the words (`SAID_LIGHT_US`) | The stream decides how long, and renews it. A light marked in the words holds until that speech ends |
+| Attention may turn the head for three reasons only (`ATTENTION_TURNS`) | `pai-attention` asks only for a real turn, and this program keeps no list of reasons |
+| Free text is matched to a move by its first word (`BODY_WORDS`): "look at the door" turns to the face, "look away" is dropped | The stream picks from the contract's closed list, and names a side or a target. `pai-body` aims |
+| "Dim" is 2 of 5 levels down, "lift" 1 up (`DIM_BY`) | The stream decides: it asks for a level, knowing the light's level now |
+| A move timed to a phrase is asked 200 ms before it (`MOVE_LEAD_US`) | The phrase's time goes with the move, and `pai-body`, which knows its motors, leads |
+| When a talk is passed over, its moves and light are still asked for, one by one (`left_of`) | The stream asks for them as acts of their own, beside the talk |
 
 ## Run it alone
 

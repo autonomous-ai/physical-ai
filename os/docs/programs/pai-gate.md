@@ -57,9 +57,12 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go.
 
-We see no clear judgment in the code. Stop, mute and the slide are named reflexes and safety, which [the design rules](../design-rules.md) keep. `CONTROLS_GONE_US` (1 s) and `REST_GONE_US` (3 s) only say when another program has gone silent.
+| Rule | What replaces it |
+|---|---|
+| After a stop, everything the lamp would start itself is held until someone speaks to it (`hold`) | The stop itself stays. The stream is told it was stopped and when, and decides when to come back |
+| After 5 failures in 10 min it stays down, and the lamp hears and sees nothing (the unit's `StartLimitBurst`) | It restarts fast and doesn't give up |
 
 ## Run it alone
 

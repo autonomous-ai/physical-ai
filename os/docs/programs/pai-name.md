@@ -52,16 +52,12 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 28 fixed rules here and marked 4 to go. The ones people notice most:
 
-Look at these first. This is a reading of the code, not a ruling:
-
-- `DEFAULT_LEAST`, 0.9 (`main.rs`): the score from which the name counts as
-  heard. It is a detector's bar, so it may be signal processing. But a call just
-  under it turns no head, and a person would ask why.
-
-`SAME_CALL`, 320 ms, only joins two peaks of one call. It reads as signal
-processing.
+| Rule | What replaces it |
+|---|---|
+| If its model fails once on real sound, it stops listening but goes on running (`run`) | It exits, and its unit starts it again |
+| The journal prints switches that no longer exist, as "off" (`run`) | Nothing. They go |
 
 ## Run it alone
 

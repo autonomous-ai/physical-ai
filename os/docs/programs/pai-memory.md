@@ -64,14 +64,15 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 239 fixed rules here and marked 67 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- `FOLLOW_UP_AFTER_MS` (6 h), `FOLLOW_UP_WITHIN_MS` (14 days) and `FOLLOW_UP_OFFERS` (3): when the lamp may ask about something a person left open, and how often.
-- `HABIT_LEAST_DAYS` (3), `HABIT_LEAST_SPAN_DAYS` (14) and `HABIT_QUIET_DAYS` (28): what counts as a habit, and when it stops being one.
-- `FADE_DAYS` (90): when an unused episode, feeling or pattern is dropped.
-- `SENSITIVE` (a word list in `os/crates/memory/src/sensitive.rs`): which sentences are too private to be kept by a rule.
+| Rule | What replaces it |
+|---|---|
+| Lines that end in "?" are sorted last (`TOLD_FIRST`) | Ranking by meaning, with the same question asked twice folded into one |
+| A promise or an open thread is offered from 6 h to 14 days, once a day, 3 times at most (`FOLLOW_UP_AFTER_MS`, `FOLLOW_UP_WITHIN_MS`, `FOLLOW_UP_EVERY_MS`, `FOLLOW_UP_OFFERS`) | The stream sees it with its age and when it last asked, and decides |
+| What no read has used for 30 days is deleted (`UNUSED_DAYS`) | It is kept with its age and ranked by meaning |
+| A list of common words is taken out of a search (`TALK_WORDS`), and a search of only common words finds nothing | Ranking by meaning |
+| A search covers 14 days at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |
 
 ## Run it alone
 

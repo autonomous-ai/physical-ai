@@ -61,7 +61,7 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 **Look at these first** (my reading of the code, not a ruling; [design-rules.md](../design-rules.md) has the ruling):
 

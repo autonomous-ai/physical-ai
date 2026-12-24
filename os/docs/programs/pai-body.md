@@ -104,6 +104,8 @@ The idle life's builder marked some of the same rules that day, and differs on o
 
 **What stays:** reach, speed and acceleration limits, the tip checks, strain, heat, a hand on the lamp (safety); the look on a call (a reflex); retries and sizes. The heat reason behind the 15 min must stay, as a safety rule of its own.
 
+The audit of the same day read 558 fixed rules here and marked 109 to go.
+
 ## Run it alone
 
     os/tools/program-pages/alone.sh pai-body

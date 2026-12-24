@@ -47,7 +47,7 @@ From the hardware: the air sensor.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 Look at these first. This is a reading of the code, not a ruling:
 

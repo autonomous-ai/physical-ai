@@ -49,9 +49,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
-
-We see no clear judgment in the code. The bars (`LEAST_OVER_ITS_VOICE`, `LEAST_OVER_A_MOVE`) are settings of a detector, and a stop is a named reflex, which [the design rules](../design-rules.md) keep. The marks for `pai-call` say the same: the sound stays the reflex.
+None. The audit of 24 Dec 2026 read 8 fixed rules here and would keep them all: safety, a reflex, signal processing or plumbing.
 
 ## Run it alone
 

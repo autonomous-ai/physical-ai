@@ -71,14 +71,17 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 76 fixed rules here and marked 36 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- `FELT_STAYS_US` (5 s), `CALM_WAITS_US` (20 s) and `FELT_HOLD_US` (90 s): how long a feeling stays before another, or calm, or nothing takes its place. The model names the feeling; these decide when it shows and ends.
-- `EVERY` (60 s, in `os/crates/thought/src/moment.rs`): at most one moment a minute is kept in memory, even when the model asks for more.
-- `DUE_WITHIN_MINUTES` (5): how near its usual time a habit is told to the model as due.
-- `SLEEP_AFTER_US` (15 min with nobody there): the parked sleep rule. Look at it before sleep comes back.
+| Rule | What replaces it |
+|---|---|
+| The prompt says "most often it is a look", and names some moves "for big moments only" | The question stays. The examples show it, and the stream is told what its body did lately |
+| A feeling is locked for 5 s (`FELT_STAYS_US`), outlasts "calm" for 20 s (`CALM_WAITS_US`) and ends after 90 s (`FELT_HOLD_US`) | The stream is told its own feeling and since when. An end by time stays only for when steps stop coming |
+| With nobody speaking for 10 s, it is told so; below that, nothing (`QUIET_TOLD_AFTER`) | It is always told how long since anyone spoke |
+| A routine is "due now" from 5 min before to 5 min after (`DUE_WITHIN_MINUTES`) | Each routine comes with its time to go, always |
+| A line is for the lamp if the answer's prose begins with "for me:" (`FOR_ME`) | A field of its own in the step's record |
+| A talk that names no line is tied to the newest one (`answered`) | The model names the line it answers, or none |
+| At most 3 moves go inside a talk (`MOVES_MOST`), and "glance" goes left and right in turn | `pai-act` gives the body's turn, and the model names the side |
 
 ## Run it alone
 

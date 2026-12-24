@@ -169,21 +169,16 @@ To the hardware: the speaker.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
-The crate's rules are listed one by one, with a proposed fate for each, in
-[brain-v3-voice-rules.md](../brain-v3-voice-rules.md). Its line numbers are old:
-search by name.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 608 fixed rules here and marked 236 to go. The ones people notice most:
 
-Look at these first. This is a reading of the code, not a ruling:
-
-- `HOLD_AFTER_TALK_US`, 60 s (`say.rs`): a skill's line that nobody asked for
-  waits this long after a talk ends.
-- `QUIET_US`, 15 s (`task_news.rs`): how long it must be quiet before a line
-  that nobody asked for, unless it is urgent.
-- `KEEP_ANSWER_US`, 4 s (`coordinator.rs`): in a busy room, a voice over a new
-  answer does not stop it for this long.
-- `WITHIN_US`, 20 s (`follows_on.rs`): a line this soon after the lamp's words
-  follows on from them. `pai-call` now judges the same thing.
+| Rule | What replaces it |
+|---|---|
+| Its own second verdict on whether a line is for the lamp (`simple_verdict`, `simple_called`) | `pai-call`'s verdict alone. Until it is always there, the copy is only the fallback |
+| "Hey Lamp" found in the written words (`HEY_GREETINGS`) | `pai-name`, once it hears these |
+| The name alone gets a look and no answer (`NAME_LOOKS_HELD`) | The stream decides what to do when called: a look, or a short word |
+| Waits before it may speak: 45 s, 60 s after a talk (`HOLD_AFTER_TALK_US`), 15 s of quiet (`QUIET_US`), with some skills let past by name (`exact_answers`) | The voice's turn, given by `pai-act`. What stays: never start over a person's line or its own sound |
+| One hum for a head tap in 30 s (`RARE_US`) | The voice's turn, given by `pai-act` |
+| When a kept answer may still be said (`take_answer`) | The voice's turn, given by `pai-act` |
 
 ## Run it alone
 

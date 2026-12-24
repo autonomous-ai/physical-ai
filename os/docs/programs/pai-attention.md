@@ -48,14 +48,13 @@ One focus: which face the lamp attends to, and why (`called`, `speaking`, `facin
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 22 fixed rules here and marked 4 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- The fixed order of reasons (`Why` in `os/crates/attention/src/lib.rs`, not a constant): who wins the lamp's attention.
-- `CALLED_US` (15 s) and `RISING_US` (2 s): how long the one who called keeps the focus, after a call and after the name's first sign.
-- `NEAR` (0.15 of the picture's height): which people are too far away to turn to. `pai-world` has its own bar for near, 0.14: two programs judge one thing.
-- `TURN_MS` (2 s): how long a turn to someone holds the head against other moves.
+| Rule | What replaces it |
+|---|---|
+| While the lamp speaks, its focus stays, unless someone else calls it (`settle`) | The fault under it: the motors' sound cuts the lamp's own answer |
+| The one who called keeps the focus for 15 s (`CALLED_US`) | One fact from `pai-world`: is a conversation open? |
+| No aim at a face smaller than 15% of the picture's height (`NEAR`) | The reflex stays for near faces. The stream asks for a look at someone far |
 
 ## Run it alone
 

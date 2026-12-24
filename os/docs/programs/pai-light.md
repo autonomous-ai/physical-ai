@@ -50,14 +50,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
-
-Look at these first (our reading of the code, not a ruling):
-
-- `standing` in `os/crates/light/src/requests.rs` (a function, not a constant): a fixed order of who wins, from the person and safety down to skills and idle. `pai-act` also gives turns on the light by rank, so ask whether both are needed.
-- `given_way` in the same file: when a person sets their own light, every request below a person's that began earlier stays hidden for as long as it is renewed.
-
-`MOST_SOURCES` (16 askers) is a size limit, so we read it as one that stays.
+None. The audit of 24 Dec 2026 read 13 fixed rules here and would keep them all: safety, a reflex, signal processing or plumbing.
 
 ## Run it alone
 

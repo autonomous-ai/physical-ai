@@ -83,14 +83,16 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 41 fixed rules here and marked 22 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- `STAY_US` (60 s): how long a person who is no longer seen or heard still counts as here, and so when `left` is told.
-- `WINDOW_US` (20 s) and `CALL_CARRIES_US` (15 s): how long a conversation counts as open after the lamp's words, or after its name.
-- `VERDICT_US` (30 s): how long the last answer decides `talking_to`. The rule beside it says people talk to each other when a line was held back and two people, or two voices, are there.
-- `NEAR_SHARE` (0.14 of the picture's height): which face counts as near.
+| Rule | What replaces it |
+|---|---|
+| Someone out of sight still counts as here for 60 s (`STAY_US`) | `pai-eyes` stops losing a seated person. The picture says "last seen N s ago" |
+| A second arrival within 10 s isn't told (`ARRIVED_US`) | It is told, with its age |
+| Its own copies of the conversation's 20 s (`WINDOW_US`) and a call's 15 s (`CALL_CARRIES_US`) | `pai-call`'s verdict, and how long ago the lamp was called and spoke |
+| "Someone is talking" for 2 s after a line or a speech score of 0.6 (`TALKING_US`, `SPEECH_SCORE`) | `pai-ears` owns that bar. This program gives the age |
+| Who a line was meant for is guessed from the voice's verdict and the faces in view (`VERDICT_US`) | `pai-call`'s verdict, with its age |
+| Only the nearest face can be "known" (`people`) | `pai-eyes` says who, for each face |
 
 ## Run it alone
 

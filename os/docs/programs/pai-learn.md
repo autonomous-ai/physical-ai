@@ -55,14 +55,14 @@ It has two jobs, both about what happened after.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 15 fixed rules here and marked 5 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- `WATCH_US` (10 s): how long what a person does still counts as their answer to an act. A later answer is noted as `went_on`.
-- `CUT_GRACE_US` (1 s): how soon after a cut act a line counts as the cause of the cut.
-- `QUIET_US` (60 s) and `EVERY_US` (5 min): when it is a good time to learn, and how often.
-- `TALK_GAP_MS` (5 min): when one conversation ends and the next begins.
+| Rule | What replaces it |
+|---|---|
+| What someone does within 10 s of an act counts as their answer to it (`WATCH_US`) | The stream is told what followed each act and how soon, and judges whether it was an answer |
+| A line up to 1 s after a cut act counts as cutting in (`CUT_GRACE_US`) | Both ends are stamped on one clock and compared |
+| The list is made after 60 s of quiet, at most every 5 min (`QUIET_US`, `EVERY_US`) | It runs at its own low rank, and new talk starts it |
+| At most 40 entries of 200 characters (`MOST_ENTRIES`, `MOST_ENTRY_CHARS`) | Every fact is kept, and `pai-memory` ranks by meaning which ones matter now |
 
 ## Run it alone
 

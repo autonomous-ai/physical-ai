@@ -86,14 +86,15 @@ The lamp's words, and what it does because a person asked.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 145 fixed rules here (it calls the program `pai-talk`) and marked 53 to go. The ones people notice most:
 
-Look at these first (our reading of the code, not a ruling):
-
-- `ON_A_CALL` with `SURE_ENOUGH` (0.5): when the person seems to be on a phone call, the lamp's own words are dropped before any model is asked. ([mind.md](../mind.md) says `world/doing` is not read yet; the code reads it.)
-- `TAKING_BACK` ("not", "wait", "actually", "instead", "hold"...): one of these words anywhere in a newer line cancels the acts the last answer promised.
-- `NO_WORDS`, with `NO_BESIDE`: the word list that says a person turned down a task. That a task needs a yes at all is a safety rule and stays.
-- `CUT_HEARD` (20 s): how long after a cut the next line is still told that the person cut in.
+| Rule | What replaces it |
+|---|---|
+| Its own remark starts within 3 s (`SAY_START_WITHIN_US`), an answer within 8 s (`ANSWER_START_WITHIN_US`), the rest of a remark within 8 s (`REST_START_WITHIN_US`), or it is never said | Speaking is one of `pai-act`'s turns. The stream, told what still waits and how old it is, keeps it or drops it |
+| Every remark is asked for as "one or two short sentences" (`ASK`, `TALK_ASK`) | Length belongs to the character |
+| Counts in the prompt: "ask one thing at most", "one or two" moves, one "about every second sentence" (`MOMENTS`, `note`) | The stream decides: how often it asks and how much it moves is the character's |
+| Fixed example answers in the code (`PERSONA`, `MOMENTS`) | They belong in the character file that both minds share |
+| Thoughts and stage directions are cut out of the words (`THINK`, `SPAN_MOST`) | The model's own mode or fault is fixed. The `[name]` marks for moves stay: they are the designed way |
 
 ## Run it alone
 

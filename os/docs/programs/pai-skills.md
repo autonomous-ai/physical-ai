@@ -126,14 +126,15 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 419 fixed rules here and marked 193 to go. The ones people notice most:
 
-**Look at these first** (my reading of the code, not a ruling; [design-rules.md](../design-rules.md) has the ruling):
-
-- `AFTER_TALK_US`, 1 min: after talk with a person, skills of an `apart` group start nothing.
-- `NOTICED_WITHIN_US`, 1 min: a look or a movement this soon after a run counts as "noticed". A skill nobody notices is rested.
-- `HELLO_EVERY_US`, 1 h: one hello an hour to each person. It belongs to the old path through `pai-choice`, so check first whether anything still uses it.
-- The numbers in each `skill.toml`: `cooldown`, `[quiet]` and `[budget]` decide too, outside this crate.
+| Rule | What replaces it |
+|---|---|
+| No skill starts for 60 s after a talk (`AFTER_TALK_US`) | The stream decides when a remark fits, and `pai-act` gives the turn |
+| Runs an hour and a day are capped, for each skill and each group (`PER_HOUR_AT_MOST`, `most_a_day`, `per_day`, `gap`, `apart`) | The stream sees what it already said today and when, and decides |
+| No skill starts in its quiet hours (`quiet`) | The stream knows the time and that people sleep |
+| Words the voice hasn't begun in 30 s are dropped (`SAY_EXPIRES_MS`) | They wait in `pai-act`, and the stream sees their age |
+| A read that came due waits an hour for its gate, then is skipped for the day (`WAIT`) | The stream decides whether it is still worth saying |
 
 ## Run it alone
 

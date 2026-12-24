@@ -85,6 +85,8 @@ The same builder would keep the breath, the drift (every 30 to 90 s) and the bod
 
 **What stays:** the easing of the head here, and in the body every strain and load limit and the fold when a joint is warm (safety).
 
+The audit of the same day read 96 fixed rules here and marked 27 to go.
+
 ## Run it alone
 
     os/tools/program-pages/alone.sh pai-expression

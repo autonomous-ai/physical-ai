@@ -56,19 +56,13 @@ From the hardware: microphone 1.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 51 fixed rules here and marked 8 to go. The ones people notice most:
 
-Look at these first. This is a reading of the code, not a ruling:
-
-- `rise_db`, 30 dB, and `least_db`, -40 dB (`Settings` in `lib.rs`): how far over
-  the quiet, and how loud, a sound must be to be called sudden. A softer sound is
-  never told to the brain as sudden.
-- `rest_ms`, 1,000 (the same place): after one sudden sound, how long until the
-  next can be said.
-- `MUSIC_HEARD`, 0.5, and `MUSIC_GAP_US`, 5 s (`classes.rs`): when it counts as
-  music, and when music that comes back is other music.
-
-They may be signal processing: the ears report, and do not act.
+| Rule | What replaces it |
+|---|---|
+| Of 521 kinds of sound, five are passed on: speech, music, laughter, footsteps, a door (`SPEECH`, `MUSIC`, `LAUGHTER`, `FOOTSTEPS`, `DOOR_GROUP`) | The top few by name, and the stream decides what matters |
+| A quiet moment is published as five scores of exactly 0 (`NEAR_FLOOR_DB`) | It says "not scored" |
+| After a sudden sound, none for 1 s (`rest_ms`) | Nothing: `pai-world` already merges them |
 
 ## Run it alone
 

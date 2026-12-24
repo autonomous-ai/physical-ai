@@ -45,9 +45,7 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
-
-We saw no clear ones. `FOLDED_IN` (5), `FOLDED_OUT` (8), `DRIFT` (10) and `SETTLE_US` (0.4 s) turn noisy angles into a steady state, which we read as signal processing. That is our reading, not a ruling.
+None. The audit of 24 Dec 2026 read 13 fixed rules here and would keep them all: safety, a reflex, signal processing or plumbing.
 
 ## Run it alone
 

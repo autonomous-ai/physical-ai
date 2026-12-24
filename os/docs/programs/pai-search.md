@@ -44,9 +44,7 @@ No topic.
 
 ## Rules to go
 
-None marked yet: the audit's rows for this program are not in the rules register yet.
-
-We saw no clear ones. `BUDGET` (1.4 s) is a timeout and `MAX_BODY` (128 KiB) a size limit, and the cuts to three results and 500 characters are sizes too. That is our reading, not a ruling.
+None. The audit of 24 Dec 2026 read 5 fixed rules here and would keep them all: safety, a reflex, signal processing or plumbing.
 
 ## Run it alone
 
