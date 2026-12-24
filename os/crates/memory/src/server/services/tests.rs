@@ -155,7 +155,7 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     let mut remember = client(&bus, Operation::Remember);
     let mut recall = client(&bus, Operation::Recall);
     let mut forget = client(&bus, Operation::Forget);
-    // #10709's A42: a person's name goes to `pai-skills` alone; this test's
+    // #10709's A42: a person's name goes to `pai-skills` and the stream alone; this test's
     // callers are all the voice's, so it is refused, with nothing said.
     let mut person = client(&bus, Operation::Person);
     assert!(
@@ -693,9 +693,10 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
 }
 
 /// #10709's A42: the owner's name is read from memory's credential at each
-/// ask, a fit name or none, and `memory/person` names `pai-skills` alone.
+/// ask, a fit name or none, and `memory/person` names `pai-skills` and the
+/// stream alone (contract 0.127).
 #[test]
-fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
+fn the_owners_name_is_memorys_credential_and_only_skills_and_the_stream_ask_it() {
     let root = PathBuf::from(format!("/tmp/lmp{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir(&root).unwrap();
@@ -708,8 +709,8 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
             pai_msgs::memory_person::TYPE
         )
     );
-    assert_eq!(callers.len(), 1);
-    assert_eq!(callers[0].unit, "pai-skills.service");
+    let units: Vec<_> = callers.iter().map(|caller| caller.unit).collect();
+    assert_eq!(units, ["pai-skills.service", "pai-thought.service"]);
     let server = Server::bind(&scratch.0.join("m")).unwrap();
     assert_eq!(
         server.owner_person(),

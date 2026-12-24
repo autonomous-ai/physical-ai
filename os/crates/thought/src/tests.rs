@@ -117,7 +117,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 3, "{examples:?}");
+    assert_eq!(examples.len(), 4, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
@@ -128,8 +128,16 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
     assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
     assert_eq!(example.actions[0].what, "happy_wiggle");
+    // What they tell of themselves is kept, from their line and in the place of the page's wrong
+    // one (contract 0.130).
+    let told = record::parse(examples[1]).unwrap();
+    let note = told.actions.last().unwrap();
+    assert_eq!(note.kind, Kind::Note);
+    assert_eq!(note.args["about"], "owner");
+    assert_eq!(note.args[record::FROM], "h7");
+    assert_eq!(note.args[record::IN_PLACE_OF], json!(["e81f6b20c9d4"]));
     // Bad news is met by coming close, a dimmer light and a word (the PM's 03:16, 24 Dec).
-    let sad = record::parse(examples[1]).unwrap();
+    let sad = record::parse(examples[2]).unwrap();
     assert_eq!(sad.answers.mood, "sad");
     let acts: Vec<(Kind, &str)> = sad.actions[..2]
         .iter()
@@ -138,7 +146,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
     assert_eq!(sad.actions[2].kind, Kind::Talk);
     // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[2]).unwrap();
+    let quiet = record::parse(examples[3]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
     assert!(quiet.actions.is_empty());
 }
@@ -280,6 +288,134 @@ fn about_them_is_only_a_notes_and_needs_a_fact() {
         record::parse("thought: x\nactions:\n- note: about them: a fact {\"about\": \"guest\"}")
             .unwrap();
     assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
+}
+
+/// A note may only take lines off their page, and then has no words (contract 0.130). The page is
+/// theirs, whether or not the note says so.
+#[test]
+fn a_note_may_take_lines_off_their_page_with_no_words() {
+    for note in [
+        r#"about them: {"in_place_of": ["5c0e9b1d7a24"]}"#,
+        r#"{"in_place_of": "5c0e9b1d7a24"}"#,
+    ] {
+        let record = record::parse(&format!("thought: x\nactions:\n- note: {note}")).unwrap();
+        let [action] = &record.actions[..] else {
+            panic!("{note}: {:?}", record.actions);
+        };
+        assert_eq!(action.what, "", "{note}");
+        assert_eq!(action.args["about"], "owner", "{note}");
+        assert_eq!(
+            action.args["in_place_of"],
+            json!(["5c0e9b1d7a24"]),
+            "{note}"
+        );
+    }
+    let talk = r#"thought: x
+actions:
+- talk: {"in_place_of": ["5c0e9b1d7a24"]}"#;
+    assert!(record::parse(talk).is_err());
+}
+
+/// Who said a line is what the eyes knew of the face at its place as the line came.
+#[test]
+fn who_said_a_line_is_whether_the_lamp_knows_that_face() {
+    use crate::stream::said_by;
+    use pai_msgs::memory_note::SaidBy;
+    let world = json!({"people": [{"known": true}, {"known": false}]});
+    assert_eq!(said_by(Some(0), Some(&world)), SaidBy::Known);
+    let stranger = json!({"people": [{"known": false}, {"known": false}]});
+    assert_eq!(said_by(Some(0), Some(&stranger)), SaidBy::Other);
+    for (who, world) in [
+        (None, Some(&world)),
+        // `pai-world` looks at the nearest alone: a no of anybody else is no look at all.
+        (Some(1), Some(&world)),
+        (Some(2), Some(&world)),
+        (Some(0), None),
+    ] {
+        assert_eq!(said_by(who, world), SaidBy::Unknown);
+    }
+}
+
+/// The words come seconds after the place was said, and somebody else may be nearest by then: a
+/// guest's words never go to the owner who leaned in since (Reviewer 1 on `851abfe95b`).
+#[test]
+fn a_line_is_said_by_who_was_there_as_it_was_said() {
+    use crate::stream::Sayers;
+    use pai_msgs::memory_note::SaidBy;
+    let line = |id: &str, who: Option<u8>, over: bool| -> pai_msgs::HearingLine {
+        serde_json::from_value(json!({
+            "line": id, "final": over, "called": {"open": false}, "who": who, "start_us": 5}))
+        .unwrap()
+    };
+    let guest = json!({"people": [{"known": false}]});
+    let owner = json!({"people": [{"known": true}, {"known": false}]});
+    let mut sayers = Sayers::default();
+    sayers.saw(&line("l-1", None, false), Some(&guest));
+    sayers.saw(&line("l-1", Some(0), false), Some(&guest));
+    // The owner leans in and says a line of their own before the guest's words are read.
+    sayers.saw(&line("l-2", Some(0), false), Some(&owner));
+    // Said again for another reason (called now): still who it was.
+    sayers.saw(&line("l-1", Some(0), false), Some(&owner));
+    let last = |sayers: &mut Sayers, id: &str, who| sayers.saw(&line(id, who, true), Some(&owner));
+    assert_eq!(last(&mut sayers, "l-1", Some(0)), SaidBy::Other);
+    assert_eq!(last(&mut sayers, "l-2", Some(0)), SaidBy::Known);
+    // A place told only with the words is nobody's any more.
+    assert_eq!(last(&mut sayers, "l-3", Some(0)), SaidBy::Unknown);
+    assert_eq!(last(&mut sayers, "l-4", None), SaidBy::Unknown);
+}
+
+/// A note goes out with who was seen saying the line it names, never with what the model wrote of
+/// that (contract 0.130). One that names no line says nothing of it when lines were told, and that
+/// it is nobody's words when none was.
+#[tokio::test]
+async fn a_note_says_who_was_seen_saying_its_line() {
+    use crate::stream::Heard;
+    use pai_msgs::memory_note::SaidBy;
+    let notes = "thought: x\nactions:\n\
+        - note: about them: tea {\"from\": \"l-1\", \"said_by\": \"known\"}\n\
+        - note: about them: a cat {\"from\": \"l-9\", \"said_by\": \"known\"}\n\
+        - note: about them: a dog\n";
+    // Each its own stream: a step begins as the last one ends, before what comes next is told.
+    let said_by = async |now_us: u64, fresh: Fresh| {
+        let mut stream = Stream::new(
+            Scripted::new(vec![Turn::says(&[notes]), Turn::says(&[RECORD])]),
+            "opening".into(),
+        );
+        stream.poll(now_us, &awake(), fresh);
+        let out = until_said(&mut stream, now_us + 1, &awake()).await;
+        let Some(Out::Step(step, _)) = out.first() else {
+            panic!("{out:?}");
+        };
+        assert!(
+            step.actions
+                .iter()
+                .all(|note| !note.args.contains_key("from"))
+        );
+        let of = |note: &record::Action| note.args.get("said_by").cloned();
+        step.actions.iter().map(of).collect::<Vec<_>>()
+    };
+    let nobody = Some(json!("nobody"));
+    assert_eq!(
+        said_by(1, Fresh::default()).await,
+        [nobody.clone(), nobody.clone(), nobody]
+    );
+    let line = Fresh {
+        lines: vec!["\"I drink tea\"".into()],
+        line_ids: vec!["l-1".into()],
+        worded: true,
+        heard: vec![Heard {
+            at_us: 9_000_000,
+            line: "l-1".into(),
+            text: "I drink tea".into(),
+            to_lamp: None,
+            said_by: SaidBy::Other,
+        }],
+        ..Fresh::default()
+    };
+    assert_eq!(
+        said_by(9_000_000, line).await,
+        [Some(json!("other")), None, None]
+    );
 }
 
 /// A moment to keep is a note, typed, with its words alone; any other kind keeps its text.
@@ -1746,13 +1882,14 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     assert!(!words.contains("What was said"), "{words}");
 }
 
-/// The feeling its steps name is told in every moment and said with every step, since the first
-/// of them (seam 4): named again it goes on, an answer that names none leaves it, another takes
-/// its place, and calm ends it.
+/// The feeling its steps name is said with every step, since the first of them (seam 4): named
+/// again it goes on, an answer that names none leaves it, another takes its place, and calm ends
+/// it. The stream itself is never told it: it then named its own word again, and a small sadness
+/// held for 200 s of quiet in 4 of 15 talks, against 0 of 15 (#12831, 24 Dec).
 #[tokio::test]
-async fn a_feeling_is_told_and_said_since_when_it_began() {
+async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
     let moods = [
-        "happy", "Happy", "", "curious", "calm", "calm", "happy", "happy", "calm",
+        "happy", "Happy", "", "curious", "calm", "calm", "happy", "happy", "", "",
     ];
     let records = moods.map(|mood| RECORD.replace("calm", mood));
     let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
@@ -1770,29 +1907,24 @@ async fn a_feeling_is_told_and_said_since_when_it_began() {
     let happy = Some((Happy, 1_000_000));
     let curious = Some((Curious, 4_000_000));
     assert_eq!(said, [happy, happy, happy, curious, None]);
-    let told: Vec<Option<String>> = (model.asked().iter())
-        .map(|asked| {
-            let mut lines = asked.words.lines();
-            let line = lines.find(|line| line.starts_with("You feel"));
-            line.map(str::to_owned)
-        })
-        .collect();
-    assert_eq!(told[0], None);
-    assert_eq!(told[1].as_deref(), Some("You feel happy, since 1 s ago."));
-    assert_eq!(told[3].as_deref(), Some("You feel happy, since 3 s ago."));
-    assert_eq!(told[4].as_deref(), Some("You feel curious, since 1 s ago."));
-    assert_eq!(told[5], None);
     // A wake, or a forget, starts with none.
-    for at in 7..=9 {
+    let mut after = Vec::new();
+    for at in 7..=10 {
         if at == 9 {
             stream.afresh("opening".into());
         }
-        stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        let out = stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        after.extend(out.iter().filter_map(|out| match out {
+            Out::Step(step, _) => Some(step.felt.map(|felt| (felt.kind, felt.since_us))),
+            _ => None,
+        }));
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let asked = model.asked();
-    assert!(asked[7].words.contains("You feel happy, since 1 s ago."));
-    assert!(!asked[8].words.contains("You feel"), "{}", asked[8].words);
+    assert_eq!(after[..2], [None, Some((Happy, 7_000_000))]);
+    assert_eq!(after.last(), Some(&None));
+    for asked in model.asked() {
+        assert!(!asked.words.contains("You feel"), "{}", asked.words);
+    }
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
@@ -1813,6 +1945,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
             line: id.into(),
             text: words.into(),
             to_lamp,
+            said_by: pai_msgs::memory_note::SaidBy::Known,
         }],
         ..Fresh::default()
     };
@@ -1862,21 +1995,24 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     };
     // An early "not called" is no no yet: the stream may still take the line as for the lamp.
     let words = told(10_000_000, &awake(), verdict("l-1", None, false)).await;
-    assert!(words.contains(", they said: \"a long 'day'\"\n"), "{words}");
+    assert!(
+        words.contains(", they said: \"a long 'day'\" (line l-1, someone you know)\n"),
+        "{words}"
+    );
     let window = verdict("l-1", Some("window"), false);
     let words = told(11_000_000, &awake(), window).await;
     assert!(
-        words.contains(", they said to you: \"a long 'day'\"\n")
-            && words.contains(", they said: \"pass the salt\"\n"),
+        words.contains(", they said to you: \"a long 'day'\" (line l-1, ")
+            && words.contains(", they said: \"pass the salt\" (line l-2, "),
         "{words}"
     );
     let words = told(12_000_000, &awake(), verdict("l-2", None, true)).await;
     assert!(
         words.contains(
             "What was said, oldest first:\n  \
-             - 11 s ago, they said to you: \"a long 'day'\"\n  \
+             - 11 s ago, they said to you: \"a long 'day'\" (line l-1, someone you know)\n  \
              - 8 s ago, you said: \"Is it nearly done?\"\n  \
-             - 3 s ago, heard in the room: \"pass the salt\"\n"
+             - 3 s ago, heard in the room: \"pass the salt\" (line l-2, someone you know)\n"
         ),
         "{words}"
     );
@@ -3084,7 +3220,7 @@ fn every_move_the_opening_names_is_a_move() {
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 4, "{notes:?}");
+    assert_eq!(notes.len(), 5, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"

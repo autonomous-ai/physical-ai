@@ -1,9 +1,10 @@
 //! `memory/person` (#10709's A42; the PM's ruling, #10709, 21 Dec 11:20): a
 //! person's name passes between programs only as a private service. Its
-//! server is `pai-memory`, which already holds who people are. Its one named
-//! caller is `pai-skills.service`, for a skill's read gate (is the owner in
-//! view, #5288). Only the server subscribes, and the reply goes to that
-//! caller alone; the public receipt carries no name.
+//! server is `pai-memory`, which already holds who people are. Its two named
+//! callers are `pai-skills.service`, for a skill's read gate (is the owner in
+//! view, #5288), and `pai-thought.service`, for the stream's opening (contract
+//! 0.127). Only the server subscribes, and the reply goes to the caller
+//! alone; the public receipt carries no name.
 //!
 //! The ask is `{"who": "owner"}`, the owner's name as typed at setup. The
 //! answer is `{"name": "…"}`, or `{"name": null}` with no name. Memory reads

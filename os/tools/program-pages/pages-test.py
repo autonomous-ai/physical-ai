@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""pages.py on a small made-up brain: python3 -I os/tools/program-pages/pages-test.py"""
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("pages", HERE / "pages.py")
+pages = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pages)
+
+
+def link(a, b, flag="design", froms=("contract",), keys=("w", "r")):
+    return {keys[0]: a, keys[1]: b, "flag": flag, "from": list(froms), "notes": []}
+
+
+def topic(*links, kind="kept; on change", shape="{}"):
+    return {"contract": True, "kind": kind, "shape": shape, "links": list(links)}
+
+
+class Pages(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = pathlib.Path(folder.name)
+        self.crate("msgs", "pai-msgs", "impl Mood {\n    pub const TOPIC: &str = \"mood/state\";\n}\n", "lib.rs")
+        (self.repo / "os/crates/msgs/src/memory_note.rs").write_text('pub const SERVICE: &str = "memory/note";\n')
+        self.data = {"programs": {}, "topics": {}, "services": {}}
+
+    def crate(self, folder, name, code, file="main.rs", needs=""):
+        src = self.repo / "os/crates" / folder / "src"
+        src.mkdir(parents=True, exist_ok=True)
+        (src.parent / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n[dependencies]\n{needs}')
+        (src / file).write_text(code)
+        if name != "pai-msgs":
+            self.data = getattr(self, "data", {"programs": {}, "topics": {}, "services": {}})
+            self.data["programs"][name] = {"role": "a part", "hw_in": [], "hw_out": []}
+        return src.parent
+
+    def ends(self, names):
+        return pages.Ends(self.repo, self.data, names, pages.crates(self.repo))
+
+    def test_the_code_is_what_counts(self):
+        self.crate("a", "pai-a", "")
+        self.crate("b", "pai-b", "")
+        self.data["topics"]["x/y"] = topic(link("pai-a", "pai-b"))
+        found = self.ends({"x/y": {"publish": {"pai-a": ["a:1"]}}})
+        self.assertEqual(found.at("x/y", "publish"), ({"pai-a"}, set(), set()))
+        self.assertEqual(found.at("x/y", "read"), (set(), {"pai-b"}, set()), "the design's reader isn't in the code")
+
+    def test_an_end_the_design_does_not_know_is_shown(self):
+        self.crate("a", "pai-a", "")
+        self.assertEqual(self.ends({"new/one": {"read": {"pai-a": ["a:1"]}}}).of("pai-a", "read"), ["new/one"])
+
+    def test_a_name_taken_from_the_shared_messages_counts(self):
+        self.crate("a", "pai-a", "use pai_msgs::{Mood, World};\n")
+        self.crate("b", "pai-b", "use pai_msgs::memory_note;\nfn f() { ask(memory_note::SERVICE) }\n")
+        self.data["topics"]["mood/state"] = topic(link("pai-b", "pai-a"))
+        self.data["services"]["memory/note"] = {"contract": True, "shape": "{}", "links": [link("pai-b", "pai-a", keys=("c", "p"))]}
+        found = self.ends({})
+        self.assertEqual(found.at("mood/state", "read")[0], {"pai-a"})
+        self.assertEqual(found.at("mood/state", "publish"), (set(), {"pai-b"}, set()))
+        self.assertEqual(found.at("memory/note", "call")[0], {"pai-b"})
+
+    def test_a_name_only_in_a_test_or_a_comment_does_not_count(self):
+        self.crate("a", "pai-a", '// "mood/state"\n#[cfg(test)]\nmod tests { const T: &str = "mood/state"; }\n')
+        self.data["topics"]["mood/state"] = topic(link("pai-b", "pai-a"))
+        self.assertEqual(self.ends({}).at("mood/state", "read"), (set(), {"pai-a"}, set()))
+
+    def test_a_library_sends_for_the_program_that_links_it(self):
+        self.crate("ipc", "pai-ipc", "", "lib.rs")
+        del self.data["programs"]["pai-ipc"]
+        self.crate("a", "pai-a", "", needs='pai-ipc = { path = "../ipc" }\n')
+        self.data["topics"]["robot/outcome"] = topic(link("pai-a", "pai-b"))
+        self.assertEqual(self.ends({"robot/outcome": {"publish": {"pai-ipc": ["i:1"]}}}).at("robot/outcome", "publish")[0], {"pai-a"})
+
+    def test_a_pattern_in_the_code_covers_the_topic(self):
+        self.crate("a", "pai-a", "")
+        self.data["topics"]["mic2/audio"] = topic(link("pai-v", "pai-a"))
+        self.assertEqual(self.ends({"*/audio": {"read": {"pai-a": ["a:1"]}}}).at("mic2/audio", "read")[0], {"pai-a"})
+
+    def test_not_yet_stays_not_yet(self):
+        self.crate("a", "pai-a", '"x/y"')
+        self.data["topics"]["x/y"] = topic(link("pai-b", "pai-a", "awaited"))
+        self.assertEqual(self.ends({}).at("x/y", "read"), (set(), set(), {"pai-a"}))
+
+    def test_the_contracts_row_wins_over_the_table_of_programs(self):
+        self.crate("a", "pai-a", "")
+        self.data["topics"]["x/y"] = topic(link("pai-a", "pai-b"), link("pai-c", "pai-b", froms=("table",)))
+        self.assertEqual(self.ends({"x/y": {"publish": {"pai-a": ["a:1"]}}}).at("x/y", "publish"), ({"pai-a"}, set(), set()))
+
+    def test_a_page_not_finished_or_out_of_date_is_told(self):
+        crate = self.crate("a", "pai-a", "const KEPT_FOR: u64 = 3;\n")
+        page = pages.skeleton("pai-a", "a part", f"{pages.BEGIN}\n{pages.END}")
+        self.assertEqual(len(pages.by_hand_problems(self.repo, "pai-a", crate, page)), len(pages.BY_HAND))
+        done = page.replace(pages.TODO, "Words.")
+        self.assertEqual(pages.by_hand_problems(self.repo, "pai-a", crate, done), [])
+        gone = done.replace("## Rules to go\n\nWords.", "## Rules to go\n\n`KEPT_FOR` and `LONG_GONE`")
+        self.assertIn("LONG_GONE", " ".join(pages.by_hand_problems(self.repo, "pai-a", crate, gone)))
+        self.assertNotIn("KEPT_FOR", " ".join(pages.by_hand_problems(self.repo, "pai-a", crate, gone)))
+        lost = done.replace("## Start reading here\n\nWords.", "## Start reading here\n\n`os/crates/a/src/gone.rs`")
+        self.assertIn("gone.rs", " ".join(pages.by_hand_problems(self.repo, "pai-a", crate, lost)))
+
+
+if __name__ == "__main__":
+    unittest.main()

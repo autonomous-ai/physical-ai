@@ -87,9 +87,10 @@ Memory never says `"other"` yet. The socket's answers are unchanged.
 A person's name passes between programs only as a private service (the PM's
 ruling on A42, #10709, 21 Dec; the 15 Dec rule for identity), and memory,
 which already holds who people are, serves it: `memory/person`
-(`pai_msgs::memory_person`, contract 0.24). Its one caller is
+(`pai_msgs::memory_person`, contract 0.24). It has two callers:
 `pai-skills.service` as `pai`, for a made skill's read gate (is the owner's
-face the one in view, #5288). The ask is exactly `{"who": "owner"}`; the
+face the one in view, #5288), and `pai-thought.service`, whose opening says
+who the lamp lives with (contract 0.127). The ask is exactly `{"who": "owner"}`; the
 answer is `{"name": "…"}` or `{"name": null}`. Any other caller or ask is
 refused. The name is never logged and never on a topic.
 

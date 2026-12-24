@@ -90,6 +90,14 @@ class Change(unittest.TestCase):
         self.assertIn("msgs/lib.rs Look::EVERY", out)
         self.assertNotIn("FAIL msgs/lib.rs Posture::EVERY", out)
 
+    def test_a_word_list_built_on_first_use_is_found(self):
+        for kind in ("LazyLock<Vec<&str>>", "std::sync::LazyLock<HashSet<&'static str>>", "OnceLock<BTreeMap<String, u32>>"):
+            code, out = self.run_check({"os/crates/call/src/lib.rs": f"static WORDS: {kind} = make();\n"})
+            self.assertEqual(code, 1, kind)
+            self.assertIn("call/lib.rs WORDS", out)
+        code, _ = self.run_check({"os/crates/call/src/lib.rs": "static SENDER: OnceLock<Sender> = OnceLock::new();\n"})
+        self.assertEqual(code, 0)
+
     def test_a_moved_rule_is_not_new(self):
         code, _ = self.run_check({"os/crates/thought/src/lib.rs": "mod moved;\n", "os/crates/thought/src/moved.rs": self.lib})
         self.assertEqual(code, 0)

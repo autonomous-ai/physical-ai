@@ -60,9 +60,17 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. They go into the opening just before the record's first line, as
-"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+"What you know of the person you live with" and "Your page for yesterday, DAY:". Each note on the
+owner's page begins with memory's id for it, so a later note can take its place; when a line doesn't
+tell who said it, the opening says once that nobody knows (contract 0.130; `Day::with_ids`). No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
+
+**The person's name comes first** (contract 0.127): "The person you live with is called NAME.
+They told you so themselves, when you were set up." It is asked with the pages, of memory's private `memory/person`, and
+is the name typed at setup. Memory keeps it off every page, so without this the stream only had a
+name it heard. No name set, no line. An ask that failed takes no name out, and is made again at
+memory's next word.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
@@ -117,14 +125,17 @@ moment, made of:
   every line in a busy room brings. Each, and each line heard, says how long ago it came:
   `  - 1 s ago: arrived (track-1)`;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
-  who, and the words and how they sounded once piece 4 adds them to the message, with whether it
+  the words and how they sounded, and in the place of `who`, which means nothing once the face has
+  gone, `said_by`: `someone you know`, `someone you don't know` or `you didn't see who` (contract
+  0.130; `stream::Sayers`, settled as `hearing/line` first says the place, seconds before the words; of anybody
+  but the nearest `pai-world` doesn't look, so that is `you didn't see who`), with whether it
   called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
   out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
   one that comes after its step began is not.
 
 **What was said, on both sides,** is told in every moment, oldest first, each line with how long ago:
 `What was said, oldest first:`, then
-`  - 2 min ago, they said to you: "Hey Lamp, I'm home."` and `  - 2 min ago, you said: "Oh, you're
+`  - 2 min ago, they said to you: "Hey Lamp, I'm home." (line v-7, someone you know)` and `  - 2 min ago, you said: "Oh, you're
 back!"` (`Stream::both_sides`, 300 characters each). None is hidden for its age (contract 0.116): only room lets
 the oldest go, whoever said it (`SAID_ROOM` = 6,000 characters for both sides, a quarter of the
 history's own). Who a line was for is `pai-call`'s word, whenever it comes: `heard in the room` only once its "not
@@ -163,8 +174,8 @@ unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), or with nobody seen, `You see
-no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with no face in view (`people_in_view` 0, also while a
+voice alone says someone is here), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same, `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
@@ -390,9 +401,11 @@ Looking is most of what it does, and the big moves are for big moments (his 23:0
 also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
-**What it feels is told back with since when** (`You feel happy, since 40 s ago.`, contract 0.116): from
-the first of the steps that named it one after another. Another feeling takes its place, `calm` ends it,
-and an answer that names none leaves it. `thought/step` says it as `felt`.
+**What it feels is said with since when** (`felt` on `thought/step`, contract 0.116): from the first of
+the steps that named it one after another. Another feeling takes its place, `calm` ends it, and an
+answer that names none leaves it. The talker is told it (`You feel happy, since 40 s ago.`), the stream
+isn't: told its own word it names it again, and a small sadness over a hard report held for all 200 s of
+quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. The next moment gives
@@ -418,6 +431,13 @@ A `note` written `- note: about them: <one fact>` (any case) goes out typed: `wh
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
 action with nothing to do. On any other kind the words stay as written.
+
+**Where a note comes from, and what it puts right** (contract 0.130). The model names the heard line a
+note comes from, `{"from": "<its id>"}`, and the stream sends who was seen saying that line as
+`said_by`, in place of anything the model wrote of it (`stream::sourced`). With no line told, the note
+is `nobody`'s words. With lines told and none named, it says nothing of who, since nobody can tell.
+`in_place_of` names the lines of the owner's page that the note takes the place of, and may come with
+no words, so the lines only go. Memory's `gone` is told in the next moment as any act's end is.
 
 A `body` action names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's

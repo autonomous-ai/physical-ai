@@ -144,7 +144,12 @@ fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day)
 /// Which day's parts the opening holds, in the journal: never their words.
 fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
-        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
+        "pai-thought: the opening holds the person's name: {}; their page: {}; yesterday's page: {}",
+        match &day.name {
+            Some(person) if person.name.is_some() => "yes",
+            Some(_) => "none set",
+            None => "not answered",
+        },
         if day.person.trim().is_empty() {
             "no"
         } else {
@@ -344,11 +349,21 @@ struct Told {
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
-/// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
-/// lamp is `pai-call`'s word, which the stream puts in as it tells the line.
-fn line_told(message: &Message, now_us: u64) -> Option<Told> {
+/// words and how they sounded once piece 4 adds them), its times left out, and `who`, a place that
+/// means nothing later, told as whether the lamp knows them (`sayers`, contract 0.130). Whether it called the lamp is `pai-call`'s word, which the stream puts in as it tells the
+/// line.
+fn line_told(
+    message: &Message,
+    sayers: &mut stream::Sayers,
+    world: Option<&Value>,
+    now_us: u64,
+) -> Option<Told> {
     let line: HearingLine = message.parse().ok()?;
-    if line.check().is_err() || !line.r#final {
+    if line.check().is_err() {
+        return None;
+    }
+    let said_by = sayers.saw(&line, world);
+    if !line.r#final {
         return None;
     }
     let mut told = message.json().ok()?;
@@ -356,12 +371,18 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
+    fields.remove("who");
+    if line.words.is_some() || line.who.is_some() {
+        let seen = stream::seen_saying(said_by);
+        fields.insert("said_by".to_owned(), seen.into());
+    }
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
         line: line.line.clone(),
         text,
         // Its own `called` says only a name, a touch or typed: the rest is `pai-call`'s to say.
         to_lamp: line.called.open.then_some(true),
+        said_by,
     });
     Some(Told {
         id: line.line,
@@ -609,6 +630,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
     let mut lines_known = std::collections::VecDeque::new();
+    let mut sayers = stream::Sayers::default();
     // The lines heard before the last forget: a reply to one may name what was forgotten, so it goes
     // with its line (contract 0.108).
     let mut lines_forgotten = std::collections::VecDeque::<String>::new();
@@ -743,14 +765,17 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
+            let heard_now = take(&mut lines);
+            let world = (!heard_now.is_empty()).then(|| fresh_latest(&bus, WorldState::TOPIC));
+            let world = world.flatten();
             for Told {
                 id,
                 told,
                 heard,
                 care,
-            } in take(&mut lines)
+            } in heard_now
                 .iter()
-                .filter_map(|line| line_told(line, now))
+                .filter_map(|line| line_told(line, &mut sayers, world.as_ref(), now))
             {
                 if !first_told(&mut lines_known, &id) {
                     continue;
@@ -819,7 +844,7 @@ fn run(args: Args) -> Result<(), String> {
                     if queued.is_empty() {
                         break;
                     }
-                    for line in queued.iter().filter_map(|line| line_told(line, now)) {
+                    for line in queued.iter().filter_map(|line| line_told(line, &mut sayers, None, now)) {
                         first_told(&mut lines_known, &line.id);
                     }
                 }
@@ -879,7 +904,8 @@ fn run(args: Args) -> Result<(), String> {
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
                 if let Ok(day) = finished.await {
-                    if day.answered {
+                    // Both had: an ask that failed is made again at memory's next word.
+                    if day.answered && day.name.is_some() {
                         pages_had.has(mark);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory

@@ -1,14 +1,16 @@
 //! The day's parts of the opening (the Dec 22 build's piece 13, #12380): what the lamp remembers
 //! of the person, and yesterday's page, asked of `pai-memory` through its private `memory/page`
 //! (`pai_msgs::memory_page`, contract 0.40) when the stream starts. They go between the manners
-//! and the record ([`with_day`]), so the record's instructions stay last.
+//! and the record ([`with_day`]), so the record's instructions stay last. First of them is the
+//! person's name, from memory's private `memory/person` (contract 0.127).
 //!
 //! Memory answers `pai-thought.service` alone. No memory, no answer within [`WAIT`], or no page
 //! yet: the part is left out and the stream starts without it. A page is the lamp's own words
 //! about people, so it is never logged.
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
-use pai_msgs::memory_page::{self, Answer, Page};
+use pai_msgs::memory_page::{self, Answer, Line, Page};
+use pai_msgs::memory_person::{self, Person};
 use pai_msgs::{MemoryForgot, MemoryForgotOne, MemoryPages, SkillsChanged};
 use std::time::Duration;
 
@@ -65,8 +67,14 @@ pub fn record_starts() -> &'static str {
 /// What memory gave for the opening.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Day {
+    /// The name of the person it lives with, as they typed it at setup: none within for no name, and
+    /// none at all when memory didn't answer that ask.
+    pub name: Option<Person>,
     /// The person's page, empty for none.
     pub person: String,
+    /// Its notes, each with the id a later note can name (contract 0.130): none from a memory before
+    /// that.
+    pub lines: Vec<Line>,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
     /// Whether memory answered at all: an empty page from memory is an answer, no reply is not.
@@ -77,10 +85,17 @@ impl Day {
     /// The day's parts as text for the opening, or none when memory gave nothing.
     pub fn told(&self) -> Option<String> {
         let mut parts = Vec::new();
+        if let Some(name) = self.name.as_ref().and_then(|person| person.name.as_deref()) {
+            parts.push(format!(
+                "The person you live with is called {name}. They told you so themselves, when you were set up."
+            ));
+        }
         let person = self.person.trim();
         if !person.is_empty() {
             parts.push(format!(
-                "What you know of the person you live with:\n{person}"
+                "What you know of the person you live with{}:\n{}",
+                self.about_lines(),
+                self.with_ids(person)
             ));
         }
         if let Some((day, page)) = &self.yesterday
@@ -89,6 +104,36 @@ impl Day {
             parts.push(format!("Your page for yesterday, {day}:\n{}", page.trim()));
         }
         (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+
+    /// What the page's lines need said once: that they have ids, and of those from before contract
+    /// 0.130 that nobody knows who said them, so none is taken for something the lamp saw.
+    fn about_lines(&self) -> &'static str {
+        if self.lines.is_empty() {
+            ""
+        } else if self.lines.iter().all(|line| line.said_by.is_some()) {
+            ". A note's line begins with its id"
+        } else {
+            ". A note's line begins with its id. Where a line doesn't tell who said it, nobody knows"
+        }
+    }
+
+    /// The page with each note's id at its start. Routines have none: the night writes them.
+    fn with_ids(&self, page: &str) -> String {
+        let told: Vec<String> = page
+            .lines()
+            .map(|line| {
+                let id = self.lines.iter().find(|noted| {
+                    let text = Line::text(&noted.text, noted.said_by);
+                    line.trim_end() == format!("- {} {text}", noted.day)
+                });
+                match (id, line.strip_prefix("- ")) {
+                    (Some(noted), Some(rest)) => format!("- {} {rest}", noted.id),
+                    _ => line.to_owned(),
+                }
+            })
+            .collect();
+        told.join("\n")
     }
 }
 
@@ -140,7 +185,7 @@ pub fn page_of(asked: &Page, answer: &serde_json::Value) -> Option<Answer> {
 /// Ask memory for the day's parts on `bus`, as `source`. Whatever fails is left out, and said
 /// as which page, never its words.
 pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
-    match Client::new_private_from(
+    let day = match Client::new_private_from(
         bus,
         memory_page::SERVICE,
         memory_page::TYPE,
@@ -152,7 +197,27 @@ pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
             log("memory/page can't be asked: the opening has no day's parts");
             Day::default()
         }
+    };
+    let name = Client::new_private_from(
+        bus,
+        memory_person::SERVICE,
+        memory_person::TYPE,
+        source,
+        &[MEMORY],
+    );
+    let name = name.ok().and_then(name_on);
+    if name.is_none() {
+        log("memory/person didn't answer: the opening has no newer name");
     }
+    Day { name, ..day }
+}
+
+/// The owner's name on a client already open, never logged: none when memory gave no fit answer.
+fn name_on(mut client: Client) -> Option<Person> {
+    let id = format!("opening-name-{}", pai_bus::monotonic_us());
+    let answer = client.call(&id, &memory_person::ask_owner(), WAIT).ok()?;
+    let person: Person = serde_json::from_value(answer).ok()?;
+    person.check().is_ok().then_some(person)
 }
 
 /// [`ask`] on a client already open: a test names its server.
@@ -183,12 +248,13 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
         Page::Person(PERSON.to_owned()),
         &format!("opening-person-{stamp}"),
     )
-    .map(|answer| answer.text)
     .unwrap_or_default();
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
-        person,
+        name: None,
+        person: person.text,
+        lines: person.lines,
         yesterday,
         answered,
     }
@@ -235,6 +301,7 @@ pub fn pages_mark(said: &MemoryPages) -> PagesMark {
 #[derive(Clone, Debug)]
 pub struct Told {
     answered: bool,
+    name: Option<Person>,
     told: Option<String>,
 }
 
@@ -242,6 +309,7 @@ impl Told {
     pub fn new(day: &Day) -> Self {
         Self {
             answered: day.answered,
+            name: day.name.clone(),
             told: day.told(),
         }
     }
@@ -258,7 +326,15 @@ impl Told {
             return None;
         }
         self.answered = true;
-        let told = day.told();
+        if day.name.is_some() {
+            self.name = day.name.clone();
+        }
+        // An ask for the name that failed takes no name out, as for the pages.
+        let told = Day {
+            name: self.name.clone(),
+            ..day.clone()
+        }
+        .told();
         (told != self.told).then(|| {
             self.told = told.clone();
             told
@@ -309,7 +385,9 @@ mod tests {
     fn the_days_parts_go_before_the_record_and_nothing_is_added_for_none() {
         let opening = format!("character\nmanners\n{}\nseeing: ...", record_starts());
         let day = Day {
+            name: None,
             person: "Mai. Tea, not coffee.\n".into(),
+            lines: vec![],
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -332,11 +410,30 @@ mod tests {
         assert_eq!(with_day(&opening, Some("  ")), opening);
         assert_eq!(Day::default().told(), None);
         let empty = Day {
+            name: Some(Person::default()),
             person: " \n".into(),
+            lines: vec![],
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
         assert_eq!(empty.told(), None);
+        // Contract 0.127: the name comes first, and alone when there is nothing else.
+        let named = |name: &str| {
+            Some(Person {
+                name: Some(name.into()),
+            })
+        };
+        let alone = Day {
+            name: named("Mai"),
+            ..empty
+        };
+        let line = "The person you live with is called Mai. They told you so themselves, when you were set up.";
+        assert_eq!(alone.told().as_deref(), Some(line));
+        let both = Day {
+            name: named("Mai"),
+            ..day
+        };
+        assert_eq!(both.told(), Some(format!("{line}\n\n{told}")));
         // An opening with no record line takes the parts at its end.
         assert_eq!(with_day("character", Some("day")), "character\n\nday");
     }
@@ -428,12 +525,110 @@ mod tests {
         assert_eq!(
             day,
             Day {
+                name: None,
                 person: "Mai.\n".into(),
+                lines: vec![],
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
         );
         assert!(logged.is_empty(), "{logged:?}");
+    }
+
+    /// Contract 0.127: the name is asked as `pai-skills` asks it, and only a fit answer is taken.
+    #[test]
+    fn the_name_is_asked_of_memory_and_an_unfit_answer_is_none() {
+        use pai_bus::caller::Caller;
+        use pai_bus::service::Server;
+        let root = std::path::PathBuf::from(format!("/tmp/ltn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+        const NAMED: &[Writer] = &[Writer::new("pai-memory.service", "root")];
+        let who = |unit: &str| Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some(unit.to_owned()),
+        };
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            memory_person::SERVICE,
+            memory_person::TYPE,
+            "memory",
+            &[THOUGHT],
+            who(THOUGHT.unit),
+        )
+        .unwrap();
+        let answers = [
+            json!({"name": "Mai"}),
+            json!({"name": null}),
+            json!({"name": "Mai\nAn"}),
+        ];
+        let memory = std::thread::spawn(move || {
+            for answer in answers {
+                let request = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                assert!(memory_person::asks_owner(&request.body));
+                server.reply(request, Ok(answer)).unwrap();
+            }
+        });
+        let ask = || {
+            let client = Client::new_private_from_naming(
+                &bus,
+                memory_person::SERVICE,
+                memory_person::TYPE,
+                "thought",
+                NAMED,
+                Box::new(move |_| Some(who("pai-memory.service"))),
+            );
+            name_on(client.unwrap())
+        };
+        assert_eq!(ask().and_then(|person| person.name).as_deref(), Some("Mai"));
+        assert_eq!(ask(), Some(Person::default()));
+        assert_eq!(ask(), None, "two lines are no name");
+        memory.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Contract 0.130: each note of the page is told with the id a later note can name, a routine
+    /// with none, and what nobody knows any more is said once. A memory before that gives no ids.
+    #[test]
+    fn a_pages_notes_are_told_with_their_ids() {
+        use pai_msgs::memory_note::SaidBy;
+        let known = Line::text("Drinks tea.", Some(SaidBy::Known));
+        let page = format!(
+            "# About them\n\n## Routines\n- 08:00 mon: tea\n\n- 2026-12-22 Called Ming.\n- 2026-12-24 {known}\n"
+        );
+        let lines: Vec<Line> = page.lines().filter_map(Line::of).collect();
+        assert_eq!(lines.len(), 2);
+        let mut day = Day {
+            person: page.clone(),
+            lines: lines.clone(),
+            ..Day::default()
+        };
+        let told = day.told().unwrap();
+        for (line, rest) in [
+            (&lines[0], "2026-12-22 Called Ming.".to_owned()),
+            (&lines[1], format!("2026-12-24 {known}")),
+        ] {
+            assert!(told.contains(&format!("\n- {} {rest}", line.id)), "{told}");
+        }
+        assert!(told.contains("\n- 08:00 mon: tea\n"), "{told}");
+        assert_eq!(told.matches("nobody knows").count(), 1, "{told}");
+        day.lines.remove(0);
+        let told = day.told().unwrap();
+        assert!(
+            !told.contains("nobody knows") && told.contains("its id"),
+            "{told}"
+        );
+        day.lines.clear();
+        assert_eq!(
+            day.told().unwrap(),
+            format!(
+                "What you know of the person you live with:\n{}",
+                page.trim()
+            )
+        );
     }
 
     /// Contract 0.115: memory says its counts each second. A count that isn't had is asked for, one
@@ -479,7 +674,11 @@ mod tests {
         assert_eq!(told.took(&none), None);
         assert!(!told.answered());
         let pages = Day {
+            name: Some(Person {
+                name: Some("Mai".into()),
+            }),
             person: "Tea, not coffee.".into(),
+            lines: vec![],
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };
@@ -488,6 +687,18 @@ mod tests {
         // The same answer changes nothing; memory down for a moment never takes the pages out.
         assert_eq!(told.took(&pages), None);
         assert_eq!(told.took(&none), None);
+        // The pages came and the name's ask failed: the name stays. No name set takes it out.
+        let unnamed = Day {
+            name: None,
+            ..pages.clone()
+        };
+        assert_eq!(told.took(&unnamed), None);
+        let cleared = Day {
+            name: Some(Person::default()),
+            ..pages.clone()
+        };
+        assert_eq!(told.took(&cleared), Some(cleared.told()));
+        assert_eq!(told.took(&pages), Some(pages.told()));
         // A new day: yesterday's page changed, and the opening takes it.
         let next = Day {
             yesterday: Some(("2026-12-23".into(), "- 10:00 another".into())),
