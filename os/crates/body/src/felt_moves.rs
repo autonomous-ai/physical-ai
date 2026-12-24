@@ -43,15 +43,23 @@ const HIDE: &Way = &[
     (24, [0; 5]),
 ];
 
-/// The move `name`, to the other side than the last time. None for any other name.
+/// Each move's last side: the left when true.
+type Sides = [AtomicBool; 3];
+
+/// The move `name`, to the other side than its own last time. None for any other name.
 pub fn played(name: &str) -> Option<&'static Clip> {
+    static SIDES: Sides = [const { AtomicBool::new(false) }; 3];
+    played_on(name, &SIDES)
+}
+
+fn played_on(name: &str, sides: &Sides) -> Option<&'static Clip> {
     static MADE: LazyLock<[[Clip; 2]; 3]> = LazyLock::new(|| {
         [("recoil", RECOIL), ("shrink", SHRINK), ("hide", HIDE)]
             .map(|(name, way)| [1, -1].map(|side| drawn(name, way, side)))
     });
-    static LEFT: AtomicBool = AtomicBool::new(false);
-    let sides = MADE.iter().find(|sides| sides[0].name == name)?;
-    Some(&sides[usize::from(LEFT.fetch_xor(true, Ordering::Relaxed))])
+    let index = MADE.iter().position(|made| made[0].name == name)?;
+    let left = sides[index].fetch_xor(true, Ordering::Relaxed);
+    Some(&MADE[index][usize::from(left)])
 }
 
 /// Eased from each place to the next, from the pose.
@@ -115,11 +123,15 @@ mod tests {
             there.unwrap() * usize::from(clip.step_ms)
         };
         assert!(away_ms("hide") > 2 * away_ms("shrink"));
+        let sides = Sides::default();
         let side = |name| {
-            let frames = played(name).unwrap().frames;
+            let frames = played_on(name, &sides).unwrap().frames;
             frames.iter().map(|frame| frame[2]).sum::<i16>().signum()
         };
-        assert_eq!(side("shrink"), -side("shrink"));
+        // A move between them changes no other's side.
+        let first = side("shrink");
+        played_on("recoil", &sides).unwrap();
         assert_eq!(side("hide"), -side("hide"));
+        assert_eq!(side("shrink"), -first);
     }
 }
