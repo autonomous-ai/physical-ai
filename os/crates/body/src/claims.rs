@@ -138,14 +138,23 @@ pub fn socket_rank(priority: Priority) -> Priority {
 
 /// Keep the existing arbitration untouched between two legacy asks. Between two claimed asks the
 /// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
-/// older one (`by_the_person_again`).
+/// older one (`by_the_person_again`). A skill's gesture (a dance) gives way to the person's and
+/// safety's claims alone, never to a move the lamp makes on its own ([`a_skills`]).
 pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
+        (Some(_), None) if external && a_skills(old.1) => Some(new.0 > Priority::Conversation),
         (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
         (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
     }
+}
+
+/// Whether `source` is a skill's name on the mood socket (`skill:dance`). Asked for a dance, the
+/// lamp answered "[happy_wiggle] Watch this!", and that move, ranked as the conversation's, ended
+/// the dance after a second, 11 times in 11 (hear-m2's 08:08 on #12464, 24 Dec).
+fn a_skills(source: Option<Source>) -> bool {
+    source.is_some_and(|source| source.as_str().starts_with("skill:"))
 }
 
 /// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
