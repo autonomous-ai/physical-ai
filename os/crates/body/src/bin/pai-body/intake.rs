@@ -69,6 +69,9 @@ pub(super) struct MoodIntake {
     pub program: bool,
     /// Sent by a program or by `pai-skills` (`Asked::whole`).
     pub whole: bool,
+    /// Sent by `pai-skills`, for a skill that was asked for
+    /// (`Asked::asked_for`).
+    pub asked_for: bool,
     pub selection: Option<Selection>,
     /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
     /// names the sender (not as the payload says).
@@ -195,6 +198,7 @@ impl Door {
                         asker: Asker::default(),
                         program: false,
                         whole: false,
+                        asked_for: false,
                         selection: None,
                         app: false,
                     });
@@ -244,6 +248,7 @@ impl Door {
                     .as_deref()
                     .is_some_and(|source| source.starts_with("skill:")),
             };
+        let asked_for = asker.asked && whole && !program;
         call.operation(operation);
         let (selection, reason) = match &heard {
             Heard::Gesture(clip) => {
@@ -277,6 +282,7 @@ impl Door {
             asker,
             program,
             whole,
+            asked_for,
             selection,
             app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })

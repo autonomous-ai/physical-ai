@@ -726,7 +726,7 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
         ("pai-skills.service", None, false),
         ("pai-voice.service", Some("pai-control/control:c_1"), false),
     ] {
-        let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});
+        let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill", "asked": true});
         if let Some(source) = source {
             ask["source"] = source.into();
         }
@@ -754,5 +754,8 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
         // A skill's is played whole too, named or not; the voice's own fill is not.
         let whole = unit != "pai-voice.service";
         assert_eq!(heard.whole, whole, "{unit} {source:?}");
+        // That it was asked for is taken from pai-skills alone, whoever writes it.
+        let skills = unit == "pai-skills.service";
+        assert_eq!(heard.asked_for, skills, "{unit} {source:?}");
     }
 }

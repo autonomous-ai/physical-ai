@@ -971,6 +971,8 @@ fn gesture_asked(
         replace: bool,
         #[serde(default)]
         lively: bool,
+        #[serde(default)]
+        asked: bool,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let clip = pai_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
@@ -980,6 +982,7 @@ fn gesture_asked(
         replace: message.replace,
         // A named gesture never waits for another: only a sent move does.
         lively: message.lively,
+        asked: message.asked,
     };
     Some((clip, asker))
 }
@@ -1937,6 +1940,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let gesture_lively = std::cell::Cell::new(false);
     let gesture_program = std::cell::Cell::new(false);
     let gesture_whole = std::cell::Cell::new(false);
+    let gesture_asked_for = std::cell::Cell::new(false);
     // The gesture kept was sent by `pai-bridge` for an app.
     let gesture_app = std::cell::Cell::new(false);
     // Kept still for someone until then (`{"quiet":true}`, #7689): renewed
@@ -2099,6 +2103,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     asker,
                     program,
                     whole,
+                    asked_for,
                     selection,
                     app,
                 }) => {
@@ -2153,6 +2158,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 gesture_lively.set(lively);
                                 gesture_program.set(program);
                                 gesture_whole.set(whole);
+                                gesture_asked_for.set(asked_for);
                                 gesture_app.set(app);
                             }
                         }
@@ -2952,6 +2958,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // No program asks at the claims' door (`claims::CALLERS`).
             let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
             let whole = gesture_whole.take() && gesture.is_some() && claimed.is_none();
+            let asked_for = gesture_asked_for.take() && gesture.is_some() && claimed.is_none();
             let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
@@ -3010,6 +3017,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 held_still,
                 program,
                 whole,
+                asked_for,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.
@@ -5181,6 +5189,10 @@ mod tests {
             assert!(!heard(r#"{"gesture":"nod"}"#).lively, "{on}");
             let moved = r#"{"move":{"name":"lively","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]},"lively":true,"source":"skill:music-sway","priority":"skill"}"#;
             assert!(heard(moved).lively, "{on}");
+            // And so is `"asked": true`, a skill's that was asked for.
+            assert!(!heard(moved).asked, "{on}");
+            assert!(heard(&moved.replace("lively\":true", "asked\":true")).asked);
+            assert!(heard(r#"{"gesture":"nod","asked":true}"#).asked, "{on}");
         }
     }
 
@@ -5250,6 +5262,7 @@ mod tests {
                 priority: Some(Priority::Skill),
                 replace: false,
                 lively: false,
+                asked: false,
             }
         );
         // Off, the source is not weighed, as for a move taken; the drop is
@@ -5277,6 +5290,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            asked: false,
         };
         let asked = r#"{"gesture":"nod","source":"skill:dance","priority":"skill"}"#;
         assert_eq!(
@@ -5323,6 +5337,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            asked: false,
         };
         assert_eq!(
             heard(asked, false),

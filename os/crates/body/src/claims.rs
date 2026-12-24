@@ -161,6 +161,15 @@ pub fn must_beat(old: Priority, whole: bool) -> Priority {
     }
 }
 
+/// A skill's move that was asked for ([`crate::body::Asked::asked_for`]), over one the lamp makes on
+/// its own (`pai-act`'s, claimed, the conversation's rank at most): the asked one plays, and the
+/// lamp's own ends. Asked to dance while a move marked in the lamp's words still played, the dance
+/// was dropped "busy, conversation" (hear-m2's 07:32 on #12464, 24 Dec). The person's and safety's
+/// moves keep the body, and so does the lamp's own against a skill its trigger started.
+pub(crate) fn asked_over(asked_for: bool, new: Option<Source>, old: Owner) -> bool {
+    asked_for && tag(new).is_none() && tag(old.1).is_some() && old.0 <= Priority::Conversation
+}
+
 /// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
 /// on #12464: "do a curious move" said again was dropped "busy, person" three times in five): both
 /// at the person's rank, from the same asker (the talker's, `pai-mind`, which asks at that rank
@@ -1127,6 +1136,28 @@ mod person_tests {
             wins((person, Source::new("mind")), mind(1), true, false),
             Some(false)
         );
+    }
+
+    /// A dance asked for ends a move marked in the lamp's words; one its trigger started doesn't,
+    /// and neither ends a person's move, safety's, or a move no part claimed.
+    #[test]
+    fn a_skills_asked_move_ends_the_lamps_own_and_nothing_else() {
+        let skill = Source::new("skill:dance");
+        let own = (Priority::Conversation, claimed("pai-act", 1));
+        for new in [None, skill] {
+            assert!(asked_over(true, new, own));
+            assert!(asked_over(
+                true,
+                new,
+                (Priority::Idle, claimed("pai-act", 1))
+            ));
+            assert!(!asked_over(false, new, own));
+            for rank in [Priority::Safety, Priority::Person] {
+                assert!(!asked_over(true, new, (rank, claimed("pai-mind", 1))));
+            }
+            assert!(!asked_over(true, new, (Priority::Conversation, None)));
+        }
+        assert!(!asked_over(true, claimed("pai-act", 2), own));
     }
 
     /// A look refused as it would meet the lamp or the desk says so, not `held`.
