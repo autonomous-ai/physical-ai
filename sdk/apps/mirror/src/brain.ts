@@ -1,15 +1,16 @@
 // Brain: one panel that shows why the lamp did what it did, live from the bus (Brain v3 contract 0.1,
-// os/docs/brain-v3-contract.md). It reads five topics and keeps nothing of them past this page:
+// os/docs/brain-v3-contract.md). It reads six topics and keeps nothing of them past this page:
 //   world/state        `self` (what it is doing, its last acts, mood, needs, posture, what waits), `here` (whether someone is there) and `turn`
 //                      (the line they are saying); `open` only from a lamp before contract 0.35
 //   skills/impulses    what the lamp would start by itself, held until the choice lets it through
-//   policy/decisions   the choice's verdict on each impulse, with its reason
+//   act/turns          what became of each asked act: given, waiting or passed over, its kind and who asked
+//   policy/decisions   the same turn as an impulse's verdict, until 10 January 2027; from an older lamp, the choice's own
 //   mind/decision      what the mind decided to do or keep quiet about, with its reason
 //   robot/outcome      how each act went (did, dropped, failed, cut)
 // No topic here carries a person's words or a name, so neither does this panel. Times on the bus are the
 // host's monotonic clock and mean nothing to a page, so every age here is counted from when this page heard it.
 
-export const BRAIN_TOPICS = ['world/state', 'skills/impulses', 'policy/decisions', 'mind/decision', 'robot/outcome'] as const;
+export const BRAIN_TOPICS = ['world/state', 'skills/impulses', 'act/turns', 'policy/decisions', 'mind/decision', 'robot/outcome'] as const;
 
 /** How long a kept topic may stay quiet before the page stops showing it as current: the impulses are renewed
  *  each second while any is true (and not said at all when none is), the world view each second. */
@@ -80,11 +81,16 @@ function readSelf(raw: unknown): Self | undefined {
   };
 }
 
-/** The panel's memory: feed it the five topics, ask it for a view. `now` is the page's clock in ms. */
+/** An entry as kept: which of the two topics that tell one turn it has heard from. */
+type Row = Entry & { turned?: boolean; decided?: boolean };
+/** `act/turns`' turns in `policy/decisions`' words, as pai-act itself says them there. */
+const VERDICTS = new Map([['given', 'go'], ['follows', 'wait'], ['waits', 'wait'], ['passed', 'dropped']]);
+
+/** The panel's memory: feed it the six topics, ask it for a view. `now` is the page's clock in ms. */
 export class BrainModel {
   private world?: { at: number; message: Obj };
   private impulses?: { at: number; seen: Map<string, number>; message: Obj };
-  private entries: Entry[] = [];
+  private entries: Row[] = [];
   private firstSeen = new Map<string, number>();
 
   private readonly now: () => number;
@@ -97,6 +103,7 @@ export class BrainModel {
     const at = this.now();
     if (topic === 'world/state') this.world = { at, message: body };
     else if (topic === 'skills/impulses') this.takeImpulses(body, at);
+    else if (topic === 'act/turns') this.takeTurn(body, at);
     else if (topic === 'policy/decisions') this.takeDecision(body, at);
     else if (topic === 'mind/decision') this.takeMind(body, at);
     else if (topic === 'robot/outcome') this.takeOutcome(body, at);
@@ -109,22 +116,41 @@ export class BrainModel {
     this.impulses = { at, seen: new Map(this.firstSeen), message: body };
   }
 
-  private push(entry: Omit<Entry, 'followed'>) {
-    // An outcome whose cause names an earlier decision's impulse is told under that decision.
+  private push(entry: Omit<Row, 'followed'>) {
+    // An outcome is told under the decision on its own ask, or else the one its cause names.
     if (entry.kind === 'outcome') {
-      const parent = entry.cause ? this.entries.find(e => e.kind !== 'outcome' && e.ref === entry.cause) : undefined;
+      const named = (id?: string) => id ? this.entries.find(e => e.kind !== 'outcome' && e.ref === id) : undefined;
+      const parent = named(entry.ref) ?? named(entry.cause);
       if (parent) { parent.followed.push(entry.label + ' ' + entry.verdict + (entry.why ? ' (' + entry.why + ')' : '')); return; }
     }
     this.entries.unshift({ ...entry, followed: [] });
     if (this.entries.length > TRACE_LONGEST) this.entries.length = TRACE_LONGEST;
   }
 
+  private takeTurn(body: Obj, at: number) {
+    const id = text(body.id), verdict = VERDICTS.get(text(body.turn) ?? '');
+    if (!id || !verdict) return;
+    const kind = text(body.kind) ?? 'act', from = text(body.from);
+    const label = kind + (from ? ', asked by ' + from : '');
+    // The two topics arrive in either order: the oldest record of this act still without its turn is this one.
+    const told = this.entries.findLast(e => e.kind === 'decision' && e.ref === id && e.verdict === verdict && !e.turned);
+    if (told) {
+      const bare = 'impulse ' + id;  // a skill's name, where one was known, says more: kept
+      if (told.label.startsWith(bare)) told.label = label + told.label.slice(bare.length);
+      told.turned = true;
+      return;
+    }
+    this.push({ at, kind: 'decision', ref: id, verdict, label, why: text(body.why) ?? text(body.turn), turned: true });
+  }
+
   private takeDecision(body: Obj, at: number) {
     const impulse = text(body.impulse), verdict = text(body.verdict);
     if (impulse && verdict) {  // the contract's shape (brain-v3-contract.md, policy/decisions)
       const to = text(body.to), opening = text(body.opening);
-      this.push({ at, kind: 'decision', ref: impulse, verdict,
-        label: this.skillOf(impulse) + (to ? ' → ' + to : '') + (opening ? ' · opening ' + opening : ''), why: text(body.why) });
+      const more = (to ? ' → ' + to : '') + (opening ? ' · opening ' + opening : '');
+      const turn = this.entries.findLast(e => e.ref === impulse && e.verdict === verdict && e.turned && !e.decided);
+      if (turn) { turn.label += more; turn.decided = true; return; }
+      this.push({ at, kind: 'decision', ref: impulse, verdict, label: this.skillOf(impulse) + more, why: text(body.why), decided: true });
       return;
     }
     // Today's shape of the same topic (pai_msgs/Decision v1): what it was about, what it chose, how sure.
@@ -189,7 +215,7 @@ export class BrainModel {
         return [{ current, id, skill, kind: text(row.kind) ?? 'own', words: row.words === true, plain: row.plain === true || text(row.plain) !== undefined,
           heldMs: Math.max(0, now - (impulses!.seen.get(id) ?? impulses!.at)), facts: plainFacts(row.facts) }];
       }),
-      trace: this.entries.map(entry => ({ ...entry, followed: [...entry.followed] })),
+      trace: this.entries.map(({ turned: _turned, decided: _decided, ...entry }) => ({ ...entry, followed: [...entry.followed] })),
     };
   }
 }
