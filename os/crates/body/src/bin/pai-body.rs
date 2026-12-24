@@ -2899,8 +2899,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 |(clip, priority)| (Some(clip), priority),
             );
             // Read before the asks: one made before the stop goes no further.
-            let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
-            if stopped {
+            let stopped = stop_in.as_mut().and_then(|stop| stop.stopped(now_us));
+            if stopped.is_some() {
                 eprintln!("pai-body: a person's stop: what plays ends now");
             }
             // Admit at most one service ask per step. A busy socket must

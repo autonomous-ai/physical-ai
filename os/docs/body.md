@@ -1894,10 +1894,11 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
 
-- **What plays ends now,** eased out, whoever asked it: a skill's, the body's own, the
+- **What plays ends now,** eased out, whoever asked it, unless it says it was asked after the stop
+  (`asked_at_us` against `gate/stop`'s `said_us`, contract 0.122; `claims::ended_by_stop`): a skill's, the body's own, the
   conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
   `stop`, by `person` (`body::STOPPED`).
-- **What waits goes,** and so does a gesture asked in that same step: `dropped`, why `stop`, by
+- **What waits goes,** by the same rule, and so does a gesture asked in that same step: `dropped`, why `stop`, by
   `person` (`body::STOP_DROPPED`).
 - **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
   that long. After that, the shifts start again.
@@ -5248,7 +5249,7 @@ came another way (the voice's nod, an app's or a computer's, by the mood socket 
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
-person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
+person's stop (`gate/stop`'s `said_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop.
 
 An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the

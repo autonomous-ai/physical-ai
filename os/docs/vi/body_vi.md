@@ -281,10 +281,11 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
 `pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
 `pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
 
-- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu: của skill, của chính đèn, của cuộc
+- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu, trừ khi nó cho biết được yêu cầu sau
+  lệnh dừng (`asked_at_us` so với `said_us` của `gate/stop`, hợp đồng 0.122; `claims::ended_by_stop`): của skill, của chính đèn, của cuộc
   trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
   `cut`, lý do `stop`, do `person` (`body::STOPPED`).
-- **Cái đang chờ bị bỏ,** cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
+- **Cái đang chờ bị bỏ,** theo cùng quy tắc, và cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
@@ -308,7 +309,7 @@ và lệnh giữ của nó theo đồng hồ ấy.
   yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
 - **Chờ đèn đứng dậy:** động tác có `instead` chờ đến khi đèn đứng xong, không giới hạn 3 s; chỉ claim của nó
   kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
-- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
+- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`said_us`) bị bỏ, lý do `stop`.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
 - **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
   `called` khi đèn nhìn người gọi tên nó, hoặc `other` là true khi một động tác đến bằng đường khác (cái gật đầu

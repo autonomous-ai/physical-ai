@@ -234,6 +234,16 @@ pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
         .is_some_and(|(asked, stopped)| asked < stopped)
 }
 
+/// Whether a person's stop asked at `stopped_at_us` ends a move of this priority and source: any
+/// but safety's, and one asked no earlier than it (contract 0.122). One that doesn't say when it was
+/// asked ends.
+pub fn ended_by_stop(priority: Priority, source: Option<Source>, stopped_at_us: u64) -> bool {
+    let asked = source
+        .and_then(|source| source.claim)
+        .and_then(|tag| tag.asked_at_us);
+    priority != Priority::Safety && asked.is_none_or(|asked| asked < stopped_at_us)
+}
+
 type Owner = (Priority, Option<Source>);
 /// Socket priorities are self-reported. They carry no authority to
 /// claim a conversation, safety or person over a service request.

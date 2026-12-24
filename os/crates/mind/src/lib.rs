@@ -1493,6 +1493,7 @@ impl Mind {
                 continue;
             }
             let actors = self.actors.clone();
+            let said_us = line.said_us();
             let (ask, cause, settings, call) = (
                 format!("{id}-a{}", at + 1),
                 cause.to_owned(),
@@ -1500,7 +1501,7 @@ impl Mind {
                 call.clone(),
             );
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+                acts::act(actors.as_ref(), &settings, &call, &ask, (&cause, said_us))
             })
             .await;
             match done {

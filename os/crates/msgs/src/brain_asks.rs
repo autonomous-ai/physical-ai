@@ -493,6 +493,11 @@ pub struct SkillsRunRequest {
     pub impulse: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, Fact>,
+    /// When what it is for was asked, as [`BodyMoveRequest::asked_at_us`]
+    /// (contract 0.122): a person's stop ends a run asked before it, and none
+    /// asked after it. Absent, not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at_us: Option<u64>,
 }
 
 impl SkillsRunRequest {

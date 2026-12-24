@@ -481,7 +481,8 @@ pub fn act(
     settings: &[Value],
     call: &Call,
     ask: &str,
-    cause: &str,
+    // The line, and when it was asked: a stop asked after it ends what it asked (contract 0.122).
+    (cause, asked_at_us): (&str, u64),
 ) -> (Option<Act>, Value) {
     let (now, clock_id) = actors.clock();
     let claim = Claim {
@@ -496,7 +497,7 @@ pub fn act(
             let Some(name) = call.args["move"].as_str().filter(|m| MOVES.contains(m)) else {
                 return refused("unknown_move");
             };
-            let body = json!({"id": ask, "cause": cause, "claim": claim, "move": name});
+            let body = json!({"id": ask, "cause": cause, "claim": claim, "asked_at_us": asked_at_us, "move": name});
             let act = Act::new("body", "move", Some(name.to_owned()));
             (Some(act), told(actors.ask(BODY_MOVE, ask, &body)))
         }
@@ -507,7 +508,7 @@ pub fn act(
             let Some(args) = facts(&call.args["args"]) else {
                 return refused("args_not_facts");
             };
-            let mut body = json!({"id": ask, "cause": cause, "claim": claim, "skill": skill});
+            let mut body = json!({"id": ask, "cause": cause, "claim": claim, "asked_at_us": asked_at_us, "skill": skill});
             if !args.is_empty() {
                 body["args"] = Value::Object(args);
             }
@@ -518,7 +519,7 @@ pub fn act(
             let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
                 return refused("unknown_pose");
             };
-            let body = json!({"id": ask, "cause": cause, "claim": claim, "skill": POSE_SKILL,
+            let body = json!({"id": ask, "cause": cause, "claim": claim, "asked_at_us": asked_at_us, "skill": POSE_SKILL,
                               "args": {"pose": pose}});
             let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
             (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))

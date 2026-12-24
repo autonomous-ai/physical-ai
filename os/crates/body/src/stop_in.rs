@@ -15,7 +15,7 @@ use std::{io, time::Duration};
 pub struct Stops {
     acted: Option<String>,
     at_us: Option<u64>,
-    /// When the gate took it, as it says (`GateStop::at_us`).
+    /// When the person asked it, as the gate says (`GateStop::said`).
     said_at_us: Option<u64>,
 }
 
@@ -28,11 +28,12 @@ impl Stops {
         }
         self.acted = Some(stop.id.clone());
         self.at_us = Some(now_us);
-        self.said_at_us = self.said_at_us.max(Some(stop.at_us));
+        self.said_at_us = self.said_at_us.max(Some(stop.said()));
         true
     }
 
-    /// When the newest stop acted on was made, on the lamp's one clock: a move asked before it isn't played.
+    /// When the newest stop acted on was asked, on the lamp's one clock: it ends the moves asked before it,
+    /// and one of them on its way isn't played (contract 0.122).
     pub fn said_at_us(&self) -> Option<u64> {
         self.said_at_us
     }
@@ -65,8 +66,8 @@ impl StopIn {
         })
     }
 
-    /// Whether a new stop came since the last look. Never waits.
-    pub fn stopped(&mut self, now_us: u64) -> bool {
+    /// Whether a new stop came since the last look, and if so [`Stops::said_at_us`]. Never waits.
+    pub fn stopped(&mut self, now_us: u64) -> Option<u64> {
         let mut stopped = false;
         for _ in 0..8 {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
@@ -76,7 +77,7 @@ impl StopIn {
                 stopped |= self.kept.take(&stop, now_us);
             }
         }
-        stopped
+        self.said_at_us().filter(|_| stopped)
     }
 
     /// [`Stops::holding`].
@@ -124,6 +125,13 @@ mod tests {
         assert!(stops.take(&at("line-2", 90), 10_000_001));
         assert!(stops.take(&at("line-3", 80), 10_000_002));
         assert_eq!(stops.said_at_us(), Some(90));
+        // Asked at its line's end, and taken a second later: by when it was asked.
+        let late = GateStop {
+            said_us: Some(95),
+            ..at("line-4", 1_000)
+        };
+        assert!(stops.take(&late, 10_000_003));
+        assert_eq!(stops.said_at_us(), Some(95));
         // One that doesn't check is none.
         assert!(!stops.take(&stop("a line"), 11_000_000));
     }
@@ -167,9 +175,9 @@ mod tests {
             .unwrap();
         assert!(gate.stamp_monotonic_clock());
         gate.publish_json(2_000_000, &stop("line-1")).unwrap();
-        assert!(!by_host.stopped(9_000_000));
-        assert!(by_scene.stopped(9_000_000));
-        assert!(!by_scene.stopped(9_020_000));
+        assert!(by_host.stopped(9_000_000).is_none());
+        assert!(by_scene.stopped(9_000_000).is_some());
+        assert!(by_scene.stopped(9_020_000).is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
