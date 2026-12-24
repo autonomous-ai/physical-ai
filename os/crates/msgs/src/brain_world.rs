@@ -128,7 +128,7 @@ pub struct SelfMotor {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfMotors {
     pub motors: Vec<SelfMotor>,
-    /// The body sits down by itself once a motor of the arm reads this.
+    /// The body sits down by itself once any motor reads this.
     pub folds_at_c: u8,
 }
 

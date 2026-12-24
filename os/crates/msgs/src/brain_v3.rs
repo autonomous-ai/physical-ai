@@ -1418,7 +1418,7 @@ pub struct Motor {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BodyMotors {
     pub motors: Vec<Motor>,
-    /// The body sits down by itself, whatever was asked, once a motor of the arm reads this.
+    /// The body sits down by itself, whatever was asked, once any motor reads this.
     pub folds_at_c: u8,
 }
 
