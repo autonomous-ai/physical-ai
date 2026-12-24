@@ -1,16 +1,20 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
 //! merged into one snapshot of the moment, `world/state`, and each change in
-//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
-//! a heard or said line's words are never kept, and no name, face id or
-//! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+//! it, `world/events`. It decides nothing and moves nothing. Neither has a word a person or the
+//! lamp said, a name or a picture. What happened, with the words, is one list of its own,
+//! `world/happened` ([`happened`], contract 0.145), for the lamp's two minds alone: the newest
+//! entries, in memory, until a forget or newer ones take them out. No word reaches the journal, a
+//! diagnostic or a file kept.
 mod changes;
 pub mod contract;
+mod happened;
 pub mod outcome;
 pub mod read;
 pub mod replay;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
+pub use happened::HappenedCadence;
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
     ViewCadence, same_view,
@@ -249,6 +253,7 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.outcomes.line(line, at_us);
+        self.grown.happened.said(line, at_us);
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {
             return;

@@ -2654,3 +2654,421 @@ fn the_longest_news_fits() {
     assert_eq!(view.news.as_ref().unwrap().split(", ").count(), 4);
     view.check().unwrap();
 }
+
+/// The messages `world/happened` is made of, as the lamp's parts say them.
+fn over(line: &str, words: Option<&str>, at: u64) -> Value {
+    let mut over = json!({"line": line, "final": true, "called": {"open": false},
+        "start_us": at - S});
+    if let Some(words) = words {
+        over["words"] = json!(words);
+    }
+    over
+}
+fn verdict(line: &str, open: bool, settled: bool, at: u64) -> Value {
+    let called = if open {
+        json!({"open": true, "why": "window"})
+    } else {
+        json!({"open": false})
+    };
+    json!({"line": line, "called": called, "waited_ms": 20, "at_us": at, "settled": settled})
+}
+fn spoke(text: &str, answers: Option<&str>, ask: &str, cut: bool) -> Value {
+    json!({"text": text, "by": "lamp", "source": "reply", "answers": answers, "ask": ask,
+        "cut": cut})
+}
+fn act(ask: &str, what: &str, outcome: &str, at: u64) -> Value {
+    json!({"ask": ask, "cause": null, "who": "body", "what": what, "outcome": outcome,
+        "why": (outcome != "did").then_some("user_interrupted"), "at_us": at, "took_ms": 5})
+}
+
+/// The list as a line each: its number, its kind and what it names.
+fn listed(run: &mut Replay) -> Vec<(u64, WorldEventKind, Option<String>)> {
+    let list = run.world.happened();
+    list.check().unwrap();
+    let entries = list.entries.into_iter();
+    entries.map(|one| (one.n, one.kind, one.r#ref)).collect()
+}
+fn named(n: u64, kind: WorldEventKind, of: &str) -> (u64, WorldEventKind, Option<String>) {
+    (n, kind, Some(of.into()))
+}
+
+/// A talk is one list: the line, the lamp's answer and what its acts came to, each once, in the
+/// order of their times however the topics are read, with the words. How the line was spoken, a
+/// line said again and the end of a say that was done add nothing.
+#[test]
+fn a_talk_is_told_once_in_order_with_its_words() {
+    use WorldEventKind::{Heard, Outcome, Said};
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    // Read last to first, as a look that reads one topic after another may.
+    run.feed(
+        Input::Outcome,
+        "body",
+        T0 + 4 * S,
+        act("a-2", "move.nod", "did", T0 + 4 * S),
+    )
+    .feed(
+        Input::Outcome,
+        "voice",
+        T0 + 3 * S,
+        act("a-1", "say.mind", "did", T0 + 3 * S),
+    )
+    .feed(
+        Input::Line,
+        "voice",
+        T0 + 3 * S,
+        spoke("Okay.", Some("l-1"), "a-1", false),
+    )
+    .feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        over("l-1", Some("I need to focus."), T0 + S),
+    )
+    .feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 2 * S,
+        over("l-1", Some("I need to focus."), T0 + S),
+    )
+    .feed(
+        Input::Verdict,
+        "call",
+        T0 + S,
+        verdict("l-1", true, true, T0 + S),
+    );
+    let talk = [
+        named(1, Heard, "l-1"),
+        named(2, Said, "a-1"),
+        named(3, Outcome, "a-2"),
+    ];
+    assert_eq!(listed(&mut run), talk);
+    let list = run.world.happened();
+    let heard = list.entries[0].heard.as_ref().unwrap();
+    assert_eq!(heard.words.as_deref(), Some("I need to focus."));
+    assert!(heard.called.unwrap().open && !heard.faced);
+    assert_eq!(list.entries[0].since_us, T0);
+    let said = list.entries[1].said.as_ref().unwrap();
+    assert_eq!(
+        (said.text.as_str(), said.answers.as_deref()),
+        ("Okay.", Some("l-1"))
+    );
+    assert_eq!(list.entries[2].went.as_ref().unwrap().what, "move.nod");
+    // Nothing of it is on `world/events` or in the picture.
+    let view = serde_json::to_string(&run.world.view(T0 + 5 * S, false)).unwrap();
+    assert!(!view.contains("focus") && !view.contains("Okay"), "{view}");
+    assert!(!format!("{:?}", run.world.take_events()).contains("focus"));
+    // Told again with nothing new: the same numbers.
+    assert_eq!(listed(&mut run)[..3], talk);
+}
+
+/// A line is told at once, and `pai-call`'s word on it when it comes: the stream may have to read
+/// the line first. An early word is not the last one; a line judged before it is read has it.
+#[test]
+fn a_line_does_not_wait_for_its_judgment() {
+    use WorldEventKind::{Heard, Judged};
+    let mut run = Replay::new();
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0,
+        over("l-1", Some("What time is it?"), T0),
+    );
+    assert_eq!(listed(&mut run), [named(1, Heard, "l-1")]);
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + S,
+        verdict("l-1", true, false, T0 + S),
+    );
+    assert_eq!(listed(&mut run).len(), 1, "an early word");
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 2 * S,
+        verdict("l-1", true, true, T0 + 2 * S),
+    )
+    .feed(
+        Input::Verdict,
+        "call",
+        T0 + 3 * S,
+        verdict("l-1", true, true, T0 + 3 * S),
+    );
+    assert_eq!(
+        listed(&mut run),
+        [named(1, Heard, "l-1"), named(2, Judged, "l-1")]
+    );
+    let list = run.world.happened();
+    assert!(list.entries[0].heard.as_ref().unwrap().called.is_none());
+    assert!(list.entries[1].judged.unwrap().open);
+    // Judged first, read after: one entry. A sound with no words in it has none.
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 4 * S,
+        verdict("l-2", false, true, T0 + 4 * S),
+    );
+    assert_eq!(listed(&mut run).len(), 2);
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 4 * S,
+        over("l-2", None, T0 + 4 * S),
+    );
+    let list = run.world.happened();
+    let heard = list.entries[2].heard.as_ref().unwrap();
+    assert_eq!((list.n, heard.called.map(|c| c.open)), (3, Some(false)));
+    assert!(heard.words.is_none());
+}
+
+/// A say that was never spoken, or cut after it began, has its end told; one whose words say that
+/// they were cut has not, whichever is read first.
+#[test]
+fn a_say_that_was_not_said_is_an_outcome() {
+    use WorldEventKind::{Outcome, Said};
+    let mut run = Replay::new();
+    let mut at = T0;
+    let mut end = |run: &mut Replay, ask: &str, went: &str| {
+        at += S;
+        run.feed(Input::Outcome, "voice", at, act(ask, "say", went, at));
+    };
+    end(&mut run, "a-1", "dropped");
+    end(&mut run, "a-2", "cut");
+    end(&mut run, "a-3", "cut");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 4 * S,
+        spoke("It is", None, "a-3", true),
+    );
+    let list = [
+        named(1, Outcome, "a-1"),
+        named(2, Outcome, "a-2"),
+        named(3, Said, "a-3"),
+    ];
+    assert_eq!(listed(&mut run), list);
+}
+
+/// A forget takes out what was said before it, by a person and by the lamp, and an answer that
+/// comes later to a line from before. What was done stays, and so do the numbers.
+#[test]
+fn a_forget_takes_out_what_was_said_before_it() {
+    use WorldEventKind::{Heard, Outcome, Said};
+    for input in [Input::Forgot, Input::ForgotOne] {
+        let mut run = Replay::new();
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            over("l-1", Some("I met Ann."), T0),
+        )
+        .feed(
+            Input::Line,
+            "voice",
+            T0 + S,
+            spoke("Who is Ann?", Some("l-1"), "a-1", false),
+        )
+        .feed(
+            Input::Outcome,
+            "body",
+            T0 + S,
+            act("a-2", "move.nod", "did", T0 + S),
+        )
+        .feed(
+            Input::HearingLine,
+            "voice",
+            T0 + 2 * S,
+            over("l-2", Some("Forget Ann."), T0 + 2 * S),
+        );
+        assert_eq!(listed(&mut run).len(), 4);
+        run.feed(input, "memory", T0 + 3 * S, json!({}));
+        assert_eq!(listed(&mut run), [named(3, Outcome, "a-2")]);
+        // Late: an answer to a line from before, its judgment, and a line from before read now.
+        run.feed(
+            Input::Line,
+            "voice",
+            T0 + 4 * S,
+            spoke("Ann is gone.", Some("l-2"), "a-3", false),
+        )
+        .feed(
+            Input::Verdict,
+            "call",
+            T0 + 4 * S,
+            verdict("l-2", true, true, T0 + 4 * S),
+        )
+        .feed(
+            Input::HearingLine,
+            "voice",
+            T0 + 2 * S,
+            over("l-0", Some("Ann!"), T0 + 2 * S),
+        )
+        .feed(
+            Input::HearingLine,
+            "voice",
+            T0 + 5 * S,
+            over("l-3", Some("Thanks."), T0 + 5 * S),
+        )
+        .feed(
+            Input::Line,
+            "voice",
+            T0 + 6 * S,
+            spoke("Sure.", Some("l-3"), "a-4", false),
+        );
+        let after = [
+            named(3, Outcome, "a-2"),
+            named(5, Heard, "l-3"),
+            named(6, Said, "a-4"),
+        ];
+        assert_eq!(listed(&mut run), after);
+        assert!(!format!("{:?}", run.world).contains("Ann"));
+    }
+}
+
+/// A line of self-harm keeps its mark, and an answer to it has it; the voice's own care line is
+/// told without its words.
+#[test]
+fn the_care_mark_goes_with_a_line_and_its_answer() {
+    let mut run = Replay::new();
+    let mut hard = over("l-1", Some("I can't go on."), T0);
+    hard["care"] = json!(true);
+    let mut own = spoke("Call someone.", None, "a-2", false);
+    own["own"] = json!("care");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + S,
+        spoke("I'm here.", Some("l-1"), "a-1", false),
+    )
+    .feed(Input::HearingLine, "voice", T0, hard)
+    .feed(Input::Line, "voice", T0 + 2 * S, own)
+    .feed(
+        Input::Line,
+        "voice",
+        T0 + 3 * S,
+        spoke("Good.", None, "a-3", false),
+    );
+    let list = run.world.happened();
+    assert!(list.entries[0].heard.as_ref().unwrap().care);
+    let said: Vec<_> = list
+        .entries
+        .iter()
+        .filter_map(|told| told.said.as_ref())
+        .collect();
+    let said: Vec<_> = said
+        .iter()
+        .map(|said| (said.text.as_str(), said.care))
+        .collect();
+    assert_eq!(said, [("I'm here.", true), ("", true), ("Good.", false)]);
+    list.check().unwrap();
+}
+
+/// The room's changes are in it as on `world/events`, and how a line was spoken is not. It keeps
+/// the newest entries, by number and by words, and goes on from the number it is given.
+#[test]
+fn the_room_is_in_the_list_and_the_list_is_bounded() {
+    use pai_msgs::WorldHappened;
+    let mut run = Replay::new();
+    run.world.happened_after(800);
+    run.world.view(T0, false);
+    run.feed(
+        Input::NameHeard,
+        "name",
+        T0,
+        json!({"score": 0.9, "ago_ms": 400}),
+    );
+    run.feed(
+        Input::HearingTurn,
+        "voice",
+        T0,
+        json!({"line": "l-1", "state": "pausing", "since_us": T0}),
+    );
+    assert!(run.kinds().contains(&WorldEventKind::Paused));
+    let list = run.world.happened();
+    assert_eq!(
+        (list.entries.len(), list.entries[0].kind),
+        (1, WorldEventKind::Called)
+    );
+    assert_eq!((list.n, list.entries[0].n), (801, 801));
+    for n in 0..100u64 {
+        let at = T0 + (n + 1) * S;
+        run.feed(
+            Input::Outcome,
+            "body",
+            at,
+            act(&format!("a-{n}"), "move.nod", "did", at),
+        );
+    }
+    let list = run.world.happened();
+    assert_eq!(
+        (list.n, list.entries.len()),
+        (901, WorldHappened::ENTRIES_MOST)
+    );
+    assert_eq!(list.entries.last().unwrap().n, 901);
+    let long = "word ".repeat(700);
+    for n in 0..20u64 {
+        let at = T0 + (n + 200) * S;
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            at,
+            over(&format!("long-{n}"), Some(&long), at),
+        );
+    }
+    let list = run.world.happened();
+    let words: usize = list.entries.iter().map(pai_msgs::Happened::words).sum();
+    assert!(words <= WorldHappened::WORDS_MOST && words > WorldHappened::WORDS_MOST - long.len());
+    list.check().unwrap();
+}
+
+/// The newest picture is told by when it was taken, and by nothing else. Its time alone waits for
+/// the next second; an entry is said at once.
+#[test]
+fn the_picture_is_told_by_its_time_and_an_entry_at_once() {
+    let mut run = Replay::new();
+    let mut cadence = crate::HappenedCadence::default();
+    assert!(run.world.happened().picture.is_none());
+    assert!(
+        cadence.take(run.world.happened(), T0).is_some(),
+        "the first"
+    );
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({"faces": [], "age_ms": 180}),
+    );
+    let list = run.world.happened();
+    assert_eq!(list.picture.unwrap().at_us, T0 - 180 * MS);
+    assert!(cadence.take(list.clone(), T0 + 50 * MS).is_none());
+    assert!(cadence.take(list, T0 + S).is_some(), "each second");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        over("l-1", Some("Hi."), T0 + S),
+    );
+    assert!(
+        cadence
+            .take(run.world.happened(), T0 + S + 50 * MS)
+            .is_some()
+    );
+}
+
+/// A message with an id that is none is left out by itself, and the rest of the list is said.
+#[test]
+fn what_is_no_entry_does_not_silence_the_list() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Line,
+        "voice",
+        T0,
+        spoke("Hi.", Some("not an id"), "a-1", false),
+    )
+    .feed(
+        Input::Line,
+        "voice",
+        T0 + S,
+        spoke("Hello.", None, "a-2", false),
+    );
+    assert_eq!(listed(&mut run), [named(1, WorldEventKind::Said, "a-2")]);
+}
