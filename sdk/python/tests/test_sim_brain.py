@@ -1,4 +1,4 @@
-"""The scripted Brain v3 story (`pai sim --brain-demo`) keeps the contract's shapes (os/docs/brain-v3-contract.md, 0.1)."""
+"""The scripted Brain v3 story (the simulator's `--brain-demo`) keeps the contract's shapes (os/docs/brain-v3-contract.md, 0.1)."""
 
 import json
 from contextlib import closing
@@ -176,7 +176,7 @@ def test_a_feed_plays_the_story_on_a_bridge():
 
 
 def test_the_mirror_fake_bridge_plays_the_same_story():
-    """sdk/apps/mirror/dev/fake_bridge.py --brain-demo loads sim_brain.py, so its page and pai sim's see one story."""
+    """sdk/apps/mirror/dev/fake_bridge.py --brain-demo loads sim_brain.py, so its page and the simulator's see one story."""
     pytest.importorskip("PIL")  # the fake bridge's test camera
     import importlib.util
 
