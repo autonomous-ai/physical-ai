@@ -4,9 +4,11 @@
 //!
 //! **Energy is read off the recording:** how fast its joints go, and so where it stands among the
 //! others. How warm a gesture looks and which way it goes can't be read off five joints: those are
-//! authored here from the design's table, to be corrected by the films.
+//! authored here from the design's table, and corrected by the films: where nearly everyone who
+//! watched one took it for another feeling, it sits at that feeling, its energy too (Pipeline's
+//! readers on #12872, 24 Dec).
 //!
-//! Not here: `nod` and `headshake`, which answer; `idle`, which is no feeling; and v1's eight dances.
+//! Not here: `nod`, `acknowledge` and `headshake`, which answer; `idle`, which is no feeling; and v1's eight dances.
 use pai_msgs::Dials;
 use std::sync::OnceLock;
 
@@ -19,25 +21,31 @@ fn apart(one: &Dials, other: &Dials) -> f32 {
     energy * energy + warmth * warmth + direction * direction
 }
 
-/// Each gesture by its name on `body/move`, with its warmth and its direction.
-const DRAWN: [(&str, f32, f32); 17] = [
-    ("acknowledge", 1.0, 1.0),
-    ("confused", 0.0, 0.0),
-    ("curious", 1.0, 1.0),
-    ("excited", 1.0, 1.0),
-    ("fear", -1.0, -1.0),
-    ("goodbye", 1.0, -1.0),
-    ("greeting", 1.0, 1.0),
-    ("happy_wiggle", 1.0, 1.0),
-    ("laugh", 1.0, 0.0),
-    ("listening", 1.0, 1.0),
-    ("playful", 1.0, 0.0),
-    ("sad", -1.0, 0.0),
-    ("scanning", 0.0, 0.0),
-    ("shock", -0.5, -1.0),
-    ("shy", 1.0, -1.0),
-    ("sleepy", 1.0, 0.0),
-    ("stretching", 0.5, 0.0),
+/// Each gesture by its name on `body/move`, with its warmth and its direction, and its energy where
+/// the films gave it one.
+const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
+    ("confused", None, 0.0, 0.0),
+    ("curious", None, 1.0, 1.0),
+    // Read as amused, 6 of 7.
+    ("excited", None, 1.0, 0.0),
+    ("fear", None, -1.0, -1.0),
+    ("goodbye", None, 1.0, -1.0),
+    ("greeting", None, 1.0, 1.0),
+    // Read as excited, 7 of 7.
+    ("happy_wiggle", Some(1.0), 1.0, 1.0),
+    ("laugh", None, 1.0, 0.0),
+    // Read as surprised, 5 of 7.
+    ("listening", None, 0.0, -1.0),
+    // Read as happy, 6 of 7.
+    ("playful", Some(0.9), 1.0, 1.0),
+    // Read as sleepy, 6 of 7: the head tips back, sinks and jerks up, as in nodding off.
+    ("sad", Some(0.0), 1.0, 0.0),
+    ("scanning", None, 0.0, 0.0),
+    ("shock", None, 0.0, -1.0),
+    ("shy", None, 1.0, -1.0),
+    // A slow bow to the table: with `sad` gone, the one gesture that sinks.
+    ("sleepy", Some(0.15), -1.0, 0.0),
+    ("stretching", None, 0.5, 0.0),
 ];
 
 /// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
@@ -83,9 +91,9 @@ fn all() -> &'static [(&'static str, Dials)] {
         let last = by_speed.len().saturating_sub(1).max(1) as f32;
         let placed = by_speed.iter().enumerate();
         placed
-            .map(|(place, (_, (name, warmth, direction)))| {
+            .map(|(place, (_, (name, read, warmth, direction)))| {
                 let dials = Dials {
-                    energy: place as f32 / last,
+                    energy: read.unwrap_or(place as f32 / last),
                     warmth: *warmth,
                     direction: *direction,
                 };
@@ -148,48 +156,35 @@ mod tests {
         }
     }
 
-    /// The order the recordings themselves give: a sleepy lamp is the slowest, a laugh the quickest.
+    /// The order the recordings themselves give, for those the films left alone.
     #[test]
     fn energy_is_how_fast_the_recording_goes() {
-        let place = |name: &str| all().iter().position(|one| one.0 == name).unwrap();
-        assert_eq!(all()[0].0, "sleepy");
-        assert!(place("curious") < place("greeting"));
-        assert!(place("greeting") < place("happy_wiggle"));
-        assert!(place("happy_wiggle") < place("excited"));
-        assert_eq!(all().last().unwrap().0, "laugh");
+        let energy = |name: &str| all().iter().find(|one| one.0 == name).unwrap().1.energy;
+        assert!(energy("curious") < energy("greeting"));
+        assert!(energy("greeting") < energy("excited"));
+        assert!(energy("excited") < energy("laugh"));
     }
 
-    /// The design's table, feeling by feeling: v1's own gesture for each is among the nearest three.
+    /// Each feeling's first gesture: the one that was read as it, where the films gave it one. A
+    /// frightened lamp shrinks before it starts back.
     #[test]
-    fn the_designs_feelings_find_v1s_gestures() {
+    fn a_feeling_finds_the_gesture_people_read_as_it() {
         use pai_msgs::FeltKind as Kind;
         for (kind, gesture) in [
             (Kind::Curious, "curious"),
-            (Kind::Happy, "happy_wiggle"),
-            (Kind::Excited, "excited"),
-            (Kind::Amused, "laugh"),
-            (Kind::Playful, "playful"),
+            (Kind::Happy, "playful"),
+            (Kind::Excited, "happy_wiggle"),
+            (Kind::Amused, "excited"),
+            (Kind::Playful, "excited"),
             (Kind::Surprised, "shock"),
             (Kind::Scared, "fear"),
             (Kind::Shy, "shy"),
-            (Kind::Sad, "sad"),
-            (Kind::Sleepy, "sleepy"),
+            (Kind::Sad, "sleepy"),
+            (Kind::Sleepy, "sad"),
             (Kind::Confused, "confused"),
         ] {
-            let near = nearest(kind.dials());
-            assert!(near[..3].contains(&gesture), "{kind:?}: {near:?}");
+            assert_eq!(nearest(kind.dials())[0], gesture, "{kind:?}");
         }
-    }
-
-    /// A frightened lamp's next gesture after the recoil is the recording of fear, slow as that is,
-    /// and not a sad one (Bench M2 (b)'s film of 19:27 on 24 Dec).
-    #[test]
-    fn fear_is_nearer_to_scared_than_sadness_is() {
-        assert_eq!(
-            nearest(pai_msgs::FeltKind::Scared.dials())[..2],
-            ["shock", "fear"]
-        );
-        assert_eq!(nearest(pai_msgs::FeltKind::Confused.dials())[0], "confused");
     }
 
     /// The design's table at medium, and that every one is the body's own name.
