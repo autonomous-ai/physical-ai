@@ -948,8 +948,8 @@ however the step or the script ends, Ctrl-C included. Then the running
 mood socket, `/run/pai-body/mood.sock`, with `pai-body-mood`, five times
 0.2 s apart (an up voice tells it `resting` every 40 ms), and given 9 s
 (`HEAD_STAND_WAIT`) to stand and rest again, standing, before the self-test
-runs. It folds by itself 90 s after (`--awake-seconds`), however the steps
-end. Step 1 needs `pai-body` stopped and nothing after it starts it
+runs. With no `pai-act` running it folds by itself 90 s after (`--awake-seconds`), however the steps
+end; with one it stays up until it is asked down or paused. Step 1 needs `pai-body` stopped and nothing after it starts it
 again, so step 4 starts a `pai-body` that is not active
 (`systemctl start pai-body`), whatever step the run began at, before the
 stand, and waits up to 30 s (`BODY_START_WAIT`) for its mood socket; one

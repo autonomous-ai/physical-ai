@@ -6239,7 +6239,14 @@ pub(crate) fn run_alive(
         standing,
         looking,
         news,
-        move || (asked(), Priority::Conversation),
+        move || {
+            // Nobody names an ask here, so no `pai-act` is there: the body goes by its own clocks.
+            let asked = Asked {
+                act_gone: true,
+                ..asked()
+            };
+            (asked, Priority::Conversation)
+        },
         watch,
     )
 }
@@ -9130,20 +9137,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // stays up while a program moves it; a folded one is not
                 // stood up by a hold alone.
                 awake_until = Some(now + up.awake);
-            } else if present
+            } else if (!asked_now.act_gone
+                || (present && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)))
                 && stand > 0.0
                 && !kept_down
-                && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)
-                && report.last.is_none_or(|last| {
-                    ARM.iter()
-                        .all(|joint| last[joint.index()].temperature < crate::bus_out::WARM)
-                })
+                && !warm
                 && awake_until.is_some_and(|until| now < until)
             {
-                // Someone at the lamp (#7301): a lamp that is up stays up
-                // for them, as with the lease never standing a folded one,
-                // for no more than `QUIET_STAND` after the last talk or
-                // arrival, never once an arm
+                // A lamp that is up stays up until it is asked down, by the
+                // stream or a person (contract 0.119): no time of the body's
+                // folds it while `pai-act` is there to be asked. With `pai-act`
+                // gone, someone at the lamp keeps it up (#7301), for no more
+                // than `QUIET_STAND` after the last talk or arrival. As with
+                // the lease never standing a folded one, and never once an arm
                 // joint is warm: it folds calmly at the window's end,
                 // before the strain guard's hot sit-down.
                 awake_until = Some(now + up.awake);

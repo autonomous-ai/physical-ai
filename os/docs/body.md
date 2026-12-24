@@ -1091,7 +1091,8 @@ the shoulder (servo 2) and the elbow (servo 3):
 
 - A mood other than rest raises the lamp from its folded pose to the one
   given. It stays up while such moods keep arriving and for `--awake-seconds`
-  (90 without it) after the last, then folds down again. Asked to stop, it
+  (90 without it) after the last, then folds down again; with `pai-act` there
+  to ask it down, no time folds it (contract 0.119). Asked to stop, it
   folds down first; that may take 3 s and twice the way.
 - A lamp with eyes (see "Looking at a face") also rises for somebody who
   comes to sit in front of it, without a word: a face in six looks running,
@@ -1479,6 +1480,9 @@ else about the pose has been checked on this unit, and the old runtime
 reached it by moving all five joints together over five seconds.
 
 ### Someone at the lamp: it stays up for them, and stays alive (presence, #7301)
+
+This is for a body with no `pai-act` to ask it down (contract 0.119, "Standing and
+folding because it was asked to"); with it, no time here folds the lamp.
 
 Without it a lamp folds 90 s after the last talk and then only breathes,
 which reads as switched off with a person still at the desk. So
@@ -5258,15 +5262,16 @@ the head's turn like any other move, and is over once the lamp is there: `did`, 
 `body/now` says it plays until then, and what is asked next with its id as `instead` ends it.
 
 - **`stand`** raises the lamp to the height in force, **`fold`** lowers it. What the body does once folded is as ever.
-- **It then stays so, whatever `--awake-seconds`, `QUIET_STAND` and a face in front of it say.** This changes it:
+- **No time folds a lamp that is up while `pai-act` is there to ask it down,** whatever stood it: neither
+  `--awake-seconds` nor `QUIET_STAND` counts then. A `fold` holds against a face in front of it. This changes it:
   the next `stand` or `fold`; being called by name or spoken to, or any move, which stand a folded lamp, and it
   stays up; and the body's own safety.
 - **Kept down for a reason of its own** (a rest after a load or heat, its seat, the plug, a pause, a hand's sleep,
   a slump) a `stand` ends `failed` with why: `paused`, `asleep`, `hand`, or `not_standing` for the rest. It isn't
   kept for later. An arm joint at the warm mark (55 degrees) ends the staying up too: the lamp then folds
-  by its clocks, calmly, before the strain guard would sit it down.
-- **A person's stop,** or a claim that lapses, ends one on its way as `cut`; the arm goes on to a rest by the body's clocks.
-- **Nobody asked yet, or `act/now` older than its 3 s** (`act_in.rs`: `pai-act` is gone): the body's own clocks, as before.
+  `--awake-seconds` later, calmly, before the strain guard would sit it down.
+- **A person's stop,** or a claim that lapses, ends one on its way as `cut`; the arm goes on up and stays, or on down.
+- **`act/now` never said, or older than its 3 s** (`act_in.rs`: `pai-act` is gone): the body's own clocks.
 
 The mood socket and `body/request` know neither name.
 
