@@ -4,6 +4,7 @@ use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_mind::Mind;
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{BusDecisions, BusSenses};
+use pai_mind::call::SUBSCRIBER;
 use pai_mind::call::run::{Asking, serve};
 use pai_mind::model::{Model, Scripted, Turn};
 use pai_msgs::{CallVerdict, CalledWhy, HearingLine, WorldState};
@@ -64,7 +65,12 @@ impl Lamp {
             std::thread::spawn(move || serve(&bus, asking.as_ref(), &stop))
         };
         let up_by = Instant::now() + Duration::from_secs(10);
-        while bus.subscribers(HearingLine::TOPIC).unwrap().is_empty() {
+        // The judge itself: a talker listens to the same lines.
+        let judging = || {
+            let heard = bus.subscribers(HearingLine::TOPIC).unwrap();
+            heard.iter().any(|one| one.socket.starts_with(SUBSCRIBER))
+        };
+        while !judging() {
             assert!(Instant::now() < up_by, "the judge never listened");
             std::thread::sleep(Duration::from_millis(5));
         }
