@@ -289,6 +289,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-asks-end --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "seam 2: one judge of a line, one settled verdict each (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-one-judge --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "seam 1: an answer to a person waits out the lamp's own remark (fails until the seam holds)"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-answer-waits --root "$HOME/.lampsim" --no-build

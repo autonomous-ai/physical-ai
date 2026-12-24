@@ -39,7 +39,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-one-judge",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -367,11 +367,17 @@ def acts_done(messages):
     return [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") in ("did", "cut")]
 
 
+# What the contract keeps in the body as a reflex, with no turn: its look at who calls it by name, and its giving way to a
+# hand (seam 1's lines, `20d2fd210c`). By name, so anything else the body does by itself still counts.
+BODY_REFLEXES = ("move.called", "move.yield")
+
+
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
-    or `follows` (the stage 1 seam: `pai-act` the only turn-giver)."""
+    or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes."""
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
-    return [m for m in acts_done(messages) if not {m.payload.get("ask"), m.payload.get("cause")} & turned]
+    return [m for m in acts_done(messages) if not {m.payload.get("ask"), m.payload.get("cause")} & turned
+            and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)]
 
 
 def acts_by_actor(outcomes):
@@ -2699,9 +2705,58 @@ def scene_seam_asks_end(messages, report, args, requests):
     ended("cut", "skill", "dance", "cut", "by")
     ended("said", "talk", "ask what was", "did")
     ended("done", "body", "nod", "did")
-    lost = unended(asked)
-    report.check(not lost, "every-ask-ends", f"each of {len(asked)} asks had its own `robot/outcome`" if not lost
-                 else f"of {len(asked)} asks these had none: {lost}")
+    lost, more = unended(asked), [m.payload.get("id") for m, ends, _ in asked if len(ends) > 1]
+    report.check(not lost and not more, "every-ask-ends", f"each of {len(asked)} asks had one `robot/outcome` of its own"
+                 if not lost and not more else f"of {len(asked)} asks " + "; ".join(
+                     ([f"these had none: {lost}"] if lost else []) + ([f"{len(more)} had more than one ({', '.join(more)})"] if more else [])))
+
+
+# `seam-one-judge`'s lines, by words: whether each is for the lamp and whether it is a stop.
+JUDGED = (("stop the timer", True, False), ("bus stop", False, False), ("what time is it", True, False), ("stop", True, True))
+
+
+def settled_for(messages, line):
+    """The final `hearing/line` nearest to a heard line, and `pai-call`'s settled verdicts on it."""
+    finals = [m for m in on(messages, "hearing/line") if m.payload.get("final") is True and abs(m.at_us - line.at_us) <= 3_000_000]
+    if not finals:
+        return None, []
+    final = min(finals, key=lambda m: abs(m.at_us - line.at_us))
+    return final, [m for m in on(messages, "call/verdict") if m.payload.get("line") == final.payload.get("line")
+                   and m.payload.get("settled") is True]
+
+
+def scene_seam_one_judge(messages, report, args, requests):
+    """Seam 2: one settled verdict for each line, after its words; right for the lines two judges disagreed on; acted on."""
+    lines = heard_lines(messages)
+    if not need(report, lines, "the-lines", "his lines"):
+        return
+    of = [(line, *settled_for(messages, line)) for line in lines]
+    wrong = [f"n={line.n} " + ("no final line" if final is None else f"{len(said)} settled") for line, final, said in of
+             if final is None or len(said) != 1]
+    report.check(not wrong, "one-verdict-each", f"each of {len(lines)} lines had one settled verdict" if not wrong
+                 else f"{len(wrong)} of {len(lines)} lines hadn't one settled verdict ({', '.join(wrong)})")
+    early = [line.n for line, final, said in of if final is not None and said and said[0].n < final.n]
+    report.check(not early, "words-first", "each settled verdict came after its line's words" if not early
+                 else f"a settled verdict before its line's words at n={early}")
+    for words, called, stops in JUDGED:
+        mine = [(line, said) for line, _, said in of if (words in line.payload["text"].lower() if words != "stop"
+                else re.fullmatch(r"\W*stop\W*", line.payload["text"].lower()))]
+        if not need(report, [line for line, _ in mine], "said-" + words.replace(" ", "-"), f"the line `{words}`") or not mine[0][1]:
+            continue
+        p = mine[0][1][0].payload
+        was = (bool((p.get("called") or {}).get("open")), p.get("kind") == "stop")
+        ok = was[1] == stops and (stops or was[0] == called)
+        report.check(ok, "judged-" + words.replace(" ", "-"), f"`{words}`: called {was[0]}, a stop {was[1]}"
+                     + ("" if ok else f"; it was to be called {called}, a stop {stops}"))
+    stops = on(messages, "gate/stop")
+    ids = {m.payload.get("id") for m in stops}
+    report.check(len(ids) == 1, "one-stop", "one stop reached the lamp, for the one he said" if len(ids) == 1
+                 else f"{len(ids)} stops reached the lamp for the one he said ({ns(stops)})")
+    asked = next((line for line in lines if "what time is it" in line.payload["text"].lower()), None)
+    if asked is not None:
+        said = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.payload.get("said") and m.at_us >= asked.at_us]
+        report.check(bool(said), "overtaken-answered", "his question was answered, though a new sound came a second later" if said
+                     else "his question got no answer once a new sound came")
 
 
 WAITS_WORDS = "next meeting"

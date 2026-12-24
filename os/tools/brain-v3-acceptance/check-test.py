@@ -1526,6 +1526,13 @@ def giver_test():
     r = giver_scene(free=("d1-a1",))
     r.outcome(21.0, "x-1", None, who="light", what="light", outcome="dropped")
     expect("seam-one-giver: one never done needs no turn", run(r), 1, "1 of 3 had none")
+    r = giver_scene()
+    r.outcome(27.0, "body-7", None, who="body", what="move.called")
+    r.outcome(27.5, "body-8", None, who="body", what="move.yield")
+    expect("seam-one-giver: the body's reflexes, a look at who calls and a hand, need no turn", run(r), 0, "PASS one-turn-giver")
+    r = giver_scene()
+    r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
+    expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
@@ -1556,9 +1563,47 @@ def ends_test():
     expect("seam-asks-end: a cut dance told as done fails", run(ends_scene(dance="did")), 1, "FAIL ends-cut")
     expect("seam-asks-end: a cut with nobody named fails", run(ends_scene(by=None)), 1, "FAIL ends-cut")
     expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-passed")
+    twice = ends_scene()
+    twice.outcome(40.0, "s4-1", "s4", who="body", what="move.nod", outcome="dropped")
+    expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s4-1)")
     late = ends_scene().add(69.0, "act/request", {"id": "s5-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
     expect("seam-asks-end: one asked as it ends isn't judged", run(late), 0, "PASS every-ask-ends")
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
+
+
+def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, early=False, stops=1, answered=True):
+    r = Recording().world(4.0)
+    for n, (at, text, called, kind) in enumerate(((12, "Hey Lamp, tell me about the history of lamps.", True, None), (18, "stop the timer", True, None),
+                                                  (36, "stop", True, "stop"), (72, "the bus stop is far", bus_called, None),
+                                                  (82, "Hey Lamp, what time is it?", True, None), (83, "the kettle is on", False, None))):
+        line, kind = f"l-{n}", "stop" if timer_stops and "timer" in text else kind
+        verdict = {"line": line, "called": {"open": called, "why": "name" if called else None}, "settled": True, **({"kind": kind} if kind else {})}
+        r.add(at, "voice/heard", {"text": text})
+        said = (lambda at: r.add(at, "call/verdict", verdict))
+        if early and n == 0:
+            said(at + 0.01)
+        r.add(at + 0.05, "hearing/line", {"line": line, "final": True})
+        if line != leave and not (early and n == 0):
+            said(at + 0.1)
+        if line == twice:
+            said(at + 0.2)
+    for k in range(stops):
+        r.add(36.2 + k, "gate/stop", {"id": f"l-2-{k}", "by": "said"})
+    if answered:
+        r.add(83.5, "mind/decision", {"cause": "line", "said": True})
+    return r
+
+
+def judge_test():
+    run = lambda r: r.run("seam-one-judge")
+    expect("seam-one-judge: passes", run(judge_scene()), 0, "PASS overtaken-answered")
+    expect("seam-one-judge: a line with no settled verdict fails", run(judge_scene(leave="l-5")), 1, "FAIL one-verdict-each")
+    expect("seam-one-judge: two settled verdicts fail", run(judge_scene(twice="l-1")), 1, "FAIL one-verdict-each")
+    expect("seam-one-judge: a verdict before the words fails", run(judge_scene(early=True)), 1, "FAIL words-first")
+    expect("seam-one-judge: stop the timer taken for a stop fails", run(judge_scene(timer_stops=True)), 1, "FAIL judged-stop-the-timer")
+    expect("seam-one-judge: a bus stop called fails", run(judge_scene(bus_called=True)), 1, "FAIL judged-bus-stop")
+    expect("seam-one-judge: a second stop for the same word fails", run(judge_scene(stops=2)), 1, "FAIL one-stop")
+    expect("seam-one-judge: the overtaken question unanswered fails", run(judge_scene(answered=False)), 1, "FAIL overtaken-answered")
 
 
 def waits_scene(turn="waits", spoken=True, remark=True):
@@ -1669,6 +1714,7 @@ def main():
     looks_alone_test()
     giver_test()
     ends_test()
+    judge_test()
     waits_test()
     age_test()
     learned_test()
