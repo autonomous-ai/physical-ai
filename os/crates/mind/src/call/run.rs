@@ -4,7 +4,7 @@
 //! (`robot/outcome`) and what the stream took a line for (`thought/listening`, from `pai-thought`'s
 //! unit alone), and says once for each line, on `call/verdict`, whether it was called and why
 //! (`docs/call.md`). It needs no model and waits for no answer.
-use super::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
+use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
@@ -332,14 +332,23 @@ pub fn serve(bus: &Bus, stop: &AtomicBool) -> std::io::Result<()> {
             &mut counts,
             |message| match message.parse::<ThoughtListening>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    call.thought(&heard);
+                    // With no step it is a line no step judged.
+                    let answer = match (heard.for_me, &heard.step) {
+                        (true, _) => Answer::ForTheLamp,
+                        (false, Some(_)) => Answer::NotForIt,
+                        (false, None) => Answer::NobodyKnows,
+                    };
+                    call.answered(&heard.line, answer);
                     true
                 }
                 _ => false,
             },
         );
         let now_us = clock_now();
-        for verdict in call.take(now_us) {
+        let verdicts = call.take(now_us);
+        // The stream judges every line by itself, unasked.
+        call.to_ask();
+        for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
             }

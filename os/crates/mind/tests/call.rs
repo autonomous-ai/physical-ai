@@ -202,6 +202,13 @@ fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    let mut steps = bus
+        .publisher_declared(
+            ThoughtListening::TOPIC,
+            &ThoughtListening::declaration(),
+            "thought",
+        )
+        .unwrap();
     let _running = judge(&bus, &root, &[]);
     voice
         .publish_json(monotonic_us(), &json!({"state": "speaking"}))
@@ -214,17 +221,17 @@ fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
         let start_us = monotonic_us();
         let turn = json!({"line": line, "state": "speaking", "since_us": start_us});
         turns.publish_json(start_us, &turn).unwrap();
-        let first = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
-        assert!(first.called.open && !first.settled, "{first:?}");
         let over = json!({"line": line, "final": true, "called": {"open": false, "why": null},
             "who": null, "start_us": start_us, "words": words});
         let asked = Instant::now();
         lines.publish_json(monotonic_us(), &over).unwrap();
         let mut told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
-        if kind.is_some() {
-            assert_eq!((told.kind, told.settled), (kind, false), "said first");
-            told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
+        assert_eq!((told.kind, told.settled), (kind, false), "said first");
+        if kind.is_none() {
+            let heard = json!({"step": "s-1", "line": line, "for_me": true, "at_us": start_us});
+            steps.publish_json(monotonic_us(), &heard).unwrap();
         }
+        told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
         let took = asked.elapsed();
         println!("{line} settled {took:?} after its words");
         assert_eq!((told.kind, told.settled), (kind, true), "{told:?}");
