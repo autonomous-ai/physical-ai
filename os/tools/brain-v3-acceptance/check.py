@@ -2995,7 +2995,8 @@ NO_FACE = re.compile(r"\b(see no face now)\. the last one you saw was (\d+|less 
 
 
 def scene_seam_nobody_told(messages, report, args, requests):
-    """Seam 4: asked with nobody there, the talker is told so in words, with since when, and never that someone is there."""
+    """Seam 4: asked by voice with nobody in view, the talker is told in words that it sees no face, and since when; never
+    that someone is there and no more."""
     went = events(messages, "left")
     lines = [m for m in heard_lines(messages) if "at the desk" in m.payload["text"].lower()]
     if not (need(report, went, "case-left", "`world/events` left") and need(report, lines, "the-line", "the question")):
@@ -3011,7 +3012,10 @@ def scene_seam_nobody_told(messages, report, args, requests):
     if not report.check(bool(sent), "talker-asked", f"the talker's model was asked on the line {len(sent)} time(s)"):
         return
     told = [t for t in texts(sent[0])]
-    report.check(not any("someone has been here with you" in t for t in told), "not-told-someone", "it isn't told that someone is there")
+    # The one who asks is here, by voice: that may be told, but only beside how long ago a face was last seen (`mind::unseen`).
+    alone = any("someone has been here with you" in t for t in told) and not any(NO_FACE.search(t) for t in told)
+    report.check(not alone, "not-told-someone", "it is told only that someone is there" if alone
+                 else "it isn't told of someone there without when a face was last seen")
     ages = [(60 if unit[0] == "m" else 3600 if unit[0] == "h" else 1) * (1 if n.startswith("less") else int(n))
             for t in told for _, n, unit in NOBODY.findall(t) + NO_FACE.findall(t)]
     # Since he was last seen, or since the world gave him up; a minute told in words is rounded down.
