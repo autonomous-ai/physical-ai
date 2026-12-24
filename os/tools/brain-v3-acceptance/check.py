@@ -528,6 +528,25 @@ def signals_as_said(messages, report):
         report.say("INFO", "signals-took", f"half of them within {took[len(took) // 2]:.0f} ms, the slowest {took[-1]:.0f} ms")
 
 
+def talks_heard(messages, report):
+    """A talk said in pieces (0.153) ends once, and its end says how much of it was heard: all of it when it was done, and no more than its words
+    when it was cut. The pieces are asks, so no recording has them."""
+    ends = [m for m in on(messages, "robot/outcome") if "heard" in m.payload]
+    if not ends:
+        return
+    words = {m.payload.get("ask"): m.payload.get("text") or "" for m in on(messages, "voice/line")}
+    wrong = []
+    for m in ends:
+        ask, heard = m.payload.get("ask"), m.payload["heard"]
+        if ask not in words:
+            wrong += ["a talk was heard and no `voice/line` has its words"] if heard else []
+            continue
+        whole = len("".join(words[ask].split()))
+        if heard > whole or m.payload.get("outcome") == "did" and heard < whole:
+            wrong.append(f"a talk that ended `{m.payload.get('outcome')}` says {heard} of its {whole} characters were heard")
+    report.check(not wrong, "talks-heard", f"{len(ends)} talk(s) in pieces, each with how much of it was heard" if not wrong else "; ".join(wrong))
+
+
 DEALT_WITH = ("done", "stopped")   # `MindTurn::dealt_with`
 TURN_ENDS_WITHIN_US = 20_000_000   # a line or a turn this near the recording's end may still go on
 
@@ -604,6 +623,7 @@ def common(messages, report, speed=1.0):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     happened_once(messages, report)
     signals_as_said(messages, report)
+    talks_heard(messages, report)
     turns_whole(messages, report)
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:

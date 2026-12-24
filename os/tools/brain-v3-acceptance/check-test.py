@@ -1970,6 +1970,21 @@ def repeat_test():
     expect("repeat-long: lost to the stream fails", run_long(stream=False), 1, "FAIL stream-has-it")
 
 
+def talks_test():
+    def run(heard=8, end="did", line=True):
+        r = Recording().world(4.0)
+        if line:
+            r.add(20.0, "voice/line", {"ask": "a1", "text": "It is ten.", "by": "lamp", "source": "reply"}, source="voice")
+        r.add(22.0, "robot/outcome", {"ask": "a1", "cause": "l1", "who": "voice", "what": "say", "outcome": end, "took_ms": 2000, "heard": heard}, source="voice")
+        _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
+        return int("FAIL talks-heard" in printed), printed
+    expect("talks: heard to its end, passes", run(), 0, "PASS talks-heard: 1 talk(s)")
+    expect("talks: cut after four characters passes", run(heard=4, end="cut"), 0, "PASS talks-heard")
+    expect("talks: done and half of it heard fails", run(heard=4), 1, "ended `did` says 4 of its 8 characters")
+    expect("talks: more heard than was said fails", run(heard=9, end="cut"), 1, "ended `cut` says 9 of its 8 characters")
+    expect("talks: heard with no words told fails", run(line=False), 1, "no `voice/line` has its words")
+
+
 def turns_test():
     def run(lines=("l1", "l2"), end="done", ended=True, again=False, twice=False, begin=True, why=None, carried=False):
         r = Recording().world(4.0)
@@ -2357,6 +2372,7 @@ def main():
     happened_test()
     looks_line_test()
     signals_test()
+    talks_test()
     turns_test()
     idle_sitting_test()
     idle_feeling_test()
