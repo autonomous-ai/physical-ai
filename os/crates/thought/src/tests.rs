@@ -344,13 +344,19 @@ async fn a_note_says_who_was_seen_saying_its_line() {
         - note: about them: tea {\"from\": \"l-1\", \"said_by\": \"known\"}\n\
         - note: about them: a cat {\"from\": \"l-9\", \"said_by\": \"known\"}\n\
         - note: about them: a dog\n";
-    let model = Scripted::new(vec![Turn::says(&[notes]), Turn::says(&[notes])]);
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[notes])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let mut said_by = async |now_us: u64, fresh: Fresh| {
         stream.poll(now_us, &awake(), fresh);
-        let out = until_said(&mut stream, now_us + 1, &awake()).await;
-        let Some(Out::Step(step, _)) = out.first() else {
-            panic!("{out:?}");
+        // The step that ended may have begun before `fresh` was told: the next one was given it.
+        let step = loop {
+            let out = until_said(&mut stream, now_us + 1, &awake()).await;
+            let Some(Out::Step(step, _)) = out.first() else {
+                panic!("{out:?}");
+            };
+            if step.at_us >= now_us {
+                break step.clone();
+            }
         };
         assert!(
             step.actions

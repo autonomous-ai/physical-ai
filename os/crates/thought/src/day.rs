@@ -572,7 +572,7 @@ mod tests {
                 server.reply(request, Ok(answer)).unwrap();
             }
         });
-        let mut ask = || {
+        let ask = || {
             let client = Client::new_private_from_naming(
                 &bus,
                 memory_person::SERVICE,

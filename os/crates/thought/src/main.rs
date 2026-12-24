@@ -722,7 +722,7 @@ fn run(args: Args) -> Result<(), String> {
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
-        let (came_in, came) = std::sync::mpsc::channel();
+        let (came_in, handed) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
@@ -1017,7 +1017,7 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
             }
-            while let Ok((id, came)) = came.try_recv() {
+            while let Ok((id, came)) = handed.try_recv() {
                 let id: String = id;
                 moments.came(&id, came);
             }
