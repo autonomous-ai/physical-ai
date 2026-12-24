@@ -105,6 +105,40 @@ fn a_talk_is_said_as_it_comes_and_has_one_outcome_with_all_of_it_heard() {
     lamp.no_outcome();
 }
 
+/// What the way in pieces costs, beside the seconds a model and a voice take:
+/// from a piece's ask at the door to its words at the route, across both of
+/// the voice's processes' services.
+#[test]
+fn a_pieces_words_reach_the_route_in_milliseconds() {
+    let (mut lamp, talks) = lamp();
+    let mut coming = None;
+    let mut took = Vec::new();
+    for n in 1..=200 {
+        let piece = if n == 1 {
+            first("word 1")
+        } else {
+            next(n, &format!("word {n}"), None)
+        };
+        let started = Instant::now();
+        lamp.client
+            .goal(&format!("m-{n}"), &piece, WAIT)
+            .unwrap()
+            .unwrap();
+        let coming = coming.get_or_insert_with(|| talks.answer(LINE));
+        assert_eq!(words(coming), Some(format!("word {n}")));
+        took.push(started.elapsed());
+    }
+    let begins = took[0];
+    took.sort();
+    let at = |share: usize| took[(took.len() - 1) * share / 100];
+    eprintln!(
+        "a talk's first piece {begins:?}; of 200, median {:?}, p99 {:?}",
+        at(50),
+        at(99)
+    );
+    assert!(at(50) < POLL, "median {:?}", at(50));
+}
+
 #[test]
 fn a_talk_cut_short_says_how_much_was_heard() {
     let (mut lamp, talks) = lamp();
