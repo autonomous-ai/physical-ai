@@ -1885,16 +1885,16 @@ offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
-### A person's stop (`gate/stop`, contract 0.57)
+### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 
 A person who says stop, or presses the button for it, is answered by the motors at once:
-`pai-gate` says it on `gate/stop` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+`pai-gate` asks it on `act/request` (from `pai-call`'s verdict of kind `stop`, or the press), and the
 body takes it from `pai-gate.service` alone, by datagram, never from the kept value
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
 
 - **What plays ends now,** eased out, whoever asked it, unless it says a person asked for it
-  no earlier than the stop (its `said_us` against `gate/stop`'s, contract 0.122;
+  no earlier than the stop (its `said_us` against the stop's, contract 0.122;
   `claims::ended_by_stop`). `body/move` carries that, and so does a skill's gesture or move on the mood
   socket or `body/request`; a program's there isn't believed. So it ends a skill's, the body's own, the
   conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
@@ -1908,6 +1908,13 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
 lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.
+
+### `pai-act` gone (contract 0.151)
+
+What `pai-act` began, nobody else can end once it has died or hangs. So as `act/now` runs out (3 s,
+`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `robot/outcome` `cut` or
+`dropped`, why `act_gone`, by nobody (`body::ACT_GONE`). Safety's plays on. It happens once each time
+`pai-act` goes, never while it isn't there yet. The lamp stays alive, and stands or folds by its own clocks.
 
 ### Its moves held (`gate/hold`)
 
@@ -5303,7 +5310,7 @@ says who sent it or not. The body's own small shifts at rest aren't told, as any
 way into another posture or held, and kept through a talk or a nod.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
-person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
+person's stop (the stop's `at_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop. One that says when a person
 asked for it (`said_us`) goes by that instead, against the stop's own `said_us`.
 

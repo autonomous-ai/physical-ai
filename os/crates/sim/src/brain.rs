@@ -663,7 +663,7 @@ fn is_the_minds(verdict: &CallVerdict) -> bool {
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
 /// A pause or a stop `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
-/// the stop from `gate/stop`): nothing is said back.
+/// the stop from `act/request`): nothing is said back.
 fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && !verdict.settled

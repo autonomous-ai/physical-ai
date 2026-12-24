@@ -23,10 +23,10 @@ The lamp's words, and what it does because a person asked.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/request` | event | `pai-attention`, `pai-gate`, `pai-thought`; not yet: `pai-expression` |
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
 | `call/verdict` | kept | `pai-call` |
-| `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
@@ -47,7 +47,7 @@ The lamp's words, and what it does because a person asked.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |

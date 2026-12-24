@@ -183,7 +183,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateAskStopRequest>(&mut failed, "topics.md gate/ask_stop/request", r#"{"line": "example", "said_us": 1}"#);
     check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example"}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example"}"#);
-    check::<pai_msgs::GateStop>(&mut failed, "topics.md gate/stop", r#"{"id": "example", "by": "said", "at_us": 1, "said_us": 1}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true}"#);
     check::<pai_msgs::LearnNote>(&mut failed, "topics.md learn/notes", r#"{"after": "example", "what": "repeated", "within_ms": 1}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example"}"#);

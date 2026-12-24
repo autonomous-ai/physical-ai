@@ -55,7 +55,7 @@ WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "mind/state", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold", "gate/stop", "world/doing", "memory/ahead",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
 # The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
 # a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks
@@ -111,6 +111,9 @@ FOCUS_LAG_US = 100_000
 # `clock` `pai-sim-scene` (`sim/src/scene.rs` `BOOT_ID`); a recording on a real clock has no steps.
 STEP_US = 200_000
 SCENE_CLOCK = "pai-sim-scene"
+# A person's stop is asked on `act/request` by `pai-gate` (contract 0.151). It takes no turn and has no outcome, so it is
+# sorted out as it is read, under a name of its own: `{id, by, at_us, said_us}`.
+STOPS = "act/request: stop"
 
 
 class Message:
@@ -120,6 +123,14 @@ class Message:
         self.recv_us = recv_us or at_us
         # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
         self.source, self.seq, self.boot = source, seq, boot
+
+
+def a_stop(topic, payload):
+    """The person's stop an `act/request` asks, else None."""
+    action = payload.get("action") if topic == "act/request" and isinstance(payload, dict) else None
+    if not isinstance(action, dict) or action.get("kind") != "stop":
+        return None
+    return {"id": payload.get("id"), "by": action.get("what"), "at_us": payload.get("at_us"), "said_us": payload.get("said_us")}
 
 
 def read(path):
@@ -138,7 +149,10 @@ def read(path):
             except (ValueError, UnicodeDecodeError):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
-            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
+            topic, stop = header.get("topic"), a_stop(header.get("topic"), payload)
+            if stop is not None:
+                topic, payload = STOPS, stop
+            messages.append(Message(row.get("n"), at, topic, payload, row.get("gap", 0), header.get("clock"),
                                     header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
@@ -2095,13 +2109,13 @@ def scene_act_turns(messages, report, args, requests):
         nod = stream_ask("nod", away[0].at_us)
         if need(report, [nod] if nod else [], "nod-asked", "the stream's nod on `act/request` after he looked away"):
             moves = [nod] + [m for m in asks if m.payload.get("cause") == nod.payload.get("cause") and m.n > nod.n]
-            stops = on(messages, "gate/stop") + on(messages, "stop/heard")
+            stops = on(messages, STOPS) + on(messages, "stop/heard")
             stop = next((m for m in stops if m.at_us >= nod.at_us), None)
             early = max((m.at_us for m in stops if away[0].at_us <= m.at_us < nod.at_us), default=None)
             if stop is None and early is not None:
                 report.check(False, "the-stop", f"the scene's stop came {(nod.at_us - early) / 1000:.0f} ms before the nod was "
                              f"asked, {(nod.at_us - away[0].at_us) / 1000:.0f} ms after he looked away: the scene's timing, not the lamp")
-            elif need(report, [stop] if stop else [], "the-stop", "a `gate/stop` or `stop/heard` after the nod was asked"):
+            elif need(report, [stop] if stop else [], "the-stop", "a person's stop or `stop/heard` after the nod was asked"):
                 outs = [(m, went.get(m.payload.get("id"))) for m in moves]
                 under = next((k for k, (m, o) in enumerate(outs) if o is not None and o.payload.get("outcome") == "cut"
                               and 0 <= o.at_us - stop.at_us <= CUT_WITHIN_US * args.speed), None)
@@ -2279,8 +2293,8 @@ def scene_split_stop(messages, report, args, requests):
     lines = split_lines(messages)
     if not split_need_fields(report, lines):
         return
-    stops = [m for m in on(messages, "stop/heard")] + [m for m in on(messages, "gate/stop")]
-    if not need(report, stops, "the-stop", "a `stop/heard` or `gate/stop`"):
+    stops = [m for m in on(messages, "stop/heard")] + [m for m in on(messages, STOPS)]
+    if not need(report, stops, "the-stop", "a `stop/heard` or a person's stop"):
         return
     at = min(m.at_us for m in stops)
     quiet = next((m for m in on(messages, "voice/state") if m.at_us >= at and m.payload.get("state") != "speaking"), None)
@@ -2984,8 +2998,8 @@ def scene_seam_asks_end(messages, report, args, requests):
         report.check(not silent, "ends-timers", "both asks of the timer ended: " + ", ".join(
                      str(ends[0].payload.get("outcome")) for _, ends, _ in timers if ends) if not silent
                      else f"no `robot/outcome` for {len(silent)} of {len(timers)} asks of the timer")
-    stops = on(messages, "gate/stop")
-    if need(report, stops, "stopped", "`gate/stop`"):
+    stops = on(messages, STOPS)
+    if need(report, stops, "stopped", "a person's stop"):
         # `body/gesture` says a move was dropped but not why, so `pai-world` kept it as what the lamp does (24 Dec).
         after = [r for r in args.thought_requests or [] if request_us(r) > stops[0].at_us + 3_000_000]
         still = [r for r in after if any(re.search(r"doing now:[^\n]*dance", t) for t in texts(r, newest=True))]
@@ -3035,7 +3049,7 @@ def scene_seam_one_judge(messages, report, args, requests):
         ok = was[1] == stops and (stops or was[0] == called)
         report.check(ok, "judged-" + words.replace(" ", "-"), f"`{words}`: called {was[0]}, a stop {was[1]}"
                      + ("" if ok else f"; it was to be called {called}, a stop {stops}"))
-    stops = on(messages, "gate/stop")
+    stops = on(messages, STOPS)
     ids = {m.payload.get("id") for m in stops}
     report.check(len(ids) == 1, "one-stop", "one stop reached the lamp, for the one he said" if len(ids) == 1
                  else f"{len(ids)} stops reached the lamp for the one he said ({ns(stops)})")
@@ -3069,8 +3083,8 @@ def scene_seam_asked_stop(messages, report, args, requests):
         report.check(p.get("kind") != "stop" and was.get("open") is True and (was.get("why") == "for_me") == for_me, f"{name}-judged",
                      f"`{words}`: called {was.get('open')} by {was.get('why')}, kind {p.get('kind')}")
         report.check("move" in (p.get("over") or []), f"{name}-over-move", f"it was said over {p.get('over')}")
-        stops = [m for m in on(messages, "gate/stop") if line.at_us <= m.at_us <= line.at_us + 6_000_000]
-        if not need(report, stops, f"{name}-stop", "`gate/stop` within 6 s of the line"):
+        stops = [m for m in on(messages, STOPS) if line.at_us <= m.at_us <= line.at_us + 6_000_000]
+        if not need(report, stops, f"{name}-stop", "a person's stop within 6 s of the line"):
             continue
         stop = stops[0]
         q = stop.payload
@@ -3686,7 +3700,7 @@ def scene_first_hold_wait(messages, report, args, requests):
 
 
 def scene_first_hold_stop(messages, report, args, requests):
-    """The hold, then "stop": held at once on the wordless hearing, then `gate/stop` within 1 s of the stop, the voice
+    """The hold, then "stop": held at once on the wordless hearing, then a person's stop within 1 s of the stop, the voice
     quiet and nothing said for 10 s."""
     found = unnamed_hearing(messages, report)
     lines = heard_lines(messages)
@@ -3695,9 +3709,9 @@ def scene_first_hold_stop(messages, report, args, requests):
         return
     heard, _ = found
     at = stops[0].at_us
-    gated = [m for m in on(messages, "gate/stop") if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
-    report.check(bool(gated), "gate-stop", f"`gate/stop` {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
-                 if gated else "no `gate/stop` within 1 s of the stop")
+    gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
+    report.check(bool(gated), "gate-stop", f"a person's stop {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
+                 if gated else "no person's stop within 1 s of the stop")
     states = on(messages, "voice/state")
     spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us <= at + UNANSWERED_FOR_US
              and m.payload.get("state") == "speaking"]

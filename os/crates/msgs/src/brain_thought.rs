@@ -109,6 +109,12 @@ pub enum ActionKind {
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
     Withdraw,
+    /// A person's stop (contract 0.151): `what` is how it was asked, `said` or
+    /// `touch`, and [`ActRequest::said_us`] when. [`ActFrom::Gate`]'s alone,
+    /// and never waits: `pai-act` ends every turn asked before it, and the
+    /// voice, the body, the skills and the talker each take it from this same
+    /// message, waiting for nobody ([`crate::GateStop`]).
+    Stop,
 }
 
 /// One action of a step.
@@ -581,6 +587,8 @@ pub enum ActFrom {
     App,
     /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
     Skill,
+    /// A person's stop, from the reflexes (`pai-gate`).
+    Gate,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -621,6 +629,9 @@ pub struct ActRequest {
     /// [`crate::ActAskReply::SERVICE`] alone, which is private: no topic carries a word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<crate::TalkPiece>,
+    /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -648,6 +659,9 @@ impl ActRequest {
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
+        // A person's stop. Who acts on one takes it from this sender alone
+        // ([`crate::GateStop::WRITERS`]).
+        pai_bus::Writer::new("pai-gate.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
@@ -656,6 +670,13 @@ impl ActRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
+        let stop = self.action.kind == ActionKind::Stop;
+        if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
+            return invalid("a stop is the gate's, and says when it was asked".into());
+        }
+        if stop && crate::GateStop::of(self).is_none_or(|stop| stop.check().is_err()) {
+            return invalid("a stop out of its bounds".into());
+        }
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
