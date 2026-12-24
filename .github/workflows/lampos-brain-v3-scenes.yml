@@ -119,6 +119,10 @@ jobs:
           python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-step --root "$HOME/.lampsim" || [ $? -eq 1 ]
       # The scenes play on two machines from this one build, no more, so release builds never wait for one (PM 23:18): 62 minutes one after another (run 51339927771), the build 10
       # of them. Never side by side on one machine: their checks time the lamp to the second.
+      - name: the body judges a feeling by the scene's clock
+        working-directory: os
+        run: cargo test -p pai-body --lib felt_in
+        continue-on-error: true
       - name: keep the programs for the scenes
         id: kept
         if: steps.stream.outputs.here == 'yes'
@@ -182,6 +186,10 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+      - name: "ten quiet minutes, with nothing at all"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-sitting --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "ten quiet minutes with one feeling: another way of standing after it, and it keeps it"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-feeling --root "$HOME/.lampsim" --no-build
