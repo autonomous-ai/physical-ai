@@ -802,6 +802,29 @@ fn each_forget_has_its_own_mark_and_a_restart_keeps_it() {
     assert_ne!(open().forgot(), last);
 }
 
+/// A mark that can't be written is an error the asker hears, and every page goes all the same.
+#[test]
+fn a_forget_goes_on_when_its_mark_cannot_be_written() {
+    let dir = Scratch::new("no-mark");
+    let pages = Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    let root = dir.0.join(DIR);
+    let page = root.join("people").join("owner.md");
+    // A directory where the new mark is written first: it can't be made.
+    fs::create_dir(root.join(".forgot.new")).unwrap();
+    let all = |p: &Pages| p.forget_all().is_err();
+    let tea = |p: &Pages| p.forget_about(&[vec!["tea".to_owned()]]).is_err();
+    for forget in [&all as &dyn Fn(&Pages) -> bool, &tea] {
+        assert!(pages.note_about("owner", at, "Likes tea.").unwrap());
+        assert!(forget(&pages));
+        assert!(
+            !fs::read_to_string(&page)
+                .unwrap_or_default()
+                .contains("tea")
+        );
+    }
+}
+
 /// A change is said on the bus, and again each second for a reader that came late.
 #[test]
 fn a_changed_page_is_told_on_the_bus() {

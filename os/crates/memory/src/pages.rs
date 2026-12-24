@@ -152,7 +152,7 @@ impl Pages {
     }
 
     /// Something is being forgotten. On the disk before any page goes, so a forget cut short is
-    /// told too.
+    /// told too. One that can't be written never stops the forget: the asker hears it failed.
     fn mark_forgot(&self) -> io::Result<()> {
         let mut forgot = self
             .forgot
@@ -610,7 +610,7 @@ impl Pages {
             }
         }
         remove_files(&self.root.join(MOMENTS))?;
-        self.forget_list()?;
+        self.forget_list_now()?;
         remove_files(&self.root.join("days"))
     }
 
@@ -626,12 +626,16 @@ impl Pages {
     /// from what was forgotten, and move its mark on: `pai-learn` makes it
     /// again from the talk that's left.
     pub fn forget_list(&self) -> io::Result<()> {
-        self.mark.fetch_add(1, Ordering::Relaxed);
         let marked = self.mark_forgot();
+        self.forget_list_now().and(marked)
+    }
+
+    fn forget_list_now(&self) -> io::Result<()> {
+        self.mark.fetch_add(1, Ordering::Relaxed);
         self.changed(|n| n.learned += 1);
         match fs::remove_file(self.root.join(LEARNED_FILE)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => marked,
+            _ => Ok(()),
         }
     }
 
@@ -833,7 +837,7 @@ impl Pages {
             })
             .count();
         if gone > 0 {
-            self.forget_list()?;
+            self.forget_list_now()?;
         }
         Ok(gone)
     }
@@ -855,7 +859,7 @@ impl Pages {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *people = people.wrapping_add(1);
         self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
-        self.forget_list()?;
+        self.forget_list_now()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
         remove_files(&self.root.join(MOMENTS))?;
