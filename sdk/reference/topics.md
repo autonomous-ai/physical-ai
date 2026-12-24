@@ -6437,6 +6437,8 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
 | `when` | object, see [`ActWhen`](#type-actwhen) (may be absent) | — | When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the talker marks in its words. |
 | `drawn` | object, see [`DrawnMove`](#type-drawnmove) (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
+| `work` | string (may be absent) | — | The work for the agent, whole and in the person's words, for a task longer than `what` holds: `what` then only names it. |
+| `piece` | object, see [`TalkPiece`](#type-talkpiece) (may be absent) | — | The words themselves, for a talk its asker writes: a piece of it, as it is written (contract 0.153). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6471,6 +6473,21 @@ Example values (made up from the type, not from a lamp):
       ]
     ],
     "hand_over_at_ms": 1
+  },
+  "work": "example",
+  "piece": {
+    "talk": "example",
+    "n": 1,
+    "text": "example",
+    "marks": [
+      {
+        "id": "example",
+        "at": 1
+      }
+    ],
+    "ended": "whole",
+    "why": "example",
+    "back_at": 1
   }
 }
 ```
@@ -8802,6 +8819,22 @@ What the stream last saw, in its own words, and when that picture was taken (0.1
 |---|---|---|---|
 | `at_us` | integer | µs | On the host's monotonic clock. |
 | `what` | string | — | The `seeing` of the last step that was shown a picture. |
+
+<a id="type-talkpiece"></a>
+
+### `TalkPiece`
+
+One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own fields, and what `pai-voice` hands on inside itself.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `talk` | string | — | The talk's id, the same on each of its pieces. |
+| `n` | integer | — | 1 for the first, then one more for each. |
+| `text` | string (may be absent) | — | The words written since the piece before, spaces and all: seldom a whole sentence, and none at all in a piece that only ends the talk. |
+| `marks` | list of object, see [`WordMark`](#type-wordmark) (may be absent) | — | The phrases something goes with, `at` counted over the whole talk's words. |
+| `ended` | one of `whole`, `cut`, `failed` (may be absent) | — | Given with the last of the words, and not before. |
+| `why` | string (may be absent) | — | As `MindWordsReply::why`. |
+| `back_at` | integer (may be absent) | — | As `MindWordsReply::back_at`. |
 
 <a id="type-taskprogress"></a>
 
