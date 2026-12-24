@@ -124,7 +124,7 @@ export const topics = Object.freeze({
   devices_event: new Topic("devices/event"),
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   diagnostics: new Topic("diagnostics"),
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `PAI_PRIV`… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st… */
   ears_classes: new Topic("ears/classes"),
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   ears_level: new Topic("ears/level"),
@@ -206,6 +206,8 @@ export const topics = Object.freeze({
   memory_forget_calls: new Topic("memory/forget_calls"),
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   memory_forgot: new Topic("memory/forgot"),
+  /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
+  memory_forgot_one: new Topic("memory/forgot_one"),
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
   memory_rules: new Topic("memory/rules"),
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
@@ -308,7 +310,7 @@ export const topics = Object.freeze({
   speaker_volume: new Topic("speaker/volume"),
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator… */
   speaker1_play: new Topic("speaker1/play"),
-  /** Read by `pai-call`. */
+  /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab… */
   stop_heard: new Topic("stop/heard"),
   /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
   tasks_approvals: new Topic("tasks/approvals"),
@@ -358,6 +360,8 @@ export const topics = Object.freeze({
   voice_sound: new Topic("voice/sound"),
   /** Resting, listening, thinking or speaking */
   voice_state: new Topic("voice/state"),
+  /** A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… */
+  voice_stt: new Topic("voice/stt"),
   /** Explicit voice session/turn/readiness and scheduled/terminal edges */
   voice_timing: new Topic("voice/timing"),
   /** A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. */

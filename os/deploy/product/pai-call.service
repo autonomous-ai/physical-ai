@@ -12,8 +12,9 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes, as pai-voice is: it alone judges whether a line was for the
+# lamp, so a lamp whose pai-call systemd gave up on would answer nobody until a reboot (0.114).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
