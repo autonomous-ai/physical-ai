@@ -587,7 +587,7 @@ pub struct Did {
     pub ask: String,
     /// The act by name, as the outcome's `what` says it (`move.look_at_face`, `light.warm`).
     pub what: String,
-    /// How it went: `did`, `failed` or `cut`, then why and by whom where the outcome says.
+    /// How it went: `did`, `cut` or `not done`, then why and by whom where the outcome says.
     pub went: String,
 }
 
@@ -2340,7 +2340,7 @@ impl Stream {
                                     at_us: now_us,
                                     ask: String::new(),
                                     what: ask,
-                                    went: format!("dropped, {why}, your ask"),
+                                    went: format!("not done: {why}, your ask"),
                                 };
                                 self.keep_act(now_us, dropped);
                             }

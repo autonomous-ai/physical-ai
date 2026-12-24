@@ -3035,9 +3035,9 @@ def scene_seam_asks_end(messages, report, args, requests):
 
     ended("passed", "body", "glance", "dropped", "why")
     # A move the lamp doesn't have reaches no part: the stream ends the ask itself, in its model's next moment.
-    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown move" in t]
+    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (not done: unknown move" in t]
     if told:
-        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (dropped, unknown move)`")
+        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (not done: unknown move)`")
     else:
         ended("no-such-move", "body", "somersault", "dropped", "why")
     ended("unsaid", "talk", "say something funny", "dropped", "why")

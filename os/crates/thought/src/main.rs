@@ -293,6 +293,18 @@ fn event_told(event: &WorldEvent) -> String {
     }
 }
 
+/// An act's end and why, as the model is told it. One that never began or failed was `not done`:
+/// told `dropped`, the model often went on as if it had done it (core-loop-m2's count, #12831
+/// c8044201878).
+fn ended_told(went: Went, why: Option<&str>) -> String {
+    match (went, why) {
+        (Went::Dropped | Went::Failed, Some(why)) => format!("not done: {why}"),
+        (Went::Dropped | Went::Failed, None) => "not done".to_owned(),
+        (_, Some(why)) => format!("{}, {why}", named(&went)),
+        (_, None) => named(&went),
+    }
+}
+
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
 /// with what came of it.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
@@ -302,21 +314,14 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
     }
-    let mut went = named(&outcome.outcome);
-    if let Some(why) = &outcome.why {
-        went.push_str(&format!(", {why}"));
-    }
+    let mut went = ended_told(outcome.outcome, outcome.why.as_deref());
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
     }
     // Of a skill's run: what of it wasn't done, so "danced, without its light" isn't told as danced.
     for step in &outcome.undone {
-        went.push_str(&format!(
-            "; its {} {}, {}",
-            step.what,
-            named(&step.outcome),
-            step.why
-        ));
+        let ended = ended_told(step.outcome, Some(&step.why));
+        went.push_str(&format!("; its {} {ended}", step.what));
     }
     let what = outcome.what.clone();
     let own = outcome.ask.starts_with(&format!("{run}-"));
@@ -1364,10 +1369,10 @@ mod tests {
                 ("move.nod", "did, your ask"),
                 ("light.blue", "did, your ask"),
                 ("light.pink", "did"),
-                ("move.look_at_face", "dropped, busy, your ask"),
+                ("move.look_at_face", "not done: busy, your ask"),
                 ("dance", "cut, stop, your ask"),
-                ("say", "dropped, not_said, your ask"),
-                ("set_timer", "failed, no_answer"),
+                ("say", "not done: not_said, your ask"),
+                ("set_timer", "not done: no_answer"),
             ]
         );
         // None is among those that start a step.
@@ -1383,7 +1388,7 @@ mod tests {
         outcome_told(&danced, "run", 9, &mut fresh);
         assert_eq!(
             fresh.did.last().unwrap().went,
-            "did; its light failed, not_reached, your ask"
+            "did; its light not done: not_reached, your ask"
         );
     }
 

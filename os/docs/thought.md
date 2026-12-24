@@ -129,7 +129,7 @@ once a step was told it, and in the moment, with how long ago, when it came sinc
 ```
 What has happened since, oldest first:
   - 12 s ago, sudden_sound
-  - 9 s ago, your act: talk ask what the noise was (dropped, on a call, your ask)
+  - 9 s ago, your act: talk ask what the noise was (not done: on a call, your ask)
   - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
@@ -162,8 +162,9 @@ one still face in 7 minutes), and what it was refused. The same act with the sam
 between, is counted on the one before. A line that was said is told by its words, not as an act too.
 They start no step. `pai-world`'s own `outcome` event, which has only the id, is left out.
 An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
-no part, so the stream tells its end itself, the same way: `your act: body somersault (dropped,
-unknown move, your ask)`.
+no part, so the stream tells its end itself, the same way: `your act: body somersault (not done:
+unknown move, your ask)`. An act that never began or failed is told as `not done` with why: told
+`dropped`, the model often went on as if it had done it.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
@@ -294,7 +295,7 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
   lamp's own (`Said::told`); words another skill or a computer had it say are news. `went_on` in `learn/notes`
   is no news either: it says that nobody did any of what is watched for.
 - **An act is told once, with all it came to,** as are words it said again, when nothing else happened between:
-  `your act: talk ask about the recipe (did, your ask; dropped, busy, your ask, 3 times in a row)`.
+  `your act: talk ask about the recipe (did, your ask; not done: busy, your ask, 3 times in a row)`.
 - **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.
 - **Why:** kept one a step, the history was forty copies of one moment, and the model copied them: on a lamp
   488 of 624 steps heard, noticed and thought word for word what the step before had, and after "I need to

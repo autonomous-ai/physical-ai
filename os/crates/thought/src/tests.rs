@@ -774,7 +774,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
         words.contains(
             "What has happened since, oldest first:\n  \
              - 0 s ago, you said: \"How was your trip?\"\n  \
-             - 0 s ago, your act: talk ask about the trip (dropped, on a call, your ask, 2 times \
+             - 0 s ago, your act: talk ask about the trip (not done: on a call, your ask, 2 times \
              in a row)\n"
         ),
         "{words}"
@@ -790,7 +790,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
         [
             "At 09:32 on Tuesday, 4 moments alike: nothing new.",
             "At 09:32 on Tuesday:\n  - you said: \"How was your trip?\"\n  - your act: talk ask \
-             about the trip (dropped, on a call, your ask, 2 times in a row)",
+             about the trip (not done: on a call, your ask, 2 times in a row)",
             "At 09:32 on Tuesday, 3 moments alike:\n  - they said: \"I need to focus\"",
         ]
     );
@@ -818,7 +818,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
         let line = json!({"text": "What was that recipe?", "by": "skill", "source": "exact",
             "app": app, "cut": false});
         let went = if step.is_multiple_of(2) {
-            "dropped, busy, your ask"
+            "not done: busy, your ask"
         } else {
             "did, your ask"
         };
@@ -855,7 +855,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
     };
     let first = "At 09:32 on Tuesday, 6 moments alike:\n  - they said: \"I need to focus\"\n  \
         - you said: \"What was that recipe?\" (4 times in a row)\n  - your act: talk ask about the \
-        recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)\n  \
+        recipe (did, your ask, 2 times in a row; not done: busy, your ask, 2 times in a row)\n  \
         - they: went on, 10.0 s after one of your acts (4 times in a row)";
     assert_eq!(words(&stream), [first]);
     // Somebody's word is news, and what a skill had it say too: each is an entry of its own.
@@ -2533,8 +2533,8 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     assert_eq!(step.cause, Cause::Clock);
     let words = model.asked()[1].words.clone();
     assert!(
-        words.contains("your act: body somersault (dropped, unknown move, your ask)")
-            && words.contains("your act: timer tea (dropped, no seconds, your ask)"),
+        words.contains("your act: body somersault (not done: unknown move, your ask)")
+            && words.contains("your act: timer tea (not done: no seconds, your ask)"),
         "{words}"
     );
     until_said(&mut stream, 4, &awake()).await;
@@ -2618,7 +2618,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
         acts,
         [
             "your act: move.look_up (did)",
-            "your act: talk ask what the noise was (dropped, on a call, your ask)",
+            "your act: talk ask what the noise was (not done: on a call, your ask)",
             "your act: move.look_up (did, 2 times in a row)",
             "you said: \"Hi!\"",
             "your act: move.look_up (did)",
