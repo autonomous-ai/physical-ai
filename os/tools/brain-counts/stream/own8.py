@@ -1,21 +1,23 @@
 """again7 with one side more (the PM's 8046583376): its voice told as its own, not as another that is busy. What it has just said, to whom, whether
-the end was heard, and that it now waits for their reply. today: step 1's words; own: the same and those facts, their line not told again.
-RUNS=9 is the 72 misheard runs a side. OPDIR=step1 takes step 1's own opening. DRY=1 prints the moments and asks nobody. Stream's route."""
+the end was heard, and that it now waits for their reply. today: step 1's words; own: the same and those facts, their line not told again;
+facts: own without "You are waiting for their reply now.", which isn't so after every line (Reviewer 5, 8046973986).
+RUNS=9 is the 72 misheard runs for each side. OPDIR=step1 takes step 1's own opening. DRY=1 prints the moments and asks nobody. Stream's route."""
 import collections, concurrent.futures as cf, json, os
 os.environ.setdefault("OPDIR", "step1")
 import again7 as A
-THEN, ARMS = A.moment, ("today", "own")
+THEN, ARMS = A.moment, ("today", "own", "facts")
+WAITS = " You are waiting for their reply now."
 def own(n, li, late):
     """The facts of its own voice at step `n`: about to answer, speaking, or done."""
     mis = li < 4; bits = [A.L[li][1], A.L[li][2]] if mis else A.Q[li - 4][1]
     if n == 0: return "You are about to answer them yourself, aloud.\n"
     if n <= 2 or not mis: return f'You are speaking to them now, and have said so far: "{" ".join(bits[:n])}"\n'
-    return f'You said to them, {(2, 4)[n - 3]} s ago: "{" ".join(bits)}" You were cut short there, so they may not have heard the end. You are waiting for their reply now.\n'
+    return f'You said to them, {(2, 4)[n - 3]} s ago: "{" ".join(bits)}" You were cut short there, so they may not have heard the end.{WAITS}\n'
 def moment(n, arm, li, late, asked):
     m, h, line, first = THEN(n, "today", li, late, asked)
-    if arm == "own":
+    if arm != "today":
         at = "Heard since the last moment:" if "Heard since the last moment:" in m else "Your camera's newest picture"
-        assert m.count(at) == 1; m = m.replace(at, own(n, li, late) + at)
+        assert m.count(at) == 1; m = m.replace(at, (own(n, li, late) if arm == "own" else own(n, li, late).replace(WAITS, "")) + at)
     return m, h, line, first
 A.moment = moment
 if __name__ == "__main__":
