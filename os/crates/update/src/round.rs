@@ -67,6 +67,10 @@ pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
 pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// The body; its unit declarations determine its restart order.
 pub const BODY_UNIT: &str = "lamp-body.service";
+/// What a dry look says of a renamed release: no grant, and nothing of its
+/// product planned until a real round (or, on a lamp not yet renamed, the
+/// migration job) takes it.
+pub const RENAMED_DRY: &str = "signed renamed release, taken by a real round or the migration job";
 
 /// How long a switch waits after lamp-body refused its restart before it
 /// tries once more (#7067): a refused start lets go of the joints, and on
@@ -1186,7 +1190,7 @@ impl Run<'_, '_> {
         }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
-            if manifest.rollout_bps.is_some()
+            if crate::rollout::ordinary_grant(&manifest)
                 && let Err(why) = crate::rollout::authorize(
                     self.config,
                     self.records.folder(),
@@ -1205,7 +1209,7 @@ impl Run<'_, '_> {
             build,
             changes,
             placing,
-            manifest.rollout_bps.is_some(),
+            crate::rollout::ordinary_grant(&manifest),
         )
     }
 
@@ -1410,13 +1414,15 @@ impl Run<'_, '_> {
             return Err(current);
         }
         self.check_refusal(state, manifest)?;
-        crate::rollout::authorize(
-            self.config,
-            self.records.folder(),
-            self.world.channel,
-            envelope,
-        )
-        .map_err(|why| Outcome::Refused(why.into()))?;
+        if crate::rollout::ordinary_grant(manifest) {
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+        }
         self.envelope = envelope.to_vec();
         self.rollback_order = Some(changes.iter().map(|c| c.unit.clone()).collect());
         Ok(changes)
@@ -1450,14 +1456,23 @@ impl Run<'_, '_> {
                 )));
             }
         }
-        if manifest.rollout_bps.is_some() {
-            if !self.config.apply {
-                // A waiting lamp must be able to confirm the signed updater
-                // even before its own product wave or a writer refresh.
-                return Err(Outcome::Would(vec![
-                    "signed staged release, requires a rollout grant".into(),
-                ]));
-            }
+        // A waiting lamp must be able to confirm the signed updater even
+        // before its own product wave or a writer refresh, so a dry look
+        // stops before any staged release's product. A renamed one stops
+        // here too though it asks no grant: on a lamp not yet renamed only
+        // the migration job takes it, and planned beside the old units its
+        // parts have two names, which refused the confirmation (build 24132
+        // on every 21233 start, #12192 c7950958280).
+        if manifest.rollout_bps.is_some() && !self.config.apply {
+            return Err(Outcome::Would(vec![
+                if crate::rollout::ordinary_grant(&manifest) {
+                    "signed staged release, requires a rollout grant".into()
+                } else {
+                    RENAMED_DRY.into()
+                },
+            ]));
+        }
+        if crate::rollout::ordinary_grant(&manifest) {
             crate::rollout::authorize(
                 self.config,
                 self.records.folder(),

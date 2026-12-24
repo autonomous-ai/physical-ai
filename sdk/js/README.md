@@ -14,13 +14,13 @@ If you have the **release file**, put the downloaded tarball in this directory.
 Install it with the following command.
 
 ```sh
-npm install ./autonomous-ai-physical-ai-0.1.113-rc.8.tgz
+npm install ./autonomous-ai-physical-ai-0.1.113-rc.14.tgz
 ```
 
 The release candidate is on **npm** under the `rc` tag. `latest` still points at an older candidate, so name the version:
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.8
+npm install @autonomous-ai/physical-ai@0.1.113-rc.14
 ```
 
 For a **local checkout**, replace `/path/to/physical-ai` in
@@ -35,10 +35,33 @@ export ROBOT=lamp-1a2b.local
 ```
 
 **With the simulator**, follow [Set up](../README.md#1-set-up) to install
-`physical-ai-sdk` for Python. Run `pai sim --background` and check the connection with
-`pai doctor`. With `pai` on your path, Node uses the only local simulator on macOS or
-Linux if you have no `ROBOT` or saved choice. Run `pai mirror` to see the robot in 3D.
+`physical-ai-sdk` for Python. Run `pai robot new lamp my-lamp` and check the connection with
+`pai robot doctor my-lamp`. Use `pai robot use my-lamp` to select it for future connections.
+Unset `ROBOT` to use that selection. Run `pai env open dj-club --robot my-lamp` to see the robot in 3D.
 Mirror shows the words from `pai say` and offers **Read aloud** in supported browsers.
+
+## Use a named robot from Node
+
+These operations need 0.1.113-rc.11 or later and the same version of the Python SDK.
+Node uses the Python CLI for the registry and the Python SDK for local file checks
+and packaging. Set `PAI_PYTHON` to the interpreter with that SDK if needed.
+
+```js
+import * as pai from "@autonomous-ai/physical-ai";
+
+console.log(await pai.robot.ls());
+const robot = await pai.connect("my-lamp");
+try {
+  console.log(await pai.program.ls());
+  console.log(await pai.skill.ls());
+} finally {
+  robot.close();
+}
+```
+
+You can also call
+`await pai.say("Hello")`, `await pai.gesture("nod")` and `await pai.move(frames)`.
+See the [CLI and SDK reference](../reference/commands.md) for the full list.
 
 ## Your first program
 
@@ -67,7 +90,8 @@ without that service still lists what it can do.
 
 Save as `tour.mjs` and run `node tour.mjs`. On the simulated lamp, look for
 presence and the start and end of a nod. The listener stops after five seconds.
-To override `ROBOT`, pass a host to `pai.connect()`, for example
+In Node with the CLI on your path, use `await pai.connect("my-lamp")` to connect to a running robot by name without changing the selection.
+In Node or a browser you can pass an address, for example
 `pai.connect("127.0.0.1:8765")`. The default port is 8765.
 
 ```js
@@ -116,15 +140,15 @@ with the same Python environment and `ROBOT` address. Look for one nod in
 the simulator terminal after the second reading. Stop the listener with Ctrl-C.
 
 ```sh
-pai pub room/presence '{"someone": false, "nobody_s": 90}'
-pai pub room/presence '{"someone": true, "nobody_s": 0}'
+pai topic pub room/presence '{"someone": false, "nobody_s": 90}'
+pai topic pub room/presence '{"someone": true, "nobody_s": 0}'
 ```
 
 ## In a browser page
 
 Browsers need an explicit host. Save the following as `page.html` beside
 `node_modules`. Replace `lamp-1a2b.local`
-with your robot’s address or just the host and port from `pai sim`, such as
+with your robot’s address or just the host and port from the SDK simulator, such as
 `127.0.0.1:8765`.
 
 ```html
@@ -207,7 +231,7 @@ npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --li
 
 | Call | Result |
 |---|---|
-| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT`. It then tries your saved robot and a single local simulator. Browsers need a host. |
+| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT`. It then tries your selected robot. Browsers need a host. |
 | `pai.theRobot()` | The most recently connected robot. Throws `NotConnected` if there is no current connection. |
 | `robot.topics()`, `robot.services()` | Topic names and kinds, and a list of service names. |
 | `await robot.latest(topic, { timeout: 1 })` | The newest retained value, or `null` for an event. |
@@ -266,5 +290,5 @@ writes `api.js`, `api.d.ts` and `catalog.json` from the same sources as the Pyth
 
 From `sdk/js` in a source checkout, run `npm test` using a Python environment with the matching
 kit installed. Set `PAI_PYTHON` to its interpreter if it is not `python3`.
-The suite starts `python -m pai sim --fast` on a free port, checks the catalog,
+The suite starts `python -m pai.sim_worker --fast` on a free port, checks the catalog,
 and tests messages between Python and JavaScript.

@@ -720,7 +720,7 @@ services and three topics together. It is not a third kind of traffic, and Brain
  │  Mirror        (browser)   │              │           └─▶ pai-body …  │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
-               └─────────────── pai deploy ─────────────────┘
+               └─────────────── pai program deploy ─────────────────┘
                      your program then runs on the robot, no laptop needed
 ```
 

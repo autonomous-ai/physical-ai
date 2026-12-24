@@ -1,6 +1,8 @@
 //! Only applying serve enters here. The installed product and the confirmed
 //! updater have separate sequences. Never pick the hop using the latter.
-use super::{Route, confirmed_bridge, guard, ready, runtime, switch, verify_running};
+use super::{
+    Route, confirmed_bridge, guard, hatv2_held, ready_for, runtime, switch, verify_running,
+};
 use crate::{
     cdn_feed,
     fetch::Channel,
@@ -125,18 +127,52 @@ pub(super) fn policy(config: &Config, release: Option<&str>) -> Result<(), Strin
     Ok(())
 }
 
+/// How far one [`advance`] got, for `update/status` (#12192): a lamp on the
+/// old product says nothing else of its migration, and its reason text may
+/// name paths, so only these fixed values are said.
+#[derive(Debug, Default, PartialEq)]
+pub struct Said {
+    /// The last step it reached, by the name a refused round's reason has
+    /// ([`pai_msgs::UpdateResult::REASONS`]): `checking` for the lamp's own
+    /// checks and reading the feed, `fetching` for the rollout grant, and
+    /// `switching` from the grant on, up to starting the job.
+    pub phase: Option<&'static str>,
+    /// The build the feed offers, once its envelope was read and checked.
+    pub build: Option<Build>,
+    /// With Auto update off and no ask, the build that waits for the
+    /// owner's Update now: it ends [`crate::auto::OFF_WAITS`].
+    pub waits: Option<Build>,
+}
+
+/// [`policy`] for one try, for `release` if the owner's Update now asked for
+/// it, `Ok(true)` with Auto update off and no such ask. The setup walk
+/// holds a try at most [`crate::walk::MOST_HELD`] times, counted as an
+/// ordinary round counts it (#3689). The updater-only loop runs no ordinary
+/// round, so without this count a walk left unfinished would hold the
+/// migration for good, every try, and say nothing (#12192). Once the count
+/// is spent, or can't be kept, the try goes on, as a round does.
+fn held_policy(config: &Config, records: &Records, release: Option<&str>) -> Result<bool, String> {
+    match policy(config, release) {
+        Err(why) if why == crate::auto::OFF_WAITS => Ok(true),
+        Err(why) if why == crate::walk::UNDER_WAY => match crate::walk::hold(records.folder()) {
+            Some(_) => Err(why),
+            None => Ok(false),
+        },
+        other => other.map(|()| false),
+    }
+}
+
 /// Called outside round's records lock. A rollback never needs a live feed.
-/// `now`: the owner's Update now, vouched for, started this try. With Auto
-/// update off and no such ask, the build that waits for one is put in
-/// `waits`, for `update/status`, and it ends [`crate::auto::OFF_WAITS`].
+/// `now`: the owner's Update now, vouched for, started this try. How far it
+/// got is put in `said`, for `update/status`, whether it ends well or not.
 pub fn advance(
     config: &Config,
     channel: &mut dyn Channel,
     manager: &mut dyn Systemd,
     now: bool,
-    waits: &mut Option<Build>,
+    said: &mut Said,
 ) -> Result<(), String> {
-    advance_once(config, channel, manager, true, now, waits)
+    advance_once(config, channel, manager, true, now, said)
 }
 fn advance_once(
     config: &Config,
@@ -144,8 +180,9 @@ fn advance_once(
     manager: &mut dyn Systemd,
     allow_install: bool,
     now: bool,
-    waits: &mut Option<Build>,
+    said: &mut Said,
 ) -> Result<(), String> {
+    said.phase = Some("checking");
     if config.root != Path::new("/")
         || !config.apply
         || !config.self_switch
@@ -184,11 +221,10 @@ fn advance_once(
         return Err("check recovery before continuing".into());
     }
     // Auto update off: read on to the build that waits, nothing written.
-    let off = match policy(config, None) {
-        Err(why) if why == crate::auto::OFF_WAITS => true,
-        other => other.map(|()| false)?,
-    };
-    let state = ready(&config.root, &records)?;
+    let off = held_policy(config, &records, None)?;
+    // A HAT v2 lamp a live gate grant names is not held (`hatv2_held`).
+    let hold = hatv2_held(config, None, channel, &records);
+    let state = ready_for(&config.root, &records, hold)?;
     let product = state.installed.as_ref().ok_or("missing product")?;
     let hop = intermediate(product)?;
     if prior.as_ref().is_some_and(|old| {
@@ -216,13 +252,21 @@ fn advance_once(
     if !rollout::renamed(&build) || build.channel != config.channel || build.sequence <= 21525 {
         return Err("not a rename candidate".into());
     }
+    said.build = Some(Build {
+        sequence: build.sequence,
+        commit: build.commit.clone(),
+    });
     let pin = manifest::sha256_hex(&bytes);
     if now {
         remember_ask(&records, &pin)?;
-        // The rest of the policy (the setup walk) before anything else.
-        policy(config, Some(&pin))?;
+        // The rest of the policy (the setup walk) before anything else,
+        // its holds counted here too: with Auto update off this ask is
+        // the lamp's only way to the migration.
+        if held_policy(config, &records, Some(&pin))? {
+            return Err(crate::auto::OFF_WAITS.into());
+        }
     } else if off {
-        *waits = Some(Build {
+        said.waits = Some(Build {
             sequence: build.sequence,
             commit: build.commit.clone(),
         });
@@ -234,7 +278,9 @@ fn advance_once(
     let authorize = |channel: &mut dyn Channel| {
         rollout::authorize_for(config, records.folder(), channel, &bytes, path.switch())
     };
+    said.phase = Some("fetching");
     authorize(channel)?;
+    said.phase = Some("switching");
     if hop {
         if !allow_install {
             return Err("21233 switch did not settle".into());
@@ -267,7 +313,7 @@ fn advance_once(
         {
             return Err("21233 receipt missing after switch".into());
         }
-        return advance_once(config, channel, manager, false, now, waits);
+        return advance_once(config, channel, manager, false, now, said);
     }
     runtime::admit(&config.root, manager)?;
     let baseline = crate::migration::host::capture(&config.root, &state)?;
@@ -357,6 +403,99 @@ mod tests {
             now - std::time::Duration::from_secs(60),
             &mut || true
         ));
+    }
+
+    /// A feed no check-stopped try may read.
+    struct Unread;
+
+    impl Channel for Unread {
+        fn fetch(
+            &mut self,
+            _: &str,
+            _: u64,
+            _: &mut dyn std::io::Write,
+        ) -> Result<u64, crate::fetch::Fetch> {
+            unreachable!("a try stopped by the lamp's own checks reads no feed")
+        }
+    }
+
+    /// A try stopped by the lamp's own checks is said as `checking`, with
+    /// no build and nothing waiting (#12192): `update/status` says how far
+    /// a deferred migration got, never its text.
+    #[test]
+    fn a_try_stopped_by_the_lamps_own_checks_is_said_as_checking() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let mut said = Said {
+            phase: Some("switching"),
+            ..Said::default()
+        };
+        let tried = advance(
+            &config(&root),
+            &mut Unread,
+            &mut crate::world::Systemctl::default(),
+            false,
+            &mut said,
+        );
+        assert_eq!(tried, Err("automatic migration unavailable".into()));
+        assert_eq!(
+            said,
+            Said {
+                phase: Some("checking"),
+                ..Said::default()
+            }
+        );
+        for phase in ["checking", "fetching", "switching"] {
+            assert!(pai_msgs::UpdateResult::REASONS.contains(&phase), "{phase}");
+        }
+    }
+
+    /// A setup walk left unfinished holds the migration for at most
+    /// `walk::MOST_HELD` tries, as it holds ordinary rounds, then lets it go
+    /// (#12192). Auto update off still comes first.
+    #[test]
+    fn an_unfinished_walk_holds_the_migration_for_its_rounds_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let config = config(&root);
+        let records = Records::new(config.on(&config.records));
+        fs::create_dir_all(records.folder()).unwrap();
+        let setup = root.join("var/lib/lampos-setup");
+        fs::create_dir_all(&setup).unwrap();
+        fs::write(setup.join("done"), "").unwrap();
+        let units = root.join("etc/systemd/system");
+        fs::create_dir_all(&units).unwrap();
+        // The walk is on and its progress file not written: under way.
+        fs::write(
+            units.join(crate::round::VOICE_UNIT),
+            "[Service]\nEnvironment=LAMP_ONBOARDING=on\n",
+        )
+        .unwrap();
+        assert!(crate::walk::under_way(&config));
+        for _ in 0..crate::walk::MOST_HELD {
+            assert_eq!(
+                held_policy(&config, &records, None),
+                Err(crate::walk::UNDER_WAY.into())
+            );
+        }
+        assert_eq!(held_policy(&config, &records, None), Ok(false));
+        assert_eq!(policy(&config, None), Ok(()));
+        let off = root.join(crate::auto::OFF.trim_start_matches('/'));
+        fs::create_dir_all(off.parent().unwrap()).unwrap();
+        fs::write(&off, "off\n").unwrap();
+        assert_eq!(held_policy(&config, &records, None), Ok(true));
+        // With Auto update off, the owner's Update now is counted as well:
+        // a fresh count holds it for the walk's rounds, then lets it go.
+        let release = "a".repeat(64);
+        remember_ask(&records, &release).unwrap();
+        fs::remove_file(records.folder().join("walk-held")).unwrap();
+        for _ in 0..crate::walk::MOST_HELD {
+            assert_eq!(
+                held_policy(&config, &records, Some(&release)),
+                Err(crate::walk::UNDER_WAY.into())
+            );
+        }
+        assert_eq!(held_policy(&config, &records, Some(&release)), Ok(false));
     }
 
     fn config(root: &Path) -> Config {
