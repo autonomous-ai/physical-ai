@@ -22,7 +22,9 @@
 //! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`), in the middle of the picture.
 //!   `arrive left` and `arrive right`: it comes in at that side and is in the middle a second later, so the head has
 //!   somewhere to turn. `arrive left stays` and `arrive right stays`: it stays at that side until they leave, as someone
-//!   who sits down there, so a lamp that has to rise first still has somewhere to turn.
+//!   who sits down there, so a lamp that has to rise first still has somewhere to turn. `arrive left there` and
+//!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
+//!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -256,6 +258,10 @@ pub enum ComesIn {
     StaysLeft,
     /// In at the right, and there until they leave.
     StaysRight,
+    /// In at the left, at a place in the room: the picture moves with the head.
+    ThereLeft,
+    /// In at the right, at a place in the room: the picture moves with the head.
+    ThereRight,
 }
 
 impl ComesIn {
@@ -263,14 +269,19 @@ impl ComesIn {
     fn side(self) -> f32 {
         match self {
             Self::Middle => 0.0,
-            Self::Left | Self::StaysLeft => -SIDE,
-            Self::Right | Self::StaysRight => SIDE,
+            Self::Left | Self::StaysLeft | Self::ThereLeft => -SIDE,
+            Self::Right | Self::StaysRight | Self::ThereRight => SIDE,
         }
     }
 
     /// Whether the face stays where it came in.
     fn stays(self) -> bool {
-        matches!(self, Self::StaysLeft | Self::StaysRight)
+        matches!(self, Self::StaysLeft | Self::StaysRight) || self.there()
+    }
+
+    /// Whether they have a place in the room, which the picture shows by where the head points.
+    fn there(self) -> bool {
+        matches!(self, Self::ThereLeft | Self::ThereRight)
     }
 }
 
@@ -294,6 +305,8 @@ pub enum Act {
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
     LookAway(bool),
+    /// The same face under a new id, as the eyes give one they lost and found again.
+    NewFace,
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
     /// The lamp's privacy slide, moved.
@@ -331,6 +344,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right") => Act::Arrive(ComesIn::Right),
             ("arrive", "left stays") => Act::Arrive(ComesIn::StaysLeft),
             ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
+            ("arrive", "left there") => Act::Arrive(ComesIn::ThereLeft),
+            ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
@@ -362,6 +377,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
+            ("face", "new") => Act::NewFace,
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
             ("mute", "") => Act::Mute(true),
@@ -373,7 +389,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -428,6 +444,10 @@ struct Person {
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
+    /// Where the base pointed as they came in, for one with a place in the room.
+    yaw_at_arrival: Option<f64>,
+    /// Which id the eyes have for the face: one more at each `face new`.
+    face: u32,
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -532,6 +552,8 @@ struct RealBody {
     limits: Subscriber,
     newest_limits: Option<BodyLimits>,
     limits_said: Option<u64>,
+    /// The base's yaw as last said, in radians.
+    yaw: Option<f64>,
 }
 
 impl RealBody {
@@ -547,6 +569,7 @@ impl RealBody {
                 .filter(Self::its_own)
                 .and_then(|message| message.parse().ok()),
             limits_said: None,
+            yaw: None,
         })
     }
 
@@ -590,6 +613,11 @@ impl RealBody {
             limits.publish_json(now_us, said)?;
             self.limits_said = Some(now_us);
         }
+        self.yaw = pose
+            .name
+            .iter()
+            .position(|name| name == "base_yaw")
+            .and_then(|at| pose.position.get(at).copied());
         joints.publish_json(now_us, &pose)?;
         Ok(())
     }
@@ -1008,6 +1036,7 @@ pub fn play_with(
             match &event.act {
                 Act::Arrive(side) => {
                     person.came_in_at = *side;
+                    person.yaw_at_arrival = None;
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
@@ -1144,6 +1173,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::NewFace => person.face += 1,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
                     if out.mute.is_none() {
@@ -1177,6 +1207,10 @@ pub fn play_with(
             mute.publish_json(now_us, &said)?;
             mute_said = Some((now_us, on));
         }
+        // The real body's pose before the look, so that a place in the room is seen from where the head points now.
+        if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
+            real.pass_on(now_us, body)?;
+        }
         // The look: the face while in view, an empty list while not.
         if person.in_view {
             person.last_us = Some(now_us);
@@ -1187,11 +1221,19 @@ pub fn play_with(
             .arrived_us
             .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
             .map_or(0.0, |_| person.came_in_at.side());
+        let yaw = real_body.as_ref().and_then(|real| real.yaw);
+        let side = match yaw {
+            Some(now) if person.in_view && person.came_in_at.there() => {
+                let came = *person.yaw_at_arrival.get_or_insert(now);
+                side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
+            }
+            _ => side,
+        };
         let faces = if person.in_view {
             vec![Face {
                 pitch: None,
                 looking: None,
-                id: "scene0".to_owned(),
+                id: format!("scene{}", person.face),
                 xmin: 0.3 + side,
                 ymin: 0.2,
                 xmax: 0.7 + side,
@@ -1271,9 +1313,6 @@ pub fn play_with(
                 limits_out.publish_json(now_us, &limits())?;
                 limits_said = Some(now_us);
             }
-        }
-        if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
-            real.pass_on(now_us, body)?;
         }
         // Presence, once a second and at once when it changes, as `people.rs` says it.
         let last = person.last_us.map(|at| (at, SeenBy::Face));
@@ -1885,6 +1924,77 @@ mod tests {
         );
         assert!(parse("0:40 remind 0:30 too late").is_err());
         assert!(parse("0 remind 0:30").is_err());
+    }
+
+    /// Someone with a place in the room is seen from where the base points: at the right as they come in, in the middle once it
+    /// has turned to them, and on the other side when it has turned past.
+    #[test]
+    fn a_place_in_the_room_is_seen_from_where_the_base_points() {
+        assert!(parse("0 arrive there").is_err());
+        let events = parse("0 arrive right there\n0:06 end\n").unwrap();
+        assert_eq!(events[0].act, Act::Arrive(ComesIn::ThereRight));
+        let dir = folder("there");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let host = Bus::new(dir.join("bus")).unwrap();
+        let (mut joints, _limits) = body_publishers(&host).unwrap();
+        let options = Options {
+            real_body: Some(host),
+            ..Options::default()
+        };
+        let to_them = f64::from(2.0 * SIDE)
+            * f64::from(pai_msgs::head_settle::CAMERA_TURN[0])
+            * std::f64::consts::TAU
+            / 4_096.0;
+        let mut seen = Vec::new();
+        play_with(&events, &clock, &bus, &options, |at| {
+            let mut said = pose(true);
+            said.position[0] = to_them
+                * match at.as_secs() {
+                    0..2 => 0.0,
+                    2..4 => 1.0,
+                    _ => 1.5,
+                };
+            joints.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            if [1, 3, 5].contains(&at.as_secs()) && at.subsec_millis() == 500 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let face = &faces.parse::<Faces>().unwrap().faces[0];
+                seen.push((face.xmin + face.xmax) / 2.0 - 0.5);
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen.len(), 3);
+        for (is, want) in seen.iter().zip([SIDE, 0.0, -SIDE / 2.0]) {
+            assert!((is - want).abs() < 0.001, "{seen:?}");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `face new` is the same face in the same place under the next id.
+    #[test]
+    fn a_face_gets_a_new_id_as_the_eyes_find_it_again() {
+        let dir = folder("face");
+        let events = parse("0 arrive\n0:05 face new\n0:10 face new\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::NewFace);
+        assert!(parse("0:05 face old").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let face = |bus: &Bus| -> Option<(String, f32)> {
+            let faces = bus.latest(Faces::TOPIC).ok()??.parse::<Faces>().ok()?;
+            faces.faces.first().map(|face| (face.id.clone(), face.xmin))
+        };
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 7, 12].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                seen.push((at.as_secs(), face(&bus)));
+            }
+            true
+        })
+        .unwrap();
+        let id = |n: u32| Some((format!("scene{n}"), 0.3));
+        assert_eq!(seen, [(3, id(0)), (7, id(1)), (12, id(2))]);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A face looks at the lamp until `look away`, and again from `look back`,
