@@ -47,9 +47,19 @@ impl Lamp {
             _ => None,
         })
     }
-    fn ended(&self, id: &str) -> Option<(bool, Option<String>)> {
+    /// How an ask ended: done, why, and the other lamp.
+    fn ended(&self, id: &str) -> Option<(bool, Option<String>, Option<String>)> {
         self.out.iter().find_map(|o| match o {
-            Out::Ended { ask, did, why } if ask == id => Some((*did, why.clone())),
+            Out::Ended {
+                ask,
+                did,
+                why,
+                by,
+                what,
+            } if ask == id => {
+                assert!(pai_msgs::is_code(what), "{what}");
+                Some((*did, why.clone(), by.clone()))
+            }
             _ => None,
         })
     }
@@ -100,8 +110,8 @@ fn two_agree_on_one_start() {
     invite(&mut l, 0, "i", "c1", "b");
     assert_eq!(l[1].why_not(), Some(None));
     join(&mut l, 1, "j", "c1");
-    assert_eq!(l[0].ended("i"), Some((true, None)));
-    assert_eq!(l[1].ended("j"), Some((true, None)));
+    assert_eq!(l[0].ended("i"), Some((true, None, None)));
+    assert_eq!(l[1].ended("j"), Some((true, None, None)));
     let (a, b) = (l[0].plan().unwrap(), l[1].plan().unwrap());
     assert_eq!((a.index, a.of, b.index, b.of), (0, 2, 1, 2));
     assert_eq!((a.start_us, b.start_us), (12_000_000, 12_000_000));
@@ -118,7 +128,7 @@ fn an_invitation_to_all_closes_before_the_start() {
     join(&mut l, 2, "k", "c1");
     assert_eq!(l[0].ended("i"), None);
     let out = l[0].inv.tick(at(11.0));
-    assert_eq!(out, vec![ended("i", true, None)]);
+    assert_eq!(out, vec![ended("i", "invite.c1".into(), true, None, None)]);
     for (i, x) in l.iter().enumerate() {
         let p = x.plan().unwrap();
         assert_eq!((p.index, p.of), (i, 3));
@@ -130,14 +140,23 @@ fn nobody_answers_or_they_say_no() {
     let mut l = pair();
     invite(&mut l, 0, "i", "c1", "");
     let out = l[0].inv.tick(at(11.0));
-    assert_eq!(out, vec![ended("i", false, Some("nobody_answered".into()))]);
+    assert_eq!(
+        out,
+        vec![ended(
+            "i",
+            "invite.c1".into(),
+            false,
+            Some("nobody_answered"),
+            None
+        )]
+    );
     let mut l = pair();
     invite(&mut l, 0, "i", "c1", "b");
     let out = l[1].inv.decline("d", "c1", "busy\nnow").unwrap();
     deliver(&mut l, 1, out, at(2.0));
     assert_eq!(
         l[0].ended("i"),
-        Some((false, Some("b said no: busy now".into())))
+        Some((false, Some("said_no".into()), Some("b".into())))
     );
     assert!(l[0].plan().is_none());
 }
@@ -155,7 +174,10 @@ fn both_invite_at_once_and_the_lower_code_stays() {
         .unwrap();
     deliver(&mut l, 0, a, at(0.0));
     deliver(&mut l, 1, b, at(0.0));
-    assert_eq!(l[0].ended("i"), Some((false, Some("both_invited".into()))));
+    assert_eq!(
+        l[0].ended("i"),
+        Some((false, Some("both_invited".into()), Some("b".into())))
+    );
     assert_eq!(l[0].why_not(), Some(None));
     assert_eq!(l[1].why_not(), None);
     join(&mut l, 0, "j", "aaaa");
@@ -230,7 +252,13 @@ fn a_yes_from_a_lamp_with_another_clock_is_not_counted() {
     let out = l[0].inv.tick(at(11.0));
     assert_eq!(
         out,
-        vec![ended("i", false, Some("b said no: clocks_apart".into()))]
+        vec![ended(
+            "i",
+            "invite.c1".into(),
+            false,
+            Some("said_no"),
+            Some("b")
+        )]
     );
 }
 
@@ -242,7 +270,7 @@ fn stop_from_either_of_two_calls_it_off() {
         join(&mut l, 1, "j", "c1");
         let out = l[who].inv.stop("s", "c1").unwrap();
         deliver(&mut l, who, out, at(3.0));
-        assert_eq!(l[who].ended("s"), Some((true, None)));
+        assert_eq!(l[who].ended("s"), Some((true, None, None)));
         for x in &l {
             assert_eq!(x.plan().unwrap().state, State::Off);
         }
@@ -255,7 +283,7 @@ fn three_go_on_without_one_but_not_without_the_inviter() {
     invite(&mut l, 0, "i", "c1", "");
     join(&mut l, 1, "j", "c1");
     join(&mut l, 2, "k", "c1");
-    let out = l[1].inv.stop_all("a person said stop");
+    let out = l[1].inv.stop_all("person_stop");
     deliver(&mut l, 1, out, at(3.0));
     assert_eq!(l[1].plan().unwrap().state, State::Off);
     let c = l[2].plan().unwrap();
@@ -272,7 +300,16 @@ fn a_join_nobody_counts_ends_at_the_start() {
     l[1].inv.join("j", "c1", at(2.0)).unwrap();
     assert!(l[1].inv.tick(at(11.9)).is_empty());
     let out = l[1].inv.tick(at(12.0));
-    assert_eq!(out, vec![ended("j", false, Some("not_counted".into()))]);
+    assert_eq!(
+        out,
+        vec![ended(
+            "j",
+            "join.c1".into(),
+            false,
+            Some("not_counted"),
+            None
+        )]
+    );
 }
 
 #[test]
@@ -315,7 +352,7 @@ fn a_yes_after_the_start_tells_both_and_counts_nobody() {
     deliver(&mut l, 0, closed, at(11.0));
     assert_eq!(
         l[0].ended("i"),
-        Some((false, Some("nobody_answered".into())))
+        Some((false, Some("nobody_answered".into()), None))
     );
     deliver(&mut l, 1, joined, at(12.5));
     let late = Out::Late {
@@ -323,7 +360,7 @@ fn a_yes_after_the_start_tells_both_and_counts_nobody() {
         from: "b".into(),
     };
     assert!(l[0].out.contains(&late));
-    assert_eq!(l[1].ended("j"), Some((false, Some("closed".into()))));
+    assert_eq!(l[1].ended("j"), Some((false, Some("closed".into()), None)));
     assert!(l.iter().all(|x| x.plan().is_none()));
 }
 
@@ -346,4 +383,28 @@ fn a_late_yes_leaves_the_plan_of_those_in_time() {
     }
     let over = l[0].inv.played("c1", true, "");
     assert!(matches!(&over[..], [Out::Plan(p)] if p.of == 2 && p.state == State::Over));
+}
+
+#[test]
+fn the_other_lamps_name_is_told_as_a_code() {
+    let mut l = pair();
+    l[1].inv.join("j", "c1", at(0.0)).unwrap_err();
+    let data = json!({"act": "invite", "code": "c1", "version": "v1", "start": 1012.0,
+        "actions": [{"kind": "body", "what": "nod"}]});
+    l[1].inv
+        .hear("Lamp 75C9!", true, Some(0.0), &data, at(0.0), &V1);
+    l[1].inv.join("j", "c1", at(2.0)).unwrap();
+    let stop = json!({"act": "stop", "code": "c1"});
+    let out = l[1]
+        .inv
+        .hear("Lamp 75C9!", true, Some(0.0), &stop, at(3.0), &V1);
+    let want = ended(
+        "j",
+        "join.c1".into(),
+        false,
+        Some("stopped"),
+        Some("Lamp 75C9!"),
+    );
+    assert_eq!(out, vec![want]);
+    assert!(matches!(&out[0], Out::Ended { by: Some(by), .. } if by == "lamp_75c9_"));
 }

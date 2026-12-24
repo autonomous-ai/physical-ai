@@ -118,11 +118,14 @@ pub enum Out {
     /// journal only (no bus topic). The other lamp is told at once, so its
     /// join ends "closed".
     Late { code: String, from: String },
-    /// The end of an accepted ask, for its `robot/outcome`.
+    /// The end of an accepted ask, for its `robot/outcome`: `what` is
+    /// `op.code`, `why` and `by` (the other lamp) are codes.
     Ended {
         ask: String,
+        what: String,
         did: bool,
         why: Option<String>,
+        by: Option<String>,
     },
 }
 
@@ -151,6 +154,14 @@ struct Mine {
     start_us: u64,
     /// The inviter takes no more yeses; the joiner has its index.
     settled: bool,
+}
+
+impl Mine {
+    /// The act by name, `op.code`, of the ask here.
+    fn what(&self, me: &str) -> String {
+        let op = if self.by == me { "invite" } else { "join" };
+        format!("{op}.{}", self.code)
+    }
 }
 
 pub struct Invitations {
@@ -261,7 +272,8 @@ impl Invitations {
     pub fn decline(&mut self, ask: &str, code: &str, why: &str) -> Result<Vec<Out>, &'static str> {
         let h = self.heard.remove(code).ok_or("no_invitation")?;
         let data = json!({"act": "no", "code": code, "why": clean(why, 100)});
-        Ok(vec![send(&h.from, "Not me.", data), ended(ask, true, None)])
+        let done = ended(ask, format!("decline.{code}"), true, None, None);
+        Ok(vec![send(&h.from, "Not me.", data), done])
     }
 
     /// `op: stop`; the ask is done at once.
@@ -270,7 +282,7 @@ impl Invitations {
             return Err("no_plan");
         }
         let mut out = self.stop_all("stopped");
-        out.push(ended(ask, true, None));
+        out.push(ended(ask, format!("stop.{code}"), true, None, None));
         Ok(out)
     }
 
@@ -281,7 +293,7 @@ impl Invitations {
             return Vec::new();
         };
         let mut out = vec![send("", "It is off.", json!({"act": "stop", "code": code}))];
-        out.extend(self.off(why));
+        out.extend(self.off(why, None));
         out
     }
 
@@ -347,7 +359,7 @@ impl Invitations {
                 return self.close();
             }
         } else if now.mono_us >= m.start_us {
-            return self.off("not_counted");
+            return self.off("not_counted", None);
         }
         Vec::new()
     }
@@ -385,7 +397,8 @@ impl Invitations {
                 return out;
             }
             if let Some(m) = self.mine.take() {
-                out.push(ended(&m.ask, false, Some("both_invited".into())));
+                let what = m.what(&self.me);
+                out.push(ended(&m.ask, what, false, Some("both_invited"), Some(from)));
             }
         }
         let actions = from_wire(&data["actions"]);
@@ -511,20 +524,17 @@ impl Invitations {
         };
         m.settled = true;
         m.open = false;
-        let ask = m.ask.clone();
+        let (ask, what) = (m.ask.clone(), m.what(&self.me));
         if m.row.len() > 1 {
-            return vec![ended(&ask, true, None)];
+            return vec![ended(&ask, what, true, None, None)];
         }
-        let why = if m.no.is_empty() {
-            "nobody_answered".to_string()
-        } else {
-            m.no.iter()
-                .map(|(n, w)| format!("{n} said no: {w}"))
-                .collect::<Vec<_>>()
-                .join("; ")
+        let by = m.no.first().map(|(name, _)| name.clone());
+        let why = match by {
+            Some(_) => "said_no",
+            None => "nobody_answered",
         };
         self.mine = None;
-        vec![ended(&ask, false, Some(why))]
+        vec![ended(&ask, what, false, Some(why), by.as_deref())]
     }
 
     fn index(&mut self, from: &str, code: &str, data: &Value) -> Vec<Out> {
@@ -553,7 +563,7 @@ impl Invitations {
         if m.row == before || !m.row.contains_key(&me) {
             return Vec::new();
         }
-        let ask = (who == me && m.open).then(|| m.ask.clone());
+        let ask = (who == me && m.open).then(|| (m.ask.clone(), m.what(&me)));
         if who == me {
             m.settled = true;
             m.open = false;
@@ -562,7 +572,7 @@ impl Invitations {
         if let Some(m) = self.mine.as_ref() {
             out.push(Out::Plan(self.plan(m, State::Agreed, None)));
         }
-        out.extend(ask.map(|a| ended(&a, true, None)));
+        out.extend(ask.map(|(a, what)| ended(&a, what, true, None, None)));
         out
     }
 
@@ -589,24 +599,24 @@ impl Invitations {
             return vec![Out::Plan(self.plan(m, State::Agreed, None))];
         }
         // A yes that came too late ends as "closed", which the brain can say.
-        let why = if closed && from == m.by {
-            "closed".to_string()
+        if closed && from == m.by {
+            self.off("closed", None)
         } else {
-            format!("{from} stopped")
-        };
-        self.off(&why)
+            self.off("stopped", Some(from))
+        }
     }
 
-    fn off(&mut self, why: &str) -> Vec<Out> {
+    fn off(&mut self, why: &str, by: Option<&str>) -> Vec<Out> {
         let Some(m) = self.mine.take() else {
             return Vec::new();
         };
         let mut out = Vec::new();
         if m.row.len() > 1 && m.row.contains_key(&self.me) {
-            out.push(Out::Plan(self.plan(&m, State::Off, Some(why.into()))));
+            out.push(Out::Plan(self.plan(&m, State::Off, Some(into_code(why)))));
         }
         if m.open {
-            out.push(ended(&m.ask, false, Some(why.into())));
+            let what = m.what(&self.me);
+            out.push(ended(&m.ask, what, false, Some(why), by));
         }
         out
     }
@@ -638,11 +648,31 @@ fn send(to: &str, text: &str, data: Value) -> Out {
     }
 }
 
-fn ended(ask: &str, did: bool, why: Option<String>) -> Out {
+fn ended(ask: &str, what: String, did: bool, why: Option<&str>, by: Option<&str>) -> Out {
     Out::Ended {
         ask: ask.into(),
+        what,
         did,
-        why,
+        why: why.map(into_code),
+        by: by.map(into_code),
+    }
+}
+
+/// `robot/outcome` takes codes only, and a lamp's name is a stranger's.
+fn into_code(text: &str) -> String {
+    let code: String = text
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'a'..='z' | '0'..='9' | '_' | '-' | ':' | '.' => c,
+            _ => '_',
+        })
+        .take(64)
+        .collect();
+    if code.is_empty() {
+        "other".into()
+    } else {
+        code
     }
 }
 
@@ -665,7 +695,9 @@ fn clean(text: &str, most: usize) -> String {
 }
 
 fn is_code(code: &str) -> bool {
-    !code.is_empty() && code.len() <= 40 && code.bytes().all(|b| b.is_ascii_alphanumeric())
+    // Lowercase: it is part of an act's name.
+    let fits = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    !code.is_empty() && code.len() <= 40 && code.bytes().all(fits)
 }
 
 fn to_wire(actions: &[Action]) -> Value {
