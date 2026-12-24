@@ -6310,10 +6310,24 @@ struct Played {
 #[derive(Debug, Default)]
 struct RunSaid {
     words: Vec<String>,
+    /// Whether any of it was made: its line begun, a light shown, a clip played.
+    begun: bool,
     cut: Option<RunCut>,
 }
 
 impl RunSaid {
+    /// The whole run's end. A step that never began ends a run that had begun as `cut`: `dropped`
+    /// says of the run that none of it was made.
+    fn ended(mut self) -> Self {
+        if self.begun
+            && let Some(cut) = &mut self.cut
+            && cut.went == Went::Dropped
+        {
+            cut.went = Went::Cut;
+        }
+        self
+    }
+
     fn joined(&self) -> String {
         self.words.join("; ")
     }
@@ -6485,7 +6499,7 @@ fn perform(
         let _ = made.send(());
         return RunSaid {
             words: vec![prepare_unplug(skill, sockets, bus)],
-            cut: None,
+            ..RunSaid::default()
         };
     }
     // A light the run gives back. One the person keeps is theirs (#1679).
@@ -6596,7 +6610,7 @@ fn perform(
         }
         if let Some(why) = &played.stopped {
             said.cut(why, format!("{why}: nothing after it is made"));
-            return said;
+            return said.ended();
         }
     }
     match asking {
@@ -6667,6 +6681,7 @@ fn perform(
             };
             said.words.extend(begun.words);
             said.cut = begun.cut;
+            said.begun |= was_begun;
             if gave_way {
                 said.cut(&Stopped::new("", Went::Dropped, "superseded"), outcome);
             } else {
@@ -6778,7 +6793,7 @@ fn perform(
             }
         }
     }
-    said
+    said.ended()
 }
 
 /// Makes `calls` in order. A clip after another waits for that one to end,
@@ -6826,7 +6841,8 @@ fn act(
             // Each frame in turn, then given back as any light the run made.
             Call::Show { name, frames } => {
                 changed.coloured = true;
-                let (words, stopped) = show(name, frames, sockets, bus, glow);
+                let (words, shown, stopped) = show(name, frames, sockets, bus, glow);
+                said.begun |= shown > 0;
                 match stopped {
                     Some(stopped) => said.cut(&stopped, words),
                     None => said.words.push(words),
@@ -6883,6 +6899,7 @@ fn act(
                 // The run then lasts for both.
                 let mut before = Duration::ZERO;
                 let mut behind = None;
+                let waited = played.last.is_some();
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
@@ -6900,6 +6917,8 @@ fn act(
                     said.cut(why, format!("{what}: not sent, {why}"));
                     continue;
                 }
+                // The clip before it played.
+                said.begun |= waited;
                 // The next clip waits for the body to say this one is over.
                 played.last = length_us.map(|us| Sent {
                     gestures: body_gestures(bus),
@@ -6933,6 +6952,12 @@ fn act(
                 _ => make(call, sockets, bus, asker),
             },
         });
+        if matches!(
+            call,
+            Call::Light { .. } | Call::Dim { .. } | Call::Out { .. }
+        ) {
+            said.begun |= glow.as_ref().is_none_or(Glow::is_asked);
+        }
     }
 }
 
@@ -6950,7 +6975,7 @@ fn show(
     sockets: &Sockets,
     bus: &Bus,
     glow: &mut Option<Glow>,
-) -> (String, Option<Stopped>) {
+) -> (String, usize, Option<Stopped>) {
     // Subscribed before the first frame: words heard during it are kept.
     let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill));
     let mut shown = 0;
@@ -6960,7 +6985,7 @@ fn show(
                 "show {name}: stopped after {shown} of {} frames, {why}",
                 frames.len()
             );
-            return (words, Some(why));
+            return (words, shown, Some(why));
         }
         let light = Call::Light {
             colour: frame.colour.clone(),
@@ -6991,12 +7016,12 @@ fn show(
                     "show {name}: stopped in frame {shown} of {}, {why}",
                     frames.len()
                 );
-                return (words, Some(why));
+                return (words, shown, Some(why));
             }
             clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
         }
     }
-    (format!("show {name}: {shown} frames shown"), None)
+    (format!("show {name}: {shown} frames shown"), shown, None)
 }
 
 /// How often a show looks whether it should stop, and a search's pose
@@ -12946,6 +12971,79 @@ mod tests {
         );
         WaitingLine::done(skill);
         assert!(!WaitingLine::gives_way(skill), "nothing waits any more");
+    }
+
+    /// A line said aloud, and then a move the body never began (a hand held it): the run is `cut`.
+    /// `dropped` would tell the stream its line was never said. With no line, none of it was made.
+    #[test]
+    fn a_said_line_whose_move_the_body_refuses_is_cut_and_not_dropped() {
+        for (n, (calls, went)) in [
+            (
+                vec![Call::Say("Dance!".into()), Call::Gesture("nod".into())],
+                "cut",
+            ),
+            (vec![Call::Gesture("nod".into())], "dropped"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = tempfile::Builder::new()
+                .prefix("sr")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    speak: true,
+                    ..Permissions::default()
+                },
+            );
+            let voice = UnixListener::bind(&sockets.say).unwrap();
+            std::thread::spawn(move || {
+                let (mut stream, _) = voice.accept().unwrap();
+                let mut ask = String::new();
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut ask)
+                    .unwrap();
+                for said in [json!({"event": "begun"}), json!({"outcome": "spoken"})] {
+                    writeln!(stream, "{said}").unwrap();
+                }
+            });
+            let body = UnixDatagram::bind(&sockets.mood).unwrap();
+            body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut says = bus
+                .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+                .unwrap();
+            let refuses = std::thread::spawn(move || {
+                body.recv(&mut [0; 512]).unwrap();
+                let event = BodyGesture {
+                    name: "nod".into(),
+                    state: GestureState::Dropped,
+                    source: Some("skill:says-and-nods".into()),
+                    why: Some("held: by a hand".into()),
+                    by: Some("a hand".into()),
+                    mark: None,
+                };
+                says.publish_json(1, &event).unwrap();
+            });
+            let (made, _told) = mpsc::channel();
+            let ran = perform(
+                "says-and-nods",
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                (None, true, false),
+                (made, None),
+            );
+            refuses.join().unwrap();
+            let said = ran.joined();
+            let (outcome, why, ..) = pai_skills::impulses::run_ended(&said, ran.cut.as_ref());
+            assert_eq!(outcome, went, "case {n}: {said}");
+            assert!(why.is_some(), "case {n}: {said}");
+        }
     }
 
     /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
