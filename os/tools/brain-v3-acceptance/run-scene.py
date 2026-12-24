@@ -92,6 +92,9 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+REPEAT_FOCUS = os.path.join(SCENE_FILES, "repeat-focus.thought.json")
+REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
+REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
 SEAM_WAITS_THOUGHT = os.path.join(SCENE_FILES, "seam-answer-waits.thought.json")
@@ -148,6 +151,12 @@ SCENES = {
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
+    # The repeat, held by the programs (the PM's c8030143274 on #12831): what a model is sent grows by what happened.
+    "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", REPEAT_FOCUS, "--mind-script", SEAM_FOCUS_MIND)),
+    "repeat-quiet": dict(file="repeat-quiet.scene", at="10:00", speed=10, run=("--brain", "--thought-script", REPEAT_QUIET)),
+    "repeat-long": dict(file="repeat-long.scene", at="10:00", speed=5,
+                        run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
