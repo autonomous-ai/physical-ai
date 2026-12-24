@@ -10636,12 +10636,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // from where the arm is by then, never from a pose it has left.
             // What keeps both where they are (below, `kept`) keeps the arm
             // where it is under the move too: an app's own move, a hand, a
-            // read missed, stillness asked. Then it is judged from there.
+            // read missed. Then it is judged from there.
             let stays = blind
                 || in_hand_now
                 || (playing_app && from_outside(clip))
-                || stalls[3..].iter().any(|stall| stall.hold.is_some())
-                || asked_now.breath.is_some_and(|asked| asked.still);
+                || stalls[3..].iter().any(|stall| stall.hold.is_some());
             let leaves = !stays
                 && !idle::is_move(clip)
                 && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
