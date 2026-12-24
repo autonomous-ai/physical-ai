@@ -1306,6 +1306,12 @@ pub enum ProviderOutput {
         of: String,
         mark: pai_msgs::WordMark,
     },
+    /// `request`'s line `of` is asked, and its answer is the voice's to say
+    /// from here (`voice/phrase`'s `began`, contract 0.120).
+    Answering {
+        request: u64,
+        of: String,
+    },
     /// All the sound of the newest piece of `request`'s answer is sent: a
     /// phrase near its end has its time before the next piece comes. Only
     /// for an answer with a marked phrase.
@@ -1732,6 +1738,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
+        | ProviderOutput::Answering { request, .. }
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }

@@ -73,6 +73,9 @@ pub(super) async fn answer(
     times: Arc<Mutex<Times>>,
 ) {
     let heard_at = Instant::now();
+    if !answering(shared, request, request).await {
+        return;
+    }
     // Its sound is told to the kept answer, which a newer line with no words
     // says only when none was heard ([`kept_round::take_answer`]).
     let spoke = Arc::new(AtomicBool::new(false));
@@ -116,6 +119,15 @@ pub(super) async fn answer(
     finish_reply(&playback, ended, &ran, &ran, false).await;
 }
 
+/// The answer to `of`'s line is `request`'s to say from here: told, for a
+/// line that has an id. False when the turn is gone.
+async fn answering(shared: &Shared, request: u64, of: u64) -> bool {
+    match crate::hearing::line_of(of) {
+        Some(of) => shared.emit(ProviderOutput::Answering { request, of }).await,
+        None => true,
+    }
+}
+
 /// The agent's answer to `of`, kept past this line's start
 /// ([`kept_round::take_answer`]), said for `request`, a line not answered
 /// (no words, or held back) that cut it before any of it was heard: its
@@ -138,6 +150,9 @@ async fn say_kept_pieces(
     (request, of): (u64, u64),
     mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
 ) -> bool {
+    if !answering(shared, request, of).await {
+        return false;
+    }
     let most = crate::say::tts_cache::MOST_FRAMES as usize;
     let heard_at = Instant::now();
     let mut splitter = Pieces {

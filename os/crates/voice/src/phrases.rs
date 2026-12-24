@@ -35,9 +35,12 @@ struct Piece {
 #[derive(Debug)]
 struct Answer {
     request: u64,
-    /// What its phrases are told under; none until one is marked, and then
+    /// What it is told under: the line it answers, from its start
+    /// ([`Phrases::begin`]), else none until a phrase is marked. With one,
     /// its end is told too.
     of: Option<String>,
+    /// Its `began` is not told yet.
+    owes_began: bool,
     /// The marks not told yet, in the order of their places.
     marks: Vec<WordMark>,
     pieces: Vec<Piece>,
@@ -45,6 +48,9 @@ struct Answer {
     seen: bool,
     /// Some of it played, or a phrase of it was told.
     sounded: bool,
+    /// The route is done with it and sent no sound: nothing is left to say
+    /// in another line's place.
+    silent: bool,
 }
 
 #[derive(Debug, Default)]
@@ -65,9 +71,9 @@ struct Held {
 impl Held {
     /// `answer` was cut: its end, told now if any of it was heard.
     fn cut(&mut self, answer: Answer, now_us: u64) {
-        let sounded = answer.sounded;
+        let over = answer.sounded || answer.silent;
         for end in answer.ended(PhrasesEnd::Cut, now_us) {
-            if sounded {
+            if over {
                 self.gone.push(end);
             } else {
                 let until_us = now_us.saturating_add(KEPT_FOR_US);
@@ -214,13 +220,26 @@ impl Answer {
     fn phrase(of: &str, mark: String, at_us: u64) -> VoicePhrase {
         VoicePhrase {
             of: of.to_owned(),
+            began: false,
             mark: Some(mark),
             at_us,
             ended: None,
         }
     }
 
-    /// Its end, if any of it was marked.
+    /// Its start, if it owes one.
+    fn began(&mut self, at_us: u64) -> Option<VoicePhrase> {
+        let of = self.of.clone()?;
+        std::mem::take(&mut self.owes_began).then_some(VoicePhrase {
+            of,
+            began: true,
+            mark: None,
+            at_us,
+            ended: None,
+        })
+    }
+
+    /// Its end, if it is told under anything.
     fn ended(self, how: PhrasesEnd, at_us: u64) -> Vec<VoicePhrase> {
         let Some(of) = self.of else {
             return Vec::new();
@@ -234,6 +253,7 @@ impl Answer {
             .collect();
         told.push(VoicePhrase {
             of,
+            began: false,
             mark: None,
             at_us,
             ended: Some(how),
@@ -287,10 +307,12 @@ impl Phrases {
             let new = Answer {
                 request,
                 of: None,
+                owes_began: false,
                 marks: Vec::new(),
                 pieces: Vec::new(),
                 seen: false,
                 sounded: false,
+                silent: false,
             };
             if let Some(before) = held.answer.replace(new).filter(|before| before.seen) {
                 held.cut(before, pai_ipc::monotonic_us());
@@ -315,6 +337,7 @@ impl Phrases {
     /// just before its sound, the sound, and the end of the piece.
     pub fn observe(&self, output: &ProviderOutput) {
         match output {
+            ProviderOutput::Answering { request, of } => self.begin(*request, of),
             ProviderOutput::Marked { request, of, mark } => self.mark(*request, of, mark.clone()),
             ProviderOutput::Transcript {
                 request: Some(request),
@@ -348,7 +371,41 @@ impl Phrases {
                 self.samples(*request, samples.len());
             }
             ProviderOutput::PieceOver { request } => self.piece_over(*request),
+            ProviderOutput::TurnComplete { request, .. }
+            | ProviderOutput::TurnFailed { request, .. } => self.on(*request, |answer| {
+                answer.silent = answer.pieces.iter().all(|piece| piece.samples == 0);
+            }),
             _ => {}
+        }
+    }
+
+    /// The voice takes on `request`'s answer to the line `of`: told as it
+    /// becomes the reply in hand ([`Self::tick`]), and its end after it.
+    pub fn begin(&self, request: u64, of: &str) {
+        if !pai_msgs::is_id(of) {
+            return;
+        }
+        self.with(request, |answer| {
+            if answer.of.is_none() {
+                answer.of = Some(of.to_owned());
+                answer.owes_began = true;
+            }
+        });
+        let mut held = self.held();
+        let Held {
+            answer, kept, gone, ..
+        } = &mut *held;
+        let Some(answer) = answer.as_mut().filter(|answer| answer.request == request) else {
+            return;
+        };
+        // An answer cut unheard goes on here, and its cut was no end; or
+        // another is said now, and that one never will be.
+        if let Some((end, _)) = kept.take() {
+            if end.of == of {
+                answer.owes_began = false;
+            } else {
+                gone.push(end);
+            }
         }
     }
 
@@ -454,8 +511,8 @@ impl Phrases {
         });
     }
 
-    /// What is told now: the phrases of the reply in hand (`reply`) that
-    /// start within [`VoicePhrase::AHEAD_US`], and the end of an answer that
+    /// What is told now: that the reply in hand (`reply`) began, its phrases
+    /// that start within [`VoicePhrase::AHEAD_US`], and the end of an answer that
     /// is no reply's any more. `playing` is none while nothing plays, or
     /// while the speaker holds back for a person.
     pub fn tick(
@@ -484,6 +541,7 @@ impl Phrases {
         };
         answer.seen = true;
         answer.sounded |= playing.is_some();
+        told.extend(answer.began(now_us));
         let (Some(of), Some(playing)) = (answer.of.clone(), playing) else {
             return told;
         };
@@ -506,9 +564,11 @@ impl Phrases {
     pub fn ended(&self, request: u64, how: PhrasesEnd, now_us: u64) -> Vec<VoicePhrase> {
         let mut held = self.held();
         let ended = held.answer.take_if(|answer| answer.request == request);
-        ended.map_or_else(Vec::new, |answer| {
+        ended.map_or_else(Vec::new, |mut answer| {
             held.over = Some(request);
-            answer.ended(how, now_us)
+            let mut told: Vec<_> = answer.began(now_us).into_iter().collect();
+            told.extend(answer.ended(how, now_us));
+            told
         })
     }
 }

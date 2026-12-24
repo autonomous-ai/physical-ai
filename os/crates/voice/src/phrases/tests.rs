@@ -259,7 +259,7 @@ fn a_place_counts_unicode_characters_never_bytes() {
 }
 
 #[test]
-fn an_answer_with_no_mark_tells_nothing_and_a_wait_sound_is_counted() {
+fn words_under_no_line_tell_nothing_and_a_wait_sound_is_counted() {
     let phrases = Phrases::default();
     phrases.piece(6, Some("Hello."));
     phrases.samples(6, SECOND);
@@ -394,4 +394,75 @@ fn the_rest_of_a_cut_line_is_that_lines_alone() {
     phrases.line_cut(9, Vec::new());
     assert_eq!(phrases.rest_of(7), None);
     assert_eq!(phrases.rest_of(9), None);
+}
+
+/// What `told` says, in order: "began", a mark, or how it ended.
+fn steps(told: &[VoicePhrase]) -> Vec<(String, String)> {
+    let step = |said: &VoicePhrase| match (&said.mark, said.ended) {
+        _ if said.began => "began".to_owned(),
+        (Some(mark), _) => mark.clone(),
+        (None, how) => format!("{how:?}"),
+    };
+    told.iter()
+        .map(|said| (said.of.clone(), step(said)))
+        .collect()
+}
+
+fn step(of: &str, step: &str) -> (String, String) {
+    (of.into(), step.into())
+}
+
+#[test]
+fn an_answer_with_no_mark_tells_its_start_and_its_end() {
+    let phrases = Phrases::default();
+    phrases.observe(&ProviderOutput::Answering {
+        request: 7,
+        of: "line-7".into(),
+    });
+    // Before any of its words, and once.
+    let told = phrases.tick(Some(7), None, 10_000_000);
+    assert_eq!(steps(&told), [step("line-7", "began")]);
+    assert!(phrases.tick(Some(7), None, 10_100_000).is_empty());
+    phrases.piece(7, Some("Hello."));
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(200);
+    assert!(phrases.tick(Some(7), playing, now).is_empty());
+    let over = phrases.ended(7, PhrasesEnd::Done, 12_000_000);
+    assert_eq!(steps(&over), [step("line-7", "Some(Done)")]);
+    assert!(phrases.tick(None, None, 60_000_000).is_empty());
+}
+
+#[test]
+fn an_answer_that_never_came_or_that_a_newer_one_replaces_ends_at_once() {
+    let begin = |phrases: &Phrases, request, of: &str| {
+        phrases.begin(request, of);
+        phrases.tick(Some(request), None, 10_000_000)
+    };
+    // The route failed with no sound, then the reply is taken away.
+    let phrases = Phrases::default();
+    begin(&phrases, 7, "line-7");
+    phrases.observe(&ProviderOutput::TurnComplete {
+        request: 7,
+        idle: true,
+    });
+    let told = phrases.tick(None, None, 10_100_000);
+    assert_eq!(steps(&told), [step("line-7", "Some(Cut)")]);
+
+    // Cut unheard, and the newer line has an answer of its own.
+    let phrases = Phrases::default();
+    begin(&phrases, 7, "line-7");
+    assert!(phrases.tick(Some(8), None, 10_100_000).is_empty());
+    let told = begin(&phrases, 8, "line-8");
+    assert_eq!(
+        steps(&told),
+        [step("line-7", "Some(Cut)"), step("line-8", "began")]
+    );
+
+    // Cut unheard, and said in the newer line's place: one start, one end.
+    let phrases = Phrases::default();
+    begin(&phrases, 7, "line-7");
+    assert!(phrases.tick(Some(8), None, 10_100_000).is_empty());
+    assert!(begin(&phrases, 8, "line-7").is_empty());
+    let over = phrases.ended(8, PhrasesEnd::Done, 12_000_000);
+    assert_eq!(steps(&over), [step("line-7", "Some(Done)")]);
 }

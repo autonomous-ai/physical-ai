@@ -694,9 +694,7 @@ fn answer_lines(
         let mut begun_us = bus.now().monotonic_us;
         let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
         let spoken = std::thread::scope(|scope| {
-            if !marks.is_empty() {
-                scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
-            }
+            scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
             let on_begun = || {
                 begun_us = bus.now().monotonic_us;
                 let _ = said.publish_json(begun_us, &begun);
@@ -794,8 +792,9 @@ fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
     answer.marks.iter().map(less).collect()
 }
 
-/// Tells each marked phrase of the answer to `of` on `voice/phrase` as it begins, and then how the words ended, as the real
-/// voice does (`phrases.rs`): `pai-act` plays a move marked in the words by it.
+/// Tells on `voice/phrase` that the answer to `of` begins, each marked phrase of it as it plays, and then how the words
+/// ended, as the real voice does (`phrases.rs`): `pai-act` plays a move marked in the words by it. The real voice says the
+/// first as it asks the mind; here it comes with the words, so an answer with none tells nothing.
 fn tell_phrases(
     bus: &Bus,
     of: &str,
@@ -806,6 +805,7 @@ fn tell_phrases(
     let mut tell = |mark: Option<String>, at_us: u64, ended: Option<PhrasesEnd>| {
         let phrase = VoicePhrase {
             of: of.to_owned(),
+            began: mark.is_none() && ended.is_none(),
             mark,
             at_us,
             ended,
@@ -814,6 +814,7 @@ fn tell_phrases(
             eprintln!("pai-sim: a phrase was not told ({error})");
         }
     };
+    tell(None, bus.now().monotonic_us, None);
     let mut waiting = marks.iter().peekable();
     let mut begun_us = None;
     let whole = loop {
@@ -1045,6 +1046,8 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(wait_ms));
                 cue.send(PhraseCue::Over(whole)).unwrap();
             });
+            let began = read.recv(Duration::from_millis(50)).unwrap().unwrap();
+            assert!(began.parse::<VoicePhrase>().unwrap().began);
             let mut told = Vec::new();
             while let Some(message) = read.recv(Duration::from_millis(50)).unwrap() {
                 let said: VoicePhrase = message.parse().unwrap();

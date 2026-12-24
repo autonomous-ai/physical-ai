@@ -3888,6 +3888,7 @@ fn observe_provider_output(
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
         | ProviderOutput::Marked { .. }
+        | ProviderOutput::Answering { .. }
         | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
@@ -8349,6 +8350,7 @@ fn conversation_with_gate_inner(
                 | ProviderOutput::OwnWordsSaid { .. }
                 // Taken by `Phrases::observe`.
                 | ProviderOutput::Marked { .. }
+                | ProviderOutput::Answering { .. }
                 | ProviderOutput::PieceOver { .. }
                 | ProviderOutput::Cases { .. }
                 | ProviderOutput::MakeWaiting { .. }

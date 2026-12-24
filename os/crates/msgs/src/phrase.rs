@@ -38,19 +38,24 @@ pub enum PhrasesEnd {
     Cut,
 }
 
-/// `voice/phrase`: a marked phrase plays at `at_us`, or, with `ended`, no
-/// more of `of`'s phrases will. Said for words that had a mark, and no
-/// others. Never any words.
+/// `voice/phrase`: the voice takes an answer to a person on (`began`), a
+/// marked phrase plays at `at_us`, or, with `ended`, the words are over. An
+/// answer has one `began` and one `ended`, also when it was cut before any of
+/// it was heard or never came; words of a `voice/say` have no `began`, and an
+/// end only if they had a mark. Never any words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoicePhrase {
     /// The person's line the words answer, or the `voice/say` ask that had
     /// them said.
     pub of: String,
+    /// The voice takes the answer on, before its first word plays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub began: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
     /// When the phrase's sound starts at the speaker, on the host's
-    /// monotonic clock, at most [`Self::AHEAD_US`] from now; with `ended`,
-    /// when that was known.
+    /// monotonic clock, at most [`Self::AHEAD_US`] from now; with `began` or
+    /// `ended`, when that was known.
     pub at_us: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<PhrasesEnd>,
@@ -70,10 +75,10 @@ impl VoicePhrase {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("of", &self.of)?;
-        match (&self.mark, self.ended) {
-            (Some(mark), None) => check_id("mark", mark),
-            (None, Some(_)) => Ok(()),
-            _ => invalid("a phrase has a mark or an end, and not both".to_owned()),
+        match (self.began, &self.mark, self.ended) {
+            (false, Some(mark), None) => check_id("mark", mark),
+            (true, None, None) | (false, None, Some(_)) => Ok(()),
+            _ => invalid("a phrase has a start, a mark or an end, and only one".to_owned()),
         }
     }
 }
@@ -91,6 +96,7 @@ mod tests {
         assert_eq!((starts.mark.as_deref(), starts.ended), (Some("m1"), None));
         let ended = VoicePhrase {
             of: "line-7".into(),
+            began: false,
             mark: None,
             at_us: 9,
             ended: Some(PhrasesEnd::Cut),
@@ -100,8 +106,13 @@ mod tests {
             serde_json::to_value(&ended).unwrap(),
             json!({"of": "line-7", "at_us": 9, "ended": "cut"})
         );
+        let began: VoicePhrase =
+            serde_json::from_value(json!({"of": "line-7", "began": true, "at_us": 5})).unwrap();
+        assert_eq!(began.check(), Ok(()));
         for bad in [
             json!({"of": "line-7", "at_us": 5}),
+            json!({"of": "line-7", "began": true, "mark": "m1", "at_us": 5}),
+            json!({"of": "line-7", "began": true, "at_us": 5, "ended": "done"}),
             json!({"of": "line-7", "mark": "m1", "at_us": 5, "ended": "done"}),
             json!({"of": "a line", "mark": "m1", "at_us": 5}),
             json!({"of": "line-7", "mark": "", "at_us": 5}),
