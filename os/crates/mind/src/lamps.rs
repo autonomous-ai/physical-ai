@@ -258,13 +258,19 @@ pub fn tools() -> Vec<Value> {
             json!({
                 "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
                 "move": {"type": "string", "enum": crate::acts::offered()},
-                "light": {"type": "string", "enum": LIGHTS, "description": "a light to go with the move, or alone, with no move"},
+                "light": {"type": "string", "enum": together_lights(), "description": "a light to go with the move, or alone, with no move"},
                 "code": {"type": "string", "description": "of the invitation answered or called off"},
                 "to": to,
             }),
             json!(["do"]),
         ),
     ]
+}
+
+/// The lights to ask other lamps for: not `settle`, which only gives a lamp's own back.
+fn together_lights() -> Vec<&'static str> {
+    let lights = LIGHTS.iter().copied();
+    lights.filter(|light| *light != "settle").collect()
 }
 
 /// Whether `name` is one of [`tools`]'.
@@ -307,7 +313,7 @@ pub fn called(call: &Call) -> Result<StepAction, &'static str> {
     } else {
         let op = given("do").ok_or("do_what")?;
         if op == INVITE {
-            let light = given("light").filter(|light| LIGHTS.contains(light));
+            let light = given("light").filter(|light| together_lights().contains(light));
             let name = match given("move") {
                 Some(name) if crate::acts::MOVES.contains(&name) => name,
                 None if light.is_some() => LampsAsk::LIGHT_ALONE,
