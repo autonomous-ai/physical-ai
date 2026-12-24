@@ -1327,7 +1327,7 @@ EARLY_US = 200_000
 
 def first_did(messages, who, after_us, until_us=float("inf")):
     found = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
-             and after_us - EARLY_US <= began(m) < until_us + ROUNDING_US]
+             and after_us - EARLY_US - ROUNDING_US <= began(m) < until_us + ROUNDING_US]
     return min(found, key=began) if found else None
 
 
