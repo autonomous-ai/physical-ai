@@ -302,8 +302,11 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         next_step(&mut steps, &mut program);
         let asked = standin.asked();
         assert!(
-            asked.last().unwrap().body.to_string().contains("line-7"),
-            "the conversation goes on"
+            asked.last().unwrap().body["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains("\"what time is it\""),
+            "the conversation goes on: what was said is still told"
         );
     }
     let mut forgets = bus
