@@ -3583,7 +3583,8 @@ FEELING_HELD_MS = 9_000     # `living-feelings.scene` holds each 10 s; a second'
 
 def scene_living_feelings(messages, report, args, requests):
     """Each of the eleven feelings is asked by a test (`mood/feel`), one at a time from calm, and held till the scene ends it:
-    `mood/state` names it under a test's step, and no feeling of the stream's own comes between. How each then looks is a film's
+    `mood/state` names it under a test's step until it names another or none, by the scene's clock, and no feeling of the
+    stream's own comes between. How each then looks is a film's
     and a person's to judge (`run-scene.py living-feelings --film`), not this check's."""
     spans, last = [], None
     for m in sorted(on(messages, "mood/state"), key=lambda m: m.n):
@@ -3591,9 +3592,10 @@ def scene_living_feelings(messages, report, args, requests):
         felt = felt if isinstance(felt, dict) else {}
         now = (felt.get("kind"), felt.get("step"))
         if now != last:
-            spans.append([now, m.recv_us, m.recv_us])
+            if spans:
+                spans[-1][2] = m.at_us
+            spans.append([now, m.at_us, m.at_us])
             last = now
-        spans[-1][2] = m.recv_us
     named = [s for s in spans if s[0][0]]
     own = sorted({s[0][0] for s in named if not str(s[0][1] or "").startswith("test.")})
     report.check(not own, "tests-alone", f"the stream named feelings of its own: {', '.join(own)}" if own
