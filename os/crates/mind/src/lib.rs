@@ -412,6 +412,11 @@ pub trait Senses: Send + Sync + 'static {
     fn any_forgot_us(&self) -> u64 {
         self.forgot_us()
     }
+    /// The newest step, of those read by [`Senses::aware`], that was told of words the record may not
+    /// have (`thought/step`'s `withheld`): when it began, and why.
+    fn step_withheld(&self) -> Option<(u64, Withheld)> {
+        None
+    }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
@@ -894,6 +899,8 @@ impl Mind {
         let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
         ours.into_iter()
             .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+            // What the stream has in mind, and the talks it asks, may say them too.
+            .chain(self.senses.step_withheld())
             .max_by_key(|(at_us, _)| *at_us)
     }
 
@@ -950,6 +957,8 @@ impl Mind {
         out: mpsc::Sender<String>,
         marks: Option<WordMarks>,
     ) -> Heard {
+        // Before this line supersedes the answer it tells of.
+        self.held.told_unheard(line.cut.as_ref());
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
@@ -966,6 +975,11 @@ impl Mind {
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
+        }
+        // A sound with no words asks nothing of its own.
+        if !line.words.trim().is_empty() {
+            self.held
+                .answering(&line.line, &line.all_words(), clock::now_us());
         }
         let id = new_id("d");
         let asked = std::time::Instant::now();
@@ -1141,7 +1155,13 @@ impl Mind {
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);
-        if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
+        let judged = self.senses.judged();
+        let unheard = line
+            .cut
+            .as_ref()
+            .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
+        let held = self.held.for_the_next(judged.as_ref());
+        if let Some(held) = held.or(unheard) {
             system.push_str("\n\n");
             system.push_str(&held);
         } else if cut {
@@ -1321,8 +1341,9 @@ impl Mind {
             }
             if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
                 // Words heard promise the acts that follow them: the rest of the round is read
-                // for its calls. None heard: nothing was promised, and it ends here.
-                if !answer.heard {
+                // for its calls. None heard: nothing was promised, and it ends here. Words the
+                // voice had and never said were not heard.
+                if !answer.heard || self.held.nobody_heard(&answer.cause_id) {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
@@ -1584,7 +1605,9 @@ impl Mind {
         for (at, call) in calls.iter().enumerate() {
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
-            let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
+            let promised = answer.stopped.is_some()
+                && self.said_no.load(Ordering::SeqCst) <= turn
+                && !self.held.nobody_heard(cause);
             let not_asked = if line.is_note() && call.name == acts::FORGET {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -1600,6 +1623,8 @@ impl Mind {
                 results.push(serde_json::json!({"ok": false, "why": why}));
                 continue;
             }
+            self.held
+                .acted(cause, format!("{} {}", call.name, call.args));
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
                 continue;
@@ -1990,6 +2015,7 @@ impl Mind {
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
+        self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
             said.extend(

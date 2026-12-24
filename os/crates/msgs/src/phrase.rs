@@ -100,8 +100,7 @@ impl VoiceNow {
 
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Self::EVERY)
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

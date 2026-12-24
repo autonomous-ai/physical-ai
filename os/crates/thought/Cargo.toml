@@ -11,6 +11,8 @@ publish.workspace = true
 # library, so no second client is written.
 [dependencies]
 pai-bus = { path = "../bus" }
+# The day's record on the lamp of what each step was given and answered (`day_record`).
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 # The lamp's local time for each moment ("It is 09:32 on Tuesday."), as Mood reads it.
 pai-local-time = { path = "../local-time" }
@@ -23,6 +25,8 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "sync"] }
 [dev-dependencies]
 # A test names memory/page's server and caller (`day.rs`).
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# The day's record handed to a test instead of memory.
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
 # The scripted model on loopback, for the program test (tests only).
 pai-model-standin = { path = "../model-standin" }

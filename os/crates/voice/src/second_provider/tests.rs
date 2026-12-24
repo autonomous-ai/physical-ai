@@ -82,6 +82,8 @@ use std::sync::atomic::AtomicUsize;
 struct Script {
     /// What each line handed to the mind said was cut before it.
     cuts: Mutex<Vec<Option<(u64, u32)>>>,
+    /// Whether each was told that none of that answer was played.
+    unheard: Mutex<Vec<bool>>,
     recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
@@ -292,12 +294,18 @@ impl Services for Script {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         assert!(self.agent_route);
         self.cuts.lock().unwrap().push(line.cut);
+        self.unheard.lock().unwrap().push(line.unheard);
         let words = vec![Message::user(line.words)];
         self.asked.lock().unwrap().push(words);
         let events = self.chats.lock().unwrap().pop_front().unwrap();
         let delay = self.first_event_after;
         let each = self.piece_gap;
-        stream::once(async move {
+        // Held: the agent isn't done with it, as one whose act waits.
+        let held = self.hold_chat
+            && !events
+                .iter()
+                .any(|event| matches!(event, Ok(ChatEvent::Done)));
+        let answer = stream::once(async move {
             if let Some(delay) = delay {
                 tokio::time::sleep(delay).await;
             }
@@ -308,8 +316,12 @@ impl Services for Script {
                 tokio::time::sleep(each).await;
             }
             event
-        }))
-        .boxed()
+        }));
+        if held {
+            answer.chain(stream::pending()).boxed()
+        } else {
+            answer.boxed()
+        }
     }
 
     fn agent_route(&self) -> bool {

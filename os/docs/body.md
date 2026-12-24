@@ -5227,10 +5227,14 @@ recording of the same name. `look_left`, `look_right` and `look_down` are looks 
 that side: the base turns up to 200 counts (about 18 degrees) or the head goes
 down up to 100 (about 9), stays there 1.2 seconds and comes back, 2.4 seconds
 in all (`clips::LOOKS_AT`), so someone in the room sees where the lamp looks
-and its eyes get a picture. **At `level` 1 each is a glance:** 60 counts of the
+and its eyes get a picture. **`look_up` is made by the arm**, since a standing
+head has no room above it: the elbow opens 140 counts and the shoulder comes
+45 forward under it, with the head's 40 where it has them (`clips::up`). The
+camera tilts up about 8 degrees with no head at all, and the lamp stretches
+up instead of leaning back; 2.8 seconds in all, 1.2 of them there. Folded,
+only the head's part is made. **At `level` 1 each is a glance:** 60 counts of the
 base or 40 of the head, 1.2 seconds in all (`clips::LOOKS`), as `pai-act` asks
-for a `glance`. `look_up` is the glance's size at any level, since a standing
-head has no room above it. The claimed `look_up` is separate from the idle shift.
+for a `glance`. A glance up is the head's alone (40). The claimed `look_up` is separate from the idle shift.
 The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
@@ -5336,12 +5340,14 @@ existing rules. A stop, fold or protective sit that interrupts playback
 reports `cut`. Only a clip that runs out of frames can report `did`, and only
 if the lamp made it: when every joint it asks 20 counts or more of went less
 than half as far as asked, the move ends `failed`, `why` `servo`, and the
-journal names the joint (`travel.rs`). So a `look_up` on a head already at the
+journal names the joint (`travel.rs`). So a glance up on a head already at the
 highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
 When the body's own bounds held it, so that no such joint's written goal went
 half as far as asked either (the head's upward floor or window, the reach),
 the `why` is `reach`, not `servo`, and the journal adds the goal the bounds
-held it to (Peter-actor on #12464, c7994411350). A goal written and not
+held it to (Peter-actor on #12464, c7994411350). A joint counts as gone, or
+sent, only as far as it both moved and moved apart from the pose under the
+move, so the breath or a face followed meanwhile is never taken for the look. A goal written and not
 followed stays `servo`.
 What Body itself cuts from a turn, at the base's own reach, is not counted as
 asked.
