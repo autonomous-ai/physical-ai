@@ -633,16 +633,18 @@ impl Call {
                 }
                 continue;
             };
-            let a_call = matches!(
-                called.why,
-                Some(CalledWhy::Name | CalledWhy::Touch | CalledWhy::Typed)
-            );
+            // The name heard in it, whatever called it: the lamp turns to who
+            // said it, and the next line goes on with the call.
+            let kind = (called.open && line.asked.is_none() && self.is_named(line))
+                .then_some(CallKind::Start);
+            let a_call = kind.is_some()
+                || matches!(
+                    called.why,
+                    Some(CalledWhy::Name | CalledWhy::Touch | CalledWhy::Typed)
+                );
             if a_call {
                 self.called_us = Some(line.ended_us.unwrap_or(now_us));
             }
-            // The name heard in it, whatever called it: the lamp turns to who said it.
-            let kind = (called.open && line.asked.is_none() && self.is_named(line))
-                .then_some(CallKind::Start);
             let line = &mut self.lines[index];
             line.judged = true;
             line.a_call = a_call;
@@ -676,9 +678,19 @@ impl Call {
             // soon as it is heard, for the lamp turns to who called it.
             let calls = line.called.is_some_and(|(called, _)| called.open) && line.asked.is_none();
             let named = calls && !line.named && self.is_named(line);
+            // A stop said since ends the call, however late its name is known.
+            let stopped = self
+                .lines
+                .iter()
+                .skip(index)
+                .any(|later| later.asked == Some(CallKind::Stop));
             let line = &mut self.lines[index];
             if named {
                 line.named = true;
+                if !stopped {
+                    line.a_call = true;
+                    self.called_us = Some(line.ended_us.unwrap_or(now_us));
+                }
                 verdicts.push(verdict_on(line, false, now_us));
             }
             // Last, so what it asked is said before it is told for good.

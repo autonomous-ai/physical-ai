@@ -8,15 +8,18 @@
 //! A line is handed over once, whatever happens: the mind may act on it. A
 //! stream dropped (the lamp was talked over, told to stop, or touched) stops
 //! the mind's answer within [`pai_bus::service::KEEP_EVERY`] or so.
-use super::net::{self, ChatEvent};
+use super::{
+    net::{self, ChatEvent},
+    overtaken::Overtook,
+};
 use futures_util::{
     StreamExt,
     stream::{self, BoxStream},
 };
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, Called, CalledWhy, HearingTurn, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest,
+    AnswerEnd, Called, CalledWhy, EarlierLine, HearingTurn, MindHearReply, MindHearRequest,
+    MindWordsReply, MindWordsRequest,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -59,6 +62,8 @@ pub struct AgentLine {
     /// The request whose answer was cut last, and how many of its characters
     /// were heard, spaces left out.
     pub cut: Option<(u64, u32)>,
+    /// The lines called before it and never asked ([`super::overtaken`]).
+    pub earlier: Vec<Overtook>,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -191,15 +196,37 @@ fn request(
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).
         who: crate::hearing::placed(&id),
-        line: id,
         words: line.words.trim().to_owned(),
         called: Called {
             open: true,
             why: Some(line.why),
         },
-        // When the turn's state began, the nearest time this side has.
-        start_us: turn.map_or(now, |turn| turn.since_us).max(1),
+        // As its own `hearing/line` said it, else when the turn's state began,
+        // the nearest time this side has.
+        start_us: crate::hearing::began(&id)
+            .or_else(|| turn.map(|turn| turn.since_us))
+            .unwrap_or(now)
+            .max(1),
+        line: id,
         cut,
+        // One with no line of its own was never judged, so never called.
+        earlier: line
+            .earlier
+            .iter()
+            .filter_map(|earlier| {
+                let id = crate::hearing::line_of(earlier.request)?;
+                Some(EarlierLine {
+                    words: earlier.words.trim().to_owned(),
+                    who: crate::hearing::placed(&id),
+                    called: Called {
+                        open: true,
+                        why: Some(earlier.why),
+                    },
+                    start_us: crate::hearing::began(&id).unwrap_or(now).max(1),
+                    line: id,
+                })
+            })
+            .collect(),
     };
     request
         .check()

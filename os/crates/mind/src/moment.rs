@@ -433,6 +433,7 @@ impl Mind {
             id: id.clone(),
             cause: "moment".to_owned(),
             cause_id: cause_id.clone(),
+            also: Vec::new(),
             acts: Vec::new(),
             said,
             quiet: quiet.map(str::to_owned),
@@ -475,7 +476,7 @@ impl Mind {
         let (world, time, own, briefed, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
-            self.last_lines(None),
+            self.last_lines(&[]),
             self.briefed(&taken),
             self.recall(&id, &words),
             self.learned()
@@ -532,6 +533,7 @@ impl Mind {
             id: id.clone(),
             cause: cause.to_owned(),
             cause_id: cause_id.clone(),
+            also: Vec::new(),
             acts: offered.get().cloned().into_iter().collect(),
             said,
             quiet: quiet.map(str::to_owned),
@@ -568,10 +570,15 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
+        let answering: Vec<String> = talk
+            .answers
+            .iter()
+            .map(|answers| answers.line.clone())
+            .collect();
         let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
             self.world(),
             self.time(),
-            self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
+            self.last_lines(&answering),
             self.aware(),
             self.recall(&id, &talk.what),
             self.learned(),

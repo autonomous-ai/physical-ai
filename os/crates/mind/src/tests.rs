@@ -435,6 +435,7 @@ fn only_a_computers_line_is_a_note() {
             },
             start_us: 1,
             cut: None,
+            earlier: Vec::new(),
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -573,6 +574,7 @@ fn line(id: &str, words: &str) -> Line {
         who: None,
         start_us: 1,
         cut: None,
+        earlier: Vec::new(),
     }
 }
 
@@ -640,6 +642,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             id: decision.id.clone(),
             cause: "line".into(),
             cause_id: "l-1".into(),
+            also: vec![],
             acts: vec![],
             said: true,
             quiet: None,
@@ -2356,7 +2359,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     senses.0.store(false, Ordering::SeqCst);
     hear(&mind, line("l-2", "tell me another")).await;
     senses.1.store(u64::MAX, Ordering::SeqCst);
-    let own = mind.last_lines(None).await;
+    let own = mind.last_lines(&[]).await;
     assert_eq!(mind.saying_note(&own), "");
 }
 
@@ -2808,6 +2811,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         id: new_id("d"),
         cause: "line".into(),
         cause_id: "l-31".into(),
+        also: vec!["l-30".into()],
         acts: vec![Act::new("actions", "volume_down", Some("small".into()))],
         said: true,
         quiet: None,
@@ -3152,6 +3156,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         after_acts: false,
         id: "d-1".into(),
         cause_id: "l-41".into(),
+        also: Vec::new(),
         told_acts: None,
         first: None,
         rounds: Vec::new(),
@@ -3499,6 +3504,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             id: decision.id.clone(),
             cause: "moment".into(),
             cause_id: "welcome-1".into(),
+            also: vec![],
             acts: vec![],
             said: true,
             quiet: None,
@@ -7576,4 +7582,33 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     }
     assert!(stage.said.lock().unwrap().is_empty());
     assert_eq!(asked_of_act(&stage), [("nod".to_owned(), None)]);
+}
+
+/// A request the next line began over comes beside it: the model is told both, with who said the
+/// first and how long ago, it is asked once, and its decision names both.
+#[tokio::test]
+async fn a_line_with_an_earlier_one_answers_both() {
+    let (mind, model, kept) = lamp(vec![Turn::says(&["Eight degrees, and Lan's at three."])]);
+    let line = Line {
+        earlier: vec![pai_msgs::EarlierLine {
+            line: "l-1".into(),
+            words: "what's the weather?".into(),
+            who: Some(0),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            start_us: clock::now_us(),
+        }],
+        ..said_by("l-2", "when does Lan come?", Some(1))
+    };
+    let (decision, _) = hear(&mind, line).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].words, "when does Lan come?");
+    let told = "another person: \"what's the weather?\"";
+    assert!(asked[0].system.contains(told), "{}", asked[0].system);
+    assert_eq!(decision.cause_id, "l-2");
+    assert_eq!(decision.also, ["l-1"]);
+    assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
 }
