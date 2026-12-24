@@ -9,14 +9,21 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
-    HumanDoingNow, HumanFamiliar, HumanGesture, MicrophonePrivacy, MoodState, NameHeard,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound, TaskStatus,
-    TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MicrophonePrivacy, MoodState,
+    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound,
+    TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The body's name on the bus, the only sender of `body/hand` taken.
 pub const BODY: &str = "body";
+
+/// `light/show`'s one writer, as the ring and the stream name it.
+pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
+
+/// What the ring drew at rest, said on change and each second by the
+/// voice's ring worker, and not at all while it draws something else.
+pub const LIGHT_DRAWN: &str = "light/drawn";
 
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
@@ -81,10 +88,17 @@ pub enum Input {
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
     Sudden,
+    /// Brain v3: `light/show`, the light at rest and who asked for it, from
+    /// `pai-light` alone (contract 0.115).
+    LightShow,
+    /// Brain v3: `light/drawn`, what the ring drew.
+    LightDrawn,
+    /// Brain v3: `light/state`, the person's own light as the ring keeps it.
+    LightState,
 }
 
 impl Input {
-    pub const ALL: [Input; 35] = [
+    pub const ALL: [Input; 38] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -120,12 +134,21 @@ impl Input {
         Input::Hand,
         Input::HandRaised,
         Input::Sudden,
+        Input::LightShow,
+        Input::LightDrawn,
+        Input::LightState,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
-    /// consents come from the voice alone (`ConsentState::WRITERS`).
+    /// consents come from the voice alone (`ConsentState::WRITERS`), and
+    /// whose light it is from `pai-light` alone, as the ring takes it. Off
+    /// Linux no sender is named, so there the light is taken as it comes.
     pub fn writers(self) -> Option<&'static [pai_bus::Writer]> {
-        (self == Input::Consent).then_some(ConsentState::WRITERS)
+        match self {
+            Input::Consent => Some(ConsentState::WRITERS),
+            Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
+            _ => None,
+        }
     }
 
     /// Its topic, and the type it is read as. The contract's topics not yet
@@ -153,6 +176,9 @@ impl Input {
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
             Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
+            Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
+            Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
+            Input::LightState => (Light::TOPICS[1], Light::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -312,6 +338,13 @@ pub fn feed(
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
+        Input::LightShow => message.parse::<LightShow>().map(|v| {
+            if v.check().is_ok() {
+                world.light_show(&v, at, clock.now_us, clock.now_unix_ms);
+            }
+        }),
+        Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message
             .parse::<HumanDoingNow>()

@@ -153,6 +153,8 @@ fn line(request: u64, words: &str) -> AgentLine {
         words: words.into(),
         why: CalledWhy::Name,
         cut: None,
+        earlier: Vec::new(),
+        care: false,
     }
 }
 
@@ -310,4 +312,37 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let nowhere = MindAsk::default().send(line(1, "hello")).next().await;
     assert!(matches!(nowhere, Some(Err(net::Error::Transport(_)))));
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The lines called before it and never asked go beside it, each as itself.
+#[test]
+fn an_overtaken_line_goes_beside_the_newer_one() {
+    let lamp = Lamp::new(vec![]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    crate::hearing::line_is(9_401, Some("world-line-9401"));
+    crate::hearing::line_is(9_402, Some("world-line-9402"));
+    let newer = AgentLine {
+        earlier: vec![Overtook {
+            request: 9_401,
+            words: "tell me a story".to_owned(),
+            why: CalledWhy::Name,
+            harm: false,
+        }],
+        ..line(9_402, "a long one")
+    };
+    let asked = ask.request(&lamp.bus, &newer).unwrap();
+    assert_eq!(asked.line, "world-line-9402");
+    assert_eq!(asked.words, "a long one");
+    assert!(!asked.care);
+    let care = AgentLine {
+        care: true,
+        ..line(9_402, "a long one")
+    };
+    assert!(ask.request(&lamp.bus, &care).unwrap().care);
+    let [earlier] = &asked.earlier[..] else {
+        panic!("{:?}", asked.earlier);
+    };
+    assert_eq!(earlier.line, "world-line-9401");
+    assert_eq!(earlier.words, "tell me a story");
+    assert_eq!(earlier.called.why, Some(CalledWhy::Name));
 }

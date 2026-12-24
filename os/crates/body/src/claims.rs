@@ -351,6 +351,12 @@ fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Cli
     })
 }
 
+/// The open ask `by`'s move was asked with: what an outcome's `by_ask` says.
+fn ask_of(open: &HashMap<u64, Active>, by: Option<Source>) -> Option<String> {
+    let active = open.get(&tag(by)?.ticket)?;
+    Some(active.ask.id.clone())
+}
+
 #[derive(Clone, Copy)]
 struct Motion {
     name: &'static str,
@@ -420,6 +426,13 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Why a clip ended and by whom, as `robot/outcome` tells it, from what `body/gesture` says of it:
+/// for the part whose clip it was, so its own outcome gives the same codes.
+pub fn told_end(why: Option<&str>, by: Option<&str>) -> (&'static str, Option<&'static str>) {
+    let why = why.unwrap_or("dropped");
+    (reason(why), holder(why, by.and_then(Source::new)))
 }
 
 #[derive(Default)]
@@ -859,33 +872,35 @@ impl Door {
                 let mut serial = 0u64;
                 let mut accepted = HashMap::<u64, Active>::new();
                 let mut recent = VecDeque::new();
-                let mut publish = |end: End, ask: Option<(BodyMoveRequest, u64)>| {
-                    serial += 1;
-                    let (id, cause, since) = ask.map_or_else(
-                        || (format!("body-{boot}-{serial}"), None, end.motion.since),
-                        |(a, start)| (a.id, a.cause, start),
-                    );
-                    let what = format!("move.{}", end.motion.name);
-                    let mut value = RobotOutcome {
-                        ask: id,
-                        cause,
-                        who: Actor::Body,
-                        what: if pai_msgs::is_name(&what) {
-                            what
-                        } else {
-                            "move.custom".into()
-                        },
-                        outcome: end.outcome,
-                        why: end.why.map(str::to_owned),
-                        by: end.by.map(|s| s.as_str().to_owned()),
-                        at_us: end.at,
-                        took_ms: end.at.saturating_sub(since) / 1000,
+                let mut publish =
+                    |end: End, ask: Option<(BodyMoveRequest, u64)>, by_ask: Option<String>| {
+                        serial += 1;
+                        let (id, cause, since) = ask.map_or_else(
+                            || (format!("body-{boot}-{serial}"), None, end.motion.since),
+                            |(a, start)| (a.id, a.cause, start),
+                        );
+                        let what = format!("move.{}", end.motion.name);
+                        let mut value = RobotOutcome {
+                            ask: id,
+                            cause,
+                            who: Actor::Body,
+                            what: if pai_msgs::is_name(&what) {
+                                what
+                            } else {
+                                "move.custom".into()
+                            },
+                            outcome: end.outcome,
+                            why: end.why.map(str::to_owned),
+                            by: end.by.map(|s| s.as_str().to_owned()),
+                            by_ask,
+                            at_us: end.at,
+                            took_ms: end.at.saturating_sub(since) / 1000,
+                        };
+                        debug_assert!(value.check().is_ok());
+                        if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
+                            eprintln!("pai-body: outcome publish failed");
+                        }
                     };
-                    debug_assert!(value.check().is_ok());
-                    if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
-                        eprintln!("pai-body: outcome publish failed");
-                    }
-                };
                 // An ask refused here never reaches the motor loop, and its own reply is read by
                 // whoever sent it alone: its end is told as any other's, once.
                 let refused = |ask: &BodyMoveRequest, why: &str, now: u64| {
@@ -902,6 +917,7 @@ impl Door {
                         outcome: Went::Dropped,
                         why: Some(why.to_owned()),
                         by: None,
+                        by_ask: None,
                         at_us: now,
                         took_ms: 0,
                     };
@@ -920,7 +936,8 @@ impl Door {
                     for mut end in ends.try_iter() {
                         if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
                             end.why = active.why(end.why);
-                            publish(end, Some((active.ask, active.start)));
+                            let by_ask = ask_of(&accepted, end.by);
+                            publish(end, Some((active.ask, active.start)), by_ask);
                         }
                     }
                     // Allow the servo loop a full missed-wire window to
@@ -948,11 +965,12 @@ impl Door {
                                 at: now,
                             },
                             Some((active.ask.clone(), active.start)),
+                            None,
                         );
                         false
                     });
                     for end in events.try_iter().take(256) {
-                        publish(end, None);
+                        publish(end, None, ask_of(&accepted, end.by));
                     }
                     if stopping {
                         break;
@@ -1139,6 +1157,7 @@ impl Door {
                             at: monotonic_us(),
                         },
                         Some((ask, start)),
+                        None,
                     );
                 }
             })?;
@@ -1238,6 +1257,7 @@ mod simulated_tests {
             outcome: pai_msgs::Went::Did,
             why: None,
             by: None,
+            by_ask: None,
             at_us: 0,
             took_ms: 600,
         };

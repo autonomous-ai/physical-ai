@@ -1,4 +1,5 @@
 use super::*;
+use pai_bus::Subscriber;
 use serde_json::json;
 
 use std::os::unix::fs::PermissionsExt;
@@ -729,4 +730,79 @@ fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
             .unwrap(),
         Some(true)
     );
+}
+
+/// Contract 0.115: each write of a page moves its own count, a forget moves them all, and a read or
+/// a refused write moves none.
+#[test]
+fn a_count_moves_with_each_write_of_its_page_and_never_with_a_read() {
+    let dir = Scratch::new("counts");
+    let pages = Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    pages.prune(at).unwrap();
+    let start = pages.counts();
+    assert!(pages.note(at, "The rain began.").unwrap());
+    assert_eq!(pages.counts().today, start.today + 1);
+    assert_eq!(pages.counts().person, start.person);
+    assert!(pages.note_about("owner", at, "Likes tea.").unwrap());
+    assert_eq!(pages.counts().person, start.person + 1);
+    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    assert_eq!(pages.counts().learned, start.learned + 1);
+    let before = pages.counts();
+    pages.answer(&Page::Today, at).unwrap();
+    pages.answer(&Page::Learned, at).unwrap();
+    assert!(!pages.note(at, "  ").unwrap());
+    assert_eq!(pages.counts(), before);
+    pages.forget_all().unwrap();
+    let after = pages.counts();
+    assert!(after.person > before.person && after.today > before.today);
+    assert!(after.learned > before.learned && after.place > before.place);
+}
+
+/// The teller wakes at the change itself: with an hour to wait, only a change ends it.
+#[test]
+fn a_change_ends_the_wait_for_one() {
+    let dir = Scratch::new("wakes");
+    let pages = Arc::new(Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap());
+    let told = pages.counts();
+    let writer = Arc::clone(&pages);
+    let writes = thread::spawn(move || writer.learned(&["Has a dog.".to_owned()]).unwrap());
+    let now = pages.counts_after(&told, Duration::from_secs(3_600));
+    assert_eq!(now.learned, told.learned + 1);
+    writes.join().unwrap();
+}
+
+/// A change is said on the bus, and again each second for a reader that came late.
+#[test]
+fn a_changed_page_is_told_on_the_bus() {
+    let dir = Scratch::new("told");
+    let root = Scratch::new("told-bus");
+    let pages = Arc::new(Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap());
+    let bus = Bus::new(&root.0).unwrap();
+    let mut heard = bus
+        .subscribe_typed(MemoryPages::TOPIC, "test", MemoryPages::TYPE)
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let telling = tell(&bus, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
+    let next = |heard: &mut Subscriber| -> MemoryPages {
+        heard
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("said each second")
+            .parse()
+            .unwrap()
+    };
+    let first = next(&mut heard);
+    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    let told = loop {
+        let told = next(&mut heard);
+        if told != first {
+            break told;
+        }
+    };
+    assert_eq!(told.pages.learned, first.pages.learned + 1);
+    assert_eq!(told.run, first.run);
+    assert_eq!(next(&mut heard), told, "said again, unchanged");
+    stop.store(true, Ordering::Relaxed);
+    telling.join().unwrap();
 }

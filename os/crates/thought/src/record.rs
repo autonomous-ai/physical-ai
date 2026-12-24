@@ -18,8 +18,9 @@ use serde_json::{Map, Value};
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
-    /// Body actions left out for naming no move of the body's: the rest of the record stands.
-    pub dropped: usize,
+    /// Actions left out, each as the model wrote it and why: no move of the body's, or a timer with
+    /// no whole seconds. The rest of the record stands, and the model is told of these.
+    pub dropped: Vec<(String, &'static str)>,
     /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
     /// Which line asked is the stream's to say, as it knows what the step was told.
     pub asked: Vec<usize>,
@@ -54,7 +55,7 @@ fn cut(text: &str) -> String {
 }
 
 /// A line's label and the rest, with a leading bullet or number taken off.
-fn labelled(line: &str) -> Option<(String, &str)> {
+pub(crate) fn labelled(line: &str) -> Option<(String, &str)> {
     let line = line
         .trim()
         .trim_start_matches(|c: char| c == '-' || c == '*' || c == '#' || c.is_ascii_digit())
@@ -278,6 +279,18 @@ fn push(record: &mut Record, action: Action, asked: bool) -> Result<(), Refused>
     Ok(())
 }
 
+/// An action the record goes on without, with the code its ask ends with.
+fn leave_out(record: &mut Record, line: &str, why: &str) {
+    let why = if why == NOT_A_MOVE {
+        "unknown_move"
+    } else {
+        "no_seconds"
+    };
+    let ask =
+        labelled(line).map_or_else(|| line.to_owned(), |(kind, what)| format!("{kind} {what}"));
+    record.dropped.push((cut(&ask), why));
+}
+
 /// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
 pub fn empty(text: &str) -> bool {
     let text = text.trim().trim_end_matches('.');
@@ -399,7 +412,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         if in_actions {
             let (act, asked) = marked(line);
             match action(act) {
-                Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action, asked)?,
                 Ok(None) if empty(line) => {}
@@ -428,7 +441,9 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 if !empty(rest) {
                     let (act, asked) = marked(rest);
                     match action(act) {
-                        Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                        Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => {
+                            leave_out(&mut record, act, why);
+                        }
                         Err(why) => return Err(why),
                         Ok(Some(action)) => push(&mut record, action, asked)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),

@@ -12,6 +12,7 @@ fn outcome(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         outcome: went,
         why: (went == Went::Failed).then(|| "refused".into()),
         by: (went != Went::Did).then(|| "voice".into()),
+        by_ask: None,
         at_us,
         took_ms,
     }
@@ -29,6 +30,7 @@ fn line(id: &str, start_us: u64, open: bool) -> HearingLine {
         start_us,
         words: None,
         sound: None,
+        opened: None,
     }
 }
 
@@ -37,6 +39,7 @@ fn left(at_us: u64) -> WorldEvent {
         kind: WorldEventKind::Left,
         at_us,
         r#ref: None,
+        since_us: None,
     }
 }
 
@@ -63,6 +66,46 @@ fn an_act_nobody_answers_is_noted_went_on_when_its_watch_runs_out() {
     // Noted once.
     learn.tick(200 * S);
     assert!(notes(&mut learn).is_empty());
+}
+
+fn verdict(id: &str, open: bool) -> CallVerdict {
+    CallVerdict {
+        line: id.into(),
+        called: Called {
+            open,
+            why: open.then_some(CalledWhy::Window),
+        },
+        score: None,
+        waited_ms: 0,
+        at_us: 1,
+        kind: None,
+        unsure: false,
+        settled: true,
+    }
+}
+
+#[test]
+fn a_line_counts_once_pai_call_says_it_was_for_the_lamp_whichever_comes_first() {
+    for line_first in [true, false] {
+        let mut learn = Learn::new();
+        learn.outcome(&outcome("a1", Went::Cut, 100 * S, 2_000), 100 * S);
+        let said = |learn: &mut Learn, id: &str, open: bool| {
+            if line_first {
+                learn.line(&line(id, 99 * S, false));
+                learn.verdict(&verdict(id, open));
+            } else {
+                learn.verdict(&verdict(id, open));
+                learn.line(&line(id, 99 * S, false));
+            }
+        };
+        said(&mut learn, "l2", false);
+        assert!(notes(&mut learn).is_empty(), "not for the lamp");
+        said(&mut learn, "l3", true);
+        assert_eq!(
+            notes(&mut learn),
+            [("a1".to_string(), NoteWhat::CutIn, 1_000)]
+        );
+    }
 }
 
 #[test]

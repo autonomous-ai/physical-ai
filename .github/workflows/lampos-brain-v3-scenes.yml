@@ -281,6 +281,30 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-look-stays --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "seam 1: every act has its turn from pai-act (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-one-giver --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 3: every ask ends once and says why (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-asks-end --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 2: one judge of a line, one settled verdict each (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-one-judge --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 1: an answer to a person waits out the lamp's own remark (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-answer-waits --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 4: a sight and a line reach the model with their age (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-sight-age --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 4: the talker is told that nobody is there, and since when (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-nobody-told --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "alone: a look left, right, up and down is seen in the room"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-looks-alone --root "$HOME/.lampsim" --no-build

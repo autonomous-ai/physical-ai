@@ -298,6 +298,20 @@ impl Server {
         self.pages = Some(Arc::new(pages));
     }
 
+    /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
+    /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
+    pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {
+        if let Some(pages) = &self.pages {
+            crate::pages::tell(
+                &pai_bus::Bus::new(root)?,
+                Arc::clone(pages),
+                Arc::clone(&self.stop),
+                log,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Optional numeric reporting for the group socket only.
     pub fn report_forget_calls(&mut self, root: &Path) -> io::Result<()> {
         if !self.narrows.is_empty() {

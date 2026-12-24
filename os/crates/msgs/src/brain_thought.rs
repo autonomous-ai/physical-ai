@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{DrawnMove, Invalid, invalid};
+use crate::{DrawnMove, FeltKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -178,6 +178,15 @@ impl StepAction {
     }
 }
 
+/// The feeling the stream holds, and since when (0.116).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepFelt {
+    pub kind: FeltKind,
+    /// When the first of the steps that named it, one after another, began: on the host's
+    /// monotonic clock.
+    pub since_us: u64,
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -185,6 +194,14 @@ pub struct ThoughtStep {
     pub id: String,
     /// When the step began, on the host's monotonic clock.
     pub at_us: u64,
+    /// When the newest picture the step was shown was taken (0.116), on the same clock: how old
+    /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
+    /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
+    /// step whose `mood` names none leaves the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<StepFelt>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -227,6 +244,12 @@ impl ThoughtStep {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
+        if self.seen_at_us == Some(0) {
+            return invalid("seen_at_us is 0".into());
+        }
+        if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
+            return invalid("felt began at 0, or after its step".into());
+        }
         match (self.cause, &self.cause_id) {
             (StepCause::Change, Some(id)) => check_id("cause_id", id)?,
             (StepCause::Change, None) => {}
@@ -254,15 +277,22 @@ impl ThoughtStep {
 }
 
 /// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one step's answer for one line, said by `pai-thought` just before the
-/// step's record. No words, so a reader needs none of `thought/step`'s.
+/// one answer, yes or no, for every line `pai-thought` was given, said just
+/// before the record of the step that was told it. A yes for the line that
+/// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`).
-    pub step: String,
-    /// The line (`hearing/line`'s `line`): one a `talk` of the step answers.
+    /// The step that says so (`thought/step`'s `id`). None when no step
+    /// judged the line, and `for_me` is then false: no step will see it (heard
+    /// asleep, or let go by a forget or as too many waited), or the one that
+    /// was told it and others said nothing of it. That is no yes, and not the
+    /// model's no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// The line (`hearing/line`'s `line`).
     pub line: String,
-    /// The step's `listening` answer says it was said to the lamp.
+    /// The step's `listening` answer says it was said to the lamp: the only
+    /// line it was told, one it names, or one its `talk` answers.
     pub for_me: bool,
     pub at_us: u64,
 }
@@ -280,7 +310,13 @@ impl ThoughtListening {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_id("step", &self.step)?;
+        match &self.step {
+            Some(step) => check_id("step", step)?,
+            None if self.for_me => {
+                return invalid("only a step says a line was for the lamp".into());
+            }
+            None => {}
+        }
         check_id("line", &self.line)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());

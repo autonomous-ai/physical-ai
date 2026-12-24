@@ -64,13 +64,15 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
-**Asked again.** `pai-thought` may start before `pai-memory` answers (its unit starts after
-`pai-world` only, and memory opens its store first). So memory is asked again in the background:
-1 s after a miss, then after twice as long each time, to every 30 s at most, until it has
-answered, then every hour. When the pages it gives differ from the
-opening's, they take the opening's place, and the conversation, its history and the day so far
-stay (`Stream::set_opening`). An hour's ask also brings the new yesterday after midnight. No
-answer changes nothing, so a memory down for a moment never takes the pages out (`day::Refresh`).
+**Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
+`memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
+it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
+person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`). So an
+opening made before memory was up gets its pages, a changed page reaches it within about a second,
+and the new yesterday comes with the day's turn. An ask that failed is made again at the next
+second's word. When the pages differ from the opening's, they take the opening's place, and the
+conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
+nothing, so a memory down for a moment never takes the pages out (`day::Told`).
 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
@@ -82,10 +84,12 @@ second); what arrives during that ask came after the forget, and is told.
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
 it does and, for one with several steps, their names. A forget keeps it. At a switch every
-program starts at once, so a list not given in those 5 s is asked again in the background as
-memory's pages are (after 1 s, up to every 30 s), never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+program starts at once, so a list may not be given in those 5 s. `pai-skills` says on
+`skills/changed` (contract 0.115) when a skill was added, changed, removed, or turned on or off,
+from its start and each second, and the list is asked for again in the background when that count
+isn't the one it has, never on a step's path. A list that differs takes its
 place at the opening's end, the day's parts and the conversation kept. The journal says "the
-skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
+skills' list not given yet" and, later, "the opening takes the skills' newer list: N
 skills", never a skill's words.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
@@ -106,17 +110,31 @@ moment, made of:
   a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
   and `pai-world`'s one line of what is new);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
-  told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
+  told too and wait for it, so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
-  every line in a busy room brings;
+  every line in a busy room brings. Each, and each line heard, says how long ago it came:
+  `  - 1 s ago: arrived (track-1)`;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
-  the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
-  message.
+  who, and the words and how they sounded once piece 4 adds them to the message, with whether it
+  called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
+  out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
+  one that comes after its step began is not.
 
-**What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
-how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,
-then `  - 2 min ago: "Oh, you're back!"` (`stream::Said`, `SAID_KEEPS`, at most `SAID_MOST` = 12,
-300 characters each). They come from `voice/line`, the voice's one message for each line it plays,
+**What was said, on both sides,** is told in every moment, oldest first, each line with how long ago:
+`What was said, oldest first:`, then
+`  - 2 min ago, they said to you: "Hey Lamp, I'm home."` and `  - 2 min ago, you said: "Oh, you're
+back!"` (`Stream::both_sides`, 300 characters each). None is hidden for its age (contract 0.116): only room lets
+the oldest go, whoever said it (`SAID_ROOM` = 6,000 characters for both sides, a quarter of the
+history's own). Who a line was for is `pai-call`'s word, whenever it comes: `heard in the room` only once its "not
+called" is settled, and `they said`, with no guess, until then. **What
+people said** (`stream::Heard`, from `hearing/line`, only lines with words) was told once before, and
+then stood only beside the stream's own old answers, with no age (seam 4 of the product owner's
+order of 24 December). A line told for the first time in a moment comes with all its fields, and not
+in this list too. A forget lets people's lines go, and so does sleep: nothing said before it is told
+once the lamp wakes.
+
+**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
+`voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
@@ -127,7 +145,18 @@ with how it went and how long ago: `What your body and light did in the last min
 first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
 = 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
-on #12464: 192 looks at one still face in 7 minutes). They start no step.
+on #12464: 192 looks at one still face in 7 minutes). They start no step. One cut or failed says
+why, and by whom: `move.nod (cut, stop)`.
+
+**An ask that never began, and how every other part's act went,** are told once, among the events
+of the next moment: `your ask: move.look_at_face (dropped, busy)`, or the act alone,
+`say (did)`, when it can't be told that a step of this run asked it. So the model that asked
+learns that the ask ended, and why, and an act that wasn't done takes no place among those that
+were. They come from `robot/outcome`;
+`pai-world`'s own `outcome` event, which has only the id, is left out. They start no step.
+An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
+no part, so the stream tells its end itself, the same way: `your ask: body somersault (dropped,
+unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
@@ -178,19 +207,19 @@ room). A forget lets the notes go with its own lines; a wake keeps them.
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
 JPEG (`Fresh::frames`; an empty one, or one over `FRAME_MOST_BYTES`, never). **A moment shows only
 pictures of now** (the PM's 23:49 on #12464, point 5): the stream asks for one every third of a
-second while awake and keeps the newest five. **When something moves in them, someone spoke, or
-a change began the step (a touch, someone arriving), the moment shows all five** (`PICTURES_SHOWN`, or `--pictures N`, 1 to 10), oldest first, so the model
+second while awake and keeps the newest ten. **When something moves in them, someone spoke, or
+a change began the step (a touch, someone arriving), the moment shows all ten** (`PICTURES_SHOWN`, by the PM's daytime test of 24 December, or `--pictures N`, 1 to 10), oldest first, so the model
 sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
 measured it (`changed_pct`); the lamp's own turning head counts too. That number is a first one,
 not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
-ago).` or `Your camera's last 5 pictures are attached, oldest first, about a third of a second
+ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
-picture, only `a picture` on the line. One older than `PICTURE_KEEPS` = 3 s is not shown (a mute
-closed the eyes, the camera stopped), and a forget starts with none. **Pictures come with what the
+picture, only `a picture` on the line. None is shown once the newest is older than `PICTURE_KEEPS` = 3 s (a mute
+closed the eyes, the camera stopped), nor one more than that before the newest, and a forget starts with none. **Pictures come with what the
 stream saw before:** beside them, the moment gives the last whole step's own `seeing` answer
-(`What you saw before: "…"`), so what is new in front of it is
+(`What you saw before, 3 s ago: "…"`, by when that step began), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
@@ -353,9 +382,13 @@ Looking is most of what it does, and the big moves are for big moments (his 23:0
 also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
+**What it feels is told back with since when** (`You feel happy, since 40 s ago.`, contract 0.116): from
+the first of the steps that named it one after another. Another feeling takes its place, `calm` ends it,
+and an answer that names none leaves it. `thought/step` says it as `felt`.
+
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. The next moment gives
-them back (`Your own notes, from your last step: "…"`). A step that writes no such line leaves them
+them back (`Your own notes, from your step 2 s ago: "…"`). A step that writes no such line leaves them
 as they were, `nothing` clears them, and a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 
@@ -445,16 +478,35 @@ parser gives the note `args.keep`.
   description the picture still goes, with what happened.
 - **At most one a minute,** so a long moment named at every step is one.
 - **Let go:** when the camera closes or something is forgotten, a moment not yet handed over goes.
+- **The stream is told what came of it:** every moment after says which moments it chose to keep, how
+  long ago, and whether the picture was kept, how old it was, or why it was lost. Only room
+  limits them (`SAID_ROOM`): the oldest goes first. A forget clears them.
 - **Asked once:** a memory that isn't there or refuses loses the picture; the journal says why, never
   its words.
 
 ## `thought/listening`
 
-For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
-(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
-for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
-just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
-no line says nothing here.
+Every line `pai-thought` is given gets one answer on `thought/listening`
+(`pai_msgs::ThoughtListening`, contract 0.53 and 0.114), yes or no: `{step, line, for_me, at_us}`. No
+words. `pai-call` calls the line on a yes.
+
+- **A yes:** the step's `listening` answer starts with `for me` (`stream::listened`), and the line is the
+  only one the step was told, one it names, or one a `talk` or an act marked `(asked)` of the step
+  answers. It is a yes whether the step then talks or not: he says thanks, and the lamp nods.
+- **Which of several:** a moment numbers its lines when it tells more than one, and the model names
+  those that were for it: `for me (1, 3): ...`. A `talk` that names no line answers the newest of them.
+- **A no:** the step's `listening` answer says anything else.
+- **Not judged:** a "for me" that leaves a line out says nothing of it, and neither does a record with no
+  `listening` line. Its answer names no `step`, so a reader can tell it from the model's no.
+- **When:** just before the step's record. A yes for the line that started the step goes out sooner
+  (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
+  soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called
+  or not. It can't be taken back: a step that then asks no talk and no act marked `(asked)`, or fails, is counted in the journal
+  (`Out::EarlyYesUnanswered`).
+- **A step that failed on the way** keeps its lines, and nothing is said of them until the next step
+  answers.
+- **A line no step will see** gets its no with no `step`: heard asleep or offline, let go by a forget, or
+  let go as too many waited.
 
 ## Awake, asleep, and the feeling held
 

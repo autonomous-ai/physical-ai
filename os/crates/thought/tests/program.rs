@@ -135,6 +135,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             kind: WorldEventKind::Called,
             at_us: monotonic_us(),
             r#ref: Some(line.into()),
+            since_us: None,
         };
         events.publish_json(event.at_us, &event).unwrap();
     };
@@ -205,6 +206,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
                 sound: None,
+                opened: None,
             },
         )
         .unwrap();
@@ -232,7 +234,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .parse()
         .unwrap();
     assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    assert!(since.contains(&said.step), "{} of {since:?}", said.step);
+    let by = said.step.expect("a step said it");
+    assert!(since.contains(&by), "{by} of {since:?}");
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
@@ -261,7 +264,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .as_str()
             .unwrap()
             .to_owned();
-        moment.contains("Heard since the last moment:\n  - {")
+        moment.contains("Heard since the last moment:\n  - ")
             && moment.contains("\"line\":\"line-7\"")
             // The line's own words are in the moment (contract 0.42).
             && moment.contains("\"words\":\"what time is it\"")
@@ -318,6 +321,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             start_us: now - 1_000_000,
             words: Some(line.into()),
             sound: None,
+            opened: None,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -523,7 +527,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: \\\"Oh, you're back!\\\"")
+            .contains("ago, you said: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
         thread::sleep(Duration::from_millis(50));
@@ -631,4 +635,136 @@ fn hours_with_nobody_leave_it_awake() {
         assert!(!state.asleep, "at {now}");
         assert!(state.awake > 0.0, "at {now}");
     }
+}
+
+/// Contract 0.115: `pai-skills` starts after the stream, then a skill is added. The opening takes
+/// the list each time `skills/changed` says another count, and the list is asked for then alone.
+/// Off Linux only: there the kernel names this test as the sender, not `pai-skills.service`.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_skill_added_while_it_runs_reaches_the_opening() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    let root = root("ths");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = serde_json::json!({
+        "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+    });
+    let script = pai_model_standin::Script::parse(&script.to_string()).unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    let reached = serde_json::json!({"llm_base_url": standin.base_url(),
+        "llm_model": "the-voices-own", "llm_credential_file": key});
+    private(&settings, &reached.to_string());
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    // The count said each second or sooner, 0 for not up yet.
+    let count = Arc::new(AtomicU64::new(0));
+    let asked = Arc::new(AtomicU64::new(0));
+    let saying = {
+        let (stop, count, bus) = (Arc::clone(&stop), Arc::clone(&count), bus.clone());
+        thread::spawn(move || {
+            use pai_msgs::SkillsChanged;
+            let picture = serde_json::json!({"people_in_view": 1, "privacy": "unknown"});
+            let mut said = bus
+                .publisher_declared(
+                    SkillsChanged::TOPIC,
+                    &SkillsChanged::declaration(),
+                    "skills",
+                )
+                .unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let now = monotonic_us();
+                let _ = world.publish_json(now, &picture);
+                let n = count.load(Ordering::Relaxed);
+                if n > 0 {
+                    let run = "a".to_owned();
+                    said.publish_json(now, &SkillsChanged { run, n, at_us: 1 })
+                        .unwrap();
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    // Its start gave up on the list: it steps without one.
+    next_step(&mut steps, &mut program);
+    assert!(!standin.asked()[0].body.to_string().contains("Dances"));
+    let serving = {
+        let (stop, count, asked) = (Arc::clone(&stop), Arc::clone(&count), Arc::clone(&asked));
+        let mut server = pai_bus::service::Server::bind_private(
+            &bus,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            "skills",
+            &[pai_bus::Writer::same_user()],
+        )
+        .unwrap();
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let Ok(Some(request)) = server.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                asked.fetch_add(1, Ordering::Relaxed);
+                let mut skills = vec![serde_json::json!({"skill": "dance", "does": "Dances."})];
+                if count.load(Ordering::Relaxed) > 1 {
+                    skills.push(serde_json::json!({"skill": "juggle", "does": "Juggles light."}));
+                }
+                let answer = serde_json::json!({"brief": null, "skills": skills});
+                server.reply(request, Ok(answer)).unwrap();
+            }
+        })
+    };
+    for (n, does) in [(1, "Dances."), (2, "Juggles light.")] {
+        count.store(n, Ordering::Relaxed);
+        let by = Instant::now() + Duration::from_secs(20);
+        while !standin
+            .asked()
+            .last()
+            .unwrap()
+            .body
+            .to_string()
+            .contains(does)
+        {
+            assert!(Instant::now() < by, "{does}: not in the opening");
+            next_step(&mut steps, &mut program);
+        }
+        assert_eq!(asked.load(Ordering::Relaxed), n, "asked once a change");
+    }
+    // The same count said again and again asks for nothing.
+    for _ in 0..10 {
+        next_step(&mut steps, &mut program);
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), 2);
+    stop.store(true, Ordering::Relaxed);
+    saying.join().unwrap();
+    serving.join().unwrap();
 }

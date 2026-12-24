@@ -299,6 +299,28 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // `by_ask` is that one's ask, left out where there is none.
+    assert!(
+        serde_json::to_value(&outranked)
+            .unwrap()
+            .get("by_ask")
+            .is_none()
+    );
+    let by_ask = |id: &str, by: Option<&str>| RobotOutcome {
+        by: by.map(Into::into),
+        by_ask: Some(id.into()),
+        ..outranked.clone()
+    };
+    assert_eq!(by_ask("a1", Some("mind")).check(), Ok(()));
+    assert!(by_ask("a1", None).check().is_err(), "an ask of nobody's");
+    assert!(
+        by_ask(&outranked.ask, Some("mind")).check().is_err(),
+        "its own"
+    );
+    assert!(
+        by_ask("the red one", Some("mind")).check().is_err(),
+        "words"
+    );
     assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
     declared("robot/outcome", RobotOutcome::declaration());
 }
@@ -416,6 +438,17 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    for (opened, read_as) in [
+        ("person", OpenedBy::Person),
+        ("touch", OpenedBy::Touch),
+        ("computer", OpenedBy::Computer),
+        ("typed", OpenedBy::Typed),
+    ] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+            "called": {"open": false}, "start_us": 1, "opened": opened}))
+        .unwrap();
+        assert_eq!((line.opened, line.check()), (Some(read_as), Ok(())));
+    }
     let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
     )
@@ -506,6 +539,33 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
             read_as != CallKind::Start,
             "{lineless:?}"
         );
+    }
+    // Settled (contract 0.114): of a line it names, for sure, a computer's too.
+    let mut settled = verdict();
+    settled["settled"] = json!(true);
+    let settled: CallVerdict = contract(settled, &["called", "waited_ms", "at_us"]);
+    assert!(settled.settled && !read.settled);
+    let computers = CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Computer),
+        },
+        ..settled.clone()
+    };
+    assert_eq!((settled.check(), computers.check()), (Ok(()), Ok(())));
+    for bad in [
+        CallVerdict {
+            line: String::new(),
+            kind: Some(CallKind::Stop),
+            ..settled.clone()
+        },
+        CallVerdict {
+            unsure: true,
+            kind: Some(CallKind::Pause),
+            ..settled
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
     }
     let mut no_line = verdict();
     no_line.as_object_mut().unwrap().remove("line");
@@ -769,6 +829,10 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
+            also: vec![String::new()],
+            ..read.clone()
+        },
+        MindDecision {
             cause_id: String::new(),
             ..read
         },
@@ -799,12 +863,16 @@ fn view() -> Value {
                  "health": "ok", "posture": {"stand": "standing", "share": 100, "since_us": 0, "asked": null,
                              "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
-                 "hand": {"pushed": true, "since_us": 5}},
+                 "hand": {"pushed": true, "since_us": 5},
+                 "light": {"on": true, "colour": "blue", "level": 3, "pattern": "breathe",
+                           "whose": "skill", "skill": "calm", "ask": "run-4", "since_us": 6,
+                           "drawn": true}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
         "hold": [{"scope": "speak", "why": "quiet_hours"}],
-        "heard": {"laughed_ms_ago": 1500},
-        "seen": {"raised_hand_ms_ago": 900}
+        "heard": {"laughed_ms_ago": 1500, "called_ms_ago": 700},
+        "seen": {"raised_hand_ms_ago": 900, "face_ms_ago": 90000, "face_at": {"x": 0.5, "y": 0.25}},
+        "watching_s": 4200
     });
     for (key, field) in more.as_object().unwrap() {
         value[key] = field.clone();
@@ -933,6 +1001,16 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
             .contains(&kind),
             "{kind}"
         );
+    }
+    // When it began to be so (contract 0.115): never after it is told, and an
+    // older pai-world doesn't say it.
+    assert_eq!(event.since_us, None);
+    for (since, fine) in [(event.at_us, true), (event.at_us + 1, false)] {
+        let told = WorldEvent {
+            since_us: Some(since),
+            ..event.clone()
+        };
+        assert_eq!(told.check().is_ok(), fine, "{since}");
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
     declared("world/events", WorldEvent::declaration());
@@ -1257,6 +1335,32 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         &["line", "words", "called", "start_us"],
     );
     assert_eq!(after.check(), Ok(()));
+    // The lines called before it and never asked (contract 0.117).
+    assert_eq!(after.earlier, []);
+    let beside: MindHearRequest = contract(
+        json!({"line": "line-6", "words": "and tomorrow?", "who": 1,
+               "called": {"open": true, "why": "window"}, "start_us": 9,
+               "earlier": [{"line": "line-5", "words": "what's the weather?", "who": 0,
+                            "called": {"open": true, "why": "name"}, "start_us": 3}]}),
+        &["line", "words", "called", "start_us"],
+    );
+    assert_eq!(beside.check(), Ok(()));
+    for spoil in [
+        |line: &mut pai_msgs::EarlierLine| line.line = "line-6".into(),
+        |line: &mut pai_msgs::EarlierLine| line.words = " ".into(),
+        |line: &mut pai_msgs::EarlierLine| line.start_us = 0,
+    ] {
+        let mut bad = beside.clone();
+        spoil(&mut bad.earlier[0]);
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    // A care turn says so, and any other says nothing of it (contract 0.121).
+    assert_eq!(serde_json::to_value(&after).unwrap().get("care"), None);
+    let care = MindHearRequest {
+        care: true,
+        ..after.clone()
+    };
+    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
     // No words, of a sound that cut an answer (contract 0.110).
     let wordless = MindHearRequest {
         words: String::new(),
@@ -2300,6 +2404,27 @@ fn step() -> Value {
 #[test]
 fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
     let read: ThoughtStep = contract(step(), &["id", "at_us", "cause", "answers"]);
+    // When its newest picture was taken (0.116): a time, or absent.
+    let mut seen = step();
+    seen["seen_at_us"] = json!(4);
+    let seen: ThoughtStep = serde_json::from_value(seen).unwrap();
+    assert!(seen.seen_at_us == Some(4) && seen.check().is_ok());
+    let no_time = ThoughtStep {
+        seen_at_us: Some(0),
+        ..seen
+    };
+    assert!(no_time.check().is_err());
+    // The feeling it holds, and since when (0.116): never after the step.
+    let mut felt = step();
+    felt["felt"] = json!({"kind": "happy", "since_us": 1_000_000});
+    let felt: ThoughtStep = serde_json::from_value(felt).unwrap();
+    assert_eq!(felt.felt.unwrap().kind, pai_msgs::FeltKind::Happy);
+    assert!(felt.check().is_ok());
+    for since_us in [0, felt.at_us + 1] {
+        let mut wrong = felt.clone();
+        wrong.felt.as_mut().unwrap().since_us = since_us;
+        assert!(wrong.check().is_err(), "{since_us}");
+    }
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.cause, StepCause::Change);
     assert_eq!(read.actions[2].kind, ActionKind::Talk);
@@ -2443,12 +2568,23 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
         &["step", "line", "for_me", "at_us"],
     );
     assert_eq!(read.check(), Ok(()));
+    // A line no step will see gets its no without one.
+    let let_go: ThoughtListening = contract(
+        json!({"line": "l-7", "for_me": false, "at_us": 5}),
+        &["line", "for_me", "at_us"],
+    );
+    assert_eq!((let_go.check(), &let_go.step), (Ok(()), &None));
     assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
     declared("thought/listening", ThoughtListening::declaration());
     assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
     for bad in [
         ThoughtListening {
-            step: String::new(),
+            step: Some(String::new()),
+            ..read.clone()
+        },
+        // A yes is a step's alone.
+        ThoughtListening {
+            step: None,
             ..read.clone()
         },
         ThoughtListening {

@@ -135,6 +135,7 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                 start_us: now - 1_000_000,
                 words: None,
                 sound: None,
+                opened: None,
             },
         )
         .unwrap();
@@ -149,6 +150,7 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                 outcome: Went::Cut,
                 why: Some("barge_in".into()),
                 by: Some("voice".into()),
+                by_ask: None,
                 at_us: now,
                 took_ms: 3_000,
             },
@@ -302,6 +304,7 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
         start_us,
         words: None,
         sound: None,
+        opened: None,
     };
     until("received", 0, &mut learn);
 
@@ -326,6 +329,7 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
                     },
                     why: (ask == "ask-1").then(|| "busy".into()),
                     by: None,
+                    by_ask: None,
                     at_us: host_us,
                     took_ms: 40,
                 },

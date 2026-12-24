@@ -627,6 +627,9 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
 #[test]
 fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();
+    // What it did stays, however many asks are passed over after it.
+    let did = told("body", "m-1", Some("l-1"), "move.nod", "did", T0);
+    run.feed(Input::Outcome, "body", T0, did);
     for n in 0..12u64 {
         let at = T0 + n * S;
         let mut outcome = told(
@@ -640,11 +643,16 @@ fn the_last_acts_keep_the_newest_eight() {
         outcome["why"] = json!("paused");
         run.feed(Input::Outcome, "skills", at, outcome);
     }
-    let last = run.world.view(T0 + 12 * S, false).lamp.unwrap().last;
-    assert_eq!(last.len(), 8);
-    assert_eq!(last[0].act, "act4");
-    assert_eq!(last[7].act, "act11");
-    assert_eq!(last[7].why.as_deref(), Some("paused"));
+    let view = run.world.view(T0 + 12 * S, false);
+    view.check().unwrap();
+    let lamp = view.lamp.unwrap();
+    assert_eq!(lamp.last.len(), 1);
+    assert_eq!(lamp.last[0].act, "move.nod");
+    let passed = lamp.passed;
+    assert_eq!(passed.len(), 8);
+    assert_eq!(passed[0].act, "act4");
+    assert_eq!(passed[7].act, "act11");
+    assert_eq!(passed[7].why.as_deref(), Some("paused"));
 }
 
 #[test]
@@ -694,7 +702,9 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     assert!(later.lamp.clone().unwrap().posture.is_none());
     assert!(later.touch.is_some() && later.air.is_some());
     let much_later = run.world.view(T0 + 61 * S, false);
-    assert!(much_later.touch.is_none() && much_later.air.is_none());
+    assert!(much_later.air.is_none());
+    // A touch only grows older: never "nobody touched it".
+    assert_eq!(much_later.touch.unwrap().ms_ago, 61_000);
     // A touch with touch controls off is not one.
     run.feed(
         Input::Touch,
@@ -702,7 +712,8 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
         T0 + 62 * S,
         touch_event(TouchGesture::Tap, false),
     );
-    assert!(run.world.view(T0 + 62 * S, false).touch.is_none());
+    let off = run.world.view(T0 + 62 * S, false).touch.unwrap();
+    assert_eq!((off.kind, off.ms_ago), (TouchGesture::Stroke, 62_000));
 }
 
 #[test]
@@ -751,6 +762,55 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// Contract 0.115: a leaving is told late, with when the last sign of
+/// anyone was: the eyes' own, or a call after it.
+#[test]
+fn a_leaving_says_when_the_last_sign_of_anyone_was() {
+    let left = |called: Option<u64>| {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        run.world.view(T0, false);
+        for s in 1..=200 {
+            if called == Some(s) {
+                run.world.grown.called(T0 + s * S);
+            }
+            let away = u32::try_from(s).unwrap();
+            run.presence(T0 + s * S, away < 20, if away < 20 { 0 } else { away });
+        }
+        let events = run.world.take_events();
+        let told = events
+            .iter()
+            .find(|event| event.kind == WorldEventKind::Left)
+            .unwrap();
+        assert!(told.check().is_ok(), "{told:?}");
+        ((told.at_us - T0) / S, (told.since_us.unwrap() - T0) / S)
+    };
+    assert_eq!(left(None), (80, 0));
+    assert_eq!(left(Some(30)), (90, 30));
+}
+
+/// Contract 0.115: a face out of view, and its name heard, only grow older,
+/// however long the quiet; and the face's last place says which way it went.
+#[test]
+fn a_face_gone_and_a_call_are_told_by_their_age_alone() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).seen, None, "nobody seen yet");
+    let face = json!({"id": "f1", "xmin": 0.8, "ymin": 0.2, "xmax": 1.0, "ymax": 0.6,
+        "confidence": 0.9});
+    seen(&mut run, T0, std::slice::from_ref(&face));
+    let now = run.world.view(T0 + S, false).seen.unwrap();
+    assert_eq!((now.face_ms_ago, now.face_at), (Some(0), None), "in view");
+    seen(&mut run, T0 + 2 * S, &[]);
+    run.world.grown.called(T0 + 10 * S);
+    let later = run.world.view(T0 + 1_800 * S, false);
+    let gone = later.seen.unwrap();
+    assert_eq!(gone.face_ms_ago, Some(1_800_000));
+    assert_eq!(gone.face_at, Some(WorldPlace { x: 0.9, y: 0.4 }));
+    assert_eq!(later.heard.unwrap().called_ms_ago, Some(1_790_000));
+    // Before that, nothing is known: it says for how long it has watched.
+    assert_eq!(later.watching_s, Some(1_800));
 }
 
 /// The eyes' faces said at `at`, and the picture looked at then.
@@ -1552,6 +1612,94 @@ fn the_focus_shows_while_fresh_and_nobody_is_no_focus() {
     assert!(
         said.get("focus").is_none(),
         "left out while not known: {said}"
+    );
+}
+
+/// Contract 0.115: the light at rest, whose it is, since when, and whether
+/// the ring really shows it.
+#[test]
+fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
+    let mut run = Replay::new();
+    let blue = json!({"on": true, "colour": "blue", "level": 3});
+    let warm = json!({"on": true, "colour": "warm", "level": 2});
+    // The replay's wall clock stands still: asked 60 s before its now.
+    let person = json!({"person": warm, "person_at_ms": 1_899_999_940_000_u64});
+    let over = |source: &str, id: Option<&str>, taken: u64| {
+        let mut show = person.clone();
+        show["request"] = json!({"claim": {"source": source, "priority": "skill",
+            "clock_id": "boot", "until_us": taken + 10 * S}, "light": blue});
+        if let Some(id) = id {
+            show["request"]["id"] = json!(id);
+        }
+        show["taken_at_us"] = json!(taken);
+        show
+    };
+    let light = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().light;
+    let begun = T0 + 100 * S;
+    assert_eq!(light(&mut run, begun), None, "nothing said yet");
+    // Nobody has asked since the start: the one the ring kept, since when
+    // isn't known.
+    run.feed(Input::LightShow, "light", begun, json!({}));
+    assert_eq!(light(&mut run, begun), None);
+    run.feed(Input::LightState, "ring", begun, blue.clone());
+    let kept = light(&mut run, begun).unwrap();
+    assert_eq!((kept.whose, kept.since_us), (LightOwner::Person, None));
+    assert_eq!(kept.light.colour, "blue");
+    run.feed(Input::LightShow, "light", begun, person.clone());
+    run.feed(Input::LightDrawn, "ring", begun, warm.clone());
+    let own = light(&mut run, begun).unwrap();
+    assert_eq!((own.whose, own.drawn), (LightOwner::Person, true));
+    assert_eq!(own.since_us, Some(begun - 60 * S), "when they asked");
+    // A skill's, over it, renewed: since it began, and not the person's.
+    for s in 1..=4 {
+        let at = begun + s * S;
+        run.feed(
+            Input::LightShow,
+            "light",
+            at,
+            over("skill:calm", Some("run-4"), at),
+        );
+    }
+    let skills = light(&mut run, begun + 4 * S).unwrap();
+    assert_eq!(skills.whose, LightOwner::Skill);
+    assert_eq!(skills.skill.as_deref(), Some("calm"));
+    assert_eq!(skills.ask.as_deref(), Some("run-4"));
+    assert_eq!(skills.since_us, Some(begun + S));
+    // Asked for again under a new id, as the stream does at each step: the
+    // same light, since the same time.
+    run.feed(
+        Input::LightShow,
+        "light",
+        begun + 4 * S,
+        over("skill:calm", Some("run-5"), begun + 4 * S),
+    );
+    let again = light(&mut run, begun + 4 * S).unwrap();
+    assert_eq!(again.ask.as_deref(), Some("run-5"));
+    assert_eq!(again.since_us, skills.since_us);
+    // A talk's face is over it: the ring says nothing of it.
+    assert!(!skills.drawn);
+    run.feed(Input::LightDrawn, "ring", begun + 4 * S, blue.clone());
+    assert!(light(&mut run, begun + 4 * S).unwrap().drawn);
+    // Given back: the person's again, since they asked for it.
+    run.feed(Input::LightShow, "light", begun + 5 * S, person.clone());
+    let back = light(&mut run, begun + 5 * S).unwrap();
+    assert_eq!((back.whose, back.since_us), (own.whose, own.since_us));
+    // Each asker by its name, in this one place.
+    for (source, whose) in [
+        ("pai-act", LightOwner::Lamp),
+        ("expression-notice", LightOwner::Mood),
+        ("control:c_1", LightOwner::Computer),
+        ("cloud", LightOwner::App),
+        ("someone", LightOwner::Part),
+    ] {
+        let at = begun + 6 * S;
+        run.feed(Input::LightShow, "light", at, over(source, None, at));
+        assert_eq!(light(&mut run, at).unwrap().whose, whose, "{source}");
+    }
+    assert_eq!(
+        light(&mut run, begun + 10 * S),
+        None,
+        "pai-light went silent"
     );
 }
 

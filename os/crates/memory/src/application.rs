@@ -312,6 +312,10 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         if pages.is_err() {
             log("the pages could not start; serving without them");
         }
+        // Not said, a reader keeps what it has.
+        if server.telling_pages(root, log).is_err() {
+            log("changed pages are not told: memory/pages could not be opened");
+        }
     }
     Ok(server)
 }

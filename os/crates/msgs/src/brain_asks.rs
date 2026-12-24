@@ -75,6 +75,43 @@ pub struct MindHearRequest {
     /// before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<CutHeard>,
+    /// The lines called before this one and never asked, as this one began over them, oldest
+    /// first: each a line of its own (contract 0.117).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<EarlierLine>,
+    /// The voice makes this a care turn: this line or one in `earlier` says a person might harm
+    /// themselves, or asks who to call after one. The mind journals neither its words nor its
+    /// answer (contract 0.121).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
+}
+
+/// A line asked beside a newer one ([`MindHearRequest::earlier`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierLine {
+    pub line: String,
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<PersonSlot>,
+    pub called: Called,
+    pub start_us: u64,
+}
+
+impl EarlierLine {
+    fn check(&self) -> Result<(), Invalid> {
+        check_id("earlier.line", &self.line)?;
+        if self.words.trim().is_empty() || self.words.len() > MindHearRequest::WORDS_MOST {
+            return invalid(format!(
+                "earlier.words: 1 to {} bytes",
+                MindHearRequest::WORDS_MOST
+            ));
+        }
+        self.called.check()?;
+        if self.start_us == 0 {
+            return invalid("earlier.start_us is 0".into());
+        }
+        Ok(())
+    }
 }
 
 /// How much of a cut answer was heard ([`MindHearRequest::cut`]).
@@ -116,6 +153,12 @@ impl MindHearRequest {
         }
         if let Some(cut) = &self.cut {
             check_id("cut.line", &cut.line)?;
+        }
+        for earlier in &self.earlier {
+            earlier.check()?;
+            if earlier.line == self.line {
+                return invalid("an earlier line is not this one".into());
+            }
         }
         Ok(())
     }

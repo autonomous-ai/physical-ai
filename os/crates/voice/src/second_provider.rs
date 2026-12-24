@@ -84,6 +84,7 @@ pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
 pub mod net;
+mod overtaken;
 mod own_echo;
 pub mod probe;
 pub mod same_caller;
@@ -1721,10 +1722,151 @@ pub type LineVoiced = Arc<dyn Fn(u64, same_caller::Voiced) + Send + Sync>;
 /// them, by its request, with when it was said, before anything waits or
 /// judges it ([`Engine::telling_words_back`]).
 pub type WordsBack = Arc<dyn Fn(u64, (u64, u64), &str) + Send + Sync>;
-/// Told every spoken line's words by its own request, once they are whole,
-/// answered or not, and whether `voice/heard` says them too
+/// Told every spoken line's words by its own request, once each, as soon as
+/// they are whole and before anything judges the line: the person's alone
+/// ([`persons_words`]), and none for a line whose words never come
 /// ([`Engine::telling_every_line`]).
-pub type EveryLine = Arc<dyn Fn(u64, &str, bool) + Send + Sync>;
+pub type EveryLine = Arc<dyn Fn(u64, &str) + Send + Sync>;
+
+/// `words` are asked of the mind in `context`'s turn, with the lines waiting
+/// beside them ([`overtaken`]). `harm`: they say a person might harm
+/// themselves.
+async fn ask_mind(
+    shared: &Shared,
+    context: (u64, Option<crate::memory_scope::ScopeLease>),
+    words: String,
+    turn: SpokenTurn,
+    times: Arc<Mutex<Times>>,
+    harm: bool,
+) {
+    let request = context.0;
+    // Care and the exclusion from memory apply to every mind, and to every
+    // line this turn asks. The regional line is delivered separately from the
+    // reply.
+    if let Some(care) = &shared.care {
+        let now = Instant::now();
+        let beside = shared.overtaken.beside(request);
+        let asks = care.holds(now)
+            && (crate::care_line::asks_who_to_call(&words)
+                || beside
+                    .iter()
+                    .any(|line| crate::care_line::asks_who_to_call(&line.words)));
+        if harm || asks || beside.iter().any(|line| line.harm) {
+            care.mark(now, asks);
+            care.turn(request);
+            crate::remember::keep_out(request);
+            crate::care_line::hold_from_summary(request);
+        }
+    }
+    shared.let_out_by_the_rule(request);
+    if let Some(heard) = &shared.words_heard {
+        heard(request, &words);
+    }
+    answer(
+        shared,
+        context,
+        words,
+        Asker::Spoken,
+        Some(turn),
+        None,
+        Vec::new(),
+        times,
+        None,
+        None,
+    )
+    .await;
+}
+
+/// What `request`'s turn asks when it has no words of its own to ask: the
+/// newest line called before it and never asked ([`overtaken`]), as that line,
+/// with any older ones beside it.
+async fn asked_in_its_place(shared: &Shared, request: u64) -> Option<overtaken::Overtook> {
+    let mut older = shared.overtaken.take(request).await;
+    let line = older.pop()?;
+    eprintln!(
+        "pai-voice second: request {request}: request {} was called, its words or verdict in only after this line began: asked now",
+        line.request
+    );
+    crate::hearing::asked_for(request, line.request);
+    shared.overtaken.ask_beside(request, older);
+    Some(line)
+}
+
+/// Whether `words` say a person might harm themselves, and aren't the lamp's
+/// own care line heard back (`PAI_CARE_LINE`, #7689).
+fn harm_said(shared: &Shared, words: &str) -> bool {
+    shared.care.as_ref().is_some_and(|care| {
+        crate::care_line::said_harm(words) && !care.own_line_heard(words, Instant::now())
+    })
+}
+
+/// The overtaken line `request` to ask, once settled, if its verdict is one
+/// the voice asks. Words of self-harm are asked whatever it is, so they wait
+/// for none, as in a turn of their own.
+async fn overtook(
+    settled: &crate::settled::Settled,
+    request: u64,
+    words: String,
+    harm: bool,
+) -> Option<overtaken::Overtook> {
+    if harm {
+        let why = if crate::attention::called_by_name_on(&words, true) {
+            pai_msgs::CalledWhy::Name
+        } else {
+            pai_msgs::CalledWhy::Window
+        };
+        return Some(overtaken::Overtook {
+            request,
+            words,
+            why,
+            harm,
+        });
+    }
+    let verdict = settled.of(request).await?;
+    let verdict = &verdict;
+    let asks = matches!(
+        crate::settled::answered(verdict),
+        crate::attention::Verdict::Play(_)
+    );
+    let why = verdict.called.why.filter(|_| asks)?;
+    Some(overtaken::Overtook {
+        request,
+        words,
+        why,
+        harm,
+    })
+}
+
+/// Who a line's words are still owed to; none once told. Shared with
+/// [`overtaken`], which tells them for a turn dropped with its words in.
+type Owed = Arc<Mutex<Option<EveryLine>>>;
+
+/// A spoken line's words, owed to [`EveryLine`]: told once, and told as none
+/// when its turn ends any other way (its speech to text failed, or a newer
+/// line, a stop or the privacy switch dropped it), so no reader of a line
+/// waits for words that will not come.
+struct WordsOwed {
+    request: u64,
+    every: Owed,
+    /// Told as the turn is over, however it ends.
+    overtaken: Arc<overtaken::Overtaken>,
+}
+
+impl WordsOwed {
+    fn tell(&mut self, words: &str) {
+        let every = self.every.lock().ok().and_then(|mut every| every.take());
+        if let Some(every) = every {
+            every(self.request, words);
+        }
+    }
+}
+
+impl Drop for WordsOwed {
+    fn drop(&mut self) {
+        self.tell("");
+        self.overtaken.turn_over(self.request);
+    }
+}
 /// Whether the lamp's own last line before `request` was a question, in a
 /// conversation going on (`worker::lamp_just_asked`): then a checked sound
 /// with a word in it is the person's answer, as on the Live route.
@@ -2061,6 +2203,12 @@ struct Shared {
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
     every_line: Option<EveryLine>,
+    /// Told each spoken request as it begins ([`Engine::telling_each_start`]).
+    each_start: Option<Arc<dyn Fn(u64) + Send + Sync>>,
+    /// What each line was, as `pai-call` settled it ([`Engine::settling`]).
+    settled: Option<Arc<crate::settled::Settled>>,
+    /// The lines a newer one began over, still to be asked ([`overtaken`]).
+    overtaken: Arc<overtaken::Overtaken>,
     asked: Option<Asked>,
     /// `PAI_SHORT_REPLIES_CARRY` (#8772): whether a conversation is going on
     /// for a checked sound ([`Engine::carrying_short_sounds_in_conversation`]).
@@ -5386,6 +5534,9 @@ impl Engine {
                 voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
+                each_start: None,
+                settled: None,
+                overtaken: Arc::default(),
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
@@ -5646,6 +5797,7 @@ impl Engine {
         if self.privacy.replace(now).is_some_and(|was| was != now) {
             // Nor is a line over before its words were in heard to its end.
             self.heard_out.clear();
+            self.shared.overtaken.let_go(u64::MAX);
             if let Ok(mut proof) = self.shared.setup_authority.lock() {
                 *proof = None;
             }
@@ -7800,6 +7952,26 @@ impl Engine {
         self
     }
 
+    /// Each spoken request is told to `begun` as its turn begins here, so a
+    /// line that never reached the engine is known to have been dropped
+    /// ([`crate::hearing::begun`]). Before any turn only.
+    pub fn telling_each_start(mut self, begun: Arc<dyn Fn(u64) + Send + Sync>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.each_start = Some(begun);
+        }
+        self
+    }
+
+    /// Each spoken line is what `pai-call` says it was, and its turn waits
+    /// for that (contract 0.114, [`crate::settled::Settled`]). Before any
+    /// turn only.
+    pub fn settling(mut self, settled: Arc<crate::settled::Settled>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.settled = Some(settled);
+        }
+        self
+    }
+
     /// A spoken request whose words name one of the staff is asked with the
     /// Live route's note beside them (`PAI_STAFF_NOTE=on`,
     /// `crate::staff_note`). Before any turn only.
@@ -9200,6 +9372,9 @@ impl Engine {
                 if let Some(ahead) = &self.shared.note_ahead {
                     (ahead.begin)(told_scope(&self.shared, lease.as_ref()));
                 }
+                if let Some(begun) = &self.shared.each_start {
+                    begun(request);
+                }
                 let task = tokio::spawn(spoken(
                     self.shared.clone(),
                     (
@@ -9213,6 +9388,11 @@ impl Engine {
                         },
                         lease,
                         marks.clone(),
+                        WordsOwed {
+                            request,
+                            every: Arc::new(Mutex::new(self.shared.every_line.clone())),
+                            overtaken: self.shared.overtaken.clone(),
+                        },
                     ),
                     heard,
                     checked,
@@ -9488,6 +9668,7 @@ impl Engine {
                 }
             }
             ProviderInput::TurnOpened { request, .. } => {
+                crate::hearing::opened_by_a_computer(request);
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
                 }
@@ -10259,6 +10440,7 @@ impl Engine {
         }
         self.superseded = None;
         self.heard_out.clear();
+        self.shared.overtaken.let_go(through.saturating_add(1));
         if let Ok(mut waits) = self.shared.name_waits.lock() {
             waits.take();
         }
@@ -10426,6 +10608,11 @@ impl Engine {
                 return false;
             }
             back.1 = Some(tell);
+            // Its name carried to no line, it is asked as any other
+            // ([`overtaken`]).
+            if self.shared.settled.is_some() {
+                self.shared.overtaken.heard_out(request);
+            }
         }
         let wait = NameWait {
             request,
@@ -10471,11 +10658,37 @@ impl Engine {
                 let out = !back.0;
                 if out {
                     back.1 = Some(nobody);
+                    // Under this lock, so before its task can be over.
+                    if self.shared.settled.is_some() {
+                        self.shared.overtaken.heard_out(turn.request);
+                    }
                 }
                 out
             });
         if out {
             self.hear_out_turn(turn);
+            return;
+        }
+        // Its words are in and it is not asked yet: awaited apart from its
+        // turn, for the newer line's to ask it ([`overtaken`]). Onboarding's
+        // sentence is only counted.
+        if let Some(settled) = self.shared.settled.clone()
+            && !turn.marks.count_only.load(Ordering::Acquire)
+            && let Some(line) = self.shared.overtaken.apart(turn.request)
+        {
+            let (request, overtaken) = (turn.request, self.shared.overtaken.clone());
+            let every = line.owed.lock().ok().and_then(|mut every| every.take());
+            if let Some(every) = every {
+                every(request, &line.words);
+            }
+            tokio::spawn(async move {
+                tokio::select! {
+                    line = overtook(&settled, request, line.words, line.harm) => {
+                        overtaken.settled(request, line);
+                    }
+                    () = overtaken.gone(request) => {}
+                }
+            });
         }
     }
 
@@ -11441,6 +11654,7 @@ async fn spoken(
         SpokenTurn,
         Option<crate::memory_scope::ScopeLease>,
         Arc<Marks>,
+        WordsOwed,
     ),
     mut heard: mpsc::Receiver<LinePart>,
     checked: Option<Arc<AtomicBool>>,
@@ -11448,7 +11662,7 @@ async fn spoken(
     before: Option<String>,
     continues_from: Option<u64>,
 ) {
-    let (mut turn, scope, marks) = context;
+    let (mut turn, scope, marks, mut owed) = context;
     // Captured at Start-arm entry, before begin or any other callbacks:
     // neither a delayed callback nor a task first polled after forgetting
     // may adopt the new generation for this already-processing line.
@@ -11768,7 +11982,24 @@ async fn spoken(
     // told or kept.
     let superseded = marks.words_back.lock().ok().and_then(|mut back| {
         back.0 = true;
-        back.1.take()
+        let tell = back.1.take();
+        // Kept from here until it is asked, so that a line beginning at any
+        // moment between finds it ([`overtaken`]). Under this lock, which
+        // that line's start takes first.
+        if tell.is_none()
+            && agent
+            && shared.settled.is_some()
+            && let Ok(words) = &finished
+        {
+            let words = persons_words(&shared, request, words, &said, &marks);
+            if !words.trim().is_empty() {
+                let harm = harm_said(&shared, &words);
+                shared
+                    .overtaken
+                    .keep(request, words, harm, owed.every.clone());
+            }
+        }
+        tell
     });
     if let Some(tell) = superseded {
         // Only within its 2.5 s: words later than that carry nothing.
@@ -11781,11 +12012,12 @@ async fn spoken(
             // line with no words of its own ([`said_by_the_name`]).
             .is_some_and(|at| tokio::time::Instant::now() <= at + WORDS_OUT_FOR);
         let back = finished.as_ref().ok().filter(|_| in_time).cloned();
-        if let Some(every) = &shared.every_line
-            && let Some(words) = &back
-            && !marks.in_the_next.load(Ordering::Acquire)
-        {
-            every(request, words, false);
+        let own = back
+            .as_ref()
+            .filter(|_| !marks.in_the_next.load(Ordering::Acquire))
+            .map(|words| persons_words(&shared, request, words, &said, &marks));
+        if let Some(words) = &own {
+            owed.tell(words);
         }
         // Heard out ([`Engine::hear_out`]): for that alone.
         if tell.is_closed() {
@@ -11797,6 +12029,14 @@ async fn spoken(
                     "did not come back"
                 }
             );
+            // Called, it is asked in the newer line's turn ([`overtaken`]).
+            if let (Some(settled), Some(words)) = (&shared.settled, own)
+                && !words.trim().is_empty()
+            {
+                let harm = harm_said(&shared, &words);
+                let line = overtook(settled, request, words, harm).await;
+                shared.overtaken.settled(request, line);
+            }
             return;
         }
         if back.is_some()
@@ -11862,6 +12102,21 @@ async fn spoken(
                 &error,
                 finishing.elapsed(),
             );
+            if agent
+                && shared.settled.is_some()
+                && let Some(line) = asked_in_its_place(&shared, request).await
+            {
+                ask_mind(
+                    &shared,
+                    (request, scope),
+                    line.words,
+                    turn,
+                    times,
+                    line.harm,
+                )
+                .await;
+                return;
+            }
             shared.stages(request, &times).await;
             return shared
                 .fail(request, FailedStage::AwaitingResponse, &error)
@@ -11882,8 +12137,15 @@ async fn spoken(
     // as a cough). A stop among them is the stop it was
     // (`PAI_SPOKEN_STOP_ENDS`). Other partial words allow a repeat question.
     let on_the_way = words_on_the_way(&text, interim.clone(), marks.over_the_lamps_voice);
+    // Whether a line is a stop is `pai-call`'s to say (contract 0.114): it is
+    // told the words there were, and none is picked here for being one.
+    let settles = shared.settled.is_some();
     let text = match on_the_way.as_deref() {
-        Some(words) if shared.spoken_stop_ends && crate::spoken_stop::is_stop_request(words) => {
+        Some(words)
+            if !settles
+                && shared.spoken_stop_ends
+                && crate::spoken_stop::is_stop_request(words) =>
+        {
             eprintln!(
                 "pai-voice second: request {request}: its final words came back empty, but its {} words on the way were a stop: taken as said",
                 words.split_whitespace().count()
@@ -11896,14 +12158,20 @@ async fn spoken(
     // came a stop phrase while the commit waited for them (#5076, lamp-52e6
     // on 4 Nov: "Stop, Lamp." over a story, its own words back empty or
     // "Start land."): the stop it was (`PAI_STOP_WORDS_COMMIT_WAITS`).
-    let text = match marks
+    let stop_words = marks
         .stop_words
         .lock()
         .ok()
-        .and_then(|mut words| words.take())
-    {
+        .and_then(|mut words| words.take());
+    // The words told for a line whose final ones came back empty: those that
+    // were there on the way, or its yield's, whatever they say.
+    let early_words = (settles && text.trim().is_empty())
+        .then(|| on_the_way.clone().or_else(|| stop_words.clone()))
+        .flatten();
+    let text = match stop_words {
         Some(words)
-            if !crate::spoken_stop::is_stop_request(&text)
+            if !settles
+                && !crate::spoken_stop::is_stop_request(&text)
                 && crate::spoken_stop::is_stop_request(&words) =>
         {
             eprintln!(
@@ -12667,6 +12935,7 @@ async fn spoken(
     // no answer to it to keep or say, and no later request begins with it:
     // not its words, nor its sound (dropped at `CountOnly`).
     if marks.count_only.load(Ordering::Acquire) {
+        owed.tell(&persons_words(&shared, request, &text, &said, &marks));
         drop(prepared.take());
         if shared
             .emit(ProviderOutput::Transcript {
@@ -12711,9 +12980,11 @@ async fn spoken(
     {
         thread.line_heard(request, std::time::Instant::now());
     }
-    if let Some(every) = &shared.every_line {
-        every(request, &text, true);
-    }
+    let words = early_words
+        .as_deref()
+        .filter(|_| text.trim().is_empty())
+        .unwrap_or(&text);
+    owed.tell(&persons_words(&shared, request, words, &said, &marks));
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -13212,12 +13483,10 @@ async fn spoken(
             if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.own_echo_held(request);
             }
-            crate::hearing::own_echo(request, None);
             (true, None)
         }
         own_echo::Echo::Stripped(kept, line) => {
             eprintln!("{line}");
-            crate::hearing::own_echo(request, Some(&kept));
             (false, Some(kept))
         }
     };
@@ -13238,19 +13507,39 @@ async fn spoken(
     // `PAI_CARE_LINE` (#7689): words of self-harm are never held by the
     // said-to-me rule (the first builder's P2 on #7752): they are answered,
     // and the care line follows, whoever said them.
-    let care_caught = !empty
-        && !held
-        && !echoed
-        && shared.care.as_ref().is_some_and(|care| {
-            crate::care_line::said_harm(&text) && !care.own_line_heard(&text, Instant::now())
-        });
+    let care_caught = !empty && !held && !echoed && harm_said(&shared, &text);
+    // What the line was is `pai-call`'s to say, from the words told above
+    // (contract 0.114): the turn waits for it, and nothing here judges.
+    // Words of self-harm are answered whatever it says, so they wait for
+    // nothing.
+    let judged = match &shared.settled {
+        Some(settled) if !echoed && !care_caught => settled.of(request).await,
+        _ => None,
+    };
+    let kind = judged.as_ref().and_then(|verdict| verdict.kind);
+    let stop_judged = kind == Some(pai_msgs::CallKind::Stop);
+    // A stop or a pause: what it cut short is let go, not said in its place.
+    let asked_quiet = |words: &str| {
+        if settles {
+            stop_judged || kind == Some(pai_msgs::CallKind::Pause)
+        } else {
+            says_stop(words)
+        }
+    };
+    // Words of self-harm wait for no older line either.
+    if settles && (care_caught || asked_quiet(&text)) {
+        shared.overtaken.let_go(request);
+    }
     // The rule judges this very line (`carried_past_silent_undone`).
     let heed_ran = shared.heed.is_some() && !echoed && !empty && !held && !care_caught;
     // `PAI_NAME_WORDS`: a line only the second read of its wake segment
     // decides waits for one that is out, at most `name_rule::SEGMENT_WAIT`
     // from when it was sent. Sure by its score, or its own words opening
     // with the call or with "OK Lamp", it waits for nothing.
-    if heed_ran && let Some(rule) = &shared.name_rule {
+    if heed_ran
+        && !settles
+        && let Some(rule) = &shared.name_rule
+    {
         let own = said.lock().map_or(0, |said| said.0);
         let began = match &name_of {
             Some(name) if name.said_from != 0 && own != 0 => own.min(name.said_from),
@@ -13507,17 +13796,27 @@ async fn spoken(
             .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1))
     };
     let caller_hold = matches!(heeded, Some(SIMPLE_HELD));
-    let quiet_run_stop = !marks.over_the_lamps_voice
+    let run_stopped = if settles {
+        (stop_judged && !marks.over_the_lamps_voice)
+            .then(|| crate::made_run::run_stopped(Instant::now()))
+            .flatten()
+    } else if !marks.over_the_lamps_voice
         && !echoed
         && !went_on
         && !empty
-        && (!just_after || (caller_hold && crate::wait_words::only_a_stop(&text) && !could_be_echo()))
-        && crate::made_run::quiet_stop_taken(
+        && (!just_after
+            || (caller_hold && crate::wait_words::only_a_stop(&text) && !could_be_echo()))
+    {
+        crate::made_run::quiet_stop_taken(
             &text,
             name_of.is_some() || heard_at.is_some() || name_at_start(&text),
             heed_ran && heeded.is_none(),
             Instant::now(),
         )
+    } else {
+        None
+    };
+    let quiet_run_stop = run_stopped
         .inspect(|skill| {
             eprintln!(
                 "pai-voice second: request {request}: a stop said to the lamp while it is quiet, the run of {skill} under way: it ends the run (#8475)"
@@ -13534,7 +13833,9 @@ async fn spoken(
         && caller_hold
         && crate::wait_words::only_a_stop(&text)
         && !crate::pause_in::just_judged(pai_bus::monotonic_us());
-    if (shared.spoken_stop_ends
+    if stop_judged
+        || (!settles
+        && shared.spoken_stop_ends
         && !echoed
         && !held
         && !went_on
@@ -13553,9 +13854,7 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
-        // Said to the lamp, so told as answered: without a verdict the line is
-        // over only 3 s later (`hearing::VERDICT_WAIT_US`), and `pai-call`'s
-        // stop with it (hear-m2, #12464, 24 Dec: 2.7 to 2.8 s in 7 of 7).
+        // Said to the lamp, so told as answered.
         if let Some(told) = shared.verdicts.as_ref() {
             told(request, pai_msgs::TurnVerdict::Answered);
         }
@@ -13674,7 +13973,7 @@ async fn spoken(
         // A stop or "never mind" withdraws them: never asked again, in its
         // place or joined to it.
         .filter(|carried| {
-            let stop = says_stop(&text);
+            let stop = asked_quiet(&text);
             if stop {
                 eprintln!(
                     "pai-voice second: request {}'s words, cut short, are let go: request {request} says stop or never mind",
@@ -13758,6 +14057,25 @@ async fn spoken(
             .as_ref()
             .is_some_and(|words| words.trim().is_empty())
     {
+        // Not asked itself, whatever begins from here on.
+        shared.overtaken.not_asked(request);
+        // A line called before this one began, and never asked, is asked in
+        // its place ([`overtaken`]).
+        if agent
+            && settles
+            && let Some(line) = asked_in_its_place(&shared, request).await
+        {
+            ask_mind(
+                &shared,
+                (request, scope),
+                line.words,
+                turn,
+                times,
+                line.harm,
+            )
+            .await;
+            return;
+        }
         if let Ok(mut last) = shared.held_last.lock() {
             *last = Some(request);
         }
@@ -13793,9 +14111,9 @@ async fn spoken(
         // lamp, 22 Dec 02:06: request 611's answer dropped by request 612,
         // its words on the way thrown away, and the journal said nothing).
         let says_kept = if empty {
-            heeded.is_none() && on_the_way.is_none()
+            heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            !says_stop(&text)
+            !asked_quiet(&text)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle
@@ -13848,6 +14166,7 @@ async fn spoken(
                 && heeded.is_none()
                 && on_the_way.is_none()
                 && line_words.is_none()
+                && !asked_quiet("")
                 && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
             {
                 say_rest_in_place(&shared, request, cut, rest).await;
@@ -14206,35 +14525,28 @@ async fn spoken(
                 .unwrap_or(words),
             false => words,
         };
-        // Care and the exclusion from memory apply to every mind.
-        // The regional line is delivered separately from the reply.
-        if let Some(care) = &shared.care {
-            let now = Instant::now();
-            let asks = care.holds(now) && crate::care_line::asks_who_to_call(&words);
-            if care_caught || asks {
-                care.mark(now, asks);
-                care.turn(request);
-                crate::remember::keep_out(request);
-                crate::care_line::hold_from_summary(request);
+        // Words of self-harm in either reading.
+        let harm = care_caught || harm_said(&shared, &words);
+        // And the lines called before it that were never asked, beside it
+        // ([`overtaken`]).
+        if settles {
+            // Read again, and kept while the older ones are waited for: overtaken
+            // meanwhile, the next line's turn asks them all.
+            shared.overtaken.read_again(request, &words, harm);
+            let older = shared.overtaken.take(request).await;
+            if !shared.overtaken.asked(request) {
+                shared.overtaken.put_back(older);
+                return;
             }
+            for line in &older {
+                eprintln!(
+                    "pai-voice second: request {request}: request {} was called and never asked: asked with this line",
+                    line.request
+                );
+            }
+            shared.overtaken.ask_beside(request, older);
         }
-        shared.let_out_by_the_rule(request);
-        if let Some(heard) = &shared.words_heard {
-            heard(request, &words);
-        }
-        answer(
-            &shared,
-            (request, scope),
-            words,
-            Asker::Spoken,
-            Some(turn),
-            None,
-            Vec::new(),
-            times,
-            None,
-            None,
-        )
-        .await;
+        ask_mind(&shared, (request, scope), words, turn, times, harm).await;
         return;
     }
     // `PAI_SIMPLE_CALL`: let out by the rule, so its words may be answered
@@ -16683,6 +16995,35 @@ fn own_echo_of(
     marks: &Marks,
 ) -> own_echo::Echo {
     against_the_lamps_answer(shared, request, heard, said, marks, own_echo::judge)
+}
+
+/// `request`'s words `heard` without the lamp's own among them, for the
+/// hearing ([`EveryLine`]): none when they are only its own heard back. As
+/// the turn itself judges them later, on the line's own words alone: those
+/// joined from another line are that line's.
+fn persons_words(
+    shared: &Shared,
+    request: u64,
+    heard: &str,
+    said: &Mutex<(u64, u64)>,
+    marks: &Marks,
+) -> String {
+    let now = std::time::Instant::now();
+    // Both asked, so an expired clash is let go here.
+    let yes = crate::skill_write_yes::awaited(now);
+    if (crate::made_clash::awaited(now) || yes)
+        && own_yes_echo_of(shared, request, heard, said, marks).is_some()
+    {
+        return String::new();
+    }
+    if !shared.own_echo {
+        return heard.to_owned();
+    }
+    match own_echo_of(shared, request, heard, said, marks) {
+        own_echo::Echo::Held(_) => String::new(),
+        own_echo::Echo::Stripped(kept, _) if !crate::onboarding::walk_v2::try_words(heard) => kept,
+        _ => heard.to_owned(),
+    }
 }
 
 /// [`own_echo::in_tail_with_its_words`] for `request`'s words `heard`, as
@@ -21227,7 +21568,8 @@ async fn answer(
     // goes before it.
     // A stop said over a parked look ends it with no still sent
     // ([`stop_parked_look`]); any other line may carry it.
-    let stop_line = heard && says_stop(&said);
+    // One `pai-call` settles never comes here as a stop.
+    let stop_line = heard && shared.settled.is_none() && says_stop(&said);
     // `PAI_LOOK_SAYS_AT_ONCE`: a later spoken line lets go an earlier line's
     // look phrase said at once, unless that look may still come.
     if heard && shared.look_says_at_once {
@@ -21560,7 +21902,9 @@ async fn answer(
     // to be broken (`PAI_NO_WORDS_AGAIN`): "Lamp, stop." or "Lamp, never
     // mind." is rightly answered with nothing (the Reviewer-lead's P2 on
     // #3712).
-    let by_name = crate::attention::begins_with_the_name(&said) && !says_stop(&said);
+    // One `pai-call` settles never comes here as a stop.
+    let by_name = crate::attention::begins_with_the_name(&said)
+        && (shared.settled.is_some() || !says_stop(&said));
     // The line's words, for whether it asks more than an answer at once
     // covers, and whether it asked for a reminder
     // (`PAI_SECOND_SAY_WITH_CALL`, #2135).

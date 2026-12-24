@@ -8,15 +8,18 @@
 //! A line is handed over once, whatever happens: the mind may act on it. A
 //! stream dropped (the lamp was talked over, told to stop, or touched) stops
 //! the mind's answer within [`pai_bus::service::KEEP_EVERY`] or so.
-use super::net::{self, ChatEvent};
+use super::{
+    net::{self, ChatEvent},
+    overtaken::Overtook,
+};
 use futures_util::{
     StreamExt,
     stream::{self, BoxStream},
 };
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, Called, CalledWhy, HearingTurn, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest,
+    AnswerEnd, Called, CalledWhy, EarlierLine, HearingTurn, MindHearReply, MindHearRequest,
+    MindWordsReply, MindWordsRequest,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -59,6 +62,10 @@ pub struct AgentLine {
     /// The request whose answer was cut last, and how many of its characters
     /// were heard, spaces left out.
     pub cut: Option<(u64, u32)>,
+    /// The lines called before it and never asked ([`super::overtaken`]).
+    pub earlier: Vec<Overtook>,
+    /// A care turn ([`crate::care_line::Care::is_turn`]).
+    pub care: bool,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -174,8 +181,7 @@ impl MindAsk {
 
 /// `line` as the mind takes it: under the id `hearing/line` has for it, so
 /// the mind's decision and memory's recall are of the same line, else one of
-/// the voice's own: a line typed at a computer has none, and a line the
-/// person has already followed with another is no longer the one kept. Its
+/// the voice's own: a line typed at a computer has none. Its
 /// `who` is the one `hearing/line` placed that line on; a line of the
 /// voice's own id is placed on nobody.
 fn request(
@@ -185,20 +191,45 @@ fn request(
 ) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
     let turn = turn_heard(bus, line.request, now);
-    let id = turn.as_ref().map_or_else(own_id, |turn| turn.line.clone());
+    let id = crate::hearing::line_of(line.request)
+        .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
+        .unwrap_or_else(own_id);
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).
         who: crate::hearing::placed(&id),
-        line: id,
         words: line.words.trim().to_owned(),
         called: Called {
             open: true,
             why: Some(line.why),
         },
-        // When the turn's state began, the nearest time this side has.
-        start_us: turn.map_or(now, |turn| turn.since_us).max(1),
+        // As its own `hearing/line` said it, else when the turn's state began,
+        // the nearest time this side has.
+        start_us: crate::hearing::began(&id)
+            .or_else(|| turn.map(|turn| turn.since_us))
+            .unwrap_or(now)
+            .max(1),
+        line: id,
         cut,
+        care: line.care,
+        // One with no line of its own was never judged, so never called.
+        earlier: line
+            .earlier
+            .iter()
+            .filter_map(|earlier| {
+                let id = crate::hearing::line_of(earlier.request)?;
+                Some(EarlierLine {
+                    words: earlier.words.trim().to_owned(),
+                    who: crate::hearing::placed(&id),
+                    called: Called {
+                        open: true,
+                        why: Some(earlier.why),
+                    },
+                    start_us: crate::hearing::began(&id).unwrap_or(now).max(1),
+                    line: id,
+                })
+            })
+            .collect(),
     };
     request
         .check()
