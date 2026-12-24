@@ -292,46 +292,23 @@ impl Server {
         Ok(())
     }
 
-    /// Keep the plain pages (`crate::pages`): a watcher on the bus at `root`
-    /// adds each `thought/step`'s notes to today's page, and `memory/page`
-    /// reads them. It ends with the server.
-    /// The steps are read on `clock` (`--clock-file`), as `memory/ahead`'s watcher reads its
-    /// topics: a scene's steps are stamped on the scene's clock.
-    pub fn keeping_pages(
-        &mut self,
-        root: &Path,
-        clock: &crate::ahead::Clock,
-        pages: crate::pages::Pages,
-        log: fn(&str),
-    ) -> io::Result<()> {
-        let steps = crate::pages::steps(&clock.bus(root)?)?;
-        self.keeping_pages_on(steps, pages, log)?;
-        // On the host's clock, as every ask of a page is. Not said, a reader keeps what it has.
-        let told = self.pages.clone().map(|pages| {
-            crate::pages::tell(
-                &pai_bus::Bus::new(root)?,
-                pages,
-                Arc::clone(&self.stop),
-                log,
-            )
-        });
-        if let Some(Err(_)) = told {
-            log("changed pages are not told: memory/pages could not be opened");
-        }
-        Ok(())
+    /// Keep the plain pages (`crate::pages`): `memory/note` writes on them and `memory/page` reads
+    /// them.
+    pub fn keeping_pages(&mut self, pages: crate::pages::Pages) {
+        self.pages = Some(Arc::new(pages));
     }
 
-    /// [`Self::keeping_pages`] on a reader of `thought/step` already open:
-    /// a test names its senders.
-    pub fn keeping_pages_on(
-        &mut self,
-        steps: pai_bus::Subscriber,
-        pages: crate::pages::Pages,
-        log: fn(&str),
-    ) -> io::Result<()> {
-        let pages = Arc::new(pages);
-        crate::pages::watch_on(steps, Arc::clone(&pages), Arc::clone(&self.stop), log)?;
-        self.pages = Some(pages);
+    /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
+    /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
+    pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {
+        if let Some(pages) = &self.pages {
+            crate::pages::tell(
+                &pai_bus::Bus::new(root)?,
+                Arc::clone(pages),
+                Arc::clone(&self.stop),
+                log,
+            )?;
+        }
         Ok(())
     }
 

@@ -8,13 +8,13 @@
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
-//! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and a called one (its name, a touch, the
-//! 20 s after the lamp's words) reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
+//! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-call` settles
+//! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, HearingLine, HearingTurn,
     LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest, PhrasesEnd, SaidLine, Speech, TouchEvent, TurnState, Voice, VoicePhrase,
+    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoicePhrase,
     VoiceState, WordMark,
 };
 use serde_json::{Value, json};
@@ -478,12 +478,10 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
-    // The line said last, still open on `hearing/turn`.
-    let mut open_turn: Option<HearingTurn> = None;
+    // The line said last, still open on `hearing/turn`, and since when.
+    let mut open_turn: Option<(HearingTurn, Instant)> = None;
     let mut speaks =
         bus.subscribe_typed(VoiceState::TOPIC, "sim_mind_hand_over", VoiceState::TYPE)?;
-    let mut touches =
-        bus.subscribe_typed(TouchEvent::TOPIC, "sim_mind_hand_over", TouchEvent::TYPE)?;
     let mut leases = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
         "sim_mind_hand_over",
@@ -491,12 +489,14 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     )?;
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_mind_hand_over", CallVerdict::TYPE)?;
-    let mut calls = Calls::default();
+    let mut speaking = false;
+    // The lines said and not yet settled by `pai-call`.
+    let mut unsettled: Vec<HearingLine> = Vec::new();
     // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
     let mut shut = false;
     std::thread::scope(|scope| {
-        let (hand, handed) = std::sync::mpsc::channel::<HearingLine>();
-        // How many lines were handed over: a newer one ends the answer still on its way.
+        let (hand, handed) = std::sync::mpsc::channel::<(u64, HearingLine)>();
+        // The newest line handed over or stop heard: it ends the answer still on its way.
         let newest = std::sync::Arc::new(AtomicU64::new(0));
         let handed_over = std::sync::Arc::clone(&newest);
         scope.spawn(move || {
@@ -511,10 +511,18 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             )
         });
         loop {
-            let message = heard.recv(Duration::from_millis(100))?;
+            // Looked at more often while a line waits for its verdict, so the wait costs the answer little.
+            let look = if unsettled.is_empty() {
+                TURN_OPEN
+            } else {
+                SETTLE_LOOK
+            };
+            let message = heard.recv(look)?;
             let now_us = bus.now().monotonic_us;
-            // A line's words come whole, so its turn is open for one pass: long enough for a reader of the newest turn alone.
-            if let Some(turn) = open_turn.take() {
+            // A line's words come whole, so its turn is open just long enough for a reader of the newest turn alone.
+            if let Some((turn, _)) =
+                open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
+            {
                 let ended = HearingTurn {
                     state: TurnState::Ended,
                     since_us: now_us.max(1),
@@ -524,12 +532,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             }
             while let Some(state) = speaks.recv(Duration::ZERO)? {
                 if let Ok(state) = state.parse::<VoiceState>() {
-                    calls.voice(state.state == Voice::Speaking, now_us);
-                }
-            }
-            while let Some(touch) = touches.recv(Duration::ZERO)? {
-                if touch.parse::<TouchEvent>().is_ok_and(|touch| touch.enabled) {
-                    calls.touched_us = Some(now_us);
+                    speaking = state.state == Voice::Speaking;
                 }
             }
             while let Some(lease) = leases.recv(Duration::ZERO)? {
@@ -538,8 +541,29 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 }
             }
             while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
-                if let Ok(verdict) = verdict.parse::<CallVerdict>() {
-                    cut_as_judged(&verdict, &calls, now_us, say_socket);
+                let Ok(verdict) = verdict.parse::<CallVerdict>() else {
+                    continue;
+                };
+                if !verdict.settled {
+                    // An answer not yet begun is ended by a stop too.
+                    if verdict.kind == Some(CallKind::Stop) {
+                        newest.fetch_add(1, Ordering::Release);
+                    }
+                    cut_as_judged(&verdict, speaking, now_us, say_socket);
+                    continue;
+                }
+                let Some(at) = unsettled.iter().position(|line| line.line == verdict.line) else {
+                    continue;
+                };
+                let line = HearingLine {
+                    called: verdict.called,
+                    ..unsettled.remove(at)
+                };
+                if is_the_minds(&verdict) {
+                    let n = newest.fetch_add(1, Ordering::Release) + 1;
+                    if hand.send((n, line)).is_err() {
+                        return Err(io::Error::other("the hand-over's answers stopped"));
+                    }
                 }
             }
             let Some(message) = message else {
@@ -551,10 +575,13 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             if shut || !line.finished || line.text.trim().is_empty() {
                 continue;
             }
-            // Said at once, whatever the mind is still answering: every line heard reaches the stream. Only a called one is
-            // the mind's to answer.
-            let called = calls.of(&line.text, now_us);
-            let line = heard_line(own_id(), &line.text, called, now_us);
+            // Said at once, whatever the mind is still answering: every line heard reaches the stream. Whether it was for
+            // the lamp is `pai-call`'s to say, once it has read the words.
+            let unjudged = Called {
+                open: false,
+                why: None,
+            };
+            let line = heard_line(own_id(), &line.text, unjudged, now_us);
             if let Err(why) = line.check() {
                 // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
                 let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -570,96 +597,33 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 words: None,
             };
             turns.publish_json(line.start_us, &turn)?;
-            open_turn = Some(turn);
+            open_turn = Some((turn, Instant::now()));
             hearing.publish_json(line.start_us, &line)?;
-            // Over the lamp's own words, or just after them, `pai-call` says whether the line is a pause: it cuts them, and is the
-            // mind's, which holds its answer. A stop, by the verdict or the words, ends them with nothing said, and the mind isn't asked.
-            let mut kind = None;
-            if calls.over_its_words(now_us) {
-                let until = Instant::now() + VERDICT_WAIT;
-                while let Some(left) = until.checked_duration_since(Instant::now()) {
-                    let Some(verdict) = verdicts.recv(left)? else {
-                        break;
-                    };
-                    let Ok(verdict) = verdict.parse::<CallVerdict>() else {
-                        continue;
-                    };
-                    cut_as_judged(&verdict, &calls, now_us, say_socket);
-                    if verdict.line == line.line {
-                        kind = verdict.kind;
-                        break;
-                    }
-                }
-            }
-            let words = line.words.as_deref().unwrap_or_default();
-            let over = calls.over_its_words(now_us);
-            if kind == Some(CallKind::Stop)
-                || over && kind != Some(CallKind::Pause) && asks_to_stop(words)
-            {
-                eprintln!("pai-sim: a stop over the lamp's words: the mind is not asked");
-                if let Err(error) = stop_saying(say_socket) {
-                    eprintln!("pai-sim: a stop did not reach the voice ({error})");
-                }
-                continue;
-            }
-            if line.called.open {
-                newest.fetch_add(1, Ordering::Release);
-                if hand.send(line).is_err() {
-                    return Err(io::Error::other("the hand-over's answers stopped"));
-                }
-            }
+            unsettled.push(line);
         }
     })
 }
 
-/// How long after the lamp's own words, or after a touch, a line with no name is still said to it: the voice's rule (its window,
-/// and `hearing.rs`'s `TOUCH_CALLS_US`).
-const WINDOW_US: u64 = 20_000_000;
-const TOUCH_CALLS_US: u64 = 10_000_000;
+/// How long a line's turn stays open, and how often the bus is looked at with nothing to wait for.
+const TURN_OPEN: Duration = Duration::from_millis(100);
+/// How often it is looked at while a line waits for its settled verdict.
+const SETTLE_LOOK: Duration = Duration::from_millis(10);
 
-/// How long after the lamp's words a stop is still one (`spoken_stop::JUST_AFTER`).
-const STOP_JUST_AFTER_US: u64 = 3_000_000;
-
-/// Whether `text` asks the lamp to stop and nothing more, by the real voice's rule (`spoken_stop::is_stop_request`, held to it by
-/// a test): a stop or an enough no word just before turns round, or "never mind", in at most six words that ask nothing.
-fn asks_to_stop(text: &str) -> bool {
-    const ASKING: &[&str] = &[
-        "what", "who", "whom", "whose", "why", "how", "where", "when", "which", "could", "would",
-        "did", "does", "are", "was", "were", "should",
-    ];
-    const NOT: &[&str] = &[
-        "don't", "dont", "not", "never", "doesn't", "didn't", "won't", "can't", "cannot",
-    ];
-    let text = text.replace('\u{2019}', "'").to_lowercase();
-    let words: Vec<&str> = text
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .filter(|word| !word.is_empty())
-        .collect();
-    if words.is_empty()
-        || words.len() > 6
-        || text.contains('?')
-        || words.iter().any(|word| ASKING.contains(word))
-    {
-        return false;
-    }
-    words.windows(2).any(|pair| pair == ["never", "mind"])
-        || words.iter().enumerate().any(|(at, word)| {
-            matches!(*word, "stop" | "enough") && !(at > 0 && NOT.contains(&words[at - 1]))
-        })
+/// Whether a settled `verdict` hands its line to the mind: a called one, but for one the stream's own talk answers.
+fn is_the_minds(verdict: &CallVerdict) -> bool {
+    verdict.called.open && verdict.called.why != Some(CalledWhy::ForMe)
 }
-
-/// How long a line over the lamp's words waits for `pai-call`'s verdict: no program of that name, or a slow one, costs no more.
-const VERDICT_WAIT: Duration = Duration::from_millis(100);
 
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
 /// A pause or a stop `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
 /// the stop from `gate/stop`): nothing is said back.
-fn cut_as_judged(verdict: &CallVerdict, calls: &Calls, now_us: u64, say_socket: &Path) {
+fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
+        && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
-        && calls.speaking
+        && speaking
         && let Err(error) = stop_saying(say_socket)
     {
         eprintln!("pai-sim: a cut did not reach the voice ({error})");
@@ -690,52 +654,6 @@ fn stop_saying(socket: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// What calls a line, as the real voice has it: the lamp's name, a touch just before it, or the window after its own words.
-#[derive(Default)]
-struct Calls {
-    speaking: bool,
-    /// When the lamp last spoke, or stopped.
-    spoke_us: Option<u64>,
-    touched_us: Option<u64>,
-}
-
-impl Calls {
-    /// The voice's state, as it is said: speaking or not.
-    fn voice(&mut self, speaking: bool, at_us: u64) {
-        if speaking || self.speaking {
-            self.spoke_us = Some(at_us);
-        }
-        self.speaking = speaking;
-    }
-
-    /// Whether `at_us` is over the lamp's words, or just after them.
-    fn over_its_words(&self, at_us: u64) -> bool {
-        self.speaking
-            || self
-                .spoke_us
-                .is_some_and(|spoke| at_us.saturating_sub(spoke) <= STOP_JUST_AFTER_US)
-    }
-
-    fn of(&self, words: &str, at_us: u64) -> Called {
-        let within = |then: Option<u64>, most: u64| {
-            then.is_some_and(|then| at_us.saturating_sub(then) <= most)
-        };
-        let why = if crate::scene::calls_the_lamp(words) {
-            Some(CalledWhy::Name)
-        } else if within(self.touched_us, TOUCH_CALLS_US) {
-            Some(CalledWhy::Touch)
-        } else if self.speaking || within(self.spoke_us, WINDOW_US) {
-            Some(CalledWhy::Window)
-        } else {
-            None
-        };
-        Called {
-            open: why.is_some(),
-            why,
-        }
-    }
-}
-
 /// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
 /// The stand-ins hear no sound and see nobody say it.
 pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> HearingLine {
@@ -747,6 +665,7 @@ pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> Hear
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         sound: None,
+        opened: Some(OpenedBy::Person),
     }
 }
 
@@ -755,7 +674,7 @@ fn answer_lines(
     bus: &Bus,
     asks: &Bus,
     say_socket: &Path,
-    (handed, newest): (&std::sync::mpsc::Receiver<HearingLine>, &AtomicU64),
+    (handed, newest): (&std::sync::mpsc::Receiver<(u64, HearingLine)>, &AtomicU64),
     said: &mut pai_bus::Publisher,
     lines: &mut pai_bus::Publisher,
     phrases: &mut pai_bus::Publisher,
@@ -797,8 +716,8 @@ fn answer_lines(
         let _ = lines.publish_json(now_us, &reply_line(words, request, !spoken));
         (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
     };
-    for (n, line) in (1..).zip(handed) {
-        // As in the real voice, a newer line takes the place of an answer not yet begun: none of it is said.
+    for (n, line) in handed {
+        // As in the real voice, a newer line or a stop takes the place of an answer not yet begun: none of it is said.
         let newer = || newest.load(Ordering::Acquire) > n;
         let asked = Instant::now();
         let words = line.words.as_deref().unwrap_or_default();
@@ -809,10 +728,13 @@ fn answer_lines(
             called: line.called,
             start_us: line.start_us.max(1),
             cut: cut.clone(),
+            earlier: Vec::new(),
         };
         match ask_mind_unless(asks, &request, &newer) {
             Ok(_) if newer() => {
-                eprintln!("pai-sim: a newer line came before the answer began: it is not said");
+                eprintln!(
+                    "pai-sim: a newer line or a stop came before the answer began: it is not said"
+                );
             }
             Ok(answer) if answer.words.trim().is_empty() => {
                 eprintln!(
@@ -1421,6 +1343,7 @@ mod tests {
         let mut lines = bus
             .subscribe_typed(SaidLine::TOPIC, "test_line", SaidLine::TYPE)
             .unwrap();
+        called_by(&bus, by_name);
         {
             let (bus, say) = (bus.clone(), say.clone());
             std::thread::spawn(move || hand_over(&bus, &asks, &say));
@@ -1469,7 +1392,9 @@ mod tests {
         let told: HearingLine = told.parse().unwrap();
         assert_eq!(told.line, asked.line);
         assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
-        assert!(told.r#final && told.called.open && told.check().is_ok());
+        assert!(told.r#final && told.check().is_ok());
+        assert!(!told.called.open, "nobody has judged it yet");
+        assert_eq!(told.opened, Some(OpenedBy::Person));
         // A line longer than `hearing/line` takes is passed over, and the next one is heard as ever.
         let long = Speech {
             text: "word ".repeat(1_000),
@@ -1533,44 +1458,83 @@ mod tests {
         why: Some(CalledWhy::Window),
     };
 
-    /// The stop rule is the real voice's own.
+    /// `pai-call` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
+    /// the settled verdict after it.
+    fn called_by(bus: &Bus, judge: fn(&str) -> (Option<CalledWhy>, Option<CallKind>)) {
+        let mut lines = bus
+            .subscribe_typed(HearingLine::TOPIC, "test_call", HearingLine::TYPE)
+            .unwrap();
+        let mut call = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+            .unwrap();
+        call.stamp_monotonic_clock();
+        let bus = bus.clone();
+        std::thread::spawn(move || {
+            while let Ok(message) = lines.recv(Duration::from_millis(100)) {
+                let Some(message) = message else {
+                    continue;
+                };
+                let line: HearingLine = message.parse().unwrap();
+                let (why, kind) = judge(line.words.as_deref().unwrap_or_default());
+                let act = matches!(kind, Some(CallKind::Stop | CallKind::Pause));
+                for settled in [false, true] {
+                    if !settled && !act {
+                        continue;
+                    }
+                    let at_us = bus.now().monotonic_us;
+                    let verdict = CallVerdict {
+                        line: line.line.clone(),
+                        called: Called {
+                            open: why.is_some(),
+                            why,
+                        },
+                        score: None,
+                        waited_ms: 0,
+                        at_us,
+                        kind,
+                        unsure: false,
+                        settled,
+                    };
+                    verdict.check().unwrap();
+                    if call.publish_json(at_us, &verdict).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
+    /// Called by the lamp's name, whatever is asked.
+    fn by_name(words: &str) -> (Option<CalledWhy>, Option<CallKind>) {
+        let named = words.starts_with("Hey Lamp");
+        (
+            named.then_some(CalledWhy::Name),
+            named.then_some(CallKind::Start),
+        )
+    }
+
+    /// Only a line settled as called goes to the mind, and not one the stream's own talk answers.
     #[test]
-    fn a_stop_is_taken_as_the_real_voice_does() {
-        use pai_voice::spoken_stop;
-        assert_eq!(
-            u128::from(STOP_JUST_AFTER_US),
-            spoken_stop::JUST_AFTER.as_micros()
-        );
-        let (mut stops, mut others) = (0, 0);
-        for text in [
-            "Stop.",
-            "Hey Lamp, stop.",
-            "Okay Lamp, stop it.",
-            "Stop telling the story.",
-            "That's enough.",
-            "Never mind.",
-            "Don\u{2019}t stop.",
-            "Lamp, don't stop.",
-            "Stop who?",
-            "When did it stop",
-            "Wait, wait.",
-            "Hold on.",
-            "I had to stop at the shop on the way.",
-            "pass me the salt",
-            "",
-        ] {
-            let real = spoken_stop::is_stop_request(text);
-            assert_eq!(asks_to_stop(text), real, "{text}");
-            if real { stops += 1 } else { others += 1 }
+    fn the_settled_verdict_says_which_lines_the_mind_is_handed() {
+        let verdict = |why: Option<CalledWhy>, kind| CallVerdict {
+            line: "l-1".into(),
+            called: Called {
+                open: why.is_some(),
+                why,
+            },
+            score: None,
+            waited_ms: 0,
+            at_us: 1,
+            kind,
+            unsure: false,
+            settled: true,
+        };
+        for why in [CalledWhy::Name, CalledWhy::Window, CalledWhy::Touch] {
+            assert!(is_the_minds(&verdict(Some(why), None)), "{why:?}");
         }
-        assert_eq!((stops, others), (6, 9));
-        let mut calls = Calls::default();
-        assert!(!calls.over_its_words(1_000_000), "it never spoke");
-        calls.voice(true, 1_000_000);
-        assert!(calls.over_its_words(60_000_000), "while it speaks");
-        calls.voice(false, 60_000_000);
-        assert!(calls.over_its_words(63_000_000));
-        assert!(!calls.over_its_words(63_000_001));
+        assert!(!is_the_minds(&verdict(Some(CalledWhy::ForMe), None)));
+        assert!(!is_the_minds(&verdict(None, Some(CallKind::Stop))));
+        assert!(!is_the_minds(&verdict(None, None)));
     }
 
     #[test]
@@ -1610,6 +1574,10 @@ mod tests {
             assert!(Instant::now() < up_by, "no say socket");
             std::thread::sleep(Duration::from_millis(10));
         }
+        called_by(&bus, |words| match words {
+            "Hey Lamp, stop." => (None, Some(CallKind::Stop)),
+            _ => by_name(words),
+        });
         {
             let (bus, socket) = (bus.clone(), socket.clone());
             std::thread::spawn(move || hand_over(&bus, &bus, &socket));
@@ -1648,7 +1616,7 @@ mod tests {
         };
         let cut = reply();
         assert!(cut.cut && cut.text == LONG, "{cut:?}");
-        // About 0.1 s here, the wait for `pai-call`'s verdict; 15 s if it weren't cut. A busy machine's slow bus writes
+        // At once here, by `pai-call`'s verdict; 15 s if it weren't cut. A busy machine's slow bus writes
         // took 2 s of it (23 Dec).
         assert!(
             stopped.elapsed() < Duration::from_secs(5),
@@ -1732,6 +1700,7 @@ mod tests {
             let (bus, socket) = (bus.clone(), socket.clone());
             std::thread::spawn(move || crate::voice::serve_say(&socket, &bus, false));
         }
+        called_by(&bus, by_name);
         {
             let (bus, socket) = (bus.clone(), socket.clone());
             std::thread::spawn(move || hand_over(&bus, &bus, &socket));
@@ -1812,6 +1781,11 @@ mod tests {
             assert!(Instant::now() < up_by, "no say socket");
             std::thread::sleep(Duration::from_millis(10));
         }
+        called_by(&bus, |words| match words {
+            "wait" => (None, Some(CallKind::Pause)),
+            "go on" => (Some(CalledWhy::Window), None),
+            _ => by_name(words),
+        });
         {
             let (bus, socket) = (bus.clone(), socket.clone());
             std::thread::spawn(move || hand_over(&bus, &bus, &socket));
@@ -1844,25 +1818,9 @@ mod tests {
         assert_eq!(ended.join().unwrap(), line);
         let first = asked_of_mind.join().unwrap();
         assert_eq!((first.line, first.cut), (line.clone(), None));
-        let mut call = bus
-            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
-            .unwrap();
         // Once its second sentence is under way.
         std::thread::sleep(Duration::from_millis(1_000 + 70 * 40));
-        let at_us = bus.now().monotonic_us;
-        let verdict = CallVerdict {
-            line: String::new(),
-            called: Called {
-                open: false,
-                why: None,
-            },
-            score: None,
-            waited_ms: 0,
-            at_us,
-            kind: Some(CallKind::Pause),
-            unsure: false,
-        };
-        call.publish_json(at_us, &verdict).unwrap();
+        hear("wait");
         let cut = lines.recv(Duration::from_secs(10)).unwrap().unwrap();
         let cut = cut.parse::<SaidLine>().unwrap();
         assert!(cut.cut && cut.text == LONG, "{cut:?}");
@@ -1875,31 +1833,6 @@ mod tests {
         // "Lamps began as shells and stones." has 28 characters, spaces left out.
         assert_eq!(next.cut, Some(CutHeard { line, heard: 28 }));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A line is the mind's to answer as the real voice has it: by the name, a touch, or the 20 s after the lamp's own words.
-    #[test]
-    fn a_line_is_called_by_the_name_a_touch_or_the_window_after_its_words() {
-        const S: u64 = 1_000_000;
-        let mut calls = Calls::default();
-        let why = |calls: &Calls, words: &str, at: u64| calls.of(words, at).why;
-        assert_eq!(why(&calls, "pass me the salt", 100 * S), None);
-        assert!(!calls.of("pass me the salt", 100 * S).open);
-        assert_eq!(
-            why(&calls, "Hey Lamp, hello", 100 * S),
-            Some(CalledWhy::Name)
-        );
-        calls.voice(false, 100 * S);
-        assert_eq!(why(&calls, "and then?", 101 * S), None, "it never spoke");
-        calls.voice(true, 102 * S);
-        assert_eq!(why(&calls, "wait", 103 * S), Some(CalledWhy::Window));
-        calls.voice(false, 110 * S);
-        calls.voice(false, 125 * S);
-        assert_eq!(why(&calls, "yes", 130 * S), Some(CalledWhy::Window));
-        assert_eq!(why(&calls, "yes", 131 * S), None, "20 s after its words");
-        calls.touched_us = Some(140 * S);
-        assert_eq!(why(&calls, "yes", 150 * S), Some(CalledWhy::Touch));
-        assert_eq!(why(&calls, "yes", 151 * S), None);
     }
 
     #[test]
@@ -2072,6 +2005,7 @@ mod tests {
             called: WINDOW,
             start_us,
             cut: None,
+            earlier: Vec::new(),
         }
     }
 

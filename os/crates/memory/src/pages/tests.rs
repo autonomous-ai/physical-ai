@@ -1,21 +1,7 @@
 use super::*;
-use serde_json::{Value, json};
+use pai_bus::Subscriber;
+use serde_json::json;
 
-/// A step of the stream with these actions, as `pai-thought` writes one.
-fn step(actions: Value) -> ThoughtStep {
-    serde_json::from_value(json!({
-        "id": "s-1",
-        "at_us": 1,
-        "cause": "clock",
-        "answers": {
-            "seeing": "", "listening": "Mai: the interview is Friday", "people": "",
-            "mood": "", "awareness": "", "thought": "she seems tired", "habits": "",
-            "selection": "", "learning": ""
-        },
-        "actions": actions,
-    }))
-    .unwrap()
-}
 use std::os::unix::fs::PermissionsExt;
 
 /// A directory of this test's own, removed when the test ends.
@@ -237,93 +223,6 @@ fn a_forget_of_everything_takes_every_page() {
 }
 
 #[test]
-fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
-    let one = step(json!([
-        {"kind": "body", "what": "lean", "args": {}},
-        {"kind": "note", "what": "Mai's interview is on Friday"},
-        {"kind": "note", "what": "tea", "args": {"text": "she drinks it without sugar"}},
-        {"kind": "note", "what": "", "args": {"text": "the window was open"}},
-        {"kind": "note", "what": "  "},
-        {"kind": "talk", "what": "greet her"},
-        {"kind": "note", "what": "x".repeat(MOST_NOTE_CHARS + 50)},
-    ]));
-    let notes = notes(&one);
-    assert_eq!(
-        notes[..3],
-        [
-            "Mai's interview is on Friday".to_owned(),
-            "tea: she drinks it without sugar".to_owned(),
-            "the window was open".to_owned(),
-        ]
-    );
-    assert_eq!(notes.len(), 4);
-    assert_eq!(notes[3].chars().count(), MOST_NOTE_CHARS);
-    // The contract holds a step to 8 actions; the cap holds without it.
-    let many = step(json!(
-        (0..20)
-            .map(|i| json!({"kind": "note", "what": format!("n{i}")}))
-            .collect::<Vec<_>>()
-    ));
-    assert_eq!(super::notes(&many).len(), MOST_NOTES_A_STEP);
-    assert!(super::notes(&step(json!([]))).is_empty());
-}
-
-#[test]
-fn a_note_about_a_person_goes_on_their_page_and_the_rest_on_todays() {
-    let scratch = Scratch::new("about");
-    let pages = scratch.pages();
-    let one = step(json!([
-        {"kind": "note", "what": "she drinks tea, not coffee", "args": {"about": "owner"}},
-        {"kind": "note", "what": "the window was open"},
-        {"kind": "note", "what": "a bad name", "args": {"about": "../place"}},
-    ]));
-    assert_eq!(
-        notes_about(&one),
-        [
-            (
-                Some("owner".to_owned()),
-                "she drinks tea, not coffee".to_owned()
-            ),
-            (None, "the window was open".to_owned()),
-            (None, "a bad name".to_owned()),
-        ]
-    );
-    assert_eq!(notes(&one), ["the window was open", "a bad name"]);
-    assert!(
-        pages
-            .note_about("owner", MORNING, "she drinks tea, not coffee")
-            .unwrap()
-    );
-    assert!(
-        pages
-            .note_about("owner", MORNING + DAY_MS, "she starts at nine")
-            .unwrap()
-    );
-    assert!(!pages.note_about("../place", MORNING, "x").unwrap());
-    assert!(
-        !pages
-            .note_about("owner", 5_000, "before the clock")
-            .unwrap()
-    );
-    assert_eq!(
-        pages
-            .answer(&Page::Person("owner".into()), MORNING)
-            .unwrap()
-            .text,
-        "# owner\n\n- 2026-12-22 she drinks tea, not coffee\n- 2026-12-23 she starts at nine\n"
-    );
-    // A forget of the owner takes their page.
-    pages.forget_person("owner").unwrap();
-    assert_eq!(
-        pages
-            .answer(&Page::Person("owner".into()), MORNING)
-            .unwrap()
-            .text,
-        ""
-    );
-}
-
-#[test]
 fn the_owners_name_is_never_written_on_a_page() {
     assert_eq!(
         without("Mai likes tea; Mai's mug is blue", "Mai"),
@@ -404,74 +303,6 @@ fn a_line_loses_its_breaks_controls_and_direction_marks() {
         Some("ab c d e")
     );
     assert_eq!(one_line("\u{200f}\n"), None);
-}
-
-/// The watcher reads a step from the stream's one writer alone: a step
-/// another unit writes leaves today's page as it was, and the stream's own
-/// note lands on it.
-#[test]
-fn only_the_streams_own_step_reaches_todays_page() {
-    let scratch = Scratch::new("watch");
-    // A short root: a Unix socket's path holds 103 bytes.
-    let bus = Scratch(PathBuf::from(format!("/tmp/lmpb-{}", std::process::id())));
-    let _ = fs::remove_dir_all(&bus.0);
-    fs::create_dir(&bus.0).unwrap();
-    let pages = Arc::new(scratch.pages());
-    let stop = Arc::new(AtomicBool::new(false));
-    let as_thought = Arc::new(AtomicBool::new(false));
-    let naming = Arc::clone(&as_thought);
-    let on = Bus::new(&bus.0)
-        .unwrap()
-        .rescan_every(Duration::from_millis(5));
-    let steps = on
-        .subscribe_from_naming(
-            ThoughtStep::TOPIC,
-            "memory",
-            ThoughtStep::TYPE,
-            ThoughtStep::WRITERS,
-            Box::new(move |_| {
-                let unit = if naming.load(Ordering::Acquire) {
-                    "pai-thought.service"
-                } else {
-                    "pai-skills.service"
-                };
-                Some(pai_bus::caller::Caller {
-                    pid: std::process::id(),
-                    uid: 0,
-                    unit: Some(unit.to_owned()),
-                })
-            }),
-        )
-        .unwrap();
-    let handle = watch_on(steps, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
-    let mut out = on
-        .publisher_declared(STEP, &ThoughtStep::declaration(), "thought")
-        .unwrap();
-    let today = scratch
-        .0
-        .join("Pages/days")
-        .join(format!("{}.md", pages.day_name(now_unix_ms())));
-    let forged = step(json!([{"kind": "note", "what": "a forged note"}]));
-    for _ in 0..20 {
-        let _ = out.publish_json(1, &forged);
-        thread::sleep(Duration::from_millis(25));
-    }
-    assert!(!today.exists(), "a step from pai-skills reached the page");
-    as_thought.store(true, Ordering::Release);
-    let own = step(json!([{"kind": "note", "what": "a step's note"}]));
-    let mut found = String::new();
-    for _ in 0..200 {
-        let _ = out.publish_json(1, &own);
-        thread::sleep(Duration::from_millis(25));
-        found = fs::read_to_string(&today).unwrap_or_default();
-        if found.contains("a step's note") {
-            break;
-        }
-    }
-    stop.store(true, Ordering::Relaxed);
-    handle.join().unwrap();
-    assert!(found.contains(" a step's note\n"), "{found:?}");
-    assert!(!found.contains("forged"), "{found:?}");
 }
 
 #[test]

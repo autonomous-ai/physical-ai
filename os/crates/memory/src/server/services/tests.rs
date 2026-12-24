@@ -313,11 +313,11 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     }
 }
 
-/// `allowed` with the mind as root: these tests name their caller by uid 0,
+/// `allowed` with the mind and the action layer as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted(allowed: &[Writer]) -> Vec<Writer> {
-    let root = |writer: &Writer| match *writer == MIND {
-        true => Writer::new(MIND.unit, "root"),
+    let root = |writer: &Writer| match *writer == MIND || *writer == ACT {
+        true => Writer::new(writer.unit, "root"),
         false => *writer,
     };
     allowed.iter().map(root).collect()
@@ -534,6 +534,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     start_us: 1,
                     words: None,
                     sound: None,
+                    opened: None,
                 },
             )
             .unwrap();
@@ -725,8 +726,8 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
 }
 
 /// Piece 13: `memory/page` answers the stream (`pai-thought`) alone, from
-/// the pages, and a step's note published on the bus is on today's page
-/// when the stream next asks for it.
+/// the pages, and a note `pai-act` hands over is on today's page when the
+/// stream next asks for it.
 #[test]
 fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
@@ -754,33 +755,28 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         server
             .bind_with(|op| {
                 let (name, ty, allowed) = op.descriptor();
+                let unit = if op == Operation::Note {
+                    ACT.unit
+                } else {
+                    unit
+                };
                 let caller = Caller {
                     pid: std::process::id(),
                     uid,
                     unit: Some(unit.into()),
                 };
-                service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+                service::Server::bind_private_for_test(
+                    &bus,
+                    name,
+                    ty,
+                    "memory",
+                    &rooted(allowed),
+                    caller,
+                )
             })
             .unwrap();
         let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
-        // The steps' sender named as the stream, as the kernel names it on a lamp.
-        let steps = Bus::new(&bus_root)
-            .unwrap()
-            .subscribe_from_naming(
-                pai_msgs::ThoughtStep::TOPIC,
-                "memory",
-                pai_msgs::ThoughtStep::TYPE,
-                pai_msgs::ThoughtStep::WRITERS,
-                Box::new(|_| {
-                    Some(pai_bus::caller::Caller {
-                        pid: std::process::id(),
-                        uid: 0,
-                        unit: Some("pai-thought.service".to_owned()),
-                    })
-                }),
-            )
-            .unwrap();
-        server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+        server.keeping_pages(pages);
         let stop = server.stopper();
         let options = Options {
             dir: store_dir.clone(),
@@ -800,32 +796,14 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         let mut page = client(&bus, Operation::Page);
         let today = json!({"page": "today"});
         if answered {
-            let mut steps = bus
-                .publisher_declared(
-                    crate::pages::STEP,
-                    &pai_msgs::ThoughtStep::declaration(),
-                    "thought",
-                )
-                .unwrap();
-            let step = json!({
-                "id": "s-1", "at_us": 1, "cause": "clock",
-                "answers": {"seeing": "", "listening": "", "people": "", "mood": "",
-                    "awareness": "", "thought": "", "habits": "", "selection": "", "learning": ""},
-                "actions": [{"kind": "note", "what": "the window is open"}]
-            });
-            let mut text = String::new();
-            for n in 0..200 {
-                steps.publish_json(1, &step).unwrap();
-                thread::sleep(Duration::from_millis(25));
-                let answer = page.call(&format!("p{n}"), &today, WAIT).unwrap();
-                text = answer["text"].as_str().unwrap_or_default().to_owned();
-                if text.contains("the window is open") {
-                    assert_eq!(answer["page"], "today");
-                    assert!(answer["day"].as_str().is_some_and(|day| day.len() == 10));
-                    break;
-                }
-            }
+            let mut note = client(&bus, Operation::Note);
+            let ask = json!({"id": "s-1-0", "cause": "s-1", "what": "the window is open"});
+            assert_eq!(note.call("n1", &ask, WAIT).unwrap(), json!({"taken": true}));
+            let answer = page.call("p1", &today, WAIT).unwrap();
+            let text = answer["text"].as_str().unwrap_or_default();
             assert!(text.contains(" the window is open\n"), "{text:?}");
+            assert_eq!(answer["page"], "today");
+            assert!(answer["day"].as_str().is_some_and(|day| day.len() == 10));
             // A bad ask is refused; no page yet is an empty text.
             assert!(
                 page.call("bad", &json!({"page": "tomorrow"}), WAIT)
@@ -874,15 +852,7 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         })
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
-    let steps = Bus::new(scratch.0.join("b"))
-        .unwrap()
-        .subscribe_typed(
-            pai_msgs::ThoughtStep::TOPIC,
-            "memory",
-            pai_msgs::ThoughtStep::TYPE,
-        )
-        .unwrap();
-    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    server.keeping_pages(pages);
     let stop = server.stopper();
     let options = Options {
         dir: store_dir,
@@ -1155,15 +1125,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     ] {
         assert!(pages.note(today, note).unwrap());
     }
-    let steps = Bus::new(scratch.0.join("b"))
-        .unwrap()
-        .subscribe_typed(
-            pai_msgs::ThoughtStep::TOPIC,
-            "memory",
-            pai_msgs::ThoughtStep::TYPE,
-        )
-        .unwrap();
-    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    server.keeping_pages(pages);
     let server = server.telling_forgets(ForgotOut::on(&scratch.0.join("b")).unwrap());
     let stop = server.stopper();
     let options = Options {
@@ -1301,15 +1263,7 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
     let kept_in = store_dir.join("Pages/moments");
-    let steps = Bus::new(scratch.0.join("b"))
-        .unwrap()
-        .subscribe_typed(
-            pai_msgs::ThoughtStep::TOPIC,
-            "memory",
-            pai_msgs::ThoughtStep::TYPE,
-        )
-        .unwrap();
-    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    server.keeping_pages(pages);
     let stop = server.stopper();
     let options = Options {
         dir: store_dir,

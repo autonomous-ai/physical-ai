@@ -125,6 +125,13 @@ impl Phrases {
             .map_or(0, |(_, at_us)| *at_us)
     }
 
+    /// The act `id`, which its asker `from` takes back, if it still waits.
+    pub fn withdraw(&mut self, id: &str, from: pai_msgs::ActFrom) -> Option<ActRequest> {
+        let its = |(request, _): &(ActRequest, u64)| request.id == id && request.from == from;
+        let at = self.waiting.iter().position(its)?;
+        self.waiting.remove(at).map(|(request, _)| request)
+    }
+
     /// Everything still waiting, let go at once (a person's stop).
     pub fn clear(&mut self) -> Vec<ActRequest> {
         self.waiting.drain(..).map(|(request, _)| request).collect()

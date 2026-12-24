@@ -29,6 +29,7 @@ fn line(id: &str, start_us: u64, open: bool) -> HearingLine {
         start_us,
         words: None,
         sound: None,
+        opened: None,
     }
 }
 
@@ -64,6 +65,46 @@ fn an_act_nobody_answers_is_noted_went_on_when_its_watch_runs_out() {
     // Noted once.
     learn.tick(200 * S);
     assert!(notes(&mut learn).is_empty());
+}
+
+fn verdict(id: &str, open: bool) -> CallVerdict {
+    CallVerdict {
+        line: id.into(),
+        called: Called {
+            open,
+            why: open.then_some(CalledWhy::Window),
+        },
+        score: None,
+        waited_ms: 0,
+        at_us: 1,
+        kind: None,
+        unsure: false,
+        settled: true,
+    }
+}
+
+#[test]
+fn a_line_counts_once_pai_call_says_it_was_for_the_lamp_whichever_comes_first() {
+    for line_first in [true, false] {
+        let mut learn = Learn::new();
+        learn.outcome(&outcome("a1", Went::Cut, 100 * S, 2_000), 100 * S);
+        let said = |learn: &mut Learn, id: &str, open: bool| {
+            if line_first {
+                learn.line(&line(id, 99 * S, false));
+                learn.verdict(&verdict(id, open));
+            } else {
+                learn.verdict(&verdict(id, open));
+                learn.line(&line(id, 99 * S, false));
+            }
+        };
+        said(&mut learn, "l2", false);
+        assert!(notes(&mut learn).is_empty(), "not for the lamp");
+        said(&mut learn, "l3", true);
+        assert_eq!(
+            notes(&mut learn),
+            [("a1".to_string(), NoteWhat::CutIn, 1_000)]
+        );
+    }
 }
 
 #[test]
@@ -113,6 +154,8 @@ fn a_cut_with_no_line_to_the_lamp_is_watched_as_any_act() {
 #[test]
 fn a_line_after_a_dropped_or_failed_act_is_the_ask_again() {
     let mut learn = Learn::new();
+    // The line that asked for both.
+    learn.line(&line("line-1", 90 * S, true));
     learn.outcome(&outcome("a1", Went::Failed, 100 * S, 2_000), 100 * S);
     learn.outcome(&outcome("a2", Went::Dropped, 100 * S, 0), 100 * S);
     learn.outcome(&outcome("a3", Went::Did, 100 * S, 2_000), 100 * S);
@@ -130,6 +173,20 @@ fn a_line_after_a_dropped_or_failed_act_is_the_ask_again() {
         notes(&mut learn),
         [("a3".to_string(), NoteWhat::WentOn, 10_000)]
     );
+}
+
+/// The lamp's own idea that never began (`pai-act` let it go) was seen by nobody: no line and no
+/// leaving after it answers it.
+#[test]
+fn an_act_of_its_own_that_never_began_is_answered_by_nobody() {
+    let mut learn = Learn::new();
+    learn.line(&line("line-1", 90 * S, true));
+    let mut own = outcome("s1-0", Went::Dropped, 100 * S, 0);
+    own.cause = Some("s1".into());
+    learn.outcome(&own, 100 * S);
+    assert_eq!(learn.watching(), 0);
+    learn.line(&line("line-2", 102 * S, true));
+    assert!(notes(&mut learn).is_empty());
 }
 
 #[test]

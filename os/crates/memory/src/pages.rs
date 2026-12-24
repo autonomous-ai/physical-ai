@@ -3,10 +3,9 @@
 //! the place and one for itself, as Markdown in memory's own directory, under
 //! [`DIR`]. `pai-memory` is their only writer.
 //!
-//! - **Written from the stream.** Each `note` action in a `thought/step`
-//!   (`pai-thought`, the stream's one writer, the only sender read) adds one line to today's page,
-//!   `- HH:MM what`, at the lamp's local time. Nothing else in the step is
-//!   kept: not its nine answers, not its other actions.
+//! - **Written from the stream's notes,** which `pai-act` hands over one at a time on the private
+//!   service `memory/note`: each adds one line to today's page, `- HH:MM what`, at the lamp's local
+//!   time, or to the page of the person it is about. Nothing else of a step comes here.
 //! - **Read for the opening** through the private service `memory/page`
 //!   (`pai_msgs::memory_page`), whose one caller is `pai-thought`: yesterday's
 //!   page, today's, the place's, its own, or one person's.
@@ -22,12 +21,14 @@
 //! [`DIR`] is named so that no store ever takes it for a person: a person's
 //! directory is lowercase ([`crate::Person::new`]), and a forget of a person
 //! or of everyone walks only those.
-use pai_bus::{Bus, Subscriber};
+use pai_bus::Bus;
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_moment::{self, Moment};
+pub use pai_msgs::memory_note::one_line;
+use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
-use pai_msgs::{ActionKind, MemoryPages, PageCounts, ThoughtStep};
+use pai_msgs::{MemoryPages, PageCounts};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -39,12 +40,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The pages' directory, inside memory's own.
 pub const DIR: &str = "Pages";
-/// The stream's topic (contract 0.33): one message a step.
-pub const STEP: &str = ThoughtStep::TOPIC;
-/// A note's line is cut to this many characters.
-pub const MOST_NOTE_CHARS: usize = 280;
-/// The most notes taken from one step: the stream writes a few at most.
-pub const MOST_NOTES_A_STEP: usize = 8;
 /// A day's page is not grown past this many bytes; a note past it is
 /// dropped and counted, until the night's tidy makes room.
 pub const MOST_DAY_BYTES: u64 = 256 * 1024;
@@ -56,10 +51,8 @@ pub const LEARNED_FILE: &str = "learned.md";
 pub const MOST_LEARNED_ENTRIES: usize = 40;
 /// The most characters of one entry of the `learned` page.
 pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
-/// The bus name the watcher reads under.
+/// The name memory says its counts under on the bus.
 const NAME: &str = "memory";
-/// How long the watcher waits for a step before it looks at its stop.
-const WAIT: Duration = Duration::from_millis(500);
 /// The moments kept for good (contract 0.103), in a directory of their own:
 /// each a picture, `<unix ms>.jpg`, and its page, `<unix ms>.md`.
 pub const MOMENTS: &str = "moments";
@@ -85,8 +78,8 @@ pub struct Pages {
     /// ([`Self::without_name`]).
     owner_file: Option<PathBuf>,
     /// Held while a person's page is written: a note appended in place ([`Self::note_about`],
-    /// the steps' thread) and the routines written whole by a rename ([`Self::set_routines`], the
-    /// services' thread) never cross, so no note goes to a page about to be replaced (Reviewers 1
+    /// from `memory/note`) and the routines written whole by a rename ([`Self::set_routines`])
+    /// never cross, so no note goes to a page about to be replaced (Reviewers 1
     /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
     /// it is never renamed back after it.
     people: std::sync::Mutex<u64>,
@@ -974,9 +967,6 @@ fn read_page(file: &Path) -> io::Result<String> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a page is not text"))
 }
 
-/// `text` as one line: whitespace runs, line breaks included, become one
-/// space; control and direction characters go; at most [`MOST_NOTE_CHARS`]
-/// characters. None if nothing is left.
 /// `page` with its [`routines::HEADING`] section (the heading and the routine lines right under
 /// it) replaced by `lines` (none: the section goes), placed right under the page's title line, and
 /// every other line kept in its order.
@@ -1028,78 +1018,6 @@ pub fn with_routines(page: &str, lines: &[String]) -> String {
     out
 }
 
-pub fn one_line(text: &str) -> Option<String> {
-    let mut out = String::new();
-    for word in text
-        .split(|c: char| c.is_whitespace() || c.is_control())
-        .filter(|word| !word.is_empty())
-    {
-        let word: String = word.chars().filter(|c| !turns(*c)).collect();
-        if word.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(&word);
-    }
-    if out.chars().count() > MOST_NOTE_CHARS {
-        out = out.chars().take(MOST_NOTE_CHARS).collect();
-        out = out.trim_end().to_owned();
-    }
-    (!out.is_empty()).then_some(out)
-}
-
-fn turns(c: char) -> bool {
-    matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}')
-        || ('\u{202a}'..='\u{202e}').contains(&c)
-        || ('\u{2066}'..='\u{2069}').contains(&c)
-}
-
-/// The notes in one `thought/step`: each action of kind `note`, as its
-/// `what`, with its `args.text` after a colon if it has one, at most
-/// [`MOST_NOTES_A_STEP`]. Every other field of the step is passed over.
-pub fn notes(step: &ThoughtStep) -> Vec<String> {
-    notes_about(step)
-        .into_iter()
-        .filter(|(about, _)| about.is_none())
-        .map(|(_, text)| text)
-        .collect()
-}
-
-/// Each note of a step, with whom it is about: `args.about`, a person id as
-/// memory keeps them (`owner` for the owner), or none for a note of the day.
-/// A note naming no fit id is a note of the day. At most
-/// [`MOST_NOTES_A_STEP`] in all.
-pub fn notes_about(step: &ThoughtStep) -> Vec<(Option<String>, String)> {
-    step.actions
-        .iter()
-        .filter(|action| action.kind == ActionKind::Note)
-        .filter_map(|action| {
-            let about = action
-                .args
-                .get("about")
-                .and_then(serde_json::Value::as_str)
-                .filter(|who| memory_page::person_id(who))
-                .map(str::to_owned);
-            let what = action.what.as_str();
-            let more = action
-                .args
-                .get("text")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("");
-            let text = match (what.trim().is_empty(), more.trim().is_empty()) {
-                (false, false) => format!("{what}: {more}"),
-                (false, true) => what.to_owned(),
-                (true, false) => more.to_owned(),
-                (true, true) => return None,
-            };
-            one_line(&text).map(|text| (about, text))
-        })
-        .take(MOST_NOTES_A_STEP)
-        .collect()
-}
-
 /// The wall clock, in milliseconds since 1970: the pages' days are the
 /// lamp's own, never a scene's.
 /// Where the forgets are counted from in this process: its start, so a count read before a
@@ -1116,42 +1034,6 @@ pub fn now_unix_ms() -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
-}
-
-/// The stream's steps. On Linux, from its one writer alone
-/// (`ThoughtStep::WRITERS`, the kernel's name for the sender; on the virtual
-/// lamp, pai-sim's table): a step any other unit writes is never read, so it
-/// never reaches a page.
-#[cfg(target_os = "linux")]
-pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_from(
-        ThoughtStep::TOPIC,
-        NAME,
-        ThoughtStep::TYPE,
-        ThoughtStep::WRITERS,
-    )
-}
-
-/// Off Linux the kernel names no sender, so a writer list would take nothing
-/// on a developer's machine: the steps are read typed, as `pai-mind`'s
-/// outcomes are there. A lamp is Linux.
-#[cfg(not(target_os = "linux"))]
-pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_typed(ThoughtStep::TOPIC, NAME, ThoughtStep::TYPE)
-}
-
-/// Watch `thought/step` on the bus at `root`, from its one writer, adding
-/// each step's notes to today's page, until `stop`. A step's own time is not
-/// trusted for the day: a line is written at the lamp's clock when it
-/// arrives.
-pub fn watch(
-    root: &Path,
-    pages: Arc<Pages>,
-    stop: Arc<AtomicBool>,
-    log: fn(&str),
-) -> io::Result<thread::JoinHandle<()>> {
-    let bus = Bus::new(root)?;
-    watch_on(steps(&bus)?, pages, stop, log)
 }
 
 /// Say on `memory/pages` (contract 0.115) how often each page was written, on a change and each
@@ -1194,55 +1076,6 @@ pub fn tell(
                 }
             }
         })
-}
-
-/// [`watch`] on a reader already open: a test names its senders.
-pub fn watch_on(
-    steps: Subscriber,
-    pages: Arc<Pages>,
-    stop: Arc<AtomicBool>,
-    log: fn(&str),
-) -> io::Result<thread::JoinHandle<()>> {
-    thread::Builder::new()
-        .name("memory-pages".to_owned())
-        .spawn(move || run(steps, &pages, &stop, log))
-}
-
-fn run(mut steps: Subscriber, pages: &Pages, stop: &AtomicBool, log: fn(&str)) {
-    let mut failed = false;
-    while !stop.load(Ordering::Relaxed) {
-        let message = match steps.recv(WAIT) {
-            Ok(Some(message)) => message,
-            Ok(None) => continue,
-            Err(_) => {
-                thread::sleep(WAIT);
-                continue;
-            }
-        };
-        // A step the contract refuses is passed over whole.
-        let Ok(step) = message.parse::<ThoughtStep>() else {
-            continue;
-        };
-        if step.check().is_err() {
-            continue;
-        }
-        let at = now_unix_ms();
-        for (about, note) in notes_about(&step) {
-            let written = match &about {
-                Some(who) => pages.note_about(who, at, &note),
-                None => pages.note(at, &note),
-            };
-            match written {
-                Ok(_) => failed = false,
-                // Said once until a write works again; never the words.
-                Err(_) if !failed => {
-                    failed = true;
-                    log("a note could not be added to today's page");
-                }
-                Err(_) => {}
-            }
-        }
-    }
 }
 
 #[cfg(test)]

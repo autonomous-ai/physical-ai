@@ -138,6 +138,8 @@ impl Yeses {
         if !open {
             return;
         }
+        // Its settled verdict says again what an early one said (contract 0.114).
+        self.called.retain(|(other, _)| *other != line);
         if self.called.len() == CALLED_MOST {
             self.called.pop_front();
         }
@@ -249,6 +251,7 @@ mod late {
             at_us: 1,
             kind: None,
             unsure: false,
+            settled: false,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
         // A "stop" and a "wait" on later lines, and a lineless stop: none is a yes.

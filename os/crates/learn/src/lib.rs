@@ -23,7 +23,8 @@ pub mod learner;
 pub mod list;
 
 use pai_msgs::{
-    Actor, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went, WorldEvent, WorldEventKind,
+    Actor, CallVerdict, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went, WorldEvent,
+    WorldEventKind,
 };
 use std::collections::VecDeque;
 
@@ -73,6 +74,11 @@ struct Line {
 pub struct Learn {
     watched: VecDeque<Watched>,
     lines: VecDeque<Line>,
+    /// Lines heard and not said to be called yet, and calls whose line was
+    /// not read yet: `pai-call` says the one, `pai-voice` the other, and
+    /// nothing orders the two (contract 0.114).
+    heard: VecDeque<Line>,
+    called: VecDeque<String>,
     notes: Vec<LearnNote>,
     /// Acts let go unnoted because too many were watched at once.
     pub let_go: u64,
@@ -107,6 +113,12 @@ impl Learn {
         if !watched(outcome) || self.watched.iter().any(|act| act.ask == outcome.ask) {
             return;
         }
+        // Nobody saw an act that never began, so nobody's line or leaving answers it: only someone
+        // who asked for it can ask again. (`pai-act` tells the ends of the lamp's own ideas too.)
+        let asked = |cause: &String| self.lines.iter().any(|line| line.id == *cause);
+        if outcome.outcome == Went::Dropped && !outcome.cause.as_ref().is_some_and(asked) {
+            return;
+        }
         let ended_us = outcome.at_us;
         let started_us = ended_us.saturating_sub(outcome.took_ms.saturating_mul(1_000));
         // A line that came before the outcome did: the cut it made, or the
@@ -132,19 +144,56 @@ impl Learn {
         });
     }
 
-    /// A heard line. Only a line said to the lamp counts, once.
+    /// A heard line. Only a line said to the lamp counts, once: by
+    /// `pai-call`'s word ([`Self::verdict`]), or by the line's own while it
+    /// still carries one.
     pub fn line(&mut self, line: &HearingLine) {
-        if !line.called.open || self.lines.iter().any(|kept| kept.id == line.line) {
+        let (id, start_us) = (&line.line, line.start_us);
+        if line.called.open || self.called.contains(id) {
+            self.said_to_the_lamp(id, start_us);
+        } else if !self.heard.iter().any(|kept| kept.id == *id) {
+            if self.heard.len() == LINES_KEPT {
+                self.heard.pop_front();
+            }
+            self.heard.push_back(Line {
+                id: id.clone(),
+                start_us,
+            });
+        }
+    }
+
+    /// `pai-call`'s verdict on a line (`call/verdict`).
+    pub fn verdict(&mut self, verdict: &CallVerdict) {
+        if !verdict.called.open {
+            return;
+        }
+        let id = &verdict.line;
+        if let Some(start_us) = self
+            .heard
+            .iter()
+            .find(|line| line.id == *id)
+            .map(|line| line.start_us)
+        {
+            self.said_to_the_lamp(id, start_us);
+        } else if !self.called.contains(id) {
+            if self.called.len() == LINES_KEPT {
+                self.called.pop_front();
+            }
+            self.called.push_back(id.clone());
+        }
+    }
+
+    fn said_to_the_lamp(&mut self, id: &str, start_us: u64) {
+        if self.lines.iter().any(|kept| kept.id == id) {
             return;
         }
         if self.lines.len() == LINES_KEPT {
             self.lines.pop_front();
         }
         self.lines.push_back(Line {
-            id: line.line.clone(),
-            start_us: line.start_us,
+            id: id.to_owned(),
+            start_us,
         });
-        let start_us = line.start_us;
         let mut found = Vec::new();
         self.watched.retain(|act| {
             match answer(act.outcome, act.started_us, act.ended_us, start_us) {

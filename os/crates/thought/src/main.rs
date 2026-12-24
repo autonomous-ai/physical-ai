@@ -6,8 +6,9 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, HearingLine, LearnNote, LightShow, MemoryPages, Online, RobotOutcome,
-    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, LightShow, MemoryPages, Online,
+    RobotOutcome, SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -152,7 +153,7 @@ fn told_day(day: &pai_thought::day::Day) {
 }
 
 /// Hands a kept moment to memory, and says in the journal whether it was taken: never its words.
-fn hand_over(bus: &Bus, ready: &moment::Ready) {
+fn hand_over(bus: &Bus, ready: &moment::Ready) -> Result<(), String> {
     let handed = pai_bus::service::Client::new_private_from(
         bus,
         memory_moment::SERVICE,
@@ -163,10 +164,11 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) {
     .map_err(|error| format!("memory can't be asked: {}", error.kind()))
     .and_then(|mut client| moment::hand(&mut client, ready));
     let id = &ready.id;
-    match handed {
+    match &handed {
         Ok(()) => eprintln!("pai-thought: step {id}: its moment and picture are kept"),
         Err(why) => eprintln!("pai-thought: step {id}: its moment not kept: {why}"),
     }
+    handed
 }
 
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
@@ -272,10 +274,39 @@ fn event_told(event: &WorldEvent) -> String {
     }
 }
 
-/// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
-/// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
-/// With its id, and whether any words were heard in it.
-fn line_told(message: &Message) -> Option<(String, String, bool)> {
+/// How an act ended, for the next moment. One the body or the light began is told by what it did,
+/// for as long as that is told. One that never began, and every other part's, is told once, as
+/// something that happened: so an act that wasn't done never takes the place of one that was.
+/// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
+/// other nothing is said: a talk of its own that was said ends under the voice's id.
+fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+    let mut went = named(&outcome.outcome);
+    if let Some(why) = &outcome.why {
+        went.push_str(&format!(", {why}"));
+    }
+    if let Some(by) = &outcome.by {
+        went.push_str(&format!(", by {by}"));
+    }
+    let what = outcome.what.clone();
+    if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
+        fresh.did.push(stream::Did {
+            at_us: now_us,
+            ask: outcome.ask.clone(),
+            what,
+            went,
+        });
+        return;
+    }
+    let own = outcome.ask.starts_with(&format!("{run}-"));
+    let whose = if own { "your ask: " } else { "" };
+    fresh.own.push(format!("{whose}{what} ({went})"));
+}
+
+/// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
+/// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
+/// lamp is `pai-call`'s word, which the stream puts in as it tells the line.
+/// With its id, and its words as the moments after it tell them, if it had any.
+fn line_told(message: &Message, now_us: u64) -> Option<(String, String, Option<stream::Heard>)> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
@@ -285,7 +316,31 @@ fn line_told(message: &Message) -> Option<(String, String, bool)> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
-    Some((line.line, told.to_string(), line.words.is_some()))
+    let heard = line.words.map(|text| stream::Heard {
+        at_us: now_us,
+        line: line.line.clone(),
+        text,
+        // Its own `called` says only a name, a touch or typed: the rest is `pai-call`'s to say.
+        to_lamp: line.called.open.then_some(true),
+    });
+    Some((line.line, told.to_string(), heard))
+}
+
+/// The most line ids kept to know one said again.
+const LINES_KNOWN: usize = 32;
+
+/// Whether the line `id` is told now for the first time, by `known`, the ids
+/// told, newest last. The voice says a line again when `pai-call` comes back
+/// and never settled it (contract 0.114): the person said it once.
+fn first_told(known: &mut std::collections::VecDeque<String>, id: &str) -> bool {
+    if known.iter().any(|told| told == id) {
+        return false;
+    }
+    known.push_back(id.to_owned());
+    while known.len() > LINES_KNOWN {
+        known.pop_front();
+    }
+    true
 }
 
 /// The newest kept value on `topic`, while it hasn't run out.
@@ -497,6 +552,10 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    let mut lines_known = std::collections::VecDeque::new();
+    // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
+    // (contract 0.114).
+    let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
@@ -575,6 +634,7 @@ fn run(args: Args) -> Result<(), String> {
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
+        let (came_in, came) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
@@ -593,7 +653,9 @@ fn run(args: Args) -> Result<(), String> {
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
-                    if !event.kind.starts_a_step() {
+                    if event.kind == WorldEventKind::Outcome {
+                        // Told below from `robot/outcome` itself, which says what and why.
+                    } else if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {
@@ -606,10 +668,24 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
-            for (id, told, worded) in take(&mut lines).iter().filter_map(line_told) {
-                fresh.worded |= worded;
+            for (id, told, heard) in take(&mut lines)
+                .iter()
+                .filter_map(|line| line_told(line, now))
+            {
+                if !first_told(&mut lines_known, &id) {
+                    continue;
+                }
+                fresh.worded |= heard.is_some();
+                fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            for message in take(&mut verdicts) {
+                if let Ok(verdict) = message.parse::<CallVerdict>()
+                    && verdict.check().is_ok()
+                {
+                    fresh.judged(verdict);
+                }
             }
             if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
                 message
@@ -621,17 +697,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
-                    && matches!(outcome.who, Actor::Body | Actor::Light)
+                    && outcome.check().is_ok()
                 {
-                    fresh.did.push(stream::Did {
-                        at_us: now,
-                        ask: outcome.ask.clone(),
-                        what: outcome.what.clone(),
-                        went: serde_json::to_value(outcome.outcome)
-                            .ok()
-                            .and_then(|went| went.as_str().map(str::to_owned))
-                            .unwrap_or_default(),
-                    });
+                    outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }
             for message in take(&mut notes) {
@@ -693,7 +761,7 @@ fn run(args: Args) -> Result<(), String> {
             if all_forgotten || one_forgotten {
                 glimpses.forget();
                 describer.forget();
-                moments.let_go();
+                moments.forget();
                 if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
                 } else if seen.is_some() {
@@ -835,11 +903,20 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
             }
+            while let Ok((id, came)) = came.try_recv() {
+                let id: String = id;
+                moments.came(&id, came);
+            }
+            view.kept = moments.told(now);
             if handing.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(ready) = moments.ready()
             {
                 let on = asks.clone();
-                handing = Some(tokio::task::spawn_blocking(move || hand_over(&on, &ready)));
+                let came_in = came_in.clone();
+                handing = Some(tokio::task::spawn_blocking(move || {
+                    let came = hand_over(&on, &ready);
+                    let _ = came_in.send((ready.id, came));
+                }));
             }
             let saw_now = view.awake;
             if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
@@ -905,7 +982,7 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
                     Out::Dropped(id, n) => eprintln!(
-                        "pai-thought: step {id}: {n} body action(s) left out: not one of the moves"
+                        "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
                     ),
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
@@ -956,6 +1033,20 @@ fn run(args: Args) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The voice says a line again to a `pai-call` that came back: the model is
+    /// told once of what the person said once.
+    #[test]
+    fn a_line_said_again_is_told_once() {
+        let mut known = std::collections::VecDeque::new();
+        assert!(first_told(&mut known, "v-1"));
+        assert!(first_told(&mut known, "v-2"));
+        assert!(!first_told(&mut known, "v-1"));
+        for line in 0..LINES_KNOWN {
+            assert!(first_told(&mut known, &format!("w-{line}")));
+        }
+        assert_eq!(known.len(), LINES_KNOWN);
+    }
+
     fn given(words: &[&str]) -> Result<Args, String> {
         args(words.iter().map(|word| (*word).to_owned()))
     }
@@ -991,7 +1082,7 @@ mod tests {
         );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
         let pictures = |n: &str| given(&["--bus-root", "/b", "--pictures", n]).map(|a| a.pictures);
-        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 5);
+        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 10);
         assert_eq!(pictures("3"), Ok(3));
         for bad in ["0", "11", "many"] {
             assert!(pictures(bad).unwrap_err().contains("1 to 10"), "{bad}");
@@ -1084,6 +1175,58 @@ mod tests {
         assert_eq!(late, at_start);
         assert!(late.ends_with(skills));
         assert_eq!(with_skills(&opening, None), opening);
+    }
+
+    /// Every ask that ended is told with why: an act that never began apart from those that did,
+    /// and whose ask it was.
+    #[test]
+    fn an_ask_that_never_began_is_told_with_why_and_apart_from_what_was_done() {
+        let ended = |ask: &str, who: &str, what: &str, went: &str, why: Option<&str>| {
+            let outcome: RobotOutcome = serde_json::from_value(serde_json::json!({
+                "ask": ask, "who": who, "what": what, "outcome": went, "why": why,
+                "at_us": 5, "took_ms": 1,
+            }))
+            .unwrap();
+            outcome.check().unwrap();
+            outcome
+        };
+        let mut fresh = Fresh::default();
+        for outcome in [
+            ended("run-4-0", "body", "move.nod", "did", None),
+            ended(
+                "run-4-1",
+                "body",
+                "move.look_at_face",
+                "dropped",
+                Some("busy"),
+            ),
+            ended("run-5-0", "skills", "dance", "cut", Some("stop")),
+            ended("run-5-1", "voice", "say", "dropped", Some("not_said")),
+            ended(
+                "other-1",
+                "actions",
+                "set_timer",
+                "failed",
+                Some("no_answer"),
+            ),
+        ] {
+            outcome_told(&outcome, "run", 9, &mut fresh);
+        }
+        let did: Vec<_> = (fresh.did.iter())
+            .map(|did| (did.what.as_str(), did.went.as_str()))
+            .collect();
+        assert_eq!(did, [("move.nod", "did")]);
+        assert_eq!(
+            fresh.own,
+            [
+                "your ask: move.look_at_face (dropped, busy)",
+                "your ask: dance (cut, stop)",
+                "your ask: say (dropped, not_said)",
+                "set_timer (failed, no_answer)",
+            ]
+        );
+        // None is among those that start a step.
+        assert!(fresh.events.is_empty());
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.

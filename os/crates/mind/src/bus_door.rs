@@ -193,7 +193,7 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
                         if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
                             && verdict.check().is_ok()
                         {
-                            calls.keep(verdict);
+                            calls.keep(&verdict);
                         }
                     }
                     Ok(None) => {}
@@ -359,8 +359,8 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
-type Aware = (u64, String);
+/// The newest of the stream's steps that said what it is aware of.
+type Aware = pai_msgs::ThoughtStep;
 
 /// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
 /// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
@@ -736,18 +736,19 @@ impl Senses for BusSenses {
                     .parse::<pai_msgs::ThoughtStep>()
                     .ok()
                     .filter(|step| step.check().is_ok())
-                    && let Some(aware) = crate::awareness(&step)
+                    && crate::awareness(&step, step.at_us).is_some()
                 {
-                    *newest = Some((step.at_us, aware));
+                    *newest = Some(step);
                 }
             }
         }
         // Aged by the step's own time, not by when it was read: steps are read only as a line is
         // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
+        let now = pai_bus::monotonic_us();
         newest
             .as_ref()
-            .filter(|(at_us, _)| fresh(*at_us, pai_bus::monotonic_us()))
-            .map(|(_, aware)| aware.clone())
+            .filter(|step| fresh(step.at_us, now))
+            .and_then(|step| crate::awareness(step, now))
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -892,6 +893,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         id: decision.id.clone(),
         cause,
         cause_id: decision.cause_id.clone(),
+        also: decision.also.clone(),
         acts,
         said: decision.said,
         quiet: decision.quiet.clone(),
@@ -1058,10 +1060,7 @@ impl Open {
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
 fn end_of(ended: &str) -> AnswerEnd {
     match ended {
-        crate::ended::WHOLE
-        | crate::quiet::NO_WORDS
-        | crate::quiet::PAUSED
-        | crate::quiet::STOPPED => AnswerEnd::Whole,
+        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
         crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
         _ => AnswerEnd::Failed,
     }
