@@ -8,7 +8,7 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
+    ActionDone, AirState, BodyGesture, ConsentState, Faces, FacesAged, Hand, Health, HearingLine,
     HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MicrophonePrivacy, MoodState,
     NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound,
     TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
@@ -273,9 +273,9 @@ pub fn feed(
     }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
-        Input::Faces => message.parse::<Faces>().map(|v| {
+        Input::Faces => message.parse::<FacesAged>().map(|v| {
             world.eyes_boot(&message.header.boot);
-            world.faces(&v, at);
+            world.faces_aged(&v, at);
         }),
         Input::Familiar => message
             .parse::<HumanFamiliar>()

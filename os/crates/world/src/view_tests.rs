@@ -2660,3 +2660,53 @@ fn the_longest_news_fits() {
     assert_eq!(view.news.as_ref().unwrap().split(", ").count(), 4);
     view.check().unwrap();
 }
+
+/// A new face comes with the lost one it came nearest to, under that one's
+/// track, for the stream to weigh (contract 0.135). One kept as somebody from
+/// before has none, and one whose person is in view again isn't lost.
+#[test]
+fn a_new_face_brings_the_lost_one_it_came_nearest_to() {
+    let mut run = Replay::new();
+    let two = |a: Value, b: Value, lost: Value| json!({ "faces": [a, b], "nearest_lost": lost });
+    let me = |id: &str| face_json(id, 0.3, true, None);
+    let far = |id: &str| face_json(id, 0.08, false, None);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        two(me("f1"), far("f2"), json!([])),
+    );
+    let beside = |face: &str, lost: &str| json!([{ "face": face, "lost": lost, "lost_ms": 8200, "apart_pct": 30, "height_pct": 9 }]);
+    let mut follows = me("f3");
+    follows["follows"] = json!("f1");
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0 + S,
+        two(follows, far("f2"), json!([])),
+    );
+    let told = |run: &mut Replay, at: u64| -> Vec<(String, Option<pai_msgs::WorldLostFace>)> {
+        let people = run.world.view(at, false).people;
+        people
+            .into_iter()
+            .map(|p| (p.track, p.nearest_lost))
+            .collect()
+    };
+    assert_eq!(
+        told(&mut run, T0 + S),
+        [("f1".into(), None), ("f2".into(), None)]
+    );
+    let look = two(me("f3"), far("f5"), beside("f5", "f2"));
+    run.feed(Input::Faces, "eyes", T0 + 9 * S, look);
+    let lost = pai_msgs::WorldLostFace {
+        track: "f2".into(),
+        lost_ms: 8200,
+        apart_pct: 30,
+        face_height_pct: 9,
+    };
+    assert_eq!(told(&mut run, T0 + 9 * S)[1], ("f5".into(), Some(lost)));
+    // f1's person is in view as f3: a face beside where f1 was is no return.
+    let look = two(me("f3"), far("f6"), beside("f6", "f1"));
+    run.feed(Input::Faces, "eyes", T0 + 10 * S, look);
+    assert_eq!(told(&mut run, T0 + 10 * S)[1], ("f6".into(), None));
+}

@@ -886,6 +886,28 @@ pub struct FacesAged {
     /// may be on different clocks (the virtual lamp's). Absent is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// For each new face in view that follows no other, the lost one it came
+    /// nearest to (contract 0.135). Left out while there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nearest_lost: Vec<NearestLost>,
+}
+
+/// The lost face a new one came nearest to, as the eyes measured it when the
+/// new one came, with the head's own turns taken out where the body said them.
+/// It doesn't say they are the same person: a reader weighs that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NearestLost {
+    /// The new face's passing id.
+    pub face: String,
+    /// The lost one's.
+    pub lost: String,
+    /// How long it had been lost.
+    pub lost_ms: u32,
+    /// How far apart the middles of the two are, in percent of the new
+    /// face's own size: 0 is the same spot, 100 a whole face beside it.
+    pub apart_pct: u16,
+    /// How tall the lost one was, in percent of the picture's height.
+    pub height_pct: u8,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -3722,6 +3744,7 @@ mod tests {
         let aged = FacesAged {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
+            nearest_lost: Vec::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -3731,8 +3754,25 @@ mod tests {
         let unknown = FacesAged {
             faces: faces.clone(),
             age_ms: None,
+            nearest_lost: Vec::new(),
         };
         round_trip(&unknown, text);
+        // The lost face a new one came nearest to (contract 0.135).
+        let beside = FacesAged {
+            faces: Faces { faces: vec![] },
+            age_ms: None,
+            nearest_lost: vec![NearestLost {
+                face: "f9".into(),
+                lost: "f4".into(),
+                lost_ms: 8_200,
+                apart_pct: 30,
+                height_pct: 12,
+            }],
+        };
+        round_trip(
+            &beside,
+            "{\"faces\":[],\"nearest_lost\":[{\"face\":\"f9\",\"lost\":\"f4\",\"lost_ms\":8200,\"apart_pct\":30,\"height_pct\":12}]}",
+        );
         // A field a later version adds to one face is passed over as well.
         let later = "{\"faces\":[{\"id\":\"f7\",\"xmin\":0.25,\"ymin\":0.125,\"xmax\":0.5,\
                      \"ymax\":0.625,\"confidence\":0.875,\"age\":31}]}";

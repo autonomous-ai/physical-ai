@@ -1226,6 +1226,7 @@ pub fn play_with(
         let seen = FacesAged {
             faces: Faces { faces },
             age_ms: Some(0),
+            nearest_lost: Vec::new(),
         };
         out.faces.publish_json(now_us, &seen)?;
         played.looks += 1;

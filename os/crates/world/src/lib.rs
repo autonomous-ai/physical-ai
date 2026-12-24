@@ -33,10 +33,10 @@ pub const OUTCOMES: &str = "world_outcomes";
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, OwnVoiceEvidence,
-    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
-    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
-    VoiceTurn, WorldState,
+    AgentState, Faces, FacesAged, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy,
+    OwnVoiceEvidence, Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState,
+    SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute,
+    VoicePlayout, VoiceState, VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -125,6 +125,12 @@ impl World {
     /// Which start of the eyes' publisher the next look came from.
     pub fn eyes_boot(&mut self, boot: &str) {
         self.grown.eyes_boot(boot);
+    }
+
+    /// As [`Self::faces`], with the lost face each new one came nearest to.
+    pub fn faces_aged(&mut self, look: &FacesAged, at_us: u64) {
+        self.grown.nearest_lost.clone_from(&look.nearest_lost);
+        self.faces(&look.faces, at_us);
     }
 
     /// The faces in view: how many, and how many turned to the lamp.

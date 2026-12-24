@@ -46,6 +46,24 @@ pub struct WorldPerson {
     pub speaking: bool,
     /// How long they have been there, in seconds.
     pub here_s: u32,
+    /// The lost face theirs came nearest to, for whoever weighs if they are
+    /// somebody seen before (contract 0.135). Absent when none was lost, and
+    /// for one the eyes follow from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearest_lost: Option<WorldLostFace>,
+}
+
+/// The lost face a new one came nearest to, as it was when the new one came
+/// (`humans/faces/tracked`, [`crate::NearestLost`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldLostFace {
+    pub track: String,
+    /// How long it had been lost.
+    pub lost_ms: u32,
+    /// How far apart the two are, in percent of the new face's own size.
+    pub apart_pct: u16,
+    /// How tall the lost one was, in percent of the picture's height.
+    pub face_height_pct: u8,
 }
 
 /// An act under way, as `pai-world` holds it.
@@ -517,6 +535,9 @@ impl WorldView {
         }
         for (at, person) in self.people.iter().enumerate() {
             check_id("people.track", &person.track)?;
+            if let Some(lost) = &person.nearest_lost {
+                check_id("people.nearest_lost.track", &lost.track)?;
+            }
             if person.face_height_pct.is_some_and(|pct| pct > 100) {
                 return invalid("people.face_height_pct is over 100".into());
             }

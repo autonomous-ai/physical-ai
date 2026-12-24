@@ -28,11 +28,11 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Bodies, CameraClosed, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HumanDoingNow,
-    HumanFamiliar, HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict,
-    VoiceTurn,
+    HumanFamiliar, HumanSeems, Level, NearestLost, RoomActivity, RoomPresence, Speech, StoodUp,
+    TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
-use std::{io, time::Duration};
+use std::{collections::VecDeque, io, time::Duration};
 
 /// Where the eyes read whether to publish. `on` only.
 pub const ENVIRONMENT: &str = "PAI_BUS";
@@ -75,6 +75,8 @@ pub const LASTS: Duration = Duration::from_secs(2);
 /// least this share of their union, and that one was seen this lately.
 const SAME_OVERLAP: f32 = 0.2;
 const SAME_WITHIN_US: u64 = 1_500_000;
+/// At most this many faces let go are remembered, the newest.
+const GONE_KEPT: usize = 16;
 
 /// A temporary face id stays the same for as long as a
 /// face stays in view, nobody's once it has gone, and never a person's
@@ -91,6 +93,13 @@ pub struct Ids {
     /// boxes stay where they were in the picture.
     pub aim: Option<[f64; 2]>,
     aimed: Option<[f64; 2]>,
+    /// The faces whose id is let go, the newest last, each where it would be
+    /// in the last look's picture: for [`Ids::nearest_lost`] alone.
+    gone: VecDeque<(u32, [f32; 4], u64)>,
+    /// Where the camera last said it pointed, for `gone`.
+    pointed: Option<[f64; 2]>,
+    /// For each new id kept, the lost face it came nearest to.
+    nearest: Vec<(u32, NearestLost)>,
     /// Each face's mouth, when speaking is judged (`PAI_EYES_SPEAKING=on`).
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
@@ -123,6 +132,16 @@ pub fn follows_on(known_hold: bool, refound: bool) -> bool {
     known_hold && refound
 }
 
+/// How far apart the middles of a new face and another are, in the new one's
+/// own widths and heights.
+fn apart(new: &[f32; 4], other: &[f32; 4]) -> f32 {
+    let off = |low: usize, high: usize| {
+        let size = (new[high] - new[low]).max(1e-6);
+        ((other[low] + other[high]) - (new[low] + new[high])) / 2.0 / size
+    };
+    off(0, 2).hypot(off(1, 3))
+}
+
 fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
     let across = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0);
     let down = (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
@@ -142,18 +161,36 @@ impl Ids {
 
     /// The ids of these boxes, in their order.
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
-        self.seen
-            .retain(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
+        let (seen, let_go): (Vec<_>, Vec<_>) = std::mem::take(&mut self.seen)
+            .into_iter()
+            .partition(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
+        self.seen = seen;
+        // One a new id follows isn't lost: it is that face now.
+        self.gone.extend(
+            let_go
+                .into_iter()
+                .filter(|(id, ..)| !self.followed.iter().any(|(_, old)| old == id)),
+        );
+        while self.gone.len() > GONE_KEPT {
+            self.gone.pop_front();
+        }
         // Every box kept is where that face would be in this picture.
-        if let (Some(was), Some(now)) = (self.aimed, self.aim) {
+        let shift = |boxes: &mut dyn Iterator<Item = &mut [f32; 4]>, was, now| {
             let [across, down] = crate::full_look::picture_moved(was, now);
-            for (_, [left, top, right, bottom], _) in &mut self.seen {
+            for [left, top, right, bottom] in boxes {
                 *left += across;
                 *right += across;
                 *top += down;
                 *bottom += down;
             }
+        };
+        if let (Some(was), Some(now)) = (self.aimed, self.aim) {
+            shift(&mut self.seen.iter_mut().map(|(_, at, _)| at), was, now);
         }
+        if let (Some(was), Some(now)) = (self.pointed, self.aim) {
+            shift(&mut self.gone.iter_mut().map(|(_, at, _)| at), was, now);
+        }
+        self.pointed = self.aim.or(self.pointed);
         self.aimed = self.aim.take();
         let kept = self.seen.len();
         let mut taken = vec![false; kept];
@@ -187,7 +224,64 @@ impl Ids {
         if self.follows {
             self.follow(kept, &taken, boxes, &ids);
         }
+        self.come_beside(kept, &taken, boxes, &ids, now_us);
         ids
+    }
+
+    /// Notes for each id made this look that follows none the lost face it
+    /// came nearest to: of those let go, and those kept but not in this look.
+    fn come_beside(
+        &mut self,
+        kept: usize,
+        taken: &[bool],
+        boxes: &[[f32; 4]],
+        ids: &[u32],
+        now_us: u64,
+    ) {
+        let mut nearest = std::mem::take(&mut self.nearest);
+        nearest.retain(|(new, _)| self.seen.iter().any(|(id, ..)| id == new));
+        for (found, new) in boxes.iter().zip(ids) {
+            let made = self.seen[kept..].iter().any(|(id, ..)| id == new);
+            if !made || self.followed(*new).is_some() {
+                continue;
+            }
+            let missed = self.seen[..kept]
+                .iter()
+                .zip(taken)
+                .filter(|((id, ..), taken)| {
+                    !**taken && !self.followed.iter().any(|(_, old)| old == id)
+                })
+                .map(|(face, _)| face);
+            let lost = missed
+                .chain(self.gone.iter().rev())
+                .map(|face| (face, apart(found, &face.1)))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some(((old, was, at), apart)) = lost {
+                nearest.push((
+                    *new,
+                    NearestLost {
+                        face: format!("f{new}"),
+                        lost: format!("f{old}"),
+                        lost_ms: u32::try_from(now_us.saturating_sub(*at) / 1_000)
+                            .unwrap_or(u32::MAX),
+                        apart_pct: (apart * 100.0).round() as u16,
+                        height_pct: ((was[3] - was[1]) * 100.0).round().clamp(0.0, 100.0) as u8,
+                    },
+                ));
+            }
+        }
+        self.nearest = nearest;
+    }
+
+    /// The lost face each new one in the last look came nearest to, as it was
+    /// when it came (contract 0.135): how long lost, how far off and how tall,
+    /// and no word on whether they are the same.
+    pub fn nearest_lost(&self) -> Vec<NearestLost> {
+        self.nearest
+            .iter()
+            .filter(|(new, _)| self.last.contains(new))
+            .map(|(_, lost)| lost.clone())
+            .collect()
     }
 
     /// Notes what each id made this look follows ([`Ids::followed`]): the
@@ -918,6 +1012,7 @@ impl BusOut {
         let seen = FacesAged {
             faces: seen,
             age_ms,
+            nearest_lost: self.ids.nearest_lost(),
         };
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
@@ -1355,6 +1450,46 @@ mod tests {
         assert_eq!(ids.of(&[at(0.1)], 250_000), [2]);
         ids.aim = Some([yaw, 0.0]);
         assert_eq!(ids.of(&[at(0.1)], 500_000), [2]);
+    }
+
+    /// A face lost for ten seconds, found again at its spot after the head
+    /// turned: a new id, told with which lost one was nearest, how long ago,
+    /// how far off and how tall. The eyes draw no line: one far off says so.
+    #[test]
+    fn a_new_face_says_which_lost_one_it_came_nearest_to() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let yaw = 304.0 * std::f64::consts::TAU / 4_096.0;
+        let mut ids = Ids {
+            aim: Some([0.0, 0.0]),
+            follows: true,
+            ..Ids::default()
+        };
+        ids.of(&[at(0.3), at(0.7)], 0);
+        assert_eq!(ids.nearest_lost(), [], "nobody was lost before them");
+        // Both lost, and the head turns meanwhile: once with no word of it.
+        ids.of(&[], 1_000_000);
+        ids.aim = Some([yaw / 2.0, 0.0]);
+        ids.of(&[], 5_000_000);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.51)], 10_000_000), [3]);
+        let lost = ids.nearest_lost();
+        assert_eq!(lost.len(), 1);
+        assert_eq!((&*lost[0].face, &*lost[0].lost), ("f3", "f2"));
+        assert_eq!((lost[0].lost_ms, lost[0].height_pct), (10_000, 20));
+        assert!((8..=12).contains(&lost[0].apart_pct), "{lost:?}");
+        // As it was when it came, for as long as it is in view.
+        ids.aim = Some([yaw, 0.0]);
+        ids.of(&[at(0.51)], 11_000_000);
+        assert_eq!(ids.nearest_lost(), lost);
+        // One that follows another is that one: nothing to weigh.
+        ids.of(&[], 11_100_000);
+        assert_eq!(ids.of(&[at(0.595)], 11_200_000), [4]);
+        assert_eq!((ids.followed(4), ids.nearest_lost()), (Some(3), vec![]));
+        // Two come at once: each says its own.
+        ids.of(&[at(0.595), at(0.1)], 14_000_000);
+        let lost = ids.nearest_lost();
+        let of = |n: usize| (&*lost[n].face, &*lost[n].lost, lost[n].apart_pct);
+        assert_eq!((of(0), of(1)), (("f5", "f4", 0), ("f6", "f1", 0)));
     }
 
     /// #4885: a face lost for one look and back with too little overlap to

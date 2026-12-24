@@ -8,8 +8,8 @@ use crate::changes::Changes;
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
-    WorldTouch, WorldTurn, WorldView, to_code,
+    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldLostFace, WorldPerson, WorldPlace,
+    WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -97,6 +97,7 @@ pub const HAND_APART_US: u64 = 3_000_000;
 #[derive(Clone, Debug)]
 struct FaceSeen {
     track: String,
+    nearest_lost: Option<WorldLostFace>,
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
@@ -151,6 +152,8 @@ pub(crate) struct Grown {
     /// Each face's passing id, the track it is kept as, and since when it
     /// is in view. One out of view is kept, for the id that follows it.
     tracks: VecDeque<(String, String, u64)>,
+    /// The lost faces the next look's new ones came nearest to.
+    pub(crate) nearest_lost: Vec<pai_msgs::NearestLost>,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
     mood: Option<(u64, MoodSeen)>,
@@ -430,6 +433,17 @@ impl Grown {
                 continue;
             };
             let held = self.track_of(&id);
+            // Kept as somebody from before, there is nothing left to weigh.
+            let lost = self.nearest_lost.iter().find(|lost| lost.face == face.id);
+            let lost = lost.and_then(|lost| {
+                let was = to_code(&lost.lost)?;
+                Some(WorldLostFace {
+                    track: self.track_of(&was).map_or(was, |(track, _)| track),
+                    lost_ms: lost.lost_ms,
+                    apart_pct: lost.apart_pct,
+                    face_height_pct: lost.height_pct.min(100),
+                })
+            });
             let (track, since) = held
                 .clone()
                 .or_else(|| {
@@ -445,6 +459,7 @@ impl Grown {
                         .map(|(track, since, _)| (track, since))
                 })
                 .unwrap_or_else(|| (id.clone(), at_us));
+            let id_was = id.clone();
             if held.is_none() {
                 self.tracks.push_back((id, track.clone(), since));
             }
@@ -452,6 +467,7 @@ impl Grown {
                 self.lone = Some((track.clone(), since, at_us));
             }
             seen.push(FaceSeen {
+                nearest_lost: lost.filter(|_| track == id_was),
                 track,
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
                 facing: face.facing == Some(true),
@@ -1162,6 +1178,11 @@ impl World {
                     // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
+                    // One in view again under its own track isn't lost.
+                    nearest_lost: face
+                        .nearest_lost
+                        .clone()
+                        .filter(|lost| faces.iter().all(|other| other.track != lost.track)),
                 }
             })
             .collect()
