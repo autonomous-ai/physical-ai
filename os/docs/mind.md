@@ -32,9 +32,9 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 
 | Ask | Of | For | Carries |
 |---|---|---|---|
-| `body/move` | `pai-body` | a named move, any of the contract's `BodyMoveRequest::NAMED` (the names every body plays, v1's recorded moves among them): when someone asks for a move, the one they name or the nearest to it | `{id, cause, claim, move}` |
-| `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
-| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. The model is offered the installed skills' own functions, each with what it is for (at most 32, read for each line from `pai-skills`' `tools.json`, in its own folder, `/run/pai-skills` or `--skills-dir`, at most 64 KB), so a developer's skill is started by what it is for. Left out: the Move and Pose skills' (`move` and `set_pose` are offered already), any whose name is already a function here, and the functions that run no skill (`wellbeing_nudges`, `stay_plugged_in`). With no list to be read, `run_skill` with a name is offered instead. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). What a skill's function makes is made at once, never after a line: the mind's own words go beside it. A function that is only its note (the FAQ, who was here) gives it back as `next`, and so does an installed skill's that also moves or lights (a pep talk); the mind words it in its second round, whatever it had said by then, without waiting for the skill's end when nothing was heard yet. A skill that hands work to an agent (the tutorial's evening plan) is started the same way on a person's ask, and the mind says what it is starting | `{id, cause, claim, skill, args}` |
+| `act/ask` | `pai-act` | A named move requested by the person | `{id, at_us, cause, asked_by, from: "talk", action: {kind: "body", what}}` |
+| `act/ask` (private) | `pai-act` | the lamp's own settings: its volume, its light, its timers and reminders | `{id, at_us, cause, asked_by, from: "talk", action: {kind: "call", what, args}}` |
+| `act/ask` | `pai-act` | one of its skills by name; arguments are numbers, yes or no, and short names only. The model is offered the installed skills' own functions, each with what it is for (at most 32, read for each line from `pai-skills`' `tools.json`, in its own folder, `/run/pai-skills` or `--skills-dir`, at most 64 KB), so a developer's skill is started by what it is for. Left out: the Move and Pose skills' (`move` and `set_pose` are offered already), any whose name is already a function here, and the functions that run no skill (`wellbeing_nudges`, `stay_plugged_in`). With no list to be read, `run_skill` with a name is offered instead. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). The mind requests the skill alongside its words. The skill can wait for its turn. A function that is only its note (the FAQ, who was here) gives it back as `next`, and so does an installed skill's that also moves or lights (a pep talk); the mind words it in its second round, whatever it had said by then, without waiting for the skill's end when nothing was heard yet. A skill that hands work to an agent (the tutorial's evening plan) is started the same way on a person's ask, and the mind says what it is starting | `{id, at_us, cause, asked_by, from: "talk", action: {kind: "skill", what, args}}` |
 | `apps/call`, answered on `apps/called` | a running app, through pai-control | one of the app's own tools ([app-tools.md](app-tools.md)), offered as `<app>_<tool>` while the app runs (`apps/tools`, read for each line) and called once its arguments fit the tool's schema. Left out: a tool that acts outside the lamp, an app told this line as its own phrase, and a name the lamp has. Its answer, waited for at most 5 s, is told as the app's data, tidied, and the round that words it can call nothing | `{call, app, name, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep; and each line it heard, with what it said to it, once the answer ends (`journal`, off the answer's path, on a client of its own so a slow save never holds up the next line's asks; a line with no words isn't kept, nor a program's note, `called.why: computer`, which nobody said, nor a care turn, `care: true`), the room's until a person is named | `{op: remember, at_unix_ms, text}`; `{op: append, at_unix_ms, heard, said}` |
 | `memory/forget` (private) | `pai-memory` | one thing the person asked it to forget, by its key words (contract [0.105](contract/0.105.md)): the room's talk, kept things and page lines with all of the words go for good. The line that asked isn't journalled, since it names the thing. Never offered on a program's note, which nobody said | `{op: forget_about, about: [[word]]}` |
@@ -44,8 +44,16 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
 | the fast model | the relay | one round to answer and act, one more to word what the acts came to, unless the first round's words already said it; one round for a moment or a `talk` | see "The model" |
 
-Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the line) and a claim at
-the person's priority for 10 s on the host's monotonic clock. An actor that refuses, isn't there or
+For settings, `move`, `run_skill` and `set_pose`, the talker calls the private `act/ask` service.
+Both `cause` and `asked_by` identify the person's line. Phrase marks still use
+`act/request` and omit `asked_by`. Only `pai-act` makes the device claim for these tools.
+
+`refused` gives the reason. `waits` means `queued` and may name the preceding act in
+`behind`. `given` means forwarded. The model receives any `next` and `result` from the
+reply. Only `robot/outcome` with the same act id (`<decision>-a<n>`) confirms completion.
+A missing reply never triggers a direct retry.
+
+An actor that refuses, isn't there or
 doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `no_answer`,
 `not_allowed`, its own `why`), and the model words that.
 
@@ -53,7 +61,7 @@ An act its actor took is said to have worked only when its outcome says so (`rob
 mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their
 outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
 has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
-`failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
+`failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or, for a direct actor, `started` while no outcome
 has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
 `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.

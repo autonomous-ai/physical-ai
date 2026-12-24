@@ -32,9 +32,9 @@ chỗ liên quan.
 
 | Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
 |---|---|---|---|
-| `body/move` | `pai-body` | một động tác có tên, bất kỳ tên nào trong `BodyMoveRequest::NAMED` của contract (những tên mọi thân đèn đều làm được, gồm cả các động tác ghi sẵn của v1): khi ai đó nhờ một động tác, đó là động tác họ gọi tên hoặc gần nhất với nó | `{id, cause, claim, move}` |
-| `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: âm lượng, đèn, hẹn giờ và lời nhắc | `{op: call, name, args}` |
-| `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Mô hình được đưa hàm riêng của từng kỹ năng đã cài, kèm công dụng của nó (tối đa 32, đọc cho mỗi câu từ `tools.json` của `pai-skills`, trong thư mục riêng của nó, `/run/pai-skills` hoặc `--skills-dir`, tối đa 64 KB), nên kỹ năng của một nhà phát triển được khởi động theo công dụng. Không đưa: hàm của kỹ năng Move và Pose (đã có `move` và `set_pose`), hàm trùng tên với một hàm đã có ở đây, và các hàm không chạy kỹ năng nào (`wellbeing_nudges`, `stay_plugged_in`). Khi không đọc được danh sách, `run_skill` với một cái tên được đưa thay. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). Những gì hàm của một kỹ năng làm thì được làm ngay, không bao giờ chờ một câu nói: lời của chính bộ óc đi song song. Hàm chỉ có ghi chú (FAQ, ai đã ở đây) trả ghi chú đó lại trong `next`, và hàm của một kỹ năng đã cài mà còn cử động hoặc bật ánh sáng (lời động viên) cũng vậy; bộ óc diễn đạt nó ở vòng thứ hai, dù trước đó đã nói gì, không chờ kỹ năng xong khi người ta chưa nghe thấy gì. Kỹ năng giao việc cho agent (như lên kế hoạch buổi tối trong hướng dẫn) cũng được khởi động như vậy khi một người yêu cầu, và bộ óc nói nó đang bắt đầu việc gì | `{id, cause, claim, skill, args}` |
+| `act/ask` | `pai-act` | Động tác người dùng yêu cầu bằng tên | `{id, at_us, cause, asked_by, from: "talk", action: {kind: "body", what}}` |
+| `act/ask` (riêng tư) | `pai-act` | cài đặt của chính đèn: âm lượng, đèn, hẹn giờ và lời nhắc | `{id, at_us, cause, asked_by, from: "talk", action: {kind: "call", what, args}}` |
+| `act/ask` | `pai-act` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Mô hình được đưa hàm riêng của từng kỹ năng đã cài, kèm công dụng của nó (tối đa 32, đọc cho mỗi câu từ `tools.json` của `pai-skills`, trong thư mục riêng của nó, `/run/pai-skills` hoặc `--skills-dir`, tối đa 64 KB), nên kỹ năng của một nhà phát triển được khởi động theo công dụng. Không đưa: hàm của kỹ năng Move và Pose (đã có `move` và `set_pose`), hàm trùng tên với một hàm đã có ở đây, và các hàm không chạy kỹ năng nào (`wellbeing_nudges`, `stay_plugged_in`). Khi không đọc được danh sách, `run_skill` với một cái tên được đưa thay. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). Bộ óc yêu cầu kỹ năng song song với lời nói. Kỹ năng có thể phải chờ đến lượt. Hàm chỉ có ghi chú (FAQ, ai đã ở đây) trả ghi chú đó lại trong `next`, và hàm của một kỹ năng đã cài mà còn cử động hoặc bật ánh sáng (lời động viên) cũng vậy; bộ óc diễn đạt nó ở vòng thứ hai, dù trước đó đã nói gì, không chờ kỹ năng xong khi người ta chưa nghe thấy gì. Kỹ năng giao việc cho agent (như lên kế hoạch buổi tối trong hướng dẫn) cũng được khởi động như vậy khi một người yêu cầu, và bộ óc nói nó đang bắt đầu việc gì | `{id, at_us, cause, asked_by, from: "talk", action: {kind: "skill", what, args}}` |
 | `apps/call`, trả lời trên `apps/called` | một ứng dụng đang chạy, qua pai-control | một công cụ của chính ứng dụng đó ([app-tools.md](../app-tools.md)), được đưa dưới tên `<app>_<tool>` khi ứng dụng đang chạy (`apps/tools`, đọc cho mỗi câu) và chỉ được gọi khi đối số khớp với schema của công cụ. Không đưa: công cụ tác động ra ngoài đèn, ứng dụng đã được báo câu này như cụm từ của chính nó, và tên mà đèn đã có. Câu trả lời của nó, chờ tối đa 5 giây, được kể như dữ liệu của ứng dụng, đã làm gọn, và vòng diễn đạt nó không gọi được gì | `{call, app, name, args}` |
 | `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ; và mỗi câu nó nghe, cùng điều nó đã nói đáp lại, khi câu trả lời kết thúc (`journal`, ngoài đường trả lời, trên một client riêng để một lần lưu chậm không bao giờ làm chậm các yêu cầu của câu tiếp theo; câu không có lời thì không được giữ, ghi chú của một chương trình, `called.why: computer`, mà không ai nói, và một lượt cần chăm sóc, `care: true`, cũng vậy), thuộc về căn phòng cho đến khi có người được nêu tên | `{op: remember, at_unix_ms, text}`; `{op: append, at_unix_ms, heard, said}` |
 | `memory/forget` (riêng tư) | `pai-memory` | một điều người nhờ nó quên, theo các từ khóa (contract [0.105](../contract/0.105.md)): lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ các từ đó bị xóa hẳn. Câu đã nhờ không được ghi lại, vì nó nêu tên điều đó. Không bao giờ có trong lời nhắn của một chương trình, vì không ai nói câu đó | `{op: forget_about, about: [[word]]}` |
@@ -44,8 +44,16 @@ chỗ liên quan.
 | `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |
 | mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao, trừ khi lời của vòng đầu đã nói điều đó; một vòng cho một khoảnh khắc hoặc một `talk` | xem "Mô hình" |
 
-Mỗi yêu cầu gửi một bên hành động mang id của hành động (`<decision>-a<n>`), nguyên nhân của nó
-(câu) và một claim ở mức ưu tiên của người, giữ 10 s trên đồng hồ đơn điệu của máy. Bên hành động
+Với cài đặt, `move`, `run_skill` và `set_pose`, `pai-mind` gọi dịch vụ riêng `act/ask`. Cả `cause`
+và `asked_by` đều là mã câu nói của người dùng. Động tác đánh dấu trong lời đèn vẫn qua
+`act/request` và không có `asked_by`. `pai-act` tạo yêu cầu giữ quyền điều khiển thiết bị.
+
+Phản hồi `refused` cho biết lý do, `waits` cho biết yêu cầu đang xếp hàng (`queued`) và có
+thể kèm mã hành động phía trước (`behind`). `given` cho biết yêu cầu đã được chuyển đi.
+Mô hình nhận cả `next` và `result` nếu có. Chỉ `robot/outcome` cùng mã hành động
+(`<decision>-a<n>`) mới xác nhận kết quả. Nếu thiếu phản hồi, bộ óc không gửi lại trực tiếp.
+
+Bên hành động
 từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hình được báo bằng một mã ngắn
 (`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó.
 
@@ -55,7 +63,7 @@ của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng c�
 một tư thế đứng hay một kỹ năng khi người chưa nghe thấy gì: nó kéo dài vài giây, chờ chỉ là im
 lặng), rồi báo cho mô hình
 `state` của từng hành động: `done` khi là `did`; `failed`, `dropped` hoặc `cut` kèm `ok: false` và
-lý do của bên hành động; hoặc `started` khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
+lý do của bên hành động; hoặc `started` với yêu cầu trực tiếp khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
 dài), được nói là đang làm, không bao giờ là đã xong. Một yêu cầu bị bên hành động từ chối thì không
 có kết quả và không được chờ. Trên Linux, kết quả chỉ được nhận từ `pai-body`, `pai-actions`,
 `pai-skills`, `pai-tasks`, `pai-voice` và `pai-world`.
