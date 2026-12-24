@@ -407,6 +407,34 @@ async fn a_line_overtaken_as_it_waits_for_its_verdict_is_asked() {
     assert_eq!(first, [&(base, story.to_owned())]);
 }
 
+/// "No words" is said only of the sound speech to text has listened to: it says
+/// when the newest of that was read, and nothing of what came after.
+#[test]
+fn no_words_so_far_says_how_far_was_listened_to() {
+    let mut own = crate::second_provider::OwnWords::default();
+    let none = |through| net::Listened {
+        through,
+        word_at: None,
+    };
+    // A second of the line before it, then its own, read every 10 ms from 5 s.
+    own.carried(pai_audio::CAPTURE_RATE as usize);
+    for block in 1..=100 {
+        own.sent(pai_audio::CAPTURE_SAMPLES, 5_000_000 + block * 10_000);
+    }
+    assert_eq!(own.none_through(), None);
+    own.listened(none(1.0));
+    assert_eq!(own.none_through(), None);
+    own.listened(none(1.505));
+    assert_eq!(own.none_through(), Some(5_500_000));
+    own.listened(none(2.0));
+    assert_eq!(own.none_through(), Some(6_000_000));
+    own.listened(net::Listened {
+        through: 2.0,
+        word_at: Some(1.7),
+    });
+    assert_eq!(own.none_through(), None);
+}
+
 /// A called request is asked while a newer sound is still open, and its answer
 /// is said over that sound as soon as it is there (the PM's yes of 24 Dec, on
 /// #12831). A word of the sound's own keeps the sound open; the end of the
@@ -472,6 +500,7 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
             if let ProviderOutput::AnswerReady {
                 request,
                 ready: now,
+                ..
             } = event
             {
                 assert_eq!((request, now), (base + 1, true));
@@ -868,6 +897,7 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
             if let ProviderOutput::AnswerReady {
                 request,
                 ready: now,
+                ..
             } = event
             {
                 assert_eq!((request, now), (base + 1, true));

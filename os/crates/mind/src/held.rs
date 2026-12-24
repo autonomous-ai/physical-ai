@@ -11,9 +11,10 @@
 //!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
-use pai_msgs::{CallKind, CallVerdict, CutHeard};
+use pai_msgs::{CallKind, CallVerdict, CutHeard, GateStop, StopBy};
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
@@ -27,16 +28,26 @@ pub struct Judged {
 
 /// The newest pause or stop, kept by the thread that reads `call/verdict`.
 #[derive(Default)]
-pub struct Calls(Mutex<Option<Judged>>);
+pub struct Calls {
+    last: Mutex<Option<Judged>>,
+    /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
+    stopped_us: AtomicU64,
+}
 
 impl Calls {
     /// `verdict`, come now. A settled one repeats what was said before it, so it is passed over.
     pub fn keep(&self, verdict: &CallVerdict) {
+        if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop)) && !verdict.unsure {
+            // When it began to be said, not when that was known: a line begun meanwhile comes after.
+            let waited_us = u64::from(verdict.waited_ms) * 1_000;
+            let began_us = verdict.at_us.saturating_sub(waited_us);
+            self.stopped_us.fetch_max(began_us, Ordering::SeqCst);
+        }
         if verdict.settled {
             return;
         }
         if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind
-            && let Ok(mut last) = self.0.lock()
+            && let Ok(mut last) = self.last.lock()
         {
             *last = Some(Judged {
                 kind,
@@ -46,7 +57,21 @@ impl Calls {
     }
 
     pub fn last(&self) -> Option<Judged> {
-        self.0.lock().ok()?.clone()
+        self.last.lock().ok()?.clone()
+    }
+
+    /// `stop`, as the gate took it: one said comes by its verdict, which knows when it began.
+    pub fn keep_press(&self, stop: &GateStop) {
+        if stop.by == StopBy::Touch {
+            self.stopped_us.fetch_max(stop.at_us, Ordering::SeqCst);
+        }
+    }
+
+    /// When the person last pressed stop, or began to say stop or "wait", on the lamp's one clock: 0
+    /// before any. One said counts once `pai-call` is sure of it: "Hey Lamp" itself can sound like
+    /// one before its words are read.
+    pub fn stopped_us(&self) -> u64 {
+        self.stopped_us.load(Ordering::SeqCst)
     }
 }
 
@@ -140,6 +165,15 @@ impl Held {
         {
             act.not_done = Some(why.to_owned());
         }
+    }
+
+    /// Whether an act was asked for `line`: asked again, it would be done twice.
+    pub fn has_acted(&self, line: &str) -> bool {
+        let asked = self.asked.lock();
+        asked.is_ok_and(|asked| {
+            let mut asked = asked.iter();
+            asked.any(|asked| asked.line == line && !asked.acts.is_empty())
+        })
     }
 
     /// The voice's `cut`, as the next line comes: an answer nobody heard promised them nothing.

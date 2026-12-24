@@ -5,10 +5,10 @@
 From a checkout, on your own computer:
 
 ```sh
-python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX --debug
+pai monitor lamp-XXXX
 ```
 
-Then open <http://127.0.0.1:8770/>. It shows, live, what the lamp sees and hears, what its programs make of that, each thought, and what it did. Python 3 is all it needs, and it installs nothing on the lamp. `--debug` shows the camera and the microphone, so use it only on a lamp you may watch that closely. How it reaches the lamp, and how a shared lamp is taken in turns: [brain-dash](../../tools/brain-dash/README.md).
+It opens Robot Monitor, one page. The last 10 minutes are a strip across the top, a cell for each step of the lamp's thought, and one moment is open below it, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp. It shows the camera and the words heard and said, so use it only on a lamp you may watch that closely. How it reaches the lamp, and how a shared lamp is taken in turns: [monitor](../../../monitor/README.md).
 
 ## The pages
 

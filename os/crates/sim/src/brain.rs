@@ -681,7 +681,7 @@ const TURN_OPEN: Duration = Duration::from_millis(100);
 /// How often it is looked at while a line waits for its settled verdict.
 const SETTLE_LOOK: Duration = Duration::from_millis(10);
 
-/// Whether a settled `verdict` hands its line to the mind: a called one, but for one the stream's own talk answers.
+/// Whether a settled `verdict` hands its line to the mind: a called one, but for one the stream took, which the mind starts on by itself.
 fn is_the_minds(verdict: &CallVerdict) -> bool {
     verdict.called.open && verdict.called.why != Some(CalledWhy::ForMe)
 }
@@ -1610,7 +1610,7 @@ mod tests {
         )
     }
 
-    /// Only a line settled as called goes to the mind, and not one the stream's own talk answers.
+    /// Only a line settled as called goes to the mind, and not one the stream took, which the mind starts on by itself.
     #[test]
     fn the_settled_verdict_says_which_lines_the_mind_is_handed() {
         let verdict = |why: Option<CalledWhy>, kind| CallVerdict {

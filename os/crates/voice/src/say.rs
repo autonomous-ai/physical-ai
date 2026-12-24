@@ -858,6 +858,9 @@ pub struct LineMeta {
     /// (`voice/say`'s `marks`), for `voice/phrase` under its `ask`. Boxed,
     /// as `app` is.
     pub marks: Option<Box<[pai_msgs::WordMark]>>,
+    /// The heard line it answers (`voice/say`'s `answers_line`, contract
+    /// 0.146), on its `voice/line` as `answers`. Boxed, as `app` is.
+    pub answers: Option<Box<str>>,
 }
 
 impl Request {
@@ -1376,6 +1379,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             app,
             ask: None,
             marks: None,
+            answers: None,
         },
         quiet: wire.quiet,
         answers,
@@ -1980,7 +1984,7 @@ impl Ticket {
             scope: None,
             ask: self.line.ask.as_deref().map(str::to_owned),
             own: None,
-            answers: None,
+            answers: self.line.answers.as_deref().map(str::to_owned),
         })
     }
 
@@ -2705,6 +2709,7 @@ impl Says {
             app: None,
             ask: None,
             marks: None,
+            answers: None,
         };
         (says, answered)
     }
@@ -8644,10 +8649,12 @@ mod tests {
         let (mut says, _answered) =
             Says::exact_said_for_test("mind", None, "Hello.", LineSource::Exact, vec![1; 8]);
         says.waiting[0].request.line.ask = Some("mind.7.say-1".into());
+        says.waiting[0].request.line.answers = Some("line-9".into());
         let (_, ticket) = says.take_exact(0).unwrap();
+        // And the heard line it answers, as a reply's does (contract 0.146).
         assert_eq!(
-            ticket.spoken_line().and_then(|line| line.ask),
-            Some("mind.7.say-1".into())
+            ticket.spoken_line().map(|line| (line.ask, line.answers)),
+            Some((Some("mind.7.say-1".into()), Some("line-9".into())))
         );
     }
 
