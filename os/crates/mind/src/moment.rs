@@ -219,10 +219,8 @@ none.",
 /// `offered`: the work it offers, if any, is prepared and can start on a yes. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
-/// #12464, 24 Dec). `nobody`: how long nobody has been here ([`nobody_for`]), told beside a remark
-/// of its own: the model then keeps about 6 in 10 of them; told nothing, it said all 90 (the same
-/// issue and day).
-pub fn talk_ask(talk: &Talk, offered: bool, saying: bool, nobody: Option<&str>) -> String {
+/// #12464, 24 Dec).
+pub fn talk_ask(talk: &Talk, offered: bool, saying: bool) -> String {
     let what = match talk.what.trim() {
         pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
         what => what,
@@ -251,33 +249,10 @@ a few words and ask if you should."
             "\nYou are still in the middle of saying something, and this would come right after it. \
 If it is already in what you are saying, or is better left unsaid now, write only [quiet].",
         ),
-        // Its own remark, thought better of: a person keeps many of theirs, most of all alone.
-        None => text.push_str(&match nobody {
-            Some(nobody) => format!(
-                "\nNobody has been here for {nobody}.\nIf it is better left unsaid now, or nobody is \
-there to hear it, write only [quiet]."
-            ),
-            None => "\nIf it is better left unsaid now, write only [quiet].".to_owned(),
-        }),
+        // Its own remark, thought better of: a person keeps many of theirs.
+        None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
     text
-}
-
-/// How long nobody has been here, by the world view: "12 min". None while someone is here, or
-/// while the view doesn't say.
-pub fn nobody_for(world: &Value) -> Option<String> {
-    let here = &world["here"];
-    if here["someone"] != false {
-        return None;
-    }
-    let since_us = here["since_us"].as_u64()?;
-    let at_ms = world["at_ms"].as_u64()?;
-    let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
-    Some(match minutes {
-        0 => "less than a minute".to_owned(),
-        1..60 => format!("{minutes} min"),
-        _ => format!("{} h {} min", minutes / 60, minutes % 60),
-    })
 }
 
 impl Mind {
@@ -626,16 +601,10 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
-        let nobody = world.as_ref().and_then(nobody_for);
         let wording = Wording {
             id: &id,
             system,
-            ask: talk_ask(
-                &talk,
-                offer.is_some(),
-                !saying.is_empty(),
-                nobody.as_deref(),
-            ),
+            ask: talk_ask(&talk, offer.is_some(), !saying.is_empty()),
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,

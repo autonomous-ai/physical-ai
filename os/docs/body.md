@@ -4574,18 +4574,6 @@ asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). It
 perk_up tries wrist_pitch once past the stop kept at 1736`
 (`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
 `a_kept_stop_that_is_real_is_tried_by_one_move_only`).
-The try is judged as the move ends: a joint that came to the stop and no
-farther has met it. A `perk_up` is over before the stall rule's second of
-pushing, and the stop was forgotten, so every move after it pushed there.
-
-**Under a stop met again, a stood head rests 90 counts (`MOVE_HEADROOM`, 8
-degrees) lower,** under its home too, for as long as the stop is kept. It
-rested right at the stop, and a `perk_up` had none of its 90 counts ("its
-goal held to 0 by the body's bounds"; the PM's 06:01 on #12464, 24 Dec). Now
-a level-1 `perk_up` or `look_up` plays its whole way up to the stop, and none
-pushes at it. No bound is raised. A stop no move has tried yet moves nothing,
-as it may be no stop at all, and a look or a pose a holder asks is not moved
-(`a_stop_met_by_a_move_leaves_room_for_the_next_moves_up`).
 
 **`return`: a joint that gave way comes back,** as without the option
 ("When it stops"), once the hand has let go.
@@ -5266,8 +5254,6 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 - **Counted, refusing nothing,** in the run's `Tipping`: `collides`, `outside_sweep` and the last of each.
 - **The whole-arm aim keeps to the clear set** (above, "The whole-arm aim"): on Brain Loop's CAD check of the old aim (#12717), the rule flags all 32 colliding looks, `aim_desk` among them, and 20 of the 364 clear ones.
 - **Tests:** every one of the sweep's 4,142 poses is judged colliding from its own counts, a pose between a colliding point and a clear one collides, v2's stand is clear, and past the sweep is outside.
-
-**A skill's or an app's gesture and the lamp's own moves** (hear-m2's 08:08 and blue's 08:25 on #12464, 24 Dec): a dance under way isn't ended by a move the lamp makes on its own, such as one marked in the words of the answer that began it. That move is dropped as `busy` and the dance goes on (`claims::must_beat`). It holds for every gesture sent by `pai-skills`, `pai-bridge` or `pai-control`, told by the unit the kernel names and never by the name written (`Asked::whole`), as most of a skill's gestures carry no name. Where no unit is known (the virtual lamp), the name decides: `skill:<name>` or `control:<client>`. Before, "Watch this!" with its `happy_wiggle` ended the dance after a second. A person's own ask still ends it (test `a_move_marked_in_the_answer_does_not_end_the_dance_a_person_asked_for`).
 
 **A move the person asked for, asked again** (piece Q, the PM's 14:59 on #12464): the talker asks a move at the person's rank, only under the line it answers. A newer such ask from the same asker takes over the person's own older one still playing, which ends as cut, and the newer one plays at once (`claims::wins`, `by_the_person_again`). Before, it was dropped "busy, person": "do a curious move" said again while the 10 s one played was dropped 3 times in 5. Another asker's, and the brain's own moves at the conversation's rank, still give way as before. Test: `the_persons_newer_ask_takes_over_their_own_and_nothing_else`.
 

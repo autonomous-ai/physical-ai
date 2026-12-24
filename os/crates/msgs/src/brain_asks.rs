@@ -74,11 +74,6 @@ pub struct MindHearRequest {
     /// before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<CutHeard>,
-    /// The line this one goes on from: one sentence with a pause in it, whose
-    /// first part's words come first in `words`, so this answer is that
-    /// line's too. Absent when it goes on from none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub goes_on: Option<String>,
 }
 
 /// How much of a cut answer was heard ([`MindHearRequest::cut`]).
@@ -118,12 +113,6 @@ impl MindHearRequest {
         }
         if let Some(cut) = &self.cut {
             check_id("cut.line", &cut.line)?;
-        }
-        if let Some(of) = &self.goes_on {
-            check_id("goes_on", of)?;
-            if *of == self.line {
-                return invalid("goes_on is the line itself".into());
-            }
         }
         Ok(())
     }

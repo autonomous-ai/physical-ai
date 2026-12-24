@@ -1197,10 +1197,6 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
             }),
             ..ask.clone()
         },
-        MindHearRequest {
-            goes_on: Some(ask.line.clone()),
-            ..ask.clone()
-        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }

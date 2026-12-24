@@ -970,7 +970,6 @@ pub fn play_with(
                             called: line.called,
                             start_us: line.start_us,
                             cut: None,
-                            goes_on: None,
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {

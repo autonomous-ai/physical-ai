@@ -79,8 +79,6 @@ pub struct Line {
     pub start_us: u64,
     /// The mind's answer the voice cut last, and how much of it was heard.
     pub cut: Option<pai_msgs::CutHeard>,
-    /// The line it goes on from, whose words come first in these: answered with it.
-    pub goes_on: Option<String>,
 }
 
 impl From<pai_msgs::MindHearRequest> for Line {
@@ -92,7 +90,6 @@ impl From<pai_msgs::MindHearRequest> for Line {
             who: asked.who,
             start_us: asked.start_us,
             cut: asked.cut,
-            goes_on: asked.goes_on,
         }
     }
 }
@@ -719,14 +716,7 @@ impl Mind {
                 lines.pop_front();
             }
         }
-        // The line it goes on from is in this one's words: one answer to both, so the stream's
-        // talk answers neither again.
-        for heard in [Some(&line.line), line.goes_on.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            self.line_is(heard, moment::LineEnd::Answering);
-        }
+        self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
@@ -810,17 +800,14 @@ impl Mind {
                 quiet,
                 Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
             );
-        let end = if silent {
-            moment::LineEnd::Silent
-        } else {
-            moment::LineEnd::Answered
-        };
-        for heard in [Some(&line.line), line.goes_on.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            self.line_is(heard, end);
-        }
+        self.line_is(
+            &line.line,
+            if silent {
+                moment::LineEnd::Silent
+            } else {
+                moment::LineEnd::Answered
+            },
+        );
         // The line that had something forgotten names it, so it isn't kept either.
         if !answer.forgot {
             self.journal(&line, &answer.text);

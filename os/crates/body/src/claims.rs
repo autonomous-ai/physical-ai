@@ -138,26 +138,13 @@ pub fn socket_rank(priority: Priority) -> Priority {
 
 /// Keep the existing arbitration untouched between two legacy asks. Between two claimed asks the
 /// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
-/// older one (`by_the_person_again`). `whole`: the older one is a
-/// skill's or an app's ([`must_beat`]).
-pub(crate) fn wins(new: Owner, old: Owner, external: bool, whole: bool) -> Option<bool> {
+/// older one (`by_the_person_again`).
+pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
-        (Some(_), None) if external => Some(new.0 > must_beat(old.0, whole)),
+        (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
         (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
-    }
-}
-
-/// The rank a claimed ask must be over to end a socket gesture asked at `old`. A `whole` one (a
-/// skill's or an app's, [`crate::body::Asked::whole`]) gives way to the person's and safety's
-/// alone. Asked for a dance, the lamp answered "[happy_wiggle] Watch this!", and that move ended
-/// the dance after a second, 11 times in 11 (hear-m2's 08:08 on #12464, 24 Dec).
-pub fn must_beat(old: Priority, whole: bool) -> Priority {
-    if whole {
-        Priority::Conversation
-    } else {
-        socket_rank(old)
     }
 }
 
@@ -1103,28 +1090,23 @@ mod person_tests {
     fn the_persons_newer_ask_takes_over_their_own_and_nothing_else() {
         let person = Priority::Person;
         let mind = |ticket| (person, claimed("mind", ticket));
-        assert_eq!(wins(mind(2), mind(1), true, false), Some(true));
+        assert_eq!(wins(mind(2), mind(1), true), Some(true));
         // Another asker at the person's rank: as before, the one playing keeps it.
         assert_eq!(
-            wins(mind(2), (person, claimed("other", 1)), true, false),
+            wins(mind(2), (person, claimed("other", 1)), true),
             Some(false)
         );
         // The brain's own, at the conversation's rank, still gives way to the person's.
         assert_eq!(
-            wins(
-                (Priority::Conversation, claimed("mind", 2)),
-                mind(1),
-                true,
-                false
-            ),
+            wins((Priority::Conversation, claimed("mind", 2)), mind(1), true),
             Some(false)
         );
         // And the conversation's own newer ask over its older one is as before.
         let talk = |ticket| (Priority::Conversation, claimed("mind", ticket));
-        assert_eq!(wins(talk(2), talk(1), true, false), Some(false));
+        assert_eq!(wins(talk(2), talk(1), true), Some(false));
         // A legacy socket ask is untouched.
         assert_eq!(
-            wins((person, Source::new("mind")), mind(1), true, false),
+            wins((person, Source::new("mind")), mind(1), true),
             Some(false)
         );
     }

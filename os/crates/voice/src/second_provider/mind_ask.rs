@@ -58,8 +58,6 @@ pub struct AgentLine {
     /// The request whose answer was cut last, and how many of its characters
     /// were heard, spaces left out.
     pub cut: Option<(u64, u32)>,
-    /// The request whose words come first in `words`, cut off by a pause.
-    pub goes_on: Option<u64>,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -187,6 +185,7 @@ fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).
         who: crate::hearing::placed(&id),
+        line: id,
         words: line.words.trim().to_owned(),
         called: Called {
             open: true,
@@ -195,11 +194,6 @@ fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
         // When the turn's state began, the nearest time this side has.
         start_us: turn.map_or(now, |turn| turn.since_us).max(1),
         cut: None,
-        goes_on: line
-            .goes_on
-            .and_then(crate::hearing::line_of)
-            .filter(|of| *of != id),
-        line: id,
     };
     request
         .check()

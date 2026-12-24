@@ -4888,7 +4888,6 @@ fn gesture_run_full(
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             };
             (asked, by, source)
         },
@@ -5057,7 +5056,6 @@ fn expression_stream(
             stopped: false,
             held_still: false,
             program: false,
-            whole: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
@@ -5609,7 +5607,6 @@ fn speaking_run_with(
             stopped: false,
             held_still: false,
             program: false,
-            whole: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -6457,7 +6454,6 @@ fn rest_glances_watched(
             stopped: false,
             held_still: false,
             program: false,
-            whole: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -6659,7 +6655,6 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
@@ -8313,7 +8308,6 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             stopped: false,
             held_still: false,
             program: false,
-            whole: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -8398,7 +8392,6 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             stopped: false,
             held_still: false,
             program: false,
-            whole: false,
         },
         |_| {},
     );
@@ -8501,7 +8494,6 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             }
         },
         |glimpse| {
@@ -9283,7 +9275,6 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     stopped: false,
                     held_still: false,
                     program: false,
-                    whole: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -9381,7 +9372,6 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -9484,7 +9474,6 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -12154,7 +12143,6 @@ fn called_run_by(
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             }
         },
         |glimpse| {
@@ -12270,7 +12258,6 @@ fn called_standing_run(
                 stopped: false,
                 held_still: false,
                 program: false,
-                whole: false,
             }
         },
         |glimpse| {
@@ -17063,91 +17050,6 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
             .any(|(name, why)| *name == "look_right" && why.starts_with("dropped")),
         "{fates:?}"
     );
-}
-
-/// A dance someone asked for is danced whole: the move marked in the words that answer them
-/// (`pai-act`'s, at the conversation's rank) is dropped as busy and doesn't end it (hear-m2's 08:08
-/// on #12464, 24 Dec). So is one over an app's move (blue's 08:25). A move the person asks for still ends it.
-#[test]
-fn a_move_marked_in_the_answer_does_not_end_the_dance_a_person_asked_for() {
-    let ms = Duration::from_millis;
-    let dance = crate::clips::named("dance_groove").unwrap();
-    let look = &crate::clips::LOOKS[1];
-    let run =
-        |dancer: Option<&'static str>, asker: &'static str, by: Priority, arbitration: bool| {
-            let (mut lamp, mut clock) = folded(Duration::from_secs(22));
-            lamp.arm_moves = true;
-            lamp.overload_clears = 1;
-            let limits = Limits {
-                arbitration,
-                ..gesture_limits()
-            };
-            let time = clock.time.clone();
-            let mut asked = 0;
-            let mut fates = Vec::new();
-            let report = run_told(
-                &mut lamp,
-                &mut clock,
-                limits,
-                Some(HOME),
-                Some(standing(100, 60)),
-                None,
-                || Some((Mood::Resting, 0)),
-                move || {
-                    let now = time.get();
-                    let (clip, by, source) = match asked {
-                        0 if now >= ms(8_000) => {
-                            (dance, Priority::Conversation, dancer.and_then(Source::new))
-                        }
-                        // Folded, it stands up for the dance first.
-                        1 if now >= ms(14_000) => {
-                            let claimed = Source::new(asker).map(|mut source| {
-                                source.claim = Some(crate::moves::MoveTag {
-                                    ticket: 1,
-                                    until_us: u64::MAX,
-                                });
-                                source
-                            });
-                            (look, by, claimed)
-                        }
-                        _ => return (Asked::default(), Priority::Conversation, None),
-                    };
-                    asked += 1;
-                    let gesture = Asked {
-                        gesture: Some(clip),
-                        whole: clip.name == dance.name,
-                        ..Asked::default()
-                    };
-                    (gesture, by, source)
-                },
-                |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
-            );
-            assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-            fates
-        };
-    let ended = ("dance_groove", "ended: by conversation");
-    // Its skill's name, or none, as the product sends all but the long dances; and no priority,
-    // so it is the conversation's.
-    for (dancer, arbitration) in [(Some("skill:dance"), false), (None, false), (None, true)] {
-        let fates = run(dancer, "pai-act", Priority::Conversation, arbitration);
-        let begun =
-            |(name, why): &(&str, &str)| *name == "dance_groove" && why.starts_with("taken");
-        assert!(fates.iter().any(begun), "{fates:?}");
-        assert!(!fates.contains(&ended), "{fates:?}");
-        assert!(
-            fates.contains(&("look_right", "dropped: busy, conversation")),
-            "{fates:?}"
-        );
-        let fates = run(dancer, "pai-mind", Priority::Person, arbitration);
-        assert!(
-            fates.contains(&("dance_groove", "ended: by person")),
-            "{fates:?}"
-        );
-        assert!(
-            fates.contains(&("look_right", "taken: it plays")),
-            "{fates:?}"
-        );
-    }
 }
 
 /// #940, the fifth's conditions: a gesture dropped or ended says whose it
@@ -29658,33 +29560,6 @@ fn moves_at_a_stop(
     asks: Vec<(Duration, &'static str)>,
     look: fn(Duration) -> Option<[f32; 2]>,
 ) -> (BodyReport, Vec<AtStop>) {
-    moods_at_a_stop(
-        move |_| mood,
-        None,
-        seconds,
-        stop,
-        load,
-        until,
-        held,
-        asks,
-        look,
-    )
-}
-
-/// [`moves_at_a_stop`] with the mood by the time, and what Expression asks
-/// throughout: at rest it is the breath, played as a glance.
-#[expect(clippy::too_many_arguments, reason = "one fixture, each a knob")]
-fn moods_at_a_stop(
-    mood: impl Fn(Duration) -> Mood,
-    expression: Option<[f32; 3]>,
-    seconds: u64,
-    stop: Option<f32>,
-    load: u16,
-    until: Option<Duration>,
-    held: bool,
-    asks: Vec<(Duration, &'static str)>,
-    look: fn(Duration) -> Option<[f32; 2]>,
-) -> (BodyReport, Vec<AtStop>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
     lamp.arm_moves = true;
@@ -29713,7 +29588,6 @@ fn moods_at_a_stop(
     .unwrap();
     let asked_at = clock.time.clone();
     let mut asks = VecDeque::from(asks);
-    let mood_at = clock.time.clone();
     let seen_at = clock.time.clone();
     let mut seen = Vec::new();
     let report = run_told(
@@ -29723,7 +29597,7 @@ fn moods_at_a_stop(
         Some(HOME),
         Some(standing(100, 600)),
         None,
-        move || Some((mood(mood_at.get()), 0)),
+        move || Some((mood, 0)),
         move || {
             let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
             let due = if due { asks.pop_front() } else { None }.map(|(_, name)| {
@@ -29742,7 +29616,6 @@ fn moods_at_a_stop(
                 held,
                 replace: source.is_some(),
                 gesture: due,
-                expression,
                 aim: look(asked_at.get()),
                 ..Asked::default()
             };
@@ -30040,14 +29913,14 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.gestures, 6, "held {held}: {report:?}");
-        // Twice to learn it. The try is over with the move, before it is a
-        // push given way to or a stall.
+        // Twice to learn it, once for the try: as a push given way to, or as
+        // one held until the stall rule stops it.
         assert_eq!(
             report.eased[0] + report.stalls[0],
-            2,
+            3,
             "held {held}: {report:?}"
         );
-        let met = seen.iter().position(|step| step.0 >= secs(33)).unwrap();
+        let met = seen.iter().position(|step| step.3 + step.4 == 3).unwrap() + 1;
         for step in &seen[met..] {
             assert!(
                 step.1 + STALL_SLACK >= stop,
@@ -30066,62 +29939,6 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
             lowest >= stop + 15,
             "held {held}: the head did not bob down from {stop}: {lowest}"
         );
-    }
-}
-
-/// The test lamp's morning of 24 Dec: `perk_up` went 0 of its 90 counts, "its
-/// goal held to 0 by the body's bounds" (the PM's 06:01 on #12464). A stop one
-/// move has tried and met again is kept, and the head rested right at it. Now
-/// it rests `MOVE_HEADROOM` under it: the first move up finds the stop, each
-/// one after it plays its whole way, and none pushes at the stop again. In a
-/// mood that lifts the head to it, and at rest once the mood is over.
-#[test]
-fn a_stop_met_by_a_move_leaves_room_for_the_next_moves_up() {
-    let secs = Duration::from_secs;
-    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
-    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
-    let asks = [30, 60, 90, 120, 150];
-    // Listening throughout; at rest once the first move has tried the stop, still or
-    // breathing; or breathing already as it tries it, where the head rests settled before.
-    for (rests, expression) in [
-        (u64::MAX, None),
-        (40, None),
-        (40, Some([0.0; 3])),
-        (15, Some([0.0; 3])),
-    ] {
-        let what = format!("at rest from {rests}, expression {expression:?}");
-        let (report, seen) = moods_at_a_stop(
-            move |at| {
-                if at < secs(rests) {
-                    Mood::Listening
-                } else {
-                    Mood::Resting
-                }
-            },
-            expression,
-            170,
-            Some(f32::from(stop)),
-            170,
-            None,
-            false,
-            asks.map(|at| (secs(at), "perk_up")).to_vec(),
-            |_| None,
-        );
-        assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
-        assert_eq!(report.eased[0] + report.stalls[0], 2, "{what}: {report:?}");
-        for at in &asks[1..] {
-            let before = seen.iter().rfind(|step| step.0 < secs(*at)).unwrap().1;
-            let highest = seen
-                .iter()
-                .filter(|step| step.0 >= secs(*at) && step.0 < secs(at + 3))
-                .map(|step| step.1)
-                .min()
-                .unwrap();
-            assert!(
-                before.saturating_sub(highest) >= MOVE_HEADROOM as u16 - 10,
-                "{what}: at {at} s the move went from {before} to {highest}, the stop is {stop}"
-            );
-        }
     }
 }
 

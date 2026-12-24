@@ -435,7 +435,6 @@ fn only_a_computers_line_is_a_note() {
             },
             start_us: 1,
             cut: None,
-            goes_on: None,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -574,7 +573,6 @@ fn line(id: &str, words: &str) -> Line {
         who: None,
         start_us: 1,
         cut: None,
-        goes_on: None,
     }
 }
 
@@ -976,42 +974,6 @@ fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
     assert_eq!(ask["query"], "What did Biscuit chew?");
     for asked in ["recall_v2", "stem", "told_first"] {
         assert_eq!(ask[asked], true, "{asked}");
-    }
-}
-
-/// The lamp's name, where it only calls the lamp, chooses nothing that is recalled; what is said
-/// about lamps does.
-#[test]
-fn a_lines_recall_is_not_asked_by_the_name_that_calls_the_lamp() {
-    for (words, asked) in [
-        ("Hey Lamp, are you there?", "are you there?"),
-        ("hey lamp what did Biscuit chew", "what did Biscuit chew"),
-        ("Hi, Lamp. What time is it?", "What time is it?"),
-        ("Hi, Lamb. What time is it?", "Hi, Lamb. What time is it?"),
-        (
-            "Hey, Lam is coming to dinner.",
-            "Hey, Lam is coming to dinner.",
-        ),
-        ("Lam, my cousin, is here.", "Lam, my cousin, is here."),
-        (
-            "Hey, lamb is what I want for dinner.",
-            "Hey, lamb is what I want for dinner.",
-        ),
-        ("Lamp, my sister is coming.", "my sister is coming."),
-        ("What did Biscuit chew, Lamp?", "What did Biscuit chew"),
-        ("Hey Lamp.", ""),
-        ("Lamp!", ""),
-        ("Lamp shades are ugly.", "Lamp shades are ugly."),
-        ("Lamp's too bright.", "Lamp's too bright."),
-        ("Hey, I got the job!", "Hey, I got the job!"),
-        (
-            "I bought a desk, a chair and a lamp.",
-            "I bought a desk, a chair and a lamp.",
-        ),
-        ("Đèn ơi, mấy giờ rồi?", "Đèn ơi, mấy giờ rồi?"),
-        ("", ""),
-    ] {
-        assert_eq!(bus_door::recall_ask(words)["query"], asked, "{words:?}");
     }
 }
 
@@ -7143,7 +7105,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(
-        moment::talk_ask(&unheard, false, false, None)
+        moment::talk_ask(&unheard, false, false)
             .ends_with("It answers what the person just said to you.")
     );
 }
@@ -7182,7 +7144,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, false, false, None)
+        moment::talk_ask(&talk, false, false)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
@@ -7199,47 +7161,6 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
         heard("h-1.2-5", Some("my secret"), 1);
         assert!(ask("h-1.2-5").ends_with("It answers what the person just said to you."));
     }
-}
-
-/// A remark of its own with nobody here: the model is told so, and that it is a reason to keep it.
-/// With someone here, or a view that doesn't say, the ask is as it was; so is an answer to a line.
-#[test]
-fn a_remark_with_nobody_here_is_told_so() {
-    let here = |someone: bool, minutes: u64| json!({"at_ms": minutes * 60_000 + 1_000, "here": {"someone": someone, "since_us": 1_000_000}});
-    assert_eq!(
-        moment::nobody_for(&here(false, 0)).unwrap(),
-        "less than a minute"
-    );
-    assert_eq!(moment::nobody_for(&here(false, 12)).unwrap(), "12 min");
-    assert_eq!(moment::nobody_for(&here(false, 125)).unwrap(), "2 h 5 min");
-    assert_eq!(moment::nobody_for(&here(true, 12)), None);
-    assert_eq!(
-        moment::nobody_for(&json!({"here": {"someone": false}})),
-        None
-    );
-    assert_eq!(moment::nobody_for(&json!({})), None);
-
-    let mut talk = moment::Talk {
-        id: "t-1.2-0".into(),
-        what: "wonder what is in the drawer".into(),
-        answers: None,
-        with: String::new(),
-        task: None,
-    };
-    let alone = moment::talk_ask(&talk, false, false, Some("12 min"));
-    assert!(alone.ends_with(
-        "\nNobody has been here for 12 min.\nIf it is better left unsaid now, or nobody is there to hear it, write only [quiet]."
-    ));
-    let with_someone = moment::talk_ask(&talk, false, false, None);
-    assert!(with_someone.ends_with("\nIf it is better left unsaid now, write only [quiet]."));
-    talk.answers = Some(moment::Answers {
-        line: "h-1.2-3".into(),
-        words: "where are my keys?".into(),
-    });
-    assert_eq!(
-        moment::talk_ask(&talk, false, false, Some("12 min")),
-        moment::talk_ask(&talk, false, false, None)
-    );
 }
 
 /// "Forget about the party" lets go of every line heard in the room, and not of what the lamp said.
@@ -7399,32 +7320,6 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         };
         let (decision, ()) = tokio::join!(mind.talk_by(talk(), by(), |_| {}), ends);
         assert_eq!(decision.said, says, "{end:?}");
-    }
-}
-
-/// #12464, 24 Dec 07:46: a sentence with a pause in it reached the lamp as two lines, and the
-/// stream's talk answered the first after the talker had answered both.
-#[tokio::test]
-async fn a_line_that_went_on_in_the_next_is_answered_with_it() {
-    for (goes_on, says) in [(Some("l-1"), false), (None, true)] {
-        let model = Scripted::new(vec![
-            Turn::says(&["Well done!"]),
-            Turn::says(&["What job is it?"]),
-        ]);
-        let stage = Arc::new(Stage::default());
-        let mind = bare(&model, &stage);
-        let whole = Line {
-            goes_on: goes_on.map(str::to_owned),
-            ..line("l-2", "I got the job and I start on Monday")
-        };
-        assert!(hear_how(&mind, whole).await.0.decision.said);
-        let asked: pai_msgs::MindTalk = serde_json::from_value(
-            json!({"id": "s-7-1", "what": "ask what job it is", "answers": "l-1"}),
-        )
-        .unwrap();
-        let by = std::time::Instant::now() + Duration::from_secs(3);
-        let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
-        assert_eq!(decision.said, says, "{goes_on:?}: {:?}", decision.quiet);
     }
 }
 

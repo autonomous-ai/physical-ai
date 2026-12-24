@@ -308,13 +308,6 @@ async fn stream_reply(
         words: said,
         why,
         cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
-        goes_on: shared
-            .goes_on
-            .lock()
-            .ok()
-            .and_then(|goes_on| *goes_on)
-            .filter(|(asked, _)| *asked == request)
-            .map(|(_, of)| of),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's

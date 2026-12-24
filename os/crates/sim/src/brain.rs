@@ -807,7 +807,6 @@ fn answer_lines(
             called: line.called,
             start_us: line.start_us.max(1),
             cut: cut.clone(),
-            goes_on: None,
         };
         match ask_mind_unless(asks, &request, &newer) {
             Ok(_) if newer() => {
@@ -2060,7 +2059,6 @@ mod tests {
             called: WINDOW,
             start_us,
             cut: None,
-            goes_on: None,
         }
     }
 

@@ -160,11 +160,7 @@ dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn
 Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
 `conversation`, hoặc `person` nếu có nguyên nhân. Mức cao hơn được ưu tiên.
 Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu có quyền,
-Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Riêng cử chỉ do
-`pai-skills`, `pai-bridge` hay `pai-control` gửi (như điệu nhảy, nhận theo unit mà
-kernel cho biết, không theo tên tự ghi) chỉ nhường yêu cầu của người và của an toàn:
-động tác đèn tự làm, như động tác đánh dấu trong câu trả lời, bị bỏ vì `busy` và điệu
-nhảy đi tiếp. Hai cử chỉ từ
+Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
 socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
 `did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
@@ -360,19 +356,6 @@ lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động 
 nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
 đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
 không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.
-
-Lần thử được xét khi chuyển động kết thúc: khớp đã tới điểm dừng mà không đi
-xa hơn nghĩa là đã gặp lại nó. Trước đây `perk_up` kết thúc trước khi luật
-kẹt kịp đếm đủ một giây, nên điểm dừng bị quên và mọi chuyển động sau lại đẩy
-vào đó.
-
-Khi điểm dừng đã bị gặp lại, đầu của đèn đang đứng nghỉ thấp hơn nó 90 số đếm
-(`MOVE_HEADROOM`, 8 độ), kể cả thấp hơn vị trí gốc, chừng nào điểm dừng còn
-được ghi nhớ. Trước đây đầu nghỉ ngay tại điểm dừng nên `perk_up` không còn
-chỗ để ngẩng. Giờ `perk_up` hoặc `look_up` mức 1 chạy trọn vẹn đến điểm dừng
-mà không đẩy vào nó. Không giới hạn nào được nới. Điểm dừng chưa có chuyển
-động nào thử thì không đổi gì, và hướng nhìn hoặc tư thế do ứng dụng đang giữ
-thân đèn yêu cầu không bị dời.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 

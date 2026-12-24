@@ -75,7 +75,6 @@ pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
     )
 }
 
-mod first_part;
 mod held_rename;
 mod kept_round;
 pub mod limit_local;
@@ -2482,12 +2481,6 @@ struct Shared {
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
-    /// The words of the newest line whose end alone went on in the next one
-    /// ([`Marks::began_in`]), by its request: taken by that line's ask.
-    /// Memory only, let go by a stop and by the privacy switch.
-    first_part: Mutex<Option<(u64, String)>>,
-    /// The newest request asked with another's words first, and that one.
-    goes_on: Mutex<Option<(u64, u64)>>,
     /// The rest of the mind's own line a newer line cut
     /// ([`crate::phrases::Phrases::rest_of`]).
     phrases: Arc<crate::phrases::Phrases>,
@@ -4523,43 +4516,6 @@ impl Shared {
         Some(told)
     }
 
-    /// The words of the line this one's sound began in, and its request, when
-    /// they are back ([`Marks::began_in`]). Taken: said in one question only,
-    /// and only when one person said both, as the lamp's name carries
-    /// ([`said_by_the_name`]). `own` is `request`'s window; a voice print
-    /// still to come is waited for until `bound`.
-    async fn first_words_of(
-        &self,
-        marks: &Marks,
-        (request, own): (u64, (u64, u64)),
-        bound: tokio::time::Instant,
-    ) -> Option<(u64, String)> {
-        // Any older line's words go now, wanted here or not.
-        let first = self
-            .first_part
-            .lock()
-            .ok()?
-            .take_if(|(of, _)| *of < request)?;
-        let of = marks.began_in.filter(|of| *of == first.0)?;
-        let said = match &self.one_speaker {
-            Some((same, kept)) => {
-                kept(request, own);
-                said_by_one(same, (of, request), bound).await
-            }
-            None => Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned()),
-        };
-        match said {
-            Joined::Same(_) | Joined::NoSecond(_) => Some(first),
-            Joined::Not(why) => {
-                eprintln!(
-                    "pai-voice second: request {request} is asked without request {of}'s words: {why}"
-                );
-                None
-            }
-            Joined::Coming(_) => None,
-        }
-    }
-
     /// A carried look's outcome told the coordinator ([`Shared::look_outcomes`]).
     fn tell_look_outcome(&self, told: ProviderOutput) {
         if let Ok(mut outcomes) = self.look_outcomes.lock() {
@@ -4965,9 +4921,6 @@ struct Marks {
     /// All its sound went first in the line after it, whose words hold its
     /// own ([`Engine::hear_out`]).
     in_the_next: AtomicBool,
-    /// The line before it, longer than the sound kept of it, whose last 1.5 s
-    /// went first in this one: its own words hold the rest ([`first_part`]).
-    began_in: Option<u64>,
     /// Said by the lamp's name before it ([`said_by_the_name`],
     /// `PAI_SECOND_NAME_CARRIES`): its words are two lines in a chain. It
     /// goes on only from the name, never from a line before the name, often
@@ -5569,8 +5522,6 @@ impl Engine {
                 kept_said: Mutex::new(None),
                 kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
-                first_part: Mutex::new(None),
-                goes_on: Mutex::new(None),
                 phrases: crate::phrases::shared(),
                 marked: AtomicU64::new(u64::MAX),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
@@ -5697,9 +5648,6 @@ impl Engine {
         if self.privacy.replace(now).is_some_and(|was| was != now) {
             // Nor is a line over before its words were in heard to its end.
             self.heard_out.clear();
-            if let Ok(mut first) = self.shared.first_part.lock() {
-                *first = None;
-            }
             if let Ok(mut proof) = self.shared.setup_authority.lock() {
                 *proof = None;
             }
@@ -9107,15 +9055,6 @@ impl Engine {
                         }
                     }
                 }
-                // Only the end of its sound does: its words, when they come, go
-                // first in what this line asks. Not the lamp's bare name,
-                // which goes on by its own rule ([`said_by_the_name`]).
-                let began_in = carried
-                    .as_ref()
-                    .filter(|from| {
-                        from.samples.len() >= kept_most() && name_words.is_none() && !wordless
-                    })
-                    .map(|from| from.request);
                 // What this line, or a pause or a stop before it, cut.
                 if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0)
                     && let Some(heard) = self.shared.said.lock().ok().and_then(|said| {
@@ -9158,7 +9097,6 @@ impl Engine {
                     ended_at: Mutex::new(None),
                     words_back: Mutex::default(),
                     in_the_next: AtomicBool::new(false),
-                    began_in,
                     name_carried: AtomicBool::new(false),
                     soft_lead_us: AtomicU64::new(soft_lead_us),
                 });
@@ -10306,9 +10244,6 @@ impl Engine {
         // ([`Self::chain_heard`]).
         if let Ok(mut last) = self.shared.heard_last.lock() {
             last.take_if(|(of, _)| *of <= through);
-        }
-        if let Ok(mut first) = self.shared.first_part.lock() {
-            *first = None;
         }
         // A name waiting for the line after it carries to none
         // (`PAI_SECOND_NAME_CARRIES`): the stopped turn is dropped, never
@@ -11854,32 +11789,6 @@ async fn spoken(
         {
             every(request, words, false);
         }
-        // Kept for whom the next line is said by, before either is judged.
-        let own = said.lock().map_or((0, 0), |said| *said);
-        if back.is_some()
-            && let Some((_, kept)) = &shared.one_speaker
-        {
-            kept(request, own);
-        }
-        // Not one said over the lamp's voice: its words may be the lamp's own,
-        // and nothing here has checked them for that.
-        if let Some(words) = back
-            .as_ref()
-            .filter(|words| !words.trim().is_empty() && !marks.over_the_lamps_voice)
-        {
-            // In three parts: the middle one's words after the first's. No
-            // wait here: the line after may be asked any moment.
-            let words = shared
-                .first_words_of(&marks, (request, own), tokio::time::Instant::now())
-                .await
-                .map_or_else(
-                    || words.clone(),
-                    |(_, first)| first_part::joined(&first, words),
-                );
-            if let Ok(mut first) = shared.first_part.lock() {
-                *first = Some((request, words));
-            }
-        }
         // Heard out ([`Engine::hear_out`]): for that alone.
         if tell.is_closed() {
             eprintln!(
@@ -11891,6 +11800,11 @@ async fn spoken(
                 }
             );
             return;
+        }
+        if back.is_some()
+            && let Some((_, kept)) = &shared.one_speaker
+        {
+            kept(request, said.lock().map_or((0, 0), |said| *said));
         }
         eprintln!(
             "pai-voice second: request {request}: {} after the next line began, and nothing of this line is said (PAI_SECOND_NAME_CARRIES)",
@@ -14276,29 +14190,6 @@ async fn spoken(
                 .await
                 .unwrap_or(words),
             false => words,
-        };
-        // The line went on from one with a pause in it, and holds only the end
-        // of that one's sound: its words first, so the question is whole.
-        let own = said.lock().map_or((0, 0), |said| *said);
-        let bound = tokio::time::Instant::now() + JOIN_WAIT;
-        let words = match shared.first_words_of(&marks, (request, own), bound).await {
-            Some((of, first)) => {
-                let whole = first_part::joined(&first, &words);
-                if whole.len() > pai_msgs::MindHearRequest::WORDS_MOST {
-                    words
-                } else {
-                    eprintln!(
-                        "pai-voice second: request {request} is asked with request {of}'s {} words first: {} in all",
-                        first.split_whitespace().count(),
-                        whole.split_whitespace().count()
-                    );
-                    if let Ok(mut goes_on) = shared.goes_on.lock() {
-                        *goes_on = Some((request, of));
-                    }
-                    whole
-                }
-            }
-            None => words,
         };
         // Care and the exclusion from memory apply to every mind.
         // The regional line is delivered separately from the reply.

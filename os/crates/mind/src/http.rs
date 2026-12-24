@@ -217,7 +217,6 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         who: None,
         start_us: crate::clock::now_us(),
         cut: None,
-        goes_on: None,
     };
     let (tx, mut rx) = mpsc::channel(16);
     let handler = tokio::spawn(async move { mind.hear(line, tx).await });
