@@ -474,8 +474,9 @@ pub struct ThoughtAttends {
     /// knew as it chose this again. Absent until one has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_at_us: Option<u64>,
-    /// When the newest picture that step was shown was taken, on the same clock. Absent when it was
-    /// shown none.
+    /// When the newest picture that step was shown was taken, on the same clock; with a place, the
+    /// picture that place is in, which a later step that says it again may move on. Absent when it
+    /// was shown none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at_us: Option<u64>,
     /// Where the thing is in that picture (contract 0.134): the head looks there. Absent when the

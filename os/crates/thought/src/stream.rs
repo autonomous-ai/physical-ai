@@ -2000,15 +2000,23 @@ impl Stream {
                             // So does what it attends to: `still`, or the same one named again.
                             // Then only when it was last said moves on.
                             let again = match (&record.attending, &self.attends) {
-                                (Some(record::Attending::Still), Some(_)) => true,
-                                (Some(record::Attending::On(to, which, _)), Some((held, was))) => {
-                                    held.to == *to && was == which
+                                (Some(record::Attending::Still), Some(_)) => Some(None),
+                                (Some(record::Attending::On(to, which, at)), Some((held, was)))
+                                    if held.to == *to && was == which =>
+                                {
+                                    Some(*at)
                                 }
-                                _ => false,
+                                _ => None,
                             };
-                            if again {
+                            if let Some(at) = again {
                                 if let Some((held, _)) = &mut self.attends {
                                     held.said_at_us = Some(running.at_us);
+                                    // Its place in a newer picture, with that picture: it may have
+                                    // been moved, or never had one. Without one the old two stay,
+                                    // together.
+                                    if at.is_some() && running.seen_at_us.is_some() {
+                                        (held.at, held.seen_at_us) = (at, running.seen_at_us);
+                                    }
                                 }
                             } else if let Some(record::Attending::On(to, which, at)) =
                                 record.attending

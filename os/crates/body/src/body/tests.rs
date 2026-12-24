@@ -5632,7 +5632,8 @@ fn a_look_asked_of_a_folded_lamp_turns_only_what_is_left_once_it_has_risen() {
 /// The stream attends to a thing, then to another (#12872, contract 0.134).
 /// The second one's picture was taken as the base turned to the first, more
 /// than four seconds before it is said: the head still goes to where the thing
-/// is. It stays at each while that is said, and goes home once it isn't.
+/// is. It stays at each while that is said, and goes home once it isn't. A
+/// newer place of the mug, 30 counts off, is where the head already is.
 #[test]
 fn the_head_goes_to_the_thing_attended_to_and_stays_until_it_is_let_go() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(40));
@@ -5664,10 +5665,12 @@ fn the_head_goes_to_the_thing_attended_to_and_stays_until_it_is_let_go() {
                 return Asked::default();
             }
             last = now;
-            // The mug, 120 counts one way, said from 15 s; the cup, 80 the
+            // The mug, 120 counts one way, said from 15 s and placed anew at
+            // 18 s; the cup, 80 the
             // other way, from 20 s to 27 s.
             let thing = match now.as_secs() {
-                15..20 => Some((1, 120.0, Duration::from_millis(13_500))),
+                15..18 => Some((1, 120.0, Duration::from_millis(13_500))),
+                18..20 => Some((3, 150.0, Duration::from_millis(17_500))),
                 20..27 => Some((2, -80.0, Duration::from_millis(15_700))),
                 _ => None,
             }
