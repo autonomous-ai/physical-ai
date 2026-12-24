@@ -487,6 +487,9 @@ pub struct Fresh {
     pub own: Vec<String>,
     /// Each heard line as told, and beside it, in the same order, its `hearing/line` id: told in
     /// the next step, never a change.
+    /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
+    /// told as new, and not again among what has happened.
+    pub once: Vec<String>,
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
     /// One of the lines is of self-harm (`hearing/line`'s `care`).
@@ -508,11 +511,11 @@ pub struct Fresh {
     /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
-    /// What the body and the light did (`robot/outcome`): told in every moment for
-    /// [`DID_KEEPS`], never a change.
+    /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
+    /// room, never a change.
     pub did: Vec<Did>,
-    /// What people did just after the lamp's acts (`learn/notes`): told in every moment for
-    /// [`LEARNED_KEEPS`], never a change.
+    /// What people did just after the lamp's acts (`learn/notes`): told with the act while there is
+    /// room, never a change.
     pub learned: Vec<Learned>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
@@ -549,7 +552,7 @@ pub struct Said {
     pub cut: bool,
 }
 
-/// One act the body or the light began and ended, as `robot/outcome` gives it: no words.
+/// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
@@ -573,28 +576,14 @@ pub struct Learned {
     pub within_ms: u32,
 }
 
-/// How long what people did after the lamp's acts is told in each moment, so the brain learns
-/// from being cut in on or thanked, with no rule in code (the PM's 13:35 on #12464, item 4).
-pub const LEARNED_KEEPS: Duration = Duration::from_secs(600);
-/// The most of them told in one moment: the newest.
-pub const LEARNED_MOST: usize = 12;
-
 /// How long the notes the stream wrote are told in each moment, so it doesn't write the same one
 /// again (the PM's 13:46 on #12464: 97 notes in 10 minutes in an empty room).
 pub const NOTES_KEEPS: Duration = Duration::from_secs(600);
 /// The most of them told in one moment: the newest.
 pub const NOTES_MOST: usize = 12;
 
-/// How long what the body and the light did is told in each moment, with how long ago, so the
-/// stream knows it is already looking at him and doesn't ask the same look again (the product
-/// owner at the desk, the PM's 12:25 on #12464, c7980705740).
-pub const DID_KEEPS: Duration = Duration::from_secs(60);
-
-/// The most of them told in one moment: the newest.
-pub const DID_MOST: usize = 12;
-
-/// The room, in characters, for what was said, both sides, in one moment: past it the oldest
-/// line goes, whoever said it. Room is its only limit (contract 0.116): each line says how long
+/// The room, in characters, for what has happened, in one moment ([`Stream::happened`]): past it the
+/// oldest goes, whatever it was. Room is its only limit (contract 0.116): each line says how long
 /// ago it was, and none is hidden for its age. A quarter of the history's own.
 pub const SAID_ROOM: usize = LONG_CHARS / 4;
 /// The most characters of one of them told.
@@ -975,6 +964,35 @@ impl Running {
     }
 }
 
+/// An act as the stream keeps it.
+struct Act {
+    did: Did,
+    /// What the step that asked for it wrote (`talk: ask what the noise was`), if one of its own did.
+    asked: Option<String>,
+    /// How many times in a row.
+    times: usize,
+}
+
+impl Act {
+    /// As a moment tells it, without when.
+    fn words(&self) -> String {
+        let what = self.asked.as_deref().unwrap_or(&self.did.what);
+        let times = if self.times > 1 {
+            format!(", {} times in a row", self.times)
+        } else {
+            String::new()
+        };
+        let went = self.did.went.replace('_', " ");
+        format!("your act: {} ({went}{times})", quoted(what))
+    }
+}
+
+/// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
+fn quoted(words: &str) -> String {
+    let words: String = words.chars().take(SAID_CHARS).collect();
+    words.replace('"', "'").replace(['\n', '\r'], " ")
+}
+
 struct Summarising {
     older: usize,
     call: Call,
@@ -1002,9 +1020,16 @@ pub struct Stream {
     said: std::collections::VecDeque<Said>,
     /// What people said, oldest first.
     heard: std::collections::VecDeque<Heard>,
-    /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
-    did: std::collections::VecDeque<Did>,
-    /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
+    /// The lamp's acts and what came of each, oldest first: the same act again with nothing between
+    /// is one of them ([`Act`]).
+    did: std::collections::VecDeque<Act>,
+    /// What the world said that a step was already told as new, oldest first.
+    passed: std::collections::VecDeque<(u64, String)>,
+    /// Of `events`, those a line heard says itself ([`Fresh::once`]).
+    once: Vec<String>,
+    /// The words of each act its own steps asked for, by the ask's id, for what came of it.
+    asked: std::collections::VecDeque<(String, String)>,
+    /// What people did after its acts, oldest first.
     learned: std::collections::VecDeque<Learned>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
@@ -1026,8 +1051,6 @@ pub struct Stream {
     words_us: Option<u64>,
     /// When a line with words was last heard, so the stream knows whether it spoke last.
     heard_us: Option<u64>,
-    /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
-    acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -1148,7 +1171,9 @@ impl Stream {
             recent: std::collections::VecDeque::new(),
             words_us: None,
             heard_us: None,
-            acts: std::collections::VecDeque::new(),
+            passed: std::collections::VecDeque::new(),
+            once: Vec::new(),
+            asked: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1241,6 +1266,7 @@ impl Stream {
     fn forget(&mut self) {
         self.heard.clear();
         self.events.clear();
+        self.passed.clear();
         self.lines.clear();
         self.line_ids.clear();
         self.recent.clear();
@@ -1276,6 +1302,12 @@ impl Stream {
         self.summary_failed_at = None;
         self.pending = false;
         self.events.clear();
+        // What its steps wrote goes with them; that an act was done is still told.
+        self.passed.clear();
+        self.asked.clear();
+        for act in &mut self.did {
+            act.asked = None;
+        }
         self.lines.clear();
         self.line_ids.clear();
         self.recent.clear();
@@ -1299,6 +1331,11 @@ impl Stream {
     /// it again (the PM's 12:23 on #12464).
     pub fn forget_said(&mut self) {
         self.said.clear();
+        // Its acts and what the world said too, and what people did after them.
+        self.did.clear();
+        self.passed.clear();
+        self.learned.clear();
+        self.asked.clear();
         // What people said most of all.
         self.heard.clear();
         // Its own notes may hold what was forgotten too.
@@ -1380,62 +1417,121 @@ impl Stream {
         self.running.is_some()
     }
 
-    /// Lets the oldest of what was said go, whoever said it, until the rest fits [`SAID_ROOM`].
+    /// Lets the oldest of what has happened go, whatever it was, until the rest fits [`SAID_ROOM`].
     fn keep_to_room(&mut self) {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
+        let act = |act: &Act| act.words().chars().count();
         let mut used: usize = (self.said.iter().map(|said| size(&said.text)))
             .chain(self.heard.iter().map(|heard| size(&heard.text)))
+            .chain(self.did.iter().map(act))
+            .chain(self.passed.iter().map(|(_, what)| size(what)))
+            .chain(self.learned.iter().map(|learned| size(&learned.what)))
             .sum();
         while used > SAID_ROOM {
-            let said = self.said.front().map(|said| said.at_us);
-            let heard = self.heard.front().map(|heard| heard.at_us);
-            let own_first = said.is_some_and(|said| heard.is_none_or(|heard| said <= heard));
-            let gone = if own_first {
-                self.said.pop_front().map(|said| size(&said.text))
-            } else {
-                self.heard.pop_front().map(|heard| size(&heard.text))
+            let fronts = [
+                self.said.front().map(|said| said.at_us),
+                self.heard.front().map(|heard| heard.at_us),
+                self.did.front().map(|act| act.did.at_us),
+                self.passed.front().map(|(at_us, _)| *at_us),
+                self.learned.front().map(|learned| learned.at_us),
+            ];
+            let oldest = (fronts.iter().enumerate())
+                .filter_map(|(of, at_us)| at_us.map(|at_us| (at_us, of)))
+                .min();
+            let gone = match oldest {
+                Some((_, 0)) => self.said.pop_front().map(|said| size(&said.text)),
+                Some((_, 1)) => self.heard.pop_front().map(|heard| size(&heard.text)),
+                Some((_, 2)) => self.did.pop_front().map(|gone| act(&gone)),
+                Some((_, 3)) => self.passed.pop_front().map(|(_, what)| size(&what)),
+                Some(_) => self.learned.pop_front().map(|learned| size(&learned.what)),
+                None => None,
             };
             let Some(gone) = gone else { return };
             used -= gone;
         }
     }
 
-    /// What was said, both sides, oldest first, each with how long ago:
-    /// a talk reads as a talk. What people said stood only beside the stream's own old answers
-    /// once its step was over. A line this moment tells for the first time, with all its fields,
-    /// isn't told twice.
-    fn both_sides(&self, now_us: u64) -> String {
-        let theirs = self
-            .heard
-            .iter()
-            .filter(|heard| !self.line_ids.contains(&heard.line))
-            .map(|heard| {
-                // `pai-call`'s word on it stands, whenever it came.
-                let who = match heard.to_lamp {
-                    Some(true) => "they said to you",
-                    Some(false) => "heard in the room",
-                    None => "they said",
-                };
-                (heard.at_us, who, &heard.text, false)
-            });
-        let own = self
-            .said
-            .iter()
-            .map(|said| (said.at_us, "you said", &said.text, said.cut));
-        let mut both: Vec<_> = theirs.chain(own).collect();
-        if both.is_empty() {
+    /// Keeps an act that ended: the same act with the same end again, and nothing said, heard or
+    /// happened between, is counted on the one before, so a head that looks up all day is one line.
+    fn keep_act(&mut self, did: Did) {
+        let asked = (self.asked.iter().rev())
+            .find(|(ask, _)| *ask == did.ask)
+            .map(|(_, words)| words.clone());
+        let between = (self.said.back().map(|said| said.at_us))
+            .max(self.heard.back().map(|heard| heard.at_us))
+            .max(self.passed.back().map(|(at_us, _)| *at_us));
+        if let Some(last) = self.did.back_mut()
+            && (&last.did.what, &last.did.went, &last.asked) == (&did.what, &did.went, &asked)
+            && between.is_none_or(|between| between < last.did.at_us)
+            && !(self.learned.iter()).any(|learned| learned.after == last.did.ask)
+        {
+            last.did = did;
+            last.times += 1;
+            return;
+        }
+        self.did.push_back(Act {
+            did,
+            asked,
+            times: 1,
+        });
+    }
+
+    /// What has happened, each thing once, oldest first, with how long ago and what came of it: what
+    /// was said by both sides, the lamp's own acts, and what the world said (the product owner, 24
+    /// Dec: "we need to feed the history of events", #12831 c8029090054). What this moment tells as
+    /// new, with all its fields, isn't told twice.
+    fn happened(&self, now_us: u64) -> String {
+        let mut all: Vec<(u64, String)> = Vec::new();
+        for (at_us, what) in &self.passed {
+            all.push((*at_us, what.clone()));
+        }
+        for heard in &self.heard {
+            if self.line_ids.contains(&heard.line) {
+                continue;
+            }
+            // `pai-call`'s word on it stands, whenever it came.
+            let who = match heard.to_lamp {
+                Some(true) => "they said to you",
+                Some(false) => "heard in the room",
+                None => "they said",
+            };
+            all.push((heard.at_us, format!("{who}: \"{}\"", quoted(&heard.text))));
+        }
+        for said in &self.said {
+            let cut = if said.cut { " (cut short)" } else { "" };
+            all.push((
+                said.at_us,
+                format!("you said: \"{}\"{cut}", quoted(&said.text)),
+            ));
+        }
+        let after = |learned: &Learned| {
+            let soon = f64::from(learned.within_ms) / 1000.0;
+            let what = learned.what.replace('_', " ");
+            format!("they: {what}, {soon:.1} s after")
+        };
+        for act in &self.did {
+            let mut words = act.words();
+            for learned in (self.learned.iter()).filter(|learned| learned.after == act.did.ask) {
+                words.push_str(&format!("; {}", after(learned)));
+            }
+            all.push((act.did.at_us, words));
+        }
+        for learned in &self.learned {
+            if !(self.did.iter()).any(|act| act.did.ask == learned.after) {
+                all.push((
+                    learned.at_us,
+                    format!("{} one of your acts", after(learned)),
+                ));
+            }
+        }
+        if all.is_empty() {
             return String::new();
         }
-        both.sort_by_key(|(at_us, ..)| *at_us);
-        let mut text = String::from("What was said, oldest first:\n");
-        for (at_us, who, words, cut) in both {
-            let words: String = words.chars().take(SAID_CHARS).collect();
-            text.push_str(&format!(
-                "  - {}, {who}: \"{}\"{}\n",
-                ago(now_us.saturating_sub(at_us)),
-                words.replace('"', "'").replace(['\n', '\r'], " "),
-                if cut { " (cut short)" } else { "" }
-            ));
+        all.sort_by_key(|(at_us, _)| *at_us);
+        let mut text = String::from("What has happened, oldest first:\n");
+        for (at_us, what) in all {
+            let when = ago(now_us.saturating_sub(at_us));
+            text.push_str(&format!("  - {when}, {what}\n"));
         }
         text
     }
@@ -1529,35 +1625,6 @@ impl Stream {
                 ago(now_us.saturating_sub(said))
             ));
         }
-        if !self.did.is_empty() {
-            text.push_str("What your body and light did in the last minute, oldest first:\n");
-            for did in &self.did {
-                text.push_str(&format!(
-                    "  - {}: {} ({})\n",
-                    ago(now_us.saturating_sub(did.at_us)),
-                    did.what,
-                    did.went
-                ));
-            }
-        }
-        if !self.learned.is_empty() {
-            text.push_str("What people did just after your acts, in the last 10 minutes:\n");
-            for learned in &self.learned {
-                let act = self
-                    .acts
-                    .iter()
-                    .rev()
-                    .find(|(ask, _)| *ask == learned.after)
-                    .map_or("one of your acts", |(_, what)| what.as_str());
-                text.push_str(&format!(
-                    "  - {}: {}, {:.1} s after {}\n",
-                    ago(now_us.saturating_sub(learned.at_us)),
-                    learned.what,
-                    f64::from(learned.within_ms) / 1000.0,
-                    act
-                ));
-            }
-        }
         if let Some((at_us, notes)) = &self.running_notes {
             text.push_str(&format!(
                 "Your own notes, from your step {}: \"{}\"\n",
@@ -1582,7 +1649,7 @@ impl Stream {
                 text.push_str(&format!("  - {kept}\n"));
             }
         }
-        text.push_str(&self.both_sides(now_us));
+        text.push_str(&self.happened(now_us));
         text
     }
 
@@ -1737,14 +1804,11 @@ impl Stream {
         keep_newest(&mut self.called, MOST_KEPT);
         self.faced.append(&mut fresh.faced);
         keep_newest(&mut self.faced, MOST_KEPT);
-        for did in &fresh.did {
-            self.acts.push_back((did.ask.clone(), did.what.clone()));
-        }
-        while self.acts.len() > 64 {
-            self.acts.pop_front();
-        }
-        self.did.extend(std::mem::take(&mut fresh.did));
         self.learned.extend(std::mem::take(&mut fresh.learned));
+        for did in std::mem::take(&mut fresh.did) {
+            self.keep_act(did);
+        }
+        self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
             self.notes.pop_front();
@@ -1752,20 +1816,8 @@ impl Stream {
         while self.notes.len() > NOTES_MOST {
             self.notes.pop_front();
         }
-        let learned_from = now_us.saturating_sub(LEARNED_KEEPS.as_micros() as u64);
-        while self.learned.front().is_some_and(|l| l.at_us < learned_from) {
-            self.learned.pop_front();
-        }
-        while self.learned.len() > LEARNED_MOST {
-            self.learned.pop_front();
-        }
-        let did_from = now_us.saturating_sub(DID_KEEPS.as_micros() as u64);
-        while self.did.front().is_some_and(|did| did.at_us < did_from) {
-            self.did.pop_front();
-        }
-        while self.did.len() > DID_MOST {
-            self.did.pop_front();
-        }
+        self.once.append(&mut fresh.once);
+        keep_newest(&mut self.once, MOST_KEPT);
         if !view.awake {
             // Asleep or offline: no step, and what arrives now is never told, not even later.
             if let Some(running) = self.running.take() {
@@ -2000,6 +2052,14 @@ impl Stream {
                                     self.notes.pop_front();
                                 }
                             }
+                            for (n, action) in step.actions.iter().enumerate() {
+                                let words =
+                                    format!("{} {}", record::name(action.kind), action.what);
+                                self.asked.push_back((format!("{}-{n}", step.id), words));
+                            }
+                            while self.asked.len() > MOST_KEPT {
+                                self.asked.pop_front();
+                            }
                             match step.check() {
                                 Ok(()) => out.push(Out::Step(Box::new(step), took)),
                                 Err(_) => out.push(Out::Refused(
@@ -2078,7 +2138,13 @@ impl Stream {
     /// answered or refused.
     fn taken(&mut self, took: (usize, usize)) {
         let (events, lines) = took;
-        self.events.drain(..events.min(self.events.len()));
+        let told = self.events.drain(..events.min(self.events.len()));
+        for (at_us, what) in told {
+            match self.once.iter().position(|once| *once == what) {
+                Some(n) => drop(self.once.remove(n)),
+                None => self.passed.push_back((at_us, what)),
+            }
+        }
         self.lines.drain(..lines.min(self.lines.len()));
         self.line_ids.drain(..lines.min(self.line_ids.len()));
         self.let_go = 0;

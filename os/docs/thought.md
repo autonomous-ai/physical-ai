@@ -122,18 +122,31 @@ moment, made of:
   out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
   one that comes after its step began is not.
 
-**What was said, on both sides,** is told in every moment, oldest first, each line with how long ago:
-`What was said, oldest first:`, then
-`  - 2 min ago, they said to you: "Hey Lamp, I'm home."` and `  - 2 min ago, you said: "Oh, you're
-back!"` (`Stream::both_sides`, 300 characters each). None is hidden for its age (contract 0.116): only room lets
-the oldest go, whoever said it (`SAID_ROOM` = 6,000 characters for both sides, a quarter of the
-history's own). Who a line was for is `pai-call`'s word, whenever it comes: `heard in the room` only once its "not
-called" is settled, and `they said`, with no guess, until then. **What
-people said** (`stream::Heard`, from `hearing/line`, only lines with words) was told once before, and
-then stood only beside the stream's own old answers, with no age (seam 4 of the product owner's
-order of 24 December). A line told for the first time in a moment comes with all its fields, and not
-in this list too. A forget lets people's lines go, and so does sleep: nothing said before it is told
-once the lamp wakes.
+**What has happened** is told in every moment, each thing once, oldest first, with how long ago and what came
+of it (`Stream::happened`; the product owner, 24 December: "we need to feed the history of events"):
+
+```
+What has happened, oldest first:
+  - 2 min ago, they said to you: "Hey Lamp, I'm home."
+  - 2 min ago, you said: "Oh, you're back!"
+  - 1 min ago, sudden_sound
+  - 1 min ago, your act: talk ask what the noise was (dropped, on a call, your ask)
+  - 30 s ago, your act: move.look_up (did, 2 times in a row); they: cut in, 1.4 s after
+```
+
+Nothing is hidden for its age (contract 0.116): only room lets the oldest go, whatever it was (`SAID_ROOM` =
+6,000 characters for all of it, a quarter of the history's own; 300 for each). What the moment tells as new,
+with all its fields, isn't told twice.
+
+- **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
+  `pai-call`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
+  `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
+  the lamp wakes.
+- **What the world said** (`world/events`): new in one moment, and in this list after it, so a knock is
+  still known 20 s later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
+  `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
+- **A forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
+  its steps wrote.
 
 **The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
 `voice/line`, the voice's one message for each line it plays,
@@ -142,21 +155,13 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
-**What the body and the light did** in the last minute is told too, oldest first, each by name
-with how it went and how long ago: `What your body and light did in the last minute, oldest
-first:`, then `  - 4 s ago: move.look_at_face (did, your ask)`, or `light.pink (did)` when it can't
-be told that a step of this run asked it: a skill's, or the talker's (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
-= 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
-stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
-on #12464: 192 looks at one still face in 7 minutes). They start no step. One cut or failed says
-why, and by whom: `move.nod (cut, stop)`.
-
-**An ask that never began, and how every other part's act went,** are told once, among the events
-of the next moment: `your ask: move.look_at_face (dropped, busy)`, or the act alone,
-`say (did)`, when it can't be told that a step of this run asked it. So the model that asked
-learns that the ask ended, and why, and an act that wasn't done takes no place among those that
-were. They come from `robot/outcome`;
-`pai-world`'s own `outcome` event, which has only the id, is left out. They start no step.
+**The lamp's acts** (`stream::Did`, from `robot/outcome`) are in that list with how each went: `did`, `failed`,
+`cut` or `dropped`, why, and by whom. `your ask` says that a step of this run asked for it, and the act is
+then told in the words that step wrote (`talk ask what the noise was`); any other, a skill's or the talker's,
+by its own name. So the stream knows it is already looking at someone (the PM's 12:25 on #12464: 192 looks at
+one still face in 7 minutes), and what it was refused. The same act with the same end again, and nothing
+between, is counted on the one before. A line that was said is told by its words, not as an act too.
+They start no step. `pai-world`'s own `outcome` event, which has only the id, is left out.
 An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
 no part, so the stream tells its end itself, the same way: `your ask: body somersault (dropped,
 unknown_move)`.
@@ -191,14 +196,10 @@ since is the picture's: it changes only when the light or whose it is does, so t
 already has the light it would ask for (the PM's 16:51 on #12464: 686 light asks in 30 minutes, most
 of them for the light already showing). It starts no step.
 
-**What people did just after its acts** in the last ten minutes is told too, each by the act it
-followed: `What people did just after your acts, in the last 10 minutes:`, then
-`  - 1 min ago: cut_in, 1.4 s after move.lean` (`stream::Learned`, `LEARNED_KEEPS`, at most
-`LEARNED_MOST` = 12). They come from `learn/notes` (`pai-learn`: `cut_in`, `corrected`, `left`,
-`thanked`, `repeated`, `went_on`), with no words, matched to the act by its ask id from
-`robot/outcome`. So the brain learns from being cut in on or thanked. Nothing in code holds or
-slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
-step.
+**What people did just after its acts** (`stream::Learned`, from `learn/notes`: `cut_in`, `corrected`, `left`,
+`thanked`, `repeated`, `went_on`, no words) is told on the act's own line, matched by its ask id, or on a line
+of its own when that act isn't in the list. So the brain learns from being cut in on or thanked. Nothing in
+code holds or slows the lamp on them (the PM's 13:35 on #12464). They start no step.
 
 **When nothing came** since the last whole step (no event, line or frame), the moment says so
 plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it

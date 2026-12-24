@@ -599,7 +599,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: move.look_at_face (did)")
+            .contains("ago, your act: move.look_at_face (did)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
@@ -611,7 +611,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: cut_in, 0.8 s after move.look_at_face")
+            .contains("your act: move.look_at_face (did); they: cut in, 0.8 s after")
     }) {
         assert!(
             Instant::now() < deadline,

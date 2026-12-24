@@ -1714,7 +1714,10 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     // They started no step of their own: the first was the clock's.
     assert_eq!(step.cause, Cause::Clock);
     let words = model.asked()[0].words.clone();
-    assert!(words.contains("What was said, oldest first:"), "{words}");
+    assert!(
+        words.contains("What has happened, oldest first:"),
+        "{words}"
+    );
     assert!(
         words.contains("  - 2 min ago, you said: \"Oh, you're back!\"\n"),
         "{words}"
@@ -1757,7 +1760,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     until_said(&mut stream, 643_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(
-        words.contains("What was said") && words.contains("\"line 24 "),
+        words.contains("What has happened") && words.contains("\"line 24 "),
         "{words}"
     );
     // A forget lets every one go.
@@ -1766,7 +1769,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     stream.poll(644_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 644_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
-    assert!(!words.contains("What was said"), "{words}");
+    assert!(!words.contains("What has happened"), "{words}");
 }
 
 /// The feeling its steps name is said with every step, since the first of them (seam 4): named
@@ -1851,7 +1854,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         words.contains("Heard since the last moment:\n  - 0 s ago: \"a long"),
         "{words}"
     );
-    assert!(!words.contains("What was said"), "{words}");
+    assert!(!words.contains("What has happened"), "{words}");
     let said = Fresh {
         said: vec![Said {
             at_us: 4_000_000,
@@ -1892,7 +1895,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     let words = told(12_000_000, &awake(), verdict("l-2", None, true)).await;
     assert!(
         words.contains(
-            "What was said, oldest first:\n  \
+            "What has happened, oldest first:\n  \
              - 11 s ago, they said to you: \"a long 'day'\"\n  \
              - 8 s ago, you said: \"Is it nearly done?\"\n  \
              - 3 s ago, heard in the room: \"pass the salt\"\n"
@@ -1937,75 +1940,131 @@ async fn an_act_left_out_is_told_to_the_model_once() {
         "{words}"
     );
     until_said(&mut stream, 4, &awake()).await;
-    assert!(!model.asked()[2].words.contains("your ask: body somersault"));
+    // New once; then it stays among what has happened.
+    let words = model.asked()[2].words.clone();
+    assert!(
+        !words.contains("Events since")
+            && words.contains("ago, your ask: body somersault (dropped, unknown_move)"),
+        "{words}"
+    );
 }
 
-/// What the body and the light did in the last minute is told in every moment, with how long
-/// ago, so the stream knows it is already looking at him (the PM's 12:25 on #12464). It starts
-/// no step, and goes after its minute.
+/// Each act of the lamp is told once with what came of it, for as long as there is room, so the
+/// stream knows it is already looking at him (the PM's 12:25 on #12464) and what it was refused. The
+/// same act again with nothing between is counted. It starts no step.
 #[tokio::test]
-async fn what_the_body_did_is_told_for_a_minute_and_starts_no_step() {
-    use crate::stream::{DID_MOST, Did};
-    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
+    use crate::stream::{Did, Said};
+    let asks = "thought: x\nactions:\n- talk: ask what the noise was\n";
+    let model = Scripted::new(
+        std::iter::once(Turn::says(&[asks]))
+            .chain((0..6).map(|_| Turn::says(&[RECORD])))
+            .collect(),
+    );
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let did = |at_us: u64, what: &str, went: &str| Did {
+    let did = |at_us: u64, ask: &str, what: &str, went: &str| Did {
         at_us,
-        ask: format!("ask-{what}"),
+        ask: ask.into(),
         what: what.into(),
         went: went.into(),
     };
-    let two = Fresh {
-        did: vec![
-            did(10_000_000, "move.look_at_face", "did"),
-            did(38_000_000, "light.warm", "dropped"),
-        ],
+    let look = |at_us: u64| Fresh {
+        did: vec![did(at_us, "a", "move.look_up", "did")],
         ..Fresh::default()
     };
-    stream.poll(40_000_000, &awake(), two);
-    let out = until_said(&mut stream, 75_000_000, &awake()).await;
+    stream.poll(10_000_000, &awake(), look(10_000_000));
+    let out = until_said(&mut stream, 11_000_000, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
     assert_eq!(step.cause, Cause::Clock);
-    let words = model.asked()[0].words.clone();
-    assert!(
-        words.contains("What your body and light did in the last minute, oldest first:"),
-        "{words}"
-    );
-    assert!(
-        words.contains("  - 30 s ago: move.look_at_face (did)\n"),
-        "{words}"
-    );
-    assert!(
-        words.contains("  - 2 s ago: light.warm (dropped)\n"),
-        "{words}"
-    );
-    // The next began at 75 s: the look, 65 s old, went; the light, 37 s old, stays.
-    until_said(&mut stream, 75_000_001, &awake()).await;
-    let words = model.asked()[1].words.clone();
-    assert!(
-        !words.contains("look_at_face") && words.contains("light.warm"),
-        "{words}"
-    );
-    // At most the newest twelve.
-    let many = Fresh {
-        did: (0..DID_MOST + 3)
-            .map(|n| did(76_000_000, &format!("move.n{n}"), "did"))
-            .collect(),
+    // The talk it asked for was refused; then two looks more, one after a line of its own.
+    let refused = Fresh {
+        did: vec![did(
+            12_000_000,
+            &format!("{}-0", step.id),
+            "say",
+            "dropped, on_a_call, your ask",
+        )],
         ..Fresh::default()
     };
-    stream.poll(76_000_000, &awake(), many);
-    until_said(&mut stream, 77_000_000, &awake()).await;
-    until_said(&mut stream, 77_000_001, &awake()).await;
-    let words = model.asked()[3].words.clone();
+    stream.poll(12_000_000, &awake(), refused);
+    stream.poll(13_000_000, &awake(), look(13_000_000));
+    stream.poll(14_000_000, &awake(), look(14_000_000));
+    let said = Fresh {
+        said: vec![Said {
+            at_us: 15_000_000,
+            text: "Hi!".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(15_000_000, &awake(), said);
+    stream.poll(16_000_000, &awake(), look(16_000_000));
+    until_said(&mut stream, 610_000_000, &awake()).await;
+    until_said(&mut stream, 610_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
     assert!(
-        words.contains("move.n14 ") && !words.contains("move.n2 "),
+        words.contains(
+            "What has happened, oldest first:\n  \
+             - 10 min ago, your act: move.look_up (did)\n  \
+             - 9 min ago, your act: talk ask what the noise was (dropped, on a call, your ask)\n  \
+             - 9 min ago, your act: move.look_up (did, 2 times in a row)\n  \
+             - 9 min ago, you said: \"Hi!\"\n  \
+             - 9 min ago, your act: move.look_up (did)\n"
+        ),
         "{words}"
+    );
+    // A wake's fresh conversation keeps the acts, not what its steps wrote; a forget keeps none.
+    stream.afresh("opening".into());
+    stream.poll(611_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 611_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(
+        words.contains("your act: say (dropped") && !words.contains("the noise"),
+        "{words}"
+    );
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(612_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 612_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(!words.contains("What has happened"), "{words}");
+}
+
+/// What the world said is new once, and stays among what has happened: a knock is still known when
+/// its step is over. What only says that somebody talks isn't kept: the line itself is.
+#[tokio::test]
+async fn what_the_world_said_stays_told_after_its_step() {
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let knock = Fresh {
+        events: vec!["sudden_sound".into()],
+        own: vec!["talking (track-1)".into()],
+        once: vec!["talking (track-1)".into()],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), knock);
+    until_said(&mut stream, 21_000_000, &awake()).await;
+    until_said(&mut stream, 21_000_001, &awake()).await;
+    let asked = model.asked();
+    let first = &asked[0].words;
+    assert!(
+        first.contains("Events since the last moment:\n  - 0 s ago: sudden_sound\n")
+            && first.contains("talking (track-1)")
+            && !first.contains("What has happened"),
+        "{first}"
+    );
+    let next = &asked[1].words;
+    assert!(
+        next.contains("What has happened, oldest first:\n  - 20 s ago, sudden_sound\n")
+            && !next.contains("Events since")
+            && !next.contains("talking"),
+        "{next}"
     );
 }
 
-/// What a person did just after one of the lamp's acts is told for ten minutes, by the act it
-/// followed, so the brain learns from being cut in on or thanked (the PM's 13:35 on #12464).
+/// What a person did just after one of the lamp's acts is told with the act it followed, so the brain learns from being cut in on or thanked (the PM's 13:35 on #12464).
 /// It's information only: nothing is held, and it starts no step.
 #[tokio::test]
 async fn what_people_did_after_its_acts_is_told_by_the_act() {
@@ -2043,21 +2102,12 @@ async fn what_people_did_after_its_acts_is_told_by_the_act() {
     assert_eq!(step.cause, Cause::Clock);
     let words = model.asked()[0].words.clone();
     assert!(
-        words.contains("What people did just after your acts, in the last 10 minutes:"),
+        words.contains(
+            "  - 2 min ago, your act: move.lean (did); they: cut in, 1.4 s after\n  \
+             - 1 min ago, they: thanked, 0.9 s after one of your acts\n"
+        ),
         "{words}"
     );
-    assert!(
-        words.contains("  - 1 min ago: cut_in, 1.4 s after move.lean\n"),
-        "{words}"
-    );
-    assert!(
-        words.contains("  - 1 min ago: thanked, 0.9 s after one of your acts\n"),
-        "{words}"
-    );
-    // The next began at 640 s: both are past ten minutes and go.
-    until_said(&mut stream, 640_000_001, &awake()).await;
-    let words = model.asked()[1].words.clone();
-    assert!(!words.contains("What people did"), "{words}");
 }
 
 /// A moment with nothing new says so plainly, and each moment carries the notes the stream wrote
