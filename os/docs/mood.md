@@ -31,7 +31,9 @@ that someone is low.
 | `since_us`, `step` | When it began, and the step that named it first. A later step that names it again changes neither |
 | `until_us` | When it ends |
 
-The head, the ring and the breath still go by the name.
+The head ([expression.md](expression.md#the-feeling-in-the-head-brain-v3)), the
+ring ([alive.md](alive.md)) and the breath ([body.md](body.md)) read the dials and
+never the name. Nothing shows the strength yet.
 
 **A test can ask for a feeling** (`mood/feel`, `pai_msgs::FeelAsk`), so that how
 it shows can be filmed and scored. As root, signed in to the lamp:

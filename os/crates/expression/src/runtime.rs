@@ -1093,7 +1093,7 @@ impl Service {
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.kind),
+                felt.map(|felt| felt.dials()),
                 may,
                 self.engine.person_light(),
             ) {

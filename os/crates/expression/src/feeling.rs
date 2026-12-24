@@ -1,20 +1,21 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
 //! row: "The feeling shows at once in the light and the head"). The
-//! stream names what the lamp feels, and `mood/state` holds it. Here that shows
-//! in how tall the lamp holds itself, one [`Look`] for each feeling
-//! ([`look`]): taller when glad, lower when sad, shy, scared or sleepy (the
-//! PM's 23:07 on #12464, decided with the product owner: a feeling changes
-//! the one gentle motion's speed and the lamp's height, and has no sway,
-//! tilt or bounce of its own). Curious and confused keep their height: where
-//! the lamp looks says the one and its named move the other. The breath goes
+//! stream says what the lamp feels, and `mood/state` holds it with what it is
+//! made of ([`Dials`]). Here the dials show in how tall the lamp holds itself
+//! and how fast it gets there ([`look`]): up with energy, down without it or
+//! when it pulls away (the living lamp, #12872). The body's breath and the
+//! ring read the same dials, so they rise and brighten, or sink and dim,
+//! together. No feeling has a look of its own by name. One of middling
+//! energy keeps its height: where the lamp looks says it. The breath goes
 //! on under it (`alive.rs`), and the named moves are `pai-body`'s.
 //!
 //! Standing at its full height the head has no room to lift (Builder 4's
 //! 21:1x on #12464, 23 Dec): there a glad lamp looks as a calm one here, and
 //! lowering always shows.
 //!
-//! It is slow and quiet. It comes in over [`IN_US`] and goes over
-//! [`OUT_US`] when the feeling ends. It shows only while the lamp rests or
+//! It is quiet, and goes over [`OUT_US`] when the feeling ends. Another
+//! feeling takes the head from where it is, with no way back to rest between
+//! them. It shows only while the lamp rests or
 //! listens, with its joints fresh, awake, not held, not cut in and not still
 //! for work. It gives way within [`YIELD_US`] to any behaviour of the
 //! catalogue (a nod, a glance) and never adds to one, so a nod is the nod
@@ -35,15 +36,21 @@
 //! short of smaller goals (Builder 4's 19:35 on #12464, 23 Dec: steps under 3
 //! degrees were followed half way 9 to 33 times in a hundred), and #8635 found
 //! a 0.035 radian look up was not noticed.
-use pai_msgs::{BodyOffsets, Felt, FeltKind};
+use pai_msgs::{BodyOffsets, Dials, Felt, FeltKind};
 
 /// The least pitch the head's servos follow every time: 4.5 degrees.
 pub const SEEN: f64 = 0.0785;
+/// How far down the head hangs when a feeling is wholly sunk, and how far up it goes at the most,
+/// in radians: up is negative. The most leaves the whole breath (0.03) inside the head's limit of
+/// 0.13.
+const PITCH: [f32; 3] = [0.125, 0.0, -0.1];
+/// How long a feeling takes to come into the head, eased: with no energy, as at rest, and with all
+/// of it, a start.
+const IN_S: [f32; 3] = [4.5, 1.5, 0.6];
+
 /// How a feeling looks in the body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
-    /// The name it adds to `expression/state`'s behaviours while it shows.
-    pub name: &'static str,
     /// How the head is held while it lasts.
     pub pose: BodyOffsets,
     /// How long it takes to come in.
@@ -58,39 +65,44 @@ const fn height(head_pitch: f64) -> BodyOffsets {
     }
 }
 
-/// Happy: 4.9 degrees up.
-pub const HAPPY: BodyOffsets = height(-0.085);
-/// Excited: 5.7 degrees up, which leaves the whole breath (0.03) inside the
-/// head's limit of 0.13.
-pub const EXCITED: BodyOffsets = height(-0.1);
-/// Sad: 5.4 degrees down, a head that hangs.
-pub const SAD: BodyOffsets = height(0.095);
-
-/// How each feeling looks: each height is one the head's servos follow.
-pub fn look(kind: FeltKind) -> Look {
-    let (name, pose, in_us) = match kind {
-        FeltKind::Curious => ("curious in the head", BodyOffsets::ZERO, IN_US),
-        FeltKind::Excited => ("excited in the head", EXCITED, IN_US),
-        FeltKind::Happy => ("happy in the head", HAPPY, IN_US),
-        FeltKind::Amused => ("amused in the head", HAPPY, IN_US),
-        FeltKind::Playful => ("playful in the head", HAPPY, IN_US),
-        // Up at once.
-        FeltKind::Surprised => ("surprised in the head", EXCITED, FAST_US),
-        // Down at once.
-        FeltKind::Scared => ("scared in the head", height(0.11), FAST_US),
-        FeltKind::Shy => ("shy in the head", height(0.085), IN_US),
-        FeltKind::Sad => ("sad in the head", SAD, 2 * IN_US),
-        // Sinking as far as it goes, slower than anything else.
-        FeltKind::Sleepy => ("sleepy in the head", height(0.125), 3 * IN_US),
-        FeltKind::Confused => ("confused in the head", BodyOffsets::ZERO, IN_US),
-    };
-    Look { name, pose, in_us }
+/// How a feeling made of `felt` looks: as tall as its dials say, and as quick as it has energy. A
+/// height is one the head's servos follow, or none.
+pub fn look(felt: Dials) -> Look {
+    // To a ten-thousandth, so that the most is the most and not a hair over the head's limit.
+    let pitch = (f64::from(Dials::along(felt.height(), PITCH)) * 10_000.0).round() / 10_000.0;
+    Look {
+        pose: height(if pitch == 0.0 {
+            0.0
+        } else {
+            pitch.signum() * pitch.abs().max(SEEN)
+        }),
+        in_us: in_us(felt.energy),
+    }
 }
-/// A feeling comes into the head over this, eased.
-pub const IN_US: u64 = 1_500_000;
-/// A start, up or down.
-pub const FAST_US: u64 = 600_000;
-/// And goes over this when it ends, or when the lamp no longer rests or
+
+/// How long one with that energy takes to come in.
+fn in_us(energy: f32) -> u64 {
+    (Dials::along(energy, IN_S) * 1_000_000.0) as u64
+}
+
+/// The name a feeling adds to `expression/state`'s behaviours while it shows.
+pub fn name(kind: FeltKind) -> &'static str {
+    match kind {
+        FeltKind::Curious => "curious in the head",
+        FeltKind::Excited => "excited in the head",
+        FeltKind::Happy => "happy in the head",
+        FeltKind::Amused => "amused in the head",
+        FeltKind::Playful => "playful in the head",
+        FeltKind::Surprised => "surprised in the head",
+        FeltKind::Scared => "scared in the head",
+        FeltKind::Shy => "shy in the head",
+        FeltKind::Sad => "sad in the head",
+        FeltKind::Sleepy => "sleepy in the head",
+        FeltKind::Confused => "confused in the head",
+    }
+}
+
+/// It goes over this when it ends, or when the lamp no longer rests or
 /// listens.
 pub const OUT_US: u64 = 2_000_000;
 /// It gives way this fast to a behaviour of the catalogue.
@@ -99,11 +111,19 @@ pub const YIELD_US: u64 = 250_000;
 /// head goes on easing in, never jumps (giving way may take the whole gap).
 pub const MOST_STEP_US: u64 = 100_000;
 
+/// A feeling as the head tells it from another: its name and what it is made of.
+type Which = (FeltKind, Dials);
+
 /// What the lamp feels, and how far it shows now.
 #[derive(Clone, Debug, Default)]
 pub struct Feeling {
     felt: Option<Felt>,
-    shown: Option<FeltKind>,
+    /// What the head shows, coming in, held or on its way out.
+    shown: Option<Which>,
+    /// Where the head goes, over how long, from which pitch, and how far on it is, 0 to 1.
+    goal: Option<Which>,
+    over_us: u64,
+    from: f64,
     share: f64,
     at_us: Option<u64>,
 }
@@ -113,6 +133,13 @@ impl Feeling {
     /// or no fresh state.
     pub fn set(&mut self, felt: Option<Felt>) {
         self.felt = felt;
+    }
+
+    fn felt_at(&self, now_us: u64) -> Option<Which> {
+        self.felt
+            .as_ref()
+            .filter(|felt| now_us < felt.until_us)
+            .map(|felt| (felt.kind, felt.dials()))
     }
 
     /// The head's offsets for the feeling at `now_us`, and its name while it
@@ -132,60 +159,74 @@ impl Feeling {
             .map_or(0, |at| now_us.saturating_sub(at))
             .min(OUT_US);
         self.at_us = Some(now_us);
-        let wanted = self
-            .felt
-            .as_ref()
-            .filter(|felt| now_us < felt.until_us)
-            .map(|felt| felt.kind)
-            .filter(|_| (may_show || speaking) && !behaviour);
-        let since = since as f64;
-        if wanted.is_some()
-            && wanted != self.shown
+        let goal = if behaviour || !(may_show || speaking) {
+            None
+        } else if speaking
             && self
                 .shown
-                .is_some_and(|shown| look(shown).pose == BodyOffsets::ZERO)
+                .is_some_and(|which| look(which.1).pose != BodyOffsets::ZERO)
         {
-            // What shows holds no height, so there is nothing to put back:
-            // the next feeling starts at once, speaking or not.
-            self.share = 0.0;
-        }
-        if wanted.is_some() && (wanted == self.shown || self.share == 0.0) {
-            // Coming in, or held: a new feeling starts only from nothing.
-            self.shown = wanted;
-            let since = since.min(MOST_STEP_US as f64);
-            self.share = (self.share
-                + since / wanted.map_or(IN_US, |kind| look(kind).in_us) as f64)
-                .min(1.0);
-        } else if !speaking || behaviour {
-            // Under the lamp's own words none goes.
-            let over = if behaviour { YIELD_US } else { OUT_US };
-            self.share = (self.share - since / over as f64).max(0.0);
-            if self.share == 0.0 {
-                self.shown = None;
+            // Under the lamp's own words none goes: held, or left where it was on its way out.
+            if self.goal.is_none() && self.shown != self.felt_at(now_us) {
+                return self.shape();
             }
+            self.shown
+        } else {
+            self.felt_at(now_us)
+        };
+        let over_us = match goal {
+            // Slow under its own words: a quick one is loud enough to cut them.
+            Some((_, dials)) if speaking => look(dials).in_us.max(in_us(0.5)),
+            Some((_, dials)) => look(dials).in_us,
+            None if behaviour => YIELD_US,
+            None => OUT_US,
+        };
+        let hurried = goal.is_none() && self.shown.is_some() && over_us < self.over_us;
+        if goal != self.goal || hurried {
+            // From where the head is now, straight to the next.
+            self.from = self.pitch();
+            (self.goal, self.over_us, self.share) = (goal, over_us, 0.0);
+        }
+        if goal.is_some() {
+            self.shown = goal;
+        }
+        if self.over_us > 0 {
+            let since = if goal.is_some() {
+                since.min(MOST_STEP_US)
+            } else {
+                since
+            };
+            self.share = (self.share + since as f64 / self.over_us as f64).min(1.0);
+        }
+        if goal.is_none() && self.share == 1.0 {
+            self.shown = None;
         }
         self.shape()
+    }
+
+    /// The offsets and name for what shows now.
+    fn shape(&self) -> (BodyOffsets, Option<&'static str>) {
+        let named = self.shown.filter(|_| self.share > 0.0);
+        (height(self.pitch()), named.map(|(kind, _)| name(kind)))
     }
 
     /// Whether the head shows what is felt at `now_us`, so the ring may show
     /// it too (`glow.rs`).
     pub fn shows(&self, now_us: u64) -> bool {
-        self.felt
-            .as_ref()
-            .filter(|felt| now_us < felt.until_us)
-            .is_some_and(|felt| self.shown == Some(felt.kind) && self.share > 0.0)
+        self.goal.is_some() && self.goal == self.felt_at(now_us) && self.share > 0.0
     }
 
-    /// The offsets and name for what shows now, at its share.
-    fn shape(&self) -> (BodyOffsets, Option<&'static str>) {
-        let Some(look) = self.shown.map(look) else {
-            return (BodyOffsets::ZERO, None);
-        };
+    /// The head's pitch for what shows now.
+    fn pitch(&self) -> f64 {
+        let to = self
+            .goal
+            .map_or(0.0, |(_, dials)| look(dials).pose.head_pitch);
         let weight = crate::catalogue::ease(self.share);
-        (
-            crate::catalogue::add(BodyOffsets::ZERO, look.pose, weight),
-            (weight > 0.0).then_some(look.name),
-        )
+        if weight == 1.0 {
+            to
+        } else {
+            self.from + (to - self.from) * weight
+        }
     }
 }
 
@@ -194,6 +235,15 @@ mod tests {
     use super::*;
 
     const S: u64 = 1_000_000;
+
+    fn of(kind: FeltKind) -> Look {
+        look(kind.dials())
+    }
+
+    /// How the head is held with it.
+    fn held(kind: FeltKind) -> BodyOffsets {
+        of(kind).pose
+    }
 
     fn glad_until(until_us: u64) -> Option<Felt> {
         Some(Felt::named(FeltKind::Happy, until_us))
@@ -220,14 +270,14 @@ mod tests {
     fn glad_comes_into_the_head_slowly_holds_and_goes_when_mood_ends_it() {
         let mut feeling = Feeling::default();
         feeling.set(glad_until(20 * S));
-        let (early, name) = run(&mut feeling, 0, S / 2, true, false);
+        let (early, name) = run(&mut feeling, 0, S / 4, true, false);
         assert!(
-            early.head_pitch < 0.0 && early.head_pitch > HAPPY.head_pitch / 2.0,
+            early.head_pitch < 0.0 && early.head_pitch > held(FeltKind::Happy).head_pitch / 2.0,
             "{early:?}"
         );
         assert_eq!(name, Some("happy in the head"));
-        let (held, _) = run(&mut feeling, S / 2 + 20_000, 5 * S, true, false);
-        assert_eq!(held, HAPPY);
+        let (stays, _) = run(&mut feeling, S / 4 + 20_000, 5 * S, true, false);
+        assert_eq!(stays, held(FeltKind::Happy));
         // The hold ends at 20 s: it goes over two seconds, not at once.
         let (going, _) = run(&mut feeling, 5 * S + 20_000, 21 * S, true, false);
         assert!(going.head_pitch < 0.0, "{going:?}");
@@ -235,28 +285,54 @@ mod tests {
         assert_eq!((gone, name), (BodyOffsets::ZERO, None));
     }
 
-    /// A feeling changes the lamp's height and nothing else: glad ones taller,
-    /// heavy ones lower, each by what the servos follow and inside the head's
-    /// own limit (0.13 up or down, the product's settings).
+    /// Whatever a feeling is made of, it changes the lamp's height and nothing else, by what the
+    /// servos follow and inside the head's own limit (0.13 up or down, the product's settings), up
+    /// with more energy and never up when it pulls away.
     #[test]
-    fn a_feeling_changes_the_lamps_height_and_nothing_else() {
-        for (kind, name) in FeltKind::NAMED {
-            let look = look(kind);
-            assert_eq!(look.name, format!("{name} in the head"));
-            assert_eq!(look.pose, height(look.pose.head_pitch), "{name}");
-            let up = -look.pose.head_pitch;
-            match kind {
-                FeltKind::Curious | FeltKind::Confused => assert_eq!(up, 0.0),
-                FeltKind::Happy
-                | FeltKind::Amused
-                | FeltKind::Playful
-                | FeltKind::Excited
-                | FeltKind::Surprised => assert!((SEEN..0.13).contains(&up), "{name}"),
-                FeltKind::Scared | FeltKind::Shy | FeltKind::Sad | FeltKind::Sleepy => {
-                    assert!((SEEN..0.13).contains(&-up), "{name}")
-                }
+    fn any_dials_change_the_lamps_height_and_nothing_else() {
+        let steps = |from: i8| (from..=10).map(|step| f32::from(step) / 10.0);
+        for direction in steps(-10) {
+            let mut last = f64::MIN;
+            for energy in steps(0) {
+                let dials = Dials {
+                    energy,
+                    warmth: 0.0,
+                    direction,
+                };
+                let shown = look(dials);
+                let up = -shown.pose.head_pitch;
+                assert_eq!(shown.pose, height(-up), "{dials:?}");
+                assert!(up == 0.0 || (SEEN..0.13).contains(&up.abs()), "{dials:?}");
+                assert!(up >= last, "{dials:?} is lower than with less energy");
+                assert!(direction > -0.5 || up <= 0.0, "{dials:?} pulls away, up");
+                assert!((600_000..=4_500_000).contains(&shown.in_us), "{dials:?}");
+                last = up;
             }
         }
+        for (kind, named) in FeltKind::NAMED {
+            assert_eq!(name(kind), format!("{named} in the head"));
+        }
+    }
+
+    #[test]
+    fn the_named_feelings_stand_as_the_design_says() {
+        use FeltKind::*;
+        for (kinds, up) in [
+            (&[Happy, Excited, Amused, Playful][..], 1.0),
+            (&[Curious, Confused][..], 0.0),
+            (&[Sad, Sleepy, Shy, Scared, Surprised][..], -1.0),
+        ] {
+            for kind in kinds {
+                let pitch = held(*kind).head_pitch;
+                assert_eq!(
+                    if pitch == 0.0 { 0.0 } else { -pitch.signum() },
+                    up,
+                    "{kind:?}"
+                );
+            }
+        }
+        assert!(of(Excited).in_us < of(Happy).in_us && of(Happy).in_us < of(Sad).in_us);
+        assert!(of(Scared).in_us < S && of(Surprised).in_us < S);
     }
 
     /// Curious and confused hold no height, so the next feeling doesn't wait
@@ -266,39 +342,47 @@ mod tests {
     fn a_feeling_that_moves_nothing_makes_way_at_once() {
         for before in [FeltKind::Curious, FeltKind::Confused] {
             for speaking in [false, true] {
-                for (kind, in_us) in [(FeltKind::Happy, IN_US), (FeltKind::Scared, FAST_US)] {
+                for kind in [FeltKind::Happy, FeltKind::Scared] {
+                    let quick = of(kind).in_us;
+                    let over_us = if speaking {
+                        quick.max(in_us(0.5))
+                    } else {
+                        quick
+                    } + 20_000;
                     let felt = |kind| Some(Felt::named(kind, 90 * S));
                     let mut feeling = Feeling::default();
                     feeling.set(felt(before));
                     run(&mut feeling, 0, 3 * S, true, false);
                     feeling.set(felt(kind));
-                    let mut held = (BodyOffsets::ZERO, None);
-                    for now in (3 * S + 20_000..=3 * S + in_us).step_by(20_000) {
-                        held = feeling.step(now, !speaking, false, speaking);
+                    let mut shown = (BodyOffsets::ZERO, None);
+                    for now in (3 * S + 20_000..=3 * S + over_us).step_by(20_000) {
+                        shown = feeling.step(now, !speaking, false, speaking);
                         assert!(feeling.shows(now), "{before:?} then {kind:?}");
                     }
-                    assert_eq!(held, (look(kind).pose, Some(look(kind).name)));
+                    assert_eq!(shown, (held(kind), Some(name(kind))));
                 }
             }
         }
     }
 
-    /// Sadness sinks twice as slowly as joy comes in, and a fright is down
-    /// within a second.
+    /// Sadness sinks slowly, and a fright is down within a second.
     #[test]
     fn sadness_sinks_slowly_and_a_fright_at_once() {
-        let begin = |kind| {
+        for kind in [FeltKind::Sad, FeltKind::Scared] {
+            let in_us = of(kind).in_us;
             let mut feeling = Feeling::default();
             feeling.set(Some(Felt::named(kind, 90 * S)));
-            feeling
-        };
-        let mut sad = begin(FeltKind::Sad);
-        let (half, _) = run(&mut sad, 0, 3 * S / 2, true, false);
-        assert!((half.head_pitch - SAD.head_pitch / 2.0).abs() < 0.003);
-        assert_eq!(run(&mut sad, 3 * S / 2, 4 * S, true, false).0, SAD);
-        let mut scared = begin(FeltKind::Scared);
-        let (down, _) = run(&mut scared, 0, S, true, false);
-        assert_eq!(down, look(FeltKind::Scared).pose);
+            let (half, _) = run(&mut feeling, 0, in_us / 2, true, false);
+            assert!((half.head_pitch - held(kind).head_pitch / 2.0).abs() < 0.006);
+            let (down, _) = run(
+                &mut feeling,
+                in_us / 2 + 20_000,
+                in_us + 60_000,
+                true,
+                false,
+            );
+            assert_eq!(down, held(kind));
+        }
     }
 
     #[test]
@@ -316,16 +400,19 @@ mod tests {
         );
         assert_eq!((yielded, name), (BodyOffsets::ZERO, None));
         // Back after the nod, from nothing, slowly.
-        let (back, _) = run(&mut feeling, 4 * S, 4 * S + 200_000, true, false);
+        let (back, _) = run(&mut feeling, 4 * S, 4 * S + 100_000, true, false);
         assert!(
-            back.head_pitch < 0.0 && back.head_pitch > HAPPY.head_pitch / 4.0,
+            back.head_pitch < 0.0 && back.head_pitch > held(FeltKind::Happy).head_pitch / 4.0,
             "{back:?}"
         );
-        run(&mut feeling, 4 * S + 220_000, 7 * S, true, false);
+        run(&mut feeling, 4 * S + 120_000, 7 * S, true, false);
         // Thinking (may not show, not speaking): half a second later it is
         // still mostly there, two seconds later gone.
         let (half, _) = run(&mut feeling, 7 * S + 20_000, 7 * S + S / 2, false, false);
-        assert!(half.head_pitch < HAPPY.head_pitch / 2.0, "{half:?}");
+        assert!(
+            half.head_pitch < held(FeltKind::Happy).head_pitch / 2.0,
+            "{half:?}"
+        );
         let (gone, _) = run(
             &mut feeling,
             7 * S + S / 2 + 20_000,
@@ -336,25 +423,37 @@ mod tests {
         assert_eq!(gone, BodyOffsets::ZERO);
     }
 
+    /// Sad news after glad: the head goes down from where it is, never first back to rest and
+    /// stopping there, and with no jump.
     #[test]
-    fn a_new_feeling_waits_for_the_old_one_to_go_first() {
+    fn a_new_feeling_takes_the_head_from_where_it_is() {
         let mut feeling = Feeling::default();
         feeling.set(glad_until(60 * S));
-        run(&mut feeling, 0, 3 * S, true, false);
+        let mut last = run(&mut feeling, 0, 3 * S, true, false).0.head_pitch;
         feeling.set(Some(Felt::named(FeltKind::Sad, 60 * S)));
-        // Never glad and low at once: glad goes, then low comes.
-        let mut saw_low_while_glad = false;
-        let mut now = 3 * S + 20_000;
-        while now < 8 * S {
-            let (offsets, name) = feeling.step(now, true, false, false);
-            saw_low_while_glad |= name == Some("happy in the head") && offsets.head_pitch > 0.0;
-            now += 20_000;
+        let in_us = of(FeltKind::Sad).in_us;
+        for now in (3 * S + 20_000..=3 * S + in_us + 20_000).step_by(20_000) {
+            let (offsets, shown) = feeling.step(now, true, false, false);
+            assert!((0.0..0.004).contains(&(offsets.head_pitch - last)), "{now}");
+            assert_eq!(shown, Some("sad in the head"));
+            last = offsets.head_pitch;
         }
-        assert!(!saw_low_while_glad);
-        assert_eq!(
-            feeling.step(8 * S, true, false, false),
-            (SAD, Some("sad in the head"))
-        );
+        assert_eq!(last, held(FeltKind::Sad).head_pitch);
+    }
+
+    /// Its feeling over, the head is on its way out as the words begin: it stays where it is, and
+    /// goes on after them.
+    #[test]
+    fn words_that_begin_as_a_feeling_goes_leave_the_head_where_it_is() {
+        let mut feeling = Feeling::default();
+        feeling.set(glad_until(3 * S));
+        let (half, _) = run(&mut feeling, 0, 4 * S, true, false);
+        assert!(half.head_pitch < 0.0 && half != held(FeltKind::Happy));
+        for now in (4 * S + 20_000..6 * S).step_by(20_000) {
+            assert_eq!(feeling.step(now, false, false, true).0, half);
+        }
+        let (gone, _) = run(&mut feeling, 6 * S, 8 * S, true, false);
+        assert_eq!(gone, BodyOffsets::ZERO);
     }
 
     /// While the lamp speaks a feeling comes in, and none goes, even when the
@@ -379,14 +478,14 @@ mod tests {
         assert!(
             spoken
                 .iter()
-                .all(|step| *step == (HAPPY, Some("happy in the head"))),
+                .all(|step| *step == (held(FeltKind::Happy), Some("happy in the head"))),
             "{:?}",
-            spoken.iter().find(|step| step.0 != HAPPY)
+            spoken.iter().find(|step| step.0 != held(FeltKind::Happy))
         );
         // After the words, the feeling that ended goes over two seconds.
         let (going, _) = run(&mut feeling, 11 * S + 20_000, 12 * S, true, false);
         assert!(
-            going.head_pitch < 0.0 && going.head_pitch > HAPPY.head_pitch,
+            going.head_pitch < 0.0 && going.head_pitch > held(FeltKind::Happy).head_pitch,
             "{going:?}"
         );
         let (gone, _) = run(&mut feeling, 12 * S + 20_000, 13 * S + 100_000, true, false);
@@ -396,7 +495,10 @@ mod tests {
         let mut later = Feeling::default();
         later.set(glad_until(60 * S));
         let seen = speak(&mut later, 0, 3 * S);
-        assert_eq!(seen.last(), Some(&(HAPPY, Some("happy in the head"))));
+        assert_eq!(
+            seen.last(),
+            Some(&(held(FeltKind::Happy), Some("happy in the head")))
+        );
         assert!(seen.windows(2).all(|two| {
             let step = two[0].0.head_pitch - two[1].0.head_pitch;
             (0.0..0.002).contains(&step)
@@ -406,14 +508,14 @@ mod tests {
         let kept = speak(&mut later, 3 * S + 20_000, 4 * S);
         assert!(
             kept.iter()
-                .all(|step| *step == (HAPPY, Some("happy in the head")))
+                .all(|step| *step == (held(FeltKind::Happy), Some("happy in the head")))
         );
         // A nod while it speaks still takes the head within a quarter second.
         let mut nodded = Feeling::default();
         nodded.set(glad_until(60 * S));
         run(&mut nodded, 0, 3 * S, true, false);
         let mut now = 3 * S + 20_000;
-        let mut last = (HAPPY, Some("happy in the head"));
+        let mut last = (held(FeltKind::Happy), Some("happy in the head"));
         while now <= 3 * S + YIELD_US + 20_000 {
             last = nodded.step(now, false, true, true);
             now += 20_000;

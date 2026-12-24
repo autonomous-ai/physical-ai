@@ -158,10 +158,10 @@ impl FeltKind {
         let (energy, warmth, direction) = match self {
             Self::Curious => (0.5, 1.0, 1.0),
             Self::Excited => (1.0, 1.0, 1.0),
-            Self::Happy => (0.85, 1.0, 1.0),
+            Self::Happy => (0.9, 1.0, 1.0),
             Self::Amused | Self::Playful => (0.7, 1.0, 0.0),
-            Self::Surprised => (0.85, 0.0, -1.0),
-            Self::Scared => (0.85, -1.0, -1.0),
+            Self::Surprised => (0.9, 0.0, -1.0),
+            Self::Scared => (0.9, -1.0, -1.0),
             Self::Shy => (0.15, 1.0, -1.0),
             Self::Sad => (0.15, -1.0, 0.0),
             Self::Sleepy => (0.0, 1.0, 0.0),
@@ -188,6 +188,22 @@ pub struct Dials {
 }
 
 impl Dials {
+    /// How tall it stands and how bright it is, from 0, sunk, through 0.5, as at rest, to 1. The
+    /// energy says it, but one that pulls away goes low however lively it is.
+    pub fn height(&self) -> f32 {
+        self.energy.min(1.0 + self.direction).clamp(0.0, 1.0)
+    }
+
+    /// Where `at`, from 0 to 1, falls between what is shown at the least, at rest and at the most.
+    /// The head, the breath and the ring all read a dial by this, so they change together.
+    pub fn along(at: f32, [least, rest, most]: [f32; 3]) -> f32 {
+        if at < 0.5 {
+            least + (rest - least) * at * 2.0
+        } else {
+            rest + (most - rest) * (at - 0.5) * 2.0
+        }
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         let sides = [self.warmth, self.direction];
         let fits = (0.0..=1.0).contains(&self.energy)

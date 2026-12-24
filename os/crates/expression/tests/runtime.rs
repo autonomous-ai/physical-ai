@@ -1635,7 +1635,7 @@ mod feeling_light {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
             publisher(Light::TOPICS[0], Light::declaration(), "actions")
-                .publish_json(1, &Light::new(true, "white", 3).unwrap())
+                .publish_json(1, &Light::new(true, "white", glow::LOW).unwrap())
                 .unwrap();
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
@@ -1720,10 +1720,7 @@ mod feeling_light {
                 ask.check().unwrap();
                 asks.push(ask);
             }
-            let names = [
-                feeling::look(FeltKind::Happy).name,
-                feeling::look(FeltKind::Sad).name,
-            ];
+            let names = [feeling::name(FeltKind::Happy), feeling::name(FeltKind::Sad)];
             Step {
                 at_us: now,
                 asks,
@@ -1746,12 +1743,12 @@ mod feeling_light {
 
     /// Glad and low: the ring is first asked in the very step the head
     /// first shows it, at `idle`, with the feeling's own light, for as long
-    /// as the head shows it.
+    /// as the head shows it. At the least light a breath has no room.
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
-        for (kind, colour, level, (period_ms, low)) in [
-            (FeltKind::Happy, "warm", 4, (6_000, 3)),
-            (FeltKind::Sad, "blue", 2, (10_000, 1)),
+        for (kind, colour, level, breathes) in [
+            (FeltKind::Happy, "warm", glow::LOW + 2, true),
+            (FeltKind::Sad, "white", glow::LOW - 1, false),
         ] {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
@@ -1768,12 +1765,10 @@ mod feeling_light {
                 assert_eq!(ask.claim.source, glow::SOURCE);
                 assert_eq!(ask.claim.priority, Priority::Idle);
                 assert_eq!(ask.light, Light::new(true, colour, level).unwrap());
-                let pattern = ask
-                    .pattern
-                    .map(|made| (made.kind, made.period_ms, made.low));
+                let pattern = ask.pattern.map(|made| made.kind);
                 assert_eq!(
                     pattern,
-                    Some((PatternKind::Breathe, period_ms, low)),
+                    breathes.then_some(PatternKind::Breathe),
                     "{kind:?}"
                 );
             }
@@ -1832,10 +1827,10 @@ mod feeling_light {
         }
     }
 
-    /// Low felt while glad still shows: the head goes back first, and the
-    /// ring waits for the head to show low.
+    /// Low felt while glad still shows: the head turns to it at once, and the
+    /// ring in the same step.
     #[test]
-    fn the_next_feeling_waits_in_the_ring_as_in_the_head() {
+    fn the_next_feeling_takes_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
         lamp.felt = Some(FeltKind::Happy);
         assert!(!asked(&lamp.run(3)).is_empty());
@@ -1844,9 +1839,9 @@ mod feeling_light {
         let ring = steps.iter().position(|step| !step.asks.is_empty());
         let head = steps
             .iter()
-            .position(|step| step.head == Some(feeling::look(FeltKind::Sad).name));
+            .position(|step| step.head == Some(feeling::name(FeltKind::Sad)));
         assert!(ring.is_some() && ring == head, "{ring:?} {head:?}");
-        assert!(steps[ring.unwrap()].at_us - steps[0].at_us > 1_000_000);
+        assert!(steps[ring.unwrap()].at_us - steps[0].at_us < 1_000_000);
     }
 
     /// With nothing fresh from the voice no head is planned, and no ring.

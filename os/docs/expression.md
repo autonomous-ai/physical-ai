@@ -250,27 +250,33 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | Head, in radians (minus is up) | Comes in over |
 |---|---:|---:|
-| `excited` | −0.1 | 1.5 s |
-| `surprised` | −0.1 | 0.6 s |
-| `happy`, `amused`, `playful` | −0.085 | 1.5 s |
-| `curious`, `confused` | 0 | |
-| `shy` | 0.085 | 1.5 s |
-| `sad` | 0.095 | 3 s |
-| `scared` | 0.11 | 0.6 s |
+| `curious` | 0 | 1.5 s |
+| `excited` | −0.100 | 0.6 s |
+| `happy` | −0.080 | 0.8 s |
+| `amused` | −0.079 | 1.1 s |
+| `playful` | −0.079 | 1.1 s |
+| `surprised` | 0.125 | 0.8 s |
+| `scared` | 0.125 | 0.8 s |
+| `shy` | 0.125 | 3.6 s |
+| `sad` | 0.087 | 3.6 s |
 | `sleepy` | 0.125 | 4.5 s |
+| `confused` | 0 | 1.5 s |
 
-All of it is `feeling::look`. A feeling changes the lamp's height and nothing else here: no sway, tilt or
-bounce of its own (the PM's 23:07 on #12464, 23 Dec, with the product owner). The breath goes on under it,
-as deep as ever.
+No feeling has a line of its own: `feeling::look` reads the dials (`mood/state`'s `felt.dials`,
+[mood.md](mood.md)), and the table is what the eleven names come to. **Height** is `Dials::height`: the
+energy, but low for a feeling that pulls away. **Speed** is the energy. A height under 0.0785, which the
+servos don't always follow, is shown at that. It changes the lamp's height and nothing else here: no sway,
+tilt or bounce of its own (the PM's 23:07 on #12464, 23 Dec, with the product owner). The breath goes on
+under it, as deep as ever.
 
 - **Standing at its full height the head has no room to lift** (Builder 4's finding on #12464, 23 Dec), so
   there a glad lamp looks as a calm one here. Lowering always shows.
-- It comes in eased, and goes over 2 s when the hold ends. A new feeling starts only
-  once the old one has gone, so the head is never happy and sad at once.
+- It comes in eased, and goes over 2 s when the hold ends. Another feeling
+  takes the head from where it is, with no way back to rest between them.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
   work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
 - **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
-  with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
+  with the words, in one move of 1.5 s or slower, whatever its energy (the PM's 20:15 on #12464, 23 Dec: the body stays
   still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
   another is named meanwhile (`curious` and `confused` hold no height, so they make way at once, at rest too): on the main test lamp its own movement cut two of its own answers (the
   PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first

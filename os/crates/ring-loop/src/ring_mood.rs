@@ -12,7 +12,7 @@
 //! head's hand ([`crate::ring_head`]), the bus is read by a thread of its
 //! own, never by the ring's loop.
 use pai_bus::{Bus, Message};
-use pai_msgs::{FeltKind, MOOD_STATE_TTL_US, MoodState};
+use pai_msgs::{Dials, MOOD_STATE_TTL_US, MoodState};
 use std::{
     io,
     path::Path,
@@ -44,7 +44,7 @@ pub struct RingMood {
     /// The pace last said in the journal (`pai_msgs::MoodTaken`).
     said: pai_msgs::MoodTaken,
     /// What the lamp feels, from the state the last tick took.
-    felt: Option<FeltKind>,
+    felt: Option<Dials>,
 }
 
 impl RingMood {
@@ -89,7 +89,7 @@ impl RingMood {
             .filter(|state| !state.asleep)
             .and_then(|state| state.felt.clone())
             .filter(|felt| now_us < felt.until_us)
-            .map(|felt| felt.kind);
+            .map(|felt| felt.dials());
         let breath = state.and_then(|state| state.breath_at(now_us));
         if let Some(line) = taken_line(&mut self.said, breath, now_us) {
             eprintln!("{line}");
@@ -100,7 +100,7 @@ impl RingMood {
     /// What the lamp feels at the last [`Self::tick`], for the depth of the
     /// resting breath ([`crate::ring_face::Face::feels`]). It stays here: the
     /// ring tells no one.
-    pub fn felt(&self) -> Option<FeltKind> {
+    pub fn felt(&self) -> Option<Dials> {
         self.felt
     }
 }
