@@ -78,6 +78,9 @@ pub struct Line {
     pub why: Option<pai_msgs::CalledWhy>,
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
+    /// The eyes' own id of their face: whether two lines are one person's is told by it, as a slot
+    /// is only a place.
+    pub face: Option<String>,
     pub start_us: u64,
     /// The mind's answer the voice cut last, and how much of it was heard.
     pub cut: Option<pai_msgs::CutHeard>,
@@ -96,6 +99,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             words: asked.words,
             why: asked.called.why,
             who: asked.who,
+            face: asked.face,
             start_us: asked.start_us,
             cut: asked.cut,
             earlier: asked.earlier,
@@ -138,9 +142,9 @@ fn earlier_note(line: &Line, now_us: u64) -> String {
          them. Your answer is to these too. Oldest first:",
     );
     for earlier in &line.earlier {
-        let who = match (earlier.who, line.who) {
-            (Some(theirs), Some(who)) if theirs == who => "the same person",
-            (Some(_), Some(_)) => "another person",
+        // Two ids can be one person's: the eyes give a face lost for a while a new one.
+        let who = match (&earlier.face, &line.face) {
+            (Some(theirs), Some(face)) if theirs == face => "the same person",
             _ => "someone",
         };
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();

@@ -1075,6 +1075,7 @@ pub fn play_with(
                             line: line.line,
                             words: text.clone(),
                             who: None,
+                            face: None,
                             called: line.called,
                             start_us: line.start_us,
                             cut: None,
