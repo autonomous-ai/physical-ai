@@ -1893,39 +1893,18 @@ impl BusOut {
     }
 
     /// A line played without the model: a computer's or a skill's exact
-    /// words, a cached phrase, a recording (#4209). `app` is the computer's
-    /// or the skill's name, and `ask` the Brain v3 ask it says, if any
-    /// (`voice/say`'s call id). Told as it begins to play; an empty one is
-    /// none.
-    pub fn line_played(
-        &mut self,
-        text: &str,
-        by: LineBy,
-        source: LineSource,
-        app: Option<&str>,
-        ask: Option<&str>,
-        now_us: u64,
-    ) {
+    /// words, a cached phrase, a recording (#4209), with who asked it, the
+    /// Brain v3 ask it says and the heard line it answers, if any. Told as
+    /// it begins to play; an empty one is none.
+    pub fn line_played(&mut self, mut line: SaidLine, now_us: u64) {
         self.flush_reply(true, now_us);
-        let text = text.trim();
-        if text.is_empty() {
+        line.text = line.text.trim().to_owned();
+        if line.text.is_empty() {
             return;
         }
-        if let Some(told) = say_told(app, ask) {
+        if let Some(told) = say_told(line.app.as_deref(), line.ask.as_deref()) {
             eprintln!("{told}");
         }
-        let line = SaidLine {
-            text: text.to_owned(),
-            by,
-            source,
-            app: app.map(str::to_owned),
-            request: None,
-            cut: false,
-            scope: None,
-            ask: ask.map(str::to_owned),
-            own: None,
-            answers: None,
-        };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 }
@@ -3370,78 +3349,53 @@ mod tests {
         let mut lines = bus
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
-        out.line_played(
-            "Build passed.",
-            LineBy::Computer,
-            LineSource::Exact,
-            Some("desk-wave"),
-            None,
-            1,
-        );
-        out.line_played(
-            "Time to stand up.",
-            LineBy::Skill,
-            LineSource::Exact,
-            Some("stand-up"),
-            // A Brain v3 ask's line names it (#11909, #11928).
-            Some("skills.3.say-2"),
-            2,
-        );
-        out.line_played(
-            "Going to sleep now.",
-            LineBy::Lamp,
-            LineSource::Cached,
-            None,
-            None,
-            3,
-        );
-        out.line_played("", LineBy::Lamp, LineSource::Cached, None, None, 4);
-        let mut got = Vec::new();
-        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
-            let line: pai_msgs::SaidLine = message.parse().unwrap();
-            got.push((
-                line.text,
-                line.by,
-                line.source,
-                line.app,
-                line.request,
-                line.cut,
-                line.ask,
-            ));
-        }
-        assert_eq!(
-            got,
-            [
-                (
-                    "Build passed.".to_owned(),
-                    LineBy::Computer,
-                    LineSource::Exact,
-                    Some("desk-wave".to_owned()),
-                    None,
-                    false,
-                    None
-                ),
-                (
-                    "Time to stand up.".to_owned(),
+        let line = |text: &str, by, source, app: Option<&str>| SaidLine {
+            text: text.to_owned(),
+            by,
+            source,
+            app: app.map(str::to_owned),
+            request: None,
+            cut: false,
+            scope: None,
+            ask: None,
+            own: None,
+            answers: None,
+        };
+        let told = [
+            line(
+                "Build passed.",
+                LineBy::Computer,
+                LineSource::Exact,
+                Some("desk-wave"),
+            ),
+            SaidLine {
+                // A Brain v3 ask's line names it (#11909, #11928), and the
+                // heard line it answers (contract 0.146).
+                ask: Some("skills.3.say-2".into()),
+                answers: Some("line-9".into()),
+                ..line(
+                    "Time to stand up.",
                     LineBy::Skill,
                     LineSource::Exact,
-                    Some("stand-up".to_owned()),
-                    None,
-                    false,
-                    Some("skills.3.say-2".to_owned())
-                ),
-                (
-                    "Going to sleep now.".to_owned(),
-                    LineBy::Lamp,
-                    LineSource::Cached,
-                    None,
-                    None,
-                    false,
-                    None
-                ),
-            ],
-            "an empty line is none"
-        );
+                    Some("stand-up"),
+                )
+            },
+            line(
+                "Going to sleep now.",
+                LineBy::Lamp,
+                LineSource::Cached,
+                None,
+            ),
+        ];
+        for (line, at_us) in told.iter().zip(1..) {
+            out.line_played(line.clone(), at_us);
+        }
+        out.line_played(line(" ", LineBy::Lamp, LineSource::Cached, None), 4);
+        let mut got = Vec::new();
+        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
+            got.push(message.parse::<SaidLine>().unwrap());
+        }
+        assert_eq!(got, told, "an empty line is none");
         std::fs::remove_dir_all(root).unwrap();
     }
 
