@@ -38,8 +38,8 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
-    MoodState, StopBy, TouchEvent,
+    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateHold, GateScope,
+    GateSenses, GateStop, MoodState, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -183,11 +183,15 @@ impl Gate {
     /// may say so too: "Stop, what time is it?" is heard as a stop first, and
     /// then its words ask more, so it is answered. "Hey Lamp, stop" is called
     /// before its stop, never after.
+    ///
+    /// A `settled` call repeats an early one, and may be of a line said before
+    /// the stop, so it ends no hold. A computer's line has no other verdict.
     fn called(&mut self, verdict: &CallVerdict, now_us: u64) {
         let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
         if let Some(stop) = &self.stop
             && fresh
             && verdict.called.open
+            && (!verdict.settled || verdict.called.why == Some(CalledWhy::Computer))
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
             && verdict.at_us > stop.at_us
