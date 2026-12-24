@@ -5322,9 +5322,10 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
 
 **A look the stream asks for, and following** (piece Q, the PM's 12:25 on #12464: "the body is moving a lot but it's not very natural"):
 - **The look starts the following.** A `look_at_face` with a face in view makes the gaze follow that face from then on, whatever the mood, in its small corrections with stillness between (`Gaze::look_asked`), as it follows someone talking.
+- **It goes there and stays.** As the look begins to play, the gaze makes the whole turn itself (`Gaze::look_to`); the look's own frames move nothing and only hold the head for its 1.7 s. Until 24 Dec the look was a move out and back, made beside the gaze's own turn to the same face, so the head went past the person and swung back at every look: 882 times in 28 minutes on the main test lamp (tests-9674 on #12831).
 - **When it ends:** once no face has been seen for 1.5 s (`FRESH_US`; one empty sight, as attention says after any look that missed, isn't gone), or when a look is asked elsewhere (a direction or a `peek`: `Gaze::look_away`). The head then lets go as after talk.
-- **A look at a face the head is already on is no new move.** Within `ALREADY_LOOKING` (40 counts of yaw and 30 of pitch, about 3.5° and 2.6°), the look plays still and is said done as a look is, rather than turning out and back. A face farther off is turned to as before.
-- Tests: `at_rest_the_streams_look_is_followed_until_the_face_is_gone` and `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing`. Without the change, the latter turns the base 20 counts out and back.
+- **A look at a face the head is already on is no new move.** Within `ALREADY_LOOKING` (40 counts of yaw and 30 of pitch, about 3.5° and 2.6°), the look turns nothing and is said done as a look is. A face farther off is turned to.
+- Tests: `at_rest_the_streams_look_is_followed_until_the_face_is_gone`, `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing` and `a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked`.
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
