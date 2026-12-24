@@ -1,2 +1,3 @@
 thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
+thought/main.rs STOP_ANSWER_WAIT	plumbing	how long pai-gate has to answer one ask for a stop; without an answer the model is told
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for what was said, in characters

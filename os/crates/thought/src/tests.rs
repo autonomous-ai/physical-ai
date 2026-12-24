@@ -3184,6 +3184,96 @@ async fn an_asked_act_names_the_line_that_asked() {
     );
 }
 
+/// The stream's own stop (contract 0.122): `pai-gate`'s to say, with the line's end as `pai-call`
+/// settled it, and never `pai-act`'s. The line tells the model what it was said over.
+#[tokio::test]
+async fn a_stop_asked_in_a_line_goes_to_the_gate_with_when_it_was_asked() {
+    use crate::stream::act_requests;
+    for ended_us in [Some(900_000), None] {
+        let turn = Turn::says(&["listening: for me: he wants quiet\nactions:\n\
+             - stop: the story\n- body: nod\n"]);
+        let model = Scripted::new(vec![turn]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut fresh = called("");
+        fresh.lines = vec![r#"{"line":"line-3","words":"that's enough now"}"#.into()];
+        fresh.asked_us.push(("line-3".into(), 500_000));
+        fresh.judged(pai_msgs::CallVerdict {
+            line: "line-3".into(),
+            settled: true,
+            over: vec![pai_msgs::OverWhat::Words],
+            stop_sound: true,
+            ended_us,
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            score: None,
+            waited_ms: 0,
+            at_us: 950_000,
+            kind: None,
+            unsure: false,
+        });
+        stream.poll(1_000_000, &awake(), fresh);
+        let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+        let step = outs.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let step = step.expect("a step");
+        assert_eq!(step.check(), Ok(()));
+        let stop = stream.stop_asked(step).expect("a stop");
+        assert_eq!(stop.check(), Ok(()));
+        // Nobody said when it ended: as it began, so it never ends too much.
+        let said_us = ended_us.unwrap_or(500_000);
+        assert_eq!((stop.line.as_str(), stop.said_us), ("line-3", said_us));
+        let acts: Vec<Kind> = act_requests(step, 9)
+            .iter()
+            .map(|act| act.action.kind)
+            .collect();
+        assert_eq!(acts, [Kind::Body]);
+        let asked = format!("{:?}", model.asked());
+        assert!(asked.contains("over_your"), "{asked}");
+        assert!(asked.contains("sounded_like_a_stop"), "{asked}");
+    }
+}
+
+/// A gate that gives no answer leaves the lamp going on: the next moment to begin says so.
+#[tokio::test]
+async fn a_stop_the_gate_never_answered_is_told_in_the_next_moment() {
+    let stop = Turn::says(&["listening: for me: quiet\nactions:\n- stop: the dance\n"]);
+    let model = Scripted::new(vec![stop, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), called("that's enough"));
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    let Some(Out::Step(step, _)) = outs.first() else {
+        panic!("a step: {outs:?}");
+    };
+    stream.stop_unanswered(step, 1_000_002);
+    // The step after it began as it ended, so the news is in the one after that.
+    until_said(&mut stream, 1_000_003, &awake()).await;
+    stream.poll(10_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 10_000_001, &awake()).await;
+    let asked = format!("{:?}", model.asked().last());
+    let told = "your ask: stop the dance (failed, no_answer)";
+    assert!(asked.contains(told), "{asked}");
+}
+
+/// With no line told, nobody asked for a stop: it is left out, the rest of the step goes on, and
+/// the model is told.
+#[tokio::test]
+async fn a_stop_nobody_asked_for_is_left_out() {
+    let turn = Turn::says(&["listening: nothing\nactions:\n- stop: my dance\n- body: nod\n"]);
+    let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    assert!(matches!(outs[0], Out::Dropped(_, 1)), "{outs:?}");
+    let Some(Out::Step(step, _)) = outs.get(1) else {
+        panic!("a step: {outs:?}");
+    };
+    assert_eq!(step.actions.len(), 1);
+    assert_eq!(stream.stop_asked(step), None);
+}
+
 /// With no line told, nobody asked: the mark alone makes no person's ask.
 #[tokio::test]
 async fn an_act_marked_asked_with_no_line_is_the_lamps_own() {

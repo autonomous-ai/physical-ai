@@ -85,6 +85,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Timer
         | ActionKind::Call
         | ActionKind::Withdraw
+        | ActionKind::Stop
         | ActionKind::Intention => None,
     }
 }
@@ -136,6 +137,8 @@ pub enum Ask {
         drawn: Option<DrawnMove>,
         /// When it was asked: the body plays none asked before a stop.
         asked_at_us: u64,
+        /// When a person asked for it, as [`Ask::Run`]'s.
+        said_us: Option<u64>,
         /// The move it takes the place of, `Some(None)` for none
         /// ([`Turns::instead_of`]). None says nothing of it, and the body
         /// ranks the two by their claims.
@@ -170,6 +173,9 @@ pub enum Ask {
         skill: String,
         args: Value,
         priority: Priority,
+        /// When a person asked for it, when that is known: a stop asked no later leaves it. None
+        /// says nothing of it, and a stop ends it.
+        said_us: Option<u64>,
     },
     /// A timer (contract 0.51): its short label, and whole seconds from now.
     Timer {
@@ -283,11 +289,23 @@ pub struct Turns {
     /// The step's later moves passed over since last asked, each with its
     /// code: they waited behind a turn that ended or was taken.
     passed_over: Vec<(ActRequest, &'static str)>,
-    /// When the last person's stop was taken (`gate/stop`'s `at_us`): a
-    /// request made before it gets no turn.
-    stopped_at_us: Option<u64>,
     /// The last `stand` or `fold` that was done, for `act/now`.
     posture: Option<ActHeld>,
+    /// The newest person's stop: what was asked before it gets no turn.
+    stopped: Option<StoppedAt>,
+    /// When the newest lines ended (`call/verdict`'s `ended_us`), by their id.
+    lines_ended: VecDeque<(String, u64)>,
+    /// Of the acts given for a line whose end is known, that end, by the act's id.
+    asked_at: VecDeque<(String, u64)>,
+}
+
+/// When a person's stop came (`gate/stop`).
+#[derive(Debug, Clone, Copy)]
+struct StoppedAt {
+    /// When the person asked it (contract 0.122).
+    said_us: u64,
+    /// When the gate took it.
+    at_us: u64,
 }
 
 /// A light asked for, and until when it holds.
@@ -299,6 +317,22 @@ struct Shown {
     colour: String,
     level: u8,
     until_us: u64,
+}
+
+/// Remembers `at_us` for `id`, the newest [`SEEN_MOST`].
+fn keep(kept: &mut VecDeque<(String, u64)>, id: &str, at_us: u64) {
+    kept.retain(|(known, _)| known != id);
+    kept.push_back((id.to_owned(), at_us));
+    while kept.len() > SEEN_MOST {
+        kept.pop_front();
+    }
+}
+
+fn found(kept: &VecDeque<(String, u64)>, id: &str) -> Option<u64> {
+    let mut newest = kept.iter().rev();
+    newest
+        .find(|(known, _)| known == id)
+        .map(|(_, at_us)| *at_us)
 }
 
 impl Turns {
@@ -338,10 +372,7 @@ impl Turns {
         }
         // Asked before a person's stop: it goes no further, a person's own
         // app's included (`gate/stop`, contract 0.57).
-        if self
-            .stopped_at_us
-            .is_some_and(|stopped| request.at_us < stopped)
-        {
+        if self.stopped_before(request) {
             return self.passed_new(request, "held");
         }
         if let Some(why) = held(request, gate) {
@@ -364,6 +395,41 @@ impl Turns {
                 Taken::Waits
             }
         }
+    }
+
+    /// `line` ended at `at_us`.
+    pub fn line_ended(&mut self, line: &str, at_us: u64) {
+        keep(&mut self.lines_ended, line, at_us);
+    }
+
+    /// When the person asked for `request`: the end of the line it is for, when that is known.
+    fn line_us(&self, request: &ActRequest) -> Option<u64> {
+        let line = (request.asked_by.as_ref())
+            .or(request.action.answers.as_ref())
+            .or(request.when.as_ref().map(|when| &when.of))?;
+        found(&self.lines_ended, line)
+    }
+
+    /// The same, of the act `id`, once it was given.
+    pub fn asked_us(&self, id: &str) -> Option<u64> {
+        found(&self.asked_at, id)
+    }
+
+    /// Whether `request` was asked before the newest stop: by its line's end, or, when that isn't
+    /// known, by when the request was made and the stop taken.
+    fn stopped_before(&self, request: &ActRequest) -> bool {
+        self.stopped
+            .is_some_and(|stopped| match self.line_us(request) {
+                Some(asked) => asked < stopped.said_us,
+                None => request.at_us < stopped.at_us,
+            })
+    }
+
+    /// Whether the newest stop ends `request`, which still waits: it does unless its line is known
+    /// to have ended no earlier than the stop.
+    pub fn ended_by_stop(&self, request: &ActRequest) -> bool {
+        self.stopped
+            .is_some_and(|stopped| self.line_us(request).is_none_or(|us| us < stopped.said_us))
     }
 
     /// Remembers a request's id, so that one said again is taken once.
@@ -733,20 +799,47 @@ impl Turns {
         done
     }
 
-    /// A person's stop, taken at `at_us` (`gate/stop`): every turn ends, as
-    /// every part ends what it has under way, and nothing waits on: a step's
-    /// later moves, what a person asked for and the talks waiting for a
-    /// verdict are returned, to be
-    /// passed over as `held` (the gate holds `all` just after a stop). A
-    /// request made before the stop gets no turn after it.
-    pub fn stop(&mut self, at_us: u64) -> Vec<ActRequest> {
-        self.stopped_at_us = Some(self.stopped_at_us.map_or(at_us, |was| was.max(at_us)));
-        self.held.clear();
-        self.shown = None;
-        let mut dropped: Vec<ActRequest> = self.following.drain(..).collect();
-        dropped.extend(self.asked.drain(..));
-        dropped.extend(self.waiting_verdict.drain(..).map(|(request, _)| request));
-        dropped
+    /// A person's stop (`gate/stop`), asked at `said_us` and taken at `at_us`: every turn ends, as
+    /// every part ends what it has under way, and nothing waits on: a step's later moves, what a
+    /// person asked for and the talks waiting for a verdict are returned, to be passed over as
+    /// `held` (the gate holds `all` just after a stop). A request made before the stop gets no turn
+    /// after it. **What a person asked for in a line that ended no earlier than `said_us` stays**
+    /// (contract 0.122): the model judges a stop about a second after its words, and what was asked
+    /// meanwhile isn't what they stopped.
+    pub fn stop(&mut self, said_us: u64, at_us: u64) -> Vec<ActRequest> {
+        let was = self.stopped.unwrap_or(StoppedAt { said_us, at_us });
+        let stopped = StoppedAt {
+            said_us: was.said_us.max(said_us),
+            at_us: was.at_us.max(at_us),
+        };
+        self.stopped = Some(stopped);
+        let asked_at = &self.asked_at;
+        let stays = |id: &str| found(asked_at, id).is_some_and(|us| us >= stopped.said_us);
+        self.held.retain(|_, turn| stays(&turn.act.id));
+        self.shown.take_if(|shown| !stays(&shown.id));
+        let mut waited = Vec::new();
+        for request in std::mem::take(&mut self.following) {
+            if self.ended_by_stop(&request) {
+                waited.push(request);
+            } else {
+                self.following.push_back(request);
+            }
+        }
+        for request in std::mem::take(&mut self.asked) {
+            if self.ended_by_stop(&request) {
+                waited.push(request);
+            } else {
+                self.asked.push_back(request);
+            }
+        }
+        for (request, since_us) in std::mem::take(&mut self.waiting_verdict) {
+            if self.ended_by_stop(&request) {
+                waited.push(request);
+            } else {
+                self.waiting_verdict.push_back((request, since_us));
+            }
+        }
+        waited
     }
 
     /// Whether a timer called `label` waits for its line's verdict: the same
@@ -925,6 +1018,10 @@ impl Turns {
     /// A request as its part's ask: None when there's nothing to send.
     fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
+        let line_us = self.line_us(request);
+        if let Some(line_us) = line_us {
+            keep(&mut self.asked_at, &request.id, line_us);
+        }
         let id = request.id.clone();
         // A part takes `person` only with the line, or the call, it is for.
         let cause = request.cause.clone().or_else(|| request.asked_by.clone());
@@ -939,6 +1036,7 @@ impl Turns {
                 priority,
                 drawn: request.drawn.clone(),
                 asked_at_us: request.at_us,
+                said_us: line_us,
                 instead: None,
             }),
             ActionKind::Body => {
@@ -960,6 +1058,7 @@ impl Turns {
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
+                    said_us: line_us,
                     instead: None,
                 })
             }
@@ -989,10 +1088,13 @@ impl Turns {
                 skill: what.to_owned(),
                 args: Value::Object(action.args.clone().into_iter().collect()),
                 priority,
+                said_us: line_us,
             }),
-            ActionKind::Talk | ActionKind::Skill | ActionKind::Withdraw | ActionKind::Intention => {
-                None
-            }
+            ActionKind::Talk
+            | ActionKind::Skill
+            | ActionKind::Withdraw
+            | ActionKind::Stop
+            | ActionKind::Intention => None,
             ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
                 id,
                 cause,
@@ -1359,6 +1461,7 @@ mod tests {
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,
+                said_us: None,
                 instead: Some(None),
             }
         );
@@ -1422,7 +1525,80 @@ mod tests {
         assert_eq!(now.head.now.as_ref().map(said).unwrap().0, "a2");
         assert_eq!((now.voice, now.skills), Default::default());
         // A stop leaves nothing under way and nothing waiting.
-        turns.stop(70);
+        turns.stop(70, 70);
+        assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// The model judges "Be quiet." a second after the words (contract 0.122). What was asked before
+    /// them ends, by its line and not by when the act was asked, and doesn't start after them; what
+    /// was asked since, under way or waiting, stays.
+    #[test]
+    fn a_stop_ends_what_was_asked_before_its_words_and_nothing_asked_after() {
+        let asked = |id: &str, line: &str, kind: &str, what: &str, at_us: u64| {
+            let mut act = req(id, line, "talk", kind, what);
+            act.asked_by = Some(line.into());
+            act.at_us = at_us;
+            act
+        };
+        let mut turns = Turns::new();
+        // "Dance.", "Be quiet." and "Play me a song, and nod." end at 100, 200 and 250.
+        for (line, at_us) in [("l-1", 100), ("l-2", 200), ("l-3", 250)] {
+            turns.line_ended(line, at_us);
+        }
+        let given = |taken: Taken| matches!(taken, Taken::Given(_));
+        let mut request = |act: &ActRequest| turns.request(act, &open(), &judged, act.at_us);
+        assert!(given(request(&asked("a1", "l-1", "body", "bob", 210))));
+        assert!(given(request(&asked("a2", "l-3", "skill", "song", 260))));
+        assert_eq!(
+            request(&asked("a3", "l-1", "body", "nod", 270)),
+            Taken::Follows
+        );
+        assert_eq!(
+            request(&asked("a4", "l-3", "body", "nod", 280)),
+            Taken::Waits
+        );
+
+        let stopped = turns.stop(200, 1_200);
+        let waited: Vec<_> = stopped.iter().map(|act| act.id.as_str()).collect();
+        assert_eq!(waited, ["a3"]);
+        let now = turns.now();
+        assert_eq!(now.head.now, None);
+        assert_eq!(now.skills.now.unwrap().id, "a2");
+        assert_eq!(now.head.waiting[0].id, "a4");
+        let done = turns.poll(&open(), &judged, 1_201);
+        assert!(
+            matches!(&done[..], [(Some(act), Taken::Given(Ask::Move { said_us: Some(250), .. }))]
+                if act.id == "a4"),
+            "{done:?}"
+        );
+        // One for the first line that comes only now is as old as its line.
+        let late = asked("a5", "l-1", "skill", "dance", 1_300);
+        assert_eq!(
+            turns.request(&late, &open(), &judged, 1_300),
+            Taken::Passed("held")
+        );
+    }
+
+    /// The lamp's own move, begun between the words of a stop and the stop, ends with it: its ask
+    /// says no person's time, so the body ends it, and its turn is over.
+    #[test]
+    fn the_lamps_own_move_begun_after_the_words_of_a_stop_says_nobody_asked() {
+        let mut own = req("s1-0", "s1", "thought", "body", "nod");
+        own.at_us = 300;
+        let mut turns = Turns::new();
+        let taken = turns.request(&own, &open(), &unjudged, 300);
+        assert!(
+            matches!(
+                &taken,
+                Taken::Given(Ask::Move {
+                    said_us: None,
+                    asked_at_us: 300,
+                    ..
+                })
+            ),
+            "{taken:?}"
+        );
+        assert!(turns.stop(200, 1_200).is_empty());
         assert_eq!(turns.now(), ActNow::default());
     }
 
@@ -1481,7 +1657,7 @@ mod tests {
     #[test]
     fn a_note_goes_to_memory_whatever_holds_the_lamp() {
         let mut turns = Turns::new();
-        turns.stopped_at_us = Some(1_000);
+        turns.stop(1_000, 1_000);
         let mut about = req("s1-1", "s1", "thought", "note", "likes tea");
         about.action.args.insert("about".into(), json!("owner"));
         about.asked_by = Some("line-1".into());
@@ -1893,7 +2069,7 @@ mod tests {
         let mut turns = Turns::new();
         turns.request(&remark("s1-0"), &open(), &judged, 0);
         turns.request(&answer, &open(), &judged, 10);
-        let dropped = turns.stop(20);
+        let dropped = turns.stop(20, 20);
         assert_eq!(
             dropped.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
             ["s2-0"]
@@ -2399,7 +2575,7 @@ mod tests {
         assert!(turns.left_of(&talk, "held").is_empty());
         // Asked before a stop, its acts go no further either.
         let mut turns = Turns::new();
-        turns.stop(5);
+        turns.stop(5, 5);
         for act in turns.left_of(&talk, "held") {
             let taken = turns.request(&act, &open(), &unjudged, 6);
             assert_eq!(taken, Taken::Passed("held"));
@@ -2485,7 +2661,7 @@ mod tests {
             "{done:?}"
         );
         let mut turns = turned();
-        assert_eq!(turns.stop(20).len(), 1);
+        assert_eq!(turns.stop(20, 20).len(), 1);
         assert_eq!(turns.waiting(), 0);
         // The person cuts the answer: no laugh after it. Another speech's end leaves it.
         let mut turns = turned();
@@ -2582,7 +2758,7 @@ mod tests {
         let mut answer = at("s1-2", "s1", "talk", "tell him the time", 10);
         answer.action.answers = Some("line-9".into());
         assert_eq!(turns.request(&answer, &gate, no, 10), Taken::Waits);
-        let dropped = turns.stop(100);
+        let dropped = turns.stop(100, 100);
         assert_eq!(
             dropped.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
             ["s1-1", "s1-2"]
@@ -2603,7 +2779,7 @@ mod tests {
         // The nod the stop cut, asked again: its part tells its end, so it isn't passed over anew.
         assert_eq!(turns.request(&nod, &gate, no, 210), Taken::Passed("seen"));
         // An older stop read late moves nothing back.
-        turns.stop(50);
+        turns.stop(50, 50);
         let between = at("s3-0", "s3", "light", "warm", 80);
         assert_eq!(
             turns.request(&between, &gate, no, 300),

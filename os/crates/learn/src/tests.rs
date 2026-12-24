@@ -84,6 +84,9 @@ fn verdict(id: &str, open: bool) -> CallVerdict {
         kind: None,
         unsure: false,
         settled: true,
+        over: Vec::new(),
+        stop_sound: false,
+        ended_us: None,
     }
 }
 

@@ -4,9 +4,9 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
-    WorldEventKind, WorldState,
+    ActRequest, Called, CalledWhy, GateAskStopRequest, HearingLine, LineBy, LineSource,
+    MemoryForgot, MemoryForgotOne, MemoryPages, MoodState, PageCounts, SaidLine,
+    StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -826,4 +826,147 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
     stop.store(true, Ordering::Relaxed);
     saying.join().unwrap();
     serving.join().unwrap();
+}
+
+/// A person's stop in a line nobody settled as called (contract 0.122): the running program asks
+/// `pai-gate` once, with the line and when it was asked, and sends the step's other act only once
+/// the gate has answered.
+#[test]
+fn a_stop_in_a_line_is_asked_of_the_gate_before_the_steps_other_acts() {
+    use pai_bus::service::{Caller, Server};
+    let root = root("tst");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let stop = RECORD
+        .replace("listening: nothing", "listening: for me: he wants quiet")
+        .replace("- body:", "- stop: the dance\n- body:");
+    let script = serde_json::json!({"turns": [
+        {"first_ms": 10, "every_ms": 1, "say": RECORD},
+        {"again": true, "first_ms": 10, "every_ms": 1, "say": stop},
+    ]});
+    let script = pai_model_standin::Script::parse(&script.to_string()).unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let (key, settings) = (files.path().join("key"), files.path().join("second.json"));
+    private(&key, standin.token());
+    private(
+        &settings,
+        &serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "the-voices-own",
+            "llm_credential_file": key})
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut acts = bus
+        .subscribe_typed(ActRequest::TOPIC, "test", ActRequest::TYPE)
+        .unwrap();
+    // The gate, as the kernel would name the stream (off a lamp, a test names it).
+    let mut gate = Server::bind_private_for_test(
+        &bus,
+        GateAskStopRequest::SERVICE,
+        GateAskStopRequest::STEM,
+        "gate",
+        GateAskStopRequest::CALLERS,
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-thought.service".into()),
+        },
+    )
+    .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let picture = serde_json::json!({
+        "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
+    });
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut said_line = None;
+    let by = Instant::now() + Duration::from_secs(20);
+    let (ask, answered_us) = loop {
+        if Instant::now() >= by {
+            let _ = program.0.kill();
+            panic!("no stop asked in 20 s: {}", program.stderr());
+        }
+        world.publish_json(monotonic_us(), &picture).unwrap();
+        // The line, once it thinks: so it is told in a step, not before the first.
+        if said_line.is_none() && steps.recv(Duration::ZERO).unwrap().is_some() {
+            let start_us = monotonic_us() - 1_000_000;
+            let line = HearingLine {
+                line: "line-7".into(),
+                r#final: true,
+                called: Called {
+                    open: false,
+                    why: None,
+                },
+                who: None,
+                start_us,
+                words: Some("that's enough".into()),
+                sound: None,
+                opened: None,
+                care: false,
+            };
+            lines.publish_json(monotonic_us(), &line).unwrap();
+            said_line = Some(start_us);
+        }
+        if let Some(request) = gate.recv(Duration::from_millis(50)).unwrap() {
+            let ask: GateAskStopRequest = serde_json::from_value(request.body.clone()).unwrap();
+            // A gate that takes its time: the step's other acts wait for it.
+            thread::sleep(Duration::from_millis(100));
+            let answered_us = monotonic_us();
+            gate.reply(request, Ok(serde_json::json!({"said": true})))
+                .unwrap();
+            break (ask, answered_us);
+        }
+    };
+    assert_eq!(ask.check(), Ok(()));
+    assert_eq!(ask.line, "line-7");
+    // Nobody said when it ended here, so it is as old as its start.
+    assert_eq!(Some(ask.said_us), said_line);
+    // The step that asked for the stop sends its glance once the gate has answered, so the stop
+    // doesn't end it, and never the stop itself.
+    let stopping = loop {
+        let step = next_step(&mut steps, &mut program);
+        let stops = |act: &pai_msgs::StepAction| act.kind == pai_msgs::ActionKind::Stop;
+        if step.actions.iter().any(stops) {
+            break step.id;
+        }
+    };
+    let glance = loop {
+        let message = acts.recv(Duration::from_secs(5)).unwrap().expect("an act");
+        let act: ActRequest = message.parse().unwrap();
+        assert_ne!(act.action.kind, pai_msgs::ActionKind::Stop);
+        if act.cause.as_deref() == Some(stopping.as_str()) {
+            break act;
+        }
+    };
+    assert_eq!(glance.action.what, "glance");
+    assert!(
+        glance.at_us >= answered_us,
+        "{} < {answered_us}",
+        glance.at_us
+    );
 }
