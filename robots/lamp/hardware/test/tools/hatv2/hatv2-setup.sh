@@ -5,9 +5,9 @@
 #   - the HAT's overlays (uart7, pwm5 for the fan; read at the next boot), the lists of the lead's
 #     hat_test/setup_hat_test.sh without its apt-get: the image has the packages, and a lamp on its
 #     own hotspot has no internet
-#   - the lead's code in code/ (HAT_v2_dev_handoff_dec08), by its own install scripts: the servo
-#     adapter's udev link, lamp-amp-auto (the amp on while the speaker's card plays) and lamp-fan
-#     (the fan by SoC temperature, from the next boot)
+#   - the lead's code in code/ (HAT_v2_dev_handoff_dec08): the servo adapter's udev link, lamp-amp-auto
+#     (the amp on while the speaker's card plays; the lead's unit, with this board's settings in it) and
+#     lamp-fan (the fan by SoC temperature), by its own install script
 #   - sound, by the board's audio variant (the handoff's asound.conf.respeaker / .basic):
 #     ReSpeaker: asound.conf, lampOS's ALSA names on the ReSpeaker Lite (card Lite).
 #     Basic: a USB DAC drives the amp, found by dac.sh whatever its make (so far the AB17X,
@@ -26,9 +26,7 @@
 #   - lampOS renamed to pai-* (lamp-bde1 on 25181, 24 Dec): lampOS has its own HAT v2 support.
 #     pai-controls reads v2's buttons, BT_3's reset and the slide itself, and the rename moved the kit's
 #     lamp-hatv2-reset, lamp-dev-privacy and their drop-ins aside (*.before-pai). The kit writes no
-#     controls files and no reset holder then: it checks pai-controls holds v2's lines. It writes
-#     lamp-amp-auto's drop-in again, as the rename moved it aside and the amp stayed muted
-#     (ModuleNotFoundError: gpiod, the lamp silent).
+#     controls files and no reset holder then: it checks pai-controls holds v2's lines.
 #   - the ring dark at power-off (lamp-ring-off, systemd's last step): v2 keeps the ring's power on while the lamp
 #     is plugged in, so it held its last colour on a lamp that was off (the lead, 17 Dec)
 #   - the reset button, BT_3 (PL5): held 5 s and let go on a set-up lamp, a factory reset, as v1's
@@ -97,16 +95,28 @@ sed -e "/^pcm.device_micro1 /,/^ctl.device_micro1 /s/card sndi2s4/card $MIC1_CAR
     "$HERE/$ASOUND" > /etc/asound.conf && chmod 644 /etc/asound.conf || fail "$ASOUND"
 if [ "$GPIOD" = python3-libgpiod ]; then rm -rf "$PYLIB"
 else install -m 644 -D "$HERE/py/gpiod.py" "$PYLIB/gpiod.py" || fail "the gpiod stand-in"; fi
-# Written before install_amp_auto.sh first starts lamp-amp-auto: its cards, and the stand-in's path.
-for u in $([ $WAY = pai ] && echo lamp-amp-auto || echo lamp-amp-auto lamp-hatv2-reset); do
-  mkdir -p $SD/$u.service.d
+# The amp's service: the lead's unit (code/services/install_amp_auto.sh) with this board's cards and the stand-in's path in
+# the unit itself. They were in a drop-in until 24 Dec, and lampOS's rename moves every drop-in of a lamp-* unit aside: from
+# its next start the service had no gpiod, the amp stayed muted and the lamp was silent.
+install -m 755 "$HERE/code/services/lamp_amp_auto.py" /usr/local/bin/lamp_amp_auto.py || fail "lamp_amp_auto.py"
+unit=$SD/lamp-amp-auto.service; dropin=$unit.d/zz-hatv2.conf
+sed -n "/<<'UNIT'\$/,/^UNIT\$/p" "$HERE/code/services/install_amp_auto.sh" | sed '1d;$d' |
+  awk -v cards="$AMP_CARDS" -v lib="$([ -d "$PYLIB" ] && echo "$PYLIB")" '
+    /^Environment=LAMP_AMP_CARDS=/ { print "Environment=LAMP_AMP_CARDS=" cards; if (lib != "") print "Environment=PYTHONPATH=" lib; next } { print }' > $unit.new
+grep -qx "Environment=LAMP_AMP_CARDS=$AMP_CARDS" $unit.new && grep -q '^ExecStart=/usr/bin/python3 /usr/local/bin/lamp_amp_auto.py$' $unit.new &&
+  { [ ! -d "$PYLIB" ] || grep -qx "Environment=PYTHONPATH=$PYLIB" $unit.new; } || fail "lamp-amp-auto's unit could not be made from install_amp_auto.sh"
+chmod 644 $unit.new && mv $unit.new $unit || fail "lamp-amp-auto's unit"
+if [ $WAY = pai ]; then   # lampOS's way back from the rename wants the old drop-in at the name the rename gave it, and only there
+  if [ -e $dropin.before-pai ]; then rm -f $dropin; elif [ -e $dropin ]; then mv $dropin $dropin.before-pai; fi
+else
+  rm -f $dropin $dropin.before-pai; rmdir $unit.d 2>/dev/null
+  # the reset button's holder keeps its drop-in: the rename sets the holder itself aside
+  mkdir -p $SD/lamp-hatv2-reset.service.d
   { echo "# hatv2-setup.sh ($VARIANT audio, gpiod: $GPIOD)"; echo "[Service]"
     if [ -d "$PYLIB" ]; then echo "Environment=PYTHONPATH=$PYLIB"; fi
-    if [ $u = lamp-amp-auto ]; then echo "Environment=LAMP_AMP_CARDS=$AMP_CARDS"; fi
-  } > $SD/$u.service.d/zz-hatv2.conf || fail "$u's drop-in"
-  # the rename's parked copy: lampOS's way back refuses when both names are there
-  rm -f $SD/$u.service.d/zz-hatv2.conf.before-pai
-done
+  } > $SD/lamp-hatv2-reset.service.d/zz-hatv2.conf || fail "lamp-hatv2-reset's drop-in"
+  rm -f $SD/lamp-hatv2-reset.service.d/zz-hatv2.conf.before-pai   # both names there and the rename leaves it as it is
+fi
 rm -f "$CTL_HOLD"
 for u in $OWN; do rm -f /run/systemd/system/$u.service.d/zz-factory-hat-v2.conf; done
 systemctl daemon-reload; udevadm control --reload-rules
@@ -117,8 +127,8 @@ systemctl stop lamp-voice lamp-controls
 ctl_since=$(date '+%F %T')
 [ $WAY != dev ] || systemctl restart lamp-dev-privacy.service || fail "lamp-dev-privacy did not start"
 systemctl reset-failed lamp-controls 2>/dev/null; systemctl start lamp-controls || fail "lamp-controls did not start"
-bash "$HERE/code/services/install_amp_auto.sh" >/dev/null 2>&1 || fail "lamp-amp-auto: install_amp_auto.sh failed"
-systemctl restart lamp-amp-auto || fail "lamp-amp-auto did not restart"   # a rerun: the drop-in's cards
+systemctl reset-failed lamp-amp-auto 2>/dev/null
+systemctl enable -q lamp-amp-auto.service && systemctl restart lamp-amp-auto || fail "lamp-amp-auto did not start"
 [ $WAY = pai ] || { systemctl enable -q lamp-hatv2-reset.service && systemctl restart lamp-hatv2-reset.service; } || fail "lamp-hatv2-reset did not start"
 # pwm5 is live (factory-run.sh stops a run without it, 23 Dec), so lamp-fan must run now
 bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fail "lamp-fan: install_fan.sh failed"
