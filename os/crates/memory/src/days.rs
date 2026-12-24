@@ -67,7 +67,7 @@ pub const RICH_FACTS: usize = 20;
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
-/// With `rich` and [`NOTE_LEARNED_SWITCH`], a known person's own note also
+/// With `rich`, a known person's own note also
 /// holds, in `"learned"`, at most this many of their newest nightly facts
 /// (#10740), adding at most [`LEARNED_BYTES`], in what its promises, kept
 /// things and preferences leave of the cap; never the room's or another
@@ -79,9 +79,6 @@ pub const HABITS_BYTES: usize = 300;
 /// Not measured on a lamp yet.
 pub const LEARNED_MOST: usize = 32;
 pub const LEARNED_BYTES: usize = 4_096;
-/// `pai-memory`'s own switch for the `"learned"` band (#10740): off unless
-/// exactly `on` ([`Days::enable_note_learned`]).
-pub const NOTE_LEARNED_SWITCH: &str = "PAI_MEMORY_NOTE_LEARNED";
 /// A habit whose last day seen (the newest of its `days`) is more than
 /// this many days before today is no longer told (#9425): it fades from
 /// the note before its 90-day delete (`nightly::FADE_DAYS`), and is told
@@ -375,9 +372,6 @@ pub struct Days {
     /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
-    /// [`NOTE_LEARNED_SWITCH`]: a rich note holds the person's newest said
-    /// nightly facts. Off unless [`Self::enable_note_learned`].
-    pub(crate) learned_on: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -520,7 +514,6 @@ impl Days {
             unsent: None,
             about_me_more: false,
             about_me_threads: false,
-            learned_on: false,
             epoch: String::new(),
             recall_fused: false,
             semantic: None,
@@ -685,12 +678,6 @@ impl Days {
     /// then up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
     pub fn enable_about_me_threads(&mut self) {
         self.about_me_threads = true;
-    }
-
-    /// Switches [`NOTE_LEARNED_SWITCH`] on (#10740): a known person's rich
-    /// note also holds their newest said nightly facts in `"learned"`.
-    pub fn enable_note_learned(&mut self) {
-        self.learned_on = true;
     }
 
     pub fn maintain(&mut self, now: u64) -> Result<u64> {
@@ -3127,7 +3114,7 @@ impl Days {
         // things and preferences leave of the cap, newest first until one
         // does not fit.
         let mut learned: Vec<serde_json::Value> = vec![];
-        if own && self.learned_on {
+        if own {
             let without = render(&facts).len();
             for fact in self.note_learned(person)? {
                 if learned.len() == LEARNED_MOST {
