@@ -5243,7 +5243,9 @@ refused `over`.
 
 **What plays now** (`body/now`, `BodyNow`): the id of the ask that plays, or `called` while the body looks to
 someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
-id; this does. A move's outcome is always out before this leaves it.
+id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
+came another way (the voice's nod, an app's or a computer's, by the mood socket or `body/request`), whether it
+says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
@@ -5256,7 +5258,7 @@ An ask may also say which move it takes the place of, `instead`: an ask's id, or
 body then weighs no rank between the two. It checks that this is what plays, or waits to:
 - **It is, or nothing plays:** the new one plays. A move already on its way home is blended into it,
   and any other eases out first. The old one ends as `cut`, why `replaced`.
-- **Another ask's move is there:** the new one is dropped, why `playing`, with `by` the part that asked the other.
+- **Another ask's move is there, or one that came by the mood socket or `body/request`:** the new one is dropped, why `playing`, with `by` the part that asked the other.
 - **The look on a call is there:** it is dropped, why `held`, and may be asked again once `body/now` says the look is over.
 - **It names an ask that has ended:** that counts as null.
 

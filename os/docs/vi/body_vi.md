@@ -311,7 +311,8 @@ và lệnh giữ của nó theo đồng hồ ấy.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
 - **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
-  `called` khi đèn nhìn người gọi tên nó. Kết quả của động tác luôn được báo trước khi `body/now` rời nó.
+  `called` khi đèn nhìn người gọi tên nó, hoặc `other` là true khi một động tác đến bằng đường khác (cái gật đầu
+  của giọng nói, động tác của ứng dụng). Kết quả của động tác luôn được báo trước khi `body/now` rời nó.
 
 ## Khi các động tác bị giữ (`gate/hold`)
 

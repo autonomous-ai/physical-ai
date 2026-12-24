@@ -70,7 +70,7 @@ impl Slot {
 }
 
 /// What plays, as the motor loop last saw it, for `body/now`: a ticket, [`Playing::CALLED`] for the
-/// look on a call, or 0 for neither.
+/// look on a call, [`Playing::OTHER`], or 0 for none of them.
 struct Playing {
     key: AtomicU64,
     since: AtomicU64,
@@ -78,6 +78,8 @@ struct Playing {
 impl Playing {
     /// No ticket: one is a small count.
     const CALLED: u64 = u64::MAX;
+    /// A move that came another way than `body/move`.
+    const OTHER: u64 = u64::MAX - 1;
 
     fn new() -> Self {
         Self {
@@ -91,10 +93,11 @@ impl Playing {
         let key = if glimpse.gesture == Some(clips::CALLED.name) {
             Self::CALLED
         } else {
-            glimpse
-                .gesture
-                .and_then(|_| tag(glimpse.gesture_source))
-                .map_or(0, |tag| tag.ticket)
+            match (glimpse.gesture, tag(glimpse.gesture_source)) {
+                (Some(_), Some(tag)) => tag.ticket,
+                (Some(name), None) if !crate::idle::is_move_name(name) => Self::OTHER,
+                _ => 0,
+            }
         };
         if self.key.load(Ordering::Acquire) != key {
             self.since.store(monotonic_us(), Ordering::Release);
@@ -135,8 +138,12 @@ impl Deadlines {
     /// plays or waits to. None when it doesn't say, and the claims are ranked.
     pub(crate) fn may_take(&self, new: Option<Source>, there: Option<Source>) -> Option<bool> {
         let named = tag(new)?.instead;
-        // A move that came another way has no ticket, and no ask can name it.
-        let holds = there.filter(|&there| there.claim.is_none() || self.open(there));
+        // A move that came another way has no ticket, whether it says who sent it or not, and no ask
+        // can name it: `body/now` tells of it, so that `pai-act` waits for its end.
+        if tag(there).is_none() {
+            return (named != Instead::Unsaid).then_some(false);
+        }
+        let holds = there.filter(|&there| self.open(there));
         match named {
             Instead::Unsaid => None,
             Instead::Nothing => Some(holds.is_none()),
@@ -753,11 +760,15 @@ impl Outcomes {
 
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at; on a scene, that's the scene's now.
-    fn say_now(&mut self, ask: Option<&str>, reflex: Option<&str>, since: u64, now: u64) {
+    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, now: u64) {
+        let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
+        let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
         let value = match &self.said {
             Some((said, told))
-                if said.ask.as_deref() == ask && said.reflex.as_deref() == reflex =>
+                if said.ask.as_deref() == ask
+                    && said.reflex.as_deref() == reflex
+                    && said.other == other =>
             {
                 if now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64 {
                     return;
@@ -767,6 +778,7 @@ impl Outcomes {
             _ => BodyNow {
                 ask: ask.map(str::to_owned),
                 reflex: reflex.map(str::to_owned),
+                other,
                 since_us: self.scene.as_ref().map_or(since, |_| at),
             },
         };
@@ -947,13 +959,12 @@ impl Door {
                     }
                     // After the ends, so a move's outcome is out before the body is said to
                     // play nothing or the next.
-                    let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
                     let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
                     let now = monotonic_us();
                     // Its end came in before the motor loop's next look: it's over as of now.
-                    let over = key != 0 && ask.is_none() && reflex.is_none();
+                    let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes.borrow_mut().say_now(ask, reflex, since, now);
+                    outcomes.borrow_mut().say_now(ask, key, since, now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,

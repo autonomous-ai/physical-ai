@@ -101,18 +101,34 @@ fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
 fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
     let fields = &["since_us"];
     let ask: BodyNow = contract(
-        json!({"ask": "step-7-1", "reflex": null, "since_us": 9}),
+        json!({"ask": "step-7-1", "reflex": null, "other": false, "since_us": 9}),
         fields,
     );
     assert_eq!(ask.check(), Ok(()));
     let called: BodyNow = contract(
-        json!({"ask": null, "reflex": BodyNow::CALLED, "since_us": 9}),
+        json!({"ask": null, "reflex": BodyNow::CALLED, "other": false, "since_us": 9}),
         fields,
     );
     assert_eq!(called.check(), Ok(()));
-    let nothing: BodyNow = contract(json!({"ask": null, "reflex": null, "since_us": 9}), fields);
+    let nothing: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9}),
+        fields,
+    );
     assert_eq!(nothing.check(), Ok(()));
+    let other: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": true, "since_us": 9}),
+        fields,
+    );
+    assert_eq!(other.check(), Ok(()));
     for bad in [
+        BodyNow {
+            other: true,
+            ..ask.clone()
+        },
+        BodyNow {
+            other: true,
+            ..called.clone()
+        },
         BodyNow {
             reflex: called.reflex.clone(),
             ..ask.clone()

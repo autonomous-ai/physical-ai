@@ -107,8 +107,9 @@ light and a paired computer's moves go as before.
 - **What the stream says a person asked for waits for that line's verdict**, as
   a talk that answers it does: the stream hears the whole room. Called, the act
   goes as the person's; not called, or never judged, it is the lamp's own idea.
-- **While the body looks to someone who called** (`body/now`'s `reflex`), the
-  head isn't free: what a person asks waits for the look to end, and the lamp's
+- **While the body looks to someone who called** (`body/now`'s `reflex`), or a move
+  plays that didn't come through here (its `other`: the voice's nod, an app's), the
+  head isn't free: what a person asks waits for that to end, and the lamp's
   own new idea is passed over as `busy`.
 - **Behind another person's ask it waits its turn** (`waits`). Several go in
   the order they came, each when its device is free, and before the lamp's own
@@ -194,7 +195,8 @@ light and a paired computer's moves go as before.
     is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
-  - What `pai-body`, `pai-skills` and `pai-actions` take or refuse, they tell.
+  - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
+    a move refused at the body's door ends as `dropped`, with the reply's why.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
   once; the kept one found at the start only within 1 s of its `at_us`, so a
   late start never stops for an old one): every turn ends, as every part

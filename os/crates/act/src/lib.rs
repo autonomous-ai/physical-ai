@@ -214,7 +214,8 @@ pub struct Act {
     opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
     lease_at: Option<(u64, bool)>,
-    /// `body/now`, when last read: whether a reflex of the body's plays.
+    /// `body/now`, when last read: whether something plays that asked no
+    /// turn: a reflex of the body's, or a move that came another way.
     reflex_at: Option<(u64, bool)>,
     /// The last person's stop read: each is acted on once. None until the
     /// first is read.
@@ -823,7 +824,7 @@ impl Act {
             self.lease_at = Some((now_us, held));
         }
         if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
-            self.reflex_at = Some((now_us, plays.reflex.is_some()));
+            self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()
