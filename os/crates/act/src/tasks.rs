@@ -160,9 +160,13 @@ impl Work {
                 return Ok(());
             }
             Ok(Err(code)) => code,
+            // pai-tasks is away: the goal never left.
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
+                return Err(not_sent("not_there".to_owned()));
+            }
             Err(error) => refusal(&error),
         };
-        let waits = NOTHING_RAN.contains(&code.as_str());
+        let waits = STILL_OFFERED.contains(&code.as_str());
         if !waits {
             self.offers.remove(at);
         }
@@ -190,30 +194,26 @@ impl Work {
     }
 }
 
-/// A run's answers that prove the work did not start: by the bus or pai-tasks' route
-/// (`not_allowed`, `untrusted`, `watch_disabled`, `bad_request`, `wrong_operation`), by its check
-/// of the person's yes (`not_offered`, `no_yes`, `same_line`, `lapsed`, `not_called`), or before
-/// its commit (the rest). Every other answer may follow a commit: `uncertain`, `storage`,
-/// `timed_out`, `unavailable`, `failed`, and `busy`, which pai-tasks also answers when its goal
-/// can't be taken after the owner committed the confirm.
-const NOTHING_RAN: [&str; 18] = [
+/// A run's answers after which the offer still stands, so a later yes may start it: refused by the
+/// bus or pai-tasks' route (`not_allowed`, `untrusted`, `watch_disabled`, `bad_request`,
+/// `wrong_operation`), for want of a yes (`no_yes`, `same_line`, `not_called`), or by its owner
+/// before anything began (the rest). After any other there is nothing for a yes to start: either the
+/// offer is gone there (`not_offered`, `lapsed`, `expired`, `not_found`, `stale_confirmation`), or
+/// the work may have begun (`uncertain`, `storage`, `timed_out`, `unavailable`, `failed`, and `busy`,
+/// which pai-tasks also answers when its goal can't be taken after the owner committed the confirm).
+const STILL_OFFERED: [&str; 13] = [
     "not_allowed",
     "untrusted",
     "watch_disabled",
     "bad_request",
     "wrong_operation",
-    "not_offered",
     "no_yes",
     "same_line",
-    "lapsed",
     "not_called",
-    "expired",
     "bad_guard",
     "conflict",
     "request_conflict",
     "stale_session",
-    "stale_confirmation",
-    "not_found",
     "not_confirmed",
 ];
 
@@ -438,6 +438,27 @@ mod tests {
         assert_eq!(goals[1].1["cause"], "l-3", "the line with the yes");
         assert_eq!(goals[1].1["id"], 9);
         assert_eq!(goals[1].1["prepared_digest"], "d");
+    }
+
+    /// An offer pai-tasks no longer has waits for no yes: the lamp can only offer the work again.
+    /// One whose owner refused before anything began waits on.
+    #[test]
+    fn an_offer_waits_only_while_a_yes_can_start_it() {
+        let agent = Agent::new("tg", |on, n| match (on, n) {
+            ("run", 0) => Err("conflict"),
+            ("run", _) => Err("not_offered"),
+            _ => prepared(),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
+        for (id, why, sent, waits) in [
+            ("s-1", "conflict", true, true),
+            ("s-2", "not_offered", true, false),
+            ("s-3", "not_offered", false, false),
+        ] {
+            let not = work.start(&ask(id, id), "o-1").unwrap_err();
+            assert_eq!((not.why.as_str(), not.sent, not.waits), (why, sent, waits));
+        }
     }
 
     /// An end that may follow a start spends the offer: the work may be running.

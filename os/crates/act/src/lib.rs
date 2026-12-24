@@ -718,7 +718,13 @@ impl Act {
                 behind: self.turns.ahead_of(&request),
                 ..ActAskReply::default()
             },
-            turns::Taken::Passed(why) => refused(why),
+            // Refused here, so pai-tasks was never asked: an offer it was to start still stands.
+            turns::Taken::Passed(why) => ActAskReply {
+                result: (request.action.kind == ActionKind::Task
+                    && request.action.args.contains_key(ActRequest::START))
+                .then(|| json!({"waits": true})),
+                ..refused(why)
+            },
         };
         self.taken(&request, taken, now_us);
         if by_its_part {

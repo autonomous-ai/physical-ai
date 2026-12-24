@@ -260,7 +260,8 @@ turn: `pai-tasks` keeps its own queue.
 - **A start** is a `task` with `args.start`, the id of the ask that offered it, from the line with
   the person's yes (`answers` or `asked_by`): `tasks/run`. `pai-tasks` weighs that yes itself: the
   line must be another than the offer's, called for the lamp by `pai-call`, begun after the offer,
-  and within its 120 s. Refused, `result: {waits}` says whether the offer still stands. One that may
+  and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
+  work has to be offered again. One that may
   have started is spent, so no work starts twice.
 - **The target** is `PAI_TASKS_TARGET`, else `office`; a lamp with no computer paired refuses that,
   and its own (`lamp`) is asked from then on.

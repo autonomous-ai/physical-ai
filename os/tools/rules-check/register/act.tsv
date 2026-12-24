@@ -1,4 +1,4 @@
 act/fold.rs Folds::due	safety	care for the motors: a lamp left standing folds when no model can choose and nobody is there; a person's stand wins; ruled c8023929506
-act/tasks.rs NOTHING_RAN	plumbing	pai-tasks' own refusal codes that prove no work began, so an offer may be started again; moved from pai-mind
 act/tasks.rs OFFERED_FOR	plumbing	forgets an offer pai-tasks has let lapse: a copy of its CONFIRM_MS; moved from pai-mind
+act/tasks.rs STILL_OFFERED	plumbing	pai-tasks' own codes after which its offer still stands, so a later yes may start it; was NOTHING_RAN in pai-mind
 act/tasks.rs TASK_LIMIT	plumbing	how long one call to pai-tasks is waited for; moved from pai-mind

@@ -64,7 +64,8 @@ the one it was prepared on (`same_line`), that line was called for the lamp
 on `call/verdict` and began after the offer, by the verdict's `waited_ms`
 (`not_called`), so the line that asked for the work is never its own yes.
 Only a start counts, never a person's stop or pause, nor a verdict with no line, and it came within
-`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A refused goal is `dropped` with its code. A taken one is `did`,
+`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A confirm the owner refuses
+before anything began (`conflict`, `stale_session`) leaves the offer for a later yes. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.

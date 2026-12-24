@@ -169,7 +169,7 @@ The mind hands work to the lamp's agent with the voice's two functions, through 
   yes too:** `pai-call` must have called that line for the lamp, begun after the offer. Refusing when the
   offer and the yes come from two placed people waits for a test with real people.
 - The confirm **takes the offer out** before the run, so a line overlapping it can't let go or start
-  the work being started. Only a refusal that proves nothing ran (the answer's `waits`) puts it back for the next yes.
+  the work being started. Only a refusal after which the offer still stands (the answer's `waits`) puts it back for the next yes.
   Any other may follow a start, and so may no answer at all, so the offer is forgotten. A start or a plain no while the run is
   in flight revokes the offer (a counter, bumped under the offer's lock even when the slot is
   empty), so a nothing-ran refusal then lets it go instead of putting it back. Any plain no

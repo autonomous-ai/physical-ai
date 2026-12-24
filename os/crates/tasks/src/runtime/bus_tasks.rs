@@ -189,6 +189,11 @@ fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>
     }
 }
 
+/// Whether a confirm refused with `code` may have been committed all the same.
+fn may_have_begun(code: &str) -> bool {
+    matches!(code, "uncertain" | "storage")
+}
+
 fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
     let mut fields = body.as_object().ok_or("bad_request")?.clone();
     fields.entry("op").or_insert(json!(op));
@@ -514,6 +519,13 @@ impl Bridge {
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
                 let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
+                // A refusal that shows nothing began leaves the offer for a later yes.
+                if match &answer {
+                    Ok(v) => v["ok"] == true,
+                    Err(code) => may_have_begun(code),
+                } {
+                    self.yeses.spent(id);
+                }
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
@@ -540,7 +552,7 @@ impl Bridge {
                         let _ = self.run.refuse(goal, &code);
                         // As `actions/done` tells it (runtime.rs): a storage error can follow
                         // a commit, so neither proves the work did not start.
-                        if matches!(code.as_str(), "uncertain" | "storage") {
+                        if may_have_begun(&code) {
                             let why = Some("uncertain");
                             tell(&mut self.outcomes, &ask, Went::Failed, why);
                             None

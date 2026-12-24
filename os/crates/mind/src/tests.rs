@@ -4797,14 +4797,14 @@ impl Tasks for Handed {
         self.asks.lock().unwrap().push(kept);
         std::thread::sleep(self.run_wait);
         self.answer.clone().map_err(|why| NotRun {
-            waits: NOTHING_RAN.contains(&why.as_str()),
+            waits: STILL_OFFERED.contains(&why.as_str()),
             why,
         })
     }
 }
 
 /// The codes here with which the action layer says that the offer still waits.
-const NOTHING_RAN: [&str; 3] = ["stale_confirmation", "no_status", "not_confirmed"];
+const STILL_OFFERED: [&str; 3] = ["conflict", "no_status", "not_confirmed"];
 
 /// Work offered by the ask `offer`, for the computer.
 fn prepared(offer: impl ToString) -> Prepared {
@@ -5019,7 +5019,7 @@ async fn a_confirm_in_the_offers_own_answer_starts_nothing() {
 /// prepared work. A `tasks/status` that failed before the goal (`no_status`) is one.
 #[tokio::test]
 async fn a_run_refused_before_its_commit_keeps_the_offer() {
-    for code in ["stale_confirmation", "no_status", "not_confirmed"] {
+    for code in ["conflict", "no_status", "not_confirmed"] {
         let handed = Handed::answering(Err(code.to_owned()));
         let script = turns(vec![
             offering("Build me a weather app").into(),
@@ -5116,7 +5116,7 @@ async fn an_offer_revoked_while_it_runs_does_not_come_back() {
     ];
     for (revoking, revoker) in revokers {
         let handed = Handed::slow(
-            Err("stale_confirmation".to_owned()),
+            Err("conflict".to_owned()),
             Duration::from_millis(400),
         );
         let script = turns(vec![
@@ -5338,8 +5338,8 @@ async fn a_refusal_that_is_no_short_code_is_refused() {
         );
     }
     assert_eq!(
-        tasks::short_code("stale_confirmation"),
-        "stale_confirmation"
+        tasks::short_code("conflict"),
+        "conflict"
     );
 }
 
