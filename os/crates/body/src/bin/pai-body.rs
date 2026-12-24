@@ -2987,6 +2987,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 seen: aimed.map(|aimed| aimed.seen),
                 seen_age: aimed.and_then(|aimed| aimed.age),
                 let_go: aimed.is_some_and(|aimed| aimed.let_go),
+                thing: aimed.and_then(|aimed| aimed.thing),
                 gesture,
                 expression: expression
                     .as_mut()

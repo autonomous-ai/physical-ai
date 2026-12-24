@@ -230,6 +230,9 @@ pub struct Gaze {
     /// The face is there, but isn't to be followed for that look now: the
     /// stream attends to something else ([`Gaze::let_go`]).
     let_go: bool,
+    /// The head is at a thing the stream attends to ([`Gaze::look_at_thing`]):
+    /// when that was last said.
+    thing_at: Option<u64>,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
     /// An arrival that found the lamp folded or folding: when it was said
@@ -276,6 +279,7 @@ impl Gaze {
             attended_at: None,
             asked: false,
             let_go: false,
+            thing_at: None,
             arrived_at: None,
             owed: None,
             judged: None,
@@ -479,7 +483,15 @@ impl Gaze {
         let lost = self
             .face_at
             .is_none_or(|at| now_us.saturating_sub(at) > LOST_US);
-        if lost || !awake || done {
+        // It stays at the thing it was sent to for as long as that is said.
+        if !awake
+            || self
+                .thing_at
+                .is_some_and(|at| now_us.saturating_sub(at) > FRESH_US)
+        {
+            self.thing_at = None;
+        }
+        if (lost || !awake || done) && self.thing_at.is_none() {
             for offset in &mut self.offset {
                 *offset -= offset.clamp(-RETURN * step, RETURN * step);
             }
@@ -518,6 +530,23 @@ impl Gaze {
     /// no new look asked, while the face is still in view.
     pub fn let_go(&mut self, let_go: bool) {
         self.let_go = let_go;
+    }
+
+    /// The stream attends to a thing `turn` (yaw and pitch, counts) from where
+    /// the gaze has the head: it goes there and stays while that is said
+    /// ([`Gaze::still_at_thing`]).
+    pub fn look_at_thing(&mut self, turn: [f32; 2], now_us: u64) {
+        self.look_to(turn);
+        self.thing_at = Some(now_us);
+    }
+
+    /// The thing the head was sent to is said again, or no more: then the head
+    /// goes back as after talk, or takes up the face it was let go of.
+    pub fn still_at_thing(&mut self, said: bool, now_us: u64) {
+        if self.thing_at.is_some() {
+            self.attended_at = Some(now_us);
+            self.thing_at = said.then_some(now_us);
+        }
     }
 
     /// A look was asked elsewhere (a direction, a peek): the face is no

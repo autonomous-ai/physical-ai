@@ -2731,6 +2731,30 @@ fn a_thought_attends_is_kept_and_has_no_words() {
         };
         assert!(wrong.check().is_err(), "{wrong:?}");
     }
+    // Where the thing is, in that picture alone (0.134).
+    let at = |x: f32, y: f32| Some(pai_msgs::Place { x, y });
+    let placed = ThoughtAttends {
+        at: at(0.46, 0.8),
+        ..read.clone()
+    };
+    assert_eq!(placed.check(), Ok(()));
+    let wrong = [
+        ThoughtAttends {
+            at: at(1.2, 0.5),
+            ..read.clone()
+        },
+        ThoughtAttends {
+            seen_at_us: None,
+            ..placed.clone()
+        },
+        ThoughtAttends {
+            to: AttendsTo::Person,
+            ..placed
+        },
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
 }
 
 #[test]

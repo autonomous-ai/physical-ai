@@ -445,6 +445,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
         }),
         age_ms: None,
         let_go: false,
+        thing: None,
     };
     // `pai_body::gaze::Seen`, as docs/body.md gives it for `body/gaze_command`.
     assert_eq!(
@@ -456,6 +457,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
             face: None,
             age_ms: None,
             let_go: false,
+            thing: None,
         })
         .unwrap(),
         r#"{"face":null}"#
@@ -466,6 +468,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
             face: None,
             age_ms: Some(180),
             let_go: false,
+            thing: None,
         })
         .unwrap(),
         r#"{"face":null,"age_ms":180}"#
@@ -474,6 +477,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
     assert_eq!(
         serde_json::to_string(&Gaze {
             let_go: true,
+            thing: None,
             ..gaze
         })
         .unwrap(),
@@ -1082,6 +1086,47 @@ fn while_the_stream_attends_to_a_thing_the_head_does_not_follow_who_is_there() {
         attention.name_heard(t + 3 * S);
         assert!(follows(&mut attention, t + 3 * S, vec![there()]));
     }
+}
+
+/// Where the thing is goes with the aim, from the picture's middle and with
+/// that picture's age, for as long as nothing calls the head back (0.134). The
+/// place first said is the turn's own.
+#[test]
+fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
+    let mut attention = Attention::new();
+    let said = |step: &str, x: f32| {
+        let said: ThoughtAttends = serde_json::from_value(json!({
+            "step": step, "to": "thing", "since_us": 1, "seen_at_us": 1, "at": {"x": x, "y": 0.5},
+        }))
+        .unwrap();
+        said.check().unwrap();
+        said
+    };
+    look(&mut attention, T0, vec![]);
+    assert_eq!(attention.aim(T0).thing, None);
+    attention.attends_aged(&said("s-1", 0.75), Some(1_500 * MS), T0 + S);
+    let thing = |x: f32, age_ms: u32, look: u32| {
+        Some(Thing {
+            x,
+            y: 0.0,
+            age_ms,
+            look,
+        })
+    };
+    assert_eq!(attention.aim(T0 + S).thing, thing(0.5, 1_500, 1));
+    // Said again a second later, its picture is a second older.
+    attention.attends_aged(&said("s-1", 0.75), Some(2_500 * MS), T0 + 2 * S);
+    assert_eq!(attention.aim(T0 + 2 * S).thing, thing(0.5, 2_500, 1));
+    let there = || looking(face("a", 0.3, 0.3));
+    look(&mut attention, T0 + 2 * S, vec![speaking(there())]);
+    assert_eq!(attention.aim(T0 + 2 * S).thing, None);
+    // They stop, and the stream turns to another thing.
+    look(&mut attention, T0 + 9 * S, vec![there()]);
+    let _ = attention.aim(T0 + 9 * S);
+    attention.attends_aged(&said("s-2", 0.25), Some(S), T0 + 10 * S);
+    look(&mut attention, T0 + 10 * S, vec![there()]);
+    let aim = attention.aim(T0 + 10 * S);
+    assert_eq!((aim.thing, aim.let_go), (thing(-0.5, 1_000, 2), true));
 }
 
 /// Someone who comes is looked at: the stream chose the mug before it knew of

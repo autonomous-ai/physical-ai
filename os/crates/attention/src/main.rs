@@ -267,7 +267,12 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         any |= take(&mut attends, &mut counts, |message| {
             match message.parse::<ThoughtAttends>() {
                 Ok(said) if said.check().is_ok() => {
-                    attention.attends(&said, now());
+                    // Both on the stream's own clock, so the age is right on
+                    // any other.
+                    let age = said
+                        .seen_at_us
+                        .map(|seen| message.header.at_us.saturating_sub(seen));
+                    attention.attends_aged(&said, age, now());
                     true
                 }
                 _ => false,
@@ -283,6 +288,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 face: None,
                 age_ms: None,
                 let_go: false,
+                thing: None,
             })
         };
         if gaze.is_some_and(|gaze| aim.publish_json(now_us, &gaze).is_ok()) {

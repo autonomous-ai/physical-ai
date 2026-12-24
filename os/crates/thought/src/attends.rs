@@ -42,6 +42,7 @@ mod tests {
             to: AttendsTo::Thing,
             since_us: 5,
             seen_at_us: Some(4),
+            at: None,
         };
         let mut attending = Attending::default();
         assert_eq!(attending.say(None, 10), None);

@@ -1952,6 +1952,8 @@ impl Stream {
                                     to,
                                     since_us: running.at_us,
                                     seen_at_us: running.seen_at_us,
+                                    // The record's line has no place yet.
+                                    at: None,
                                 };
                                 self.attends = Some((named, which));
                             }

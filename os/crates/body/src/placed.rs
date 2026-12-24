@@ -23,8 +23,10 @@ pub type Pose = [f32; 5];
 const YAW: usize = 0;
 const PITCH: usize = 4;
 
-/// How far back the joints are kept. A picture older than this has no pose.
-const KEPT: Duration = Duration::from_secs(2);
+/// How far back the joints are kept. A picture older than this has no pose. The
+/// stream says where a thing is a thought after it was shown the picture: the
+/// picture may be 3 s old then, and a thought takes a second or two.
+const KEPT: Duration = Duration::from_secs(8);
 
 /// The joints as they were read, the oldest first.
 #[derive(Debug, Default)]
@@ -193,14 +195,14 @@ mod tests {
         let place =
             |poses: &Poses, seen, age, now| poses.place(seen, ms(age), ms(now), STANDS, looking());
         assert_eq!(place(&poses, face(0.4, 0.1), 0, 0), None);
-        for at in (0..=5_000).step_by(20) {
+        for at in (0..=11_000).step_by(20) {
             poses.push(ms(at), STANDS);
         }
-        assert_eq!(place(&poses, face(0.4, 0.1), 2_500, 5_000), None);
-        assert_eq!(place(&poses, face(0.4, 0.1), 9_000, 5_000), None);
-        near(place(&poses, face(0.4, 0.1), 1_500, 5_000), 0.4, 0.1);
+        assert_eq!(place(&poses, face(0.4, 0.1), 8_500, 11_000), None);
+        assert_eq!(place(&poses, face(0.4, 0.1), 12_000, 11_000), None);
+        near(place(&poses, face(0.4, 0.1), 1_500, 11_000), 0.4, 0.1);
         let nobody = Seen { face: None };
-        assert_eq!(place(&poses, nobody, 100, 5_000), Some(nobody));
-        assert!(poses.0.len() <= 102, "{}", poses.0.len());
+        assert_eq!(place(&poses, nobody, 100, 11_000), Some(nobody));
+        assert!(poses.0.len() <= 402, "{}", poses.0.len());
     }
 }
