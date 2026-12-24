@@ -5340,9 +5340,10 @@ fn a_breathing_lamp_stays_on_someone_the_stream_looks_at() {
 /// The look over, the head goes back to where it rested, its drift going on: a
 /// glance begun while the gaze had the head turned took the turned pose as its
 /// rest, and the base and the pitch stayed there (Peter-actor, c8015547665).
+/// No glance comes for `ASKED_MOVE_REST` after a look, so they stay past it.
 #[test]
 fn once_they_have_gone_the_head_is_back_where_it_rests() {
-    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+    let (mut lamp, mut clock) = folded(Duration::from_secs(53));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     for (servo, at) in lamp
@@ -5375,7 +5376,7 @@ fn once_they_have_gone_the_head_is_back_where_it_rests() {
         Some(Looking::new([342, 200], [250, 120]).unwrap()),
         || Some((Mood::Resting, 60)),
         move || {
-            // The stream looks at them at 15 s and they go at 22 s; the eyes
+            // The stream looks at them at 15 s and they go at 33 s; the eyes
             // look every 150 ms, and Expression moves the head all along.
             let now = asked_at.get();
             let look = now >= Duration::from_secs(15) && !asked;
@@ -5383,7 +5384,7 @@ fn once_they_have_gone_the_head_is_back_where_it_rests() {
             let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
                 last = now;
                 Seen {
-                    face: (now < Duration::from_secs(22)).then_some(crate::gaze::Sight {
+                    face: (now < Duration::from_secs(33)).then_some(crate::gaze::Sight {
                         x: 0.4,
                         y: 0.3,
                         size: 0.2,
@@ -5410,20 +5411,21 @@ fn once_they_have_gone_the_head_is_back_where_it_rests() {
             .collect::<Vec<_>>()
     };
     assert!(
-        seconds(19, 21).iter().all(|step| step.2.abs() > 50.0),
+        seconds(19, 33).iter().all(|step| step.2.abs() > 50.0),
         "it looked at them"
     );
     // The gaze lets go within LET_GO_US of the face going stale, and goes back.
-    let after = seconds(36, 44);
+    let after = seconds(44, 52);
     assert!(after.iter().all(|step| step.2 == 0.0), "the gaze let go");
     // The middle of where each joint goes, the head's drift and all.
     let middle = |steps: &[&(Duration, [u16; 3], f32)], joint: usize| {
         let goals = || steps.iter().map(|step| f32::from(step.1[joint]));
         (goals().fold(f32::MAX, f32::min) + goals().fold(f32::MIN, f32::max)) / 2.0
     };
+    // The pitch rests up to 13 counts off its home with no look at all; left at the look it would be 100 off.
     for joint in [0, 2] {
         let (was, is) = (middle(&seconds(7, 15), joint), middle(&after, joint));
-        assert!((was - is).abs() <= 12.0, "joint {joint}: {was}, then {is}");
+        assert!((was - is).abs() <= 20.0, "joint {joint}: {was}, then {is}");
     }
 }
 
