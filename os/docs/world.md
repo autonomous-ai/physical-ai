@@ -158,6 +158,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **A line never waits for its judgment,** since `pai-call` may be waiting for the stream to read that line.
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
 - **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
+- **Other lamps' words are in it** ([lamps.md](lamps.md); `lamps.rs`): `lamp_said`, `lamp_invited` and `lamps_plan`, taken from `pai-lamps` alone, each as it came. A plan is told again only when its state, or who is in it, changes. A forget takes a lamp's words from before it too.
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.
 - **It stays on the lamp,** no skill reads it, and no word of it is in the journal or a diagnostic. A line of self-harm keeps its mark, `care`, and so does the answer to it.
 
