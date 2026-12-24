@@ -1227,6 +1227,9 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let begin = json!({"op":"learned","begin":true});
     let from = remember.call("b1", &begin, WAIT).unwrap()["from"].clone();
     let ask = json!({"op":"forget_about","about":[["Recheck","party"]]});
+    let mut page = client(&bus, Operation::Page);
+    let before = page.call("p1", &json!({"page":"today"}), WAIT).unwrap();
+    assert!(before.to_string().contains("recheck"), "{before}");
     // The line, the kept thing and the day's note.
     assert_eq!(
         forget.call("f1", &ask, WAIT).unwrap(),
@@ -1256,7 +1259,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         theirs.to_string().contains("My recheck party plan"),
         "{theirs}"
     );
-    let mut page = client(&bus, Operation::Page);
+    // Under the same id too: the answer from before the forget isn't given again.
     let today = page.call("p1", &json!({"page":"today"}), WAIT).unwrap()["text"].to_string();
     assert!(
         today.contains("coffee") && !today.contains("recheck"),

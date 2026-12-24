@@ -177,7 +177,8 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
             }
         }
     };
-    let stamp = std::process::id();
+    // Its own for each ask: a server answers an id it knows with what it answered then.
+    let stamp = pai_bus::monotonic_us();
     let person = one(
         Page::Person(PERSON.to_owned()),
         &format!("opening-person-{stamp}"),
@@ -346,12 +347,15 @@ mod tests {
         .unwrap();
         let memory = std::thread::spawn(move || {
             let mut asked = Vec::new();
-            while asked.len() < 2 {
+            while asked.len() < 4 {
                 let Ok(Some(request)) = server.recv(Duration::from_secs(5)) else {
                     break;
                 };
                 let answer = match request.body["page"].as_str() {
-                    Some("person") => json!({"page": "person", "day": null, "text": "Mai.\n"}),
+                    Some("person") if asked.len() < 2 => {
+                        json!({"page": "person", "day": null, "text": "Mai.\n"})
+                    }
+                    Some("person") => json!({"page": "person", "day": null, "text": "Lan.\n"}),
                     _ => {
                         json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
                     }
@@ -361,29 +365,39 @@ mod tests {
             }
             asked
         });
-        let client = Client::new_private_from_naming(
-            &bus,
-            memory_page::SERVICE,
-            memory_page::TYPE,
-            "thought",
-            NAMED,
-            Box::new(|_| {
-                Some(Caller {
-                    pid: std::process::id(),
-                    uid: 0,
-                    unit: Some("pai-memory.service".to_owned()),
-                })
-            }),
-        )
-        .unwrap();
+        let client = || {
+            Client::new_private_from_naming(
+                &bus,
+                memory_page::SERVICE,
+                memory_page::TYPE,
+                "thought",
+                NAMED,
+                Box::new(|_| {
+                    Some(Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some("pai-memory.service".to_owned()),
+                    })
+                }),
+            )
+            .unwrap()
+        };
         let mut logged = Vec::new();
-        let day = ask_on(client, &mut |line| logged.push(line.to_owned()));
+        let day = ask_on(client(), &mut |line| logged.push(line.to_owned()));
+        // Asked again, it is answered anew: never the server's kept answer to the first ask.
+        let again = ask_on(client(), &mut |line| logged.push(line.to_owned()));
         let asked = memory.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(
             asked,
-            [Page::Person("owner".into()).ask(), Page::Yesterday.ask()]
+            [
+                Page::Person("owner".into()).ask(),
+                Page::Yesterday.ask(),
+                Page::Person("owner".into()).ask(),
+                Page::Yesterday.ask()
+            ]
         );
+        assert_eq!(again.person, "Lan.\n");
         assert_eq!(
             day,
             Day {

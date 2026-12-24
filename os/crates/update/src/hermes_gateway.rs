@@ -96,7 +96,7 @@ pub const START_LOCK: &str = "agent-gateway-start.lock";
 
 /// [`START_LOCK`] in `records`, taken without waiting: `None` while the
 /// other process holds it.
-pub fn start_lock(records: &Path) -> Option<fs::File> {
+pub(crate) fn start_lock(records: &Path) -> Option<crate::records::Flocked> {
     hermes_install::lock_named(records, START_LOCK, "agent gateway start").ok()
 }
 

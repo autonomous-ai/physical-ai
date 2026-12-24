@@ -1,0 +1,8 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "so funny", "first_ms": 2200, "every_ms": 10, "say": "I wonder what that was about. Maybe it was the cat again, up on the shelf, looking down at everybody as if the whole room belonged to it, and the shelf too."},
+    {"when": "next meeting", "first_ms": 300, "every_ms": 10, "say": "Your next meeting is at three."},
+    {"again": true, "first_ms": 300, "every_ms": 10, "say": "Okay."}
+  ]
+}

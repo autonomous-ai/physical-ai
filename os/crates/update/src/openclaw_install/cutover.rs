@@ -3,6 +3,7 @@
 //! jobs). A synchronous stop drains any start that already passed that check.
 
 use super::*;
+use crate::records::Flocked;
 use std::time::Instant;
 
 const SWITCH_LOCK: &str = "openclaw-switch.lock";
@@ -22,8 +23,8 @@ pub(super) struct Cutover<'a> {
     pub(super) accepted: bool,
     on_unknown: OnUnknown,
     stopped_at: Option<Instant>,
-    gate: Option<fs::File>,
-    handoff: Option<fs::File>,
+    gate: Option<Flocked>,
+    handoff: Option<Flocked>,
     pub(super) tasks_merge_requested: bool,
     stage: Option<staged::Staged>,
     activation: Option<activation::Activation>,
@@ -143,7 +144,7 @@ impl<'a> Cutover<'a> {
         Ok(true)
     }
 
-    fn lock_handoff(records: &Path) -> Result<fs::File, String> {
+    fn lock_handoff(records: &Path) -> Result<Flocked, String> {
         crate::hermes_schedule::openclaw_handoff_lock(
             records,
             rustix::fs::FlockOperation::LockExclusive,
