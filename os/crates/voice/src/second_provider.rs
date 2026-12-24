@@ -11889,13 +11889,7 @@ async fn spoken(
                         .as_mut()
                         .and_then(|finals| finals.try_recv().ok())
                         .is_none_or(|(finished, _)| finished);
-                    if !words.trim().is_empty() {
-                        if say_open {
-                            say_words.pop();
-                        }
-                        add_line_words(&mut say_words, &words);
-                        say_open = !finished;
-                    }
+                    add_result(&mut say_words, &mut say_open, &words, finished);
                     let unfinished = crate::unfinished_words::trailing(&say_words.join(" "));
                     if unfinished != told_unfinished {
                         told_unfinished = unfinished;
@@ -12028,6 +12022,13 @@ async fn spoken(
     }
     // And the words that came while the final ones were asked for.
     while let Some(words) = words_said.as_mut().and_then(|said| said.try_recv().ok()) {
+        if shared.unfinished_words {
+            let finished = said_finals
+                .as_mut()
+                .and_then(|finals| finals.try_recv().ok())
+                .is_none_or(|(finished, _)| finished);
+            add_result(&mut say_words, &mut say_open, &words, finished);
+        }
         if !words.trim().is_empty() {
             add_line_words(&mut line_words, &words);
             interim = Some(words);
@@ -12042,16 +12043,40 @@ async fn spoken(
         && kept_round::coming_answer(&shared, request).is_some()
         && finished
             .as_ref()
-            .is_ok_and(|words| !words.trim().is_empty())
+            .is_ok_and(|words| !words.trim().is_empty() || !line_words.is_empty())
     {
         eprintln!(
             "pai-voice second: request {request}: its only words are the end of the request before it, which is asked already: taken as no words"
         );
         interim = None;
         line_words.clear();
+        say_words.clear();
         Ok(String::new())
     } else {
         finished
+    };
+    // Its final words came back empty, though speech to text had words for it
+    // on the way: those are what was heard, whoever they were for, which is
+    // `pai-call`'s to say (contract 0.114). Judged here by the name alone, 13
+    // lines it had said were for the lamp lost their words (hear-m2 on #12831,
+    // 24 Dec).
+    let finished = match finished {
+        Ok(words) if settles_here && words.trim().is_empty() => {
+            let on_the_way = if say_words.is_empty() {
+                line_words.join(" ")
+            } else {
+                say_words.join(" ")
+            };
+            let on_the_way = crate::unfinished_words::without_fillers(&on_the_way);
+            if !on_the_way.trim().is_empty() {
+                eprintln!(
+                    "pai-voice second: request {request}: its final words came back empty; its {} words on the way are told as its own",
+                    on_the_way.split_whitespace().count()
+                );
+            }
+            Ok(on_the_way)
+        }
+        finished => finished,
     };
     if told_ready && !finished.as_ref().is_ok_and(|words| words.trim().is_empty()) {
         shared
@@ -17311,6 +17336,20 @@ fn answer_on_the_way(text: &str, line: Option<String>, awaited: bool) -> Option<
             && text.trim().is_empty()
             && (crate::services::plain_yes(words) || crate::services::plain_no(words))
     })
+}
+
+/// Adds one result's `words` to the line's (`line`), in order, in the place of
+/// the one before it when that was not final (`open`): each of a segment's
+/// results gives the whole segment so far.
+fn add_result(line: &mut Vec<String>, open: &mut bool, words: &str, finished: bool) {
+    if words.trim().is_empty() {
+        return;
+    }
+    if *open {
+        line.pop();
+    }
+    add_line_words(line, words);
+    *open = !finished;
 }
 
 /// Adds one result's `words` to the line's (`line`), in order. A result

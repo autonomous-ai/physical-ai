@@ -1485,6 +1485,8 @@ def look_stays_test():
            "PASS look-stays")
     expect("thought-look-stays: already on them, a look past them and then back in front fails",
            run(look_stays_scene(out=101, stays=-150, already=150)), 1, "FAIL look-stays")
+    expect("thought-look-stays: already on them, a look back to the front that stays there fails",
+           run(look_stays_scene(out=-150, stays=-150, already=150)), 1, "FAIL look-stays")
     expect("thought-look-stays: a look that turned nothing fails", run(look_stays_scene(out=0)), 1, "FAIL look-turned")
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
