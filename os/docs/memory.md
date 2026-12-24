@@ -194,8 +194,7 @@ What the lamp did today and why (contract 0.124), a row at a time, on the
 private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
 `pai-act.service` alone (`crate::day_record`; the sender is
 `pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
-a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
-here reads it back.
+a row, at most 24 hours and 256 MiB. It never touches the store.
 It is read by `pai-peek` alone, in monitor mode, by the private ask `memory/record_read` (contract
 0.126), on a thread of its own: no recall waits for a day to be read, and a forget in between leaves
 nothing told.
