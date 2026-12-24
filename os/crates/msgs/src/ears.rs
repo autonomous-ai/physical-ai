@@ -60,8 +60,8 @@ pub struct SuddenSound {
     pub peak_db: f32,
     /// Background level in dBFS when the sound began.
     pub floor_db: f32,
-    /// Total time above the loudness threshold, by default at least 10 dB over background
-    /// during a 300 ms window.
+    /// Total time the sound was loud in a 300 ms window: by default at least 10 dB over background
+    /// and no more than 20 dB under its own peak, so a bang's echo in the room isn't counted.
     pub loud_ms: u32,
     /// Whether the loud time fell below the short-sound threshold (200 ms by default).
     pub short: bool,

@@ -35,7 +35,11 @@ pub struct Settings {
     pub before_db: f32,
     /// How long it is watched before it is said.
     pub watch_ms: u64,
-    /// Loud (10 dB over the quiet) for less than this: short.
+    /// A block no more than this under the sound's own peak, and `before_db` over the quiet, is
+    /// loud. Over the quiet alone, a bang's echo in the room kept it "loud" the longer, the louder
+    /// it was, so the loudest bangs were never short.
+    pub fall_db: f32,
+    /// Loud for less than this: short.
     pub short_ms: u64,
     /// No new one for this long after one.
     pub rest_ms: u64,
@@ -53,6 +57,7 @@ impl Default for Settings {
             least_db: -40.0,
             before_db: 10.0,
             watch_ms: 300,
+            fall_db: 20.0,
             short_ms: 200,
             rest_ms: 1_000,
             own_tail_ms: 500,
@@ -73,7 +78,7 @@ struct Watching {
     began_ms: u64,
     peak_db: f32,
     floor_db: f32,
-    loud_blocks: u64,
+    levels: Vec<f32>,
 }
 
 /// Listens to the room microphone a block at a time. Its time is the
@@ -166,12 +171,13 @@ impl Listener {
             self.watching = None;
         } else if let Some(watching) = &mut self.watching {
             watching.peak_db = watching.peak_db.max(db);
-            if db >= watching.floor_db + self.settings.before_db {
-                watching.loud_blocks += 1;
-            }
+            watching.levels.push(db);
             let watched = now - watching.began_ms;
             if watched >= self.settings.watch_ms {
-                let loud_ms = watching.loud_blocks * BLOCK_MS;
+                let loud_from = (watching.floor_db + self.settings.before_db)
+                    .max(watching.peak_db - self.settings.fall_db);
+                let loud = watching.levels.iter().filter(|level| **level >= loud_from);
+                let loud_ms = loud.count() as u64 * BLOCK_MS;
                 heard.sudden = Some(SuddenSound {
                     peak_db: watching.peak_db,
                     floor_db: watching.floor_db,
@@ -195,7 +201,7 @@ impl Listener {
                 began_ms: now - BLOCK_MS,
                 peak_db: db,
                 floor_db: floor,
-                loud_blocks: 1,
+                levels: vec![db],
             });
         }
 
@@ -303,6 +309,21 @@ mod tests {
         assert!(knock.short && knock.loud_ms == 60, "{knock:?}");
         assert!((knock.peak_db + 14.0).abs() < 1.0 && (knock.floor_db + 52.0).abs() < 1.0);
         assert_eq!((at, knock.ago_ms), (3_300, 300));
+    }
+
+    /// A bang at -12 dBFS that dies away by 60 dB in half a second, as in a room: 10 dB over the
+    /// quiet for 260 ms, and still short.
+    #[test]
+    fn a_loud_bang_with_the_rooms_echo_is_short() {
+        let mut run = Run::new();
+        run.play(-52.0, 3_000, false);
+        for block in 0..16 {
+            run.play(-12.0 - 2.4 * block as f32, 20, false);
+        }
+        run.play(-52.0, 2_000, false);
+        assert_eq!(run.sudden.len(), 1, "{:?}", run.sudden);
+        let bang = run.sudden[0].1;
+        assert!(bang.short && bang.loud_ms == 180, "{bang:?}");
     }
 
     #[test]
