@@ -821,9 +821,9 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-body.service",
-        "at most 15 quiet minutes and never with a warm arm; its\n\
+        "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
-        "at most 15 quiet minutes and never with a warm arm\n\
+        "# Someone at the lamp (world/state) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm\n\
          # (#7301, body.md).\n\
          # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
          # it moves when something makes it move.\n",

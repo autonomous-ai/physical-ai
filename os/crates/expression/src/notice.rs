@@ -11,8 +11,8 @@
 //! to `true`. The world keeps someone here until presence has said nobody for
 //! a minute, so a person at the desk is not met again when they look up from
 //! the page or come back from the next room. `pai-body`'s turn to the person
-//! still goes by `room/presence`, which lets go after 20 s. With `here` not
-//! known (stale, or never said) there is no arrival.
+//! goes by the same `here`, so light and head answer the same arrival. With
+//! `here` not known (stale, or never said) there is no arrival.
 //!
 //! **A look** is a person turning back to the lamp: a face that looks at it
 //! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
