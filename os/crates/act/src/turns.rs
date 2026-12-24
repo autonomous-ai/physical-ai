@@ -26,7 +26,7 @@
 
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, DrawnMove, GateHold,
-    Output, Priority, Went, rank,
+    Output, Priority, Went, memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -69,20 +69,19 @@ pub enum Device {
     Voice,
     Skills,
     Tasks,
-    Memory,
 }
 
 /// The device a kind takes: none for the light, which takes every request,
-/// nor for a timer or a setting (two set in one step are both set), nor for an intention,
-/// which stays in the stream.
+/// nor for a timer or a setting (two set in one step are both set), nor for a note, which
+/// memory writes down, nor for an intention, which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
         ActionKind::Body => Some(Device::Head),
         ActionKind::Talk => Some(Device::Voice),
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Task => Some(Device::Tasks),
-        ActionKind::Note => Some(Device::Memory),
         ActionKind::Light
+        | ActionKind::Note
         | ActionKind::Timer
         | ActionKind::Call
         | ActionKind::Withdraw
@@ -183,8 +182,10 @@ pub enum Ask {
     },
     /// Ends the move `of`, which its asker took back.
     End { id: String, of: String },
-    /// Not carried yet: a task, a note. Let go by the bus side until its
-    /// part's ask is agreed.
+    /// A note memory keeps (`memory/note`).
+    Note(Note),
+    /// Not carried yet: a task. Let go by the bus side until its part's ask
+    /// is agreed.
     Other { id: String, kind: ActionKind },
 }
 
@@ -199,6 +200,7 @@ impl Ask {
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Other { id, .. } => id,
+            Self::Note(note) => &note.id,
         }
     }
 }
@@ -307,6 +309,18 @@ impl Turns {
         if action.kind == ActionKind::Intention {
             return Taken::Passed("not_ours");
         }
+        // A note moves nothing and says nothing aloud: it waits for no turn
+        // and no verdict, and no stop or hold keeps it off its page.
+        if action.kind == ActionKind::Note {
+            if self.seen.contains(&request.id) {
+                return Taken::Passed("seen");
+            }
+            self.saw(request);
+            return match self.ask(request, now_us) {
+                Some(ask) => Taken::Given(ask),
+                None => Taken::Passed("empty"),
+            };
+        }
         // Asked before a person's stop: it goes no further, a person's own
         // app's included (`gate/stop`, contract 0.57).
         if self
@@ -324,10 +338,7 @@ impl Turns {
         if self.seen.contains(&request.id) {
             return Taken::Passed("seen");
         }
-        self.seen.push_back(request.id.clone());
-        while self.seen.len() > SEEN_MOST {
-            self.seen.pop_front();
-        }
+        self.saw(request);
         if heard_in(request).is_none() {
             return self.give(request, gate, now_us);
         }
@@ -337,6 +348,14 @@ impl Turns {
                 self.waiting_verdict.push_back((request.clone(), now_us));
                 Taken::Waits
             }
+        }
+    }
+
+    /// Remembers a request's id, so that one said again is taken once.
+    fn saw(&mut self, request: &ActRequest) {
+        self.seen.push_back(request.id.clone());
+        while self.seen.len() > SEEN_MOST {
+            self.seen.pop_front();
         }
     }
 
@@ -861,7 +880,11 @@ impl Turns {
                 args: action.args.clone().into_iter().collect(),
                 priority,
             }),
-            // A task, a note.
+            ActionKind::Note => {
+                let cause = cause.as_deref().unwrap_or(&id);
+                Note::of(&id, cause, action).map(Ask::Note)
+            }
+            // A task.
             _ if !what.is_empty() => Some(Ask::Other {
                 id,
                 kind: action.kind,
@@ -1322,6 +1345,44 @@ mod tests {
             "{done:?}"
         );
         assert!(!turns.timer_waits("tea"));
+    }
+
+    /// A note goes to memory at once, whatever holds the lamp and whatever else is asked, each of
+    /// a step's own and once: its words as one line, about whom it says.
+    #[test]
+    fn a_note_goes_to_memory_whatever_holds_the_lamp() {
+        let mut turns = Turns::new();
+        turns.stopped_at_us = Some(1_000);
+        let mut about = req("s1-1", "s1", "thought", "note", "likes tea");
+        about.action.args.insert("about".into(), json!("owner"));
+        about.asked_by = Some("line-1".into());
+        for (request, who) in [
+            (
+                req("s1-0", "s1", "thought", "note", "the window is open"),
+                None,
+            ),
+            (about, Some("owner")),
+        ] {
+            // Nothing is heard of the gate: every other act of its own is held.
+            let taken = turns.request(&request, &Gate::default(), &unjudged, 5);
+            let Taken::Given(Ask::Note(note)) = &taken else {
+                panic!("{taken:?}");
+            };
+            assert_eq!(note.check(), Ok(()));
+            assert_eq!(
+                (
+                    note.id.as_str(),
+                    note.cause.as_str(),
+                    note.what.as_str(),
+                    note.about.as_deref()
+                ),
+                (request.id.as_str(), "s1", request.action.what.as_str(), who)
+            );
+            assert_eq!(
+                turns.request(&request, &Gate::default(), &unjudged, 6),
+                Taken::Passed("seen")
+            );
+        }
     }
 
     /// While the body looks to someone who called, the head isn't free: the dance they ask for

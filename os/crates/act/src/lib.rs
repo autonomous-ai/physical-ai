@@ -10,8 +10,8 @@
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
 //! - `timer`, `call`: `actions/call`.
-//! - `task`, `note`: passed over as not carried yet, until their parts' asks
-//!   are agreed.
+//! - `note`: `memory/note`.
+//! - `task`: passed over as not carried yet, until its part's ask is agreed.
 //!
 //! It decides nothing about meaning: no word lists, no paces, no caps (the
 //! product owner, 23 Dec 2026). Only safety and privacy hold: an unheard or
@@ -32,7 +32,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow, GateHold, LeaseState,
-    Priority, Went,
+    Priority, Went, memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -126,8 +126,8 @@ struct Ended {
 }
 
 impl Ended {
-    /// The end of a request passed over. None for a note, which memory keeps from the step itself
-    /// whatever becomes of it here, and for an intention, which is asked of nobody.
+    /// The end of a request passed over. None for a note, which no actor plays (it is passed over
+    /// only when it has no words), and for an intention, which is asked of nobody.
     fn of(request: &ActRequest) -> Option<Self> {
         use pai_msgs::{ActionKind, Actor, RobotOutcome};
         let named = |verb: &str, on: Option<&str>| {
@@ -509,7 +509,8 @@ impl Act {
             }
         };
         // A marked act has its own way in, and the talker words a talk itself.
-        // A task and a note have no part to answer for them yet.
+        // A task has no part to answer for it yet, and only the stream keeps
+        // notes this way.
         if request.when.is_some()
             || matches!(
                 request.action.kind,
@@ -1187,6 +1188,7 @@ struct Parts {
     skills: Sender<turns::Ask>,
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
+    memory: Sender<turns::Ask>,
 }
 
 impl Parts {
@@ -1197,6 +1199,7 @@ impl Parts {
             skills: part("act-skills"),
             mind: part("act-mind"),
             actions: part("act-actions"),
+            memory: part("act-memory"),
         }
     }
 
@@ -1207,6 +1210,7 @@ impl Parts {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
+            turns::Ask::Note(_) => &self.memory,
             turns::Ask::Move { .. }
             | turns::Ask::End { .. }
             | turns::Ask::Light { .. }
@@ -1225,6 +1229,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut skills = None::<Client>;
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
+        let mut memory = None::<Client>;
         for ask in asks {
             let id = ask.id().to_owned();
             let talk = match &ask {
@@ -1241,6 +1246,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 skills: &mut skills,
                 mind: &mut mind,
                 actions: &mut actions,
+                memory: &mut memory,
             };
             let replied = act(&bus, clients, ask);
             // No answer is not a no: the talk may still be said, so its end isn't known.
@@ -1265,6 +1271,7 @@ struct Clients<'a> {
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
+    memory: &'a mut Option<Client>,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -1272,7 +1279,10 @@ struct Clients<'a> {
 fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
     match reply {
         Ok(mut reply) => {
-            let accepted = reply["accepted"] == true || reply["ok"] == true;
+            // `memory/note` says `taken`.
+            let accepted = ["accepted", "ok", "taken"]
+                .iter()
+                .any(|yes| reply[*yes] == true);
             let why = reply["why"].as_str().or(reply["code"].as_str());
             Replied {
                 accepted,
@@ -1399,6 +1409,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.actions)
         }
+        Ask::Note(note) => {
+            let asked = json!(note);
+            let reply = held(clients.memory, || memory_client(bus))
+                .and_then(|client| client.call(&note.id, &asked, ACT_WAIT));
+            taken(reply, clients.memory)
+        }
         // The light is sent at once, and the rest isn't carried yet.
         Ask::Light { .. } | Ask::Other { .. } => Replied::refused("not_here"),
     }
@@ -1455,6 +1471,18 @@ fn mind_client(bus: &Bus) -> io::Result<Client> {
 fn skills_client(bus: &Bus) -> io::Result<Client> {
     const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
     pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, BUS_NAME, SKILLS)
+}
+
+/// `memory/note` is private: on a lamp only pai-memory's answer is taken.
+fn memory_client(bus: &Bus) -> io::Result<Client> {
+    const MEMORY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-memory.service", "pai-memory")];
+    pai_ipc::private_call::client(
+        bus,
+        memory_note::SERVICE,
+        memory_note::TYPE,
+        BUS_NAME,
+        MEMORY,
+    )
 }
 
 /// `actions/call` is private: on a lamp only pai-actions' answer is taken.
@@ -1968,6 +1996,47 @@ mod tests {
             ("m1", Went::Dropped, Some("withdrawn"))
         );
         assert!(heard.recv(Duration::ZERO).unwrap().is_none(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A note goes to memory on `memory/note` as it was asked, and nothing else tells it.
+    #[test]
+    fn a_note_is_asked_of_memory() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-nm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut memory = Server::bind_private_for_test(
+            &bus,
+            memory_note::SERVICE,
+            memory_note::TYPE,
+            "memory",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let request: ActRequest = serde_json::from_value(json!({
+            "id": "9-0", "at_us": 5, "cause": "9", "from": "thought",
+            "action": {"kind": "note", "what": "likes tea", "args": {"about": "owner"}}
+        }))
+        .unwrap();
+        let gate = act.gate(7);
+        let taken = act.weigh(&request, &gate, 7);
+        act.taken(&request, taken, 7);
+        let call = memory
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the note is asked of memory");
+        assert_eq!(
+            call.body,
+            json!({"id": "9-0", "cause": "9", "what": "likes tea", "about": "owner"})
+        );
+        memory.reply(call, Ok(json!({"taken": true}))).unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 

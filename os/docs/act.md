@@ -83,8 +83,8 @@ person's own app keep their own straight ways, so they never come on
 `act/request`: a stop reaches the motors through `gate/hold`, and the app's
 light and a paired computer's moves go as before.
 
-- **One turn per device:** the head, the voice, the skills, the tasks
-  and the notes. A request that ranks before the turn holding its
+- **One turn per device:** the head, the voice, the skills and the
+  tasks. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
@@ -187,8 +187,8 @@ light and a paired computer's moves go as before.
 - **An act no part will tell the end of ends here** (contract 0.115), so the
   mind that asked is told: one `robot/outcome` under the act's id.
   - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was
-    asked before, so it ends as its part says. A `note` has none: memory keeps
-    it from the step itself.
+    asked before, so it ends as its part says. A `note` has none: no actor
+    plays it.
   - A talk the talker answered and left unsaid: `dropped`, `not_said`, by
     `voice` as `talk`. One it gave no answer for may still be said, so nothing
     is told.
@@ -217,9 +217,12 @@ light and a paired computer's moves go as before.
   next steps may ask the timer again: one with the label of a timer of its own
   that is still running, or waits for its line's verdict, is passed over as
   `already_set`.
-- **Not carried yet:** `note` is let go until its part's ask is agreed. A
-  step's `task` comes in its talk; one sent alone is let go. `pai-memory` reads the stream's notes off `thought/step`
-  meanwhile. An `intention` stays in the stream (`not_ours`).
+- **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
+  alone), once by its id. It moves nothing and says nothing aloud, so it waits
+  for no turn and no verdict, and no stop or hold keeps it off its page. One
+  memory doesn't keep (`full`, `none`, `failed`) is in the journal by its code.
+- **Not carried yet:** a step's `task` comes in its talk; one sent alone is let
+  go. An `intention` stays in the stream (`not_ours`).
 
 ## What holds
 
