@@ -80,15 +80,29 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.116 | facts reach the model with their age | stage 1, seam 4 | core-loop-m2, Mood | #12830 | yes |
 | 0.117 | a request whose words come back after a newer sound has begun is still asked, as itself: `earlier` on `mind/hear`, `also` on `mind/decision` | stage 1, seam 2 | Hearing | #12835 | yes |
 | 0.118 | the skills' list says what each skill takes, and which values | I | Quiet | #12832 | no |
-| 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet | the lines are read; not built | no |
-| 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | both halves built; the group after #12830 | yes |
+| 0.119 | `stand` and `fold` as moves the stream can ask for, and whether the lamp can think (its topic, `thought/now`, is gone, with 0.152) | the idle life | Quiet, Builder #2 | #12863 | yes |
+| 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | #12848 | yes |
 | 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
 | 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
-| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | Builder 2b's half built; the group after #12830 | in part |
-| 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | the lines are being read | no |
-| 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | the lines are being written | no |
+| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | #12848, #12863 | yes |
+| 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | #12863: the keeper, the talker's, `pai-act`'s and the stream's rows | in part |
+| 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | #12863 | yes |
+| 0.128 | a "stop" takes what somebody or something set going, never the lamp's own breath: `pai-call` reads `body/now` and `body/lease` in place of `moving` | stage 1, seam 2 | first-hey | #12863 | yes |
+| 0.131 | `cut.unheard` on `mind/hear`: nobody heard the answer to the line before, so the model is told what that line was and what was already asked for it | stage 1, seam 2 | Hearing | #12866 | yes |
+| 0.133 | `sound.early` on `hearing/line`, `early` on `mind/hear`: the words are those speech to text had while the line was being said, as its whole reading came back empty, so the model knows some may be wrong or missing | stage 1, seam 2 | Hearing | built; for group 22 | no |
+| 0.137 | `face` on `hearing/line`: the eyes' own id of who was seen saying it, beside `who`, their place in the room | stage 1, seam 2 | Hearing, World | the voice's half built, for group 22; World's `people[].ids` (0.139) says how the id maps | no |
+| 0.139 | `ids` on `world/state`'s `people[]`: the passing ids their face has had, so a line's `face` (0.137) finds its person | stage 1, seam 2 (#12831) | World | built | no |
+| 0.140 | `face` on `mind/hear`, for the line and each in `earlier`: whether one person said both is told by the face and the person `world/state` keeps it under (0.139), as a slot is only a place | stage 1, seam 2 | Hearing | built; for group 22 | no |
+| 0.141 | `faced` on `hearing/line`: someone was turned to the lamp as it was said. The voice says it, `pai-world` takes `faced_line` from it, and `pai-thought` tells it with the line | stage 1, seam 2 | Hearing, World | built; for group 22 | no |
+| 0.143 | What the lamp attends to when nothing asks for its head, a person, a thing or nothing (its topic, `thought/attends`, is gone, with 0.152) | the living lamp, piece 4 (#12872) | Core Loop-140c, Quiet 2 | the stream's half built | no |
+| 0.144 | `body/motors`, once a second: each motor's temperature and load, and the reading at which the body sits down by itself; `world/state`'s `self.motors` carries it. No model is told of it yet | the living lamp (#12872) | Quiet | #12880, for group 22 | no |
+| 0.146 | `answers_line` on `voice/say`: the heard line these words answer, told on `voice/line` as `answers`, as a reply's is | the 24 Dec repeat (#12831) | Hearing, Core Loop (140c) | the voice's half built, for the repeat's group | no |
+| 0.148 | `shift` on `body/move`: another way of sitting, when the stream asks for it; and `sits_since_us` on `body/now`, since when it sits so, told to the stream | the living lamp (#12872) | Builder 4, Quiet 2 | built, not yet tested | no |
+| 0.149 | `world/state` in three parts: now, with `signals`, what the senses said for the programs that act by it; `happened`, each thing once and in order, with the words; `memory` (Mood's, to come) | the brain's new shape, 24 Dec (#12831) | World; the reading is each reader's own | the world's half built | no |
+| 0.152 | `mind/state` and `world/state`'s `signals.mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
+| 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
 
-The next free number is 0.126: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.159 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
@@ -96,7 +110,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 
 | Kind | Names | Number | State |
 |---|---|---|---|
-| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob` | the four: 0.64 | on the branch |
+| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob`; `shift`, another way of sitting | the four: 0.64; `shift`: 0.148 | on the branch |
 | Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
 | Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
 | Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |

@@ -370,6 +370,9 @@ switch on:
   last keep (`GapRide::last_pass_us`) was proposed and dropped: no stall
   position (0, 2, 6, 10, 20, 40, 60, 100, 200, 400 ms) was misjudged with
   the switch on.
+  Somebody's line under way is cut by it as by any gap, on the next pass, and
+  what is still said of it is dropped until a pause; the voice goes on. A line
+  whose lease ran out inside that pass ended the voice before (24 Dec 2026).
 - A ridden gap that ends read closed (the slide moved to mute in it) ends
   the speaker on its denied authority, and it closes the reference link.
   Capture, held through the gap, may then find its next send on that link

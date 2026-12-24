@@ -10659,6 +10659,9 @@ impl Engine {
         let Some(turn) = self.turn.take() else {
             return;
         };
+        if !turn.task.is_finished() {
+            kept_round::rest_goes_on(&self.shared, turn.request);
+        }
         // Its words go nowhere but there: nobody waits at this end.
         let (nobody, _) = tokio::sync::oneshot::channel();
         let ended = turn.marks.ended_at.lock().is_ok_and(|at| at.is_some());
@@ -10687,6 +10690,7 @@ impl Engine {
             && let Some(line) = self.shared.overtaken.apart(turn.request)
         {
             let (request, overtaken) = (turn.request, self.shared.overtaken.clone());
+            kept_round::rest_is_over(&self.shared, request);
             let every = line.owed.lock().ok().and_then(|mut every| every.take());
             if let Some(every) = every {
                 every(request, &line.words);
@@ -10948,6 +10952,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::LookPutBack { request, .. }
         | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::WordsEnd { request, .. }
+        | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
@@ -11821,6 +11826,26 @@ async fn spoken(
     };
     let mut say_words: Vec<String> = Vec::new();
     let mut say_open = false;
+    let mut words_heard = OwnWords::default();
+    // Whether a line is `pai-call`'s to judge, so an older one may wait.
+    let settles_here = agent && shared.settled.is_some();
+    let mut listened = if settles_here {
+        listener.listened()
+    } else {
+        None
+    };
+    // An answer older than this line, asked while it is open.
+    let mut answer_waits = false;
+    let mut told_ready = None;
+    let (tell_wordless, wordless) = tokio::sync::watch::channel(false);
+    let ahead = async {
+        if settles_here {
+            agent_reply::asked_ahead(&shared, request, wordless).await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    let mut ahead = Box::pin(ahead);
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
     let mut setup_capture_valid = crate::onboarding::walk_v2::on()
@@ -11828,7 +11853,35 @@ async fn spoken(
         && continues_from.is_none()
         && !marks.folded;
     loop {
+        // It is said over this sound, which has none of its own words: the
+        // coordinator ends the sound, and the answer is said in its place.
+        // Speech to text listens behind the person, so it is told how far:
+        // while they speak on, the sound goes on, and it is told again.
+        if answer_waits
+            && let Some(listened_us) = words_heard.none_through()
+            && told_ready.is_none_or(|told| listened_us > told)
+        {
+            if told_ready.is_none() {
+                kept_round::answer_ready(&shared, request);
+                eprintln!(
+                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready: it is said once all its speech is listened to"
+                );
+            }
+            told_ready = Some(listened_us);
+            shared
+                .emit(ProviderOutput::AnswerReady {
+                    request,
+                    ready: true,
+                    listened_us,
+                })
+                .await;
+        }
         tokio::select! {
+            () = &mut ahead, if !answer_waits => answer_waits = true,
+            Some(result) = next_listened(&mut listened) => {
+                words_heard.listened(result);
+                tell_wordless.send_replace(words_heard.none_so_far());
+            }
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
                     interim = Some(words.clone());
@@ -11844,13 +11897,7 @@ async fn spoken(
                         .as_mut()
                         .and_then(|finals| finals.try_recv().ok())
                         .is_none_or(|(finished, _)| finished);
-                    if !words.trim().is_empty() {
-                        if say_open {
-                            say_words.pop();
-                        }
-                        add_line_words(&mut say_words, &words);
-                        say_open = !finished;
-                    }
+                    add_result(&mut say_words, &mut say_open, &words, finished);
                     let unfinished = crate::unfinished_words::trailing(&say_words.join(" "));
                     if unfinished != told_unfinished {
                         told_unfinished = unfinished;
@@ -11861,6 +11908,11 @@ async fn spoken(
             part = heard.recv() => match part {
                 None => break,
                 Some(LinePart::Sound(samples, fresh, read_completed_at_us)) => {
+                    if fresh {
+                        words_heard.sent(samples.len(), read_completed_at_us);
+                    } else {
+                        words_heard.carried(samples.len());
+                    }
                     turn.captured |= fresh && !samples.is_empty();
                     setup_capture_valid &= fresh && !samples.is_empty() && read_completed_at_us != 0;
                     if shared.remember_speaker {
@@ -11909,6 +11961,7 @@ async fn spoken(
             }
         }
     }
+    drop(ahead);
     let finishing = Instant::now();
     let times = Times::new(finishing, shared.measure_stages);
     // A line admitted as the room's with the camera allowed (#2807): the
@@ -11979,10 +12032,73 @@ async fn spoken(
     }
     // And the words that came while the final ones were asked for.
     while let Some(words) = words_said.as_mut().and_then(|said| said.try_recv().ok()) {
+        if shared.unfinished_words {
+            let finished = said_finals
+                .as_mut()
+                .and_then(|finals| finals.try_recv().ok())
+                .is_none_or(|(finished, _)| finished);
+            add_result(&mut say_words, &mut say_open, &words, finished);
+        }
         if !words.trim().is_empty() {
             add_line_words(&mut line_words, &words);
             interim = Some(words);
         }
+    }
+    while let Some(result) = listened.as_mut().and_then(|all| all.try_recv().ok()) {
+        words_heard.listened(result);
+    }
+    // The end of the request before it, sent again as this one's beginning, is
+    // not words of its own: that request has been asked.
+    let finished = if words_heard.only_carried()
+        && kept_round::coming_answer(&shared, request).is_some()
+        && finished
+            .as_ref()
+            .is_ok_and(|words| !words.trim().is_empty() || !line_words.is_empty())
+    {
+        eprintln!(
+            "pai-voice second: request {request}: its only words are the end of the request before it, which is asked already: taken as no words"
+        );
+        interim = None;
+        line_words.clear();
+        say_words.clear();
+        Ok(String::new())
+    } else {
+        finished
+    };
+    // Its final words came back empty, though speech to text had words for it
+    // on the way: those are what was heard, whoever they were for, which is
+    // `pai-call`'s to say (contract 0.114). Judged here by the name alone, 13
+    // lines it had said were for the lamp lost their words (hear-m2 on #12831,
+    // 24 Dec).
+    let finished = match finished {
+        Ok(words) if settles_here && words.trim().is_empty() => {
+            let on_the_way = if say_words.is_empty() {
+                line_words.join(" ")
+            } else {
+                say_words.join(" ")
+            };
+            let on_the_way = crate::unfinished_words::without_fillers(&on_the_way);
+            if !on_the_way.trim().is_empty() {
+                crate::hearing::early(request);
+                eprintln!(
+                    "pai-voice second: request {request}: its final words came back empty; its {} words on the way are told as its own",
+                    on_the_way.split_whitespace().count()
+                );
+            }
+            Ok(on_the_way)
+        }
+        finished => finished,
+    };
+    if let Some(listened_us) = told_ready
+        && !finished.as_ref().is_ok_and(|words| words.trim().is_empty())
+    {
+        shared
+            .emit(ProviderOutput::AnswerReady {
+                request,
+                ready: false,
+                listened_us,
+            })
+            .await;
     }
     let interim = interim
         .map(|words| crate::unfinished_words::without_fillers(&words))
@@ -12031,6 +12147,9 @@ async fn spoken(
             .filter(|_| !marks.in_the_next.load(Ordering::Acquire))
             .map(|words| persons_words(&shared, request, words, &said, &marks));
         if let Some(words) = &own {
+            if !words.trim().is_empty() {
+                kept_round::rest_is_over(&shared, request);
+            }
             owed.tell(words);
         }
         // Heard out ([`Engine::hear_out`]): for that alone.
@@ -14130,7 +14249,8 @@ async fn spoken(
         let says_kept = if empty {
             heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            !asked_quiet(&text)
+            // Its words end an answer it cut in its middle.
+            !asked_quiet(&text) && !kept_round::is_the_rest(&shared, request)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle
@@ -14537,12 +14657,14 @@ async fn spoken(
     }
     if let Some(words) = agent_words {
         // A Parakeet line answered was called: Nova reads it again, whole, before it is.
-        let words = match keep_sound {
-            true => reread(&shared, request, &kept_sound, kept_from_us)
-                .await
-                .unwrap_or(words),
-            false => words,
+        let again = match keep_sound {
+            true => reread(&shared, request, &kept_sound, kept_from_us).await,
+            false => None,
         };
+        if again.is_some() {
+            crate::hearing::read_whole(request);
+        }
+        let words = again.unwrap_or(words);
         // Words of self-harm in either reading.
         let harm = care_caught || harm_said(&shared, &words);
         // And the lines called before it that were never asked, beside it
@@ -17232,6 +17354,20 @@ fn answer_on_the_way(text: &str, line: Option<String>, awaited: bool) -> Option<
     })
 }
 
+/// Adds one result's `words` to the line's (`line`), in order, in the place of
+/// the one before it when that was not final (`open`): each of a segment's
+/// results gives the whole segment so far.
+fn add_result(line: &mut Vec<String>, open: &mut bool, words: &str, finished: bool) {
+    if words.trim().is_empty() {
+        return;
+    }
+    if *open {
+        line.pop();
+    }
+    add_line_words(line, words);
+    *open = !finished;
+}
+
 /// Adds one result's `words` to the line's (`line`), in order. A result
 /// whose words begin with all of the last one's (an interim growing, or its
 /// final) stands in its place, so a segment is kept once; any other result
@@ -17266,6 +17402,91 @@ async fn next_said(said: &mut Option<mpsc::UnboundedReceiver<String>>) -> Option
         Some(words) => Some(words),
         None => {
             *said = None;
+            std::future::pending().await
+        }
+    }
+}
+
+/// Whether an open line has words of its own, by where in its sound speech to
+/// text hears them. A line may begin with sound of the line before it, sent
+/// again: words there are that line's.
+#[derive(Default)]
+struct OwnWords {
+    /// The sound sent again at its beginning, in samples.
+    carried: usize,
+    /// Its own sound sent so far: where each piece ends, in samples from its
+    /// beginning, and when that was read from the microphone.
+    sent: Vec<(usize, u64)>,
+    /// How far speech to text has listened, in seconds.
+    through: Option<f64>,
+    /// Whether a word began in its own sound.
+    any: bool,
+    /// Whether a word began in the sound sent again.
+    before: bool,
+}
+
+impl OwnWords {
+    fn carried(&mut self, samples: usize) {
+        self.carried += samples;
+    }
+
+    fn sent(&mut self, samples: usize, read_us: u64) {
+        let before = self.sent.last().map_or(0, |(end, _)| *end);
+        self.sent.push((before + samples, read_us));
+    }
+
+    fn own_from(&self) -> f64 {
+        self.carried as f64 / f64::from(pai_audio::CAPTURE_RATE)
+    }
+
+    fn listened(&mut self, result: net::Listened) {
+        self.through = Some(self.through.unwrap_or(0.0).max(result.through));
+        if let Some(at) = result.word_at {
+            if at < self.own_from() {
+                self.before = true;
+            } else {
+                self.any = true;
+            }
+        }
+    }
+
+    /// Its own sound has been listened to, and has no word so far.
+    fn none_so_far(&self) -> bool {
+        !self.any
+            && self
+                .through
+                .is_some_and(|through| through > self.own_from())
+    }
+
+    /// With no word so far in its own sound, when the newest of it that was
+    /// listened to was read: of what came after, nothing is known yet.
+    fn none_through(&self) -> Option<u64> {
+        if !self.none_so_far() {
+            return None;
+        }
+        let through = (self.through? * f64::from(pai_audio::CAPTURE_RATE)).round() as usize;
+        let own = through.saturating_sub(self.carried);
+        let whole = self.sent.partition_point(|(end, _)| *end <= own);
+        let (_, read_us) = self.sent.get(whole.checked_sub(1)?)?;
+        Some(*read_us)
+    }
+
+    /// Every word heard in it is of the sound sent again.
+    fn only_carried(&self) -> bool {
+        self.before && !self.any
+    }
+}
+
+async fn next_listened(
+    listened: &mut Option<mpsc::UnboundedReceiver<net::Listened>>,
+) -> Option<net::Listened> {
+    let Some(receiver) = listened.as_mut() else {
+        return std::future::pending().await;
+    };
+    match receiver.recv().await {
+        Some(result) => Some(result),
+        None => {
+            *listened = None;
             std::future::pending().await
         }
     }

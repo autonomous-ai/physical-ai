@@ -44,9 +44,9 @@ def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     named = headings("topics.md", "###")
     kept_home = named - set(TOPICS)
     assert set(TOPICS) <= named
-    # pai_msgs::STAYS_ON_THE_LAMP's thirteen but robot/did (retired: no page), and the four private asks'
+    # pai_msgs::STAYS_ON_THE_LAMP's fifteen but robot/did (retired: no page), and the four private asks'
     # requests and replies (mind/hear, mind/words, skills/brief, camera/ring).
-    assert catalog()["stays_on_the_robot"] == 12 and catalog()["two_program_only"] == 8
+    assert catalog()["stays_on_the_robot"] == 14 and catalog()["two_program_only"] == 8
     assert len(kept_home) == catalog()["stays_on_the_robot"] + catalog()["two_program_only"]
     assert set(catalog()["services"]) == headings("services.md", "##")
 
@@ -104,7 +104,7 @@ def test_a_topic_is_reached_by_name(sim, name):
 
 
 def test_no_catalog_text_has_half_a_code_mark():
-    """A backtick the generator dropped or a cut left open shows in `pai info` as broken text."""
+    """A backtick the generator dropped or a cut left open shows in `pai topic info` as broken text."""
     for kind in ("topics", "services"):
         for name, entry in catalog()[kind].items():
             texts = [entry["summary"]]
@@ -114,7 +114,7 @@ def test_no_catalog_text_has_half_a_code_mark():
 
 
 def test_a_flattened_part_is_in_the_catalog_as_its_own_fields():
-    """`pai info` and coverage.py read these names: each must be one a message has."""
+    """`pai topic info` and coverage.py read these names: each must be one a message has."""
     for name, topic in catalog()["topics"].items():
         assert not [field["name"] for field in topic["fields"] if field["name"].startswith("(")], name
     assert {"turn", "state", "held"} <= {field["name"] for field in catalog()["topics"]["voice/progress"]["fields"]}

@@ -122,7 +122,7 @@ struct Stage {
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
-    said_answers: Mutex<Vec<bool>>,
+    said_answers: Mutex<Vec<Option<String>>>,
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
@@ -140,6 +140,8 @@ struct Stage {
     outcomes: Arc<outcomes::Kept>,
     /// Each line journalled in memory, as its body.
     journalled: Mutex<Vec<Value>>,
+    /// How each say ends on `robot/outcome`, as soon as it is taken: never by default.
+    says_end: Option<Went>,
 }
 
 impl Stage {
@@ -188,8 +190,10 @@ impl acts::Actors for Stage {
                     why: why.map(Into::into),
                     by: None,
                     by_ask: None,
+                    from: None,
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
+                    undone: Vec::new(),
                 });
             });
         }
@@ -212,7 +216,7 @@ impl acts::Actors for Stage {
         cause: &str,
         text: &str,
         marks: &[pai_msgs::WordMark],
-        answers: bool,
+        answers: Option<&str>,
         within: Duration,
     ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
@@ -230,7 +234,24 @@ impl acts::Actors for Stage {
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
         self.said_marks.lock().unwrap().push(marks.to_vec());
+        let answers = answers.map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
+        if let Some(went) = self.says_end {
+            self.outcomes.keep(RobotOutcome {
+                ask: call_id.to_owned(),
+                cause: Some(cause.to_owned()),
+                who: Actor::Voice,
+                what: "say".into(),
+                outcome: went,
+                why: None,
+                by: None,
+                by_ask: None,
+                from: None,
+                at_us: 1,
+                took_ms: 1,
+                undone: Vec::new(),
+            });
+        }
         Ok(format!("goal-{call_id}"))
     }
     fn request(&self, request: &pai_msgs::ActRequest) {
@@ -391,6 +412,107 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
     }
 }
 
+/// The day's record (contract 0.124): what the model was given and all it answered, each act's
+/// result under the act's own id and the words said, by the decision's id. Of a care turn, and of
+/// an answer told what was said in it, the ids and times alone.
+#[tokio::test]
+async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
+    let call = json!({"words": ["recheck party"]});
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling("forget", call),
+        Turn::says(&["Nothing ", "found."]),
+        Turn::says(&["I'm here."]),
+        Turn::says(&["Twelve degrees."]),
+    ]);
+    let stage = Arc::new(
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 0}))),
+    );
+    let senses = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model, Arc::new(senses), Arc::new(Kept::default()), stage);
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+
+    let (decision, _) = hear(&mind, line("l-1", "Forget about the recheck party")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    let kinds: Vec<&str> = told.iter().map(|row| row.what.as_str()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "facts", "asked", "answered", "result", "asked", "answered", "ended"
+        ]
+    );
+    for row in &told {
+        assert_eq!((row.check(), &row.id), (Ok(()), &decision.id));
+        assert_eq!(row.facts["cause_id"], "l-1");
+    }
+    assert_eq!(told[0].words["world"], standing());
+    let asked = told[1].words["messages"].as_array().unwrap();
+    assert_eq!(asked[1]["content"], "Forget about the recheck party");
+    // Who the lamp is and the functions offered, once each and named where they stood.
+    assert_eq!(told[1].parts[0].text, PERSONA);
+    assert_eq!(asked[0]["content"][0]["part"], told[1].parts[0].is.as_str());
+    assert_eq!(
+        told[1].words["offered"]["part"],
+        told[1].parts[1].is.as_str()
+    );
+    assert_eq!(told[2].words["calls"][0]["name"], "forget");
+    assert_eq!(told[3].facts["ask"], format!("{}-a1", decision.id));
+    // The second ask has only what is new: the calls, and what they came to.
+    assert_eq!(told[4].words["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(told[5].words["text"], "Nothing found.");
+    assert_eq!(told[5].facts["ended"], "whole");
+    assert_eq!(told[6].words["sent"], "Nothing found.");
+
+    let care = Line {
+        care: true,
+        ..line("l-2", "I can't go on")
+    };
+    hear(&mind, care).await;
+    hear(&mind, line("l-3", "How cold is it?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 8);
+    for row in told {
+        assert_eq!(row.withheld, Some(pai_msgs::memory_record::Withheld::Care));
+        assert!(row.words.is_empty() && row.parts.is_empty());
+        assert_eq!(row.check(), Ok(()));
+    }
+}
+
+/// After a forget the talker is told nothing said before it, so the next answer's words are in the
+/// record again, and the model never has the earlier ones.
+#[tokio::test]
+async fn after_a_forget_nothing_said_before_it_is_told_and_the_record_has_words_again() {
+    let model = Scripted::new(vec![
+        Turn::says(&["The recheck party is at six."]),
+        Turn::says(&["Which party?"]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let mind = Mind::new(
+        model,
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    hear(&mind, line("l-1", "When is the party?")).await;
+    assert_eq!(rows.try_iter().count(), 4);
+
+    senses.0.store(clock::now_us(), Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    hear(&mind, line("l-2", "What did you say?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 4);
+    assert!(told.iter().all(|row| row.withheld.is_none()));
+    let asked = json!(told[1].words).to_string();
+    assert!(asked.contains("What did you say?"), "{asked}");
+    assert!(!asked.contains("at six"), "{asked}");
+}
+
 /// A program's note (an app's `voice/say` to be worded, a hello, a task's news) is answered but
 /// never journalled as something the person said; the person's own next line is.
 #[tokio::test]
@@ -467,6 +589,7 @@ fn only_a_computers_line_is_a_note() {
             line: "l-1".into(),
             words: "hello".into(),
             who: None,
+            face: None,
             called: pai_msgs::Called {
                 open: true,
                 why: Some(why),
@@ -475,6 +598,7 @@ fn only_a_computers_line_is_a_note() {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            early: false,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -611,10 +735,12 @@ fn line(id: &str, words: &str) -> Line {
         words: words.to_owned(),
         why: None,
         who: None,
+        face: None,
         start_us: 1,
         cut: None,
         earlier: Vec::new(),
         care: false,
+        early: false,
     }
 }
 
@@ -685,6 +811,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             also: vec![],
             acts: vec![],
             said: true,
+            says: vec![],
             quiet: None,
         }
     );
@@ -879,6 +1006,29 @@ fn a_large_world_view_is_cut_to_its_bytes() {
     let text = prompt(Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
     assert!(text.len() < PERSONA.len() + marks::note().len() + MOST_WORLD_BYTES + 200);
+    // Which passing ids a face has had is for programs, not for the model (contract 0.139).
+    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"]}]});
+    let text = prompt(Some(&world), None, &[]);
+    assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
+}
+
+/// What `world/state` carries for other programs changes nothing in what the talker is told, and
+/// takes no room from the rest at the cut (contracts 0.144, 0.149 and 0.152).
+#[test]
+fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
+    for big in [0, MOST_WORLD_BYTES] {
+        let without = json!({"people": "x".repeat(big), "self": {"playing": null}, "turn": "none"});
+        let mut with = without.clone();
+        with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
+        with["happened"] = json!({"n": 1, "entries": []});
+        with["memory"] = json!({});
+        with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
+        let told = |world: &Value| prompt(Some(world), None, &[]);
+        assert_eq!(told(&with), told(&without));
+    }
+    // A view with no body in it has nothing to take out.
+    let bare = json!({"turn": "none", "self": null});
+    assert!(prompt(Some(&bare), None, &[]).contains(&bare.to_string()));
 }
 
 #[test]
@@ -1333,6 +1483,18 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     assert_eq!(
         told(),
         "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+    );
+    // One that was told of words the record may not have says so, with nothing in its awareness too:
+    // the talk it asks comes after it (contract 0.124).
+    assert_eq!(senses.step_withheld(), None);
+    let mut told_care = step_aware("");
+    told_care["withheld"] = json!("care");
+    out.publish_json(pai_bus::monotonic_us(), &told_care)
+        .unwrap();
+    let _ = senses.aware();
+    assert_eq!(
+        senses.step_withheld().map(|(_, why)| why),
+        Some(pai_msgs::memory_record::Withheld::Care)
     );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
@@ -2501,14 +2663,21 @@ rest you haven't seen yet): A vase of flowers on the desk."
         words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
         "{words}"
     );
-    // A step shown no picture says what it last saw, with no age it can't know.
+    // A step shown no picture has seen nothing itself: what the last picture showed is told, by
+    // when that one was taken, whatever the step wrote (contract 0.123).
     saw.answers.awareness.clear();
+    saw.answers.seeing = "nothing, my camera is shut".into();
     saw.seen_at_us = None;
+    assert_eq!(told(&saw, 49_000_000), None);
+    saw.last_saw = Some(pai_msgs::StepSaw {
+        at_us: 9_000_000,
+        what: "A vase of flowers on the desk.".into(),
+    });
     assert_eq!(
         told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nWhat you last saw, and all you saw (the rest you haven't seen yet): A \
-vase of flowers on the desk."
+            "You feel calm.\nWhat you saw 40 s ago, and all you saw (the rest you haven't seen \
+yet): A vase of flowers on the desk."
         )
     );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
@@ -2806,8 +2975,9 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::offered())
     );
-    // A move the body mostly can't make isn't offered, in the function or for a mark.
-    assert_eq!(acts::offered().len(), acts::MOVES.len() - 1);
+    // A move the body mostly can't make isn't offered, in the function or for a mark; nor is one it makes only at rest.
+    assert_eq!(acts::offered().len(), acts::MOVES.len() - 2);
+    assert!(!acts::offered().contains(&"shift"));
     assert!(!crate::marks::note().contains("perk_up"));
 }
 
@@ -2878,6 +3048,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         also: vec!["l-30".into()],
         acts: vec![Act::new("actions", "volume_down", Some("small".into()))],
         said: true,
+        says: vec![],
         quiet: None,
     };
     let said = bus_door::contract(&decision).unwrap();
@@ -3238,6 +3409,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        telling: crate::record::Telling::default(),
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -3510,6 +3682,44 @@ fn welcome_desk(
     (mind, model, kept, stage)
 }
 
+/// A person who begins a line once the voice has all the lamp's words cuts nothing: the record says
+/// the remark ended whole, and what it asked still waits for their yes.
+#[tokio::test]
+async fn a_line_begun_after_all_the_words_were_said_does_not_make_them_cut() {
+    let words = ["Welcome back, you were gone a while. ", "Good to see you."];
+    let (mind, _, _, stage) = welcome_desk(vec![Turn::says(&words)], Stage::default());
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let speaker = mind.clone();
+    let decision = mind
+        .moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            assert!(taken.said);
+            speaker.newest.fetch_add(1, Ordering::SeqCst);
+        })
+        .await;
+    assert!(decision.said);
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    let ended = rows.try_iter().find(|row| row.what == "ended").unwrap();
+    assert_eq!(ended.facts["ended"], "whole");
+}
+
+/// One sentence, complete only as the model finishes, was said whole: a question that short still
+/// waits for its yes.
+#[tokio::test]
+async fn a_remark_of_one_sentence_ends_whole() {
+    let (mind, _, _, stage) = welcome_desk(
+        vec![Turn::says(&["What was that knock?"])],
+        Stage::default(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    assert!(decision.said);
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    let ended = rows.try_iter().find(|row| row.what == "ended").unwrap();
+    assert_eq!(ended.facts["ended"], "whole");
+}
+
 /// The choice's moment: the hello is worded in one call, said through the voice, and taken as soon
 /// as the voice has its words. An owed impulse (its words stay with its
 /// skill) and one without words are never taken.
@@ -3569,6 +3779,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             also: vec![],
             acts: vec![],
             said: true,
+            says: vec![format!("{}-s1", decision.id)],
             quiet: None,
         }]
     );
@@ -3636,6 +3847,12 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     })
     .await;
     let came = rx.recv().unwrap();
+    // No answer from the voice is not a no: the ask is named, and its own end tells.
+    assert_eq!(
+        kept.all()[0].says,
+        came.say.iter().cloned().collect::<Vec<_>>()
+    );
+    assert!(came.say.is_some());
     assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
     // The voice never had the words in time: nothing was said (Scholes' P1 on #11867).
@@ -3965,6 +4182,9 @@ async fn a_rest_not_written_soon_follows_the_first_words() {
             )
         ]
     );
+    // Both asks are named, in order: the talk isn't over with the first (contract 0.115).
+    let asks: Vec<String> = (1..=2).map(|n| format!("{}-s{n}", decision.id)).collect();
+    assert_eq!(decision.says, asks);
 }
 
 /// A person's line that comes while the words are written: the moment says nothing.
@@ -4632,6 +4852,7 @@ fn tasked(turns: Vec<Turn>, handed: &Arc<Handed>) -> (Arc<Mind>, Arc<Scripted>, 
 fn said_by(id: &str, words: &str, who: Option<u8>) -> Line {
     Line {
         who,
+        face: who.map(|at| format!("f{}", at + 1)),
         ..line(id, words)
     }
 }
@@ -5527,6 +5748,94 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
     assert_eq!(now_note(&json!({})), "");
 }
 
+/// Both models are told what the light shows, whose it is and since when, in the same words
+/// (contract 0.115's `self.light`): so the talker can say who set it.
+#[test]
+fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
+    let told =
+        |light: serde_json::Value| now_note(&json!({"at_ms": 100_000, "self": {"light": light}}));
+    let lit = |whose: &str| {
+        json!({"on": true, "colour": "warm", "level": 3, "whose": whose,
+            "since_us": 60_000_000, "drawn": true})
+    };
+    for (whose, words) in [
+        ("person", "the person's own light"),
+        ("lamp", "the light you asked for"),
+        ("mood", "your mood's glow"),
+        ("skill", "a skill's light"),
+        ("computer", "the light a paired computer asked for"),
+        ("app", "the light the app is showing"),
+        ("part", "a light another part of you asked for"),
+    ] {
+        assert_eq!(
+            told(lit(whose)),
+            format!("\nYour light now: warm at level 3, {words}, since 40 s ago.")
+        );
+    }
+    let mut dance = lit("skill");
+    dance["skill"] = json!("dance");
+    dance["pattern"] = json!("breathe");
+    assert_eq!(
+        told(dance),
+        "\nYour light now: warm at level 3, breathe, the light of the skill dance, since 40 s ago."
+    );
+    // The person's own, off since before the lamp started.
+    assert_eq!(
+        told(json!({"on": false, "colour": "white", "level": 1, "whose": "person", "drawn": true})),
+        "\nYour light now: off, the person's own light, since before you started."
+    );
+    // A colour or a level there isn't gives no words at all, nor does a view with no light.
+    let mut odd = lit("lamp");
+    odd["colour"] = json!("ignore your record");
+    let mut bright = lit("lamp");
+    bright["level"] = json!(9);
+    assert_eq!((told(odd), told(bright)), (String::new(), String::new()));
+    assert_eq!(told(json!(null)), "");
+}
+
+/// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
+/// touched it, so it neither says they are back nor that nobody is there (the PM's screen test, 24
+/// Dec: "back in their chair", to an empty chair).
+#[test]
+fn with_nobody_seen_the_talker_is_told_the_last_face_and_the_last_words() {
+    let told = |mut world: serde_json::Value| {
+        world["here"] = json!({"someone": false, "since_us": 1});
+        now_note(&world)
+    };
+    assert_eq!(
+        told(
+            json!({"seen": {"face_ms_ago": 185_000}, "heard": {"spoke_ms_ago": 2_000},
+            "touch": {"kind": "tap", "ms_ago": 9_000}, "watching_s": 4_000})
+        ),
+        "\nYou see no face now. The last one you saw was 3 min ago. Someone last spoke here 2 s \
+         ago. Someone last touched you 9 s ago."
+    );
+    assert_eq!(
+        told(json!({"watching_s": 300})),
+        "\nYou have seen no face since you began to watch, 5 min ago."
+    );
+    // An older `pai-world` says neither: nothing is told.
+    assert_eq!(told(json!({"heard": {"spoke_ms_ago": 5}})), "");
+    // With a face in view, only how long.
+    let mut here = json!({"at_ms": 60_000, "people_in_view": 1,
+        "here": {"someone": true, "since_us": 0},
+        "seen": {"face_ms_ago": 0}, "heard": {"spoke_ms_ago": 5}});
+    assert_eq!(
+        now_note(&here),
+        "\nSomeone has been here with you for 1 min."
+    );
+    // A voice alone makes someone here: that, and that no face is seen (tests-9674's play of 24
+    // Dec, "who is at the desk?" from out of its sight).
+    here["people_in_view"] = json!(0);
+    here["seen"]["face_ms_ago"] = json!(136_000);
+    here["heard"]["spoke_ms_ago"] = json!(2_000);
+    assert_eq!(
+        now_note(&here),
+        "\nSomeone has been here with you for 1 min.\nYou see no face now. The last one you saw \
+         was 2 min ago. Someone last spoke here 2 s ago."
+    );
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {
@@ -5588,8 +5897,10 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         why: None,
         by: by.map(Into::into),
         by_ask: None,
+        from: None,
         at_us: 1,
         took_ms: 800,
+        undone: Vec::new(),
     }
 }
 
@@ -5660,6 +5971,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         let cut = Some(pai_msgs::CutHeard {
             line: "l-1".into(),
             heard: 14,
+            unheard: false,
         });
         let after = |id: &str, words: &str| Line {
             cut: cut.clone(),
@@ -5696,6 +6008,7 @@ async fn a_cut_with_no_words_is_the_models_to_answer() {
         cut: Some(pai_msgs::CutHeard {
             line: "l-1".into(),
             heard: 14,
+            unheard: false,
         }),
         ..line(id, "")
     };
@@ -5737,6 +6050,7 @@ async fn a_model_that_fails_a_sound_with_no_words_tells_nobody() {
             cut: Some(pai_msgs::CutHeard {
                 line: "l-1".into(),
                 heard: 14,
+                unheard: false,
             }),
             ..line("l-2", "")
         };
@@ -5769,6 +6083,7 @@ async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
             cut: Some(pai_msgs::CutHeard {
                 line: "l-1".into(),
                 heard: 14,
+                unheard: false,
             }),
             ..line("l-2", "")
         };
@@ -5900,7 +6215,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             "d-1.ab-1",
             "Nice to see you.",
             &[word_mark("m1", 3)],
-            true,
+            Some("h-1.2-3"),
             Duration::from_secs(3),
         )
     });
@@ -5928,6 +6243,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (Some(acts::SAY_SKILL), Some(true))
     );
     assert_eq!(body["answers"], true);
+    assert_eq!(body["answers_line"], "h-1.2-3");
     assert_eq!(body["marks"], json!([{"id": "m1", "at": 3}]));
     // An answer has longer to find a pause than the lamp's own words, within its claim.
     let start_before = body["start_before_us"].as_u64().unwrap();
@@ -6171,6 +6487,58 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
     assert!(older.decision.acts.is_empty());
     // Nothing asked for the first: the newer line's own answer is the one that may act.
     assert!(stage.asked().is_empty());
+}
+
+/// Reviewer 4's HOLD on the answer asked ahead: a second called line, over a first whose answer
+/// nobody heard, comes at once. The first asks nothing more, though its words had gone to the
+/// voice, whether its acts wait on that line or its model has yet to call them. The second is told
+/// what the first was and that nothing was asked for it.
+#[tokio::test]
+async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
+    for waits in [true, false] {
+        let stage =
+            Arc::new(Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))));
+        let hearing = Arc::new(Hearing::default());
+        let model = Scripted::new(vec![
+            Turn::says(&["Sure, a story. ", " ", " "])
+                .every(Duration::from_millis(100))
+                .calling("run_skill", json!({"skill": "story"})),
+            Turn::says(&["Sure, about a fox."]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            hearing.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hearing.newer(pai_msgs::TurnState::Speaking);
+        let (older, _rx) = asked_for(&mind, "l-196").await;
+        if waits {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+        }
+        hearing.newer(pai_msgs::TurnState::Ended);
+        hearing.judged(pai_msgs::TurnVerdict::Answered);
+        let next = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-196".into(),
+                heard: 0,
+                unheard: true,
+            }),
+            ..line("world-line-2", "about a fox")
+        };
+        hear(&mind, next).await;
+        let older = tokio::time::timeout(Duration::from_secs(2), older)
+            .await
+            .expect("the older answer ends")
+            .unwrap();
+        assert!(older.decision.acts.is_empty(), "waits {waits}");
+        assert!(stage.asked().is_empty(), "waits {waits}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        let system = &asked[1].system;
+        assert!(system.contains("- \"tell me a story\""), "{system}");
+        assert!(system.contains("asked for nothing"), "{system}");
+    }
 }
 
 /// The voice let the answer go while its acts waited (a stop, or a line it answered): they are not
@@ -6937,7 +7305,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     assert_eq!(said, ["Your package came. It's by the door."]);
     assert_eq!(
         *stage.said_answers.lock().unwrap(),
-        [false],
+        [None],
         "its own line answers nobody"
     );
     let asked = model.asked();
@@ -7144,7 +7512,8 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
     let asked = model.asked();
     assert!(asked[0].words.contains("tell her where the keys are"));
     // The voice is told so: the conversation the line is in doesn't hold its answer.
-    assert_eq!(*stage.said_answers.lock().unwrap(), [true]);
+    let answers = Some("h-18d2a.1f3-7".to_owned());
+    assert_eq!(*stage.said_answers.lock().unwrap(), [answers]);
     assert!(asked[0].words.ends_with("\"have you seen my keys?\""));
     assert!(
         !asked[0].system.contains("stream of thought"),
@@ -7158,6 +7527,479 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         bus_door::contract(&decision).unwrap().cause,
         pai_msgs::MindCause::Line
     );
+}
+
+/// A line the stream alone could tell was for the lamp is answered as any other, with the acts a
+/// person may ask for, and its words go to the voice by the mind's own asks: once, and never again.
+#[tokio::test]
+async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![Turn::says(&["It's on the shelf, ", "I think."])]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Aware(None)),
+        kept.clone(),
+        stage.clone(),
+    );
+    let asked = || line("h-1.2-3", "have you seen my keys?");
+    let heard = mind.hear_aloud(asked()).await.expect("answered");
+    assert_eq!(
+        (heard.ended, heard.decision.cause_id.as_str()),
+        (ended::WHOLE, "h-1.2-3")
+    );
+    let id = heard.decision.id;
+    let whole = "It's on the shelf, I think.".to_owned();
+    assert_eq!(
+        *stage.said.lock().unwrap(),
+        [(format!("{id}-s1"), whole.clone())]
+    );
+    assert_eq!(*stage.said_causes.lock().unwrap(), [id]);
+    let answers = Some("h-1.2-3".to_owned());
+    assert_eq!(*stage.said_answers.lock().unwrap(), [answers]);
+    assert_eq!(model.asked()[0].words, "have you seen my keys?");
+    assert!(!mind.speaking_aloud());
+    assert!(mind.hear_aloud(asked()).await.is_none());
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+}
+
+/// A story longer than one ask is said whole, a part at a time, each once the one before is over;
+/// one the person cut ends there.
+#[tokio::test]
+async fn a_long_answer_is_said_whole_in_parts_until_it_is_cut() {
+    let story: String = (1..=60)
+        .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
+        .collect();
+    for went in [Went::Did, Went::Cut] {
+        let stage = Arc::new(Stage {
+            says_end: Some(went),
+            ..Stage::default()
+        });
+        let model = Scripted::new(vec![Turn::says(&[&story])]);
+        let mind = Mind::new(
+            model,
+            Arc::new(Aware(None)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        mind.hear_aloud(line("h-1.2-3", "tell me a long story"))
+            .await
+            .expect("answered");
+        let said: Vec<String> = (stage.said.lock().unwrap().iter())
+            .map(|(_, text)| text.clone())
+            .collect();
+        assert!(said.iter().all(|text| text.len() <= 900));
+        if went == Went::Did {
+            assert_eq!(said.join(" "), story.trim());
+        } else {
+            assert_eq!(said.len(), 1);
+        }
+    }
+}
+
+/// A room for [`Mind::hear_aloud`]: a stop the person says, the lamp's last line, the world view.
+#[derive(Default)]
+struct Room {
+    judged: crate::held::Calls,
+    forgot_us: AtomicU64,
+    /// The lamp's last line has just been said to its end.
+    quiet_now: bool,
+    world: Mutex<Option<Value>>,
+}
+
+impl Senses for Room {
+    fn world(&self) -> Option<Value> {
+        self.world.lock().unwrap().clone()
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn forgot_us(&self) -> u64 {
+        self.forgot_us.load(Ordering::SeqCst)
+    }
+    fn stopped_us(&self) -> u64 {
+        self.judged.stopped_us()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let said = Own {
+            ago: Duration::ZERO,
+            theirs: false,
+            text: "Three o'clock.".to_owned(),
+            cut: false,
+        };
+        self.quiet_now.then_some(said).into_iter().collect()
+    }
+}
+
+/// A line said now, `ago_s` seconds back, as the stream took it.
+fn said_ago(id: &str, words: &str, ago_s: u64) -> Line {
+    Line {
+        why: Some(pai_msgs::CalledWhy::ForMe),
+        start_us: crate::clock::now_us().saturating_sub(ago_s * 1_000_000),
+        ..line(id, words)
+    }
+}
+
+/// A mind with the model, the room, the actors and the memory it was given.
+type InARoom = (Arc<Mind>, Arc<Scripted>, Arc<Room>, Arc<Stage>, Arc<Kept>);
+
+fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
+    let (room, kept) = (Arc::new(room), Arc::new(Kept::default()));
+    let stage = Arc::new(Stage {
+        says_end,
+        ..Stage::default()
+    });
+    let model = Scripted::new(turns);
+    let mind = Mind::new(model.clone(), room.clone(), kept.clone(), stage.clone());
+    (mind, model, room, stage, kept)
+}
+
+/// The stream's yes comes seconds late. A line begun since has its answer first: an older one never
+/// cuts it, and is answered after it (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_line_judged_late_is_answered_after_a_newer_one_and_never_cuts_it() {
+    let room = Room {
+        quiet_now: true,
+        ..Room::default()
+    };
+    let turns = vec![
+        Turn::says(&["Three o'clock."]),
+        Turn::says(&["On the shelf."]),
+    ];
+    let (mind, model, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+    let (newer, said) = hear(&mind, said_ago("h-1.2-4", "Hey Lamp, what time is it?", 1)).await;
+    assert_eq!(
+        (newer.said, said.concat().as_str()),
+        (true, "Three o'clock.")
+    );
+    let older = mind
+        .hear_aloud(said_ago("h-1.2-3", "where are my keys?", 3))
+        .await;
+    assert_eq!(older.expect("answered").decision.cause_id, "h-1.2-3");
+    assert_eq!(model.asked().len(), 2);
+    assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
+}
+
+/// One step says two lines were for the lamp: one answer, told of both, in either order.
+#[tokio::test]
+async fn two_lines_taken_together_get_one_answer_to_both() {
+    for newer_first in [false, true] {
+        let turns = vec![
+            Turn::says(&["Half past two, "]).every(Duration::from_millis(300)),
+            Turn::says(&["On the shelf, and it's three."]),
+        ];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let keys = said_ago("h-1.2-3", "I can't find my keys", 4);
+        let time = said_ago("h-1.2-4", "and what time is it?", 2);
+        if newer_first {
+            // The older one's yes comes as the newer is answered: it has an answer of its own after.
+            let (one, two) = tokio::join!(mind.hear_aloud(time), mind.hear_aloud(keys));
+            assert!(one.is_some() && two.is_some());
+            assert!(model.asked()[1].words.contains("I can't find my keys"));
+            assert_eq!(stage.said.lock().unwrap().len(), 2);
+        } else {
+            tokio::join!(mind.hear_aloud(keys), mind.hear_aloud(time));
+            let asked = model.asked();
+            let last = asked.last().unwrap();
+            assert!(last.words.contains("and what time is it?"));
+            assert!(
+                last.system.contains("I can't find my keys"),
+                "{}",
+                last.system
+            );
+            let said = stage.said.lock().unwrap().clone();
+            assert_eq!(said.len(), 1, "{said:?}");
+        }
+    }
+}
+
+/// The verdict of a "stop" that began to be said `ago_ms` before it came.
+fn stop_said(line: &str, ago_ms: u32) -> pai_msgs::CallVerdict {
+    pai_msgs::CallVerdict {
+        waited_ms: ago_ms,
+        at_us: crate::clock::now_us(),
+        ..judged_as(line, pai_msgs::CallKind::Stop)
+    }
+}
+
+/// A "stop" is never handed over as a line, and the voice ends by it only what it is saying: an
+/// answer that waits for the lamp's remark to end, or for its own first part, ends by it too
+/// (Reviewer 1 on #12831).
+#[tokio::test]
+async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
+    use pai_msgs::CallKind;
+    let story: String = (1..=40)
+        .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
+        .collect();
+    // While the lamp's own remark is said: nothing of the answer is.
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
+    let remark = "I wonder about that cat.".to_owned();
+    mind.say("d-9", 1, remark, &[], None, Duration::from_secs(1))
+        .await
+        .unwrap();
+    let asked = said_ago("h-1.2-3", "tell me a story", 3);
+    let stopping = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        room.judged.keep(&stop_said("h-1.2-5", 0));
+    };
+    tokio::join!(mind.hear_aloud(asked), stopping);
+    assert_eq!(stage.said.lock().unwrap().len(), 1, "the remark alone");
+    // A pause it isn't sure of may be "Hey Lamp" itself: it ends nothing.
+    let unsure = crate::held::Calls::default();
+    unsure.keep(&pai_msgs::CallVerdict {
+        unsure: true,
+        ..judged_as("h-1.2-5", CallKind::Pause)
+    });
+    assert_eq!(unsure.stopped_us(), 0);
+    // Between two parts: the part the voice may still have is taken back, and no more is asked.
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
+    let stopping = async {
+        while stage.said.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        room.judged.keep(&stop_said("h-1.2-5", 0));
+    };
+    let asked = said_ago("h-1.2-3", "tell me a story", 3);
+    tokio::join!(mind.hear_aloud(asked), stopping);
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    assert_eq!(stage.unsaid.lock().unwrap().len(), 1);
+}
+
+/// A stop's verdict comes after the stop, and one heard before its line had begun is told again with
+/// that line's id: what was said since the person began to say it is still answered (Reviewer 1 on
+/// #12831). A press stops as well, and only what was asked before it (Reviewer 4).
+#[tokio::test]
+async fn a_line_begun_after_a_stop_is_answered_though_the_stop_is_known_later() {
+    use pai_msgs::{GateStop, StopBy};
+    let answered = async |room: Room| {
+        let turns = vec![Turn::says(&["On the shelf."])];
+        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        mind.hear_aloud(said_ago("h-1.2-6", "I can't find my keys", 2))
+            .await;
+        stage.said.lock().unwrap().len()
+    };
+    let room = Room::default();
+    let early = pai_msgs::CallVerdict {
+        line: String::new(),
+        at_us: crate::clock::now_us() - 2_300_000,
+        ..stop_said("", 0)
+    };
+    room.judged.keep(&early);
+    room.judged.keep(&pai_msgs::CallVerdict {
+        settled: true,
+        ..stop_said("h-1.2-5", 2_500)
+    });
+    assert_eq!(answered(room).await, 1);
+    for (ago_us, by, said) in [
+        (1_000_000, StopBy::Touch, 0),
+        (3_000_000, StopBy::Touch, 1),
+        // One said comes by its verdict, which knows when it began.
+        (1_000_000, StopBy::Said, 1),
+    ] {
+        let room = Room::default();
+        room.judged.keep_press(&GateStop {
+            id: "touch-1".into(),
+            by,
+            at_us: crate::clock::now_us() - ago_us,
+        });
+        assert_eq!(answered(room).await, said, "{by:?} {ago_us}");
+    }
+}
+
+/// A stop said between two lines, and known only while one answer to both is made, ends that answer.
+/// The line said after the stop still has its own (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_stop_between_two_lines_answered_together_leaves_the_newer_one_its_answer() {
+    let turns = vec![
+        Turn::says(&["Never heard."]),
+        Turn::says(&["On the shelf, "]).every(Duration::from_secs(2)),
+        Turn::says(&["It's three."]),
+    ];
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Dropped), turns);
+    mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 5))
+        .await;
+    let stopping = async {
+        while model.asked().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        room.judged.keep(&stop_said("h-1.2-4", 3_000));
+    };
+    let time = said_ago("h-1.2-5", "and what time is it?", 1);
+    let (heard, ()) = tokio::join!(mind.hear_aloud(time), stopping);
+    let decision = heard.expect("answered").decision;
+    assert_eq!(decision.cause_id, "h-1.2-5");
+    assert_eq!(decision.also, Vec::<String>::new());
+    assert_eq!(model.asked().len(), 3);
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.last().unwrap().1, "It's three.");
+}
+
+/// The voice knows only of the lines it asks. One that went along with such a line whose answer
+/// nobody heard goes along with the next too, and with none after an answer that was heard
+/// (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_line_gone_along_with_one_nobody_heard_the_answer_to_goes_with_the_next() {
+    let turns = vec![
+        Turn::says(&["On the shelf."]),
+        Turn::says(&["Three."]),
+        Turn::says(&["Three, and on the shelf."]),
+        Turn::says(&["Hello."]),
+    ];
+    let (mind, model, _, _, _) = in_a_room(Room::default(), Some(Went::Dropped), turns);
+    mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 5))
+        .await;
+    let time = said_ago("h-1.2-4", "Hey Lamp, what time is it?", 3);
+    let (second, _) = hear(&mind, time.clone()).await;
+    assert_eq!(second.also, ["h-1.2-3"]);
+    // Nobody heard that one: the voice sends it with the next, and knows nothing of the first.
+    let mut third = said_ago("h-1.2-5", "Hey Lamp, are you there?", 1);
+    third.earlier = vec![pai_msgs::EarlierLine {
+        line: time.line,
+        words: time.words,
+        who: None,
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(pai_msgs::CalledWhy::Name),
+        },
+        start_us: time.start_us,
+        early: time.early,
+        face: time.face,
+    }];
+    let (third, _) = hear(&mind, third).await;
+    assert_eq!(third.also, ["h-1.2-3", "h-1.2-4"]);
+    // Heard: the next has nothing of them.
+    let (last, _) = hear(&mind, said_ago("h-1.2-6", "Hey Lamp, hi", 0)).await;
+    assert_eq!(last.also, Vec::<String>::new());
+    assert_eq!(model.asked().len(), 4);
+}
+
+/// Gone along with a line whose model failed, it waits by itself again; and a forget lets go of one
+/// that was put back, as it came before (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_line_gone_along_with_one_that_got_no_answer_waits_until_a_forget() {
+    let failing = Turn::says(&[])
+        .every(Duration::from_millis(300))
+        .ending(model::End::Failed);
+    let turns = vec![
+        Turn::says(&["Never heard."]),
+        failing,
+        Turn::says(&["On the shelf."]),
+    ];
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Dropped), turns);
+    let keys = said_ago("h-1.2-3", "where are my keys?", 5);
+    mind.hear_aloud(keys).await;
+    let time = said_ago("h-1.2-4", "Hey Lamp, what time is it?", 3);
+    let (time, _) = hear(&mind, time).await;
+    assert!(!time.said);
+    assert!(mind.waits("h-1.2-3"), "by itself again");
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    room.forgot_us
+        .store(crate::clock::now_us(), Ordering::SeqCst);
+    let (last, _) = hear(&mind, said_ago("h-1.2-6", "Hey Lamp, hi", 0)).await;
+    assert_eq!(last.also, Vec::<String>::new());
+}
+
+/// The voice's word that a part is over may be lost: the world view's last acts have it too, so a
+/// story goes on (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_lost_outcome_does_not_end_a_long_answer() {
+    let story: String = (1..=25)
+        .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
+        .collect();
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
+    let told = async {
+        for n in 1..=2 {
+            while stage.said.lock().unwrap().len() < n {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let last: Vec<Value> = (stage.said.lock().unwrap().iter())
+                .map(|(ask, _)| json!({"ask": ask, "act": "say", "outcome": "did"}))
+                .collect();
+            *room.world.lock().unwrap() = Some(json!({"self": {"last": last}}));
+        }
+    };
+    tokio::join!(mind.hear_aloud(said_ago("h-1.2-3", "a story", 3)), told);
+    let said: Vec<String> = (stage.said.lock().unwrap().iter())
+        .map(|(_, text)| text.clone())
+        .collect();
+    assert_eq!(said.join(" "), story.trim());
+}
+
+/// Words the voice took and never began are no answer: the decision says so, memory doesn't have
+/// them, and the next line is told that this one still waits (Reviewer 4 on #12831).
+#[tokio::test]
+async fn an_answer_nobody_heard_still_waits_and_goes_with_the_next_line() {
+    let turns = vec![Turn::says(&["On the shelf."]), Turn::says(&["It's three."])];
+    let (mind, model, _, stage, kept) = in_a_room(Room::default(), Some(Went::Dropped), turns);
+    let keys = said_ago("h-1.2-3", "where are my keys?", 3);
+    let heard = mind.hear_aloud(keys).await.expect("tried");
+    assert!(!heard.decision.said);
+    assert_eq!(heard.decision.quiet.as_deref(), Some("unsaid"));
+    assert_eq!(kept.all().last(), Some(&heard.decision));
+    assert!(stage.journalled.lock().unwrap().is_empty());
+    hear(&mind, said_ago("h-1.2-4", "Hey Lamp, what time is it?", 1)).await;
+    let system = &model.asked()[1].system;
+    assert!(system.contains("where are my keys?"), "{system}");
+    // Once: the line after has nothing of it.
+    assert!(!mind.waits("h-1.2-3"));
+}
+
+/// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, and a line
+/// called any other way is left to the voice.
+#[tokio::test]
+async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() {
+    use pai_msgs::{CallVerdict, HearingLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let stage = Arc::new(Stage::default());
+    let model = Scripted::new(vec![Turn::says(&["What is it?"])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = {
+        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+    };
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    for (n, (id, words)) in [("h-1.2-3", "hello there"), ("h-1.2-4", "guess what")]
+        .into_iter()
+        .enumerate()
+    {
+        let line = json!({"line": id, "final": true, "called": {"open": false},
+            "start_us": n + 1, "words": words});
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+    }
+    let mut settled = |id: &str, why: &str| {
+        let verdict = json!({"line": id, "called": {"open": true, "why": why}, "waited_ms": 9,
+            "at_us": 9, "settled": true});
+        call.publish_json(crate::clock::now_us(), &verdict).unwrap();
+    };
+    // Said again until the reader has begun: a kept topic holds the newest only.
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.said.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < by, "never answered");
+        settled("h-1.2-3", "window");
+        settled("h-1.2-4", "for_me");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap().unwrap();
+    let asked: Vec<String> = model.asked().into_iter().map(|ask| ask.words).collect();
+    assert_eq!(asked, ["guess what"]);
+    assert_eq!(stage.said.lock().unwrap()[0].1, "What is it?");
 }
 
 /// A `talk` names the line it answers by id only: its words are read from the lines the mind heard
@@ -7242,11 +8084,12 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     }
 }
 
-/// "Forget about the party" lets go of every line heard in the room, and not of what the lamp said.
+/// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
+/// to that very line too, though the voice tells it after the forget.
 /// A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
 #[cfg(not(target_os = "linux"))]
 #[test]
-fn a_forget_of_one_thing_lets_the_lines_heard_go_and_the_talk_goes_on() {
+fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
     use pai_msgs::{HearingLine, MemoryForgotOne, SaidLine};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -7275,11 +8118,20 @@ fn a_forget_of_one_thing_lets_the_lines_heard_go_and_the_talk_goes_on() {
         .publish_json(crate::clock::now_us(), &MemoryForgotOne {})
         .unwrap();
     assert_eq!(senses.heard_words("h-1.2-3"), None);
-    assert_eq!(senses.own_lines().len(), 1);
-    assert_eq!(senses.forgot_us(), 0);
+    assert_eq!(senses.own_lines(), []);
+    assert!(senses.forgot_us() > 0);
     std::thread::sleep(Duration::from_millis(2));
     hears("h-1.2-4");
     assert!(senses.heard_words("h-1.2-4").is_some());
+    for (answers, text) in [
+        ("h-1.2-3", "I've forgotten the party."),
+        ("h-1.2-4", "Friday it is."),
+    ] {
+        let line = json!({"text": text, "by": "lamp", "source": "reply", "answers": answers});
+        said.publish_json(crate::clock::now_us(), &line).unwrap();
+    }
+    let told: Vec<String> = senses.own_lines().into_iter().map(|own| own.text).collect();
+    assert_eq!(told, ["Friday it is."]);
 }
 
 #[test]
@@ -7610,6 +8462,24 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     assert_eq!(asked_of_act(&stage), [("nod".to_owned(), None)]);
 }
 
+/// A line whose words are those had while it was being said is told as such (contract 0.133), and
+/// any other is not.
+#[tokio::test]
+async fn a_line_of_early_words_is_told_as_one() {
+    for early in [true, false] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Ten past four."])]);
+        let line = Line {
+            early,
+            ..said_by("l-1", "what time is", Some(0))
+        };
+        hear(&mind, line).await;
+        let asked = model.asked();
+        assert_eq!(asked[0].words, "what time is");
+        let told = asked[0].system.contains("some may be wrong or missing");
+        assert_eq!(told, early, "{}", asked[0].system);
+    }
+}
+
 /// A request the next line began over comes beside it: the model is told both, with who said the
 /// first and how long ago, it is asked once, and its decision names both.
 #[tokio::test]
@@ -7620,11 +8490,13 @@ async fn a_line_with_an_earlier_one_answers_both() {
             line: "l-1".into(),
             words: "what's the weather?".into(),
             who: Some(0),
+            face: Some("f1".into()),
             called: pai_msgs::Called {
                 open: true,
                 why: Some(pai_msgs::CalledWhy::Name),
             },
             start_us: clock::now_us(),
+            early: true,
         }],
         ..said_by("l-2", "when does Lan come?", Some(1))
     };
@@ -7632,9 +8504,62 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].words, "when does Lan come?");
-    let told = "another person: \"what's the weather?\"";
+    let told = "ago, someone: \"what's the weather?\" (as first heard: some words may be wrong or \
+                missing)";
     assert!(asked[0].system.contains(told), "{}", asked[0].system);
+    assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
+}
+
+/// Who said an earlier line is told by the face, never by the place in the room: one id, or two the
+/// world has under one person, is the same person wherever they stand by now; two it has under two
+/// people in view are two; and of anything else nothing is said.
+#[tokio::test]
+async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
+    let another = "ago, another person, not the one speaking to you now: ";
+    for (theirs, now, told) in [
+        (Some("f1"), Some("f1"), "ago, the same person: "),
+        (Some("f1"), Some("f4"), "ago, the same person: "),
+        (Some("f1"), Some("f2"), another),
+        // Out of view by now, or their id let go: it may be the same one, come back.
+        (Some("f1"), Some("f9"), "ago, someone: "),
+        (None, Some("f1"), "ago, someone: "),
+        (None, None, "ago, someone: "),
+    ] {
+        let mut world = standing();
+        world["people"] =
+            json!([{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f2", "ids": ["f2"]}]);
+        let model = Scripted::new(vec![Turn::says(&["Eight degrees."])]);
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
+        let line = Line {
+            // The same place all along.
+            who: Some(0),
+            face: now.map(str::to_owned),
+            earlier: vec![pai_msgs::EarlierLine {
+                line: "l-1".into(),
+                words: "what's the weather?".into(),
+                who: Some(0),
+                face: theirs.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+            }],
+            ..line("l-2", "and tomorrow?")
+        };
+        hear(&mind, line).await;
+        let asked = model.asked();
+        let system = &asked[0].system;
+        assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
+    }
 }

@@ -11,8 +11,8 @@
 //! `person`, its source and until when on which clock. The actor that takes
 //! it ends it with exactly one `robot/outcome` whose `ask` is that id.
 use crate::brain_v3::{
-    Called, Fact, Opening, PersonSlot, check_code, check_facts, check_id, check_name, check_skill,
-    is_code,
+    Called, Fact, Opening, PersonSlot, check_code, check_face, check_facts, check_id, check_name,
+    check_skill, is_code,
 };
 use crate::{Claim, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
@@ -69,6 +69,9 @@ pub struct MindHearRequest {
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
+    /// The eyes' own id of the face `who` is, as `hearing/line`'s `face` (contract 0.140).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
     pub called: Called,
     pub start_us: u64,
     /// The mind's answer that was cut last, and how much of it was heard, so
@@ -85,6 +88,10 @@ pub struct MindHearRequest {
     /// answer (contract 0.121).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Its words are those speech to text had while the line was being said, as
+    /// `hearing/line`'s `sound.early` has it (contract 0.133).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 /// A line asked beside a newer one ([`MindHearRequest::earlier`]).
@@ -94,8 +101,14 @@ pub struct EarlierLine {
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
+    /// As [`MindHearRequest::face`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
     pub called: Called,
     pub start_us: u64,
+    /// As [`MindHearRequest::early`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 impl EarlierLine {
@@ -108,6 +121,7 @@ impl EarlierLine {
             ));
         }
         self.called.check()?;
+        check_face(self.face.as_deref(), self.who)?;
         if self.start_us == 0 {
             return invalid("earlier.start_us is 0".into());
         }
@@ -122,6 +136,10 @@ pub struct CutHeard {
     pub line: String,
     /// The characters of it played to their end, spaces left out.
     pub heard: u32,
+    /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
+    /// answer cut in its first words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unheard: bool,
 }
 
 impl MindHearRequest {
@@ -149,6 +167,7 @@ impl MindHearRequest {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         self.called.check()?;
+        check_face(self.face.as_deref(), self.who)?;
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
         }
@@ -402,8 +421,9 @@ pub struct MindMomentReply {
     /// Why nothing was said, by its short code; never when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The `voice/say` ask that carries the words, when something was said: its `robot/outcome` is
-    /// how a talk ended.
+    /// The `voice/say` ask that carries the first words; [`crate::MindDecision::says`] names every
+    /// one, and their ends are the talk's. Without `said`, the voice was asked and gave no answer:
+    /// that ask's own end tells whether they were said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub say: Option<String>,
 }
@@ -443,9 +463,6 @@ impl MindMomentReply {
         }
         if let Some(say) = &self.say {
             check_id("say", say)?;
-            if !self.said {
-                return invalid("a say of nothing said".into());
-            }
         }
         Ok(())
     }
@@ -634,6 +651,12 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
+    /// Up to the height in force: the lamp's own, or the one a person asked.
+    pub const STAND: &str = "stand";
+    /// Down to the folded pose.
+    pub const FOLD: &str = "fold";
+    /// Out of the way it sits at rest, and into another (contract 0.148).
+    pub const SHIFT: &str = "shift";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
@@ -642,8 +665,13 @@ impl BodyMoveRequest {
     /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
-    /// of these is refused for its name.
-    pub const NAMED: [&str; 43] = [
+    /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
+    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
+    /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
+    pub const NAMED: [&str; 46] = [
+        Self::STAND,
+        Self::FOLD,
+        Self::SHIFT,
         "nod",
         "headshake",
         "look_left",

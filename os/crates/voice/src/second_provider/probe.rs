@@ -1,28 +1,22 @@
 //! `pai-voice probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire]`:
 //! the second route's candidate services timed from where it runs, for the
-//! A/B against Gemini Live (the owner, 19 Oct). Each run asks every
-//! candidate in turn:
+//! A/B of 19 Oct. Each run asks every candidate in turn:
 //!
-//! - **chat**: the configured chat (`llm_*`, the relay on the lamps); Gemini
-//!   called directly (with a Google key, `worker::gemini_key`); through
-//!   OpenRouter, DeepSeek V4.1 Flash's 17 October snapshot and Gemini 3.6
-//!   Flash (and `openrouter_model` if it is another), each thinking least;
-//!   and on DeepSeek's own API each model its `/models` lists, thinking off
+//! - **chat**: the configured chat (`llm_*`, the relay on the lamps); on
+//!   DeepSeek's own API each model its `/models` lists, thinking off
 //!   and on; and with `deepseek_base_url` (or `PAI_SECOND_DEEPSEEK_BASE_URL`),
 //!   DeepSeek through the relay with the relay's credential, thinking off
 //!   (#1934). The character of `provider.json` and one fixed question; with
 //!   `--look`, once more with that JPEG as the question's picture (an image
 //!   part, as a look sends it), to each model that takes one. No tools are
 //!   declared.
-//! - **search**: OpenRouter's web plugin on its first candidate (to its
-//!   first event and its first search result), and DeepSeek's search (to its
-//!   answer, with the number of results).
-//! - **speech**: the configured voice and Gemini's speech model in the Live
-//!   route's voice, one fixed sentence each.
+//! - **search**: DeepSeek's search (to its answer, with the number of
+//!   results).
+//! - **speech**: the configured voice and Gemini's speech model in the
+//!   provider configuration's voice, one fixed sentence each.
 //!
-//! OpenRouter's and DeepSeek's keys are the unit's credentials
-//! (`openrouter.key`, `deepseek.key` in `CREDENTIALS_DIRECTORY`): run it as
-//! `systemd-run --pty -p LoadCredential=openrouter.key:… -p
+//! DeepSeek's key is the unit's credential (`deepseek.key` in
+//! `CREDENTIALS_DIRECTORY`): run it as `systemd-run --pty -p
 //! LoadCredential=deepseek.key:… pai-voice probe-cascade …`. A candidate
 //! without its key is left out, saying so.
 //!
@@ -49,7 +43,7 @@ use super::net::{
     routes::{self, Routes},
     search::Search,
 };
-use super::worker::{ChatRoute, RouteFlags, relay_routable};
+use super::worker::{ChatRoute, RouteFlags, SpeechRoute, relay_routable};
 
 pub mod cache;
 pub mod cut_in;
@@ -69,8 +63,7 @@ pub mod tools;
 pub mod when_asked;
 pub mod wire;
 use crate::second_config::{
-    CREDENTIALS_ENV, DEEPSEEK_CREDENTIAL, DEEPSEEK_TEXT_ONLY, Key, OPENROUTER_CREDENTIAL,
-    OPENROUTER_MODEL, OPENROUTER_SECOND_MODEL, SecondConfig, least_effort, unit_credential,
+    CREDENTIALS_ENV, DEEPSEEK_CREDENTIAL, DEEPSEEK_TEXT_ONLY, Key, SecondConfig, unit_credential,
 };
 use futures_util::{
     StreamExt,
@@ -85,7 +78,6 @@ pub const QUESTION: &str = "What's a nice thing to do on a rainy afternoon?";
 /// The question that goes with `--look`'s picture.
 pub const LOOK_QUESTION: &str = "What do you see in front of you?";
 /// What a search is asked: something only the web knows today.
-pub const SEARCH_QUESTION: &str = "What's the weather in Ho Chi Minh City today?";
 pub const SEARCH_QUERY: &str = "Ho Chi Minh City weather today";
 /// The sentence every voice says: a short first clause, as the route asks.
 pub const SENTENCE: &str = "Sure, I can help with that.";
@@ -424,10 +416,10 @@ pub fn speech_relay(config: &SecondConfig, routes: &Routes) -> Relay {
 }
 
 /// The route's own Gemini's relay (`gemini_base_url`) with `key`, as
-/// `PAI_SECOND_CHAT=gemini` or `PAI_SECOND_SPEECH=gemini` reaches it.
+/// `PAI_SECOND_SPEECH=gemini` reaches it.
 pub fn gemini_relay(config: &SecondConfig, routes: &Routes, key: &Key) -> Relay {
     let route = RouteFlags {
-        chat: Some(ChatRoute::Gemini),
+        speech: Some(SpeechRoute::Gemini),
         ..RouteFlags::default()
     };
     let routable = relay_routable(config, route, Some(key)).gemini;
@@ -512,20 +504,6 @@ pub async fn run(
     match super::worker::gemini_key(&provider, credentials.as_deref()) {
         Ok(key) => {
             let gemini = gemini_relay(&config, &routes, &key);
-            chats.push((
-                format!("chat=gemini({})", config.gemini.chat_model),
-                Arc::new(
-                    Chat::gemini(
-                        gemini.url(),
-                        &config.gemini.chat_model,
-                        key.expose(),
-                        none.clone(),
-                    )
-                    .map_err(io::Error::other)?,
-                ),
-                true,
-                Some(gemini.clone()),
-            ));
             voices.push((
                 format!(
                     "speech=gemini({},{})",
@@ -545,46 +523,6 @@ pub async fn run(
             ));
         }
         Err(error) => left_out("gemini", &error),
-    }
-    // OpenRouter: the owner's two candidates, and the configured one.
-    let mut searching: Vec<Candidate> = Vec::new();
-    match unit_credential(credentials.as_deref(), OPENROUTER_CREDENTIAL) {
-        Ok(key) => {
-            let mut models = vec![
-                OPENROUTER_MODEL.to_owned(),
-                OPENROUTER_SECOND_MODEL.to_owned(),
-            ];
-            if !models.contains(&config.hosted.openrouter_model) {
-                models.push(config.hosted.openrouter_model.clone());
-            }
-            for model in &models {
-                let effort = if *model == config.hosted.openrouter_model {
-                    config.hosted.openrouter_effort.as_str()
-                } else {
-                    least_effort(model)
-                };
-                let chat = |search| {
-                    Chat::openrouter(model, effort, key.expose(), none.clone(), search)
-                        .map(Arc::new)
-                        .map_err(io::Error::other)
-                };
-                chats.push((
-                    format!("chat=openrouter({model},{effort})"),
-                    chat(false)?,
-                    true,
-                    None,
-                ));
-                if searching.is_empty() {
-                    searching.push((
-                        format!("search=openrouter({model})"),
-                        chat(true)?,
-                        true,
-                        None,
-                    ));
-                }
-            }
-        }
-        Err(error) => left_out("openrouter", &error),
     }
     // DeepSeek's own API: each model it lists, thinking off and on.
     let mut deepseek_search = None;
@@ -655,17 +593,6 @@ pub async fn run(
                 relay.clone(),
             ));
         }
-    }
-    for (name, chat, _, relay) in &searching {
-        asks.push((
-            name.clone(),
-            chat.clone(),
-            vec![
-                Message::system(character.clone()),
-                Message::user(SEARCH_QUESTION),
-            ],
-            relay.clone(),
-        ));
     }
     let mut chat_kept: Vec<Kept> = asks.iter().map(|_| Kept::default()).collect();
     let mut voice_kept: Vec<Kept> = voices.iter().map(|_| Kept::default()).collect();
@@ -968,6 +895,39 @@ mod tests {
         assert!(!relay.told().contains("near"), "{}", relay.told());
         assert_eq!(config.tts_key.expose(), "k-relay");
         assert!(!format!("{config:?}").contains("AIza-planted"));
+    }
+
+    /// The same for the person's own Gradium or HeyGen voice: the probe's
+    /// speech is not routed to a near address, and their key is never the
+    /// key of any arm.
+    #[test]
+    fn an_own_gradium_or_heygen_voice_key_is_never_sent_to_the_relay() {
+        let mut config = config_at(
+            "probe-own-pcm-voice",
+            "k-relay",
+            "https://relay.invalid",
+            "https://relay.invalid",
+        );
+        let routes = Routes {
+            speech: Some("https://near.invalid/api/v1/ai".into()),
+            ..Routes::default()
+        };
+        assert!(matches!(speech_relay(&config, &routes), Relay::Near(_)));
+        for provider in [
+            crate::second_config::PcmProvider::Gradium,
+            crate::second_config::PcmProvider::HeyGen,
+        ] {
+            config.hosted.own_pcm_voice = Some(crate::second_config::OwnPcmVoice {
+                provider,
+                key: crate::second_config::Key::for_test("planted-pcm-8800"),
+                voice: "NoJdNY6JTz".into(),
+            });
+            let relay = speech_relay(&config, &routes);
+            assert_eq!(relay, Relay::Normal(config.tts_base_url.clone()));
+            assert!(!relay.told().contains("near"), "{}", relay.told());
+            assert_eq!(config.tts_key.expose(), "k-relay");
+            assert!(!format!("{config:?}").contains("planted-pcm"));
+        }
     }
 
     /// With the routes off the probe never asks for them, and its arms

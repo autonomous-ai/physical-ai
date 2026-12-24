@@ -12,8 +12,8 @@
 use crate::Error;
 use crate::catalogue::{Keyframe, add, blend, ease};
 use pai_msgs::{
-    BodyOffsets, ControlGesture, Faces, Gesture, ScheduleDue, TouchEvent, TouchGesture,
-    TouchSource, TouchState, Voice, VoiceMute,
+    BodyOffsets, ControlGesture, Faces, Gesture, HandHeld, ScheduleDue, ScheduleNotice, TouchEvent,
+    TouchGesture, TouchSource, TouchState, Voice, VoiceMute,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -172,6 +172,14 @@ pub struct Alive {
 /// back on: set this to `true`; a catalogue's `alive.work` then works as
 /// before, and `alive_engine.rs`'s PARKED (#5955) test comes back.
 const WORK_GATE: bool = false;
+
+/// PARKED (#12872, piece 4): the drift is off on every lamp whatever its
+/// catalogue says, since an updated lamp keeps the `alive.drift` its install
+/// wrote. It moved the head by a clock, and nothing the lamp saw, felt or
+/// thought was behind it. The breath goes on. The first idle film decides:
+/// then the drift's code goes, or this is `true` again and the PARKED
+/// (#12872) tests with it.
+const DRIFTS: bool = false;
 
 fn wrong(why: impl Into<String>) -> Error {
     Error(format!("alive: {}", why.into()))
@@ -655,7 +663,7 @@ pub(crate) struct Life {
     drifts: u64,
     anchor: Option<([f32; 2], u64)>,
     worked: Option<u64>,
-    /// What the one sleep rule says (`mood/state`'s `asleep`).
+    /// What the one sleep rule says (`world/state`'s `asleep`).
     /// `None` while it says nothing: the head stays as it is.
     rule_asleep: Option<bool>,
     /// When a reflex last had it up: see [`UP_FOR_US`].
@@ -1284,11 +1292,30 @@ impl Life {
         }
     }
 
+    /// The hands on the lamp now (`world/state`): the hand leaned into is
+    /// there while its contact is among them.
+    pub(crate) fn held(&mut self, stamp_us: u64, held: &[HandHeld]) {
+        let there = held.iter().any(|hand| {
+            hand.source == TouchSource::Head
+                && hand.contact_id.is_some()
+                && hand.contact_id == self.hand
+        });
+        if there {
+            self.hand_seen_us = Some(stamp_us);
+        } else {
+            self.hand = None;
+        }
+    }
+
     /// A reminder that has come due wakes it, once for each delivery.
     pub(crate) fn due(&mut self, due: &ScheduleDue) {
-        let Some(notice) = due.oldest.as_ref().filter(|_| due.enabled && due.ready) else {
-            return;
-        };
+        if let Some(notice) = due.oldest.as_ref().filter(|_| due.enabled && due.ready) {
+            self.due_notice(notice);
+        }
+    }
+
+    /// As [`Self::due`], the notice that is due now.
+    pub(crate) fn due_notice(&mut self, notice: &ScheduleNotice) {
         let key = (notice.id, notice.delivery);
         if self.last_due != Some(key) {
             self.last_due = Some(key);
@@ -1591,7 +1618,8 @@ impl Life {
         let body_quiet = self
             .body_moved_us
             .is_none_or(|at| now_us.saturating_sub(at) >= BODY_QUIET_US);
-        if allowed
+        if DRIFTS
+            && allowed
             && body_quiet
             && !self.own_held
             && self.drift_started.is_none()
@@ -1720,7 +1748,7 @@ mod routine_tests {
         }
     }
 
-    /// Asleep by the one sleep rule (`mood/state`'s `asleep`).
+    /// Asleep by the one sleep rule (`world/state`'s `asleep`).
     fn night(life: &mut Life) -> u64 {
         life.set_rule_asleep(Some(true));
         assert!(life.step(START, &resting()).asleep);

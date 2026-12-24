@@ -43,29 +43,17 @@ const MOST_NAMED: usize = 4;
 const SELFTEST: &str = "selftest";
 
 /// What the provider worker knows of the lamp's health, from
-/// `robot/health`, and what this session was told of it.
-#[derive(Debug)]
-pub struct HealthTold<S> {
+/// `robot/health`.
+#[derive(Debug, Default)]
+pub struct HealthTold {
     /// Each part seen `error`, since when (the worker's clock, µs).
     erring_since_us: BTreeMap<String, u64>,
     /// The parts that count now, by name; `None` when no fresh health is
     /// known.
     unwell: Option<Vec<String>>,
-    /// The session told, and what it was told.
-    told: Option<(S, Vec<String>)>,
 }
 
-impl<S> Default for HealthTold<S> {
-    fn default() -> Self {
-        Self {
-            erring_since_us: BTreeMap::new(),
-            unwell: None,
-            told: None,
-        }
-    }
-}
-
-impl<S: PartialEq> HealthTold<S> {
+impl HealthTold {
     /// The newest health, or `None` when none is fresh.
     pub fn seen(&mut self, health: Option<&Health>, now_us: u64) {
         let Some(health) = health else {
@@ -104,25 +92,6 @@ impl<S: PartialEq> HealthTold<S> {
         self.unwell = Some(unwell);
     }
 
-    /// The note for `session`, if one is due: the parts that count, when
-    /// this session has not been told them; that all is well again, when
-    /// it was told of some and none count now. Nothing when no fresh
-    /// health is known.
-    pub fn due(&self, session: &S) -> Option<String> {
-        let unwell = self.unwell.as_ref()?;
-        let told = self
-            .told
-            .as_ref()
-            .filter(|(told, _)| told == session)
-            .map(|(_, parts)| parts);
-        match told {
-            Some(parts) if parts == unwell => None,
-            Some(_) if unwell.is_empty() => Some(WELL_AGAIN.to_owned()),
-            None if unwell.is_empty() => None,
-            _ => Some(note(unwell)),
-        }
-    }
-
     /// The line for a turn that starts with nothing (the second route):
     /// the parts that count now, every turn while there are any; nothing
     /// when all is well or no fresh health is known.
@@ -132,17 +101,7 @@ impl<S: PartialEq> HealthTold<S> {
             .filter(|unwell| !unwell.is_empty())
             .map(|unwell| note(unwell))
     }
-
-    /// The note was given to `session`.
-    pub fn told(&mut self, session: S) {
-        if let Some(unwell) = &self.unwell {
-            self.told = Some((session, unwell.clone()));
-        }
-    }
 }
-
-/// What the model is told when its parts are well again.
-pub const WELL_AGAIN: &str = "(For you to know, not to answer: all your parts are working again.)";
 
 /// What the model is told of the parts that are not working right.
 pub fn note(parts: &[String]) -> String {
@@ -229,10 +188,7 @@ pub const READ_EVERY: Duration = Duration::from_secs(5);
 /// reads the bus every `every`. A turn takes the line from it
 /// ([`HealthTold::now`]) and never reads the bus itself. If the thread
 /// can't be started, nothing is ever told.
-pub fn watch(
-    bus: pai_bus::Bus,
-    every: Duration,
-) -> std::sync::Arc<std::sync::Mutex<HealthTold<()>>> {
+pub fn watch(bus: pai_bus::Bus, every: Duration) -> std::sync::Arc<std::sync::Mutex<HealthTold>> {
     let told = std::sync::Arc::new(std::sync::Mutex::new(HealthTold::default()));
     let kept = std::sync::Arc::downgrade(&told);
     let started = std::time::Instant::now();
@@ -320,10 +276,10 @@ mod tests {
 
     #[test]
     fn a_well_lamp_tells_nothing() {
-        let mut told = HealthTold::<u8>::default();
+        let mut told = HealthTold::default();
         for at in 0..100 {
             told.seen(Some(&well()), at * 5 * SEC);
-            assert_eq!(told.due(&1), None);
+            assert_eq!(told.now(), None);
         }
         // A warning, or a part briefly stale, is not unwell.
         let warned = health(
@@ -335,7 +291,7 @@ mod tests {
         );
         told.seen(Some(&warned), 600 * SEC);
         told.seen(Some(&warned), 900 * SEC);
-        assert_eq!(told.due(&1), None);
+        assert_eq!(told.now(), None);
     }
 
     #[test]
@@ -350,23 +306,18 @@ mod tests {
         );
         told.seen(Some(&broken), 0);
         told.seen(Some(&broken), 25 * SEC);
-        assert_eq!(told.due(&1), None, "not before half a minute");
+        assert_eq!(told.now(), None, "not before half a minute");
         told.seen(Some(&broken), 30 * SEC);
-        let note = told.due(&1).unwrap();
+        let note = told.now().unwrap();
         assert_eq!(
             note,
             "(For you to know, not to answer: not working right in you now: arm and head. Say so only if someone asks how you are or what's wrong; never bring it up yourself.)"
         );
-        // Told once a session, again in a new one.
-        told.told(1);
-        told.seen(Some(&broken), 35 * SEC);
-        assert_eq!(told.due(&1), None);
-        assert_eq!(told.due(&2).as_deref(), Some(note.as_str()));
     }
 
     #[test]
     fn the_self_tests_parts_are_named_by_their_own_names() {
-        let mut told = HealthTold::<u8>::default();
+        let mut told = HealthTold::default();
         let failed = health(
             vec![
                 item(
@@ -381,7 +332,7 @@ mod tests {
         );
         told.seen(Some(&failed), 0);
         told.seen(Some(&failed), 30 * SEC);
-        let note = told.due(&1).unwrap();
+        let note = told.now().unwrap();
         assert!(
             note.contains("in you now: SD card, light ring, camera."),
             "{note}"
@@ -391,61 +342,37 @@ mod tests {
 
     #[test]
     fn a_part_quiet_for_five_minutes_counts_and_a_short_restart_does_not() {
-        let mut told = HealthTold::<u8>::default();
+        let mut told = HealthTold::default();
         let restarting = health(vec![item("ears", Level::Stale, "", 6_000)], 6_000);
         told.seen(Some(&restarting), 0);
         told.seen(Some(&restarting), 60 * SEC);
-        assert_eq!(told.due(&1), None);
+        assert_eq!(told.now(), None);
         // Stale since boot (never heard well: `quiet_ms` 0) does not count.
         let never = health(vec![item("ears", Level::Stale, "", 400_000)], 0);
         told.seen(Some(&never), 400 * SEC);
-        assert_eq!(told.due(&1), None);
+        assert_eq!(told.now(), None);
         let stopped = health(vec![item("ears", Level::Stale, "", 300_000)], 300_000);
         told.seen(Some(&stopped), 700 * SEC);
         assert!(
-            told.due(&1)
-                .unwrap()
-                .contains("in you now: room microphone."),
+            told.now().unwrap().contains("in you now: room microphone."),
             "{:?}",
-            told.due(&1)
+            told.now()
         );
     }
 
     #[test]
-    fn well_again_is_told_once_to_the_session_that_was_told() {
+    fn an_old_health_tells_nothing_and_starts_the_wait_again() {
         let mut told = HealthTold::default();
         let broken = health(vec![item("eyes", Level::Error, "no frames", 0)], 0);
         told.seen(Some(&broken), 0);
         told.seen(Some(&broken), 30 * SEC);
-        told.told(1);
-        told.seen(Some(&well()), 40 * SEC);
-        assert_eq!(told.due(&1).as_deref(), Some(WELL_AGAIN));
-        // A session never told of it is told nothing.
-        assert_eq!(told.due(&2), None);
-        told.told(1);
-        assert_eq!(told.due(&1), None);
-        // An error that comes back waits its half minute again.
-        told.seen(Some(&broken), 50 * SEC);
-        assert_eq!(told.due(&1), None);
-        told.seen(Some(&broken), 80 * SEC);
-        assert!(told.due(&1).is_some());
-    }
-
-    #[test]
-    fn an_old_health_tells_nothing_and_starts_the_wait_again() {
-        let mut told = HealthTold::<u8>::default();
-        let broken = health(vec![item("eyes", Level::Error, "no frames", 0)], 0);
-        told.seen(Some(&broken), 0);
-        told.seen(Some(&broken), 30 * SEC);
-        assert!(told.due(&1).is_some());
+        assert!(told.now().is_some());
         // No fresh health: nothing is told, not even that all is well.
         told.seen(None, 35 * SEC);
-        assert_eq!(told.due(&1), None);
-        told.told(1);
-        assert_eq!(told.due(&1), None);
+        assert_eq!(told.now(), None);
         told.seen(Some(&broken), 40 * SEC);
-        assert_eq!(told.due(&1), None, "the half minute starts again");
-        assert_eq!(HealthTold::<u8>::default().due(&1), None);
+        assert_eq!(told.now(), None, "the half minute starts again");
+        assert_eq!(HealthTold::default().now(), None);
     }
 
     #[test]
@@ -459,7 +386,7 @@ mod tests {
             .publisher_declared(Health::TOPIC, &Health::declaration(), "health")
             .unwrap();
         says.publish_json(0, &broken).unwrap();
-        let mut told = HealthTold::<u8>::default();
+        let mut told = HealthTold::default();
         // Past its 15 s, the same value is not read at all.
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -473,42 +400,14 @@ mod tests {
         drop(says);
         std::fs::remove_dir_all(&root).unwrap();
         let started = std::time::Instant::now();
-        assert!(told.due(&1).unwrap().contains("in you now: camera."));
+        assert!(told.now().unwrap().contains("in you now: camera."));
         assert!(started.elapsed() < Duration::from_millis(5));
         assert_eq!(read(&bus), None);
     }
 
     #[test]
-    fn told_once_for_a_set_however_many_turns_and_again_when_it_changes() {
-        let mut told = HealthTold::default();
-        let eyes = health(vec![item("eyes", Level::Error, "no frames", 0)], 0);
-        told.seen(Some(&eyes), 0);
-        told.seen(Some(&eyes), 30 * SEC);
-        assert!(told.due(&7).is_some());
-        told.told(7);
-        for at in 7..40 {
-            told.seen(Some(&eyes), at * 5 * SEC);
-            assert_eq!(told.due(&7), None, "turn at {at}");
-        }
-        let both = health(
-            vec![
-                item("eyes", Level::Error, "no frames", 0),
-                item("body", Level::Error, "elbow is too warm", 0),
-            ],
-            0,
-        );
-        told.seen(Some(&both), 200 * SEC);
-        told.seen(Some(&both), 230 * SEC);
-        assert!(
-            told.due(&7)
-                .unwrap()
-                .contains("in you now: camera, arm and head.")
-        );
-    }
-
-    #[test]
     fn the_second_routes_line_is_there_every_turn_while_unwell_and_only_then() {
-        let mut told = HealthTold::<()>::default();
+        let mut told = HealthTold::default();
         assert_eq!(told.now(), None);
         told.seen(Some(&well()), 0);
         assert_eq!(told.now(), None);
@@ -576,7 +475,7 @@ mod tests {
     /// article, and never as the raw token.
     #[test]
     fn the_voice_route_is_told_as_the_voices_connection() {
-        let mut told = HealthTold::<u8>::default();
+        let mut told = HealthTold::default();
         let failed = health(
             vec![
                 item(
@@ -594,7 +493,7 @@ mod tests {
         );
         told.seen(Some(&failed), 0);
         told.seen(Some(&failed), 30 * SEC);
-        let note = told.due(&1).unwrap();
+        let note = told.now().unwrap();
         assert!(
             note.contains("in you now: the voice's connection, volume and light commands."),
             "{note}"

@@ -1,14 +1,6 @@
-use pai_gemini::{Error, wire};
-use pai_voice::config::{CHAT_INSTRUCTION, ProviderConfig};
+use pai_voice::config::ProviderConfig;
 use serde_json::{Value, json};
 
-/// The care line (#7689) is always on: every route's instruction ends with it.
-fn with_care_line(character: &str) -> String {
-    format!(
-        "{character}\n\n{}",
-        pai_voice::care_line::instruction(&pai_voice::care_line::line_now())
-    )
-}
 use std::{
     fs::{self, DirBuilder, OpenOptions},
     io::{self, Write},
@@ -63,88 +55,10 @@ impl Private {
     fn write(&self, value: &Value) {
         fs::write(&self.config, serde_json::to_vec(value).unwrap()).unwrap();
     }
-    fn setup(&self, value: &Value) -> Value {
-        self.write(value);
-        let session = ProviderConfig::load(&self.config)
-            .unwrap()
-            .into_session()
-            .unwrap();
-        assert!(!format!("{session:?}").contains(MARKER));
-        let encoded = wire::encode_setup(&session).unwrap();
-        assert!(!encoded.contains(MARKER));
-        assert!(!encoded.contains(self.credential.to_str().unwrap()));
-        serde_json::from_str(&encoded).unwrap()
-    }
-    fn invalid_session(&self, value: &Value) {
-        self.write(value);
-        let error = ProviderConfig::load(&self.config)
-            .unwrap()
-            .into_session()
-            .unwrap_err();
-        assert_eq!(
-            error.downcast_ref::<Error>(),
-            Some(&Error::InvalidConfiguration)
-        );
-        assert!(!error.to_string().contains(MARKER));
-    }
 }
 impl Drop for Private {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
-#[test]
-fn private_file_to_setup_preserves_explicit_model_thinking_and_language() {
-    let fixture = Private::new();
-    let mut value = fixture.value();
-    value["model"] = json!("gemini-3.8-live-extended-thinking");
-    value["thinking_level"] = json!("LOW");
-    value["language_code"] = json!("en-US");
-    let setup = fixture.setup(&value);
-    assert_eq!(
-        setup["setup"]["model"],
-        "models/gemini-3.8-live-extended-thinking"
-    );
-    assert_eq!(
-        setup["setup"]["generationConfig"],
-        json!({
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}},
-                "languageCode": "en-US"
-            },
-            "thinkingConfig": {"thinkingLevel": "LOW", "includeThoughts": false}
-        })
-    );
-    assert_eq!(
-        setup["setup"]["systemInstruction"],
-        json!({"parts": [{"text": with_care_line(CHAT_INSTRUCTION)}]})
-    );
-    assert!(setup["setup"].get("thinkingConfig").is_none());
-    assert_eq!(setup["setup"]["inputAudioTranscription"], json!({}));
-    assert_eq!(setup["setup"]["outputAudioTranscription"], json!({}));
-}
-
-#[test]
-fn omitted_or_null_options_preserve_existing_setup_and_authentication_choices() {
-    let fixture = Private::new();
-    let default = fixture.setup(&fixture.value());
-    assert_eq!(default["setup"]["model"], "models/gemini-3.8-live");
-    assert_eq!(
-        default["setup"]["generationConfig"],
-        json!({
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}}
-        })
-    );
-    for authentication in ["api_key", "bearer", "ephemeral"] {
-        let mut value = fixture.value();
-        value["authentication"] = json!(authentication);
-        assert_eq!(fixture.setup(&value), default);
-        value["thinking_level"] = Value::Null;
-        value["language_code"] = Value::Null;
-        assert_eq!(fixture.setup(&value), default);
     }
 }
 
@@ -239,36 +153,6 @@ fn typed_load_rejects_malformed_levels_and_language_types() {
 }
 
 #[test]
-fn session_conversion_rejects_known_unsupported_combinations_and_invalid_tags() {
-    let fixture = Private::new();
-    let mut plain = fixture.value();
-    plain["thinking_level"] = json!("LOW");
-    fixture.invalid_session(&plain);
-    let mut minimal = fixture.value();
-    minimal["model"] = json!("gemini-3.8-live-extended-thinking");
-    minimal["thinking_level"] = json!("MINIMAL");
-    fixture.invalid_session(&minimal);
-    for language in ["", "en_US", " en-US", "en--US", "en\nUS", "en-u-ca-gregory"] {
-        let mut value = fixture.value();
-        value["language_code"] = json!(language);
-        fixture.invalid_session(&value);
-    }
-    let mut unknown = fixture.value();
-    unknown["model"] = json!("proxy-extended-thinking-alias");
-    unknown["thinking_level"] = json!("MINIMAL");
-    unknown["language_code"] = json!("vi");
-    let setup = fixture.setup(&unknown);
-    assert_eq!(
-        setup["setup"]["generationConfig"]["thinkingConfig"]["thinkingLevel"],
-        "MINIMAL"
-    );
-    assert_eq!(
-        setup["setup"]["generationConfig"]["speechConfig"]["languageCode"],
-        "vi"
-    );
-}
-
-#[test]
 fn configuration_must_be_private_bounded_regular_and_not_a_symlink() {
     let fixture = Private::new();
     fixture.write(&fixture.value());
@@ -295,73 +179,4 @@ fn configuration_must_be_private_bounded_regular_and_not_a_symlink() {
         ProviderConfig::load(&fixture.config).err().unwrap().kind(),
         io::ErrorKind::InvalidInput
     );
-}
-
-#[test]
-fn credential_file_guards_and_redacted_failures_are_preserved() {
-    let fixture = Private::new();
-    fixture.write(&fixture.value());
-    fs::set_permissions(&fixture.credential, fs::Permissions::from_mode(0o644)).unwrap();
-    assert!(
-        ProviderConfig::load(&fixture.config)
-            .unwrap()
-            .into_session()
-            .is_err()
-    );
-    fs::set_permissions(&fixture.credential, fs::Permissions::from_mode(0o600)).unwrap();
-    fs::write(&fixture.credential, vec![b'x'; 4099]).unwrap();
-    assert!(
-        ProviderConfig::load(&fixture.config)
-            .unwrap()
-            .into_session()
-            .is_err()
-    );
-    fs::write(&fixture.credential, MARKER).unwrap();
-    let link = fixture.root.join("credential-link");
-    symlink(&fixture.credential, &link).unwrap();
-    let mut value = fixture.value();
-    value["credential_file"] = json!(link);
-    fixture.write(&value);
-    assert!(
-        ProviderConfig::load(&fixture.config)
-            .unwrap()
-            .into_session()
-            .is_err()
-    );
-    value["credential_file"] = json!(fixture.root);
-    fixture.write(&value);
-    assert!(
-        ProviderConfig::load(&fixture.config)
-            .unwrap()
-            .into_session()
-            .is_err()
-    );
-    for invalid in [format!(" {MARKER}"), format!("{MARKER}\nInjected: value")] {
-        fs::write(&fixture.credential, invalid).unwrap();
-        fixture.invalid_session(&fixture.value());
-    }
-}
-
-#[test]
-fn camera_instruction_is_explicit_without_changing_model_voice_or_turn_policy() {
-    let fixture = Private::new();
-    let ordinary = fixture.setup(&fixture.value());
-    let session = ProviderConfig::load(&fixture.config)
-        .unwrap()
-        .into_session_with_camera(true)
-        .unwrap();
-    let visual: Value = serde_json::from_str(&wire::encode_setup(&session).unwrap()).unwrap();
-    assert_eq!(
-        visual["setup"]["systemInstruction"],
-        json!({"parts":[{"text":with_care_line(pai_voice::config::CAMERA_CHAT_INSTRUCTION)}]})
-    );
-    for field in [
-        "model",
-        "generationConfig",
-        "realtimeInputConfig",
-        "inputAudioTranscription",
-        "outputAudioTranscription",
-    ] {
-        assert_eq!(visual["setup"][field], ordinary["setup"][field], "{field}");
-    }
 }

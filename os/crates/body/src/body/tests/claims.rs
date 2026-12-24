@@ -59,8 +59,23 @@ impl Fixture {
         }
     }
     fn ask(&mut self, id: &str, name: &str, priority: Priority, clock: &str, until: u64) -> bool {
-        let body = serde_json::json!({"id":id,"cause":"line-1","move":name,
+        self.ask_at(id, name, None, priority, clock, until)
+    }
+    /// The same, at the asker's `level`.
+    fn ask_at(
+        &mut self,
+        id: &str,
+        name: &str,
+        level: Option<u8>,
+        priority: Priority,
+        clock: &str,
+        until: u64,
+    ) -> bool {
+        let mut body = serde_json::json!({"id":id,"cause":"line-1","move":name,
         "claim":{"source":"mind","priority":priority,"clock_id":clock,"until_us":until}});
+        if let Some(level) = level {
+            body["level"] = level.into();
+        }
         let reply: BodyMoveReply =
             serde_json::from_value(self.client.call(id, &body, Duration::from_secs(2)).unwrap())
                 .unwrap();
@@ -167,7 +182,6 @@ fn a_look_to_a_side_is_a_real_one_and_level_1_a_glance() {
         ("look_left", 2, -200, -60),
         ("look_right", 2, 200, 60),
         ("look_down", 0, 100, 40),
-        ("look_up", 0, -40, -40),
     ] {
         let most = |clip: &clips::Clip| {
             let at = |frame: &&[i16; 5]| frame[axis].abs();
@@ -181,12 +195,39 @@ fn a_look_to_a_side_is_a_real_one_and_level_1_a_glance() {
         assert_eq!((look.name, glance.name), (name, name));
         assert_eq!(look.frames[0], [0; 5]);
         assert_eq!(look.frames.last(), Some(&[0; 5]));
-        if far != near {
-            let there = look.frames.iter().filter(|frame| frame[axis] == far);
-            assert!(there.count() * 100 >= 1_200, "{name}");
-        }
+        let there = look.frames.iter().filter(|frame| frame[axis] == far);
+        assert!(there.count() * 100 >= 1_200, "{name}");
     }
     assert!(clips::look("nod", None).is_none());
+}
+
+/// A look up is seen though a standing head has no room above it: by the
+/// lamp's own geometry the arm alone tilts the camera more than 7 degrees up
+/// and lifts it, without taking it back by more than a centimetre; and it is
+/// held over a second. Level 1 stays the head's glance.
+#[test]
+fn a_look_up_is_made_by_the_arm() {
+    let (look, glance) = (
+        clips::look("look_up", None).unwrap(),
+        clips::look("look_up", Some(1)).unwrap(),
+    );
+    assert_eq!((look.name, glance.name), ("look_up", "look_up"));
+    assert!(clips::LOOKS.contains(glance));
+    assert_eq!(look.frames[0], [0; 5]);
+    assert_eq!(look.frames.last(), Some(&[0; 5]));
+    let most = look.frames[look.frames.len() / 2];
+    let there = look.frames.iter().filter(|frame| **frame == most);
+    assert!(there.count() * 100 >= 1_200);
+    let stand = crate::aim::SHAPES[0].1.map(f32::from);
+    let mut arm = stand;
+    arm[1] += f32::from(most[3]);
+    arm[2] += f32::from(most[4]);
+    let (way, at) = crate::aim::camera(stand);
+    let (up, there) = crate::aim::camera(arm);
+    let degrees = |way: [f64; 3]| way[2].asin().to_degrees();
+    assert!(degrees(up) - degrees(way) > 7.0, "{up:?} from {way:?}");
+    assert!(there[2] > at[2], "{there:?} from {at:?}");
+    assert!(at[0] - there[0] < 0.01, "{there:?} from {at:?}");
 }
 
 /// A lean asked through `body/move` is said done once it is in
@@ -324,6 +365,10 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if name == Request::SHIFT {
+            // Every other move stands this folded lamp up first.
+            assert_eq!(end.outcome, Went::Dropped);
+            assert_eq!(end.why.as_deref(), Some("not_standing"));
         } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
             // As recorded, an arm-heavy v1 move may be refused whole by V1's
             // anti-tip rule from this pose; never played cut.
@@ -605,10 +650,6 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
     target.observe(now, seen, Some(lens), [20., 0.]);
     let turn = target.turn(now, lens, [0., 0.]).unwrap();
     assert_eq!(turn, [-151., 100.]);
-    let clip = clips::face_look(turn);
-    assert_eq!(clip.frames[8], [100, 0, -160, 0, 0]);
-    assert_eq!(clip.frames[0], [0; 5]);
-    assert_eq!(clip.frames.last(), Some(&[0; 5]));
     assert!(
         target
             .turn(
@@ -764,6 +805,8 @@ fn same_named_asks_get_distinct_results_and_the_person_wins() {
         .map(|e| (e.ask.as_str(), e.outcome, e.by.as_deref()))
         .collect();
     assert_eq!(ends[0].what, "move.called", "{summary:?}");
+    assert_eq!(ends[0].from, Some(pai_msgs::OutcomeFrom::Reflex));
+    assert!(ends[1..].iter().all(|end| end.from.is_none()));
     assert_eq!(ends[0].outcome, Went::Did);
     assert_eq!(
         summary[1..],
@@ -1360,6 +1403,52 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
     }
 }
 
+/// #12872, contract 0.148: `body/now` says since when it sits as it sits, whatever its head plays
+/// meanwhile, and anew once it has changed how it sits.
+#[test]
+fn how_long_it_has_sat_so_is_said_beside_what_plays() {
+    use pai_msgs::BodyNow;
+    let f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "thought", BodyNow::TYPE)
+        .unwrap();
+    // The first said that is as wanted; each change is said at once and again each second.
+    let mut until = |sits: bool, plays: bool| {
+        for _ in 0..4 {
+            let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+            let said: BodyNow = message.parse().unwrap();
+            said.check().unwrap();
+            if (said.sits_since_us.is_some(), said.other) == (sits, plays) {
+                return said.sits_since_us;
+            }
+        }
+        panic!("never said: sits {sits}, plays {plays}");
+    };
+    let sits = |sits, nods: bool| Glimpse {
+        sits,
+        gesture: nods.then_some("nod"),
+        gesture_asked: nods,
+        ..Default::default()
+    };
+    assert_eq!(until(false, false), None);
+    let before = pai_bus::monotonic_us();
+    f.door.borrow_mut().step(&sits(true, false), &[]);
+    let since = until(true, false).unwrap();
+    assert!((before..=pai_bus::monotonic_us()).contains(&since));
+    f.door.borrow_mut().step(&sits(true, true), &[]);
+    assert_eq!(
+        until(true, true),
+        Some(since),
+        "a nod is no other way of sitting"
+    );
+    f.door.borrow_mut().step(&sits(false, true), &[]);
+    assert_eq!(until(false, true), None);
+    f.door.borrow_mut().step(&sits(true, false), &[]);
+    assert!(until(true, false).unwrap() > since);
+}
+
 #[test]
 fn a_call_with_a_face_has_one_reflex_without_a_glance() {
     let mut f = Fixture::new("pai-mind.service");
@@ -1690,8 +1779,12 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
 
 /// `name` played three times on a standing lamp, whose head's pitch cannot
 /// lift (go under) `stop`: each end, and how far that head went in it.
-fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
-    played_within(stop, name, gesture_limits())
+fn played_against(
+    stop: Option<f32>,
+    name: &str,
+    level: Option<u8>,
+) -> Vec<(Went, Option<String>, u16)> {
+    played_within(stop, name, level, gesture_limits())
 }
 
 /// As [`played_against`], under `limits` (with the product's give-way and
@@ -1699,14 +1792,28 @@ fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u
 fn played_within(
     stop: Option<f32>,
     name: &str,
+    level: Option<u8>,
     limits: Limits,
+) -> Vec<(Went, Option<String>, u16)> {
+    played_on(name, level, limits, |lamp| {
+        lamp.floor = stop.map(|at| (PITCH, at, 60));
+    })
+}
+
+/// As [`played_within`], on a lamp `set` as the test wants it.
+fn played_on(
+    name: &str,
+    level: Option<u8>,
+    limits: Limits,
+    set: impl FnOnce(&mut Lamp),
 ) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
-        assert!(f.ask(
+        assert!(f.ask_at(
             id,
             name,
+            level,
             Priority::Conversation,
             pai_bus::kernel_boot_id().unwrap(),
             pai_bus::monotonic_us() + 25_000_000
@@ -1716,7 +1823,7 @@ fn played_within(
     let (mut lamp, mut clock) = folded(Duration::from_secs(45));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
-    lamp.floor = stop.map(|at| (PITCH, at, 60));
+    set(&mut lamp);
     let time = clock.time.clone();
     let mut next = Duration::from_secs(12);
     let mut spans: Vec<(u16, u16)> = Vec::new();
@@ -1773,19 +1880,20 @@ fn played_within(
 
 /// The main test lamp's head lifts no farther than about 1,904 (21 Dec,
 /// #11876), and its body told each `look_up` as done, the head never having
-/// moved. A nod there still goes down, and a look to the side is the base's.
+/// moved. A nod there still goes down, a look to the side is the base's, and
+/// a look up that isn't a glance is the arm's.
 #[test]
 fn a_move_the_head_could_not_make_is_not_told_as_done() {
     let servo = Some("servo".to_owned());
-    for (outcome, why, went) in played_against(Some(1_904.0), "look_up") {
+    for (outcome, why, went) in played_against(Some(1_904.0), "look_up", Some(1)) {
         assert_eq!((outcome, &why, went), (Went::Failed, &servo, 0));
     }
-    for name in ["nod", "look_down", "look_left"] {
-        for (outcome, why, _) in played_against(Some(1_904.0), name) {
+    for name in ["nod", "look_down", "look_left", "look_up"] {
+        for (outcome, why, _) in played_against(Some(1_904.0), name, None) {
             assert_eq!((outcome, why), (Went::Did, None), "{name}");
         }
     }
-    for (outcome, why, went) in played_against(None, "look_up") {
+    for (outcome, why, went) in played_against(None, "look_up", Some(1)) {
         assert_eq!((outcome, why), (Went::Did, None));
         assert!(went >= 35, "{went}");
     }
@@ -1804,14 +1912,30 @@ fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
         pitch_floor: 1_900,
         ..gesture_limits()
     };
-    for (outcome, why, went) in played_within(None, "look_up", held) {
+    for (outcome, why, went) in played_within(None, "look_up", Some(1), held) {
         assert_eq!((outcome, &why), (Went::Failed, &reach));
         assert!(went <= 5, "{went}");
     }
-    for name in ["nod", "look_left"] {
-        for (outcome, why, _) in played_within(None, name, held) {
+    for name in ["nod", "look_left", "look_up"] {
+        for (outcome, why, _) in played_within(None, name, None, held) {
             assert_eq!((outcome, why), (Went::Did, None), "{name}");
         }
+    }
+}
+
+/// A `look_up` whose shoulder and elbow are both blocked where they stand, the
+/// head with no room above it. The body wrote the whole look before it told
+/// the stalled joints to stop pushing, so it's the servos that didn't follow,
+/// never the body's own reach (Peter-actor's read, #12831 c8025395969).
+#[test]
+fn a_look_up_with_the_arm_blocked_is_not_told_as_the_bodys_reach() {
+    let ends = played_on("look_up", None, gesture_limits(), |lamp| {
+        lamp.floor = Some((PITCH, 1_904.0, 60));
+        lamp.walls = vec![(1, 2_654.0), (2, 2_604.0)];
+    });
+    for (outcome, why, _) in ends {
+        assert_ne!(outcome, Went::Did);
+        assert_ne!(why.as_deref(), Some("reach"));
     }
 }
 
@@ -1964,6 +2088,10 @@ fn after_a_turn(
     let mut ends: Vec<_> = (0..2)
         .map(|_| f.next())
         .inspect(|end| {
+            // Only one that came with no id of its asker's says what it came from.
+            let unasked = !["dance", "next"].contains(&end.ask.as_str());
+            let from = unasked.then_some(pai_msgs::OutcomeFrom::Other);
+            assert_eq!(end.from, from, "{end:?}");
             // One that lost to the other says which ask that was.
             let lost = [Some("replaced"), Some(Request::PLAYING)].contains(&end.why.as_deref());
             let other = if end.ask == "dance" { "next" } else { "dance" };
@@ -2135,4 +2263,225 @@ fn a_move_whose_turn_came_waits_until_the_lamp_stands() {
         a_nod_as_it_stands(true, down),
         (Went::Failed, Some("not_standing".to_owned()))
     );
+}
+
+/// How the lamp stood each step, and how each ask ended: `(ask, went, why, by_ask)`.
+struct Stood {
+    at: Vec<(Duration, f32)>,
+    ends: Vec<(String, Went, Option<String>, Option<String>)>,
+}
+impl Stood {
+    fn when(&self, seconds: u64) -> f32 {
+        let at = Duration::from_secs(seconds);
+        self.at.iter().find(|(now, _)| *now >= at).unwrap().1
+    }
+    fn end(&self, ask: &str) -> (Went, Option<&str>, Option<&str>) {
+        let mut ends = self.ends.iter().filter(|end| end.0 == ask);
+        let (_, went, why, by_ask) = ends
+            .next()
+            .unwrap_or_else(|| panic!("{ask}: no end in {:?}", self.ends));
+        assert!(ends.next().is_none(), "{ask}: told twice");
+        (*went, why.as_deref(), by_ask.as_deref())
+    }
+}
+
+/// A lamp whose own clocks keep it up 10 s, asked by `pai-act` for these moves (when, name, and what
+/// each takes the place of, each ask with its move's name), with `more` around it.
+fn stood(
+    seconds: u64,
+    asks: &[(u64, &'static str, Option<&str>)],
+    mood: impl Fn(u64) -> Mood,
+    more: impl Fn(u64, Asked) -> Asked,
+) -> Stood {
+    let mut f = Fixture::new("pai-act.service");
+    let frames: Vec<[i16; 5]> = (0..=30)
+        .map(|at| {
+            [
+                0,
+                0,
+                ((at as f32 / 30.0 * std::f32::consts::PI).sin() * 100.0) as i16,
+                0,
+                0,
+            ]
+        })
+        .collect();
+    let drawn = json!({"step_ms": 100, "frames": frames});
+    let mut due = std::collections::VecDeque::new();
+    for (at, name, instead) in asks {
+        let mut ask = json!({"instead": instead, "claim": {
+            "source": "mind", "priority": Priority::Conversation,
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 25_000_000}});
+        if *name != "wave" {
+            ask["drawn"] = Value::Null;
+        }
+        let reply = f.draw(name, name, &drawn, ask);
+        assert!(reply.accepted, "{name}: {reply:?}");
+        due.push_back((Duration::from_secs(*at), f.door.borrow().take().unwrap()));
+    }
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let heard = clock.time.clone();
+    let mut at = Vec::new();
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 10)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((mood(heard.get().as_secs()), 0)),
+        || {
+            let next = due.front().is_some_and(|(at, _)| time.get() >= *at);
+            let (clip, by, source) = match next.then(|| due.pop_front()).flatten() {
+                Some((_, (clip, by, source))) => (Some(clip), by, Some(source)),
+                None => (None, Priority::Conversation, None),
+            };
+            let asked = Asked {
+                gesture: clip,
+                deadlines: f.door.borrow().deadlines(),
+                ..Asked::default()
+            };
+            (more(time.get().as_secs(), asked), by, source)
+        },
+        |g| {
+            at.push((seen_at.get(), g.stand));
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let mut ends: Vec<(String, Went, Option<String>, Option<String>)> = Vec::new();
+    // Every ask's end, however far behind a loaded computer tells them, and then any told twice.
+    let all = |ends: &[(String, _, _, _)]| {
+        let told = |name: &str| ends.iter().any(|end| end.0 == name);
+        asks.iter().all(|(_, name, _)| told(name))
+    };
+    let wait = |ends: &[_]| Duration::from_millis(if all(ends) { 60 } else { 2_000 });
+    while let Some(message) = f.outcomes.recv(wait(&ends)).unwrap() {
+        let end: RobotOutcome = message.parse().unwrap();
+        end.check().unwrap();
+        ends.push((end.ask, end.outcome, end.why, end.by_ask));
+    }
+    Stood { at, ends }
+}
+
+fn resting(_: u64) -> Mood {
+    Mood::Resting
+}
+
+/// Contract 0.119: `stand` is done once the lamp is up, and it then stays up past its own clocks'
+/// 10 s; `fold` once it is down, where a face alone doesn't raise it and being spoken to does, for
+/// good. One asked for as it is already is done at once.
+#[test]
+fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
+    let face = |now: u64, asked: Asked| Asked {
+        seen: Some(Seen {
+            face: (35..50).contains(&now).then_some(crate::gaze::Sight {
+                x: 0.0,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        }),
+        ..asked
+    };
+    let line = |now: u64| match now {
+        52..54 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let was = stood(80, &[(5, "stand", None), (25, "fold", None)], line, face);
+    assert_eq!(was.end("stand"), (Went::Did, None, None));
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    let at = |seconds| was.when(seconds);
+    assert_eq!((at(4), at(12), at(24)), (0.0, 1.0, 1.0));
+    assert_eq!(
+        (at(34), at(49)),
+        (0.0, 0.0),
+        "a face alone doesn't raise it"
+    );
+    assert_eq!(
+        (at(60), at(79)),
+        (1.0, 1.0),
+        "spoken to, it stands until asked down"
+    );
+    // Folded by its own clocks, nobody having asked, the same face raises it as ever.
+    let was = stood(51, &[], resting, face);
+    assert_eq!((was.when(34), was.when(49)), (0.0, 1.0));
+    let was = stood(20, &[(5, "fold", None)], resting, |_, asked| asked);
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert!(was.at.iter().all(|(_, stand)| *stand == 0.0));
+}
+
+/// With `pai-act` gone the body goes by its own clocks again.
+#[test]
+fn a_lamp_nobody_can_ask_folds_by_its_own_clocks() {
+    let gone = |now: u64, asked| Asked {
+        act_gone: now >= 25,
+        ..asked
+    };
+    let was = stood(50, &[(5, "stand", None)], resting, gone);
+    assert_eq!((was.when(24), was.when(49)), (1.0, 0.0));
+}
+
+/// Each takes the head's turn as a move does: a `fold` ends what plays, a move ends a `stand` on its
+/// way and stands the lamp itself, and then it stays up; an ask that names neither changes nothing.
+#[test]
+fn a_stand_and_a_fold_take_turns_with_the_moves() {
+    let asks = [
+        (5, "wave", None),
+        (11, "fold", Some("wave")),
+        (22, "nod", None),
+    ];
+    let was = stood(60, &asks, resting, |_, asked| asked);
+    assert_eq!(was.end("wave"), (Went::Cut, Some("replaced"), Some("fold")));
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert_eq!(was.end("nod"), (Went::Did, None, None));
+    assert_eq!((was.when(21), was.when(59)), (0.0, 1.0));
+    let asks = [(5, "stand", None), (6, "nod", Some("stand"))];
+    let was = stood(30, &asks, resting, |_, asked| asked);
+    assert_eq!(was.end("stand"), (Went::Cut, Some("replaced"), Some("nod")));
+    assert_eq!(was.end("nod"), (Went::Did, None, None));
+    let was = stood(
+        30,
+        &[(5, "stand", None), (6, "nod", None)],
+        resting,
+        |_, asked| asked,
+    );
+    assert_eq!(was.end("stand"), (Went::Did, None, None));
+    assert_eq!(
+        was.end("nod"),
+        (Went::Dropped, Some("playing"), Some("stand"))
+    );
+}
+
+/// What keeps the lamp down for its own reasons fails a `stand`, with which, and it isn't kept for
+/// later; a person's stop cuts it.
+#[test]
+fn a_stand_that_cannot_be_fails_and_is_not_kept_for_later() {
+    // Asked while it is paused, and paused on its way.
+    for (asked_at, went) in [(8, "asked"), (5, "on its way")] {
+        let paused = |now: u64, asked: Asked| match now {
+            6..12 => Asked {
+                gesture: asked.gesture,
+                ..Asked::PAUSED
+            },
+            _ => asked,
+        };
+        let was = stood(40, &[(asked_at, "stand", None)], resting, paused);
+        assert_eq!(
+            was.end("stand"),
+            (Went::Failed, Some("paused"), None),
+            "{went}"
+        );
+        assert_eq!((was.when(20), was.when(39)), (0.0, 0.0), "{went}");
+    }
+    let stop = |now: u64, asked| Asked {
+        stopped: now == 6,
+        ..asked
+    };
+    let was = stood(40, &[(5, "stand", None)], resting, stop);
+    assert_eq!(was.end("stand"), (Went::Cut, Some("stop"), None));
+    assert_eq!(was.when(39), 0.0);
 }

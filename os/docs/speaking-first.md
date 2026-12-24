@@ -1,5 +1,8 @@
 # Speaking first
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
 with the eyes' `eyes/near` and a written request in `pai-gemini`): a
 look it said it would take, an ask again, a note given it by another part
@@ -505,6 +508,9 @@ is not. One JSON line in:
   light goes with. They are never said; `voice/phrase` tells when each
   plays, under the ask's id ([brain-v3-contract.md](brain-v3-contract.md)).
   One that doesn't read is left out, and the line is said all the same.
+- On the bus only too, an exact line's optional `answers_line` is the id of
+  the heard line its words answer, told on `voice/line` as `answers`. It is
+  apart from `answers`, which is a yes or no. One that is no id is left out.
 
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):

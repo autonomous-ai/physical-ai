@@ -5,7 +5,8 @@
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds the faces in what it sees and says on the bus where in the
-picture each is (`humans/faces/tracked`). It sends the body nothing: which
+picture each is, and how old that picture is (`humans/faces/tracked`, whose
+`age_ms` is left out when the camera gives no time). It sends the body nothing: which
 face the head turns to is `pai-attention`'s, on `body/gaze_command`
 ([attention-focus.md](attention-focus.md), "Aiming the head"). It
 also says each frame the camera makes on `camera/image`, and that topic
@@ -86,6 +87,12 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   ([attention-focus.md](attention-focus.md), "Aiming the head").
   `--body-socket`, which units from before it pass, is taken once and
   ignored.
+- A face keeps its passing id by where it is from one picture to the next,
+  with the head's own turn between the two taken out: the eyes read where the
+  camera pointed for each picture from `body/joint_states`, and a turn moves
+  the picture by what the body aims the head with (`head_settle::CAMERA_TURN`).
+  With no reading near one of the two pictures it goes by the picture alone.
+  They read the joints with `PAI_EYES_SPEAKING_STEADY=on`, the product's.
 - No frame is written anywhere other than the camera stream's file ("The
   camera stream" below), kept between looks or sent anywhere, but for one:
   with `PAI_EYES_NPU=shadow` or `on`, each
@@ -150,14 +157,8 @@ unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
 socket's path, which the voice takes as before for "given eyes" and says once
 it no longer uses. The eyes subscribe as they start; after a start the camera
-opens with the voice's next yes, within 0.5 s. Two dev lamps keep the socket
-for now: lamp-4ace's and lamp-52e6's own units (`deploy/lamp-4ace`,
-`deploy/lamp-52e6`, owned by first and fifth) pin October voice and eyes
-builds that pair over it, and are left as they are until both parts are
-re-pinned together; one re-pinned alone would leave the camera shut there
-(`only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket`, and the
-socket's row in `tools/private-path-check/paths.tsv` stays `keep` until
-then).
+opens with the voice's next yes, within 0.5 s. No unit in the
+repository names the socket (`no_unit_names_the_permit_socket`).
 
 **Only the voice service is heard there.** Any part in the bus's group
 (`pai`: pai-skills, pai-cloud, pai-tasks' agents and the rest) and
@@ -373,10 +374,8 @@ pai-eyes: --sight-from-look is no longer used: the eyes keep no sight file (#101
 ```
 
 Either one given twice is refused, as any option is ("unknown or duplicate
-option"). The product unit (`deploy/product/pai-eyes.service`) and the
-template (`deploy/units/pai-eyes.service`) pass neither. lamp-4ace's and
-lamp-52e6's units pin eyes builds from before #10152 and still pass
-`--sight-file /run/pai-eyes/sight.jpg`, so those builds still write it.
+option"). The product unit (`deploy/product/pai-eyes.service`) passes
+neither.
 
 An update switches the parts one at a time, so old and new builds meet. A
 new pai-control with old eyes works: old eyes say `camera/image` too. An
@@ -5331,7 +5330,7 @@ with the known face's id the eyes give with the name
     READ_RT=21, the voice's playback no worse (gaps 1.5 an answer against
     2.0, no underrun or xrun); 19 with the main thread kept on CPUs 6 and 7
     instead, the fast cores pai-name is kept on at Nice=5
-    (`deploy/units/pai-name.service`), so that way is not kept. Host tests:
+    (`CPUAffinity=6 7` in a unit since removed), so that way is not kept. Host tests:
     `read_rt::tests`.
   - **Each frame cut to its faces' rows (always; no switch, #10241).** The
     region decode below, given the whole frame, still entropy-decodes every
@@ -6486,8 +6485,7 @@ and no `--device` (#4074), and its helper the same ids, no port either
 lamp-4ace and lamp-52e6 but `3-1.3.4` on lamp-a63e and lamp-dbda, and the
 hardware can't change that. Every pai-eyes since 20 Oct (#2190) takes
 `--usb` with the ids alone, so an older binary beside this unit opens the
-camera too; a second camera with the same ids is refused, never guessed. The per-lamp units (`deploy/units/`, lamp-4ace,
-lamp-52e6) still give `--device` with the port, checked at open as before. The
+camera too; a second camera with the same ids is refused, never guessed. The
 lock directory must be private to the user it runs as. A camera that does not open, or fails, is tried again every five
 seconds while permission lasts. A start is given a 2 s budget (`OPEN_BUDGET_US`)
 and a close 250 ms, so a camera slow to answer after a close is opened rather

@@ -54,16 +54,16 @@ From the hardware: the camera.
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
-| `humans/bodies/tracked` | – | `pai-attention` |
+| `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-attention`, `pai-control`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
 | `humans/seems` | – | no program |
-| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice` |
-| `room/presence` | – | `pai-body`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills` |
+| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
 
 ## Asks
 
@@ -91,7 +91,7 @@ From the hardware: the camera.
 - **On a lamp:** `os/deploy/product/pai-eyes.service`
 - **Tests:** beside the code and in `os/crates/eyes/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-eyes`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `first-arrival-awake`, `seam-nobody-told`
 
 <!-- /facts -->
 

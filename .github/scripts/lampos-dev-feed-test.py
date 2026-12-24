@@ -34,12 +34,12 @@ class Feed(unittest.TestCase):
         self.deleted = []
         self.build(90001)
 
-    def build(self, seq, published=True):
+    def build(self, seq, published=True, level=19):
         """A signed main build: its pinned release and the rolling head both serve its manifest."""
         tag, commit = f"lampos-lamp-voice-{seq}", f"{seq:040x}"
         raw = json.dumps(dict(channel="lamp-voice", sequence=seq, commit=commit,
                               files_url=f"https://github.com/{F.REPO}/releases/download/{tag}/",
-                              min_updater=17, rollout_bps=1000, files=[{"name": "lamp-update"}],
+                              min_updater=level, rollout_bps=1000, files=[{"name": "lamp-update"}],
                               units=[{}], settings=[{}])).encode()
         self.envelope = F.R["encoded"](dict(format="lampos-update/1",
             key=hashlib.sha256(self.public).hexdigest()[:16], manifest=base64.b64encode(raw).decode(),
@@ -168,6 +168,26 @@ class Feed(unittest.TestCase):
             self.run_feed()
         self.assertEqual(self.live()["revision"], 3)
 
+    def test_a_level_18_head_only_renews_the_lamps_it_already_admits(self):
+        self.build(90002, level=18)
+        with self.assertRaisesRegex(ValueError, "wrong signed build policy"):
+            self.run_feed()
+        self.assertNotIn(F.ASSET, self.names())
+        # Its grant from before the level rose.
+        digest = hashlib.sha256(self.envelope).hexdigest()
+        fields = dict(channel="lamp-voice", sequence=90002, revision=1, github_envelope_sha256=digest,
+                      cdn_envelope_sha256=digest, audience="gate", share_bps=10000,
+                      gate_ids=F.lamps(self.lamps), not_before=self.now, expires_at=self.now + F.WINDOW)
+        self.releases[F.HEAD]["assets"].append(dict(name=F.ASSET, id=self.ident(),
+            body=G["signed_grant"](fields, base64.b64encode(self.public), self.key)))
+        self.now += F.WINDOW - F.RENEW + 1
+        self.run_feed()
+        self.assertEqual(self.live()["revision"], 2)
+        self.lamps += ",lamp-52e6"
+        with self.assertRaisesRegex(ValueError, "wrong signed build policy"):
+            self.run_feed()
+        self.assertEqual(self.live()["revision"], 2)
+
     def test_a_run_cut_after_its_upload_or_between_its_renames_is_finished_by_the_next(self):
         self.run_feed()
         self.now += F.WINDOW - F.RENEW + 1
@@ -187,6 +207,27 @@ class Feed(unittest.TestCase):
         self.assertEqual(self.deleted, ["lampos-rollout-90001-r2.json"])
         self.assertEqual([n for n in self.names() if n.startswith("lampos-rollout-")],
                          [f"lampos-rollout-90001-r{n}.json" for n in (1, 2, 3)])
+
+    def test_a_build_whose_main_run_is_still_going_waits_and_is_granted_once_it_ends(self):
+        # 21 Dec 07:30 UTC: the hourly run met rc9's head build while its ARM64 run was still going (to 08:03).
+        # It refused, rightly, but as a failure. Now it waits, writes nothing, and the next run grants it.
+        self.run_feed()
+        before = self.names()
+        self.build(90002)
+        run = self.runs[self.commit]
+        run.update(status="in_progress", conclusion=None,
+                   jobs=[dict(name=G["PUBLISH"], status="completed", conclusion="success"),
+                         dict(name="lampOS - build and test on Linux ARM64", status="in_progress", conclusion=None)])
+        self.run_feed()
+        self.assertEqual(self.names(), before)
+        self.assertEqual(self.live()["sequence"], 90001)
+        run.update(status="completed", conclusion="success")
+        self.run_feed()
+        self.assertEqual(self.live()["sequence"], 90002)
+        # A run that ended badly is still refused, as a failure.
+        self.build(90004, published=False)
+        with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
+            self.run_feed()
 
     def test_refused_before_signing(self):
         self.build(90002, published=False)

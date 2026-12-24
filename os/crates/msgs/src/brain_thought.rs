@@ -187,6 +187,52 @@ pub struct StepFelt {
     pub since_us: u64,
 }
 
+/// What the stream last saw, in its own words, and when that picture was taken (0.123).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepSaw {
+    /// On the host's monotonic clock.
+    pub at_us: u64,
+    /// The `seeing` of the last step that was shown a picture.
+    pub what: String,
+}
+
+/// What the lamp attends to when nothing asks for its head (0.143).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AttendsTo {
+    Person,
+    Thing,
+    /// Lost in thought: its eyes on nothing.
+    Nothing,
+}
+
+/// What the stream attends to, in its own words, and since when (0.143).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepAttends {
+    pub to: AttendsTo,
+    /// Which one: "the mug by his hand". Always for a thing, never for nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// When the step that named it began, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl StepAttends {
+    pub fn check(&self) -> Result<(), Invalid> {
+        match (self.to, &self.what) {
+            (AttendsTo::Thing, None) => return invalid("a thing attended to has no name".into()),
+            (AttendsTo::Nothing, Some(_)) => {
+                return invalid("nothing attended to has a name".into());
+            }
+            _ => {}
+        }
+        if let Some(what) = &self.what {
+            check_text("attends", what, ThoughtStep::TEXT_MOST, false)?;
+        }
+        Ok(())
+    }
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -198,10 +244,23 @@ pub struct ThoughtStep {
     /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at_us: Option<u64>,
+    /// What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave
+    /// none for a while. Absent when it was shown one, and when it has seen nothing since it woke
+    /// or was told to forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_saw: Option<StepSaw>,
     /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
     /// step whose `mood` names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
+    /// What it attends to after this step, and since when (0.143). Absent until a step names one,
+    /// and after a wake or a forget. A step that names none leaves the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attends: Option<StepAttends>,
+    /// It was told of a care turn's words, or may have been: it, and each act it asks, may say them
+    /// again, so no record keeps their words (0.124). Absent when not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -247,8 +306,25 @@ impl ThoughtStep {
         if self.seen_at_us == Some(0) {
             return invalid("seen_at_us is 0".into());
         }
+        if let Some(saw) = &self.last_saw {
+            if saw.at_us == 0 || saw.at_us > self.at_us || self.seen_at_us.is_some() {
+                return invalid("last_saw is at 0, after its step, or beside a picture".into());
+            }
+            if saw.what.trim().is_empty() || saw.what.len() > Self::TEXT_MOST {
+                return invalid(format!(
+                    "last_saw is empty or over {} bytes",
+                    Self::TEXT_MOST
+                ));
+            }
+        }
         if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
             return invalid("felt began at 0, or after its step".into());
+        }
+        if let Some(attends) = &self.attends {
+            if attends.since_us == 0 || attends.since_us > self.at_us {
+                return invalid("attends began at 0, or after its step".into());
+            }
+            attends.check()?;
         }
         match (self.cause, &self.cause_id) {
             (StepCause::Change, Some(id)) => check_id("cause_id", id)?,
@@ -322,6 +398,152 @@ impl ThoughtListening {
             return invalid("at_us is 0".into());
         }
         Ok(())
+    }
+}
+
+/// What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names
+/// another. [`MindState`] carries it. No words: what the thing is stays on `thought/step`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThoughtAttends {
+    /// The step that named it (`thought/step`'s `id`).
+    pub step: String,
+    pub to: AttendsTo,
+    /// When that step began, on the host's monotonic clock.
+    pub since_us: u64,
+    /// When the newest step that said it again began, on the same clock: what it knew by then, it
+    /// knew as it chose this again. Absent until one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_at_us: Option<u64>,
+    /// When the newest picture that step was shown was taken, on the same clock; with a place, the
+    /// picture that place is in, which a later step that says it again may move on. Absent when it
+    /// was shown none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
+    /// Where the thing is in that picture (contract 0.134): the head looks there. Absent when the
+    /// step didn't say, and for a person or nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Place>,
+}
+
+/// A place in a picture: from its left and from its top, each 0 to 1 of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl ThoughtAttends {
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("step", &self.step)?;
+        if self.since_us == 0 || self.seen_at_us == Some(0) {
+            return invalid("since_us or seen_at_us is 0".into());
+        }
+        if self.said_at_us.is_some_and(|said| said < self.since_us) {
+            return invalid("said again before it was named".into());
+        }
+        if let Some(at) = self.at {
+            if self.to != AttendsTo::Thing || self.seen_at_us.is_none() {
+                return invalid("a place is of a thing, in a picture".into());
+            }
+            if ![at.x, at.y].iter().all(|part| (0.0..=1.0).contains(part)) {
+                return invalid("a place is 0 to 1 of the picture".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what
+/// it attends to when nothing asks for its head. On a change, and once a second. `pai-world` alone
+/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does `mood/state`; every other
+/// program reads it there. No words.
+///
+/// Its times are the writer's own clock. How long ago one was is counted from `at_us`, once, as a
+/// message with a new `at_us` comes; they are the same clock on a lamp, and need not be on a desk.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MindState {
+    /// When it was said.
+    pub at_us: u64,
+    pub thinking: bool,
+    /// What keeps it from thinking, one of [`MindState::WHYS`], or [`MindState::GONE`] in
+    /// `pai-world`'s word; none while it thinks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Since when it can or can't.
+    pub since_us: u64,
+    /// What it attends to. Absent before a step names something, and while it can't think: nobody's
+    /// head stays on a thing nobody thinks of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attends: Option<ThoughtAttends>,
+}
+
+impl MindState {
+    pub const TYPE: &str = "pai_msgs/MindState";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "mind/state";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods: a mind that says nothing is gone.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    /// The program that thinks.
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+    /// The sleep rule has it asleep.
+    pub const ASLEEP: &str = "asleep";
+    /// `robot/online` says the lamp isn't.
+    pub const OFFLINE: &str = "offline";
+    /// It has no model to ask.
+    pub const NO_MODEL: &str = "no_model";
+    /// No fresh `world/state`, so there is nothing to think about.
+    pub const NO_WORLD: &str = "no_world";
+    /// Its last ask of the model failed, and none has been answered since.
+    pub const UNANSWERED: &str = "unanswered";
+    /// What the mind itself says keeps it from thinking.
+    pub const WHYS: [&str; 5] = [
+        Self::ASLEEP,
+        Self::OFFLINE,
+        Self::NO_MODEL,
+        Self::NO_WORLD,
+        Self::UNANSWERED,
+    ];
+    /// The mind has stopped speaking. `pai-world` alone says so.
+    pub const GONE: &str = "gone";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    /// The mind that said this last, gone at `now_us`.
+    pub fn gone(now_us: u64) -> Self {
+        Self {
+            at_us: now_us,
+            thinking: false,
+            why: Some(Self::GONE.to_owned()),
+            since_us: now_us,
+            attends: None,
+        }
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let known = |why: &str| why == Self::GONE || Self::WHYS.contains(&why);
+        if self.why.as_deref().map(known) != (!self.thinking).then_some(true) {
+            return invalid("why is one of its reasons exactly while it can't think".into());
+        }
+        if self.since_us == 0 || self.since_us > self.at_us {
+            return invalid("since_us is 0 or after at_us".into());
+        }
+        let Some(attends) = &self.attends else {
+            return Ok(());
+        };
+        if !self.thinking {
+            return invalid("a mind that can't think attends to nothing".into());
+        }
+        if attends.since_us > self.at_us {
+            return invalid("it attends to something from after at_us".into());
+        }
+        attends.check()
     }
 }
 
@@ -454,5 +676,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
+        (MindState::TOPIC, MindState::declaration()),
     ]
 }

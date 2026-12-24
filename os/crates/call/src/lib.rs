@@ -12,7 +12,8 @@
 //! - in the conversation's **window**: begun while the lamp speaks, or
 //!   within [`WINDOW_US`] of where its words ended, played to their end or
 //!   cut (a stop keeps the window); or within [`CALL_CARRIES_US`] of the end
-//!   of a line called by its name or a tap (a stop ends that carry);
+//!   of a line called by its name or a tap (a stop ends that carry). It is a
+//!   line's, not a sound's: one over with no word in it goes on with nothing;
 //! - by its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
 //!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
 //!   [`NAME_AT_THE_START_US`] into it, or its words open with "Hey Lamp", or
@@ -22,7 +23,9 @@
 //!
 //! A tap or the window decides at once, at the line's first sign. The name
 //! decides as soon as its hearing is read. A line with neither waits for the
-//! stream, and is not called [`STREAM_WITHIN_US`] after its end. Each line is
+//! stream's one answer, and is not called at its no, or with no answer
+//! [`STREAM_WITHIN_US`] after its end, or once it is over with no word in it.
+//! Each line is
 //! judged exactly once, and a line first seen already ended is not judged:
 //! its sound is gone.
 //!
@@ -139,7 +142,7 @@ struct Line {
     /// When it ended, once said.
     ended_us: Option<u64>,
     /// The stream took it as said to the lamp.
-    for_the_lamp: bool,
+    for_the_lamp: Option<bool>,
     /// How its words open.
     opening: asked::Opening,
     /// Who opened it, when its words are read (contract 0.114): typed on the
@@ -161,6 +164,8 @@ struct Line {
     /// It is over, its words read if it had any: once judged, its settled
     /// verdict is said, once.
     heard: bool,
+    /// It is over and no word was in it: a sound, not something said.
+    wordless: bool,
     settled: bool,
     /// It was said, early, that only the stream can still call it.
     waits: bool,
@@ -244,7 +249,7 @@ impl Call {
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             a_call: false,
             ended_us: None,
-            for_the_lamp: false,
+            for_the_lamp: None,
             opening: asked::Opening::default(),
             opened: None,
             in_a_pause: self.paused_us.is_some(),
@@ -254,6 +259,7 @@ impl Call {
             stop_at_us: asked.map(|heard| heard.at_us),
             called: None,
             heard: false,
+            wordless: false,
             settled: false,
             waits: false,
             named: false,
@@ -264,13 +270,12 @@ impl Call {
         self.take_back_pauses();
     }
 
-    /// What the stream took a line for (`thought/listening`). Only a yes
-    /// calls it: after a no, a later step may still take it as for the lamp.
+    /// What the stream took a line for (`thought/listening`): its one answer for
+    /// the line. A yes calls it; after a no, or no judgement of any step, nothing
+    /// can, and it isn't waited for.
     pub fn thought(&mut self, heard: &ThoughtListening) {
-        if heard.for_me
-            && let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line)
-        {
-            line.for_the_lamp = true;
+        if let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line) {
+            line.for_the_lamp.get_or_insert(heard.for_me);
         }
     }
 
@@ -362,6 +367,13 @@ impl Call {
         // One seen only once it was over is judged now: its words are here.
         line.judged &= line.called.is_some() || line.asked.is_some();
         let Some(words) = heard.words.as_deref() else {
+            line.wordless = true;
+            // Taken for the talk going on as it began, before it was known
+            // that nothing was said: judged again by what is known now.
+            let window = |(called, _): (Called, _)| called.why == Some(CalledWhy::Window);
+            if line.asked.is_none() && line.called.is_some_and(window) {
+                self.lines[index].called = self.judge(&self.lines[index], now_us);
+            }
             return;
         };
         // The sound and the words agree on a stop: what else is in a short
@@ -566,8 +578,9 @@ impl Call {
         }
     }
 
-    /// Its body moves or a skill runs (`body/posture`, `skills/events`), at
-    /// `now_us`.
+    /// It does what somebody or something set going, at `now_us`: a move, a
+    /// stand or a fold, a skill ([`pai_msgs::Acting::set_going`]). A breath
+    /// is none of these.
     pub fn acting(&mut self, now_us: u64) {
         self.acted_us = Some(now_us);
         for line in &mut self.lines {
@@ -753,10 +766,11 @@ impl Call {
             at.and_then(|at_us| start_us.checked_sub(at_us))
                 .is_some_and(|gone_us| gone_us <= within)
         };
-        let going_on = over_words
-            || since(self.words_ended_us, WINDOW_US)
-            || since(self.paused_us, WINDOW_US)
-            || since(self.called_us, CALL_CARRIES_US);
+        let going_on = !line.wordless
+            && (over_words
+                || since(self.words_ended_us, WINDOW_US)
+                || since(self.paused_us, WINDOW_US)
+                || since(self.called_us, CALL_CARRIES_US));
         let why = if line.opened == Some(OpenedBy::Typed) {
             Some(CalledWhy::Typed)
         } else if line.opened == Some(OpenedBy::Computer) {
@@ -767,8 +781,10 @@ impl Call {
             Some(CalledWhy::Window)
         } else if self.is_named(line) {
             Some(CalledWhy::Name)
-        } else if line.for_the_lamp {
-            Some(CalledWhy::ForMe)
+        } else if let Some(for_me) = line.for_the_lamp {
+            for_me.then_some(CalledWhy::ForMe)
+        } else if line.wordless {
+            None
         } else {
             let until_us = line.ended_us.map_or_else(
                 || start_us.saturating_add(LINE_LONGEST_US),

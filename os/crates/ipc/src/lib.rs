@@ -28,6 +28,7 @@ pub mod actions_done;
 pub use pai_bus::caller;
 pub mod camera_authority;
 mod clock;
+pub mod day_record;
 pub mod eyes_who;
 pub mod log_relay;
 pub mod monitor;
@@ -222,6 +223,15 @@ impl Endpoint {
         })?;
         self.peer = Peer::Named(path.to_owned());
         Ok(())
+    }
+
+    /// The named peer this endpoint is connected to, as its bound address
+    /// gave it; `None` before [`connect`](Self::connect) or for a pair.
+    pub fn peer_path(&self) -> Option<&Path> {
+        match &self.peer {
+            Peer::Named(path) => Some(path),
+            Peer::Unconnected | Peer::UnnamedPair => None,
+        }
     }
 
     /// Send one complete payload or return an error. Never split or queue payloads.

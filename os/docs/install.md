@@ -30,6 +30,9 @@ against it.
 Read on 2026-10-15 at `main` `462d04cee`; the updater's entry is
 brought up to date on 2026-10-28 for #4065, a part added over the air.
 
+(The two lamps' own units and the templates below were removed on 24 December
+2026: every lamp runs the product's units.)
+
 - **lamp-4ace's units** (`deploy/lamp-4ace/`, 15 units and a timer, the
   controls' and Expression's settings, `RUNBOOK.md`). Every part is its own
   unit under `multi-user.target`, run as the board's user `orangepi` (the
@@ -45,8 +48,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   share is the product, what differs is either one lamp's own or one lamp
   being behind (below).
 - **The templates** (`deploy/units/`, 12 units, the target and two slices):
-  `@NAME@` placeholders filled by hand for each lamp
-  ([README](../deploy/units/README.md)). Taken: the target, the slices, the
+  `@NAME@` placeholders filled by hand for each lamp. Taken: the target, the slices, the
   order and the limits ([keeper.md](keeper.md)). Not taken: the
   placeholders. They mix three things: the build's hash (which an update
   must change), a lamp's measurements (which only that lamp has), and values
@@ -137,7 +139,7 @@ update, records and surround publishes or reads there.
 Binaries the build carries with no unit, which an install leaves alone:
 `pai-turn-end` (a worker the voice starts from its own folder), `pai-bus`
 (a tool), `pai-audio`, `pai-observer`, `pai-voice-eval`,
-`pai-sound-fixtures` ([deploy/units/README.md](../deploy/units/README.md)).
+`pai-sound-fixtures`.
 
 What else a part needs that no build carries: the voice's turn-end model
 and ONNX Runtime library (beside the voice in its folder,
@@ -212,7 +214,7 @@ build hash taken out. Same board (Orange Pi 4 Pro), two lamps.
   two fast cores; keeper.md).
 - The body's speeds and limits: `--reach 220,80,1,250 --speed 800
   --servo-speed 1000 --servo-acceleration 150 --gaze-reach 480,120
-  --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on
+  --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle off
   --force-limit 600 --wake on --rest-glance on --look-at-name on`.
 - The controls' wiring, `controls-pins.json`: a property of the board.
 
@@ -773,9 +775,7 @@ units stopped:
    unprivileged worker`). Its lock folder must be the running user's,
    mode 0700, with no group- or world-writable folder above it, so neither
    `/tmp` nor the body's own `/run/pai-locks/motor` (owned by `pai`)
-   will do for another user. The product's factory unit,
-   `deploy/units/pai-body-measure.service`, runs it as the body's user for
-   the same reason. On lamp-75c9 (28 Oct) the root run and a `/tmp` lock
+   will do for another user. So it is run as the body's user. On lamp-75c9 (28 Oct) the root run and a `/tmp` lock
    folder each refused with only "did not complete" until #3919 made it say
    why.
 
@@ -1141,8 +1141,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    the file, and says so, since schedule would not start on it.
    Writes the voice's service, `/etc/pai/voice/provider.json`
    (`deploy/product/settings/voice-provider.json`: V1's route, the
-   campaign-api proxy's Gemini Live path, `resumption` off because the proxy
-   does not forward it). The voice's key, `/etc/pai/voice/credential`, is
+   campaign-api proxy's Gemini Live path, a route removed on 23 December; the
+   voice still reads the file's character, voice name and key path). The voice's key, `/etc/pai/voice/credential`, is
    the user's (the owner on #806, 2026-10-16 16:13): setup takes it, and a
    reset wipes it. On a lamp that ran V1, install copies V1's `llm_api_key`
    from `/root/config/config.json`, but only into a lamp that never had one
@@ -1485,9 +1485,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never rewrites `lamp-update.service`, so a pin or switch written there
      would reach only a lamp installed after it. Instead the pinned Harness
      manifest itself is compiled into lamp-update (`product::MANIFEST`, from
-     `deploy/harness/cli-0.7.72.metadata.json`, a byte-for-byte copy of
+     `deploy/harness/cli-0.7.80.metadata.json`, a byte-for-byte copy of
      Harness's CDN manifest `https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/cli/metadata.json`
-     when it named 0.7.72; 0.5.98 or newer is needed for Hermes on the lamp, openharness#3807, #5978). The signed manifest names lamp-update by its
+     when it named 0.7.80; 0.5.98 or newer is needed for Hermes on the lamp, openharness#3807, #5978). The signed manifest names lamp-update by its
      SHA-256, so the build's Ed25519 signature covers the pin (#3693's
      decision (a): a sha256 pin in our signed manifest is enough, as Harness
      signs nothing). Nothing is fetched or hosted for it: the one-shot checks
@@ -1502,7 +1502,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never reads it again from its server.
      After the install, `harness
      version` is compared with the manifest's `cli.version` and journaled:
-     `Harness 0.7.72 is the pinned version`, or `Harness says version …, not
+     `Harness 0.7.80 is the pinned version`, or `Harness says version …, not
      the pinned …`. Another version, or none, is recorded `failed` with
      `version`, not `installed`, so the app can tell it apart. Harness is
      still there and pai-tasks is still started again. While Harness is
@@ -1514,7 +1514,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        hn (`HARNESS_TUI_MANIFEST_URL`). Copies of them, byte for byte but
        for a file URL CI moves to the CDN (below), and of the installer
        itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
-       are under `deploy/harness/`, copied on 19 Dec 2026 (the four
+       are under `deploy/harness/`, copied on 22 Dec 2026 (the four
        manifests again on 17 Nov 2026, when Harness's CDN had moved the files
        they name from `storage.googleapis.com` to `cdn.autonomous.ai`, #6256
        F7, #7423: a lamp downloads those files), and compiled in
@@ -1543,8 +1543,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      - **Which lamp:** a product lamp is one whose `lamp-update.service` is a
        regular file starting `/opt/lampOS/update/current/lamp-update`, that
        link naming a build. That is the same test a round makes before
-       writing the product's settings. A builder's lamp on `deploy/units/`
-       (lamp-update from a build's own folder) is not one, and keeps
+       writing the product's settings. A lamp whose lamp-update
+       starts from a build's own folder is not one, and keeps
        #5197's behaviour.
      - **What a product lamp does:** with no `PAI_HARNESS_MANIFEST_*` set it
        uses the build's pin, so a home lamp never installs an unpinned
@@ -4301,8 +4301,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   not checked.
 - `pai-surround` was not read beyond its unit, and `pai-records` has two
   unit texts (lamp-4ace's names `/opt/pai/records/`, the crate's
-  `/opt/pai/bin/`), while `deploy/units/README.md` says it has no unit on
-  any lamp.
+  `/opt/pai/bin/`).
 - `pai-skills` (#811, from lamp-06c1): installed with every product skill
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's

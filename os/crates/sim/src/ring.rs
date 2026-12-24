@@ -17,7 +17,7 @@ pub const PIXELS: usize = 32;
 const SOURCE: &str = "ring";
 
 /// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-voice `ring_light::first`,
-/// the app's "default") and as `pai sim`'s rests. Off is something a person asks for (`light/command`).
+/// the app's "default") and as `pai robot start`'s rests. Off is something a person asks for (`light/command`).
 fn rest() -> Light {
     Light {
         on: true,
@@ -93,10 +93,33 @@ pub struct Ring {
     pub pixels: [[u8; 3]; PIXELS],
     /// The pattern the shown light moves in, if any.
     pattern: Option<LightPattern>,
+    /// What the ring is given to draw since the last look (`ring_film.rs`).
+    pub given: Given,
     /// When a camera mark and a microphone mark were last asked, on the monotonic clock.
     pub camera_marked_us: u64,
     pub microphone_marked_us: u64,
     pub speaker_marked_us: u64,
+}
+
+/// A look's settled light, as the lamp's face takes it: the light, the pattern
+/// and since when it moves in it, how long it eases in, and a computer's own pixels.
+#[derive(Clone, Debug)]
+pub struct Given {
+    pub light: Light,
+    pub pattern: Option<(LightPattern, u64)>,
+    pub fade_ms: Option<u32>,
+    pub pixels: Option<Vec<[u8; 3]>>,
+}
+
+impl Default for Given {
+    fn default() -> Self {
+        Given {
+            light: rest(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+        }
+    }
 }
 
 impl Ring {
@@ -131,6 +154,7 @@ impl Ring {
             marks_held: Default::default(),
             pixels: [[0; 3]; PIXELS],
             pattern: None,
+            given: Given::default(),
             camera_marked_us: 0,
             microphone_marked_us: 0,
             speaker_marked_us: 0,
@@ -281,6 +305,12 @@ impl Ring {
                 })
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        self.given = Given {
+            light: light.clone(),
+            pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
+            fade_ms: shown.and_then(|request| request.fade_ms),
+            pixels: shown.and_then(|request| request.pixels.clone()),
+        };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),
             (None, Some(pixels)) => {

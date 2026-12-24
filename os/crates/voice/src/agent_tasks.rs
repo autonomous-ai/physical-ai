@@ -931,53 +931,6 @@ fn asks_a_computer(args: &Value, engines: &[String]) -> bool {
     }
 }
 
-/// Where a [`START`] call's work goes and who does it, as the voice maps
-/// its arguments while the lamp has its own target ([`on_the_lamp_now`]):
-/// `("lamp", the lamp's engine)`, or `("computer", who was named, else
-/// default)`. For `provider-check --hand-overs` (#6547).
-pub fn route_of(args: &Value, default: &str) -> (&'static str, String) {
-    let who = args
-        .get(WHO)
-        .and_then(Value::as_str)
-        .map(|who| who.trim().trim_start_matches("the ").trim())
-        .filter(|who| !who.is_empty());
-    // provider-check reads no tasks part: with no engines read, the lamp's
-    // two installed by lamp-update stand for them (#6506).
-    let mut engines = lamp_engines();
-    if engines.is_empty() {
-        engines = vec!["hermes".to_owned(), "openclaw".to_owned()];
-    }
-    for own in ["hermes", "openclaw"] {
-        if !engines.iter().any(|engine| engine == own) {
-            engines.push(own.to_owned());
-        }
-    }
-    if on_the_lamp_with(args, true, false, &engines) {
-        // One agent per lamp: the lamp's default does it, named or not.
-        (PAI_TARGET, lamp_name().to_owned())
-    } else {
-        ("computer", who.unwrap_or(default).to_owned())
-    }
-}
-
-/// The functions as a lamp with its own target declares them (#5978),
-/// with one computer paired whose agent runs `engine` (`claude`, `codex`),
-/// or none: for `provider-check --hand-overs` (#6547), which reads no
-/// tasks part. The agent's name, the one a computer route defaults to, is
-/// returned with them.
-pub fn tools_on_the_lamp(place: &Place, engine: Option<&str>) -> (Vec<Tool>, &'static str) {
-    let staff: Vec<Member> = engine
-        .and_then(|engine| KINDS.iter().find(|kind| kind.engine == engine))
-        .map(|kind| Member {
-            alias: DEFAULT_TARGET.into(),
-            kind,
-        })
-        .into_iter()
-        .collect();
-    let default = staff.first().map_or(CLAUDE_CODE, |member| member.kind.name);
-    (declared_on(place, &staff, true), default)
-}
-
 /// `start_agent_task`'s `who` while the lamp has its own target and no
 /// computer agent is to be chosen: the agent the person named, as said.
 const WHO_SAID: &str =
@@ -2261,7 +2214,7 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
             });
         }
         start_parameters["properties"][WHO]["enum"] = json!(agent_names());
-        // Scored by `provider-check --hand-overs` (#6547). #5978: the lamp does the
+        // #5978: the lamp does the
         // work by default, so the description says what is handed over and
         // what is not, the whole ask goes (#6527), and `who` is for a name said.
         start_parameters["properties"]["task"]["description"] = json!(TASK_SHORT);
@@ -2722,8 +2675,7 @@ const WHO_ON_THE_LAMP: &str = " Only a name they said: never for work done here 
 /// (#5978): work that would take more than about 10 s, research and what
 /// the model has no function for are handed over (#7930), here
 /// to the lamp's own engine (#6226, #6492), unless a computer or an agent on it is named, and
-/// what the lamp answers or does itself never is. Scored by
-/// `provider-check --hand-overs`, route and all (#6547, `docs/tools.md`).
+/// what the lamp answers or does itself never is.
 fn on_the_lamp_description(place: &Place, staff: &[Member]) -> String {
     let with_who = if choosing(place, staff) {
         ", with who will do it,"
@@ -11509,13 +11461,11 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// Seventh's peer review on #1427: through the real routes. The Live worker's
-    /// asking thread (`provider_worker::answered_scoped`) takes the key out of what
-    /// its model is told and keeps it; `tools::answer` takes it out too, and
-    /// keeps nothing; the second voice's spoken turn
+    /// Seventh's peer review on #1427: through the real routes. `tools::answer`
+    /// takes the key out of what the model is told, and keeps nothing; the spoken turn
     /// (`tools::answer_keeping_news`) gets it, to take out itself.
     #[test]
-    fn the_key_is_never_the_models_on_either_voice() {
+    fn the_key_is_never_the_models() {
         let directory =
             std::env::temp_dir().join(format!("agent-news-routes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
@@ -11525,29 +11475,6 @@ pub(crate) mod tests {
             name: CHECK.into(),
             args: json!({}),
         };
-        let (place, _seen) = serving(&directory, "idle", "Lumi, Sunny and Archie.", false);
-        let route = crate::tools::Route::Tasks(place);
-        let scope = crate::memory_scope::RequestScope::new(
-            crate::memory_scope::RequestKey {
-                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
-                session: 1,
-                request: 1,
-            },
-            crate::memory_scope::ScopeSnapshot::room(),
-        );
-        let (_, told, answered, news) = crate::provider_worker::answered_scoped(
-            &crate::tools::Settings::default(),
-            &route,
-            &call,
-            1,
-            true,
-            &scope.lease(),
-        );
-        assert!(answered, "{told}");
-        assert_eq!(news.as_deref(), Some("s1:2:4"));
-        assert!(told.get(NEWS_KEY).is_none(), "{told}");
-        assert_eq!(told["answer"], "Lumi, Sunny and Archie.");
-
         let (place, _seen) = serving(&directory, "idle", "Lumi, Sunny and Archie.", false);
         let settings = crate::tools::Settings {
             tasks: Some(place),
@@ -12564,7 +12491,7 @@ pub(crate) mod tests {
         STAFF.lock().unwrap().clear();
     }
 
-    /// #5978, scored by `provider-check --hand-overs` (#6547): while the lamp has
+    /// #5978: while the lamp has
     /// its own target, start_agent_task says the lamp's Hermes does work by
     /// default and what is never handed over, the whole ask goes, and
     /// `who` is only for a name said; the session note hands written work

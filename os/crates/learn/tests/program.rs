@@ -4,8 +4,8 @@
 //! stops it.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Actor, Called, CalledWhy, Diagnostic, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went,
-    WorldEvent,
+    Actor, Called, CalledWhy, Diagnostic, Happened, HappenedLine, LearnNote, NoteWhat,
+    RobotOutcome, Went, WorldEventKind, WorldHappened, WorldView,
 };
 use std::io::Read;
 use std::path::Path;
@@ -38,8 +38,7 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
     for name in pai_learn::SUBSCRIBERS {
         for (topic, type_name) in [
             (RobotOutcome::TOPIC, RobotOutcome::TYPE),
-            (HearingLine::TOPIC, HearingLine::TYPE),
-            (WorldEvent::TOPIC, WorldEvent::TYPE),
+            (WorldView::TOPIC, WorldView::TYPE),
             // The list's learner (contract 0.100): a list made across a forget isn't written.
             (pai_msgs::MemoryForgot::TOPIC, pai_msgs::MemoryForgot::TYPE),
         ] {
@@ -48,6 +47,33 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
             }
         }
     }
+}
+
+/// `world/state` with the lines heard so far, each its id and when it began, all said to the lamp.
+fn world(lines: &[(&str, u64)]) -> serde_json::Value {
+    let entries = (1..).zip(lines).map(|(n, (id, start_us))| Happened {
+        n,
+        kind: WorldEventKind::Heard,
+        at_us: *start_us,
+        since_us: *start_us,
+        r#ref: Some((*id).into()),
+        heard: Some(HappenedLine {
+            called: Some(Called {
+                open: true,
+                why: Some(CalledWhy::Window),
+            }),
+            ..HappenedLine::default()
+        }),
+        judged: None,
+        said: None,
+        went: None,
+    });
+    let happened = WorldHappened {
+        picture: None,
+        n: lines.len() as u64,
+        entries: entries.collect(),
+    };
+    serde_json::json!({ "happened": happened })
 }
 
 /// The running program, ended if a test fails before it stops it.
@@ -86,8 +112,10 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
     let mut lines = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .publisher_declared(WorldView::TOPIC, &WorldView::declaration(), "lamp_world")
         .unwrap();
+    // As `pai-world` has it by then: nothing has happened yet.
+    lines.publish_json(monotonic_us(), &world(&[])).unwrap();
     let mut outcomes = bus
         .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
         .unwrap();
@@ -103,12 +131,17 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
             .unwrap(),
     );
 
-    // Its subscriptions are made when it has started: wait for its first
-    // report, then speak.
+    // Its subscriptions are made when it has started: wait until it reports
+    // that it has read the world, then speak.
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         if let Some(message) = reports.recv(Duration::from_millis(50)).unwrap()
             && message.header.source == pai_learn::PUBLISHER
+            && let Ok(report) = message.parse::<Diagnostic>()
+            && report
+                .values
+                .iter()
+                .any(|fact| fact.key == "received" && fact.value != "0")
         {
             break;
         }
@@ -122,23 +155,7 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
     }
     let now = monotonic_us();
     lines
-        .publish_json(
-            now,
-            &HearingLine {
-                line: "line-2".into(),
-                r#final: true,
-                called: Called {
-                    open: true,
-                    why: Some(CalledWhy::Window),
-                },
-                who: None,
-                start_us: now - 1_000_000,
-                words: None,
-                sound: None,
-                opened: None,
-                care: false,
-            },
-        )
+        .publish_json(now, &world(&[("line-2", now - 1_000_000)]))
         .unwrap();
     outcomes
         .publish_json(
@@ -152,8 +169,10 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                 why: Some("barge_in".into()),
                 by: Some("voice".into()),
                 by_ask: None,
+                from: None,
                 at_us: now,
                 took_ms: 3_000,
+                undone: Vec::new(),
             },
         )
         .unwrap();
@@ -258,11 +277,11 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
     let mut lines = scene
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "world")
+        .publisher_declared(WorldView::TOPIC, &WorldView::declaration(), "world")
         .unwrap();
     lines.stamp_monotonic_clock();
     let mut host_lines = host
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "other")
+        .publisher_declared(WorldView::TOPIC, &WorldView::declaration(), "other")
         .unwrap();
     let mut outcomes = host
         .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "actions")
@@ -294,21 +313,9 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
         }
         panic!("{name} never {value}");
     };
-    let line = |id: &str, start_us: u64| HearingLine {
-        line: id.into(),
-        r#final: true,
-        called: Called {
-            open: true,
-            why: Some(CalledWhy::Window),
-        },
-        who: None,
-        start_us,
-        words: None,
-        sound: None,
-        opened: None,
-        care: false,
-    };
-    until("received", 0, &mut learn);
+    // As `pai-world` has it by then: nothing has happened yet.
+    lines.publish_json(now(), &world(&[])).unwrap();
+    until("received", 1, &mut learn);
 
     // A failed act told by a part on the host's clock, and a line timed on
     // it, which no act on the scene can be set against.
@@ -332,14 +339,16 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
                     why: (ask == "ask-1").then(|| "busy".into()),
                     by: None,
                     by_ask: None,
+                    from: None,
                     at_us: host_us,
                     took_ms: 40,
+                    undone: Vec::new(),
                 },
             )
             .unwrap();
     }
     host_lines
-        .publish_json(host_us, &line("line-host", host_us + 1_000_000))
+        .publish_json(host_us, &world(&[("line-host", host_us + 1_000_000)]))
         .unwrap();
     tick(now() + 1_000_000);
     until("watching", 2, &mut learn);
@@ -350,7 +359,9 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
     // The person asks again, on the scene.
     tick(now() + 1_000_000);
     let again = now();
-    lines.publish_json(again, &line("line-2", again)).unwrap();
+    lines
+        .publish_json(again, &world(&[("line-2", again)]))
+        .unwrap();
     let mut notes = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(30);
     while notes.len() < 2 {

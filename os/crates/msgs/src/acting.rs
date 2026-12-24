@@ -1,7 +1,13 @@
 //! Whether the lamp is acting without a word: its body moves, or a skill
 //! runs (`body/posture`, `skills/events`). `pai-stop` listens then and
 //! `pai-call` takes a stop then, as both do while the lamp speaks.
-use crate::{BodyPosture, SkillEvent, SkillStage};
+//!
+//! What a stop may take is what somebody or something set going, never what
+//! the body does by itself at rest: its breath turns a joint as a move does
+//! (contract 0.128). So `pai-stop` listens whenever a joint turns, and
+//! `pai-call` goes by [`Acting::set_going`].
+use crate::{BodyLease, BodyNow, BodyPosture, LeaseState, SkillEvent, SkillStage, Stand};
+use std::time::Duration;
 
 /// A run nobody has said is done is taken for over after this long.
 const RUN_MOST_US: u64 = 600_000_000;
@@ -14,6 +20,12 @@ const STILL_UNDER_WAY: &str = "its last run is still under way";
 pub struct Acting {
     /// The last posture: whether a joint turned, and when it was read.
     posture: Option<(bool, u64)>,
+    /// Whether it was rising or folding then, and when that was read.
+    stands: Option<(bool, u64)>,
+    /// Whether a move played (`body/now`), and when that was read.
+    plays: Option<(bool, u64)>,
+    /// Whether a computer held the body (`body/lease`), and when that was read.
+    held: Option<(bool, u64)>,
     /// The skills let run and not done yet, and since when.
     runs: Vec<(String, u64)>,
 }
@@ -26,6 +38,19 @@ impl Acting {
     /// `body/posture`, read at `now_us`.
     pub fn posture(&mut self, posture: &BodyPosture, now_us: u64) {
         self.posture = Some((posture.moving, now_us));
+        let stands = matches!(posture.stand, Stand::Rising | Stand::Folding);
+        self.stands = Some((stands, now_us));
+    }
+
+    /// `body/now`, read at `now_us`.
+    pub fn body(&mut self, body: &BodyNow, now_us: u64) {
+        let plays = body.ask.is_some() || body.reflex.is_some() || body.other;
+        self.plays = Some((plays, now_us));
+    }
+
+    /// `body/lease`, read at `now_us`.
+    pub fn lease(&mut self, lease: &BodyLease, now_us: u64) {
+        self.held = Some((lease.state == LeaseState::Held, now_us));
     }
 
     /// `skills/events`, read at `now_us`.
@@ -45,10 +70,19 @@ impl Acting {
     /// Whether a joint is turning. `None` when nothing has said for
     /// [`BodyPosture::LASTS`].
     pub fn moves(&self, now_us: u64) -> Option<bool> {
-        let lasts_us = BodyPosture::LASTS.as_micros() as u64;
-        self.posture
-            .filter(|&(_, at_us)| now_us.saturating_sub(at_us) <= lasts_us)
-            .map(|(moving, _)| moving)
+        still_said(self.posture, BodyPosture::LASTS, now_us)
+    }
+
+    /// Whether it does what somebody or something set going: a move plays, it
+    /// stands up or folds, a computer that holds the body moves it, or a skill
+    /// runs. Its breath, a small shift at rest and following a face are none of
+    /// these, however fast a joint turns.
+    pub fn set_going(&self, now_us: u64) -> bool {
+        let says = |said, lasts| still_said(said, lasts, now_us) == Some(true);
+        says(self.plays, BodyNow::LASTS)
+            || says(self.stands, BodyPosture::LASTS)
+            || says(self.held, BodyLease::LASTS) && self.moves(now_us) == Some(true)
+            || self.runs(now_us)
     }
 
     /// Whether a skill runs.
@@ -65,10 +99,17 @@ impl Acting {
     }
 }
 
+/// What was read, unless it is older than its topic is good for.
+fn still_said(said: Option<(bool, u64)>, lasts: Duration, now_us: u64) -> Option<bool> {
+    let lasts_us = lasts.as_micros() as u64;
+    said.filter(|&(_, at_us)| now_us.saturating_sub(at_us) <= lasts_us)
+        .map(|(is, _)| is)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Aim, Stand};
+    use crate::Aim;
 
     const S: u64 = 1_000_000;
 
@@ -139,6 +180,77 @@ mod tests {
         acting.posture(&posture(true), 7 * S);
         acting.skill(&event("dance", SkillStage::Done, "moved"), 7 * S);
         assert!(!acting.performs(7 * S));
+    }
+
+    fn body(ask: Option<&str>, reflex: Option<&str>, other: bool) -> BodyNow {
+        BodyNow {
+            ask: ask.map(str::to_owned),
+            reflex: reflex.map(str::to_owned),
+            other,
+            since_us: 1,
+            sits_since_us: None,
+        }
+    }
+
+    fn lease(state: LeaseState) -> BodyLease {
+        BodyLease {
+            state,
+            why: None,
+            since_us: 1,
+        }
+    }
+
+    #[test]
+    fn a_breath_is_nothing_anyone_set_going() {
+        let mut acting = Acting::new();
+        acting.posture(&posture(true), S);
+        acting.body(&body(None, None, false), S);
+        acting.lease(&lease(LeaseState::Free), S);
+        assert_eq!(acting.moves(S), Some(true), "a joint turns");
+        assert!(!acting.set_going(S));
+    }
+
+    #[test]
+    fn a_move_a_stand_a_computer_and_a_skill_are_set_going() {
+        for plays in [
+            body(Some("m-1"), None, false),
+            body(None, Some(BodyNow::CALLED), false),
+            body(None, None, true),
+        ] {
+            let mut acting = Acting::new();
+            acting.body(&plays, S);
+            assert!(acting.set_going(4 * S), "{plays:?}");
+            assert!(!acting.set_going(4 * S + 1), "a body gone plays nothing");
+        }
+        for (stand, is) in [
+            (Stand::Rising, true),
+            (Stand::Folding, true),
+            (Stand::Standing, false),
+            (Stand::Folded, false),
+        ] {
+            let mut acting = Acting::new();
+            acting.posture(
+                &BodyPosture {
+                    stand,
+                    ..posture(true)
+                },
+                S,
+            );
+            assert_eq!(acting.set_going(S), is, "{stand:?}");
+        }
+        for (state, moving, is) in [
+            (LeaseState::Held, true, true),
+            (LeaseState::Held, false, false),
+            (LeaseState::Suspended, true, false),
+        ] {
+            let mut acting = Acting::new();
+            acting.lease(&lease(state), S);
+            acting.posture(&posture(moving), S);
+            assert_eq!(acting.set_going(S), is, "{state:?}, moving {moving}");
+        }
+        let mut acting = Acting::new();
+        acting.skill(&event("dance", SkillStage::Answered, ""), S);
+        assert!(acting.set_going(S));
     }
 
     #[test]

@@ -8517,7 +8517,8 @@ diễn ra thế nào; lần chạy nào cũng kết thúc bằng một cái, nê
 sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
-(`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
+(`[permissions] topics: <topic> is never a skill's to read`). Với `world/state`,
+kỹ năng không bao giờ nhận `signals`, `happened` hay `memory` (`WorldView::for_skills`, contract 0.149). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
 đổi chỉ đi tới socket riêng của pai-peek ở chế độ monitor
 ([peek.md](../peek.md)).

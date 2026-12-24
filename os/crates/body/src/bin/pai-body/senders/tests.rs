@@ -342,7 +342,7 @@ fn every_lamps_deployed_parts_run_as_a_user_the_judge_lets_in() {
         }
     }
     assert!(
-        checked >= 5,
+        checked >= 4,
         "only {checked} units found under {}",
         deploy.display()
     );

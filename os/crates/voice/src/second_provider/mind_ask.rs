@@ -62,6 +62,8 @@ pub struct AgentLine {
     /// The request whose answer was cut last, and how many of its characters
     /// were heard, spaces left out.
     pub cut: Option<(u64, u32)>,
+    /// None of that answer was played, as this line came first.
+    pub unheard: bool,
     /// The lines called before it and never asked ([`super::overtaken`]).
     pub earlier: Vec<Overtook>,
     /// A care turn ([`crate::care_line::Care::is_turn`]).
@@ -168,11 +170,13 @@ impl MindAsk {
     /// [`request`], with what was heard of the answer cut last.
     fn request(&self, bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
         let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
+        let line_unheard = line.unheard;
         let cut = line.cut.and_then(|(of, heard)| {
             let (_, line) = handed.iter().rev().find(|(handed, _)| *handed == of)?;
             Some(pai_msgs::CutHeard {
                 line: line.clone(),
                 heard,
+                unheard: line_unheard,
             })
         });
         let request = request(bus, line, cut)?;
@@ -199,10 +203,12 @@ fn request(
     let id = crate::hearing::line_of(line.request)
         .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
         .unwrap_or_else(own_id);
+    let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).
-        who: crate::hearing::placed(&id),
+        who,
+        face,
         words: line.words.trim().to_owned(),
         called: Called {
             open: true,
@@ -214,6 +220,7 @@ fn request(
             .or_else(|| turn.map(|turn| turn.since_us))
             .unwrap_or(now)
             .max(1),
+        early: crate::hearing::is_early(&id),
         line: id,
         cut,
         care: line.care,
@@ -223,14 +230,17 @@ fn request(
             .iter()
             .filter_map(|earlier| {
                 let id = crate::hearing::line_of(earlier.request)?;
+                let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
                 Some(EarlierLine {
                     words: earlier.words.trim().to_owned(),
-                    who: crate::hearing::placed(&id),
+                    who,
+                    face,
                     called: Called {
                         open: true,
                         why: Some(earlier.why),
                     },
                     start_us: crate::hearing::began(&id).unwrap_or(now).max(1),
+                    early: crate::hearing::is_early(&id),
                     line: id,
                 })
             })

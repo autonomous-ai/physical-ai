@@ -188,6 +188,23 @@ They start with `--bus-root`.
   it learnt into the place and self pages through memory. Its routines part is
   in `pai-tasks`.
 
+### The day's record
+
+What the lamp did today and why (contract 0.124), a row at a time, on the
+private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
+`pai-act.service` alone (`crate::day_record`; the sender is
+`pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
+a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
+here reads it back.
+
+- **Any forget takes all of it, before the store forgets,** whatever the store
+  then finds. A file that can't go is tried again each minute, and no row is
+  written until it has.
+- **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
+  before the last forget) or `restart` (it began before this process did).
+- **Written on a thread of its own,** so no other caller waits for the disk.
+  With 64 rows waiting, the next is refused as `full`.
+
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
@@ -375,9 +392,9 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   person's words, and no topic carries those.
 - **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual
   lamp's `DIR/scene-clock` and `pai-sim-scene`): the lines and the world
-  view it reads, its times above and what it says follow the scene. Every
-  service, the store's days and `memory/forgot` stay on the lamp's own
-  clock. A clock file that can't be read ends the start.
+  view it reads, its times above and what it says follow the scene, and so
+  do the forgets it tells (`memory/forgot`, `memory/forgot_one`). Every
+  service and the store's days stay on the lamp's own clock. A clock file that can't be read ends the start.
 - **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
   own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
   while the eyes said within the last 1.5 s that it is still the same
@@ -404,9 +421,10 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **When:** after the asker has its answer, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
-- **Not told:** a refused forget, a `forget_last`, a forget of one thing,
-  and every other request.
-- **One thing** (`forget_about`, contract 0.105) is told on
+- **Not told:** a refused forget, a forget of one thing, and every other
+  request.
+- **One thing** (`forget_about`, contract 0.105, and over the socket each other
+  request that forgets: `forget_last`, `exchanges_forget`) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
   with nothing in it, once it is done and whether or not memory held any of
   it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
@@ -418,6 +436,11 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   and how often each page was written since, a forget and the day's turn
   included. No word, and no name: `person` counts any person's page. A reader
   asks `memory/page` when a count moved, never on a clock.
+- **A program that was down during a forget** learns of it from `forgot` on
+  the same topic: a mark that is another one after each forget of any kind
+  (one thing by the app's socket too), kept in `pages/forgot`, so a restart
+  keeps it. The program stores it beside what it keeps of a person, and lets
+  that go when the mark differs. It says nothing of who or what.
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
@@ -3335,8 +3358,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     never the person's, and is marked bare the same way, so with the Days
     memory the lamp asks which rather
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
-    held forget run on that yes and the Live route's
-    (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
+    held forget run on that yes goes through the same guard in
     `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
@@ -5497,9 +5519,7 @@ then use that person's scope:
   bare face id in the eyes' answer binds to a boot only when written strictly after
   its first frame the voice read, and in doubt is refused, #3037 and
   Fourth's P2 on #3038; the eyes' own `known-speaker` file is to replace
-  it). The second route only: Live (`PAI_VOICE_ROUTE=gemini`) never
-  records who was seen saying a line, so there a room's forget is always
-  refused. Then they are asked for under the eyes' name; else, with
+  it). Then they are asked for under the eyes' name; else, with
   someone else's face speaking while they sit nearest, no face read
   speaking, a line not judged or a stale name from the eyes, the model hears
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
@@ -6167,12 +6187,9 @@ returned after revocation. A write already accepted by Memory cannot be undone
 by canceling its caller. Typed conversations continue to use the room scope.
 
 This boundary fixes tool attribution and cancellation only. A visible face is
-not proof of the speaker. On a route whose switch is off
-(`PAI_LIVE_SCOPED_SESSION` for Live; the Second route's scoped context is
-always on since 11 Dec), provider context, snapshots and history still require their own
-session isolation: this does not establish that a session already containing
-one person's private context is safe for another person. With Live's switch on,
-a line nobody known is named for still goes into the open session. Voice
+not proof of the speaker. The voice's scoped context is always on since 11 Dec;
+this boundary alone does not establish that a session already containing
+one person's private context is safe for another person. Voice
 matching remains diagnostic until that isolation and real-person qualification
 are complete (#1675).
 
@@ -6513,8 +6530,7 @@ and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it` and
 `a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`
 (`crates/tasks/tests/harness.rs`).
 
-Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting
-written turns and reminders as the room's, and a skill's look walk that
+Not covered: a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not
 told apart from the lamp's own line. Tests:
 `lamp_lines_owner::tests::each_kind_is_the_owners_with_an_owner_and_the_rooms_without`,
@@ -6936,39 +6952,6 @@ Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
 `a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
 and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
 memory's `tests/guest_room.rs`.
-
-### Live route session scope
-
-With `PAI_LIVE_SCOPED_SESSION=on` (off unless set), a spoken line on the Live
-route goes only into a session opened for the person it was admitted for
-(`crate::scoped_session`). Whose a Live session is otherwise follows the
-counted person, who changes only after someone else known has been named for
-10 s; a line admitted meanwhile for B went into A's session, which already holds
-A's kept things, thread and conversation.
-
-- **Someone known in another known person's session:** the line is not sent.
-  It fails as not delivered (the same report as a line refused for a lost
-  connection), and the session is opened again, fresh, for B between turns.
-  B's next line is answered in B's own session. The cost is that first line.
-- **For two minutes after a line admitted for someone known**, the session is
-  theirs, ahead of the count of who is at the lamp (`Thread::admitted`), so
-  the count catching up later does not open it again for A. Closing or
-  changing the camera forgets it.
-- **Two or more known people taking turns** within two minutes share a room
-  session, told neither's kept things or thread: one line is lost when the
-  second first speaks, and none after, however often they alternate (the
-  reviewer's P2 on #1865). Once only one of them has spoken in the last two
-  minutes, the session is theirs again, opened between turns without
-  refusing a line.
-- **Not refused:** a line admitted for the room, any line in a room session
-  (it holds nobody's private context; the session is still opened again for a
-  known person between turns), and written requests and reminders. A known
-  person who keeps talking turned away from the eyes keeps their session, as
-  before.
-- **Latency:** the check is a mutex and a comparison before the line is sent;
-  the new session costs one session open between turns, as any renewal. Not
-  measured on a lamp, and no lamp run yet.
-
 
 The added admission work targets less than 100 microseconds: no filesystem or
 network I/O and no waiting for the cache mutex. Privacy invalidation is atomic

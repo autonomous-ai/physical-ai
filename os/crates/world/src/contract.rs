@@ -2,7 +2,8 @@
 //! (`docs/brain-v3-contract.md`), as `pai_msgs` defines them, and the few
 //! things pai-world adds: how it makes a short code, and what it reads of
 //! `mood/state`. Counts, states and closed
-//! names only: no word a person said, and no name.
+//! names only: no word a person said, and no name. `happened` alone has the words
+//! (`happened.rs`).
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
     RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir,
@@ -61,14 +62,15 @@ impl FocusSeen {
 }
 
 /// What pai-world reads of `hearing/line`: which line, whether it is over,
-/// when it began and that it had words. What was said and how it sounded are for
+/// whether someone was turned to the lamp as it was said, and that it had words. What was said and how it sounded are for
 /// `pai-thought` alone (contract 0.42): this shape has no field for them,
 /// so they are never kept here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineSeen {
     pub line: String,
     pub r#final: bool,
-    pub start_us: u64,
+    #[serde(default)]
+    pub faced: bool,
     /// Words were heard in it: a line of the room's noise has none.
     #[serde(
         default,

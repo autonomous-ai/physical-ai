@@ -33,7 +33,7 @@ Output files are created new, never overwritten. Live --record is bounded to 64 
 local time's minutes east of UTC (420 in Vietnam), the same all year; --zone system reads the\n\
 lamp's own time zone (or names one), follows its daylight saving and takes up a zone setup\n\
 changes without a restart. The ring glows with a feeling only by day, so never without one.\n\
-The head sleeps and wakes by mood/state's asleep; skills' leased rest and wake requests are\n\
+The head sleeps and wakes by world/state's asleep; skills' leased rest and wake requests are\n\
 taken too. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --clock-file FILE --boot-id ID: a virtual lamp's scene clock (pai-sim scene-clock); what it reads\n\
@@ -371,7 +371,6 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         service = service.with_head_touch(&bus)?;
     }
     service = service.with_rest_requests(&bus)?;
-    service = service.with_gate(&bus);
     service = service.with_energy(&bus);
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);

@@ -1083,6 +1083,41 @@ ARM64 run and then a rebase merge; there is one train open at a time, and a
 pull request that fails gets `HOLD train N` and is left out. Pull requests
 that landed by train show as **Closed**, not Merged, on GitHub.
 
+**The bridge gate** (the PM, 22 Dec, #12233 c7954072387). Train 71 changed
+the updater, and the bridge from a stock 21233 lamp stayed broken for three
+builds before Bench M2 (b) saw it (#12192 c7950958280, fixed by #12347). No
+train run moves a 21233 lamp. So a train that changes the updater or a unit
+file waits for that start before its handoff. Other trains aren't slowed.
+- **Which trains:** `python3 -I .github/scripts/bridge-gate.py --base
+  origin/main --head <train head>` prints `bridge gate: needed` and the
+  files, or `bridge gate: not needed`. Needed means the updater and what its
+  binary builds in: anything under `os/crates/update/`, `os/deploy/` or
+  `os/crates/tasks/script-helper/`, and Setup's `serve-own-page.json` and
+  `reset-plan-product.json`. Under `robots/lamp/` it means a unit
+  (`.service`, `.socket`, `.timer`, `.target`, `.path`, `.mount`, `.slice`), a
+  unit's drop-in (`<unit>.d/`) or a `.wants`/`.requires` link. The crates the
+  updater links (`checked-replace`, `bus` and others) are left out, since
+  counting them would gate most trains.
+- **The start:** Bench M2 (b) runs one stock 21233 start on the train's own
+  build (its ARM64 run, re-signed with the bench's guest key): bridge,
+  ordinary, migrate, strict compare, checker after a reboot. It posts on the
+  train's pull request a comment whose first line is
+  `BRIDGE PASS <train head sha> build <run id>`, or `BRIDGE FAIL <train head
+  sha>` with the failing line. A recut with a new head needs a new start.
+  Bench starts once `python3 -I .github/scripts/bridge-handoff.py ready --pr
+  <train>` prints `bridge build: ready <run id> <artifact>`: the run's
+  release job has uploaded the head's binaries, and the test shards may still
+  be running. The verdict ends with Bench M2 (b)'s or Bench M2's harness
+  marker; an unmarked one doesn't count, and the newest marked verdict at the
+  head wins. A FAIL counts whatever reason follows its sha.
+- **The handoff line:** the merge handoff then carries one line, `Bridge
+  gate: PASS <link to that comment>` or `Bridge gate: not needed`. A handoff
+  for a train that needs it and has no PASS at its head is not posted.
+  `python3 -I .github/scripts/bridge-handoff.py line --pr <train>` prints
+  the line. It exits 1, with `Bridge gate: waiting: <why>`, when the
+  handoff must wait: no marked verdict at the head, a FAIL, or a PASS whose
+  build isn't an ARM64 run of that head with its binaries.
+
 **`NEXT TRAIN` is only an ask.** Say it on the Queue when a ready pull
 request is waiting. The bot trains by itself; the PM unsticks it when a
 marker is misread, and closes a train before its merge if a `HOLD` lands
@@ -1262,18 +1297,13 @@ rows are the table at the top of the script; `--dry` prints them, and
 Every builder builds and tests the voice on the second route
 (`PAI_VOICE_ROUTE=second`, [second-voice.md](second-voice.md)): Deepgram
 for speech to text, DeepSeek for chat and search, and ElevenLabs
-(`eleven_v4_turbo`) as the lamp's one voice. Gemini Live costs too much for a
-lamp people talk to all day.
+(`eleven_v4_turbo`) as the lamp's one voice.
 
 - **Played tests, scenes and checks of the voice run on the second route.**
-  A voice feature is done when it works there. One that works only on Live
-  is not done.
-- **No Live sessions on a lamp,** except a comparison the first builder names
-  on #1712, the issue where the flow is built.
-- **A suite, tool or script that starts a Live session** is named on the
-  Queue (#6811), and it is moved to the second route.
-- **Live stays a setting** (`PAI_VOICE_ROUTE=gemini`) for a lamp that is
-  set up with it, not the lamp to build against.
+  A voice feature is done when it works there.
+- **There is no Live route any more:** pai-voice's Gemini Live route was
+  removed on 23 December 2026, and the voice does not start without
+  `PAI_VOICE_ROUTE=second`.
 
 ## Facts every lamp builder needs
 

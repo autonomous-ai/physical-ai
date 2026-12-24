@@ -316,8 +316,7 @@ goes on with what it had, making the subscription again each second.
 Memory opts in with `--bus-root ABSOLUTE_DIR` on its existing command, in
 either JSONL or `--memory-days` mode, and Health expects it with
 `--expect memory`. The product's units have both since 15 Oct
-(`deploy/product/pai-memory.service` and `pai-health.service`); the
-templates under `deploy/units/` do not.
+(`deploy/product/pai-memory.service` and `pai-health.service`).
 
 Memory reports `name: "memory"` on `diagnostics` once per second. Its values
 include retained exchange/kept counts, their snapshot age, and the slowest
@@ -693,9 +692,6 @@ Not exercised:
   cannot be published was played with a file in its way. A root that
   cannot be subscribed to at the start was played and ends the program.
 - **SIGTERM.** The built program was killed with SIGKILL.
-- **Memory reporting in a template unit.** The templates under
-  `deploy/units/` do not enable Memory's report by themselves; the
-  product's units do (above, "Memory reports").
 
 ## Evaluation recovery: current voice input evidence
 

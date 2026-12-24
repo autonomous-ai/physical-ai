@@ -191,6 +191,11 @@ impl Moments {
         }
     }
 
+    /// When the oldest moment told was chosen.
+    pub fn since_us(&self) -> Option<u64> {
+        self.chosen.iter().map(|chosen| chosen.at_us).min()
+    }
+
     /// The moments the stream chose to keep, oldest first, each with how long ago and what came of
     /// its picture, for the stream to read. Whether memory took the note's
     /// words isn't said: nothing tells the stream.
@@ -264,6 +269,7 @@ mod tests {
             at_us,
             jpeg: vec![0xff, 0xd8, mark],
             changed_pct: None,
+            large: None,
         }
     }
 

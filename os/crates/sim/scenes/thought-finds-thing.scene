@@ -1,0 +1,9 @@
+# The head goes to the thing the stream attends to, and stays there (#12872, piece 4, contract 0.134). He sits at the right of
+# the picture and the stream looks at him, so the head follows him. Then a step says `attending: thing, the mug`, and
+# `pai-thought` asks by itself where that is, with the camera's newest picture (the kit's test picture: the places are the
+# script's). First it is to the left; once the head has turned it is in the middle, and the head stays.
+# Run it with `pai-sim run DIR --brain --thought-script thought-finds-thing.thought.json`.
+0:05 arrive right stays
+0:08 sit
+0:09 camera open
+1:15 end

@@ -25,7 +25,6 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 |---|---|---|
 | `hearing/line` | event | `pai-voice` |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
-| `thought/step` | event | `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -33,15 +32,16 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Read by |
 |---|---|---|
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
-| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice` |
-| `memory/forgot_one` | – | `pai-mind`, `pai-thought` |
+| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice`, `pai-world` |
+| `memory/forgot_one` | – | `pai-mind`, `pai-thought`, `pai-world` |
+| `memory/pages` | kept | `pai-thought` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
 | `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
-| `memory/note` | by the design, not seen in the code: `pai-act` |
+| `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |
 | `memory/person` | `pai-skills` |
 | `memory/recall` | `pai-learn`, `pai-mind`; by the design, not seen in the code: `pai-thought`, `pai-voice` |
@@ -58,7 +58,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-memory`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `seam-forget`
 
 <!-- /facts -->
 

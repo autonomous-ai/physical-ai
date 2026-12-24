@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{MindTalk, ThoughtStep};
+use pai_msgs::{AttendsTo, MindTalk, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -24,6 +24,43 @@ pub struct Record {
     /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
     /// Which line asked is the stream's to say, as it knows what the step was told.
     pub asked: Vec<usize>,
+    /// The line of the model's text each of `actions` was read from, so one can be taken out of it
+    /// ([`without`]).
+    pub lines: Vec<usize>,
+    /// What the step attends to, when its `attending` line says ([`attending`]).
+    pub attending: Option<Attending>,
+}
+
+/// What a step's `attending` line says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attending {
+    /// The same as before.
+    Still,
+    /// This, and which one: always named for a thing, never for nothing.
+    On(AttendsTo, Option<String>),
+}
+
+/// The `attending` line: its first word is `person`, `thing`, `nothing` or `still`, and the rest says
+/// which one. `None` for any other word and for a thing without its name: that changes nothing, as a
+/// mood that names no feeling does.
+fn attending(text: &str) -> Option<Attending> {
+    let text = cut(text);
+    let word = (text.find(|c: char| !c.is_ascii_alphabetic())).unwrap_or(text.len());
+    let (word, which) = text.split_at(word);
+    let which = which
+        .trim_start_matches([' ', ',', ':', '-'])
+        .trim_end_matches(['.', ' ']);
+    if which.chars().any(char::is_control) {
+        return None;
+    }
+    let which = (!which.is_empty()).then(|| which.to_owned());
+    match word.to_ascii_lowercase().as_str() {
+        "still" => Some(Attending::Still),
+        "person" => Some(Attending::On(AttendsTo::Person, which)),
+        "thing" if which.is_some() => Some(Attending::On(AttendsTo::Thing, which)),
+        "nothing" => Some(Attending::On(AttendsTo::Nothing, None)),
+        _ => None,
+    }
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -42,6 +79,14 @@ pub const MOST_ACTIONS: usize = ThoughtStep::ACTIONS_MOST;
 /// The kinds by the names the model writes.
 pub fn kind(name: &str) -> Option<Kind> {
     serde_json::from_value(Value::String(name.to_owned())).ok()
+}
+
+/// A kind by the name the model writes.
+pub fn name(kind: Kind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|name| name.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 /// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
@@ -150,8 +195,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
 }
 
 /// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
-/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`).
-pub const MOVES: [&str; 9] = [
+/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`), and how
+/// it stands (contract 0.119) and sits (0.148).
+pub const MOVES: [&str; 12] = [
+    pai_msgs::BodyMoveRequest::STAND,
+    pai_msgs::BodyMoveRequest::FOLD,
+    pai_msgs::BodyMoveRequest::SHIFT,
     "nod",
     "glance",
     "lean",
@@ -265,7 +314,7 @@ fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
     start.eq_ignore_ascii_case(head).then_some(rest.trim())
 }
 
-fn push(record: &mut Record, action: Action, asked: bool) -> Result<(), Refused> {
+fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result<(), Refused> {
     if record.actions.len() == MOST_ACTIONS {
         return Err(Refused("more actions than a step may carry"));
     }
@@ -273,6 +322,7 @@ fn push(record: &mut Record, action: Action, asked: bool) -> Result<(), Refused>
         record.asked.push(record.actions.len());
     }
     record.actions.push(action);
+    record.lines.push(line);
     Ok(())
 }
 
@@ -397,12 +447,42 @@ fn body_name(what: &str, left: bool) -> Option<&'static str> {
         .find(|known| *known == name)
 }
 
+/// The model's answer without the actions on its lines `left_out`, as the stream's history keeps
+/// it: the model writes again what it sees it wrote. An answer to a person left standing there came
+/// back as a remark of the lamp's own in 6 of 9 runs, though it was never sent (core-loop-m2's
+/// count on #12831, 24 Dec, c8030574041).
+pub fn without(text: &str, left_out: &[usize]) -> String {
+    if left_out.is_empty() {
+        return text.to_owned();
+    }
+    let mut kept = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        if !left_out.contains(&n) {
+            kept.push(line);
+        } else if let Some((label, _)) = labelled(line)
+            && label == "actions"
+        {
+            // One action, on the label's own line.
+            kept.push("actions: none");
+        }
+    }
+    let label = kept.iter().rposition(|line| {
+        labelled(line).is_some_and(|(label, rest)| label == "actions" && rest.trim().is_empty())
+    });
+    if let Some(at) = label
+        && kept[at + 1..].iter().all(|line| line.trim().is_empty())
+    {
+        kept[at] = "actions: none";
+    }
+    kept.join("\n")
+}
+
 /// Reads a step's record from the model's whole answer.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();
     let mut any = false;
     let mut in_actions = false;
-    for line in text.lines() {
+    for (n, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.trim_start().starts_with("```") {
             continue;
         }
@@ -411,7 +491,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             match action(act) {
                 Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
-                Ok(Some(action)) => push(&mut record, action, asked)?,
+                Ok(Some(action)) => push(&mut record, action, asked, n)?,
                 Ok(None) if empty(line) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
@@ -431,6 +511,11 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
             "my notes" | "notes" => &mut record.answers.notes,
+            // No answer of the ten: a state the stream holds.
+            "attending" => {
+                record.attending = attending(rest);
+                continue;
+            }
             "actions" => {
                 in_actions = true;
                 any = true;
@@ -442,7 +527,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                             leave_out(&mut record, act, why);
                         }
                         Err(why) => return Err(why),
-                        Ok(Some(action)) => push(&mut record, action, asked)?,
+                        Ok(Some(action)) => push(&mut record, action, asked, n)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }

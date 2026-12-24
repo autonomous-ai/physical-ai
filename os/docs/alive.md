@@ -51,7 +51,7 @@ changed):
   70 counts, and the body's 20-count rest applies.
 - The body has its own idle (`--idle on`, on lamp-4ace): a standing lamp at
   rest shifts by one of a few small moves (the old runtime's 10 s `idle`
-  clip, a look up, a dip; a tilt either way only on a head that tilts
+  clip, a look up, a dip; off in the product since 24 December, #12872; a tilt either way only on a head that tilts
   standing, which lamp-4ace's does not) after a random wait of 40 s to 3 min
   (`docs/body.md`, since 2026-10-16). With presence (#7301)
   a standing lamp stays up while someone is at it, for
@@ -71,7 +71,7 @@ changed):
 | | When | What the body is asked |
 |---|---|---|
 | Breath | The voice resting, the body free (no hold, no concentration, fresh joints), and, with a work light in the catalogue, nobody working under the light | The head lifts and settles with the ring's breath: 0 to 0.03 rad (about 20 counts, 1.7 degrees) over 5.2 s; while Mood runs, at the lamp's one breath Mood keeps, the ring's too (#1670, [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)) |
-| Drift | As the breath | Every 30 to 90 s (not on a beat), the head eases over 3 s to a new small lift (0 to 0.035 rad, about 23 counts) and tilt (up to 0.02 rad either way), and stays there until the next |
+| Drift (PARKED: off on every lamp since 24 December, `alive.rs` `DRIFTS`, #12872: it moved by a clock) | As the breath | Every 30 to 90 s (not on a beat), the head eases over 3 s to a new small lift (0 to 0.035 rad, about 23 counts) and tilt (up to 0.02 rad either way), and stays there until the next |
 | Coming in and going out | When the breath may begin or must stop | Over 0.35 s (the catalogue's `blend_us`); over the 4 s of settling when it falls asleep |
 | Still for work (PARKED (#5955): off on every lamp, `WORK_GATE` in alive.rs, even where an installed catalogue still has `work`; the product has none) | A face of at least 0.04 of the picture (about a fifth of it each way) whose middle has stayed within 0.05 of the picture for 5 s; held 30 s after (a head bent over work is often no face) | Nothing from this layer: the body moves plainly and little |
 | Falling asleep | The one sleep rule says so (`mood/state`'s `asleep`, at any hour: [One sleep rule](#one-sleep-rule)), the voice resting, the body free, no hand on the head | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
@@ -135,11 +135,10 @@ Expression's (it publishes no light), so a lift there would
 show nowhere; a ring half is the ring worker's, after a lamp look at the
 head's. Tests in `night_sleep.rs`:
 `with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp`,
-`with_the_switch_a_line_not_said_to_the_lamp_does_not_wake_it`,
 `with_the_switch_its_own_answer_wakes_it`,
 `with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it` and
 `with_the_switch_a_tap_or_a_reminder_wakes_it`; with thinking waking it,
-the first two fail, and with a counted name waking it, the fourth. In
+the first fails, and with a counted name waking it, the third. In
 `alive.rs`:
 `with_the_switch_a_counted_name_stirs_within_half_a_second_and_does_not_wake`,
 `with_the_switch_a_name_with_no_answer_settles_back_and_the_sleep_is_unbroken`,
@@ -223,12 +222,13 @@ The sizes are authored. None has been looked at on a lamp. Tests:
 The Dec 22 design gives the first second to the body (#11876, piece 11), and
 the light answers first (`crates/expression/src/notice.rs`).
 
-- **An arrival:** `room/presence`'s `someone` turns from a fresh `false` to
-  `true` ([presence.md](presence.md)). Presence holds a person whose face
-  drops while they read, so someone at the desk isn't met again each time
-  they look up. `pai-body`'s turn to the person keys on the same rule, so the
-  light and the head answer the same arrival. With presence not known (stale,
-  or never said), there is no arrival. The ring lifts one level over the
+- **An arrival:** `world/state`'s `here.someone` turns from a fresh `false` to
+  `true`. The world keeps someone here until presence
+  ([presence.md](presence.md)) has said nobody for a minute, so a person at
+  the desk isn't met again when they look up from the page or come back from
+  the next room. `pai-body`'s turn to the person goes by the same `here`, so
+  the light and the head answer the same arrival. With `here` not known
+  (stale, or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
 - **A look:** a person turning back to the lamp. A face that looks at it for
@@ -265,7 +265,7 @@ Tests: `crates/expression/src/notice.rs`.
 
 The head has no sleep rule of its own (Brain v3, the PM on #12464, 23 Dec).
 `pai-thought` holds the rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), and the head follows
-`mood/state`'s `asleep`, read every 250 ms, so the head and the stream sleep
+`world/state`'s `signals.asleep`, which has it from `mood/state`, so the head and the stream sleep
 and wake together:
 
 - **`asleep` true:** the head bows, once the voice rests, the body is free
@@ -280,13 +280,9 @@ and wake together:
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
 (`alive.sleep`'s `night` and `nobody_us`; an installed catalogue that still
 has them has them named in the journal as unread), the first face of the
-morning, and the `night-sleep` skill's hold on the night (#940).
-`pai-skills` still runs that skill, but no longer says
-`expression/sleep_claim`, and its rest is refused by name
-(`rest::NIGHT_SLEEP`, "when the lamp sleeps is the sleep rule's, not a skill's"), said
-once in the journal. So turning `night-sleep` off no longer keeps the lamp
-from sleeping. The skill itself, and the claim's type in `pai_msgs`, are to
-be taken out next.
+morning, and the `night-sleep` skill with its 15 minutes (#940). An update leaves
+its old folder on a lamp, and `pai-skills` passes over it. The claim's type in
+`pai_msgs` (`expression/sleep_claim`) is said and read by no program, and is to be taken out next.
 
 Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `no_word_from_mood_leaves_the_head_as_it_is`,
@@ -294,8 +290,7 @@ Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `it_does_not_bow_in_a_hand_or_a_turn`,
 `woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word`,
 `a_rest_let_go_while_mood_sleeps_stays_down`; over the bus,
-`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`; with
-pai-skills, `night_sleep.rs` `the_skills_clock_asks_and_the_head_stays_up`.
+`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`.
 
 ## The catalogue
 
@@ -326,13 +321,13 @@ not more life.
 |---|---|---|
 | `voice/progress` (or `voice/timing`) | The voice | Resting or not; thinking or speaking wakes it |
 | `body/joint_states` | The body | Fresh joints, as every request needs |
-| `humans/faces/tracked` | The eyes | Nobody there, someone working close and still (with a work light only) |
-| `name/heard` | The name listener | Waking |
-| `voice/activity` | The voice's validated person-speech detector | Corroborates a sleeping name only with `sleep.name_requires_speech: true` |
-| `controls/gesture` | Controls | Waking, by an enabled tap or stroke. New to Expression |
-| `schedule/due` | Schedule | Waking, once for each notice that comes due. New to Expression |
-| `controls/touch`, `controls/touch_state` | `--touch` Controls, only with `serve --head-touch` | The head (#711, below) |
-| `voice/mute` | The voice, with `--controls-mute` (head touch on or off: `ControlsOptions::says_mute`, the PM on #9697, 11 Dec); read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
+| `world/state`'s `signals.faces` | The eyes | Nobody there, someone working close and still (with a work light only) |
+| `signals.name`, once `sure` | The name listener | Waking |
+| `signals.turn` | The voice's validated person-speech detector | Corroborates a sleeping name only with `sleep.name_requires_speech: true` |
+| `signals.press` | Controls | Waking, by an enabled tap or stroke. New to Expression |
+| `signals.due` | Schedule | Waking, once for each notice that comes due. New to Expression |
+| `signals.touch`, `signals.held` | `--touch` Controls, only with `serve --head-touch` | The head (#711, below) |
+| `signals.mute` | The voice, with `--controls-mute` (head touch on or off: `ControlsOptions::says_mute`, the PM on #9697, 11 Dec); read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
 | The local time of day | The live service itself, from the wall clock and `--zone system` (the lamp's own time zone, written at setup) or `--utc-offset-minutes` (420 in Vietnam), at start and every minute | Only whether the ring may glow with a feeling (by day, [the feeling](#the-feeling-in-the-head-and-the-ring)); sleep has no hour. With `--kernel-clock` it is given only while the kernel says the clock is set (`pai_ipc::clock_synced`, #830): not set, the ring does not glow; one line says each change. |
 
 `--zone system` (or `--zone America/New_York`) takes the zone's offset at
@@ -532,8 +527,8 @@ Smallest first. Nothing below moves the lamp until step 3.
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
    `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `pai-expression serve` command lamp-4ace runs (the unit made from
-   `deploy/units/pai-expression.service`, with `--enable`):
+   the `pai-expression serve` command lamp-4ace runs (`pai-expression.service`,
+   with `--enable`):
    `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
    The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,

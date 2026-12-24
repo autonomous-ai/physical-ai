@@ -114,10 +114,11 @@ pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
 /// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
 /// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
-/// the list once the body can make it.
+/// the list once the body can make it. Nor of `shift`: another way of sitting at rest, which a lamp that is talking takes only
+/// once it is done.
 pub fn offered() -> Vec<&'static str> {
     let mut moves = MOVES.to_vec();
-    moves.retain(|name| *name != "perk_up");
+    moves.retain(|name| !["perk_up", pai_msgs::BodyMoveRequest::SHIFT].contains(name));
     moves
 }
 
@@ -173,15 +174,15 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
-    /// the voice never starts them). `answers`: they answer a person's line, so the conversation
-    /// that line is in doesn't hold them.
+    /// the voice never starts them). `answers`: the person's line they answer, if any: the
+    /// conversation that line is in doesn't hold them, and `voice/line` names it.
     fn say(
         &self,
         _call_id: &str,
         _cause: &str,
         _text: &str,
         _marks: &[pai_msgs::WordMark],
-        _answers: bool,
+        _answers: Option<&str>,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
@@ -707,7 +708,7 @@ impl Actors for BusActors {
         cause: &str,
         text: &str,
         marks: &[pai_msgs::WordMark],
-        answers: bool,
+        answers: Option<&str>,
         within: Duration,
     ) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
@@ -725,7 +726,7 @@ impl Actors for BusActors {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_within_us = start_within_us(call_id, answers);
+        let start_within_us = start_within_us(call_id, answers.is_some());
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
@@ -737,11 +738,14 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers.is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
         if !marks.is_empty() {
             asked["marks"] = json!(marks);
+        }
+        if let Some(line) = answers {
+            asked["answers_line"] = json!(line);
         }
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),

@@ -437,6 +437,10 @@ pub struct DirectedOptions {
     pub endpoint: Endpoint,
     pub diagnostics: bool,
     pub noise_suppression: NoiseSuppression,
+    /// HAT v2's ReSpeaker Lite only: what the speech stream is sent
+    /// (`--respeaker-stream`, #12192). Elsewhere the capture worker ignores
+    /// it.
+    pub respeaker_stream: Option<crate::respeaker_stream::Stream>,
     /// Explicit qualification opt-in. None leaves the ring device unopened.
     pub ring_channel_ceiling: Option<u16>,
     /// Explicit end-of-speech wait in 10 ms blocks. None keeps each
@@ -500,6 +504,7 @@ impl DirectedOptions {
             reference_recovery: self.reference_recovery,
             echo_reference: self.echo_reference,
             stop_words,
+            respeaker_stream: self.respeaker_stream,
         }
         .child_arguments(self.capture_device(), true)
     }
@@ -564,6 +569,9 @@ impl DirectedOptions {
                 "--echo-reference" if !echo_seen => {
                     options.echo_reference = required_value(&mut arguments)?.parse()?;
                     echo_seen = true;
+                }
+                crate::respeaker_stream::FLAG if options.respeaker_stream.is_none() => {
+                    options.respeaker_stream = Some(required_value(&mut arguments)?.parse()?);
                 }
                 Continuation::FLAG if !continuation_seen => {
                     options.provider_continuation = required_value(&mut arguments)?
@@ -886,6 +894,9 @@ pub struct AudioWorkerOptions {
     /// linear output (`--linear-blocks`, #828). With the canceller's
     /// output, nothing more and no flag.
     pub stop_words: Source,
+    /// Capture only: HAT v2's ReSpeaker Lite's stream
+    /// (`--respeaker-stream`), as the voice was given it.
+    pub respeaker_stream: Option<crate::respeaker_stream::Stream>,
 }
 impl AudioWorkerOptions {
     /// The exact argv tail used by the supervisor. Values remain individual
@@ -924,10 +935,17 @@ impl AudioWorkerOptions {
                 Source::Raw => arguments.push("--raw-blocks".to_owned()),
                 Source::Linear => arguments.push("--linear-blocks".to_owned()),
             }
+            if let Some(stream) = self.respeaker_stream {
+                arguments.extend([
+                    crate::respeaker_stream::FLAG.to_owned(),
+                    stream.as_str().to_owned(),
+                ]);
+            }
         } else if self.reference_clock != ReferenceClock::Fixed
             || self.reference_recovery != ReferenceRecovery::Off
             || self.echo_reference != EchoReference::AsGiven
             || self.stop_words != Source::Processed
+            || self.respeaker_stream.is_some()
         {
             return Err(invalid_options());
         }
@@ -989,6 +1007,11 @@ impl AudioWorkerOptions {
                 }
                 "--linear-blocks" if is_capture && options.stop_words == Source::Processed => {
                     options.stop_words = Source::Linear;
+                }
+                crate::respeaker_stream::FLAG
+                    if is_capture && options.respeaker_stream.is_none() =>
+                {
+                    options.respeaker_stream = Some(required_value(&mut arguments)?.parse()?);
                 }
                 _ => return Err(invalid_options()),
             }
@@ -1607,25 +1630,13 @@ mod tests {
     }
 
     #[test]
-    fn provider_continuation_is_explicit_and_reaches_only_the_provider_worker() {
+    fn provider_continuation_is_still_taken() {
         let default = SessionOptions::default().directed;
         assert_eq!(default.provider_continuation, Continuation::Off);
-        // Off adds nothing to the worker's command line.
-        assert!(default.provider_continuation.arguments().is_empty());
         let chosen = DirectedOptions::parse(&args(&["--provider-continuation", "kept-start"]))
             .unwrap()
             .provider_continuation;
         assert_eq!(chosen, Continuation::KeptStart);
-        let worker = chosen.arguments();
-        assert_eq!(worker, ["--provider-continuation", "kept-start"]);
-        // The worker takes exactly that off the front of its flags and
-        // leaves the rest, such as the camera context, as they were.
-        let mut flags = worker.clone();
-        flags.push("--camera-context".to_owned());
-        let (taken, rest) = Continuation::take(&flags).unwrap();
-        assert_eq!((taken, rest.len()), (Continuation::KeptStart, 1));
-        let (taken, rest) = Continuation::take(&flags[2..]).unwrap();
-        assert_eq!((taken, rest.len()), (Continuation::Off, 1));
         assert_eq!(
             DirectedOptions::parse(&args(&["--provider-continuation", "off"]))
                 .unwrap()
@@ -1645,12 +1656,10 @@ mod tests {
         ] {
             assert!(DirectedOptions::parse(&args(&bad)).is_err(), "{bad:?}");
         }
-        assert!(Continuation::take(&args(&["--provider-continuation"])).is_err());
-        assert!(Continuation::take(&args(&["--provider-continuation", "on"])).is_err());
     }
 
     #[test]
-    fn a_reply_fixture_refuses_the_kept_start_and_gemini_chat_accepts_it() {
+    fn a_reply_fixture_refuses_the_kept_start_and_a_directed_session_accepts_it() {
         use crate::fixture_provider::FixtureOptions;
         // The fixture's provider worker takes exactly its WAV and digest:
         // an extra argument would be read as something else. So the kept
@@ -1663,23 +1672,15 @@ mod tests {
             ]))
             .is_err()
         );
-        // Off, said or unsaid, is the fixture as it always was, and adds
-        // nothing to its worker's arguments.
+        // Off, said or unsaid, is the fixture as it always was.
         for flags in [
             vec!["--diagnostics"],
             vec!["--diagnostics", "--provider-continuation", "off"],
         ] {
             let fixture = FixtureOptions::parse(&args(&flags)).unwrap();
             assert_eq!(fixture.directed.provider_continuation, Continuation::Off);
-            assert!(
-                fixture
-                    .directed
-                    .provider_continuation
-                    .arguments()
-                    .is_empty()
-            );
         }
-        // Directed Gemini chat takes it, and is off by default.
+        // A directed session takes it, and is off by default.
         let chat =
             SessionOptions::parse(&args(&["--provider-continuation", "kept-start"])).unwrap();
         assert_eq!(chat.directed.provider_continuation, Continuation::KeptStart);
@@ -2041,6 +2042,7 @@ mod tests {
                         endpoint: Endpoint::Silence,
                         diagnostics: true,
                         noise_suppression: mode,
+                        respeaker_stream: None,
                         ring_channel_ceiling: None,
                     }
                 );
@@ -2113,6 +2115,56 @@ mod tests {
         }
     }
 
+    /// #12192, the hearing fix (b): the flag reaches the capture worker
+    /// only, as given, and only once.
+    #[test]
+    fn the_respeaker_stream_reaches_only_the_capture_worker() {
+        use crate::respeaker_stream::Stream;
+        let plain = DirectedOptions::parse(&args(&[])).unwrap();
+        assert_eq!(plain.respeaker_stream, None);
+        assert!(
+            !plain
+                .capture_arguments(None, Source::Processed)
+                .unwrap()
+                .iter()
+                .any(|argument| argument == "--respeaker-stream")
+        );
+        for (value, stream) in [
+            ("cancelled", Stream::Cancelled),
+            ("linear", Stream::Linear),
+            ("chip", Stream::Chip),
+        ] {
+            let chosen = DirectedOptions::parse(&args(&["--respeaker-stream", value])).unwrap();
+            assert_eq!(chosen.respeaker_stream, Some(stream));
+            let capture = chosen.capture_arguments(None, Source::Processed).unwrap();
+            assert!(
+                capture
+                    .windows(2)
+                    .any(|pair| pair == ["--respeaker-stream", value])
+            );
+            let worker = AudioWorkerOptions::parse(&capture[1..], true).unwrap();
+            assert_eq!(worker.respeaker_stream, Some(stream));
+            assert!(AudioWorkerOptions::parse(&capture[1..], false).is_err());
+            let speaker = AudioWorkerOptions {
+                respeaker_stream: Some(stream),
+                ..AudioWorkerOptions::default()
+            };
+            assert!(
+                speaker
+                    .child_arguments("plug:device_speaker", false)
+                    .is_err()
+            );
+        }
+        for bad in [
+            vec!["--respeaker-stream"],
+            vec!["--respeaker-stream", "raw"],
+            vec!["--respeaker-stream", "Chip"],
+            vec!["--respeaker-stream", "chip", "--respeaker-stream", "chip"],
+        ] {
+            assert!(DirectedOptions::parse(&args(&bad)).is_err(), "{bad:?}");
+        }
+    }
+
     #[test]
     fn supervisor_argv_preserves_requested_capture_mode_and_separate_render_path() {
         for mode in [NoiseSuppression::On, NoiseSuppression::Off] {
@@ -2124,6 +2176,7 @@ mod tests {
                     reference_recovery: ReferenceRecovery::Off,
                     echo_reference: EchoReference::AsGiven,
                     stop_words: Source::Processed,
+                    respeaker_stream: None,
                 };
                 let arguments = requested
                     .child_arguments("plug:device_micro2", true)
@@ -2290,7 +2343,7 @@ mod early_end_tests {
         DirectedOptions::parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    /// What lamp-4ace's unit passes today (`deploy/lamp-4ace/pai-voice.service`),
+    /// What lamp-4ace's unit passed (its own unit, removed 24 December 2026),
     /// less the provider configuration and the output directory.
     const LAMP: [&str; 18] = [
         "--noise-suppression",

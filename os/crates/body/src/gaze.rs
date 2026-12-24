@@ -143,10 +143,13 @@ impl Looking {
 /// off still settles: each correction takes [`SHARE`] of what it sees, so
 /// any gain under about 2.8 times the true one converges, and it never
 /// searches.
-pub const PRODUCT_TURN: [i16; 2] = [760, 555];
+/// The eyes follow a face over the head's turns by the same two numbers.
+pub const PRODUCT_TURN: [i16; 2] = pai_msgs::head_settle::CAMERA_TURN;
 
-/// A picture counts only if the head has been still this long: one taken
-/// while it moved, or just after, shows where the face was.
+/// A picture whose age isn't known counts only if the head has been still this
+/// long: one taken while it moved, or just after, shows where the face was. One
+/// whose age is known is placed from the pose it was taken in (`crate::placed`)
+/// and waits for nothing.
 const STILL_US: u64 = 400_000;
 /// Sights in a row, all with a face, before anything is corrected. Their
 /// middle value is what counts: on lamp-4ace one look in sixty put a face
@@ -176,8 +179,8 @@ const RETURN: f32 = 60.0;
 /// quietly is not stared at. Thinking is not the end of a talk: the lamp
 /// looks at them while it thinks and answers.
 const LET_GO_US: u64 = 2_500_000;
-/// For this long after an arrival ([`Gaze::arrive`]: `room/presence`'s
-/// `someone` from a fresh false to true, the Dec 22 design's first second,
+/// For this long after an arrival ([`Gaze::arrive`]: `world/state`'s
+/// `here` from a fresh false to true, the Dec 22 design's first second,
 /// the same rule as Expression's light) the gaze turns to them as it does for
 /// someone talking, once its usual sights agree: with the eyes looking
 /// every 250 ms at a face, the third sight comes about 0.5 s in, after the
@@ -224,6 +227,12 @@ pub struct Gaze {
     /// sight, as attention says after any look that missed, is not gone) or
     /// a look is asked elsewhere ([`Gaze::look_asked`], [`Gaze::look_away`]).
     asked: bool,
+    /// The face is there, but isn't to be followed for that look now: the
+    /// stream attends to something else ([`Gaze::let_go`]).
+    let_go: bool,
+    /// The head is at a thing the stream attends to ([`Gaze::look_at_thing`]):
+    /// when that was last said.
+    thing_at: Option<u64>,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
     /// An arrival that found the lamp folded or folding: when it was said
@@ -253,6 +262,8 @@ pub struct Gaze {
     /// The arrival whose base was turned as the lamp rose: until it stands
     /// still that turn is held, not let go.
     rise_turned: Option<u64>,
+    /// The newest look was placed ([`Gaze::step_placed`]).
+    placed: bool,
 }
 
 impl Gaze {
@@ -267,6 +278,8 @@ impl Gaze {
             last_us: None,
             attended_at: None,
             asked: false,
+            let_go: false,
+            thing_at: None,
             arrived_at: None,
             owed: None,
             judged: None,
@@ -277,6 +290,7 @@ impl Gaze {
             folded_next: 0,
             folded_at: None,
             rise_turned: None,
+            placed: false,
         }
     }
 
@@ -292,12 +306,36 @@ impl Gaze {
         still_us: u64,
         now_us: u64,
     ) -> [f32; 2] {
+        self.step_placed(seen, mood, awake, still_us, now_us, false, false)
+    }
+
+    /// As [`Gaze::step`]. `placed`: `seen` is where the face stands for a head
+    /// that is where it is asked to be (`crate::placed`), so it counts however
+    /// the lamp moves. `upright`: the lamp has risen to where it stands, so a turn owed to someone
+    /// who came while it was folded needn't wait for it to stand still.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_placed(
+        &mut self,
+        seen: Option<Seen>,
+        mood: Mood,
+        awake: bool,
+        still_us: u64,
+        now_us: u64,
+        placed: bool,
+        upright: bool,
+    ) -> [f32; 2] {
         let before = self.offset;
         let step = self.last_us.map_or(0.0, |last| {
             now_us.saturating_sub(last).min(100_000) as f32 / 1e6
         });
         self.last_us = Some(now_us);
         let still = still_us >= STILL_US;
+        if seen.is_some() {
+            self.placed = placed;
+        }
+        // Whether a sight counts now, and whether a turn can be made on one.
+        let sees = still || self.placed;
+        let turns = still || (self.placed && upright);
         match seen {
             Some(Seen { face: Some(sight) }) => {
                 self.face_at = Some(now_us);
@@ -308,7 +346,7 @@ impl Gaze {
                     self.folded_sights = (self.folded_sights + 1).min(SIGHTS);
                     self.folded_at = Some(now_us);
                 }
-                if still && sight.x.is_finite() && sight.y.is_finite() {
+                if sees && sight.x.is_finite() && sight.y.is_finite() {
                     self.recent[usize::from(self.sights) % usize::from(SIGHTS)] =
                         [sight.x.clamp(-1.0, 1.0), sight.y.clamp(-1.0, 1.0)];
                     self.sights += 1;
@@ -354,7 +392,7 @@ impl Gaze {
                 self.judged = Some((at, looks + 1));
                 if looks == 0 && awake && !self.was_awake {
                     self.owed = Some((at, false));
-                } else if awake && !still && (looks == 0 || !self.turned) {
+                } else if awake && !turns && (looks == 0 || !self.turned) {
                     self.owed = Some((at, true));
                 }
             }
@@ -363,9 +401,9 @@ impl Gaze {
         if let Some((at, rose)) = self.owed {
             if now_us.saturating_sub(at) > OWED_US {
                 self.owed = None;
-            } else if awake && !still {
+            } else if awake && !still && !(rose && turns) {
                 self.owed = Some((at, true));
-            } else if awake && still && rose {
+            } else if awake && turns && rose {
                 self.arrived_at = Some(now_us);
                 self.judged = Some((now_us, 2));
                 self.owed = None;
@@ -410,7 +448,7 @@ impl Gaze {
         let attending = matches!(mood, Mood::Listening | Mood::Speaking)
             || (mood == Mood::Resting && self.arriving(now_us))
             || holding_rise_turn
-            || self.asked;
+            || (self.asked && !self.let_go);
         if attending || mood == Mood::Thinking {
             self.attended_at = Some(now_us);
         }
@@ -422,7 +460,7 @@ impl Gaze {
         // the turn to somebody who begins to talk is made at once and not
         // after the listening pose and three new looks. Nothing moves until
         // the lamp listens or speaks.
-        if !still || !awake || stale {
+        if !sees || !awake || stale {
             self.forget();
         }
         if awake && attending && self.sights >= SIGHTS {
@@ -445,7 +483,15 @@ impl Gaze {
         let lost = self
             .face_at
             .is_none_or(|at| now_us.saturating_sub(at) > LOST_US);
-        if lost || !awake || done {
+        // It stays at the thing it was sent to for as long as that is said.
+        if !awake
+            || self
+                .thing_at
+                .is_some_and(|at| now_us.saturating_sub(at) > FRESH_US)
+        {
+            self.thing_at = None;
+        }
+        if (lost || !awake || done) && self.thing_at.is_none() {
             for offset in &mut self.offset {
                 *offset -= offset.clamp(-RETURN * step, RETURN * step);
             }
@@ -464,6 +510,45 @@ impl Gaze {
         self.asked = true;
     }
 
+    /// The look asked for begins: the head goes to the face at once, `turn`
+    /// (yaw and pitch, counts) from where the gaze has it, and stays. The
+    /// sights taken before are of the old aim, and count no more.
+    pub fn look_to(&mut self, turn: [f32; 2]) {
+        for (axis, offset) in self.offset.iter_mut().enumerate() {
+            let reach = self.looking.reach[axis];
+            *offset = (*offset + turn[axis]).clamp(-reach, reach);
+        }
+        self.forget();
+        // With the face let go of, this is a glance at them, and goes back as
+        // after talk.
+        self.attended_at = self.last_us;
+    }
+
+    /// The newest look said whether the head is to let go of the face in it
+    /// (`body/gaze_command`'s `let_go`): the stream's look is then not followed,
+    /// and the head goes back as after talk. Followed again once it isn't, with
+    /// no new look asked, while the face is still in view.
+    pub fn let_go(&mut self, let_go: bool) {
+        self.let_go = let_go;
+    }
+
+    /// The stream attends to a thing `turn` (yaw and pitch, counts) from where
+    /// the gaze has the head: it goes there and stays while that is said
+    /// ([`Gaze::still_at_thing`]).
+    pub fn look_at_thing(&mut self, turn: [f32; 2], now_us: u64) {
+        self.look_to(turn);
+        self.thing_at = Some(now_us);
+    }
+
+    /// The thing the head was sent to is said again, or no more: then the head
+    /// goes back as after talk, or takes up the face it was let go of.
+    pub fn still_at_thing(&mut self, said: bool, now_us: u64) {
+        if self.thing_at.is_some() {
+            self.attended_at = Some(now_us);
+            self.thing_at = said.then_some(now_us);
+        }
+    }
+
     /// A look was asked elsewhere (a direction, a peek): the face is no
     /// longer followed for the stream's look.
     pub fn look_away(&mut self) {
@@ -477,7 +562,7 @@ impl Gaze {
 
     /// Someone arrived at `now_us`: for [`ARRIVAL_US`] a lamp at rest turns
     /// to the face its sights agree on. The body says it only when
-    /// `room/presence`'s `someone` goes from a fresh false to true, and not
+    /// `world/state`'s `here` goes from a fresh false to true, and not
     /// while the lamp is kept quiet or still.
     pub fn arrive(&mut self, now_us: u64) {
         self.arrived_at = Some(now_us);
@@ -493,6 +578,12 @@ impl Gaze {
     /// Whether someone arrived within [`ARRIVAL_US`] of `now_us`.
     pub fn arriving(&self, now_us: u64) -> bool {
         self.arrived_within(now_us, ARRIVAL_US)
+    }
+
+    /// Whether the turn to someone arriving waits for the lamp to be still:
+    /// the newest look came with no picture's age.
+    pub fn needs_stillness(&self) -> bool {
+        !self.placed
     }
 
     /// Whether a turn to someone arriving is being made or still owed.
@@ -607,6 +698,19 @@ mod tests {
         from: f32,
         seconds: f32,
     ) -> (Option<f32>, [f32; 2], u32) {
+        at_rest_eyes(gaze, face, arrives, from, seconds, false)
+    }
+
+    /// As [`at_rest`]; `in_motion`: a look still has the face while the head
+    /// moves, as the lamp's own eyes give it.
+    fn at_rest_eyes(
+        gaze: &mut Gaze,
+        face: impl Fn(f32) -> Option<[f32; 2]>,
+        arrives: Option<f32>,
+        from: f32,
+        seconds: f32,
+        in_motion: bool,
+    ) -> (Option<f32>, [f32; 2], u32) {
         let mut offset = gaze.step(None, Mood::Resting, true, 10_000_000, (from * 1e6) as u64);
         let (mut moved_at, mut first, mut moves) = (None::<u64>, None, 0);
         for step in 1..=(seconds * 50.0) as u64 {
@@ -618,7 +722,7 @@ mod tests {
             let moving = moved_at.is_some_and(|at| now < at + 500_000);
             let still_us = moved_at.map_or(10_000_000, |at| now.saturating_sub(at + 500_000));
             let seen = (step % 12 == 0).then(|| match face(t) {
-                Some(bearing) if !moving => shown(bearing, offset).unwrap(),
+                Some(bearing) if in_motion || !moving => shown(bearing, offset).unwrap(),
                 _ => Seen { face: None },
             });
             let next = gaze.step(seen, Mood::Resting, true, still_us, now);
@@ -716,11 +820,42 @@ mod tests {
         assert!(!gaze.following_asked());
     }
 
+    /// #12872, piece 4: the person stays in view while the stream looks at the
+    /// mug. The head lets go of them, and takes them up again with no new look.
+    #[test]
+    fn a_face_let_go_of_is_not_followed_until_it_is_taken_up_again() {
+        let mut gaze = Gaze::new(LOOKING);
+        let there = |_| Some([200.0, -80.0]);
+        // In view before the look is asked, as on the lamp.
+        gaze.step(
+            shown([200.0, -80.0], [0.0; 2]),
+            Mood::Resting,
+            true,
+            10_000_000,
+            0,
+        );
+        gaze.look_asked();
+        let (_, offset, _) = at_rest_eyes(&mut gaze, there, None, 0.0, 4.0, true);
+        assert!(offset[0] > 100.0, "{offset:?}");
+        gaze.let_go(true);
+        let (_, offset, _) = at_rest_eyes(&mut gaze, there, None, 4.0, 10.0, true);
+        assert_eq!(offset, [0.0; 2], "still on them");
+        // A look asked meanwhile is a glance: there, a moment, and back.
+        gaze.look_to([200.0, 0.0]);
+        let (_, offset, _) = at_rest_eyes(&mut gaze, there, None, 14.0, 1.0, true);
+        assert_eq!(offset[0], 200.0, "it left at once");
+        let (_, offset, _) = at_rest_eyes(&mut gaze, there, None, 15.0, 10.0, true);
+        assert_eq!(offset, [0.0; 2], "it stayed");
+        gaze.let_go(false);
+        let (_, offset, _) = at_rest_eyes(&mut gaze, there, None, 25.0, 4.0, true);
+        assert!(offset[0] > 100.0, "{offset:?}");
+    }
+
     #[test]
     fn someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second() {
         let mut gaze = Gaze::new(LOOKING);
         // Nobody for 12 s, then someone comes in to the side at 12.1 s. The
-        // eyes see them at 12.24 s and say `room/presence` at once; the body
+        // eyes see them at 12.24 s, the world says so at once, and the body
         // reads it within 0.1 s and says the arrival.
         let (came, arrives) = (12.1, 12.3);
         let (first, offset, moves) = at_rest(
