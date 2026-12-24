@@ -29,6 +29,7 @@ mod record;
 pub mod repair;
 pub mod rules;
 pub mod search;
+pub mod talking;
 pub mod tasks;
 pub mod think;
 pub mod time;
@@ -393,7 +394,7 @@ pub fn own_lines_note(lines: &[Own]) -> String {
 }
 
 /// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
-/// long an answer is taken as still being said when no [`Senses::own_lines`] tells it is over.
+/// long words asked of the voice are taken as still being said when nothing tells how they went.
 const SPOKEN_CHARS: u64 = 10;
 const BEGINS_WITHIN: Duration = Duration::from_secs(10);
 
@@ -482,6 +483,10 @@ pub trait Senses: Send + Sync + 'static {
     /// 0 by default.
     fn stopped_us(&self) -> u64 {
         0
+    }
+    /// The line the voice answers now (`voice/now`), until its last word is said: none by default.
+    fn answers(&self) -> Option<String> {
+        None
     }
 }
 
@@ -591,9 +596,9 @@ pub struct Mind {
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
-    /// The words of the last answer to a line, and when it began: the voice tells a line of the
-    /// lamp's only once it is over ([`Self::saying_note`]).
-    saying: std::sync::Mutex<Option<(u64, String)>>,
+    /// The talk under way, for the thinking half too: the voice tells a line of the lamp's only
+    /// once it is over ([`Self::saying_note`]).
+    talking: talking::Talking,
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
@@ -915,11 +920,16 @@ impl Mind {
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
-            saying: std::sync::Mutex::default(),
+            talking: talking::Talking::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
         })
+    }
+
+    /// The talk under way, for the thinking half.
+    pub fn talking(&self) -> talking::Talking {
+        self.talking.clone()
     }
 
     /// Hands what it asks and is answered to the day's record from now on (contract 0.124).
@@ -1088,7 +1098,11 @@ impl Mind {
                 .answering(&line.line, &line.all_words(), clock::now_us());
         }
         let asked = std::time::Instant::now();
-        let began_us = clock::now_us();
+        // Nobody talks with it in a program's note.
+        let _writing = (!line.is_note()).then(|| {
+            self.talking
+                .begins(&line.line, &line.all_words(), line.care, clock::now_us())
+        });
         let mut answer = Answer {
             out,
             said: false,
@@ -1208,15 +1222,10 @@ impl Mind {
         // The line that had something forgotten names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
+            self.talking.forget(clock::now_us());
         } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
             // One still to be answered is kept with that answer.
             self.journal(&line, &answer.text);
-        }
-        if let Ok(mut saying) = self.saying.lock() {
-            let text = answer.text.trim();
-            // One said by the mind's own asks is over by now.
-            *saying =
-                (answer.said && !answer.forgot && !by_ask).then(|| (began_us, text.to_owned()));
         }
         let decision = Decision {
             id,
@@ -1631,6 +1640,7 @@ impl Mind {
         let kept = text.clone();
         let sent = answer.out.send(text).await.is_ok();
         if sent {
+            self.talking.says(&answer.cause_id, &kept);
             answer.text.push_str(&kept);
         }
         answer.heard |= sent && visible;
@@ -2163,9 +2173,7 @@ impl Mind {
                 .unwrap_or_default();
         let now_us = clock::now_us();
         self.withhold_while_told(&said, now_us);
-        if let Ok(mut saying) = self.saying.lock() {
-            saying.take_if(|(began_us, _)| *began_us <= forgot_us);
-        }
+        self.talking.forget(forgot_us);
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
@@ -2188,26 +2196,22 @@ impl Mind {
     }
 
     /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
-    /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
-    /// line of the lamp's from since that answer began, or when its words must be over.
-    fn saying_note(&self, own: &[Own]) -> String {
-        let Some(text) = self.still_saying(own) else {
+    /// own remark, worded meanwhile, doesn't begin the same story again. Empty with none.
+    async fn saying_note(&self) -> String {
+        let Some(talk) = self.talk().await.filter(|talk| !talk.said.is_empty()) else {
             return String::new();
         };
-        let words: String = text.chars().take(OWN_CHARS).collect();
+        let words: String = talk.said.trim().chars().take(OWN_CHARS).collect();
         let words = words.replace('"', "'").replace(['\n', '\r'], " ");
         format!("\n- now, you are still saying: \"{words}\"")
     }
 
-    /// The words of the last answer to a line while it is still being said, as [`Self::saying_note`]
-    /// has it.
-    fn still_saying(&self, own: &[Own]) -> Option<String> {
-        let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
-        let (began_us, text) = saying.filter(|(_, text)| !text.is_empty())?;
-        let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
-        let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
-        let over = since > lasts || own.iter().any(|line| !line.theirs && line.ago < since);
-        (!over).then_some(text)
+    /// The talk under way: a line being answered, or an answer the voice is still saying.
+    async fn talk(&self) -> Option<talking::Talk> {
+        let senses = self.senses.clone();
+        let answers = tokio::task::spawn_blocking(move || senses.answers()).await;
+        let answers = answers.ok().flatten();
+        self.talking.under_way(answers.as_deref())
     }
 
     /// The learned list, inside its own short wait, beside the recall.

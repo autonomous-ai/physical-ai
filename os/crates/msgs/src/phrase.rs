@@ -98,9 +98,14 @@ impl VoiceNow {
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
+    /// One not said again for this long means nothing (contract 0.120): the voice is gone.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

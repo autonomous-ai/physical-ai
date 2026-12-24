@@ -2499,7 +2499,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/line`](#topic-voice-line) | `pai_msgs/SaidLine` | event | as it happens | none in 4 s | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… |
 | [`voice/link`](#topic-voice-link) | `pai_msgs/VoiceLink` | latest | at least every 1 s | 1.2 a second | Ready, or unavailable with one of seven kinds of reason |
 | [`voice/mute`](#topic-voice-mute) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | 1 a second | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
-| [`voice/now`](#topic-voice-now) | `pai_msgs/VoiceNow` | latest | at least every 1 s | not seen on the lamp read | Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. |
+| [`voice/now`](#topic-voice-now) | `pai_msgs/VoiceNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. |
 | [`voice/permission`](#topic-voice-permission) | `json` | unknown | — | none in 4 s | — |
 | [`voice/phrase`](#topic-voice-phrase) | `pai_msgs/VoicePhrase` | event | as it happens | not seen on the lamp read | When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… |
 | [`voice/playout`](#topic-voice-playout) | `pai_msgs/VoicePlayout` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Committed speaker interval and its level, with cancellation identity |
@@ -3026,12 +3026,12 @@ Example values (made up from the type, not from a lamp):
 
 ### `voice/now`
 
-**Type** `pai_msgs/VoiceNow` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
+**Type** `pai_msgs/VoiceNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. From when the mind is asked until the answer is over or cut, also for one with no words or that failed. No words (brain-v3-contract.md, 0.120)
 
 - **Published by:** the voice: the id of the person's line it answers now, or none; no words (brain-v3-contract.md)
-- **Listened to by:** pai-act
+- **Listened to by:** pai-act, pai-mind
 
 Fields of `VoiceNow` (`crates/msgs/src/phrase.rs`):
 

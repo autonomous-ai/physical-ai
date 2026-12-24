@@ -135,7 +135,7 @@ From the hardware: microphone 2.
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-world` |
 | `voice/link` | – | no program |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `voice/now` | – | `pai-act` |
+| `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |

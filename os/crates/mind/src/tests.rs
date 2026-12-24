@@ -2493,7 +2493,7 @@ impl Senses for AskedWhatKind {
 /// the lamp's own remark is worded knowing the story; once the voice told it, it is told once.
 #[tokio::test]
 async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
-    struct Told(std::sync::atomic::AtomicBool, AtomicU64);
+    struct Told(std::sync::atomic::AtomicBool, AtomicU64, Mutex<String>);
     impl Senses for Told {
         fn forgot_us(&self) -> u64 {
             self.1.load(Ordering::SeqCst)
@@ -2515,6 +2515,10 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             .into_iter()
             .collect()
         }
+        fn answers(&self) -> Option<String> {
+            let over = self.0.load(Ordering::SeqCst);
+            (!over).then(|| self.2.lock().unwrap().clone())
+        }
     }
     let model = Scripted::new(vec![
         Turn::says(&["Once a fox found a lamp."]),
@@ -2522,7 +2526,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
         Turn::says(&["Shall I go on?"]),
         Turn::says(&["Once a fox found a lamp."]),
     ]);
-    let senses = Arc::new(Told(false.into(), 0.into()));
+    let senses = Arc::new(Told(false.into(), 0.into(), Mutex::new("l-1".into())));
     let mind = Mind::new(
         model.clone(),
         senses.clone(),
@@ -2553,10 +2557,12 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     assert_eq!(asked[2].system.matches("Once a fox found").count(), 1);
     // Forgotten while it is still being said: no longer told either.
     senses.0.store(false, Ordering::SeqCst);
+    *senses.2.lock().unwrap() = "l-2".into();
     hear(&mind, line("l-2", "tell me another")).await;
+    assert!(mind.saying_note().await.contains("Once a fox"));
     senses.1.store(u64::MAX, Ordering::SeqCst);
-    let own = mind.last_lines(&[]).await;
-    assert_eq!(mind.saying_note(&own), "");
+    mind.last_lines(&[]).await;
+    assert_eq!(mind.saying_note().await, "");
 }
 
 /// "A big one" is an answer only beside what it answers: the lines said to the lamp before this
@@ -8547,4 +8553,37 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
         let system = &asked[0].system;
         assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
     }
+}
+
+/// The thinking half has a line and its answer from the talking half as they come: from before the
+/// first word, until the voice has said the last. A program's note is no talk.
+#[tokio::test]
+async fn a_line_being_answered_is_the_talk_under_way() {
+    let model = Scripted::new(vec![Turn::says(&["Blue light ", "scatters most."])]);
+    let mind = Mind::new(
+        model,
+        Arc::new(Given {
+            world: None,
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let talking = mind.talking();
+    assert_eq!(talking.under_way(None), None);
+    let (out, mut words) = tokio::sync::mpsc::channel(1);
+    let answering = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-1", "why is the sky blue?"), out).await }
+    });
+    let mut said = words.recv().await.unwrap();
+    let talk = talking.under_way(None).unwrap();
+    assert_eq!(talk.words, "why is the sky blue?");
+    while let Some(more) = words.recv().await {
+        said.push_str(&more);
+    }
+    answering.await.unwrap();
+    assert_eq!(talking.under_way(None), None);
+    assert_eq!(talking.under_way(Some("l-1")).unwrap().said, said);
 }

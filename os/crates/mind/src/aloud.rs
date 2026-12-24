@@ -288,9 +288,7 @@ impl Mind {
         if self.answering.load(Ordering::SeqCst) > 0 {
             return true;
         }
-        let senses = self.senses.clone();
-        let own = tokio::task::spawn_blocking(move || senses.own_lines()).await;
-        self.still_saying(&own.unwrap_or_default()).is_some()
+        self.talk().await.is_some()
     }
 
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor

@@ -4479,3 +4479,42 @@ async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
         "{history:?}"
     );
 }
+
+/// One mind with one attention (the product owner, #12831, 24 Dec): a thought begun while the voice
+/// answers somebody is told so, with their words and the answer so far, and of no talk that is over.
+#[tokio::test]
+async fn a_thought_knows_that_somebody_is_talking_with_the_lamp() {
+    let talking = crate::talking::Talking::default();
+    let told = async |answers: Option<&str>| {
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = View {
+            talk: talking.under_way(answers),
+            ..awake()
+        };
+        stream.poll(1_000, &view, Fresh::default());
+        let step = until_said(&mut stream, 2_000, &view).await;
+        let withheld = step
+            .iter()
+            .any(|out| matches!(out, Out::Step(step, _) if step.withheld == Some(Withheld::Care)));
+        let words = model.asked()[0].words.clone();
+        let line = words.lines().find(|line| line.contains("talking with you"));
+        (line.map(str::to_owned), withheld)
+    };
+    assert_eq!(told(None).await, (None, false));
+    let writing = talking.begins("l-1", "why is the sky \"blue\"?", true, 5);
+    let begun = "They are talking with you, and your voice is answering them: \"why is the sky \
+                 'blue'?\".";
+    // Before a word of it, and before the line itself came here: its care counts already.
+    assert_eq!(told(None).await, (Some(begun.into()), true));
+    talking.says("l-1", "Blue light ");
+    talking.says("l-1", "scatters most.");
+    drop(writing);
+    assert_eq!(
+        told(Some("l-1")).await.0,
+        Some(format!(
+            "{begun} Its answer so far: \"Blue light scatters most.\""
+        ))
+    );
+    assert_eq!(told(None).await.0, None);
+}

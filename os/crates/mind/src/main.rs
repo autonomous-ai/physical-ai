@@ -271,7 +271,7 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?;
     }
-    let thinking = think(&args, bus, asks.clone())?;
+    let thinking = think(&args, bus, asks.clone(), mind.talking())?;
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
@@ -302,6 +302,7 @@ fn think(
     args: &Args,
     bus: pai_bus::Bus,
     asks: pai_bus::Bus,
+    talking: pai_mind::talking::Talking,
 ) -> Result<impl Future<Output = String> + use<>, String> {
     let (ended, why) = tokio::sync::oneshot::channel();
     if args.thinking {
@@ -322,7 +323,7 @@ fn think(
                 std::thread::Builder::new()
                     .name("mind-think".into())
                     .spawn(move || {
-                        let Err(why) = thinker.run(bus, asks);
+                        let Err(why) = thinker.run(bus, asks, talking);
                         let _ = ended.send(why);
                     })
                     .map_err(|error| format!("thinking thread: {error}"))?;

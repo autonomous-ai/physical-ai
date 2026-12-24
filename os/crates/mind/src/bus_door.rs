@@ -728,6 +728,9 @@ impl Senses for BusSenses {
     fn stopped_us(&self) -> u64 {
         self.judged.stopped_us()
     }
+    fn answers(&self) -> Option<String> {
+        crate::talking::answers(&self.bus)
+    }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut held = self.verdicts.lock().ok()?;
         let (subscriber, kept) = &mut *held;

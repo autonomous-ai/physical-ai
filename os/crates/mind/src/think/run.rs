@@ -3,6 +3,7 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 //! Its journal lines begin `pai-thought:`, the name its topics and its line in the door have too.
 use crate::model::{ChatModel, Model, Unset};
+use crate::talking::Talking;
 use crate::think::describe::{Describer, Ended};
 use crate::think::moment::{self, Moments};
 use crate::think::rest::Keeper;
@@ -450,12 +451,12 @@ impl Thinker {
     /// Thinks for as long as the program runs. `bus` carries the topics, on the scene's clock when
     /// the program runs on one; `asks` is the same bus on the host's clock, where every ask stays.
     /// Returns only with why it can't go on.
-    pub fn run(self, bus: Bus, asks: Bus) -> Result<Infallible, String> {
-        think(self, bus, asks)
+    pub fn run(self, bus: Bus, asks: Bus, talking: Talking) -> Result<Infallible, String> {
+        think(self, bus, asks, &talking)
     }
 }
 
-fn think(thinker: Thinker, bus: Bus, asks: Bus) -> Result<Infallible, String> {
+fn think(thinker: Thinker, bus: Bus, asks: Bus, talking: &Talking) -> Result<Infallible, String> {
     let Thinker {
         opening,
         chat,
@@ -744,6 +745,7 @@ fn think(thinker: Thinker, bus: Bus, asks: Bus) -> Result<Infallible, String> {
                 // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
                 // Hearing c7980080532, Reviewer 4's P3 on #12525).
                 fresh = Fresh::default();
+                talking.forget(now);
                 while !take(&mut events).is_empty() {}
                 loop {
                     let queued = take(&mut lines);
@@ -868,6 +870,7 @@ fn think(thinker: Thinker, bus: Bus, asks: Bus) -> Result<Infallible, String> {
             let asleep = rest.asleep();
             let mut view = view(&bus, asleep, &mut known);
             view.awake &= stepping;
+            view.talk = talking.under_way(crate::talking::answers(&bus).as_deref());
             // Each wake starts a fresh conversation with what memory holds (the product owner's
             // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
             if waking.saw(Some(asleep)) {

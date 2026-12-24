@@ -158,6 +158,8 @@ pub struct View {
     pub picture: String,
     /// How long things have been as they are, from the same `world/state`.
     pub now: Now,
+    /// The talk its voice is in now ([`crate::talking`]).
+    pub talk: Option<crate::talking::Talk>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -468,6 +470,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
+        talk: None,
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
@@ -1155,6 +1158,24 @@ impl Act {
     }
 }
 
+/// The talk its voice is in, in words: a thought begun meanwhile knows that somebody has its
+/// attention, and what its own voice is telling them. What to do about it is the model's to judge.
+fn talk_told(talk: &crate::talking::Talk) -> String {
+    let mut text = "They are talking with you, and your voice is answering them".to_owned();
+    if !talk.words.is_empty() {
+        text.push_str(&format!(": \"{}\"", quoted(&talk.words)));
+    }
+    text.push('.');
+    if !talk.said.trim().is_empty() {
+        text.push_str(&format!(
+            " Its answer so far: \"{}\"",
+            quoted(talk.said.trim())
+        ));
+    }
+    text.push('\n');
+    text
+}
+
 /// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
 fn quoted(words: &str) -> String {
     let words: String = words.chars().take(SAID_CHARS).collect();
@@ -1805,6 +1826,9 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        if let Some(talk) = &view.talk {
+            text.push_str(&talk_told(talk));
+        }
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -2085,7 +2109,8 @@ impl Stream {
             self.spoke_us = self.spoke_us.max(Some(said.at_us));
             self.happens(now_us, said.at_us, What::Said(said));
         }
-        if fresh.care {
+        // The talk's words are told too, and may come here before the line itself does.
+        if fresh.care || view.talk.as_ref().is_some_and(|talk| talk.care) {
             self.withheld = Some(Withheld::Care);
             self.carried_us = None;
         }

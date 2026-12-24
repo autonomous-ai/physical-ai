@@ -183,7 +183,12 @@ same `world/state`, on the host's monotonic clock): `Someone has been here with 
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is here and only their face is out of view
 (they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and
-greeted them, in 7 of 16 made talks against none. Then `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
+greeted them, in 7 of 16 made talks against none. Then `Their line to you: speaking, for 2 s.` (`turn`).
+**While its voice answers somebody** (one mind with one attention, the product owner on #12831, 24 Dec), the moment says so: `They are talking
+with you, and your voice is answering them: "why is the sky blue?". Its answer so far: "Blue light scatters most."`
+(`pai_mind::talking`). The talking half keeps the line and its answer as it writes it; the talk is under way until the voice
+says that it answers that line no more (`voice/now`, contract 0.120), never by a guess at how long the words last. A forget takes its words,
+and the talk stays told without them; a line of self-harm keeps the step from the day's record. What to do meanwhile is the model's to judge. Then `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
