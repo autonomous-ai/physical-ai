@@ -1358,9 +1358,7 @@ fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
 }
 
 /// A mind that fails a line, is not done in time or can't be reached ends the
-/// turn as failed, and the person hears `turn_lost`: never silence. At the
-/// model's usage limit too, which the voice gets as any failed line
-/// (`mind_ask`'s `a_failed_answer_and_an_absent_mind_are_failures_at_once`).
+/// turn as failed, and the person hears `turn_lost`: never silence.
 #[tokio::test]
 async fn a_line_the_mind_fails_says_turn_lost() {
     use crate::second_provider::net::Error;
@@ -1381,6 +1379,77 @@ async fn a_line_the_mind_fails_says_turn_lost() {
         .unwrap();
         assert!(selected(&reply, pai_audio::notice::NoticeKind::TurnLost));
     }
+}
+
+/// A mind at its model's usage limit says the limit's own line, on an English
+/// lamp and in the owner's language; the lamp doesn't take the service as
+/// away, so the next line is still sent, however many are refused. With the
+/// line not kept yet it is `turn_lost`, and a plain failure is always that.
+#[tokio::test]
+async fn a_limited_mind_says_so_and_the_next_line_is_still_sent() {
+    use crate::{
+        language::{Language, TURN_LOST},
+        second_provider::{DOWN_LINE_LIMIT, failed_by_the_mind, net::Error},
+    };
+    let (stage, limited) = failed_by_the_mind(Error::UsageLimit(Some(1_794_873_600))).await;
+    assert_eq!(
+        (stage, limited),
+        (FailedStage::AwaitingResponse, Fault::RateLimited)
+    );
+    let (_, plain) = failed_by_the_mind(Error::Status(502)).await;
+    let dir = std::env::temp_dir().join(format!("lamp-notice-limit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let said = |catalog: &FailureNotices, reason| {
+        let mut reply = failed_with(false, stage, reason);
+        select_failure_notice(catalog, &mut reply, &None, &mut SessionState::default()).unwrap();
+        match &reply.as_ref().unwrap().notice {
+            NoticeDelivery::Selected { recording, .. } => recording.transcript().map(str::to_owned),
+            _ => panic!("something is said"),
+        }
+    };
+    let english = |warm| {
+        FailureNotices::missing_with_sigh()
+            .line_again(true)
+            .with_english(outage_cache(&dir.join(format!("en-{warm}")), warm))
+    };
+    let kept = english(true);
+    assert_eq!(said(&kept, limited).as_deref(), Some(DOWN_LINE_LIMIT));
+    assert_eq!(said(&kept, plain).as_deref(), Some(TURN_LOST));
+    // Not kept yet: as any failed line, here the sigh for a lost turn.
+    let unkept = english(false);
+    assert_eq!(said(&unkept, limited), said(&unkept, plain));
+    let japanese = |english| Language::Japanese.fixed(english).unwrap();
+    let cache = crate::say::tts_cache::TtsCache::new(
+        &dir.join("ja"),
+        "Rachel",
+        crate::language::SPEECH_MODEL,
+        "ja",
+        Box::new(|_: &str| Ok(vec![4_321_i16; 2_400])),
+    )
+    .speaking(Some(Language::Japanese));
+    cache.warm(&cache.warm_lines()).unwrap();
+    let owners = FailureNotices::synthetic_offline()
+        .line_again(true)
+        .with_owners(cache);
+    assert_eq!(
+        said(&owners, limited).as_deref(),
+        Some(japanese(DOWN_LINE_LIMIT))
+    );
+    assert_eq!(said(&owners, plain).as_deref(), Some(japanese(TURN_LOST)));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // One limited line is no refusal of the service, and more are one of the
+    // limit alone, which holds no line back on an English lamp.
+    let mut refusing = model_refusing::ModelRefusing::default();
+    let refused = |request| ProviderOutput::TurnFailed {
+        request,
+        stage,
+        reason: limited,
+    };
+    refusing.observe(&refused(1), 0, false);
+    assert!(!refusing.holds(1));
+    refusing.observe(&refused(2), 2, false);
+    assert!(model_refusing::english_at_limit() && refusing.only_rate_limited());
 }
 
 /// What one local-only turn of a long outage got: a line, by its kind and

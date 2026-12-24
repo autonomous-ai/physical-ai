@@ -196,6 +196,19 @@ impl FailureNotices {
             _ => None,
         }
     }
+    /// What a line refused at the model's usage limit says, from the speech
+    /// cache: none while not kept, and `turn_lost` then.
+    fn limit_line(&self) -> Option<std::result::Result<Arc<Recording>, Missing>> {
+        if !self.line_again {
+            return None;
+        }
+        let (kind, limit) = (
+            NoticeKind::TurnLost,
+            crate::second_provider::DOWN_LINE_LIMIT,
+        );
+        self.owners_words_line(kind, limit)
+            .or_else(|| self.english_line(kind, limit))
+    }
     pub(super) fn capability(&self) -> Value {
         let mut capability = match &self.selected {
             Ok(recording) => {
@@ -837,8 +850,19 @@ pub(super) fn select_failure_notice_in(
     // line and an English lamp's lost turn its `turn_lost`, both from the
     // speech cache (#8235); otherwise in the owner's language when the
     // speech cache keeps it (#4473 (c)).
-    let owners = catalog
-        .switched_line(kind)
+    let at_limit = kind == NoticeKind::TurnLost
+        && matches!(
+            current.cloud.outcome,
+            Some(RequestOutcome::Failed {
+                stage: FailedStage::AwaitingResponse,
+                reason: Fault::RateLimited,
+                ..
+            })
+        );
+    let owners = at_limit
+        .then(|| catalog.limit_line())
+        .flatten()
+        .or_else(|| catalog.switched_line(kind))
         .or_else(|| catalog.owners_line(kind));
     let selected = owners.as_ref().map_or(selected, |owners| owners);
     let selected_recording = |recording: &Arc<Recording>| NoticeDelivery::Selected {

@@ -488,8 +488,9 @@ impl TtsCache {
 
     /// The outage's line again (#8235): an English lamp warms the
     /// failed turn's line (`language::TURN_LOST`), which its release has no
-    /// file for, and the second route's down line, said by a turn of the
-    /// service's outage; another language warms both as fixed lines.
+    /// file for, the second route's down line, said by a turn of the
+    /// service's outage, and its line at the usage limit; another language
+    /// warms them as fixed lines.
     pub fn keeping_outage_lines(mut self, on: bool) -> Self {
         self.outage_lines = on;
         self
@@ -529,6 +530,7 @@ impl TtsCache {
                     .then_some([
                         crate::language::TURN_LOST,
                         crate::second_provider::DOWN_LINE,
+                        crate::second_provider::DOWN_LINE_LIMIT,
                     ])
                     .into_iter()
                     .flatten(),

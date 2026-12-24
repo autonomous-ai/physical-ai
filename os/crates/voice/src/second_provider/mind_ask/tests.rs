@@ -324,12 +324,12 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let mut quiet = ask.send(line(9_603, "thanks"));
     line_of(&mut quiet).await;
     assert!(matches!(quiet.next().await, Some(Ok(ChatEvent::Done))));
-    // The model's usage limit is a failed line as any other.
+    // The model's usage limit is told apart, with when it is back.
     let mut limit = ask.send(line(9_604, "are you there"));
     line_of(&mut limit).await;
     assert!(matches!(
         limit.next().await,
-        Some(Err(net::Error::Status(502)))
+        Some(Err(net::Error::UsageLimit(Some(1_794_873_600))))
     ));
 
     let root = lamp.root.clone();

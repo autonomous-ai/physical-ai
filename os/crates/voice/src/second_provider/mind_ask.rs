@@ -376,6 +376,12 @@ impl Clients {
                 None if heard.elapsed() < net::STALL => {}
                 None => return Err(net::Error::Timeout("mind").into()),
                 Some(AnswerEnd::Whole) => return Ok(()),
+                // Its model's service has given all it gives.
+                Some(_)
+                    if from == 0 && reply.why.as_deref() == Some(MindWordsReply::USAGE_LIMIT) =>
+                {
+                    return Err(net::Error::UsageLimit(reply.back_at).into());
+                }
                 // Nothing said: the mind failed this line, as the door's 502.
                 Some(_) if from == 0 => return Err(net::Error::Status(502).into()),
                 Some(_) => return Err(net::Error::Protocol("incomplete agent reply").into()),
