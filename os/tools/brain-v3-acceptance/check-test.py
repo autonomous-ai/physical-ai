@@ -1544,7 +1544,7 @@ def giver_test():
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
-def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing new"):
+def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing new", unasked=(), ends={}):
     """The stream's eight asks, each with its turn and its own end but those in `leave`."""
     r = Recording().world(4.0)
     for at, ident, kind, what, turn, code, outcome in (
@@ -1554,6 +1554,9 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
             (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
             (63.0, "s5-0", "body", "nod", "given", None, "did"), (73.0, "s6-0", "timer", "tea", "given", None, "did"),
             (83.0, "s7-0", "timer", "tea", "passed", "running", "dropped")):
+        if ident in unasked:
+            continue
+        outcome = ends.get(ident, outcome)
         r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident[:2], "from": "thought", "action": {"kind": kind, "what": what}})
         r.add(at + 0.01, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": code})
         if ident not in leave:
@@ -1569,6 +1572,14 @@ def ends_test():
     run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-asks-end: told of the dance after the stop fails",
            run(ends_scene(told="What you are doing now: dance_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
+    told = "  - 1 s ago: your ask: body somersault (dropped, unknown_move)"
+    expect("seam-asks-end: an unknown move the stream itself ends passes", run(ends_scene(unasked=("s2-1",), told=told)), 0, "PASS ends-no-such-move: the stream's model")
+    late = ends_scene(ends={"s4-0": "dropped"}).add(54.0, "mind/decision", {"id": "s4-0", "cause_id": None, "said": False, "quiet": "late"})
+    expect("seam-asks-end: a talk that came too late says so", run(late), 1, "by None (the talker: `late`); it was to end `did`")
+    expect("seam-asks-end: an unknown move nobody ends fails", run(ends_scene(unasked=("s2-1",))), 1, "FAIL asked-no-such-move")
+    timers = ends_scene().add(75.0, "robot/outcome", {"ask": "s9-0", "cause": "s9", "who": "tasks", "what": "timer", "outcome": "did", "why": None,
+                                                      "by": None, "at_us": 75 * S, "took_ms": 0}, clock="9f0c-kernel-boot", source="actions")
+    expect("seam-asks-end: a timer's end on pai-actions' own clock is no second clock", run(timers), 0, "PASS one-clock")
     expect("seam-asks-end: told that it was cut passes", run(ends_scene(told="  - 9 s ago: move.dance_jazz (cut)")), 0, "PASS cut-is-over")
     expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
     expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
@@ -1691,6 +1702,10 @@ def nobody_test():
     run = lambda r: r.run("seam-nobody-told", "--asked", "{dir}/asked.jsonl")
     expect("seam-nobody-told: passes", run(nobody_scene()), 0, "PASS told-nobody-since")
     expect("seam-nobody-told: seen, in other words, passes", run(nobody_scene(told="Nobody has been seen here for 136 s.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: no face now, and since when, passes",
+           run(nobody_scene(told="You see no face now. The last one you saw was 2 min ago. Someone last spoke here 2 s ago.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: a face's wrong age fails",
+           run(nobody_scene(told="You see no face now. The last one you saw was 9 min ago.")), 1, "FAIL told-nobody-since")
     expect("seam-nobody-told: never told fails", run(nobody_scene(told='{"here":{"someone":false}}')), 1, "never told in words")
     expect("seam-nobody-told: told with no age fails", run(nobody_scene(told="Nobody is here.")), 1, "FAIL told-nobody-since")
     expect("seam-nobody-told: a wrong age fails", run(nobody_scene(told="Nobody has been here for 40 min.")), 1, "FAIL told-nobody-since")
