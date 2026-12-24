@@ -252,6 +252,18 @@ Không bản phát hành nào có bộ óc chạy với root; chỉ đèn thử 
 `pai-sim run DIR --brain` khởi động nó
 trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
+## Câu này có nói với mình không?
+
+Một câu có nói với đèn hay không là một câu hỏi ngắn riêng cho mô hình của dòng suy nghĩ
+(`mind/src/for_me.rs`, lời hỏi ở `for_me.md`), dành cho bước 3 của một bộ óc: chưa có gì gọi nó. Nó
+được cho biết ai đang trong tầm nhìn, người nói quay về đèn thế nào, những gì đã nói trước đó, cả lời
+của chính đèn, và câu vừa nói. Giọng nói được gọi là "voice A" và "voice B", không bao giờ bằng mã hay
+tên.
+
+Mô hình trả lời bằng một từ: `lamp`, `person`, `phone`, `self`, `pet` hoặc `radio`. Từ trọn vẹn đầu tiên
+được tính, và chỉ `lamp` là có. Từ khác, lỗi hay câu trả lời bị cắt là không có câu trả lời, khác với
+trả lời "không". Câu có tên đèn hoặc có bàn tay chạm đèn thì không cần hỏi.
+
 ## Chưa có
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
