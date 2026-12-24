@@ -98,7 +98,7 @@ fn validates_and_packs_while_off_but_never_advertises_or_runs_media() {
             .len(),
         1
     );
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     assert!(engine.tool("play_fixture", &json!({}), 1).is_err());
     assert!(
         engine
@@ -181,7 +181,10 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
     ];
     assert_eq!(
         tools_file_with_requested_audio(&inventory[..4], false),
-        json!({"tools":[{"name":"quiet_note","description":"quiet-first"}]}),
+        json!({
+            "tools":[{"name":"quiet_note","description":"quiet-first"}],
+            "skills":{"quiet_note":"quiet-first"}
+        }),
         "disabled, shadowed and media-off definitions cannot add body or core metadata"
     );
     assert_eq!(
@@ -193,7 +196,12 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
                 {"name":"small_stretch","description":"body-first"}
             ],
             "body":["small_stretch"],
-            "core":["small_stretch"]
+            "core":["small_stretch"],
+            "skills":{
+                "play_fixture":"media-fallback",
+                "quiet_note":"quiet-first",
+                "small_stretch":"body-first"
+            }
         }),
         "media off selects the ordinary fallback without inheriting the omitted grant"
     );
@@ -206,7 +214,12 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
                 {"name":"small_stretch","description":"body-first"}
             ],
             "body":["play_fixture", "small_stretch"],
-            "core":["play_fixture", "small_stretch"]
+            "core":["play_fixture", "small_stretch"],
+            "skills":{
+                "play_fixture":"audio-fixture",
+                "quiet_note":"quiet-first",
+                "small_stretch":"body-first"
+            }
         }),
         "a later duplicate cannot change the winning definition's body grant or core priority"
     );
@@ -330,7 +343,7 @@ fn requested_audio_refuses_exact_and_ranked_confirmation_tables() {
             )
             .unwrap();
             let skill = load(&path).unwrap();
-            let mut engine = Engine::new(vec![skill], true);
+            let mut engine = Engine::new(vec![skill]);
             let runs = engine.observe("air/state", 1_000_000, br#"{"pm2_5":200}"#, None);
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0].calls.len(), 1);
@@ -371,7 +384,7 @@ fn requested_audio_refuses_fully_granted_rise_triggers() {
         // legal here. Their working rise must not authorize media.
         fs::write(path.join("skill.toml"), ordinary).unwrap();
         let skill = load(&path).unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         assert!(
             engine
                 .observe("air/state", 1_000_000, br#"{"pm2_5":20}"#, None)
@@ -445,7 +458,7 @@ fn requested_audio_refuses_history_that_an_ordinary_tool_can_tell() {
     fs::write(path.join("skill.toml"), ordinary).unwrap();
     let skill = load(&path).unwrap();
     assert_eq!(skill.history.as_ref().unwrap().within_us, 3_600_000_000);
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     assert_eq!(engine.topics(), ["room/presence"]);
     assert!(
         engine
@@ -572,7 +585,7 @@ say = "Say what you see."
     .unwrap();
     let skill = load(&path).unwrap();
     for permitted in [false, true] {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         let found = json!({"place":"found"});
         assert_eq!(
             engine
@@ -641,7 +654,7 @@ fn requested_audio_refuses_valid_nudge_limits_and_stop_settings() {
         let skill = load(&path).unwrap();
         assert_eq!(skill.triggers.len(), 1);
         assert!(skill.requested_audio().is_none());
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         assert!(engine.tool("play_fixture", &json!({}), 1).is_ok());
 
         // These controls limit autonomous nudges. A recording must not
@@ -706,7 +719,7 @@ fn requested_audio_refuses_fully_granted_shows_and_choice_steps() {
     fs::write(path.join("skill.toml"), control).unwrap();
     let show = load(&path).unwrap();
     assert!(show.requested_audio().is_none());
-    let calls = Engine::new(vec![show], true)
+    let calls = Engine::new(vec![show])
         .tool("play_fixture", &json!({}), 1)
         .unwrap()
         .calls;
@@ -760,7 +773,7 @@ fn disabled_media_reserves_its_tool_without_advertisement_or_authority() {
                 .is_empty()
         );
     }
-    let mut engine = Engine::new(vec![live.clone()], true);
+    let mut engine = Engine::new(vec![live.clone()]);
     assert!(
         engine
             .tool_with_requested_audio("play_fixture", &json!({}), 1, true)
@@ -1439,7 +1452,6 @@ impl Service {
             .env("PAI_REQUESTED_AUDIO", switch)
             .env("PAI_SKILL_ROUTINES", if limits { "on" } else { "off" })
             .env("PAI_OUTPUT_CAPS", if limits { "on" } else { "off" })
-            .env("PAI_SKILLS_ASK", "skip")
             .env(package::ANY_ASKER, if voice { "on" } else { "" })
             .stdin(Stdio::null())
             .stdout(Stdio::null())

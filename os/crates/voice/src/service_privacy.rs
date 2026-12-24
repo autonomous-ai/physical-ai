@@ -33,6 +33,28 @@ impl fmt::Display for SoftwareMute {
 }
 impl std::error::Error for SoftwareMute {}
 
+/// `gate/senses` held capture shut ([`crate::gate_senses`]) while the
+/// voice's own reading was open: a gate shut, unheard, stale or not
+/// `pai-gate`'s. Closed as a mute is, and after verified cleanup the wait
+/// opens again only on the gate's fresh open. Never the person's mute (the
+/// mute record and `voice/mute` are untouched) and never the slide's.
+#[derive(Debug)]
+pub(crate) struct GateShut {
+    pub(crate) observed_at_us: u64,
+    /// The gate's word as it was read (`crate::gate_senses::Word::said`).
+    pub(crate) word: String,
+}
+impl fmt::Display for GateShut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "gate/senses {} at {} us: capture closed until it says open",
+            self.word, self.observed_at_us
+        )
+    }
+}
+impl std::error::Error for GateShut {}
+
 /// The selected Controls route's switch could not be read: no source, a
 /// fault, stale or broken evidence, or its worker gone (#795; lamp-4ace,
 /// 2026-10-16 10:04, a crash loop). Closed, as a mute is: the microphones

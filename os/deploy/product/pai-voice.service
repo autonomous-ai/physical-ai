@@ -114,7 +114,10 @@ Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
 Environment=PAI_VOICE_ROUTE=second
 Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
-Environment=PAI_SECOND_CHAT=deepseek
+# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md): the voice hands it
+# over the bus's private ask `mind/hear` and speaks the mind's words. It has no answer of its own.
+Environment=PAI_SECOND_CHAT=agent
+Environment=PAI_SECOND_AGENT_URL=bus:mind/hear
 Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (PAI_OWN_KEYS) (#2978, #1934); no PAI_SECOND_DEEPSEEK_BASE_URL here (#2882).
@@ -459,10 +462,7 @@ Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
-# PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
-Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
-# (#9933) and a same-build pai-memory.
+# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=PAI_SERVICE_RECORDS=on

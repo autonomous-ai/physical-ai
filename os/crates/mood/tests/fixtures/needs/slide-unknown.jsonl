@@ -1,9 +1,0 @@
-{"scene":"A slide not known is shut: nothing is raised until it is read open, and a slide closed or lost withdraws a step that is out.","start":{"company":0.9,"rest":0.2,"curiosity":0.1}}
-{"at_s":0,"world":{"open":"settled","people":[{"facing":false,"near":true}],"privacy":"unknown"}}
-{"at_s":600,"expect":{"raised":null,"counts":{"company-lean":0}}}
-{"at_s":601,"world":{"open":"settled","people":[{"facing":false,"near":true}],"privacy":"open"}}
-{"at_s":601,"expect":{"raised":"company-lean"}}
-{"at_s":610,"world":{"open":"settled","people":[{"facing":false,"near":true}],"privacy":"unknown"}}
-{"at_s":610,"expect":{"raised":null,"ended":"passed"}}
-{"at_s":620,"world":{"open":"settled","people":[{"facing":false,"near":true}]}}
-{"at_s":2000,"expect":{"raised":null,"counts":{"company-lean":1}}}

@@ -18,6 +18,7 @@ pub(super) fn of_asker(asked: Asker) -> bool {
             search: false,
             quoted: false,
             news: false,
+            typed: false,
         }
     )
 }
@@ -64,6 +65,7 @@ mod tests {
             quoted,
             news: false,
             moment,
+            typed: false,
         };
         assert!(of_asker(written(true, false)));
         // Unmarked, quoted, or a person's line: no moment.

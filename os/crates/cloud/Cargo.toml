@@ -75,6 +75,7 @@ base64 = "0.22"
 pai-setup = { path = "../setup" }
 # The voice's own ring, so a preview is tried against its arbitration
 # (tests/it/ring.rs, the reviewer on #1464).
+pai-light = { path = "../light" }
 pai-voice = { path = "../voice" }
 # A test's eyes on the bus (`eyes_who::fake_eyes_by`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }

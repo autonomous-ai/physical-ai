@@ -511,18 +511,24 @@ impl Lamp {
     /// never while `watch` says the lamp is private: after [`Self::watching`],
     /// whose watch it reads. Without a watch nothing tells the door the lamp
     /// is private, so the camera is refused.
-    pub fn seeing(
-        mut self,
-        topic: crate::camera_topic::Topic,
-        (mark, drawn): (crate::camera::Mark, crate::camera::Drawn),
-    ) -> Self {
+    pub fn seeing(mut self, topic: crate::camera_topic::Topic, mark: crate::camera::Mark) -> Self {
         let watch = self.watch.clone();
         let private: crate::camera::Private = Arc::new(move || {
             watch
                 .as_ref()
-                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.private()))
+                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.slide_shut()))
         });
-        self.camera = Some(crate::camera::Camera::new(topic, private).marking(mark, drawn));
+        let watch = self.watch.clone();
+        let muted: crate::camera::Muted = Arc::new(move || {
+            watch
+                .as_ref()
+                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.voice_muted()))
+        });
+        self.camera = Some(
+            crate::camera::Camera::new(topic, private)
+                .muting(muted)
+                .marking(mark),
+        );
         self
     }
 
@@ -608,7 +614,7 @@ impl Lamp {
     pub fn hearing(
         mut self,
         listen: crate::microphone::Listen,
-        (mark, drawn): (crate::camera::Mark, crate::camera::Drawn),
+        mark: crate::camera::Mark,
         sink: crate::camera::Sink,
         switched: bool,
     ) -> Self {
@@ -620,7 +626,9 @@ impl Lamp {
                     .is_none_or(|watch| watch.lock().map_or(true, |watch| says(&watch)))
             })
         };
-        let private = read(|watch| watch.private());
+        let private = read(|watch| watch.slide_shut());
+        // Without a watch the lamp is private already.
+        let muted = read(|watch| watch.voice_muted());
         let watch = self.watch.clone();
         let room: crate::microphone::Room = Arc::new(move || {
             watch
@@ -631,7 +639,8 @@ impl Lamp {
             crate::microphone::Microphone::new(listen, private, sink)
                 .switched(switched)
                 .room(room)
-                .marking(mark, drawn),
+                .muting(muted)
+                .marking(mark),
         );
         self
     }
@@ -940,6 +949,8 @@ impl Lamp {
             pattern,
             fade_ms,
             pixels,
+            id: None,
+            cause: None,
         };
         match out.publish(&request) {
             Ok(0) => Err(Error::new(
@@ -1923,6 +1934,8 @@ impl Parts for Lamp {
             }),
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         // A ring that takes nothing (no light requests here) or an error is
         // no one's business: the cue is a courtesy, never a reason to fail.

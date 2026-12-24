@@ -235,6 +235,7 @@ impl Schedule {
             run_for: None,
             report_every: pai_schedule::runtime::REPORT_EVERY,
             request_deadline: REAL_WAIT,
+            topics_clock: None,
         };
         let worker = {
             let (clock, stop) = (clock.clone(), stop.clone());
@@ -2001,3 +2002,6 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
 
 #[path = "schedule_fixture.rs"]
 mod fixture;
+
+#[path = "schedule_bus.rs"]
+mod bus;

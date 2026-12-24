@@ -14,7 +14,51 @@ use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::{Duration, Instant};
+
+/// pai-skills' `skills/state` and `skills/catalog` on a bus of its own
+/// under `root`, answered from `root` as its state folder and from `folder`
+/// as its skills folder (the pushed one beside it), its caller named as
+/// `pai-cloud.service` in the kernel's place (root here: `pai` is no user
+/// on a test machine). The bus's root.
+fn state_served(root: &Path, folder: &Path) -> PathBuf {
+    use pai_bus::service::{Caller, Server, Writer};
+    let at = root.join("bus");
+    fs::create_dir_all(&at).unwrap();
+    let bound = |name: &str, type_name: &str| {
+        Server::bind_private_for_test(
+            &pai_bus::Bus::new(&at).unwrap(),
+            name,
+            type_name,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap()
+    };
+    let state = bound(
+        pai_skills::kept::SKILLS_STATE,
+        pai_skills::kept::SKILLS_STATE_TYPE,
+    );
+    pai_skills::kept::serve(state, root.to_path_buf()).unwrap();
+    let catalog = bound(
+        pai_skills::catalog::SKILLS_CATALOG,
+        pai_skills::catalog::SKILLS_CATALOG_TYPE,
+    );
+    pai_skills::catalog::serve(
+        catalog,
+        folder.to_path_buf(),
+        Some(folder.with_file_name("skills-dev")),
+    )
+    .unwrap();
+    at
+}
 
 /// `value`'s JSON type, as the page takes it.
 fn kind_of(value: &Value) -> &'static str {
@@ -146,14 +190,17 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     // On, over lampOS's own skills, read in place.
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
     let mut real = real(Some(skills::Places {
+        // pai-skills answering `skills/state`, so `off` is a bool, and
+        // `skills/catalog`, so the skills are listed (#10709).
+        state: Some(state_served(&root, &folder)),
         folder,
-        off: root.join("off"),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: Default::default(),
         link: None,
         parts: Default::default(),
     }));
@@ -177,6 +224,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     assert_eq!(reply["version"], skills::VERSION);
     let rows = reply["skills"].as_array().unwrap();
     assert!(rows.len() >= 6, "{reply}");
+    assert!(rows.iter().any(|row| row["off"] == false), "{reply}");
     for row in rows {
         let mut agreed: Vec<&str> = SKILL.iter().map(|(field, _)| *field).collect();
         agreed.sort();
@@ -286,12 +334,12 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     });
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        state: Some(state_served(&root, &folder)),
         manage,
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: Default::default(),
         link: None,
         parts: Default::default(),
     }));
@@ -405,12 +453,14 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
     copied(&ours, &folder);
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        // pai-skills answering `skills/catalog` (#10709); its state folder
+        // is `root`, where nothing is kept.
+        state: Some(state_served(&root, &folder)),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: Default::default(),
         link: None,
         parts: Default::default(),
     }));
@@ -518,14 +568,38 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
             );
         }
     });
+    let state_bus = state_served(&root, &folder);
+    // The yeses on `consent/state` as a test's voice says them, followed
+    // as pai-cloud follows them (`skills::follow_consent`, the voice's
+    // service alone there).
+    let bus = pai_bus::Bus::new(root.join("bus"))
+        .unwrap()
+        .boot_id(Some("skills-consent-test"));
+    let consent = pai_msgs::ConsentFollow::hear(
+        bus.subscribe_typed(
+            pai_msgs::ConsentState::TOPIC,
+            skills::CONSENT_SUBSCRIBER,
+            pai_msgs::ConsentState::TYPE,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut voice = bus
+        .publisher_declared(
+            pai_msgs::ConsentState::TOPIC,
+            &pai_msgs::ConsentState::declaration(),
+            "voice",
+        )
+        .unwrap();
+    voice.stamp_monotonic_clock();
     let places = |seen_more: bool| skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        state: Some(state_bus.clone()),
         manage: manage.clone(),
         store: false,
         addons: false,
         seen_more,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: consent.clone(),
         link: None,
         parts: Default::default(),
     };
@@ -653,9 +727,10 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     assert_eq!(bad["error"], "allow must be true or false");
 
     // The owner's desk-noticing yes covers the four seen reactions (the
-    // owner's call, 23 Nov on #7668): allowed while it stands, with no
-    // seen_more line, as pai-skills gives them the topic; tired-glow still
-    // needs its own; taken back, the four are not allowed again.
+    // owner's call, 23 Nov on #7668): allowed while `consent/state` says it
+    // stands, with no seen_more line, as pai-skills gives them the topic;
+    // tired-glow still needs its own; taken back, the four are not allowed
+    // again. The file in the consent folder is never read for it (#10709).
     let four = pai_skills::SEEN_PRODUCT;
     let allowed_of = |page: &Value, name: &str| {
         rows(page)
@@ -669,12 +744,69 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
     }
+    // The yes's file alone, with nothing said on the topic: not allowed.
     fs::write(
         root.join("seen-activity.json"),
         pai_msgs::consent::bytes(pai_msgs::consent::SEEN_ACTIVITY, 1, "app"),
     )
     .unwrap();
     let page = sent(&mut on);
+    for name in four {
+        assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
+    }
+    // The voice says the newest yes or no every 50 ms for as long as the
+    // test reads (it says it once a second), so a message never runs out
+    // (`ConsentState::LASTS`, 3 s) under a slow read: a no on the page is
+    // the no said, never a silence.
+    const SILENT: u8 = 0;
+    const YES: u8 = 1;
+    const NO: u8 = 2;
+    const DONE: u8 = 3;
+    let saying = Arc::new(AtomicU8::new(SILENT));
+    let voice_says = Arc::clone(&saying);
+    let speaking = std::thread::spawn(move || {
+        loop {
+            let allowed = match voice_says.load(Ordering::Acquire) {
+                YES => true,
+                NO => false,
+                DONE => return,
+                _ => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+            };
+            let state = pai_msgs::ConsentState {
+                seen_activity: pai_msgs::Consent {
+                    allowed,
+                    no: !allowed,
+                    by: Some(pai_msgs::consent::BY_APP.into()),
+                    at_unix_s: Some(1),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            voice.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+    // Held: the follower holds that yes or that kept no.
+    let held = |allowed: bool| {
+        consent.allowed(pai_msgs::consent::SEEN_ACTIVITY) == allowed
+            && consent
+                .state()
+                .is_some_and(|state| state.seen_activity.no != allowed)
+    };
+    let said = |allowed: bool| {
+        saying.store(if allowed { YES } else { NO }, Ordering::Release);
+        let began = Instant::now();
+        while !held(allowed) {
+            assert!(began.elapsed() < Duration::from_secs(5), "{allowed}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    said(true);
+    let page = sent(&mut on);
+    assert!(held(true), "the yes still held after the read");
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(true)), "{name}");
     }
@@ -687,10 +819,14 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         !sent(&mut off).to_string().contains("seen_more_allowed"),
         "the switch off, as before"
     );
-    fs::remove_file(root.join("seen-activity.json")).unwrap();
+    // A no on the topic, the file still there: not allowed.
+    said(false);
     let page = sent(&mut on);
+    assert!(held(false), "the no said, not a run out");
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
     }
+    saying.store(DONE, Ordering::Release);
+    speaking.join().unwrap();
     let _ = fs::remove_dir_all(&root);
 }

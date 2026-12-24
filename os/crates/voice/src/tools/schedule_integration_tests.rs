@@ -255,7 +255,7 @@ impl Actions {
             name: name.into(),
             args,
         };
-        run_call_scoped(&route, &call, lease.key().request, true, lease)
+        run_call_routed(&route, &call, lease.key().request, true, Some(lease), false)
             .1
             .0
     }

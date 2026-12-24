@@ -69,6 +69,7 @@ pub mod watches;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]
 pub mod bus_capture;
+pub mod call_in;
 pub mod call_name;
 pub mod called;
 pub mod camera_config;
@@ -87,7 +88,6 @@ pub mod conversation_summary;
 pub mod cut_in_prompt_log;
 pub mod cut_in_told;
 pub mod cut_in_wordless;
-pub mod day_shed;
 pub mod day_tally;
 pub mod desk_time;
 pub mod diagnostic_control;
@@ -102,12 +102,14 @@ pub mod first_output;
 pub mod fixture_provider;
 pub mod follows_face;
 pub mod follows_on;
+pub mod gate_senses;
 pub mod going_on_asks;
 pub mod going_on_same_one;
 pub mod hand_controls;
 pub mod hand_wait;
 pub mod head_qualification;
 pub mod health_told;
+pub mod hearing;
 pub mod history_send;
 pub(crate) mod holding_answer;
 pub mod just_made;
@@ -149,13 +151,14 @@ pub mod mic_holder;
 pub mod misheard_hum;
 pub mod nightly;
 pub mod nightly_prompt;
+pub(crate) mod once;
 pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
+pub mod pause_in;
 pub mod pause_join;
 pub mod person;
 pub mod photo_faces;
-pub mod policy_goals;
 pub mod remember_speaker;
 pub mod scoped_session;
 pub mod setup_journal;
@@ -167,8 +170,14 @@ pub mod world_told;
 pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
+pub mod typed_line;
 pub mod untied_going_on;
-pub use pai_ipc::log_relay;
+pub use pai_ipc::{log_relay, stalls};
+// The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
+pub use pai_ring_loop::{
+    ring_asleep, ring_caps, ring_face, ring_head, ring_light, ring_mood, ring_night, ring_sight,
+    ring_unplug, ring_update, ring_wire, ring_worker,
+};
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod head_cue;
 pub mod name_bright;
@@ -185,14 +194,16 @@ pub mod options;
 pub mod devices_tools;
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 pub(crate) mod peer_stop;
+#[cfg(unix)]
+mod phrases;
 #[cfg(target_os = "linux")]
 pub mod physical_privacy;
 #[cfg(unix)]
 mod playback;
-pub mod policy_holds;
 pub mod privacy;
 pub mod privacy_bus;
 pub mod privacy_gap;
+pub mod schedule_holds;
 pub mod slide_wiring;
 // Built everywhere for its worker flags (#8696, `ring_arguments`), which the
 // muted wait names on every target; the writer itself runs on Linux.
@@ -206,26 +217,12 @@ pub mod reference;
 pub mod remark_about_it;
 pub mod remarks;
 pub mod remember;
-pub mod reminder_waits;
 pub mod reminders;
 #[cfg(test)]
 mod replay;
 pub mod reports_stop;
 pub mod requested_audio;
-pub mod ring_asleep;
-pub mod ring_caps;
-pub mod ring_face;
-pub mod ring_head;
-pub mod ring_light;
-pub mod ring_mark;
-pub mod ring_mood;
-pub mod ring_night;
-pub mod ring_requests;
-pub mod ring_sight;
-pub mod ring_unplug;
-pub mod ring_update;
-pub mod ring_wire;
-pub mod ring_worker;
+pub mod ring_link;
 pub mod room_floor;
 pub mod room_told;
 pub mod rules;
@@ -237,7 +234,6 @@ pub mod same_voice;
 pub mod say;
 pub mod search_pushed;
 pub mod second_config;
-pub mod second_look;
 pub mod second_provider;
 pub mod seen_yes;
 pub mod service_contacts;
@@ -266,7 +262,6 @@ pub mod speaker_stream;
 pub mod speaking_faces;
 pub mod staff_note;
 pub mod stage_cost;
-pub mod stalls;
 pub mod stop_scope;
 pub mod stop_words;
 pub mod task_news;

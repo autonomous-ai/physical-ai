@@ -63,6 +63,7 @@ use tokio::{
 
 mod after_forget;
 mod agent_reply;
+mod ahead;
 
 /// Tests: the status a turn keeps of a `make_skill` call answered as queued
 /// (`PAI_MAKE_QUEUE`, #7679), as `after_forget::status` keeps it.
@@ -78,12 +79,12 @@ mod held_rename;
 mod kept_round;
 pub mod limit_local;
 pub mod link;
+mod mind_ask;
 pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
 pub mod net;
 mod own_echo;
-pub mod policy;
 pub mod probe;
 pub mod same_caller;
 mod services;
@@ -100,6 +101,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
+pub use mind_ask::AgentLine;
 pub use services::{Listener, Net, Routable, Services};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
@@ -154,15 +156,6 @@ pub(crate) const WORDS_AFTER_CAP_NOTE: &str = "(For you to know: this request ma
 /// What the lamp says when that round has no words either: never silence
 /// after the person waited through every round.
 pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could you ask me again?";
-/// What the lamp says when a request ends at a set that was held, the
-/// hearing rule's or the Policy's, after a cancel of the same request took
-/// its old one away and nothing replaced it (the first builder's words on
-/// #9003): the person would otherwise be left with neither, and told
-/// nothing. A request ending at a held schedule call with nothing changed,
-/// or after a move, which set its one again, says nothing at all.
-pub(crate) const CANCELLED_NOT_SET_LINE: &str =
-    "I cancelled the old one, but didn't set the new one.";
-
 /// What a call is answered that can't run once an app the model started in
 /// the same round holds the turn (`start_app`, #7415): another app start, a
 /// skill made by voice, a sleep or a recording would speak over the app.
@@ -196,6 +189,13 @@ pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// A spoken turn with a wait clip allows 7 s after the scheduled cue
 /// (#10046), or 8.5 s from the words with [`CUE_AFTER`], in every region.
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(7);
+/// How long a prepared chat's early words wait for memory's hits (#10529,
+/// RL's P2-1 on #12152): that call runs inline on the worker's runtime, so
+/// it keeps the turn's bound from before #10529 (400 ms in the product
+/// unit) rather than the final words' `CUE_AFTER`, and a memory not
+/// answering holds the line's audio no longer than this. Set as the
+/// request's memory wait just before the call (`prepared_on`).
+pub const EARLY_HITS_WITHIN: Duration = Duration::from_millis(400);
 /// Mainland China allows a slower first event when no cue is available (#6414).
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
 /// Where the voice reads the region the backend places the lamp in (#6414):
@@ -942,7 +942,7 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 /// Runs one tool call: `(request, heard, name, arguments)` to the result the
 /// model reads. `heard` is false for a request the lamp wrote itself (a
 /// `Written` turn): nothing anyone said can confirm work in it, as on the
-/// Live route (`tools::run_call`).
+/// Live route (`tools::run_call_routed`).
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
 /// A tool runner carrying the admitted request's immutable memory authority.
@@ -1694,13 +1694,6 @@ pub type Decisions = Arc<dyn Fn(pai_msgs::VoiceDecision) + Send + Sync>;
 /// #9211): the exchange, its words in it when they were kept, and whether
 /// the lamp answered the turn, the only turn whose words may go anywhere.
 pub type Exchanges = Arc<dyn Fn(pai_msgs::VoiceExchange, bool) + Send + Sync>;
-/// Told that `request` ended as a cut-in over the lamp's answer
-/// (`ProviderInput::End { cut_in: true }`), before the rule judges it.
-pub type CutIn = Arc<dyn Fn(u64) + Send + Sync>;
-/// After the rule held `request`: why it was held as unclear, if it was, and
-/// whether the lamp hums for it (a misheard cut-in, `PAI_MISHEARD_HUM`), as
-/// the Live worker tells the coordinator (`ProviderOutput::Unclear`, #926).
-pub type AskAgain = Arc<dyn Fn(u64) -> Option<(&'static str, bool)> + Send + Sync>;
 /// A spoken line's sound as this route takes it, for the same-voice check
 /// (`PAI_SAME_VOICE_MODEL`, `worker::Heeding::hear`): its start, said over
 /// the lamp's voice or not, its samples, and its end.
@@ -1728,6 +1721,10 @@ pub type LineVoiced = Arc<dyn Fn(u64, same_caller::Voiced) + Send + Sync>;
 /// them, by its request, with when it was said, before anything waits or
 /// judges it ([`Engine::telling_words_back`]).
 pub type WordsBack = Arc<dyn Fn(u64, (u64, u64), &str) + Send + Sync>;
+/// Told every spoken line's words by its own request, once they are whole,
+/// answered or not, and whether `voice/heard` says them too
+/// ([`Engine::telling_every_line`]).
+pub type EveryLine = Arc<dyn Fn(u64, &str, bool) + Send + Sync>;
 /// Whether the lamp's own last line before `request` was a question, in a
 /// conversation going on (`worker::lamp_just_asked`): then a checked sound
 /// with a word in it is the person's answer, as on the Live route.
@@ -1849,6 +1846,12 @@ pub enum Did {
     /// samples): the words it was told as `Said` were never heard, so they
     /// move the conversation's window nothing (#9697, 494 on gd, 12 Dec).
     Unheard(u64),
+    /// With `PAI_SIMPLE_CALL`, a line of the lamp's own that the coordinator
+    /// played itself (`voice/say`'s, [`ProviderInput::LampSaid`]) was last
+    /// heard at this time: a conversation goes on from its end, as from an
+    /// answer's (the product owner, 27 Nov 2026: "any conversation has a 20s
+    /// window so reminder, proactive, chatting, etc.").
+    OwnLine(u64),
 }
 /// Where the engine says what the lamp did.
 pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
@@ -1874,19 +1877,6 @@ pub type SaidHold = Arc<dyn Fn(u64, &str, &Value) -> bool + Send + Sync>;
 /// Whether a call of this name goes to the skills, whose answer alone can
 /// ask for a look ([`Engine::looking_for_skills`]).
 pub type SkillCall = Arc<dyn Fn(&str) -> bool + Send + Sync>;
-/// What the Policy makes of a call in a spoken turn
-/// ([`Engine::holding_for_the_policy`], `crate::policy_holds`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Policed {
-    /// Run it, as without the switch.
-    Run,
-    /// Not run: the Policy judged the turn not for the lamp.
-    Held,
-}
-/// The Policy's gate for a call, by its request and name: it waits for the
-/// turn's decision, at most `crate::policy_holds::WAIT`.
-pub type PolicyGate = Arc<dyn Fn(u64, String) -> BoxFuture<'static, Policed> + Send + Sync>;
-
 /// Told as a spoken line begins, with the scope its turn is told in
 /// ([`NoteAhead::begin`]).
 pub type NoteBegin = Arc<dyn Fn(Option<&crate::memory_scope::ScopeLease>) + Send + Sync>;
@@ -1931,6 +1921,10 @@ struct Shared {
     answered_at: Mutex<Option<Instant>>,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
+    /// [`Self::said_until_us`] as a spoken stop left it, silent since: a stop
+    /// said again before the lamp says anything more is no new line
+    /// ([`crate::spoken_stop::said_again`]). 0 for none.
+    stopped_until_us: AtomicU64,
     /// The newest request whose answer is the rest of an answer a line with
     /// no words cut ([`say_rest_of_cut`]): a line with no words that cuts it
     /// in turn leaves it cut, so it is said again at most once (#11514).
@@ -1969,12 +1963,6 @@ struct Shared {
     /// chained after it, and that earlier request: `(request, host)`, for
     /// its decision's `host_request`.
     hosted: Mutex<Option<(u64, u64)>>,
-    /// [`Engine::asking_again`]: told of cut-ins, and asked after a hold.
-    ask_again: Option<(CutIn, AskAgain)>,
-    /// When a cut-in was last held as misheard with the lamp's hum: the
-    /// first request asked within `misheard_hum::NOTE_WITHIN_US` of it is
-    /// told so ([`crate::misheard_hum::NOTE`]), once.
-    misheard_at_us: Mutex<Option<u64>>,
     /// [`Engine::holding_answers`]: a spoken turn answered only with a
     /// holding phrase sends `HoldingAnswer`.
     holding_answer: bool,
@@ -2068,6 +2056,8 @@ struct Shared {
     line_voiced: Option<LineVoiced>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
+    /// Told every line's words ([`Engine::telling_every_line`]).
+    every_line: Option<EveryLine>,
     asked: Option<Asked>,
     /// `PAI_SHORT_REPLIES_CARRY` (#8772): whether a conversation is going on
     /// for a checked sound ([`Engine::carrying_short_sounds_in_conversation`]).
@@ -2128,6 +2118,8 @@ struct Shared {
     made_by: Mutex<Option<(u64, Instant)>>,
     /// The fixed answers' clips, rendered ahead ([`FixedClips`]).
     fixed_clips: Arc<FixedClips>,
+    /// The wait before the care line's next render ahead.
+    care_pause: Arc<ahead::Pause>,
     /// A turn after a quiet spell opens with [`ANNOUNCEMENT`]: not when
     /// this route is the lamp's only voice (`PAI_VOICE_ROUTE=second`).
     announce: bool,
@@ -2181,9 +2173,6 @@ struct Shared {
     /// The note for the first line said after the lamp's own news
     /// ([`Engine::noting_after_news`], #8701).
     after_news: Option<NameNote>,
-    /// Whether a line let out only as the conversation going on is surely
-    /// someone else's ([`Engine::telling_someone_elses`], #7664).
-    someone_elses: Option<Busy>,
     /// Whether a line is an unnamed follow-up to words that asked nothing
     /// ([`Engine::telling_unasked_follow_ups`]).
     unasked_follow_up: Option<Busy>,
@@ -2193,6 +2182,9 @@ struct Shared {
     /// The skill a heard line plainly asks for by its name: called in code
     /// as round 1 ([`Engine::calling_skills_named`]).
     skill_named: Option<SkillNamed>,
+    /// The running apps, for a spoken line that says one's trigger: started
+    /// in code, before any model ([`Engine::starting_apps_by_words`]).
+    apps_by_words: Option<crate::app_triggers::AppStart>,
     /// Whether words name one of the skills made on the lamp, by its name
     /// ([`Engine::knowing_made_names`]).
     made_named: Option<MadeNamed>,
@@ -2259,8 +2251,6 @@ struct Shared {
     /// Said starts held as not said to the lamp
     /// ([`Engine::holding_said_starts`]).
     said_hold: Option<SaidHold>,
-    /// Calls that wait for the Policy's decision ([`Engine::holding_for_the_policy`]).
-    policy: Option<PolicyGate>,
     /// Told a spoken request's words before its chat ([`Engine::hearing_words`]).
     words_heard: Option<WordsHeard>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
@@ -2489,6 +2479,25 @@ struct Shared {
     /// words in their place takes it, not a round of its own (#9697,
     /// [`kept_round`]).
     kept_round: Mutex<Option<kept_round::KeptRound>>,
+    /// The agent's answer to a spoken line, read on past a newer line's
+    /// start, so a line with no words that cut it before it was heard says
+    /// it in its place ([`kept_round::KeptAnswer`]).
+    kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
+    /// The kept answer being said in a later line's place
+    /// ([`kept_round::SaidInPlace`]).
+    kept_said: Mutex<Option<kept_round::SaidInPlace>>,
+    /// The newest line a kept answer was said, or said on, in the place of,
+    /// the line that answer is to, and how many of its characters, spaces
+    /// left out, were heard before: numbers only, kept past the answer
+    /// itself, so a stop over it is told as that answer's
+    /// ([`kept_round::heard_of`]).
+    kept_in_place: Mutex<Option<(u64, u64, usize)>>,
+    /// The request whose answer was cut last, and how many characters of it,
+    /// spaces left out, were played: told to the mind with the next line.
+    cut_heard: Mutex<Option<(u64, u32)>>,
+    /// When each marked phrase plays (`voice/phrase`), told by the
+    /// coordinator.
+    phrases: Arc<crate::phrases::Phrases>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -3049,6 +3058,10 @@ pub const NAME_CARRIES_FOR: Duration = Duration::from_millis(2_500);
 /// calls were retired by the next line while their words were out on a
 /// slow link, and never answered).
 pub const WORDS_OUT_FOR: Duration = Duration::from_secs(10);
+
+/// At most this many lines are heard to their end for their words alone
+/// ([`Engine::hear_out`]): each holds one speech-to-text stream.
+const HEARD_OUT_MOST: usize = 3;
 
 /// How long after its end a line that was only the lamp's name waits for
 /// the line after it while the lamp is asleep for the night and rests
@@ -3871,6 +3884,7 @@ struct StopToTell {
 struct Cues {
     clips: Mutex<Vec<Vec<i16>>>,
     rendering: AtomicBool,
+    pause: ahead::Pause,
     /// The clip played last, so the next is another.
     last: AtomicU64,
 }
@@ -3878,7 +3892,7 @@ struct Cues {
 impl Cues {
     /// Render the sounds the first time a turn may need them.
     fn render(self: &Arc<Self>, services: &Arc<dyn Services>) {
-        if self.rendering.swap(true, Ordering::AcqRel) {
+        if self.pause.on() || self.rendering.swap(true, Ordering::AcqRel) {
             return;
         }
         let cues = self.clone();
@@ -3899,10 +3913,11 @@ impl Cues {
                     clips.push(soft(clip));
                 }
             }
-            // None came (speech failed): tried again at the next spoken turn.
+            // None came (speech failed): tried again at a later turn.
             if cues.clips.lock().is_ok_and(|clips| clips.is_empty()) {
                 eprintln!(
-                    "pai-voice second: the wait's sounds could not be said; trying again at the next turn"
+                    "pai-voice second: the wait's sounds could not be said; trying again at the next turn after {} s",
+                    cues.pause.failed().as_secs()
                 );
                 cues.rendering.store(false, Ordering::Release);
             }
@@ -3939,6 +3954,7 @@ struct DownLine {
     /// since.
     limited_at: Mutex<Option<tokio::time::Instant>>,
     rendering: AtomicBool,
+    pause: ahead::Pause,
     /// When the last was said, and whether it was [`DOWN_LINE_AGAIN`].
     said_at: Mutex<Option<(tokio::time::Instant, bool)>>,
 }
@@ -3950,7 +3966,7 @@ impl DownLine {
         services: &Arc<dyn Services>,
         language: Option<crate::language::Language>,
     ) {
-        if self.rendering.swap(true, Ordering::AcqRel) {
+        if self.pause.on() || self.rendering.swap(true, Ordering::AcqRel) {
             return;
         }
         let line = self.clone();
@@ -3990,7 +4006,8 @@ impl DownLine {
                 .any(missing)
             {
                 eprintln!(
-                    "pai-voice second: a down line could not be said; trying again after the next turn"
+                    "pai-voice second: a down line could not be said; trying again at the next line after {} s",
+                    line.pause.failed().as_secs()
                 );
                 line.rendering.store(false, Ordering::Release);
             }
@@ -4022,12 +4039,12 @@ impl DownLine {
 
     /// A refusal before any word with `status`: how long the 429s have
     /// come, once that is [`LIMIT_AFTER`] or more, or at once when the
-    /// service named it its usage limit (`word`, #7346) or the day is spent.
+    /// service named it its usage limit (`word`, #7346).
     /// Only an explicit usage limit permits the next local action. Another status
     /// ends the run of them.
     // ponytail: a burst, hours of no turn, then another burst reads as one
     // run; an answered round in between (the usual case) ends it.
-    fn refused(&self, status: u16, word: bool, spent: bool) -> Option<Duration> {
+    fn refused(&self, status: u16, word: bool) -> Option<Duration> {
         let mut since = self.refused_since.lock().ok()?;
         if status != 429 {
             *since = None;
@@ -4039,7 +4056,7 @@ impl DownLine {
         // Only the service's own word keys the local asks (#7642: no
         // two-minute guess); the timed run still says the limit line.
         self.set_limited(word.then_some(now));
-        (word || spent || lasted >= LIMIT_AFTER).then_some(lasted)
+        (word || lasted >= LIMIT_AFTER).then_some(lasted)
     }
 
     /// A chat round began: the 429s, if any, have passed.
@@ -4131,38 +4148,58 @@ impl DownLine {
 struct FixedClips {
     clips: Mutex<Vec<(&'static str, Vec<i16>)>>,
     rendering: AtomicBool,
+    pause: ahead::Pause,
+    /// The lines that failed, the longest ago first, asked for after the
+    /// rest: a line the voice never says does not keep the others from it.
+    failed: Mutex<Vec<&'static str>>,
 }
 
 impl FixedClips {
-    /// Each of `lines` (English) not kept yet, rendered in `language`; one
-    /// that fails is tried again at the next line's start.
+    /// Each of `lines` (English) not kept yet, rendered in `language`, until
+    /// one fails: the rest wait with it for the first line begun after its
+    /// [`ahead::Pause`].
     fn render(
         self: &Arc<Self>,
         services: &Arc<dyn Services>,
         language: Option<crate::language::Language>,
-        lines: Vec<&'static str>,
+        mut lines: Vec<&'static str>,
     ) {
-        if lines.iter().all(|line| self.kept(line).is_some())
-            || self.rendering.swap(true, Ordering::AcqRel)
-        {
+        lines.retain(|line| self.kept(line).is_none());
+        if lines.is_empty() || self.pause.on() || self.rendering.swap(true, Ordering::AcqRel) {
             return;
+        }
+        if let Ok(failed) = self.failed.lock() {
+            lines.sort_by_key(|line| {
+                failed
+                    .iter()
+                    .position(|one| one == line)
+                    .map_or(0, |at| at + 1)
+            });
         }
         let kept = self.clone();
         let services = services.clone();
         tokio::spawn(async move {
-            for english in lines {
+            let count = lines.len();
+            for (at, english) in lines.into_iter().enumerate() {
                 if kept.kept(english).is_some() {
                     continue;
                 }
                 let clip =
                     render_line(&services, crate::language::fixed_in(language, english)).await;
                 if clip.is_empty() {
+                    if let Ok(mut failed) = kept.failed.lock() {
+                        failed.retain(|line| *line != english);
+                        failed.push(english);
+                    }
                     eprintln!(
-                        "pai-voice second: the fixed line \"{english}\" could not be said ahead; trying again at the next line"
+                        "pai-voice second: the fixed line \"{english}\" could not be said ahead, {} not yet asked for; trying again at the next line after {} s",
+                        count - at - 1,
+                        kept.pause.failed().as_secs()
                     );
-                } else {
-                    kept.keep(english, clip);
+                    break;
                 }
+                kept.pause.end();
+                kept.keep(english, clip);
             }
             kept.rendering.store(false, Ordering::Release);
         });
@@ -4233,6 +4270,22 @@ async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     {
         complete_fixed(shared, request).await;
     }
+}
+
+/// `request`, a line with no words that cut request `cut`'s answer mid-play,
+/// says the rest of it in its place (#11514), told in the journal, and
+/// marked so a line with no words that cuts the rest leaves it cut.
+async fn say_rest_in_place(shared: &Shared, request: u64, cut: u64, rest: Vec<String>) {
+    eprintln!(
+        "pai-voice second: request {request}: a line with no words cut request {cut}'s answer: its {} words not yet played whole are said (#11514)",
+        rest.iter()
+            .map(|piece| piece.split_whitespace().count())
+            .sum::<usize>()
+    );
+    shared.rest_said_by.store(request, Ordering::Relaxed);
+    // An offer in the rest is answered after it, as this line's.
+    crate::seen_yes::answered_in_place(cut, request);
+    say_rest_of_cut(shared, request, rest).await;
 }
 
 /// The rest of an answer a line with no words cut (#11514), said for that
@@ -4406,12 +4459,30 @@ async fn play_words(
             }
         }
     }
+    shared.phrases.piece_over(request);
     if played == 0 {
         eprintln!(
             "pai-voice second: request {request}: its fixed line could not be said: the voice gave no sound for it twice ({why})"
         );
     }
     Some((played, whole))
+}
+
+impl Shared {
+    /// An answer's first sound just came from the voice: the sounds made
+    /// ahead that are still missing are asked for at the next line, whatever
+    /// their wait ([`ahead::Pause`]), so a usage limit raised early is found
+    /// at once. Never at a chat's answer, which says nothing of the voice.
+    fn asks_ahead_again(&self) {
+        self.fixed_clips.pause.end();
+        self.care_pause.end();
+        if let Some(cues) = &self.cues {
+            cues.pause.end();
+        }
+        if let Some(down) = &self.down {
+            down.pause.end();
+        }
+    }
 }
 
 impl Shared {
@@ -4757,22 +4828,6 @@ pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
 /// sounds (`pai_expression::RESTING_THROUGH_SOUNDS`).
 pub const RESTING_THROUGH_SOUNDS: &str = "resting_through_sounds";
 
-/// Why a line is held near the end of the lamp's day ([`day_alone_held`]).
-const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached it only as the conversation going on, surely from someone other than the one it was talking with: not sent only to be judged (PAI_VOICE_DAY_SHED)";
-
-/// Whether a line is held near the end of the lamp's day (#7664): the day
-/// at or past `day_shed::NEAR`, and the line let out only as the
-/// conversation going on, told [`worker::CONVERSATION_ALONE`], and surely
-/// someone else's (`someone_elses`: another voice, or a face not the
-/// caller's seen speaking it). The caller's own follow-up
-/// ([`worker::FOLLOW_UP_NOTE`]), a line with nothing seen or heard to tell
-/// the speakers apart (the owner whose face wasn't seen, the Reviewer-lead's
-/// P2 on #7738) and a line with any other sign it was said to the lamp (no
-/// note) are never held.
-fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
-}
-
 /// Why the answer to the lamp's name alone is held back in the night's
 /// sleep ([`Engine::resting_through_sounds`]).
 const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (PAI_REST_THROUGH_SOUNDS)";
@@ -4875,6 +4930,9 @@ struct Marks {
     /// Whether its words are back, and, when the line after it began first
     /// and waits for them, where they go ([`NameWords::Coming`]).
     words_back: Mutex<(bool, Option<tokio::sync::oneshot::Sender<Option<NameSaid>>>)>,
+    /// All its sound went first in the line after it, whose words hold its
+    /// own ([`Engine::hear_out`]).
+    in_the_next: AtomicBool,
     /// Said by the lamp's name before it ([`said_by_the_name`],
     /// `PAI_SECOND_NAME_CARRIES`): its words are two lines in a chain. It
     /// goes on only from the name, never from a line before the name, often
@@ -4885,6 +4943,16 @@ struct Marks {
     /// with its own first sound, and 0 once it is dated from sound carried
     /// before it.
     soft_lead_us: AtomicU64,
+}
+
+impl Marks {
+    /// Whether its line runs on only for its words ([`Engine::hear_out`]):
+    /// nobody waits for them in the next line.
+    fn heard_out(&self) -> bool {
+        self.words_back
+            .lock()
+            .is_ok_and(|back| back.1.as_ref().is_some_and(|tell| tell.is_closed()))
+    }
 }
 
 /// What a line that was only the lamp's name is asked as when no words of
@@ -5043,6 +5111,23 @@ fn greeted_name_alone(text: &str) -> bool {
         && crate::attention::begins_with_the_name(text)
 }
 
+/// Whether a line is only a call, so it confirms no pending write (a made
+/// skill's remove, `skill_write_yes`; a clash's replace, `made_clash`):
+/// `called`; no words; the name alone, as this route or the coordinator
+/// reads it; or, with the coordinator's call mark (`marked`), a line with no
+/// words past the lamp's name and no plain no, even one whole as it is, so
+/// not `called` (#10854 on first/rebuild-voice, ported alone: a name heard
+/// as stray words must not answer a read-back). Words past the name ("Lamp,
+/// yes.", "Lamp, no.") and a plain no are judged as before.
+fn name_only_line(text: &str, marked: bool, called: bool) -> bool {
+    let call_only = name_call_rest(text).is_none() && !crate::services::plain_no(text);
+    (marked && call_only)
+        || called
+        || text.trim().is_empty()
+        || name_alone(text)
+        || crate::attention::only_the_name(text)
+}
+
 /// Whether a line the coordinator ended as only the lamp's name (`Called`)
 /// is still only a call by its heard words (`PAI_CALL_WORDS_OVER_WAIT`,
 /// #8073): none came back; they are the name alone ([`name_alone`], "Hey
@@ -5170,6 +5255,10 @@ pub struct Engine {
     /// [`NameWords::Coming`]): it says and keeps nothing. Let go at the
     /// next start or a stop.
     superseded: Option<Turn>,
+    /// Lines over before their words were back, heard to their end for
+    /// `hearing/line` alone ([`Engine::hear_out`]): at most
+    /// [`HEARD_OUT_MOST`]. Let go at a stop or a privacy close.
+    heard_out: Vec<Turn>,
     /// `--sounds-checked`: a short sound is answered only when heard as a
     /// short word.
     sounds_checked: bool,
@@ -5263,6 +5352,7 @@ impl Engine {
                 clock,
                 answered_at: Mutex::new(None),
                 said_until_us: AtomicU64::new(0),
+                stopped_until_us: AtomicU64::new(0),
                 rest_said_by: AtomicU64::new(0),
                 words_whole: AtomicU64::new(0),
                 unstarted: Mutex::new((0, std::collections::VecDeque::new())),
@@ -5275,8 +5365,6 @@ impl Engine {
                 decisions: None,
                 exchanges: None,
                 hosted: Mutex::new(None),
-                ask_again: None,
-                misheard_at_us: Mutex::new(None),
                 holding_answer: false,
                 said_once: false,
                 declines_in_words: false,
@@ -5310,6 +5398,7 @@ impl Engine {
                 line_heard: None,
                 line_voiced: None,
                 words_back: None,
+                every_line: None,
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
@@ -5330,6 +5419,7 @@ impl Engine {
                 setup_authority: Mutex::new(None),
                 made_by: Mutex::new(None),
                 fixed_clips: Arc::default(),
+                care_pause: Arc::default(),
                 announce: true,
                 heard_last: Mutex::new(None),
                 lamp_said: Mutex::new((0, String::new())),
@@ -5348,10 +5438,10 @@ impl Engine {
                 name_note: None,
                 conversation_alone: None,
                 after_news: None,
-                someone_elses: None,
                 unasked_follow_up: None,
                 read_back_asked: None,
                 skill_named: None,
+                apps_by_words: None,
                 made_named: None,
                 made_read: None,
                 skill_asks: None,
@@ -5379,7 +5469,6 @@ impl Engine {
                 did: None,
                 hold: None,
                 said_hold: None,
-                policy: None,
                 words_heard: None,
                 look_by_call: false,
                 look_before_words: false,
@@ -5443,6 +5532,11 @@ impl Engine {
                 look_cant_tell: false,
                 in_flight: Mutex::new(None),
                 kept_round: Mutex::new(None),
+                kept_answer: Mutex::new(None),
+                kept_said: Mutex::new(None),
+                kept_in_place: Mutex::new(None),
+                cut_heard: Mutex::new(None),
+                phrases: crate::phrases::shared(),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -5491,6 +5585,7 @@ impl Engine {
             retired_through: 0,
             begun_last: None,
             superseded: None,
+            heard_out: Vec::new(),
             sounds_checked: false,
             holds_hand_on: false,
             look: None,
@@ -5564,6 +5659,8 @@ impl Engine {
             );
         }
         if self.privacy.replace(now).is_some_and(|was| was != now) {
+            // Nor is a line over before its words were in heard to its end.
+            self.heard_out.clear();
             if let Ok(mut proof) = self.shared.setup_authority.lock() {
                 *proof = None;
             }
@@ -7624,13 +7721,6 @@ impl Engine {
         self
     }
 
-    /// A line the rule held as unclear (another script, a number alone, a
-    /// cut-in with no English word) is told to the coordinator as
-    /// `ProviderOutput::Unclear`, before its `TurnComplete`, as the Live
-    /// worker tells it (#926, `PAI_OTHER_LANGUAGE=sorry`): the coordinator
-    /// asks again, or hums for a cut-in (`PAI_MISHEARD_HUM`). A
-    /// misheard cut-in hummed for has the next request told so
-    /// ([`crate::misheard_hum::NOTE`]). Before any turn only.
     /// A stop said over the lamp's answer ([`crate::spoken_stop`]) is
     /// answered with its one line and kept in the thread, the model not
     /// asked (`PAI_SPOKEN_STOP_ENDS`, #3985). Before any turn only.
@@ -7688,13 +7778,6 @@ impl Engine {
         self
     }
 
-    pub fn asking_again(mut self, cut_in: CutIn, ask: AskAgain) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.ask_again = Some((cut_in, ask));
-        }
-        self
-    }
-
     /// Each spoken line's sound is heard by `hearing` too, as the Live
     /// worker gives it to the same-voice check. Before any turn only.
     pub fn hearing(mut self, hearing: Hearing) -> Self {
@@ -7733,6 +7816,17 @@ impl Engine {
     pub fn telling_words_back(mut self, back: WordsBack) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.words_back = Some(back);
+        }
+        self
+    }
+
+    /// Every spoken line's words are told to `every` by the line's own
+    /// request (Brain v3's `hearing/line`). A line whose words are not back
+    /// when the next one begins is heard to its end for them, and says and
+    /// asks nothing ([`Engine::hear_out`]). Before any turn only.
+    pub fn telling_every_line(mut self, every: EveryLine) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.every_line = Some(every);
         }
         self
     }
@@ -7955,17 +8049,6 @@ impl Engine {
         self
     }
 
-    /// Whether a line let out only as the conversation going on is surely
-    /// someone else's, by voice or by a face seen speaking it that is not
-    /// the caller's: near the end of the lamp's day only such a line is held
-    /// ([`day_alone_held`], #7664). Before any turn only.
-    pub fn telling_someone_elses(mut self, someone_elses: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.someone_elses = Some(someone_elses);
-        }
-        self
-    }
-
     /// A heard line that asks what a skill on the lamp uses, needs, does or
     /// reaches by its name (`asked`: "what does desk check use?") has that
     /// skill read back in code before round 1, as a `make_skill` call with
@@ -7995,6 +8078,16 @@ impl Engine {
     pub fn calling_skills_named(mut self, named: SkillNamed) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.skill_named = Some(named);
+        }
+        self
+    }
+
+    /// A spoken line that is a running app's trigger, word for word, also
+    /// after the lamp's name, is told to that app in code and asked of no
+    /// model, on either route ([`app_took_the_line`]). Before any turn only.
+    pub fn starting_apps_by_words(mut self, apps: crate::app_triggers::AppStart) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.apps_by_words = Some(apps);
         }
         self
     }
@@ -8231,17 +8324,16 @@ impl Engine {
     }
 
     /// A call `hold` says is not the lamp's is not run: the model is told
-    /// it was not done ([`crate::policy_holds::HELD`]), as the Live route
+    /// it was not done ([`crate::schedule_holds::HELD`]), as the Live route
     /// tells it of a call the Policy holds (#1712: on lamp-4ace on 19 Oct
     /// "Yes, give me five minutes", said to someone else, set a timer).
     /// A request's change of the schedule is kept whole across its rounds
-    /// ([`crate::policy_holds::Change`]): a set `hold` holds runs once a
+    /// ([`crate::schedule_holds::Change`]): a set `hold` holds runs once a
     /// cancel or a move of the same request took its one away, still put to
     /// the Policy's gate, and a cancel or a move it lets run is held once a
     /// set of the request was held. A schedule call held so ends the request
     /// once its round's calls are answered: the model is asked nothing more,
-    /// and the lamp says nothing, or [`CANCELLED_NOT_SET_LINE`] when a cancel
-    /// of the request took its one away and nothing replaced it (#9003).
+    /// and the lamp says nothing (#9003).
     /// Before any turn only.
     pub fn holding_calls(mut self, hold: CallHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -8258,21 +8350,6 @@ impl Engine {
     pub fn holding_said_starts(mut self, hold: SaidHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.said_hold = Some(hold);
-        }
-        self
-    }
-
-    /// With `PAI_POLICY_HOLDS_ACTIONS=on` (#800, #1712): each call of a
-    /// spoken turn is put to `gate` before it runs, which waits for the
-    /// Policy's decision about the turn; a round's calls together, so the
-    /// round waits `policy_holds::WAIT` at most. One it holds is not run: the model
-    /// is told it was not done ([`crate::policy_holds::HELD`]), the round's
-    /// other calls run as they would, and the turn ends there in silence,
-    /// as `not_for_me` ends it: nothing more is said, and the model is not
-    /// asked again. Before any turn only.
-    pub fn holding_for_the_policy(mut self, gate: PolicyGate) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.policy = Some(gate);
         }
         self
     }
@@ -8495,6 +8572,13 @@ impl Engine {
         self
     }
 
+    /// A loop test's own phrases, in place of the process's.
+    #[cfg(test)]
+    pub(crate) fn phrasing(mut self, phrases: Arc<crate::phrases::Phrases>) -> Self {
+        Arc::get_mut(&mut self.shared).unwrap().phrases = phrases;
+        self
+    }
+
     /// Whether a turn after a quiet spell opens with [`ANNOUNCEMENT`], said
     /// because this voice cannot be Gemini's: off when it is the lamp's only
     /// voice (`PAI_VOICE_ROUTE=second`, `--only-voice`), with no other voice
@@ -8598,15 +8682,17 @@ impl Engine {
         // first builder's P2 on #7752). Rendered again the next time if not.
         if let Some(care) = &shared.care {
             let line = care.line();
-            if care.clip(&line).is_none() {
+            if care.clip(&line).is_none() && !shared.care_pause.on() {
                 let (care, services) = (care.clone(), shared.services.clone());
+                let pause = shared.care_pause.clone();
                 tokio::spawn(async move {
                     let clip =
                         clip_up_to(services.speak(line.clone()), crate::care_line::MOST_SAMPLES)
                             .await;
                     if clip.is_empty() {
                         eprintln!(
-                            "pai-voice second: the care line could not be rendered ahead; trying again at the next line"
+                            "pai-voice second: the care line could not be rendered ahead; trying again at the next line after {} s",
+                            pause.failed().as_secs()
                         );
                     } else {
                         care.keep_clip(&line, clip);
@@ -8690,6 +8776,20 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
+                kept_round::answer_counted(
+                    &self.shared,
+                    request,
+                    heard_of_cut,
+                    over_the_lamps_voice && !after_stop,
+                );
+                // The lines a make whose turn was cut reads, by their heard
+                // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
+                // Lead): this one begun, its words not known yet; the first
+                // after a stop is a person's, words or not.
+                crate::make_skill_local::lines_since().begun(request);
+                if after_stop {
+                    crate::make_skill_local::lines_since().worded(request);
+                }
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
@@ -8722,8 +8822,9 @@ impl Engine {
                 if !name_of
                     .as_ref()
                     .is_some_and(|name| matches!(name.words, NameWords::Coming(_)))
+                    && let Some(kept) = self.superseded.take()
                 {
-                    self.superseded = None;
+                    self.hear_out_turn(kept);
                 }
                 room(|room| {
                     room.heard(request, monotonic_us());
@@ -8918,6 +9019,21 @@ impl Engine {
                 // Its link: the line before's, when it begins with that
                 // line's sound or words, else its own.
                 let folded = carried.is_some() || before.is_some();
+                // An earlier line folded into this one, for a make whose turn
+                // was cut (`make_skill_local::LinesSince`, #10680): words of
+                // its own put before this line's are heard as its own;
+                // a call said by name is a person's; sound sent again is
+                // heard as this line's (below).
+                if let Some((of, words)) = heard_before
+                    .as_ref()
+                    .filter(|_| carried.is_none() && name_words.is_none() && before.is_some())
+                {
+                    crate::make_skill_local::lines_since()
+                        .heard(*of, words.split_whitespace().count());
+                }
+                if let Some(call) = &calls_sound {
+                    crate::make_skill_local::lines_since().worded(call.request);
+                }
                 // Folded into the line before: that is its host (#7267).
                 if folded
                     && let Some((host, _, _)) = before_link
@@ -8946,7 +9062,40 @@ impl Engine {
                     if let Ok(mut hosted) = self.shared.hosted.lock() {
                         *hosted = Some((request, of));
                     }
+                    crate::make_skill_local::lines_since()
+                        .heard(of, words.split_whitespace().count());
                     self.chain_heard(request, (of, words, before_began), before_link);
+                    kept_round::answer_goes_on(&self.shared, of, request);
+                }
+                // Going on from the line before's sound or its name: an
+                // agent's answer that line cut, never heard, is said by this
+                // one in its place, as that line would have said it.
+                if let Some(from) = carried.as_ref().or(calls_sound.as_ref()) {
+                    kept_round::answer_goes_on(&self.shared, from.request, request);
+                }
+                // All of that line's sound goes first in this one: its words
+                // come with this one's, not on their own as well.
+                if let Some(from) = carried.as_ref().or(calls_sound.as_ref())
+                    && from.samples.len() < kept_most()
+                {
+                    for turn in self.superseded.iter().chain(&self.heard_out) {
+                        if turn.request == from.request {
+                            turn.marks.in_the_next.store(true, Ordering::Release);
+                        }
+                    }
+                }
+                // What this line, or a pause or a stop before it, cut.
+                if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0)
+                    && let Some(heard) = self.shared.said.lock().ok().and_then(|said| {
+                        (said.0 == cut.request)
+                            .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+                    })
+                    // The rest of an answer, said in another line's place, is
+                    // told as that answer's.
+                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request, heard)
+                    && let Ok(mut told) = self.shared.cut_heard.lock()
+                {
+                    *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -8976,6 +9125,7 @@ impl Engine {
                     name_of: Mutex::new(name_of),
                     ended_at: Mutex::new(None),
                     words_back: Mutex::default(),
+                    in_the_next: AtomicBool::new(false),
                     name_carried: AtomicBool::new(false),
                     soft_lead_us: AtomicU64::new(soft_lead_us),
                 });
@@ -8999,6 +9149,14 @@ impl Engine {
                             .name_sounded
                             .as_ref()
                             .is_some_and(|heard| heard(kept.said_from));
+                        // Its sound not sent again, the name in it was said
+                        // to the lamp: a person's (#10680).
+                        if name_words.is_some() || (name_heard && wordless) {
+                            crate::make_skill_local::lines_since().worded(kept.request);
+                        } else {
+                            crate::make_skill_local::lines_since()
+                                .goes_on_in_a_newer_line(kept.request);
+                        }
                         if let Some(words) = &name_words {
                             eprintln!(
                                 "pai-voice second: request {request} goes on from request {}: its {} words, the lamp's name alone, begin it; its sound is not sent again",
@@ -9153,6 +9311,8 @@ impl Engine {
                     Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
                     Err(mpsc::error::TrySendError::Full(_)) => {
                         self.turn = None;
+                        // Given up unheard: a person's (#10680).
+                        crate::make_skill_local::lines_since().worded(request);
                         self.urgent.push_back(ProviderOutput::TurnFailed {
                             request,
                             stage: FailedStage::InputOpen,
@@ -9367,6 +9527,18 @@ impl Engine {
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
+            // Said by the coordinator, so no answer's words told the rule:
+            // both ends of the lamp's words move on to it, never back.
+            ProviderInput::LampSaid { until_us, .. } => {
+                if self.shared.simple_call {
+                    self.shared
+                        .said_until_us
+                        .fetch_max(until_us, Ordering::Relaxed);
+                    if let Some(did) = &self.shared.did {
+                        did(Did::OwnLine(until_us));
+                    }
+                }
+            }
             ProviderInput::TurnOpened { request, .. } => {
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
@@ -9379,17 +9551,7 @@ impl Engine {
                     turn.marks.step_call.store(true, Ordering::Release);
                 }
             }
-            ProviderInput::End {
-                request,
-                sound,
-                cut_in,
-                ..
-            } => {
-                // Before the rule judges the line: a cut-in over the lamp's
-                // answer is judged as one (#828).
-                if cut_in && let Some((told, _)) = &self.shared.ask_again {
-                    told(request);
-                }
+            ProviderInput::End { request, sound, .. } => {
                 if let Some(kept) = self.kept.as_mut().filter(|kept| kept.request == request) {
                     kept.ended = Some((self.shared.clock)());
                 }
@@ -9428,8 +9590,11 @@ impl Engine {
                 look_of,
                 news,
                 moment,
+                typed,
                 ..
             } => {
+                // A written line is a person's for a cut make (#10680).
+                crate::make_skill_local::lines_since().worded(request);
                 // A look turn sent on for a cut answer takes what that turn
                 // parked, only as that look's own turn and while it is
                 // fresh, and when its answer was first cut
@@ -9668,6 +9833,20 @@ impl Engine {
                     if quoted && shared.services.agent_route() {
                         return agent_reply::say_quote(&shared, request, &text).await;
                     }
+                    // A line typed on the lamp itself (`crate::typed_line`): its words are what
+                    // the person said, whole, so they go on `voice/heard` with this request, as
+                    // a spoken line's final words do.
+                    if typed
+                        && !shared
+                            .emit(ProviderOutput::Transcript {
+                                request: None,
+                                text: text.clone(),
+                                finished: true,
+                            })
+                            .await
+                    {
+                        return;
+                    }
                     let text = match told {
                         Some((ask, hits)) => {
                             look_told_text(&shared, request, &ask, hits, text).await
@@ -9684,6 +9863,7 @@ impl Engine {
                             quoted,
                             news,
                             moment,
+                            typed,
                         },
                         None,
                         picture,
@@ -9864,7 +10044,7 @@ impl Engine {
         }
         self.cut_short(request - 1);
         self.look_answer_cut(&format!("request {request} began"));
-        self.turn = None;
+        self.hear_out();
         // The relay's routes this turn's chat and speech keep to its end are
         // settled now, for every turn begun, spoken, written or a reminder,
         // before it is warmed or asked (#2882, reviewer-two's P2 on #2919).
@@ -9957,8 +10137,12 @@ impl Engine {
     /// line cut it ([`crate::said_as_heard::unheard`]), then those written
     /// whose saying had not begun. `None` unless it answered a spoken line
     /// and was written whole ([`Shared::words_whole`]), and this route's
-    /// newest answer; or when all of it played.
+    /// newest answer; or when all of it played. The mind's own line has its
+    /// rest kept as it is cut ([`crate::phrases::Phrases::rest_of`]).
     fn unheard_of(&self, cut: crate::said_as_heard::HeardOfCut) -> Option<Vec<String>> {
+        if let Some(rest) = self.shared.phrases.rest_of(cut.request) {
+            return Some(rest);
+        }
         if self.shared.words_whole.load(Ordering::Relaxed) != cut.request {
             return None;
         }
@@ -10035,7 +10219,7 @@ impl Engine {
             && !self.keep_a_coming_name()
         {
             self.look_answer_cut("a newer turn took over");
-            self.turn = None;
+            self.hear_out();
         }
         let retired = self.retired_through;
         // A retired line's output goes. A carried look's end told here goes
@@ -10126,6 +10310,7 @@ impl Engine {
             self.shared.tell_look_outcome(told);
         }
         self.superseded = None;
+        self.heard_out.clear();
         if let Ok(mut waits) = self.shared.name_waits.lock() {
             waits.take();
         }
@@ -10321,6 +10506,48 @@ impl Engine {
         true
     }
 
+    /// The turn in hand is over for the lamp: a newer one takes its place.
+    /// Ended, with its words not back yet, it is kept running for those
+    /// alone ([`Self::telling_every_line`]); else it is dropped.
+    fn hear_out(&mut self) {
+        let Some(turn) = self.turn.take() else {
+            return;
+        };
+        // Its words go nowhere but there: nobody waits at this end.
+        let (nobody, _) = tokio::sync::oneshot::channel();
+        let ended = turn.marks.ended_at.lock().is_ok_and(|at| at.is_some());
+        let out = ended
+            && self.shared.every_line.is_some()
+            && turn.marks.words_back.lock().is_ok_and(|mut back| {
+                let out = !back.0;
+                if out {
+                    back.1 = Some(nobody);
+                }
+                out
+            });
+        if out {
+            self.hear_out_turn(turn);
+        }
+    }
+
+    /// `turn`, whose words were still out as it was superseded, runs on for
+    /// them. Its rule is finished now, as at its drop, and it holds no
+    /// memory of its own.
+    fn hear_out_turn(&mut self, mut turn: Turn) {
+        if self.shared.every_line.is_none() || turn.task.is_finished() {
+            return;
+        }
+        turn.memory_scope.take();
+        if let Some(rule) = turn.name_rule.take() {
+            rule.turn_dropped(turn.request);
+        }
+        self.heard_out.retain(|turn| !turn.task.is_finished());
+        if self.heard_out.len() >= HEARD_OUT_MOST {
+            self.heard_out.remove(0);
+        }
+        self.heard_out.push(turn);
+    }
+
     /// The line that was only the lamp's name, begun just before `request`
     /// and still waiting for the line after it (`PAI_SECOND_NAME_CARRIES`):
     /// `request` is said by it. Any start takes the wait; one in another
@@ -10357,6 +10584,9 @@ impl Engine {
     /// race result were searched, then ended by the next line, which was
     /// held, and were never said).
     fn cut_short(&self, through: u64) {
+        // The agent's answer, asked already, is read on past the turn's end:
+        // its words are no longer in flight, so this comes first.
+        kept_round::answer_cut(&self.shared, through);
         // The words move from `in_flight` to `cut` under both locks, `cut`
         // first as everywhere: a turn marking its call ([`mark_called`])
         // finds them in one or the other, never between.
@@ -10960,6 +11190,14 @@ impl Shared {
         .await;
     }
 
+    /// Whether a line begun at `began_us` is in the reply window: the lamp's
+    /// words are still playing, or finished at most
+    /// [`crate::follows_on::WITHIN_US`] before.
+    fn in_the_reply_window(&self, began_us: u64) -> bool {
+        let until_us = self.said_until_us.load(Ordering::Relaxed);
+        until_us > 0 && began_us.saturating_sub(until_us) <= crate::follows_on::WITHIN_US
+    }
+
     /// When `samples` more of the lamp's words sent at `now_us` will have
     /// been played, after those sent before them ([`Did::Said`]).
     fn said_through(&self, samples: usize, now_us: u64) -> u64 {
@@ -10977,6 +11215,7 @@ impl Shared {
     /// A piece of `request`'s answer begins: its words, none for a wait
     /// sound. The first of a newer request's starts its record afresh.
     fn said_piece(&self, request: u64, words: Option<&str>) {
+        self.phrases.piece(request, words);
         // Any piece but the wait sound, which marks itself after this.
         if let Ok(mut only) = self.wait_sound_only.lock() {
             *only = None;
@@ -11008,6 +11247,7 @@ impl Shared {
 
     /// `samples` more of `request`'s newest piece sent.
     fn said_samples(&self, request: u64, samples: usize) {
+        self.phrases.samples(request, samples);
         if let Ok(mut said) = self.said.lock()
             && said.0 == request
             && let Some(piece) = said.1.last_mut()
@@ -11194,6 +11434,75 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
     }
 }
 
+/// The most of a line's sound kept for its re-read: 12 s at 16 kHz, a long line and its start.
+pub const REREAD_MOST_SAMPLES: usize = 12 * 16_000;
+/// The split's other model, for a line the one chosen couldn't open.
+fn split_other(model: crate::second_config::SttModel) -> crate::second_config::SttModel {
+    use crate::second_config::SttModel;
+    match model {
+        SttModel::Parakeet => SttModel::Nova,
+        _ => SttModel::Parakeet,
+    }
+}
+
+/// The model `model` as `hearing/line` names it: the split hears by these two alone.
+fn heard_by_of(model: crate::second_config::SttModel) -> pai_msgs::HeardBy {
+    match model {
+        crate::second_config::SttModel::Parakeet => pai_msgs::HeardBy::Parakeet,
+        crate::second_config::SttModel::Nova | crate::second_config::SttModel::Split => {
+            pai_msgs::HeardBy::Nova
+        }
+    }
+}
+
+/// The longest a re-read is waited for; past it, the line's own words answer.
+pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
+
+/// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
+/// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
+/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
+/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
+async fn reread(
+    shared: &Shared,
+    request: u64,
+    sound: &[i16],
+    from_us: Option<u64>,
+) -> Option<String> {
+    use crate::second_config::SttModel;
+    if sound.is_empty() {
+        return None;
+    }
+    let started = Instant::now();
+    let read = async {
+        // Told on `voice/stt` from here to its end, a wait run out included.
+        let mut open = crate::hearing::SttOpen::reread(request, from_us);
+        let listener = shared.services.listen_as(SttModel::Nova).await.ok()?;
+        // 20 ms frames, at once: the sound is already heard.
+        for frame in sound.chunks(320) {
+            listener.send(frame).ok()?;
+        }
+        let words = listener.finish(request).await.ok()?;
+        if !words.trim().is_empty() {
+            open.used();
+        }
+        Some(words)
+    };
+    let words = tokio::time::timeout(REREAD_WITHIN, read)
+        .await
+        .ok()
+        .flatten();
+    let words = words.filter(|words| !words.trim().is_empty());
+    eprintln!(
+        "pai-voice second: request {request}: re-read by nova: {} in {} ms",
+        match &words {
+            Some(words) => format!("{} words", words.split_whitespace().count()),
+            None => "none, its own words answer".to_owned(),
+        },
+        started.elapsed().as_millis()
+    );
+    words
+}
+
 /// A spoken turn: listen until the queue closes, then answer the words.
 /// With `checked` (the sound mark, when sounds are checked), a short sound
 /// not heard as a short word is not answered; with a [`Heed`], words it
@@ -11240,19 +11549,68 @@ async fn spoken(
     } else {
         "opened"
     };
-    let connected = match kept {
-        Some(listener) => Ok(listener),
-        None => shared.services.listen().await,
+    // The speech split (`SttModel::Split`, the PM's 15:26 on #12464): a line in a conversation
+    // (begun within the reply window of the lamp's words, cutting in or over its voice) is
+    // Nova's from its first sound; any other line is Parakeet's, re-read by Nova from its kept
+    // sound if it is answered ([`reread`]).
+    let heard_by = shared.services.splits().then(|| {
+        let conversation = shared.in_the_reply_window(monotonic_us())
+            || marks.cut_in
+            || marks.over_the_lamps_voice;
+        if conversation {
+            crate::second_config::SttModel::Nova
+        } else {
+            crate::second_config::SttModel::Parakeet
+        }
+    });
+    let mut heard_by = heard_by;
+    let connected = match (kept, heard_by) {
+        (Some(listener), _) => Ok(listener),
+        (None, Some(model)) => match shared.services.listen_as(model).await {
+            Ok(listener) => Ok(listener),
+            // One model down (rows 10 and 11 of the split's table): the line is heard by the
+            // other, and nothing waits on the one missing. A line Nova couldn't open is
+            // Parakeet's, re-read if answered; one Parakeet couldn't is Nova's from its start.
+            Err(error) => {
+                let other = split_other(model);
+                eprintln!(
+                    "pai-voice second: request {request}: {} could not open ({}): {} hears it",
+                    model.name(),
+                    error,
+                    other.name()
+                );
+                heard_by = Some(other);
+                shared.services.listen_as(other).await.map_err(|_| error)
+            }
+        },
+        (None, None) => shared.services.listen().await,
     };
+    // A Parakeet line's sound, kept for its re-read, at most `REREAD_MOST_SAMPLES`.
+    let mut kept_sound: Vec<i16> = Vec::new();
+    // When it began, on the microphone's clock.
+    let mut kept_from_us: Option<u64> = None;
+    let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
             shared
                 .stages(request, &Times::new(begun, shared.measure_stages))
                 .await;
+            // Its words never heard: taken as a person's (#10680).
+            crate::make_skill_local::lines_since().worded(request);
+            if marks.heard_out() {
+                return;
+            }
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
+    // Which model hears it, on its final `hearing/line` (`sound.heard_by`).
+    // And on `voice/stt`, while it is open.
+    let stt_open = heard_by.map(|model| {
+        let model = heard_by_of(model);
+        crate::hearing::heard_by(request, model);
+        crate::hearing::SttOpen::line(request, model)
+    });
     // How long the line's sound waited for it, in its 10 ms blocks.
     eprintln!(
         "pai-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting",
@@ -11368,7 +11726,21 @@ async fn spoken(
                     }
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
+                        // Its words never heard: taken as a person's (#10680).
+                        crate::make_skill_local::lines_since().worded(request);
+                        if marks.heard_out() {
+                            return;
+                        }
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
+                    }
+                    if keep_sound {
+                        if kept_sound.is_empty() && read_completed_at_us != 0 {
+                            let length_us = samples.len() as u64 * 1_000_000
+                                / u64::from(pai_audio::CAPTURE_RATE);
+                            kept_from_us = read_completed_at_us.checked_sub(length_us);
+                        }
+                        let room = REREAD_MOST_SAMPLES.saturating_sub(kept_sound.len());
+                        kept_sound.extend_from_slice(&samples[..samples.len().min(room)]);
                     }
                 }
                 // Only time is lost if it can't go: the End asks anyway.
@@ -11415,7 +11787,11 @@ async fn spoken(
                 None => ends.face_at_end(finishing),
             })
         });
-    let finish = listener.finish(request);
+    let finish = async move {
+        let finished = listener.finish(request).await;
+        drop(stt_open);
+        finished
+    };
     tokio::pin!(finish);
     let finished = loop {
         tokio::select! {
@@ -11426,7 +11802,8 @@ async fn spoken(
                 }
                 break finished
             },
-            Some(said) = next_early(&mut early) => {
+            // A line heard out for its words begins no chat ahead.
+            Some(said) = next_early(&mut early) => if !marks.heard_out() {
                 prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, &marks);
             }
         }
@@ -11441,6 +11818,9 @@ async fn spoken(
     // Every early word sent before the words were final counts: a
     // `TurnResumed` just before the end still takes them back.
     while let Some(said) = early.as_mut().and_then(|early| early.try_recv().ok()) {
+        if marks.heard_out() {
+            break;
+        }
         prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, &marks);
     }
     // And the words that came while the final ones were asked for.
@@ -11475,6 +11855,24 @@ async fn spoken(
             // line with no words of its own ([`said_by_the_name`]).
             .is_some_and(|at| tokio::time::Instant::now() <= at + WORDS_OUT_FOR);
         let back = finished.as_ref().ok().filter(|_| in_time).cloned();
+        if let Some(every) = &shared.every_line
+            && let Some(words) = &back
+            && !marks.in_the_next.load(Ordering::Acquire)
+        {
+            every(request, words, false);
+        }
+        // Heard out ([`Engine::hear_out`]): for that alone.
+        if tell.is_closed() {
+            eprintln!(
+                "pai-voice second: request {request}: its words {} after the next line began: for the hearing alone",
+                if back.is_some() {
+                    "came back"
+                } else {
+                    "did not come back"
+                }
+            );
+            return;
+        }
         if back.is_some()
             && let Some((_, kept)) = &shared.one_speaker
         {
@@ -11491,6 +11889,17 @@ async fn spoken(
                 (Err(_), _) => "its speech to text failed".to_owned(),
             }
         );
+        // Its own words, however many, for a make whose turn was cut, words
+        // on the way thrown away among them, as at the settled point below;
+        // its speech to text failed, unknown, a person's (#10680).
+        let thrown_away = line_words.is_some() || interim.is_some();
+        match &finished {
+            Ok(words) => crate::make_skill_local::lines_since().heard(
+                request,
+                words.split_whitespace().count() + usize::from(thrown_away),
+            ),
+            Err(_) => crate::make_skill_local::lines_since().worded(request),
+        }
         // The call's verdict by its words (`PAI_CALL_WORDS_OVER_WAIT`,
         // #8073), as its own line's would be: words past the name are no
         // call for the line they go to.
@@ -11519,6 +11928,8 @@ async fn spoken(
         }
         Err(error) => {
             eprintln!("pai-voice second: request {request} speech to text failed: {error}");
+            // Its words unknown: taken as a person's (#10680).
+            crate::make_skill_local::lines_since().worded(request);
             crate::turn_ledger::failed_by(
                 request,
                 pai_msgs::doctor::CallKind::Stt,
@@ -11533,7 +11944,6 @@ async fn spoken(
     };
     // Admission still sees the usual evidence, including wake and echo
     // checks. Only this turn's final words can reach the agent.
-    let agent_words = agent.then(|| text.clone());
     let setup_words = (setup_capture_valid
         && !text.trim().is_empty()
         && text.len() <= 4_096
@@ -11642,6 +12052,23 @@ async fn spoken(
     } else {
         text
     };
+    // Its words settled: a stop or a yes on the way, or a called line's
+    // words, count as its own, and so do words on the way thrown away (the
+    // Lead's ruling, 23 Dec: never speak over a person). That count alone
+    // tells a make cut by it whether to say its line
+    // (`make_skill_local::LinesSince`, #10680).
+    let thrown_away = line_words.is_some() || interim.is_some();
+    crate::make_skill_local::lines_since().heard(
+        request,
+        text.split_whitespace().count() + usize::from(thrown_away),
+    );
+    // What the agent is asked: the line's own words as settled here, its
+    // words on the way among them when its final words came back empty (a
+    // stop, a read-back's yes, a called line). Taken before they were, a
+    // called line let out on its words on the way was asked with none, held
+    // as a line with no words, and the person heard nothing (the main test
+    // lamp, 21 Dec 09:53:05, request 15: called at 0.977, 4 such in 50 min).
+    let agent_words = agent.then(|| text.clone());
     // Snapshot the actual line before name carries or older words are
     // joined. Those may belong to someone else and never prove this name.
     let enrollment_allowed = shared.remember_speaker
@@ -12358,6 +12785,9 @@ async fn spoken(
     {
         thread.line_heard(request, std::time::Instant::now());
     }
+    if let Some(every) = &shared.every_line {
+        every(request, &text, true);
+    }
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -12855,10 +13285,12 @@ async fn spoken(
             if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.own_echo_held(request);
             }
+            crate::hearing::own_echo(request, None);
             (true, None)
         }
         own_echo::Echo::Stripped(kept, line) => {
             eprintln!("{line}");
+            crate::hearing::own_echo(request, Some(&kept));
             (false, Some(kept))
         }
     };
@@ -13124,6 +13556,14 @@ async fn spoken(
             said.lock().map_or(0, |said| said.0),
             shared.said_until_us.load(Ordering::Relaxed),
         );
+    // Said again to a lamp already quiet from the last stop (the product
+    // owner's session, 23 Dec: 11 s after one, answered as a follow-up).
+    let stopped_again = !marks.over_the_lamps_voice
+        && crate::spoken_stop::said_again(
+            said.lock().map_or(0, |said| said.0),
+            shared.said_until_us.load(Ordering::Relaxed),
+            shared.stopped_until_us.load(Ordering::Relaxed),
+        );
     // A stop heard while the lamp is quiet, with a skill run the voice asked
     // under way (#8475): a stop only when said to the lamp
     // (`made_run::quiet_stop_said_to_lamp`: a short stop line on its own,
@@ -13161,15 +13601,19 @@ async fn spoken(
     let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     // A cut reply includes skill sounds and rings. Only a bare stop
     // bypasses a caller hold here, never an idle follow-up or a new ask.
-    let playback_stop =
-        marks.over_the_lamps_voice && caller_hold && crate::wait_words::only_a_stop(&text);
+    // One `pai-call` judged a pause is no stop: the mind holds its answer, and
+    // nothing is said back.
+    let playback_stop = marks.over_the_lamps_voice
+        && caller_hold
+        && crate::wait_words::only_a_stop(&text)
+        && !crate::pause_in::just_judged(pai_bus::monotonic_us());
     if (shared.spoken_stop_ends
         && !echoed
         && !held
         && !went_on
         && (playback_stop
             || (heeded.is_none()
-                && (marks.over_the_lamps_voice || just_after)
+                && (marks.over_the_lamps_voice || just_after || stopped_again)
                 && crate::spoken_stop::is_stop_request(&text)))
         // A take-back with more in it over the make's own answer ("Never
         // mind, make it blue.") is a change: the model is asked, its round
@@ -13182,27 +13626,13 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
-        // Still a turn for the forget hold (Reviewer-three's P1 on #4004): a
-        // held forget is let go and this line asked nothing, as `answer()`
-        // does for any line that is not a yes, so a later "Yes." runs nothing.
-        let asker = forget_asker(scope.as_ref());
-        let _ = asked_just_before(
-            &shared,
-            request,
-            true,
-            forgets_asked(&text),
-            asker.as_ref(),
-            (shared.clock)(),
-        );
-        let _ = take_held_forget(
-            &shared,
-            request,
-            true,
-            &text,
-            (asker.as_ref(), keep_asker(scope.as_ref()).as_ref()),
-            YesLine::of(scope.as_ref()),
-            (shared.clock)(),
-        );
+        // Said to the lamp, so told as answered: without a verdict the line is
+        // over only 3 s later (`hearing::VERDICT_WAIT_US`), and `pai-call`'s
+        // stop with it (hear-m2, #12464, 24 Dec: 2.7 to 2.8 s in 7 of 7).
+        if let Some(told) = shared.verdicts.as_ref() {
+            told(request, pai_msgs::TurnVerdict::Answered);
+        }
+        a_turn_for_the_forget_hold(&shared, request, &text, scope.as_ref());
         // A stop whose words decline the make under way ends it too, by
         // the model's no's path, and says so (#7912, First on #7570); a
         // bare stop ends the speech only.
@@ -13213,17 +13643,28 @@ async fn spoken(
         } else {
             crate::spoken_stop::LINE
         };
+        // A stop that ends the lamp's own speech says nothing: the quiet is
+        // its answer (the product owner's session, 23 Dec). A run stopped
+        // while the lamp is quiet is still told, as nothing else shows it,
+        // and so is a make let go.
+        let silent = !quiet_run_stop && line == crate::spoken_stop::LINE;
         // In the owner's language, as its other fixed lines (#4473).
         eprintln!(
-            "pai-voice second: request {request}: a stop said {}: answered \"{}\", the model not asked ({})",
+            "pai-voice second: request {request}: a stop said {}: {}, the model not asked ({})",
             if quiet_run_stop {
                 "to the lamp while a run is under way"
             } else if just_after {
                 "just after the lamp's answer"
+            } else if stopped_again {
+                "again, the lamp quiet since the last"
             } else {
                 "over the lamp's answer"
             },
-            shared.fixed(line),
+            if silent {
+                "nothing said".to_owned()
+            } else {
+                format!("answered \"{}\"", shared.fixed(line))
+            },
             if quiet_run_stop {
                 "#8475"
             } else {
@@ -13249,6 +13690,21 @@ async fn spoken(
         // `PAI_SIMPLE_CALL`: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
         shared.stop_said();
+        if silent {
+            shared.stopped_until_us.store(
+                shared.said_until_us.load(Ordering::Relaxed),
+                Ordering::Relaxed,
+            );
+            if shared.stages(request, &times).await {
+                shared
+                    .emit(ProviderOutput::TurnComplete {
+                        request,
+                        idle: true,
+                    })
+                    .await;
+            }
+            return;
+        }
         say_fixed(
             &shared,
             request,
@@ -13275,30 +13731,6 @@ async fn spoken(
         && let Some(why) = name_alone_held(&shared)
     {
         heeded = Some(why);
-    }
-    // `PAI_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
-    // let out only as the conversation going on, by someone other than the
-    // one the lamp was talking with (`worker::CONVERSATION_ALONE`, never the
-    // caller's own follow-up), is held, not sent to the model only to be
-    // judged. A named line, a turn, a tap, a face or the caller's follow-up
-    // still goes: the owner's own talk is never shed.
-    if heeded.is_none()
-        && !echoed
-        && !held
-        && !empty
-        && day_alone_held(
-            crate::day_shed::worker_level(),
-            shared
-                .conversation_alone
-                .as_ref()
-                .and_then(|note| note(request)),
-            shared
-                .someone_elses
-                .as_ref()
-                .is_some_and(|someone_elses| someone_elses(request)),
-        )
-    {
-        heeded = Some(DAY_NEAR_HELD);
     }
     // A held echo's journal line, with its counts, is said above.
     if let Some(why) = heeded.filter(|_| !echoed) {
@@ -13410,9 +13842,64 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
+        // A line not answered (no words, or words held back as not said to
+        // the lamp) that began before the agent's answer to the line just
+        // before it was heard: the answer, read on past this line's start,
+        // is said in its place once this line is judged, never asked again
+        // (the main test lamp, 21 Dec: 11 of 74 answers dropped for a line
+        // of room sound; pass 29's "look", 250 dropping 249, held with
+        // words: Scholes's P2-a on #12151). Only a line the voice answers
+        // replaces it, and a stop or a never mind lets it go. A line with no
+        // words that has words on the way (begun over the lamp's voice: a
+        // person may be trying to cut in) lets it go too. Words heard before
+        // a final that came back empty, and thrown away there (#6840), are
+        // no answer: the line is not answered, and says it (the main test
+        // lamp, 22 Dec 02:06: request 611's answer dropped by request 612,
+        // its words on the way thrown away, and the journal said nothing).
+        let says_kept = if empty {
+            heeded.is_none() && on_the_way.is_none()
+        } else {
+            !says_stop(&text)
+        };
+        if says_kept {
+            // Heard in part, it is said on for a line of no words alone.
+            let wordless = empty && line_words.is_none();
+            match kept_round::take_answer(&shared, request, wordless) {
+                Ok(kept) => {
+                    if agent_reply::say_kept(&shared, request, kept).await {
+                        return;
+                    }
+                }
+                Err(why) if why != kept_round::NONE_KEPT => eprintln!(
+                    "pai-voice second: request {request}: no kept answer of the agent's is said for it: {why}"
+                ),
+                Err(_) => {}
+            }
+        } else if let Ok(mut kept) = shared.kept_answer.lock()
+            && let Some(kept) = kept.take_if(|kept| kept.request() < request)
+        {
+            eprintln!(
+                "pai-voice second: request {request}: request {}'s kept answer from the agent is let go: this line said stop, or had words on the way",
+                kept.request()
+            );
+        }
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.
         if agent {
+            // But a line with no words that cut the mind's answer mid-play
+            // has the rest of it said, as on the voice's own route below
+            // (#11514; the main test lamp, 22 Dec 00:09: request 538's
+            // answer stopped at word 9 of 22 for a line of no words). Only
+            // words the mind already wrote, so nothing is done twice.
+            if empty
+                && heeded.is_none()
+                && on_the_way.is_none()
+                && line_words.is_none()
+                && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
+            {
+                say_rest_in_place(&shared, request, cut, rest).await;
+                return;
+            }
             if shared.stages(request, &times).await {
                 shared
                     .emit(ProviderOutput::TurnComplete {
@@ -13611,13 +14098,21 @@ async fn spoken(
             } else {
                 Vec::new()
             };
-            let notes = earlier
+            let notes: Vec<String> = earlier
                 .into_iter()
                 .chain(notes)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
-            tokio::join!(
-                though_held,
+            // A task or a write waiting for their yes is told, from what
+            // waits, never from their words: the model judges their yes or
+            // no and calls for it itself (#10738: "Hey Lamp, yes, please."
+            // cut by a line of no words reached the model as a bare yes,
+            // told nothing waited, and it called nothing). Beside what is
+            // done though held, which never waits for it.
+            let answered = async {
+                let task = crate::agent_tasks::yes_waiting_note(request, Instant::now());
+                let waiting = waiting_notes(&shared, request, lease.as_ref(), task).await;
+                let notes = notes.into_iter().chain(waiting).collect();
                 answer(
                     &shared,
                     (request, lease),
@@ -13630,37 +14125,12 @@ async fn spoken(
                     in_place,
                     Some(owner),
                 )
-            );
+                .await;
+            };
+            tokio::join!(though_held, answered);
             return;
         }
         though_held.await;
-        // Held as unclear: the coordinator asks again, or hums, as for the
-        // Live route (#926, #828). Told once, before the turn completes.
-        if heeded.is_some()
-            && !echoed
-            && let Some((_, ask)) = &shared.ask_again
-            && let Some((why, cut_in)) = ask(request)
-        {
-            eprintln!(
-                "pai-voice second: request {request} was held as unclear ({why}): {}",
-                if cut_in {
-                    "the lamp hums, and the next request is told it was not caught"
-                } else {
-                    "the coordinator asks again"
-                }
-            );
-            if cut_in && let Ok(mut at) = shared.misheard_at_us.lock() {
-                *at = Some(monotonic_us());
-            }
-            let unclear = ProviderOutput::Unclear {
-                request,
-                why: why.to_owned(),
-                cut_in,
-            };
-            if !shared.emit(unclear).await {
-                return;
-            }
-        }
         // A line with no words that cut the lamp's answer mid-play: no one
         // is shown to have wanted it to stop, so the rest of it is said,
         // from the start of the piece it was cut in, in this line's place
@@ -13676,16 +14146,7 @@ async fn spoken(
             && line_words.is_none()
             && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
         {
-            eprintln!(
-                "pai-voice second: request {request}: a line with no words cut request {cut}'s answer: its {} words not yet played whole are said (#11514)",
-                rest.iter()
-                    .map(|piece| piece.split_whitespace().count())
-                    .sum::<usize>()
-            );
-            shared.rest_said_by.store(request, Ordering::Relaxed);
-            // An offer in the rest is answered after it, as this line's.
-            crate::seen_yes::answered_in_place(cut, request);
-            say_rest_of_cut(&shared, request, rest).await;
+            say_rest_in_place(&shared, request, cut, rest).await;
             return;
         }
         // A cut-in that ended the lamp's answer and came back with no words
@@ -13791,6 +14252,13 @@ async fn spoken(
         }
     }
     if let Some(words) = agent_words {
+        // A Parakeet line answered was called: Nova reads it again, whole, before it is.
+        let words = match keep_sound {
+            true => reread(&shared, request, &kept_sound, kept_from_us)
+                .await
+                .unwrap_or(words),
+            false => words,
+        };
         // Care and the exclusion from memory apply to every mind.
         // The regional line is delivered separately from the reply.
         if let Some(care) = &shared.care {
@@ -13941,16 +14409,6 @@ async fn spoken(
             "pai-voice second: request {request}: the chat begun on its early words is dropped: it was told as the person's"
         );
     }
-    // The first request answered after a misheard cut-in was hummed for,
-    // within `NOTE_WITHIN_US`: the model is told it did not catch it, as the
-    // Live worker tells it (`PAI_MISHEARD_HUM`, #828). Once.
-    let misheard = shared
-        .misheard_at_us
-        .lock()
-        .ok()
-        .and_then(|mut at| at.take())
-        .filter(|held| crate::misheard_hum::answers_the_hum(*held, monotonic_us()))
-        .map(|_| crate::misheard_hum::NOTE.to_owned());
     // The first request asked after a hand or the head stopped the lamp: the
     // model is told so, as Gemini is (`STOPPED_NOTE`, #1148), so the story
     // that was stopped is not begun again.
@@ -14008,6 +14466,24 @@ async fn spoken(
             note.len()
         );
     }
+    // The turn's one clock from the words (#10529, the Lead's ruling (b) as
+    // corrected): its memory searches end at `CUE_AFTER` on it (within the
+    // round's own end, `shared.begin.0`, with no wait sound), and its first
+    // round keeps the rest, to its own end (with the wait sound `CUE_AFTER`
+    // and the bound after it, else `shared.begin.0`). The searches read
+    // their end as the turn's memory wait (`tools::recall_wait`), the round
+    // its clock as `Times::clock`; a search still running at its end is let
+    // go and the model told memory was slow, so it calls `recall` in the
+    // time the round has left.
+    let clock = tokio::time::Instant::now();
+    let bound = match shared.cues {
+        Some(_) => CUE_AFTER + shared.begin.1,
+        None => shared.begin.0,
+    };
+    crate::tools::recall_waits_until(request, Some(Instant::now() + CUE_AFTER.min(bound)));
+    if let Ok(mut times) = times.lock() {
+        times.clock = Some(clock);
+    }
     // What memory holds for these words: the prepared chat's, when it was
     // begun on them (so its round still stands), else asked now, off the
     // runtime's thread (Fourth's P3 on #2229).
@@ -14022,14 +14498,62 @@ async fn spoken(
             Some(note) => {
                 let words = text.clone();
                 let lease = scope.clone();
-                tokio::task::spawn_blocking(move || note(request, &words, lease.as_ref()))
-                    .await
-                    .ok()
-                    .flatten()
+                let asked =
+                    tokio::task::spawn_blocking(move || note(request, &words, lease.as_ref()));
+                tokio::pin!(asked);
+                let cue_at = tokio::time::sleep_until(clock + CUE_AFTER);
+                // Waited no later than round 1's own end: a hook whose work
+                // never began (the blocking pool busy) does not hold the
+                // turn past it (Reviewer 4 on #11323); the turn is then told
+                // memory was slow. A hook that began ends its searches at
+                // the turn's instant itself (`worker::turn_searches_until`).
+                let answered = tokio::time::timeout_at(clock + bound, async {
+                    match &shared.cues {
+                        Some(cues) => tokio::select! {
+                            answered = &mut asked => answered,
+                            () = cue_at => {
+                                cues.render(&shared.services);
+                                if let Some(clip) = cues.next() {
+                                    eprintln!(
+                                        "pai-voice second: request {request} made a sound while its memory searches ran"
+                                    );
+                                    reached(&times, |times| &mut times.cue);
+                                    // A stop during the sound (a newer line, a
+                                    // stop word) is the round's to act on: it
+                                    // finds the turn gone as it asks.
+                                    let _ = cue(&shared, request, clip).await;
+                                    if shared.every_tool_cued {
+                                        shared.mark_tool_cued(request);
+                                    }
+                                }
+                                asked.await
+                            }
+                        },
+                        None => asked.await,
+                    }
+                })
+                .await;
+                match answered {
+                    Ok(answered) => answered.ok().flatten(),
+                    Err(_) => {
+                        eprintln!(
+                            "pai-voice second: request {request}: its memory searches were not back by round 1's end; told memory was slow"
+                        );
+                        Some(crate::remember::HITS_SLOW_NOTE.to_owned())
+                    }
+                }
             }
             None => None,
         },
     };
+    // The rest of the clock is round 1's: a don't-know in it holds its
+    // first sentence at most to the round's own end (`dont_know_note`).
+    crate::tools::recall_waits_until(
+        request,
+        Some(
+            Instant::now() + (clock + bound).saturating_duration_since(tokio::time::Instant::now()),
+        ),
+    );
     // Its name heard as it began: told as the Live route tells it (#1712:
     // without it this route missed two calls this morning).
     let named = shared
@@ -14120,25 +14644,8 @@ async fn spoken(
         })
         // A plain no to a skill run's write read back drops it at once
         // (#6432).
-        .or_else(|| crate::services::run_declined(request, &text))
-        .or_else(|| {
-            let owner = crate::services::owner_of(scope.as_ref());
-            crate::services::waiting_note(request, owner.as_deref(), Instant::now())
-        });
-    // Work handed over and still open (#7930), last in the chain: read
-    // from the tasks part off the runtime's thread, only while work was
-    // handed over and no other note won, so never on a line code took
-    // above.
-    let waiting = match (waiting, &shared.open_work) {
-        (None, Some(note)) if crate::agent_tasks::work_handed() => {
-            let note = note.clone();
-            tokio::task::spawn_blocking(move || note(request))
-                .await
-                .ok()
-                .flatten()
-        }
-        (waiting, _) => waiting,
-    };
+        .or_else(|| crate::services::run_declined(request, &text));
+    let waiting = waiting_notes(&shared, request, scope.as_ref(), waiting).await;
     // At setup, a line that spells their name: the read-back to say, the
     // name as a word, never its letters (#5580 row 2).
     let spelled = shared.spelled_name.as_ref().and_then(|note| note(&text));
@@ -14192,10 +14699,9 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    let name_only = called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
+    // The coordinator's call mark vetoes a write too ([`name_only_line`],
+    // #10854 on first/rebuild-voice, ported).
+    let name_only = name_only_line(&text, marks.called.load(Ordering::Acquire), called);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked
@@ -14233,7 +14739,6 @@ async fn spoken(
         .chain(earlier)
         .chain(split)
         .chain(pushed)
-        .chain(misheard)
         .chain(staff)
         .chain(place)
         .chain(linked)
@@ -14440,6 +14945,13 @@ async fn spoken(
     }
     let lease = kept_cut.as_ref().and(scope.clone());
     let kept_times = kept_cut.as_ref().map(|_| times.clone());
+    // A Parakeet line answered was called: Nova reads it again, whole, before it is.
+    let text = match keep_sound {
+        true => reread(&shared, request, &kept_sound, kept_from_us)
+            .await
+            .unwrap_or(text),
+        false => text,
+    };
     answer(
         &shared,
         (request, scope),
@@ -14455,6 +14967,35 @@ async fn spoken(
     .await;
     if let (Some(carried), Some(times)) = (kept_cut, kept_times) {
         answered_if_declined(&shared, (request, lease), carried, times).await;
+    }
+}
+
+/// The notes, never read from words, of what waits for the person's yes or
+/// how their handed-over work goes, after `first` (the notes a line's own
+/// words gave, or a task waiting): a write read back and waiting for its
+/// send (#5962), and, when no other note wins, work handed over and still
+/// open (#7930), read from the tasks part off the runtime's thread. For a
+/// line's own words and for words cut short answered in a held line's
+/// place (#10738).
+async fn waiting_notes(
+    shared: &Shared,
+    request: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    first: Option<String>,
+) -> Option<String> {
+    let waiting = first.or_else(|| {
+        let owner = crate::services::owner_of(scope);
+        crate::services::waiting_note(request, owner.as_deref(), Instant::now())
+    });
+    match (waiting, &shared.open_work) {
+        (None, Some(note)) if crate::agent_tasks::work_handed() => {
+            let note = note.clone();
+            tokio::task::spawn_blocking(move || note(request))
+                .await
+                .ok()
+                .flatten()
+        }
+        (waiting, _) => waiting,
     }
 }
 
@@ -15123,6 +15664,58 @@ fn lamp_awaits_an_answer(shared: &Shared, request: u64) -> bool {
             .lock()
             .ok()
             .is_some_and(|held| held.is_held())
+}
+
+/// Whether no app may be started by `request`'s line: one let in only as the
+/// conversation going on (another person's or the TV's words must not start
+/// the owner's app), one said while the lamp waits on an answer, or a care
+/// turn (#7689 part 2).
+fn no_app_may_take(shared: &Shared, request: u64) -> bool {
+    shared
+        .conversation_alone
+        .as_ref()
+        .and_then(|note| note(request))
+        == Some(worker::CONVERSATION_ALONE)
+        || lamp_awaits_an_answer(shared, request)
+        || shared
+            .care
+            .as_ref()
+            .is_some_and(|care| care.is_turn(request))
+}
+
+/// Whether `request`'s spoken line, `said`, is a running app's trigger
+/// ([`crate::app_triggers::said`]) and that app took it: it speaks for
+/// itself, so nothing else answers. An app that doesn't take it within
+/// [`crate::app_triggers::HOLD`] leaves the line to be answered as any other.
+async fn app_took_the_line(shared: &Shared, request: u64, said: &str) -> bool {
+    let Some(apps) = shared.apps_by_words.clone() else {
+        return false;
+    };
+    let named = shared.name_led.as_ref().is_some_and(|led| led(request));
+    let line = past_the_name_heard_as(said, named).unwrap_or(said);
+    let Some((app, trigger)) = crate::app_triggers::said(line, &apps.0.running()) else {
+        return false;
+    };
+    if no_app_may_take(shared, request) {
+        eprintln!(
+            "pai-voice second: request {request}: says {app}'s trigger, not told to it: the line is not plainly for the lamp, an answer is awaited, or it is a care turn"
+        );
+        return false;
+    }
+    let told = app.clone();
+    // Blocking up to the hold, so off the runtime's thread.
+    let took = tokio::task::spawn_blocking(move || apps.0.take(request, &told, &trigger))
+        .await
+        .unwrap_or(false);
+    eprintln!(
+        "pai-voice second: request {request}: says {app}'s trigger: {}",
+        if took {
+            "the app took the line and speaks for itself"
+        } else {
+            "the app did not take it, so the line is answered"
+        }
+    );
+    took
 }
 
 fn sent_given_over(shared: &Shared, request: u64) {
@@ -15946,8 +16539,13 @@ fn unsay_pieces(shared: &Shared, request: u64, carried: &Carried) -> Option<usiz
 
 /// Opens a listener for the next line under privacy `generation` and keeps
 /// it, in place of any kept before, at most [`KEPT_FOR`]: a lamp nobody
-/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]).
+/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]). None
+/// under the speech split, where the next line's model is not known until it
+/// begins.
 fn keep_a_listener(shared: &Arc<Shared>, generation: u64) {
+    if shared.services.splits() {
+        return;
+    }
     let number = shared.spares.fetch_add(1, Ordering::Relaxed) + 1;
     if let Ok(mut spare) = shared.spare.lock()
         && let Some(old) = spare.replace(Kept {
@@ -16556,11 +17154,19 @@ fn prepared_on(
             );
             // Memory is asked here, on the early words, off the final
             // words' path; the final words reuse it when they are these.
+            // Inline on the worker's runtime, so within its own short wait
+            // ([`EARLY_HITS_WITHIN`]); the final words set the turn's own.
             let remembered = shared
                 .remembered
                 .as_ref()
                 .filter(|_| !held_by_gap(scope))
-                .and_then(|note| note(request, &words, scope));
+                .and_then(|note| {
+                    crate::tools::recall_waits_until(
+                        request,
+                        Some(Instant::now() + EARLY_HITS_WITHIN),
+                    );
+                    note(request, &words, scope)
+                });
             // Whether the early words name the lamp, as known before the
             // line's notes, for `PAI_MAKE_SKILL_ASKED`'s force (#8022 case
             // 2); a line named by a note alone isn't begun early's to stand.
@@ -16627,6 +17233,9 @@ enum Asker {
         quoted: bool,
         news: bool,
         moment: bool,
+        /// A person's line typed on the lamp itself (`crate::typed_line`), not the lamp's:
+        /// told to the mind as called for `typed`, and never one of the walk's fixed lines.
+        typed: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
@@ -16640,6 +17249,10 @@ enum Asker {
 /// request's line end as this route got it, a written one's start).
 struct Times {
     from: Instant,
+    /// A spoken turn's one clock from the words (#10529), when its memory
+    /// searches ran in it: its first round's bounds run from here, so they
+    /// and the searches end at the same instant. None: from the round's ask.
+    clock: Option<tokio::time::Instant>,
     stt_final_ready_us: Option<u64>,
     wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
@@ -16652,6 +17265,7 @@ impl Times {
     fn new(from: Instant, measure: bool) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             from,
+            clock: None,
             stt_final_ready_us: None,
             wire: measure.then(stage_clocks::Wire::default),
             words: None,
@@ -18384,12 +18998,23 @@ impl Services for LettingGo {
     }
     fn agent_chat(
         &self,
-        words: String,
+        line: AgentLine,
     ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-        self.0.agent_chat(words)
+        self.0.agent_chat(line)
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()
+    }
+
+    fn listen_as(
+        &self,
+        model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        self.0.listen_as(model)
+    }
+
+    fn splits(&self) -> bool {
+        self.0.splits()
     }
     fn chat(
         &self,
@@ -19621,8 +20246,8 @@ fn hold_forget(
 
 /// What [`run_held_call`] did with a held call.
 enum HeldRun {
-    /// Not run: the line is held, by the rule or (`policy`) by the Policy.
-    LineHeld { policy: bool },
+    /// Not run: the line is held by the rule.
+    LineHeld,
     /// Not run: a memory write was already tried for these words
     /// ([`WriteOwner`]).
     WriteTaken,
@@ -19649,21 +20274,15 @@ async fn run_held_call(
         .hold
         .as_ref()
         .is_some_and(|hold| hold(request, &call.name));
-    let policed = match &shared.policy {
-        Some(gate) if !by_rule => gate(request, call.name.clone()).await,
-        _ => Policed::Run,
-    };
     if scope.is_some_and(|scope| !scope.is_current()) {
         return HeldRun::Gone;
     }
-    if by_rule || policed == Policed::Held {
+    if by_rule {
         eprintln!(
             "pai-voice second: request {request}: dropped a held forget ({}): the line is held",
             call.name
         );
-        return HeldRun::LineHeld {
-            policy: policed == Policed::Held,
-        };
+        return HeldRun::LineHeld;
     }
     if writes_memory(&call.name)
         && reaches_memory(shared, &call.name, scope)
@@ -19831,6 +20450,36 @@ fn asked_just_before(
         }
         _ => Vec::new(),
     }
+}
+
+/// `request`'s spoken line, `said`, ended with no model asked, is still a turn
+/// for the forget hold (Reviewer-three's P1 on #4004): a held forget is let
+/// go and the line is the one just before the next, as `answer()` does for any
+/// line that is not a yes, so a later "Yes." runs nothing.
+fn a_turn_for_the_forget_hold(
+    shared: &Shared,
+    request: u64,
+    said: &str,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+) {
+    let asker = forget_asker(scope);
+    let _ = asked_just_before(
+        shared,
+        request,
+        true,
+        forgets_asked(said),
+        asker.as_ref(),
+        (shared.clock)(),
+    );
+    let _ = take_held_forget(
+        shared,
+        request,
+        true,
+        said,
+        (asker.as_ref(), keep_asker(scope).as_ref()),
+        YesLine::of(scope),
+        (shared.clock)(),
+    );
 }
 
 /// One call run by the route's runner: the admitted request's scoped one
@@ -20361,8 +21010,8 @@ enum DontKnow {
 /// `piece` of a reply on the line `words` of `request` (`None`: no line
 /// about the person) added to `hold` while a don't-know's opening is held
 /// (`crate::dont_know`). Once one is known, the person's own kept things are
-/// searched for the line's words at once, within the memory hits' bound
-/// (`crate::remember::HITS_WITHIN`), off the runtime's thread: with some
+/// searched for the line's words at once, within one deadline
+/// (`crate::remember::dont_know_note`, #10529), off the runtime's thread: with some
 /// found, [`DontKnow::Recalled`]; with none, what was held goes on. `whole`
 /// at the round's end; `may_recall` false beside a call, which is answered
 /// as it is.
@@ -20658,6 +21307,23 @@ async fn answer(
     prepared: Option<Prepared>,
     memory_write_owner: Option<WriteOwner>,
 ) {
+    // An app's own trigger, said word for word, is the app's: no model is
+    // asked, on either route. Never on a line whose lease was taken back
+    // since: both routes drop such a line, so it starts nothing either.
+    let may_act = context.1.as_ref().is_none_or(|lease| lease.is_current());
+    if asked == Asker::Spoken && may_act && app_took_the_line(shared, context.0, &said).await {
+        let (request, scope) = context;
+        a_turn_for_the_forget_hold(shared, request, &said, scope.as_ref());
+        if shared.stages(request, &times).await {
+            shared
+                .emit(ProviderOutput::TurnComplete {
+                    request,
+                    idle: true,
+                })
+                .await;
+        }
+        return;
+    }
     // Only a conversational request may reach a tool-capable agent. Quoted
     // add-on data and due reminders retain their no-tools delivery contract.
     if agent_reply::handles(shared.services.as_ref(), asked) {
@@ -20877,8 +21543,14 @@ async fn answer(
         own_words: false,
     };
     let began = Instant::now();
-    // The bounds below are on the runtime's clock, which a test can step.
-    let begun = tokio::time::Instant::now();
+    // The bounds below are on the runtime's clock, which a test can step:
+    // a spoken turn's from its one clock (#10529), where its memory
+    // searches began, else from here.
+    let begun = times
+        .lock()
+        .ok()
+        .and_then(|times| times.clock)
+        .unwrap_or_else(tokio::time::Instant::now);
     if heard && let Some(cues) = &shared.cues {
         cues.render(&shared.services);
     }
@@ -21107,6 +21779,7 @@ async fn answer(
             looking: false,
             search: false,
             quoted: false,
+            typed: false,
             ..
         }
     );
@@ -21394,8 +22067,7 @@ async fn answer(
             .await
             {
                 HeldRun::Gone => return Err(Stop::Gone),
-                HeldRun::LineHeld { policy: true } => return Err(Stop::Held),
-                HeldRun::LineHeld { policy: false } | HeldRun::WriteTaken => {}
+                HeldRun::LineHeld | HeldRun::WriteTaken => {}
                 HeldRun::Ran(result) => {
                     call_statuses.push(after_forget::status(&call.name, &result));
                     if crate::remember::is_forget(&call.name) {
@@ -21787,10 +22459,10 @@ async fn answer(
                 // Under the function the call named and under its skill's
                 // own name, which pai-services looks a run's send up by
                 // (#8475, the first builder's P2 on #8550).
-                let folders = crate::told_when_asked::SKILLS_FOLDERS.map(std::path::Path::new);
+                let folders = crate::told_when_asked::skills_folders();
                 if let Err(error) = crate::told_when_asked::keep_asked(
                     std::path::Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-                    &folders,
+                    &folders.each_ref().map(std::path::PathBuf::as_path),
                     &skill,
                     now_ms,
                 ) {
@@ -21909,10 +22581,10 @@ async fn answer(
         let mut action_claim_asked = false;
         let mut action_claim_note: Option<String> = None;
         // The request's change of the schedule, kept whole across all its
-        // rounds against the hearing rule's holds (`policy_holds::Change`,
+        // rounds against the hearing rule's holds (`schedule_holds::Change`,
         // Fifth's gate on lamp-52e6 at 16714: a cancel ran, its set was held
         // a round later, and no timer was left).
-        let mut change = crate::policy_holds::Change::default();
+        let mut change = crate::schedule_holds::Change::default();
         // The lamp's own make lines, in English and the owner's language
         // ([`crate::make_skill_agent::BEGUN_LINES`]): a reply that says one
         // with no make_skill call in the turn copied it from the history
@@ -22550,7 +23222,11 @@ async fn answer(
                             }
                             CUE_AFTER + shared.begin.1
                         } else {
-                            match cues.next() {
+                            // Played already while the turn's memory
+                            // searches ran (#10529): the same bound, no
+                            // second sound.
+                            let cued = writing_times.lock().is_ok_and(|times| times.cue.is_some());
+                            match (!cued).then(|| cues.next()).flatten() {
                                 Some(clip) => {
                                     eprintln!(
                                         "pai-voice second: request {request} made a sound while its chat had not begun in {} ms",
@@ -22928,13 +23604,10 @@ async fn answer(
                             && round == 1
                             && let Some((status, word)) = refusal
                         {
-                            let limited = shared.down.as_ref().and_then(|down| {
-                                // A spent day read on the relay's answers
-                                // (#7664) advances only the spoken notice.
-                                let spent = crate::day_shed::worker_level()
-                                    == crate::day_shed::Level::Spent;
-                                down.refused(status, word.is_some(), spent)
-                            });
+                            let limited = shared
+                                .down
+                                .as_ref()
+                                .and_then(|down| down.refused(status, word.is_some()));
                             if let Some(lasted) = limited {
                                 // At the limit, a plain light or
                                 // volume ask is done with no model instead,
@@ -23163,7 +23836,8 @@ async fn answer(
                     }
                 }
                 match event {
-                    ChatEvent::Calling(_) | ChatEvent::Argued(..) => {}
+                    // Only the mind marks phrases (`agent_reply`).
+                    ChatEvent::Calling(_) | ChatEvent::Argued(..) | ChatEvent::Mark(..) => {}
                     ChatEvent::Text(piece) => {
                         let piece = match silent_after.as_mut() {
                             Some(silent) => silent.piece(piece),
@@ -24256,7 +24930,7 @@ async fn answer(
             let mut claim_waits: Option<(String, crate::action_claim::Claim)> = None;
             if let Some(words) = action_held.as_deref().filter(|held| !held.is_empty())
                 && calls.iter().any(|call| {
-                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
+                    crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str())
                         && shared
                             .hold
                             .as_ref()
@@ -25139,46 +25813,9 @@ async fn answer(
                                 .is_some_and(|hold| hold(request, &call.name, &call.args))
                 })
                 .collect();
-            // The Policy's decisions about a spoken turn's calls (#800,
-            // #1712), waited for together: one `policy_holds::WAIT` for the
-            // round, as the Live route parks a round's calls at once, never
-            // one wait after another (the peer read on #1984: three actions
-            // with the Policy down took 6 s). The lamp's own turns, and calls
-            // the rule holds, are never put to it; a set the rule holds that
-            // the request's change may yet free is (`Change::may_run`,
-            // Reviewer-three's HOLD on #9003), so it runs only as the Policy
-            // lets it.
-            let may_run = change.may_run(
-                &calls
-                    .iter()
-                    .zip(&held_by_rule)
-                    .map(|(call, held)| (call.name.as_str(), *held))
-                    .collect::<Vec<_>>(),
-            );
-            let policed: Vec<Policed> = match &shared.policy {
-                Some(gate) if heard => {
-                    let waits = calls.iter().zip(&may_run).map(|(call, may_run)| {
-                        if !*may_run {
-                            Box::pin(async { Policed::Run }) as BoxFuture<'static, Policed>
-                        } else {
-                            gate(request, call.name.clone())
-                        }
-                    });
-                    let policed = futures_util::future::join_all(waits).await;
-                    if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                        return Err(Stop::Gone);
-                    }
-                    policed
-                }
-                _ => vec![Policed::Run; calls.len()],
-            };
-            // A held call still ends the turn even if a forget stops the batch.
-            let policy_held = policed.contains(&Policed::Held);
             // A schedule call the hearing rule held in this round, which ends
-            // the request after the round, and a set held in it by the rule
-            // or the Policy (#9003).
+            // the request after the round (#9003).
             let mut hearing_held = false;
-            let mut set_held = false;
             // An app the model started in this round took the line
             // (`start_app`, #7415): the round's other calls still run, as
             // they were asked ("turn the volume down and start the coach",
@@ -25190,9 +25827,7 @@ async fn answer(
             // (a glance) run, and the turn ends after them.
             let mut stayed_quiet = false;
             let mut reached = 0;
-            for (call_index, ((call, held), policed)) in
-                calls.iter().zip(held_by_rule).zip(policed).enumerate()
-            {
+            for (call_index, (call, held)) in calls.iter().zip(held_by_rule).enumerate() {
                 reached = call_index + 1;
                 if moment::quiet_call(moment, &call.name) {
                     stayed_quiet = true;
@@ -25224,42 +25859,32 @@ async fn answer(
                     continue;
                 }
                 // The request's change of the schedule runs whole or not at
-                // all, across its rounds (`policy_holds::Change`): a set the
+                // all, across its rounds (`schedule_holds::Change`): a set the
                 // rule holds runs once a cancel or a move of the request took
                 // its one away, as the Policy lets it; a cancel or a move it
                 // lets run is held once a set of the request was held.
                 let judged = change.judge(&call.name, held);
-                if judged == crate::policy_holds::Judged::Whole {
+                if judged == crate::schedule_holds::Judged::Whole {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: not held by the hearing rule, as a cancel or a move of the same request took its one away: the change runs whole",
                         call.name
                     );
                 }
-                let schedule_set = crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str());
                 if judged.held() {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: held, {}",
                         call.name,
-                        if judged == crate::policy_holds::Judged::Unchanged {
+                        if judged == crate::schedule_holds::Judged::Unchanged {
                             "as a set of the same request was held: nothing changes"
                         } else {
                             "nothing shows it was said to the lamp"
                         }
                     );
                     hearing_held |=
-                        crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str());
-                    set_held |= schedule_set;
+                        crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str());
                     messages.push(Message::tool(
                         call.id.clone(),
-                        crate::policy_holds::held().to_string(),
-                    ));
-                    continue;
-                }
-                if policed == Policed::Held {
-                    set_held |= schedule_set;
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        crate::policy_holds::held().to_string(),
+                        crate::schedule_holds::held().to_string(),
                     ));
                     continue;
                 }
@@ -25576,15 +26201,8 @@ async fn answer(
                 // only as the conversation going on (another person's or the
                 // TV's words must not start the owner's app) and while
                 // the lamp waits on a yes to a task, forget or rename.
-                let app_start_blocked = call.name == crate::app_triggers::START_APP
-                    && (shared
-                        .conversation_alone
-                        .as_ref()
-                        .and_then(|note| note(request))
-                        == Some(worker::CONVERSATION_ALONE)
-                        || lamp_awaits_an_answer(shared, request)
-                        // A care turn (#7689 part 2): no app takes it.
-                        || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));
+                let app_start_blocked =
+                    call.name == crate::app_triggers::START_APP && no_app_may_take(shared, request);
                 // An installed app's tool (#8406): refused,
                 // nothing sent, as `start_app` is for the same lines, and
                 // otherwise checked and told to the app off the runtime's
@@ -25766,7 +26384,7 @@ async fn answer(
                     return Err(Stop::Gone);
                 }
                 // A cancel or a move that took its one away lets the
-                // request's sets after it run ([`crate::policy_holds::Change`]).
+                // request's sets after it run ([`crate::schedule_holds::Change`]).
                 change.ran(&call.name, &answer.told);
                 // An app the model started (`start_app`, #7415) took the
                 // line and speaks for itself: the request ends after this
@@ -26261,7 +26879,7 @@ async fn answer(
             // claim beside other calls is.
             if let Some((words, kind)) = claim_waits.take() {
                 let called = turn_called.iter().map(|(name, args)| (name.as_str(), args));
-                if hearing_held || policy_held {
+                if hearing_held {
                     eprintln!(
                         "pai-voice second: request {request} chat round {round}: its reply's {} claim is not said: a schedule call beside it was held (PAI_ACTION_CLAIM_CHECKED)",
                         kind.label()
@@ -26303,38 +26921,15 @@ async fn answer(
             // so no reply of its own can say the change was made, and with
             // nothing changed the lamp says nothing, as its held answer's
             // "Say nothing at all" always meant; the line may not have been
-            // the lamp's. A set held, by either, after a cancel of the
-            // request took its one away and nothing replaced it is said as
-            // it stands; after a move, which set its one again, nothing is
-            // missing (the first builder's rulings and Reviewer-three's P2
-            // on #9003).
+            // the lamp's (the first builder's rulings on #9003).
             // The model chose to leave the moment unsaid (#10683): no round
             // after this one.
             if stayed_quiet {
                 return moment::stayed_quiet(shared, request, round, queue.started).await;
             }
-            if set_held && change.cancelled_unreplaced() {
-                eprintln!(
-                    "pai-voice second: request {request}: a set was held after a cancel of the same request took its one away, with nothing replacing it; the turn ends here with the line that says so"
-                );
-                return queue
-                    .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())
-                    .await;
-            }
             if hearing_held {
                 eprintln!(
                     "pai-voice second: request {request}: {} words were let out before a schedule call the hearing rule held; the turn ends here, and nothing more is said",
-                    words_out.load(Ordering::Relaxed)
-                );
-                return Err(Stop::Held);
-            }
-            // Held: nothing more of the turn is said, as on the Live route,
-            // where none of a held turn's sound is let out. What the model
-            // said before its call may have gone out already: counted, for
-            // the battery (the first builder on #1712, 20:46).
-            if policy_held {
-                eprintln!(
-                    "pai-voice second: request {request}: {} words were let out before a held call; the turn ends here, and nothing more is said",
                     words_out.load(Ordering::Relaxed)
                 );
                 return Err(Stop::Held);
@@ -26627,7 +27222,7 @@ impl Playback<'_> {
         let mut after = false;
         // The answer's words, for a holding answer's check.
         let mut whole = String::new();
-        // A piece the voice could not start twice (`services::UNSAID`,
+        // A piece the voice could not start (`services::UNSAID`,
         // #4338): said with the next piece, as one, so no sentence of the
         // answer is silently dropped.
         let mut carried: Option<String> = None;
@@ -26755,12 +27350,12 @@ impl Playback<'_> {
                     break;
                 };
                 let samples = match packet {
-                    // Not started twice, and none of it played: kept for the
+                    // Not started, and none of it played: kept for the
                     // next piece (#4338). The announcement is never carried.
                     Err(error) if services::unsaid(&error) && !played => {
                         if answering {
                             eprintln!(
-                                "pai-voice second: request {request}: a piece of the answer could not be started twice; it is said with the next piece"
+                                "pai-voice second: request {request}: a piece of the answer could not be started; it is said with the next piece"
                             );
                             carried = Some(piece);
                         }
@@ -26838,6 +27433,7 @@ impl Playback<'_> {
                         {
                             did(Did::Spoke(monotonic_us()));
                         }
+                        shared.asks_ahead_again();
                         reached(times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();
                         eprintln!(
@@ -26870,6 +27466,7 @@ impl Playback<'_> {
                     }
                 }
             }
+            shared.phrases.piece_over(request);
             if answering && played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));
@@ -26888,11 +27485,11 @@ impl Playback<'_> {
                 return Err(Stop::Gone);
             }
         }
-        // The answer's last piece could not be started twice: nothing came
+        // The answer's last piece could not be started: nothing came
         // after it to say it with (#4338).
         if carried.is_some() {
             eprintln!(
-                "pai-voice second: request {request}: the answer's last piece could not be started twice and was not said"
+                "pai-voice second: request {request}: the answer's last piece could not be started and was not said"
             );
         }
         // The lamp's words for the turn are over, said as the Live route
@@ -27577,6 +28174,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 });
             } else {
                 engine.submit(ProviderInput::Start {
@@ -27781,6 +28379,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 });
             } else {
                 engine.submit(ProviderInput::Start {

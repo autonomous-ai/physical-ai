@@ -11,4 +11,12 @@ RETIRED = {
     "voice/remarked": "no lamp program publishes it",
     "voice/turn_accounting": "off in every unit",
     "expression/light": "no lamp sends it since #12043; the ring's light is light/drawn",
+    "attention/addressed": "the voice stopped publishing it when pai-policy, its one reader, was removed (#11999)",
+    "goals/set": "pai-policy, its one reader, was removed (#11999)",
+    "goals/state": "pai-policy, its one writer, was removed (#11999)",
+    "addon/proposal": "pai-addons, its one reader, was removed, and add-ons don't run (#11935)",
+    "addon/decision": "pai-addons, its one writer, was removed (#11935)",
+    "addon/ask": "pai-addons, its one writer, was removed (#11935)",
+    "mood/nudge": "pai-addons, its writer, and pai-mood's reader were removed (#11935, #11957)",
+    "voice/arrival": "no lamp program publishes it, and its last readers went with #12013",
 }

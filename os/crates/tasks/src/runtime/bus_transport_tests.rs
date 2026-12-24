@@ -3,21 +3,29 @@ use super::*;
 const WAIT: Duration = Duration::from_secs(3);
 
 fn voice() -> service::Caller {
+    caller(VOICE)
+}
+
+fn caller(unit: &str) -> service::Caller {
     service::Caller {
         pid: std::process::id(),
         uid: 0,
-        unit: Some(VOICE.into()),
+        unit: Some(unit.into()),
     }
 }
 
 fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
+    fixture_for(bus, voice(), &writers("confirm"))
+}
+
+fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, Mutex<Report>) {
     let server = service::Server::bind_private_for_test(
         bus,
         "tasks/status",
         &stem("status"),
         "tasks",
         &writers("status"),
-        voice(),
+        who.clone(),
     )
     .unwrap();
     let run = action::Server::bind_private_for_test(
@@ -25,8 +33,8 @@ fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
         "tasks/run",
         "pai_msgs/TasksRun",
         "tasks",
-        &writers("confirm"),
-        voice(),
+        allowed,
+        who,
     )
     .unwrap();
     let bridge = Bridge {
@@ -45,6 +53,7 @@ fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
             .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "tasks")
             .ok(),
         asks: BTreeMap::new(),
+        yeses: yes::Yeses::none(),
     };
     let current = Mutex::new(Report {
         actions: BTreeMap::from([(3, ("question", Some(9))), (4, ("answered", Some(10)))]),
@@ -306,4 +315,80 @@ fn each_run_ask_ends_with_one_outcome() {
         // The confirm's cause, carried to its outcome.
         assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
+}
+
+/// The action layer's confirm starts work only on a person's yes, checked by pai-tasks itself
+/// (Reviewer 4's and Reviewer 1's HOLD on #12545): with none, the goal is refused and the owner
+/// is never asked; with a new line called for the lamp after the offer, it is confirmed and runs.
+#[test]
+fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    // pai-act runs as `pai`, a user a developer's machine has none of: here it is root.
+    let allowed: Vec<Writer> = writers("confirm")
+        .into_iter()
+        .map(|w| {
+            if w == Writer::new(ACT, "pai") {
+                Writer::new(ACT, "root")
+            } else {
+                w
+            }
+        })
+        .collect();
+    let (mut bridge, current) = fixture_for(&bus, caller(ACT), &allowed);
+    let (owner, rx) = mpsc::sync_channel(1);
+    let goal = json!({"op":"confirm","id":4,"guard":{"store_id":"store","revision":2,"request_id":"r"},
+        "prepared_digest":"d4","session_id":"sess","cause":"line-9"});
+    let refused = {
+        let goal = goal.clone();
+        let bus = Bus::new(dir.path()).unwrap();
+        thread::spawn(move || {
+            let mut run =
+                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
+            run.goal("first", &goal, WAIT)
+        })
+    };
+    while !refused.is_finished() {
+        bridge.tick(&owner, &current);
+        assert!(
+            rx.try_recv().is_err(),
+            "the owner is never asked without a yes"
+        );
+        thread::sleep(Duration::from_millis(2));
+    }
+    let answer = refused.join().unwrap().unwrap();
+    assert_eq!(answer, Err("not_offered".to_owned()));
+    // The offer, prepared on line 7; then line 9, called for the lamp: the yes.
+    let now = Instant::now();
+    bridge.yeses.prepared(4, Some("line-7".into()), now);
+    bridge
+        .yeses
+        .called("line-9".into(), true, now + Duration::from_millis(1));
+    let taken = {
+        let bus = Bus::new(dir.path()).unwrap();
+        thread::spawn(move || {
+            let mut run =
+                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
+            let key = run.goal("second", &goal, WAIT).unwrap().unwrap();
+            let result = run.result(WAIT).unwrap().unwrap();
+            (key, result)
+        })
+    };
+    let mut asked = Vec::new();
+    while !taken.is_finished() {
+        bridge.tick(&owner, &current);
+        if let Ok(work) = rx.try_recv() {
+            asked.push(work.request.name());
+            let Request::Confirm { id, cause, .. } = work.request else {
+                panic!("unexpected {}", work.request.name())
+            };
+            assert_eq!((id, cause.as_deref()), (4, Some("line-9")));
+            work.response.send(Ok(json!({"ok":true,"id":id}))).unwrap();
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    let (key, result) = taken.join().unwrap();
+    assert_eq!(result.goal_id, key);
+    assert_eq!(result.outcome, Outcome::Succeeded);
+    assert_eq!(asked, ["confirm"]);
 }

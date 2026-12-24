@@ -2,7 +2,7 @@
 //!
 //! Every act ends with one `robot/outcome`. pai-learn watches what the
 //! person does in the ten seconds after it, from the lines heard
-//! (`hearing/line`, which carries no words) and the world's events
+//! (`hearing/line`, never its words) and the world's events
 //! (`world/events`), and says one note for the act on `learn/notes`:
 //!
 //! - `cut_in`: the act was cut, and a line said to the lamp began while it
@@ -19,6 +19,9 @@
 //! Each act is noted once, by the first of these that happens. An act the
 //! lamp did of itself with no cause (a body's or a light's reflex) is not
 //! watched: nobody asked for it, and nobody answers it.
+pub mod learner;
+pub mod list;
+
 use pai_msgs::{
     Actor, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went, WorldEvent, WorldEventKind,
 };

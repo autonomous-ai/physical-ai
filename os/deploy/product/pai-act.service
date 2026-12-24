@@ -1,0 +1,39 @@
+# lampOS act (Brain v3, the Curious Lamp, 23 Dec 2026; docs/act.md): the shared action layer. The lamp's
+# own minds (the stream, the reflexes, the talker) say what they want done on act/request, and pai-act gives
+# each device one turn at a time by one fixed rank, as the one writer of what they ask the parts (body/move,
+# light/request, the talker's mind/moment, skills/run). It decides nothing about meaning. The parts take it
+# from this unit as user pai: the unit's name and user are the contract. A product unit in pai-choice's
+# place since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
+[Unit]
+Description=lampOS act (pai-act)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/act/current/pai-act --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-act
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+# The bus alone: no network.
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=pai.target

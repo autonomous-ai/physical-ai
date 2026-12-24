@@ -425,3 +425,110 @@ impl SystemZone {
         state.zone.clone()
     }
 }
+
+/// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
+/// names a day; nothing for anything else or a day no calendar has.
+pub fn day_of(name: &str) -> Option<i64> {
+    let bytes = name.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(at, byte)| at == 4 || at == 7 || byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let (year, month, day): (i64, i64, i64) = (
+        name[..4].parse().ok()?,
+        name[5..7].parse().ok()?,
+        name[8..].parse().ok()?,
+    );
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let shifted_year = if month <= 2 { year - 1 } else { year };
+    let era = shifted_year.div_euclid(400);
+    let year_of_era = shifted_year.rem_euclid(400);
+    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    // A 31 February is no day: it must read back as itself.
+    (civil(days) == (year, month as usize, day)).then_some(days)
+}
+
+/// An RFC 3339 time (`2026-11-17T00:00:00Z`, `…+07:00`, with or without
+/// fractions of a second) as seconds since 1970 UTC; nothing for anything
+/// else.
+pub fn unix_of(text: &str) -> Option<i64> {
+    let days = day_of(text.get(..10)?)?;
+    let rest = text.get(10..)?.strip_prefix(['T', 't'])?;
+    let bytes = rest.as_bytes();
+    if bytes.len() < 9 || bytes[2] != b':' || bytes[5] != b':' {
+        return None;
+    }
+    let part = |range: std::ops::Range<usize>| -> Option<i64> {
+        let digits = rest.get(range)?;
+        digits
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| digits.parse().ok())?
+    };
+    let (hour, minute, second) = (part(0..2)?, part(3..5)?, part(6..8)?);
+    if hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut zone = &rest[8..];
+    if let Some(fraction) = zone.strip_prefix('.') {
+        zone = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    let east = match zone {
+        "Z" | "z" => 0,
+        _ => {
+            let sign = match zone.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let zone_part = |range: std::ops::Range<usize>| -> Option<i64> {
+                let digits = zone.get(range)?;
+                digits
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit())
+                    .then(|| digits.parse().ok())?
+            };
+            if zone.len() != 6 || zone.as_bytes()[3] != b':' {
+                return None;
+            }
+            sign * (zone_part(1..3)? * 3_600 + zone_part(4..6)? * 60)
+        }
+    };
+    Some(days * 86_400 + hour * 3_600 + minute * 60 + second - east)
+}
+
+#[cfg(test)]
+mod rfc_3339 {
+    use super::unix_of;
+
+    #[test]
+    fn rfc_3339_times_are_read_and_anything_else_is_not() {
+        for text in [
+            "2026-11-17T00:00:00Z",
+            "2026-11-17T00:00:00.123Z",
+            "2026-11-17T07:00:00+07:00",
+            "2026-11-16T19:00:00-05:00",
+        ] {
+            assert_eq!(unix_of(text), Some(1_794_873_600), "{text}");
+        }
+        for text in [
+            "",
+            "tomorrow",
+            "2026-11-17",
+            "2026-11-17T25:00:00Z",
+            "2026-11-17T00:00:00",
+        ] {
+            assert_eq!(unix_of(text), None, "{text}");
+        }
+    }
+}

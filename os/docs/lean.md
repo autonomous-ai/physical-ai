@@ -1,4 +1,4 @@
-# Lean: static balance before a planned movement
+# Lean: balance and joint load, standing and moving
 
 `pai-lean` computes the modelled centre of mass of five lamp joints and its
 signed distance from the base's footprint after an inward margin. It is an
@@ -6,7 +6,8 @@ arithmetic library with no motor access, service or environment switch of its
 own. Body uses its model for V1's anti-tip rule only
 ([`crates/body/src/cog.rs`](../crates/body/src/cog.rs), with the first
 software's model `deploy/lamp-4ace/lean-first-software.json` and V1's own
-limits; [body.md](body.md), "Not tipping over"). The footprint check below
+limits; [body.md](body.md), "Not tipping over"). `cog.rs` also has the moving
+check, which nothing calls yet. The footprint check below
 (`check_pose`, `check_movement`, `check_clip`) has no caller: one must enable
 it explicitly after measuring its unit and qualifying that integration.
 
@@ -59,12 +60,14 @@ serial order**. The base has `mass_kg` and `com_m`. Each link names its joint:
 | `angle_zero_rad` | Encoder-angle value at the physical reference pose used to measure this joint frame. |
 | `mass_kg` | Mass of this rigid moving assembly alone. |
 | `com_m` | Its COM in its own frame after this joint rotates; not the next joint's position or necessarily half a link length. |
+| `inertia_kg_m2` | Optional: `[ixx, iyy, izz, ixy, ixz, iyz]` about its own COM, in its own frame. Left out, all its mass is taken at its COM. |
+| `stops_rad` | Optional: the lowest and highest encoder angle the joint may be at. Left out, the joint is not judged by its stops. |
 
 The [model](../crates/lean/src/model.rs) translates to each joint, applies its
 fixed rotation, then rotates about `axis` by
 `encoder_angle_rad - angle_zero_rad`. It transforms the local COM and weights
 all parts, including the base, by mass. Every mass must appear exactly once.
-Static COM needs no inertia tensor.
+Static COM needs no inertia tensor; [the moving check](#moving-not-only-standing) does.
 
 Public arrays use increasing servo-ID order, independently of physical order:
 
@@ -228,6 +231,48 @@ from that applied mask. Body's older recorded clips and `Standing.pose` use
 `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: reorder to
 `[v[2], v[3], v[4], v[1], v[0]]` before canonical conversion.
 
+## Moving, not only standing
+
+A pose that stands safely can still tip if the lamp swings into it or stops
+there too hard. `check_moving(pose, speed, acceleration)`
+([moving.rs](../crates/lean/src/moving.rs)) judges one instant of a movement
+from the same file:
+
+- **`pressing_at_m`:** where the desk's push has to act for the base to stay
+  still (the zero-moment point). At rest it is right under the COM. A swing
+  moves it: speeding up forward presses the base backward.
+- **`clearance_m`:** that point's signed distance to the footprint, as
+  `check_pose` gives it for the COM. Past the edge, the lamp begins to tip.
+  A motion that would lift the lamp gives minus infinity.
+- **`torque_nm`:** what each joint's motor must give: holding the weight above
+  it and moving it. Friction, the servo's gears and cables are left out, so a
+  real servo works harder than this.
+
+`past_stops(pose)` names the joint farthest past one of its stops.
+
+Body reads both through [`cog.rs`](../crates/body/src/cog.rs): `worst_moving`
+goes over a whole clip as it is played, and `past_stops` judges a pose. **They
+refuse nothing.** `worst_moving` reads the [body study](body-study.md)'s lamp,
+`deploy/robots/lamp/lean-cad.json`: masses from the CAD, 4.0 kg in all, on the
+four real feet. Nothing in it is weighed yet. The 22 mm and 16 mm rules stay on
+V1's own model, which they were set on.
+
+As the body plays them, all 20 built-in clips at levels 1 to 5 keep the weight at
+least 19.8 mm inside the feet (`laugh` at level 5); the study asks for 10. No
+frame, held still, works a joint past its rated 0.98 N·m. In passing, `caring`
+at level 5 and `surprised` at level 4 ask 1.83 and 1.79 N·m of the base pitch,
+just over the 1.76 the servo's cap gives, so there it may lag a little.
+
+**V1's stops.** `lean-first-software.json` holds V1's `motion.joint_limits`
+(`robots/lamp/SAFETY.md` on `main`). V1 called them degrees, but it ran with
+`use_degrees: False`: they are −100 to 100 of each joint's calibrated range
+([v1-verdicts.md](v1-verdicts.md), HAL-4.14), and are converted as such. They
+are what V1 allowed, not where the mechanism stops.
+
+The [tests](../crates/lean/tests/it/moving.rs) compare it with sums done by
+hand, with `check_pose` at rest, and with the energy of V1's own chain while
+all five joints move: the motors' work is what the lamp gains.
+
 ## Dependencies and alternatives
 
 The crate reuses **glam 0.33.12**, pinned with default features disabled and
@@ -265,6 +310,8 @@ the radians/counts contract.
 | Call | Coverage and result |
 |---|---|
 | `check_pose(angles)` | All five joint transforms, mass-weighted 3D COM, signed `clearance_m`, and the declared measurement status. `within_margin()` requires clearance greater than the 1 nm numerical reserve. |
+| `check_moving(angles, speed, acceleration)` | One instant of a movement: the point the base presses at, its signed clearance and each joint's torque ([above](#moving-not-only-standing)). |
+| `past_stops(angles)` | The joint farthest past its stop, in radians, or none. |
 | `check_movement(&[Step])` | Every supplied pose plus continuous joint-linear paths between them. A common monotone easing of all joints has that same geometric path. Time begins at zero; no shortest-angle wrapping is inferred. |
 | `check_clip(base, Clip { ... }, sample_every_us)` | One authored smoothstep cycle on a fixed absolute base pose, a fixed Expression posture and weight, explicit component limits and an explicit applied-joint mask. It evaluates `base + mask * clamp(posture + weight * clip_offset, -limit, limit)`. Every keyframe and grid point is checked before adaptive subdivision. |
 

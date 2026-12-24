@@ -91,6 +91,7 @@ impl Harness {
             },
             audio_generation: generation,
             held,
+            ring: pai_msgs::RingTurn::default(),
         })
     }
 

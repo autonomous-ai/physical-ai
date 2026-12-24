@@ -28,6 +28,9 @@ import time
 
 HOME = "/var/lib/pai-bench"
 VOICE, ACTIONS, SKILLS = "pai-voice.service", "pai-actions.service", "pai-skills.service"
+NAME = "pai-name.service"
+# pai-name's own line each minute: how loud each step's sound was, and the frames it lost.
+NAME_MINUTE = re.compile(r"last minute: .*?sound_lost=(\d+).*?loudest_db_p50=(-?[\d.]+).*?loudest_db_p99=(-?[\d.]+)")
 HEAR_TOPICS = ("voice/mute", "voice/privacy")
 # A line's turn is the first one the voice says it heard within this of the played line's end.
 TAKE_BEFORE_MS, TAKE_AFTER_MS = 1500, 8000
@@ -133,6 +136,8 @@ def read_recording(lines):
         except (ValueError, TypeError, UnicodeDecodeError):
             out.unreadable += 1
             continue
+        if topic == "voice/said" and isinstance(payload, dict):
+            payload["_by"] = source  # the bus name that said it: which program, never words
         out.messages.append((ms, topic, payload))
     out.messages.sort(key=lambda m: m[0])
     return out
@@ -173,6 +178,22 @@ def heard_share(played, heard):
     return round(100 * sum(w in got for w in want) / len(want))
 
 
+def answers(messages, keep):
+    """The answers on voice/said that `keep(ms, payload)` takes, each whole. The voice says an answer a piece at
+    a time (`bus_out.rs` `said`): each piece is its own message holding only its own words, and only the last is
+    marked `finished`. So the pieces are joined per request (those with none, a mind's words, as one stream) up
+    to each finished one. An answer whose finished piece never came isn't counted."""
+    pending, whole = {}, []
+    for ms, t, pl in messages:
+        if t != "voice/said" or not keep(ms, pl):
+            continue
+        key = pl.get("request")
+        pending.setdefault(key, []).append(pl.get("text") or "")
+        if pl.get("finished"):
+            whole.append("".join(pending.pop(key)))
+    return whole
+
+
 def names_the_hour(text, unix_ms, tz_min):
     """Whether `text` names the hour it was at `unix_ms` on the lamp's clock, or the next one
     (a time said as "ten to eight"), by digits or by word."""
@@ -185,6 +206,25 @@ def names_the_hour(text, unix_ms, tz_min):
         if re.search(r"\b%s\b" % HOUR_WORDS[h12], said):
             return True
     return False
+
+
+def hours_named(text):
+    """The hours `text` names, as numbers: 1 to 12 from a clock time or an hour's word, 0 to 23 from "HH:MM".
+    Numbers only, so a round's verdict can say what hour was named without the words."""
+    said, out = (text or "").lower(), set()
+    for m in re.finditer(r"\b(\d{1,2}):\d\d\b", said):
+        out.add(int(m.group(1)))
+    for m in re.finditer(r"\b0?(\d{1,2})(?=\s*o'?clock|\s*h\b|\s*(a\.?m|p\.?m)\b)", said):
+        out.add(int(m.group(1)))
+    for h12, word in enumerate(HOUR_WORDS):
+        if re.search(r"\b%s\b" % word, said):
+            out.add(h12 or 12)
+    return sorted(out)
+
+
+def stands_named(text):
+    """Which stands `text` names without a "not" before them (body/posture's labels, not the words)."""
+    return sorted(stand for stand, ws in POSTURE_WORDS.items() if stand in ("standing", "folded") and names_unnegated(text, ws))
 
 
 def said_matches(expect, texts, unix_ms, tz_min):
@@ -372,6 +412,20 @@ def look_done(messages, line, heard, start_ms, end_ms):
     return False
 
 
+def nobody_to_look_at(messages, start_ms, end_ms):
+    """For a look asked with nobody in view: whether a look_at_face was dropped `no_face`, and how many of
+    the body's call glances (`move.called`) played from the line's start to the next line."""
+    no_face, called = False, 0
+    for ms, t, pl in messages:
+        if t != "robot/outcome" or pl.get("who") != "body" or not start_ms <= ms < end_ms:
+            continue
+        if pl.get("what") == "move.look_at_face" and pl.get("outcome") == "dropped" and pl.get("why") == "no_face":
+            no_face = True
+        elif pl.get("what") == "move.called" and pl.get("outcome") == "did":
+            called += 1
+    return no_face, called
+
+
 # pai-tasks' acts that start a task: `run` is the bus goal's (the mind's and, later, the voice's), `work` and
 # `confirm` its socket's (os/crates/tasks, TASK_ACTS). Its `cancel` and `stop` end one.
 TASK_STARTS = {"run", "work", "confirm"}
@@ -421,6 +475,30 @@ def light_changed(messages, start_ms, end_ms):
 
 
 # ---------------------------------------------------------------- the round
+
+
+def room(journal_rows, from_ms, to_ms):
+    """The room the pass played in, from pai-name's minute lines (each covers the minute before it) that
+    overlap [from_ms, to_ms]: the median of each minute's median loudness and the loudest minute's 99th
+    percentile, in dB full scale, and the frames pai-name lost. A busy or loud room is a result reported
+    beside a quiet room's, never read as one (the owner's rule, 15 Dec). None when no minute line is there."""
+    minutes = []
+    for raw in journal_rows:
+        try:
+            d = json.loads(raw)
+            at = int(d["__REALTIME_TIMESTAMP"]) / 1000.0
+        except (ValueError, KeyError, TypeError):
+            continue
+        m = NAME_MINUTE.search(d.get("MESSAGE") or "") if isinstance(d.get("MESSAGE"), str) else None
+        if m and from_ms < at <= to_ms + 60000:
+            minutes.append((float(m.group(2)), float(m.group(3)), int(m.group(1))))
+    if not minutes:
+        return None
+    p50 = sorted(x[0] for x in minutes)
+    mid = len(p50) // 2
+    median = p50[mid] if len(p50) % 2 else (p50[mid - 1] + p50[mid]) / 2
+    return {"minutes": len(minutes), "loud_p50_db": round(median, 1),
+            "loud_p99_db": round(max(x[1] for x in minutes), 1), "frames_lost": sum(x[2] for x in minutes)}
 
 
 def analyze(recording_lines, journal_rows, played, spec):
@@ -495,17 +573,32 @@ def analyze(recording_lines, journal_rows, played, spec):
                 r["heard_pct"] = heard_share(p.get("said", ""), heard[0].get("text"))
         # What was said in answer: the voice's words tied to the request, or, when they carry
         # none (a mind's words), every finished thing said before the next played line.
-        said = [pl.get("text") for ms, t, pl in messages if t == "voice/said" and pl.get("finished")
-                and p["end_ms"] <= ms < nxt
-                and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"])]
+        said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt
+                       and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"]))
         r["said_n"] = len(said)
+        # Heard on hearing/line at all (B's route; A's voice logs its turn instead), named or not.
+        r["heard_line"] = line_of(messages, p["end_ms"]) is not None
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
         r["said_expected"] = bool(expect.get("said_time") or expect.get("said_any"))
+        # Beside the verdict, numbers and names only (the PM's 09:56 on #11876: the check or the lamp?):
+        # which program said it, and what the answer named against what the lamp had.
+        by_ = [pl.get("_by") for ms, t, pl in messages if t == "voice/said" and pl.get("finished")
+               and p["end_ms"] <= ms < nxt
+               and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"])]
+        if said:
+            r["said_from"] = sorted({b for b in by_ if b})
+        if expect.get("said_time"):
+            lamp = time.gmtime(p["end_ms"] / 1000.0 + p.get("tz_min", 0) * 60)
+            r["lamp_hour"], r["tz_min"] = lamp.tm_hour, p.get("tz_min")
+            r["hours_named"] = [hours_named(x) for x in said]
+        elif expect.get("said_any"):
+            r["named_expected"] = sum(said_matches(expect, [x], p["end_ms"], 0) is True for x in said)
         if expect.get("posture"):
             # Against where the body is, as body/posture says (B's pai-posture writes it; A has none).
             r["posture"] = posture_at(messages, p["end_ms"])
             if r["posture"] is not None and said:
                 r["said_ok"] = says_posture(said, r["posture"])
+            r["stands_named"] = [stands_named(x) for x in said]
         done = [(ms, m.group(1)) for ms, _, _, msg in actions if (m := ACT_DONE.search(msg)) and p["end_ms"] <= ms < nxt]
         outcomes = outcomes_in(messages, p["end_ms"], nxt)
         # Act names and how they went, counted: what B's actors did, by the contract's topic.
@@ -521,6 +614,9 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["line"] = line_of(messages, p["end_ms"])
             r["act_done"] = by_voice or look_done(messages, r["line"], r["request"] is not None, p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
+            # With nobody in view there is no face to look at: look_at_face drops no_face, and the living
+            # answer is the call's glance toward the voice, let go (Builder 4, #12464 c7972727136).
+            r["look_no_face"], r["called_n"] = nobody_to_look_at(messages, p["start_ms"], nxt)
         elif act == "task":
             # A: the voice's calls and its hand-over and news lines. B: the mind's asks and pai-tasks' robot/outcome.
             mine = [msg for ms, _, _, msg in voice if p["end_ms"] <= ms < nxt]
@@ -744,6 +840,11 @@ def main(argv):
                               capture_output=True, text=True).stdout.splitlines()
         with open(path, encoding="utf-8", errors="replace") as f:
             out = analyze(f, rows, played, spec)
+        first, last = min(p["start_ms"] for p in played), max(p["end_ms"] for p in played)
+        names = subprocess.run(["journalctl", "-u", NAME, "--since", "@%d" % (first / 1000 - 60),
+                                "--until", "@%d" % (last / 1000 + 120), "--no-pager", "-o", "json"],
+                               capture_output=True, text=True).stdout.splitlines()
+        out["room"] = room(names, first, last)
         senders = out.pop("senders")
         if len(argv) == 6:
             # The design's counts are beside the verdicts: a failure here leaves them out, never the pass.

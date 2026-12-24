@@ -6,7 +6,7 @@ use pai_msgs::{
     ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
     PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, Speech, SuddenSound, TouchEvent,
     TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
-    VoiceTiming,
+    VoiceTiming, WorldView,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
@@ -25,7 +25,7 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// that is still running could come back, and `pai-voice.service` (one unit,
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
-const STREAMS: usize = 22;
+const STREAMS: usize = 23;
 const CONTEXT_BYTES: usize = 16 * 1024;
 
 /// Arrival time is supplied separately to ingest. Stamps retain the source
@@ -59,6 +59,13 @@ pub enum Input {
         stamp: ClockStamp,
         value: RoomState,
     },
+    /// Brain v3's one picture (`world/state`, `docs/brain-v3.md`'s
+    /// `pai-expression` row): kept beside the senses this part still reads
+    /// itself, until each sense it reads comes from here.
+    World {
+        stamp: ClockStamp,
+        value: Box<WorldView>,
+    },
     Light {
         stamp: ClockStamp,
         value: Light,
@@ -90,14 +97,6 @@ pub enum Input {
         stamp: ClockStamp,
         value: ScheduleDue,
     },
-    /// The local time of day, in minutes since local midnight, at `stamp`.
-    /// Not a bus topic: the live service makes it from the wall clock and
-    /// its local time (`--zone`, or `--utc-offset-minutes`; #820), and an
-    /// import from the recording's.
-    DayTime {
-        stamp: ClockStamp,
-        minute: u16,
-    },
     /// The head's requests from `--touch` Controls (`controls/touch`, #711):
     /// a hand kept there leans the lamp into it, a hold puts it to sleep, a
     /// tap wakes it. Only with `serve --head-touch`.
@@ -127,9 +126,6 @@ pub enum Input {
     },
 }
 
-/// The name `Input::DayTime` goes by where a topic is asked for.
-pub const DAYTIME_TOPIC: &str = "expression/daytime";
-
 impl Input {
     pub fn stamp(&self) -> &ClockStamp {
         match self {
@@ -142,6 +138,7 @@ impl Input {
             | Self::Joints { stamp, .. }
             | Self::Faces { stamp, .. }
             | Self::Room { stamp, .. }
+            | Self::World { stamp, .. }
             | Self::HeadDown { stamp, .. }
             | Self::Light { stamp, .. }
             | Self::Heard { stamp, .. }
@@ -150,7 +147,6 @@ impl Input {
             | Self::Sudden { stamp, .. }
             | Self::Touch { stamp, .. }
             | Self::Due { stamp, .. }
-            | Self::DayTime { stamp, .. }
             | Self::HeadTouch { stamp, .. }
             | Self::HeadHand { stamp, .. }
             | Self::VoiceMute { stamp, .. }
@@ -170,6 +166,7 @@ impl Input {
             Self::Joints { .. } => JointState::TOPIC,
             Self::Faces { .. } => Faces::TOPIC,
             Self::Room { .. } => RoomState::TOPIC,
+            Self::World { .. } => WorldView::TOPIC,
             Self::Light { .. } => Light::TOPICS[0],
             Self::Heard { .. } => Speech::TOPICS[0],
             Self::Said { .. } => Speech::TOPICS[1],
@@ -177,7 +174,6 @@ impl Input {
             Self::Sudden { .. } => SuddenSound::TOPIC,
             Self::Touch { .. } => ControlGesture::TOPIC,
             Self::Due { .. } => ScheduleDue::TOPIC,
-            Self::DayTime { .. } => DAYTIME_TOPIC,
             Self::HeadTouch { .. } => TouchEvent::TOPIC,
             Self::HeadHand { .. } => TouchState::TOPIC,
             Self::VoiceMute { .. } => VoiceMute::TOPIC,
@@ -204,11 +200,11 @@ impl Input {
             Self::Sudden { .. } => 14,
             Self::Touch { .. } => 15,
             Self::Due { .. } => 16,
-            Self::DayTime { .. } => 17,
             Self::HeadTouch { .. } => 18,
             Self::HeadHand { .. } => 19,
             Self::VoiceMute { .. } => 20,
             Self::Turn { .. } => 21,
+            Self::World { .. } => 22,
         }
     }
 
@@ -220,6 +216,7 @@ impl Input {
             Self::Progress(v) => v.check()?,
             Self::Activity(v) => v.check()?,
             Self::Turn { value, .. } => value.check()?,
+            Self::World { value, .. } => value.check()?,
             Self::Playout(v) => v.check()?,
             Self::Sound(v) => v.check()?,
             Self::HeadDown { stamp, .. } => stamp.check()?,
@@ -272,11 +269,6 @@ impl Input {
             Self::HeadHand { value, .. } => value.check()?,
             Self::VoiceMute { value, .. } => value.check()?,
             Self::Due { value, .. } => value.check()?,
-            Self::DayTime { minute, .. } => {
-                if *minute >= 1_440 {
-                    return Err(Error("a minute of the day is 0..1439".into()));
-                }
-            }
             Self::Heard { value, .. } | Self::Said { value, .. } => {
                 if value.text.len() > CONTEXT_BYTES
                     || value.locale.as_ref().is_some_and(|v| v.len() > 64)
@@ -367,6 +359,8 @@ pub struct Engine {
     joints_at: Option<u64>,
     faces: Option<(ClockStamp, Faces)>,
     room: Option<(u64, Room)>,
+    /// The newest world view, and when it was seen.
+    world: Option<(u64, WorldView)>,
     light: Option<Light>,
     /// When the last `room/activity` was observed, and whether it said head
     /// down (held a few seconds); stale after `context_stale_us`.
@@ -381,6 +375,8 @@ pub struct Engine {
     life: Option<Life>,
     /// What the lamp feels, in the head (Brain v3, `feeling.rs`).
     feeling: crate::feeling::Feeling,
+    /// Whether the ring may show it beside the head ([`Engine::may_glow`]).
+    may_glow: crate::glow::May,
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
@@ -396,9 +392,6 @@ pub struct Engine {
     /// The character's energy level (`pai_body::energy`, #6893), 0 or 1
     /// for today: a pause clip's cooldown is the catalogue's.
     energy: u8,
-    /// The skill that claims the night's sleep (#940), while its claim is
-    /// fresh: only with rest requests on.
-    sleep_claim: Option<String>,
 }
 
 /// One glance at a moment `heard` (a sudden sound), not yet
@@ -429,6 +422,12 @@ fn glance_once(
 }
 
 impl Engine {
+    /// The newest world view seen (`world/state`) and when, on the engine's
+    /// clock: none until `pai-world` has said one.
+    pub fn world(&self) -> Option<(u64, &WorldView)> {
+        self.world.as_ref().map(|(at, view)| (*at, view))
+    }
+
     pub fn new(
         catalogue: Catalogue,
         enabled: bool,
@@ -482,6 +481,7 @@ impl Engine {
             joints_at: None,
             faces: None,
             room: None,
+            world: None,
             light: None,
             head_down: None,
             rest_since: None,
@@ -490,13 +490,13 @@ impl Engine {
             turn_said: false,
             life,
             feeling: crate::feeling::Feeling::default(),
+            may_glow: crate::glow::May::default(),
             routine: None,
             routine_paused: false,
             privacy_muted: false,
             own_moves_held: false,
             own_light_held: false,
             energy: 0,
-            sleep_claim: None,
         })
     }
 
@@ -533,50 +533,14 @@ impl Engine {
         self
     }
 
-    /// Opt into leased skill scheduling; the default keeps autonomous sleep.
+    /// Also take skills' leased rests. When the lamp sleeps is the sleep rule's alone
+    /// ([`Self::set_rule_asleep`]) either way.
     pub fn with_rest_requests(mut self) -> Self {
         if self.routine.is_some() {
             return self;
         }
-        if let Some(life) = &mut self.life {
-            life.set_scheduling(alive::Scheduling::Skills, self.now.unwrap_or(0));
-        }
         self.routine = Some(rest::Rest::default());
         self
-    }
-
-    /// The skill's claim on the night's sleep (#940), fresh, or none. Only
-    /// with rest requests on: a claim gives the night to skills (`on` or
-    /// not: off is a person's choice that it not sleep), and the claimed
-    /// skill's rest is held as the built-in sleep is. With none, Expression
-    /// sleeps by its own schedule again.
-    ///
-    /// FALLBACK (#940, for one release): no claim, or a stale one, is a
-    /// pai-skills that is down or older than night-sleep, so the built-in
-    /// schedule runs as it did before skills held the night. The release
-    /// after removes it.
-    pub fn set_sleep_claim(&mut self, now_us: u64, claim: Option<&pai_msgs::ExpressionSleepClaim>) {
-        if self.routine.is_none() {
-            return;
-        }
-        let skill = claim.map(|claim| claim.skill.clone());
-        if skill.is_none()
-            && self.sleep_claim.is_some()
-            && let Some(routine) = &mut self.routine
-        {
-            routine.withdraw(now_us, "no skill claims the night any more", &mut self.life);
-        }
-        self.sleep_claim = skill;
-        if let Some(life) = &mut self.life {
-            life.set_scheduling(
-                if claim.is_some() {
-                    alive::Scheduling::Skills
-                } else {
-                    alive::Scheduling::Autonomous
-                },
-                now_us,
-            );
-        }
     }
 
     fn routine_gate(&self, now_us: u64) -> rest::Gate {
@@ -610,8 +574,6 @@ impl Engine {
         rest::Gate {
             eligible: why_not.is_none(),
             why_not,
-            off: (!self.enabled || self.fault.is_some()).then_some("Expression is off or faulted"),
-            sleep: self.sleep_claim.clone(),
             owner: voice.map(|voice| rest::Owner {
                 session: voice.session_id.clone(),
                 turn: voice.turn,
@@ -909,9 +871,16 @@ impl Engine {
         }
     }
 
-    /// What Mood's last fresh state says the lamp feels (`mood/state`'s
-    /// `felt`, #3691): shown in the head while it holds (`feeling.rs`).
-    pub fn set_mood_felt(&mut self, felt: Option<pai_msgs::Felt>) {
+    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
+    /// `asleep`), or `None` with none: the head sleeps and wakes by it.
+    pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
+        if let Some(life) = &mut self.life {
+            life.set_rule_asleep(asleep);
+        }
+    }
+
+    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
+    pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
 
@@ -948,6 +917,37 @@ impl Engine {
         self.set_own_held_by(held, held);
     }
 
+    /// Whether the ring may show the feeling, as the last tick that asked the
+    /// body planned the head (`glow.rs`): of a tick that asked it nothing it
+    /// says nothing.
+    pub fn may_glow(&self) -> crate::glow::May {
+        self.may_glow
+    }
+
+    /// The person's own light, `None` while it isn't known.
+    pub fn person_light(&self) -> Option<&Light> {
+        self.light.as_ref()
+    }
+
+    /// The newest faces, with when they were read, for the light's first
+    /// answer to a person (`notice.rs`).
+    pub fn faces_seen(&self) -> Option<(u64, &Faces)> {
+        self.faces
+            .as_ref()
+            .map(|(stamp, faces)| (stamp.at_us, faces))
+    }
+
+    /// The least a detection must be to be a face here.
+    pub fn face_confidence(&self) -> f32 {
+        self.catalogue.gaze.minimum_confidence
+    }
+
+    /// Whether this planner asks the body and the light, or only plans
+    /// beside them (shadow).
+    pub fn asks(&self) -> bool {
+        self.enabled
+    }
+
     /// What the gate holds of the lamp's own acts, by output
     /// (`GateHold::holds(ActFor::Own, ..)`, contract 0.9): its moves, and its
     /// light. What a person does (a tap, a hand, a turn) is answered under
@@ -963,14 +963,6 @@ impl Engine {
     /// Whether it is looking up at a tap on the head (#711).
     pub fn looking_up(&self) -> bool {
         self.life.as_ref().is_some_and(|life| life.looking_up())
-    }
-
-    /// Forget the time of day given so far: the clock is not set (#830).
-    /// Without it the alive layer knows no night.
-    pub fn forget_daytime(&mut self) {
-        if let Some(life) = &mut self.life {
-            life.forget_daytime();
-        }
     }
 
     pub fn ingest(&mut self, now_us: u64, input: Input) -> Result<(), Error> {
@@ -1097,6 +1089,7 @@ impl Engine {
                 self.faces = Some((stamp, value));
             }
             Input::Room { stamp, value } => self.room = Some((stamp.at_us, value.state)),
+            Input::World { stamp, value } => self.world = Some((stamp.at_us, *value)),
             Input::Light { value, .. } => self.light = Some(value),
             // These are context only. No word is invented as a pause, readiness,
             // a timing cue or proof that anything has reached the loudspeaker.
@@ -1131,11 +1124,6 @@ impl Engine {
             Input::VoiceMute { stamp, value } => {
                 if let Some(life) = &mut self.life {
                     life.voice_mute(stamp.at_us, &value);
-                }
-            }
-            Input::DayTime { stamp, minute } => {
-                if let Some(life) = &mut self.life {
-                    life.daytime(stamp.at_us, minute);
                 }
             }
             // Only a short one (a knock, a clap, something dropped) is a
@@ -1931,9 +1919,8 @@ impl Engine {
             && joints_fresh
             && self.interruption.is_none()
             && !self.own_moves_held;
-        // While it speaks the feeling holds still (`feeling.rs`): no move of
-        // the lamp's own under its words that no design names.
-        let speaking_still = mode == Voice::Speaking
+        // While it speaks a feeling comes in and none goes (`feeling.rs`).
+        let speaking_free = mode == Voice::Speaking
             && !asleep
             && !held
             && !concentrating
@@ -1943,8 +1930,15 @@ impl Engine {
         let behaviour = state.behaviours.len() > before_clips;
         let (feeling, felt) = self
             .feeling
-            .step(now_us, may_feel, behaviour, speaking_still);
+            .step(now_us, may_feel, behaviour, speaking_free);
         offsets = add(offsets, feeling, 1.0);
+        // The ring shows it only with the head (`glow.rs`): it begins at
+        // rest as the head does, and goes on while the head may.
+        let go_on = self.enabled && (may_feel || speaking_free) && !self.own_light_held;
+        self.may_glow = crate::glow::May {
+            begin: go_on && mode == Voice::Resting && !behaviour && self.feeling.shows(now_us),
+            go_on,
+        };
         if let Some(felt) = felt {
             state.behaviours.push(felt.to_owned());
         }

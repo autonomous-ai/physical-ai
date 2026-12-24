@@ -122,6 +122,7 @@ impl Lamp {
             timing,
             audio_generation: 1,
             held: false,
+            ring: pai_msgs::RingTurn::default(),
         }));
         let stamp = self.stamp(at);
         self.send(Input::Joints {

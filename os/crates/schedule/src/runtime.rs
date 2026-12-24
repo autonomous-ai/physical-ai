@@ -149,6 +149,10 @@ pub struct Config {
     /// passes more, since one durable commit can take past 1100 ms there
     /// (pai-voice's push runs on 29 Oct).
     pub request_deadline: Duration,
+    /// A scene's clock for `schedule/due` and `diagnostics` (`--clock-file`,
+    /// `--clock-boot-id`; [`crate::scene`]): `None` on a lamp, where every
+    /// topic is on the host's clock.
+    pub topics_clock: Option<Arc<crate::scene::SceneClock>>,
 }
 
 #[derive(Clone)]
@@ -495,8 +499,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
     }
 }
 
-const SERVICE: &str = "schedule/call";
-const TYPE: &str = "pai_msgs/ScheduleCall";
+use crate::client::{SERVICE, TYPE};
 /// Who may ask `schedule/call`: actions, voice and cloud by their units; off
 /// Linux (the simulator on a developer's machine) also the developer's own
 /// processes, as no kernel names a caller there (`pai-mind`'s `mind/hear` the same).
@@ -609,10 +612,17 @@ fn serve_bound<C: Clock>(
     let current = Arc::new(Mutex::new(report(&engine, sample, 0)?));
     let (listener, _binding) = bind(&config.socket)?;
     let bus = Bus::new(&config.bus_root)?;
+    // On a scene's clock the topics are stamped on it, and `schedule/call`
+    // stays on the host's (`crate::scene`).
+    let topics = match &config.topics_clock {
+        Some(clock) => clock.bus(&config.bus_root)?,
+        None => Bus::new(&config.bus_root)?,
+    };
     let mut due =
-        bus.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
+        topics.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
     let mut diagnostic =
-        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+        topics.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+    let topics_clock = config.topics_clock.clone();
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
@@ -697,7 +707,11 @@ fn serve_bound<C: Clock>(
                 if !ready {
                     state.oldest = None;
                 }
-                let at_us = state.stamp.at_us;
+                // The value's own stamp stays the schedule's clock; the
+                // message is stamped on the scene's when it runs on one.
+                let at_us = topics_clock
+                    .as_ref()
+                    .map_or(state.stamp.at_us, |clock| clock.now().0);
                 publish(&mut due, at_us, &state, &mut publish_errors);
                 // A folder that can't be listed says nothing rather than
                 // stopping the part.
@@ -905,6 +919,7 @@ mod tests {
             run_for: Some(Duration::from_secs(10)),
             report_every: REPORT_EVERY,
             request_deadline: REQUEST_DEADLINE,
+            topics_clock: None,
         };
         let bus = Bus::new(&config.bus_root).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
@@ -966,6 +981,120 @@ mod tests {
         handle.join().unwrap().unwrap();
     }
 
+    /// [`crate::client::call`] against the real service (#10152): the same
+    /// answers as its socket gives, a change's repeat answered from the
+    /// store as the socket's is, a request refused before it goes, and no
+    /// service, or a caller Schedule refuses, told as nothing sent.
+    #[test]
+    fn the_bus_call_answers_as_the_socket_and_says_what_may_have_sent() {
+        use crate::client::{self, ErrorKind};
+        use pai_bus::service::{Caller, Calls, Writer};
+        use serde_json::json;
+        const SERVER: &[Writer] = &[Writer::new("pai-schedule.service", "root")];
+        fn named(unit: &str) -> Caller {
+            Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            }
+        }
+        // The service on its own bus, its callers named as `caller`.
+        let start = |caller: Caller| {
+            let root = tempfile::tempdir_in(fs::canonicalize("/tmp").unwrap()).unwrap();
+            let config = Config {
+                enabled: true,
+                dir: root.path().join("data"),
+                socket: root.path().join("run/s.sock"),
+                bus_root: root.path().join("b"),
+                zone: "Etc/UTC".into(),
+                utc_offset_minutes: None,
+                run_for: Some(Duration::from_secs(10)),
+                report_every: REPORT_EVERY,
+                request_deadline: REQUEST_DEADLINE,
+                topics_clock: None,
+            };
+            let bus = Bus::new(&config.bus_root).unwrap();
+            let socket = config.socket.clone();
+            let stop = Arc::new(AtomicBool::new(false));
+            let stopped = stop.clone();
+            let (ready, bound) = mpsc::sync_channel(1);
+            let handle = thread::spawn(move || {
+                let clock = Test {
+                    failing: Arc::new(AtomicBool::new(false)),
+                };
+                serve_bound(config, clock, stopped, |bus| {
+                    let server = Server::bind_private_for_test(
+                        bus, SERVICE, TYPE, "schedule", CALLERS, caller,
+                    )?;
+                    ready.send(()).unwrap();
+                    Ok(server)
+                })
+            });
+            bound.recv_timeout(Duration::from_secs(3)).unwrap();
+            let calls = Calls::new_private_from_naming(
+                &bus,
+                SERVICE,
+                TYPE,
+                "voice",
+                SERVER,
+                Arc::new(|| Box::new(|_| Some(named("pai-schedule.service")))),
+            );
+            (root, socket, calls, stop, handle)
+        };
+        let wait = Duration::from_secs(3);
+        let (root, socket, calls, stop, handle) = start(named("pai-voice.service"));
+        let on_bus = |body: &Value| client::call(&calls, body, Instant::now() + wait);
+        let on_socket =
+            |body: &Value| client::exchange(&socket, body, Instant::now() + wait).unwrap();
+        let status = json!({"op":"status"});
+        let before = on_bus(&status).unwrap();
+        assert_eq!(before, on_socket(&status));
+        let set = json!({
+            "op":"set",
+            "guard":{"store_id":before["store_id"],"revision":before["revision"],"request_id":"r1"},
+            "text":"test timer", "when":{"kind":"after","seconds":60}
+        });
+        let made = on_bus(&set).unwrap();
+        assert_eq!(made["ok"], true, "{made}");
+        assert_eq!(on_bus(&set).unwrap(), made);
+        assert_eq!(on_socket(&set), made);
+        let list = json!({"op":"list"});
+        assert_eq!(on_bus(&list).unwrap(), on_socket(&list));
+        let refused = on_bus(&json!(["not", "an", "object"])).unwrap_err();
+        assert_eq!(
+            (refused.kind, refused.may_have_sent),
+            (ErrorKind::InvalidRequest, false)
+        );
+        let late = client::call(&calls, &status, Instant::now()).unwrap_err();
+        assert_eq!((late.kind, late.may_have_sent), (ErrorKind::Timeout, false));
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap().unwrap();
+        let gone = on_bus(&status).unwrap_err();
+        assert_eq!(
+            (gone.kind, gone.may_have_sent),
+            (ErrorKind::Unavailable, false)
+        );
+        drop(root);
+
+        // A unit Schedule doesn't list: refused before it reads, nothing done.
+        let (_root, socket, calls, stop, handle) = start(named("pai-other.service"));
+        let before = client::exchange(&socket, &status, Instant::now() + wait).unwrap();
+        let set = json!({
+            "op":"set",
+            "guard":{"store_id":before["store_id"],"revision":before["revision"],"request_id":"r1"},
+            "text":"test timer", "when":{"kind":"after","seconds":60}
+        });
+        let refused = client::call(&calls, &set, Instant::now() + wait).unwrap_err();
+        assert_eq!(
+            (refused.kind, refused.may_have_sent),
+            (ErrorKind::Unavailable, false)
+        );
+        let after = client::exchange(&socket, &status, Instant::now() + wait).unwrap();
+        assert_eq!(after["items"], 0, "{after}");
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap().unwrap();
+    }
+
     /// The service in its own thread with `hook` before each look at its
     /// store worker, and its result.
     fn serve_with(
@@ -988,6 +1117,7 @@ mod tests {
             run_for: Some(Duration::from_secs(5)),
             report_every: REPORT_EVERY,
             request_deadline: REQUEST_DEADLINE,
+            topics_clock: None,
         };
         let result = thread::spawn(move || {
             BEFORE_OWNER_CHECK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));

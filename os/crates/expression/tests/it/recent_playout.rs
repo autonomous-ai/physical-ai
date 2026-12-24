@@ -89,6 +89,7 @@ impl Harness {
                 timing,
                 audio_generation: self.generation,
                 held,
+                ring: pai_msgs::RingTurn::default(),
             })
         } else {
             Input::Voice(timing)

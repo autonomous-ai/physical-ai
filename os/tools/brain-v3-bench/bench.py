@@ -38,6 +38,64 @@ GAP_S = 2.0
 LEASE_RENEW_S = 240  # a live pass renews the lamp's lock this often (its lease is 600 s)
 CARRY_WAIT_S = 45  # after a carried reminder falls due, how long its saying is waited for
 CARRY_EARLY_MS = 20000  # a carried reminder due sooner than this after the round's recorder starts is void
+BUSY_LINES = 2  # in the first live pass of each hour, this many lines are played over a bed of talk
+
+
+def load_room_sound():
+    """hear-m2's room_sound.py beside this file (#11876 c7907855451): plays a line as a case, `busy`, `far` or
+    `heldout`, and returns the line's own start and end in seconds from the call. Missing, every line plays plain."""
+    path = os.path.join(HERE, "room_sound.py")
+    if not os.path.exists(path):
+        return None
+    spec = importlib.util.spec_from_file_location("room_sound", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def plan_cases(ids, number, busy, heldout):
+    """{line id: case} for one live pass (#11876 c7907629237): `far` on one line in every pass, `heldout` on one
+    when its clips are on this Mac (the kept Hey Lamp set's voices that training never saw: no person's own voice
+    is played in the office, the PM's 17:12 on #12233), and `busy` on BUSY_LINES lines when this pass
+    carries the hour's bed of talk. Each turns with the pass number, so every line meets each case in time; no
+    line has two."""
+    out, n = {}, len(ids)
+    if not n:
+        return out
+    wanted = [("far", 0)] + ([("heldout", 2)] if heldout else []) + ([("busy", 1), ("busy", 3)][:BUSY_LINES] if busy else [])
+    for case, shift in wanted:
+        for k in range(n):
+            line = ids[(number + shift + k) % n]
+            if line not in out:
+                out[line] = case
+                break
+    return out
+
+
+def cases_cell(result):
+    """The pass's cases, one per line played as one: case and line, whether the voice took it as called, how it
+    was answered, the cut and the time from the line's end to the lamp's first sound. No words."""
+    by = {x["id"]: x for x in result.get("lines", [])}
+    parts = []
+    for p in result.get("played", []):
+        case = p.get("case")
+        if not case:
+            continue
+        r = by.get(p["id"]) or {}
+        took = "NOT CALLED" if r.get("not_called") else (r.get("outcome") or "not judged")
+        cell = "%s %s: %s" % (case, p["id"], took)
+        if r.get("cut_words"):
+            cell += " %s" % r["cut_words"]
+        if r.get("first_sound_ms") is not None:
+            cell += " %.1f s" % (r["first_sound_ms"] / 1000)  # already from the line's end (lamp_side.analyze)
+        parts.append(cell)
+    return "; ".join(parts)
+
+
+def busy_played(result):
+    """Whether the pass played its bed of talk: a pass that voided (the nap hour, a lamp that can't hear) didn't,
+    so the hour's bed is still due."""
+    return not result.get("void") and any(p.get("case") == "busy" for p in result.get("played", []))
 
 
 class Lamp:
@@ -122,8 +180,8 @@ def wait_done(lamp):
     return False
 
 
-def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, design=None):
-    """One round. design: the_design(), to compare the lamp with it in this round. carry: a line to set last, falling due in the next round. carried: one set in the
+def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, design=None, cases=None, room=None):
+    """One round. cases: {line id: case}, played by room (room_sound) as that case. design: the_design(), to compare the lamp with it in this round. carry: a line to set last, falling due in the next round. carried: one set in the
     round before, {"due_ms", "words"} on the lamp's clock: this round waits for it before its own lines."""
     if in_nap():
         return {"arm": arm, "round": number, "void": "the nap hour"}
@@ -144,10 +202,19 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, des
         text = line["say"] if isinstance(line["say"], str) else line["say"][(number - 1) % len(line["say"])]
         text = with_call(text, args.call)
         _, off = lamp.now_ms()
-        start = time.time() * 1000 + off
-        say(text, args.voice, args.rate)
-        end = time.time() * 1000 + off
+        case = (cases or {}).get(line["id"]) if room else None
+        if case:
+            # The line's own start and end, inside what the case played (a bed of talk begins before it).
+            called_ms = time.time() * 1000 + off
+            line_s, line_e = room.play(case, text, args.voice, args.rate)
+            start, end = called_ms + 1000 * line_s, called_ms + 1000 * line_e
+        else:
+            start = time.time() * 1000 + off
+            say(text, args.voice, args.rate)
+            end = time.time() * 1000 + off
         played.append({"id": line["id"], "start_ms": start, "end_ms": end, "said": text, "tz_min": tz_min})
+        if case:
+            played[-1]["case"] = case
         wait_done(lamp)
         if line.get("then"):
             # The person's answer to what the lamp read back (a task's yes), once it has gone quiet.
@@ -189,6 +256,8 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, des
     if design and out.get("design"):
         out["design"].update({k: design[k] for k in ("contract", "commit")})
     out.update({"arm": arm, "round": number, "call": args.call or "Hey Lamp"})
+    # When each line played, on the lamp's clock, ids and times only: wake_day.py counts calls heard from them.
+    out["played"] = [{k: p[k] for k in ("id", "kind", "case", "start_ms", "end_ms") if k in p} for p in played]
     if carry and any(x["id"] == carry["id"] and x.get("reminder_set") for x in out["lines"]):
         out["carry_due_ms"], out["carry_words"] = carry_due_ms, carry["expect"]["reminder_words"]
     return out
@@ -280,6 +349,11 @@ DESIGN_HEAD = ["flowing", "silent", "no_publisher", "no_reader", "not_yet"]
 LIVE_HEAD += DESIGN_HEAD
 # The lines the voice took as not said to the lamp (a missed wake), counted apart from the build's own result; last again.
 LIVE_HEAD += ["missed_wake"]
+# The room it played in, from pai-name's minute lines (lamp_side.room): median loudness in dB full scale, and the
+# frames pai-name lost. A busy room's pass is reported beside a quiet room's, never read as one; last again.
+LIVE_HEAD += ["room_db", "frames_lost"]
+# The lines played as a case (a bed of talk, from across the room, a person's own call): cases_cell; last again.
+LIVE_HEAD += ["cases"]
 
 
 def task_cell(r):
@@ -358,7 +432,9 @@ def live_row(start, n, state, result):
     row += [live_cell(by[i]) if i in by else "" for i in ("time", "light", "reminder", "look", "task")]
     row += [str(state.get(k)) for k in ("restarts", "health", "hearing")] + [why]
     counts = (result.get("design") or {}).get("counts") or {}
-    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD] + [str(len(missed)) if by else ""]
+    rm = result.get("room") or {}
+    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD] + [str(len(missed)) if by else ""] + \
+        [str(rm.get("loud_p50_db", "")), str(rm.get("frames_lost", ""))] + [cases_cell(result)]
 
 
 def live_table(path):
@@ -439,6 +515,8 @@ def cmd_live(args):
         print("the design can't be read, so the passes have no design counts: %s: %s" % (type(e).__name__, str(e)[:200]), file=sys.stderr)
     n = first = passes_kept(args.out, table_path)
     restarts_before = None
+    room = load_room_sound()
+    last_busy_ms = None  # when the bed of talk last played: room_sound.busy_due says when it's due again (once an hour)
     while not args.passes or n - first < args.passes:
         n += 1
         began, start = time.time(), datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -451,7 +529,13 @@ def cmd_live(args):
             run_dir = "/var/lib/pai-bench/live-%s" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
             try:
                 state = json.loads(lamp.side("state"))
-                result = round_(lamp, args, state["arm"], n, spec, run_dir, design=design)
+                # `heldout` waits for its clips on this Mac (the held-out voices of the kept set), so it's off.
+                now_ms = time.time() * 1000
+                cases = plan_cases([line["id"] for line in spec], n, busy=room.busy_due(last_busy_ms, now_ms), heldout=False) \
+                    if room else {}
+                result = round_(lamp, args, state["arm"], n, spec, run_dir, design=design, cases=cases, room=room)
+                if busy_played(result):
+                    last_busy_ms = now_ms
             except Exception as e:  # any failure voids this pass, not the live test
                 result = {"void": "the pass failed: %s: %s" % (type(e).__name__, str(e)[:200])}
             finally:

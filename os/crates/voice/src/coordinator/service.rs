@@ -1,8 +1,9 @@
 //! The outer service owns no audio. Only a verified physical/software mute, or
-//! on the Controls route a switch that cannot be read (closed, #795), may
-//! create another runtime; faults and cleanup failures never become retries.
+//! on the Controls route a switch that cannot be read (closed, #795) or a
+//! gate that holds capture shut (`gate_senses`), may create another runtime;
+//! faults and cleanup failures never become retries.
 use super::*;
-use crate::service_privacy::{PhysicalMute, SoftwareMute, WaitOutcome, is_unavailable};
+use crate::service_privacy::{GateShut, PhysicalMute, SoftwareMute, WaitOutcome, is_unavailable};
 
 pub(super) fn supervise(
     trace: &mut SessionState,
@@ -35,7 +36,7 @@ pub(super) fn supervise(
         cues,
         termination,
         paths.as_ref(),
-        Path::new(crate::skill_words::INSTALLED),
+        &crate::skill_words::installed_folder(),
         wait,
         active,
     )
@@ -302,6 +303,22 @@ fn run_service_loop(
                 record(
                     trace,
                     json!({"kind":"service_cycle_muted","at_us":monotonic_us(),"cycle":cycle,"reason":reason,"observed_at_us":observed_at_us,"cleanup_verified":true}),
+                )?;
+                flush_cues(trace, cues);
+            }
+            // The gate held capture shut (`gate_senses`): the microphones and
+            // the camera closed as for a mute, and the wait opens again only
+            // on a fresh open from `pai-gate`. A failed cleanup is never
+            // this: `service_privacy::finish` strips the token.
+            Err(error) if error.downcast_ref::<GateShut>().is_some() => {
+                discard_onboarding_checkpoint(trace, checkpoint, "verified_gate_shut_cleanup");
+                let shut = error
+                    .downcast_ref::<GateShut>()
+                    .expect("matched a gate shut");
+                eprintln!("pai-voice: microphones and camera closed: {shut}");
+                record(
+                    trace,
+                    json!({"kind":"service_cycle_muted","at_us":monotonic_us(),"cycle":cycle,"reason":"gate_shut","gate":shut.word,"observed_at_us":shut.observed_at_us,"cleanup_verified":true}),
                 )?;
                 flush_cues(trace, cues);
             }

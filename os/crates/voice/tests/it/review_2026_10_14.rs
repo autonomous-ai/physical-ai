@@ -1,9 +1,9 @@
 //! Review of what changed on the night of 2026-10-14
 //! (`docs/voice-review-2026-10-14.md`): tests only.
 //!
-//! The second look (`pai_voice::second_look`), the note while the person
-//! is still speaking (`pai_voice::called`) and the rule for whom the lamp
-//! answers (`pai_voice::attention`), each with its clock passed in.
+//! The note while the person is still speaking (`pai_voice::called`) and
+//! the rule for whom the lamp answers (`pai_voice::attention`), each with
+//! its clock passed in.
 //! Worker-level tests of the same night are in
 //! `src/provider_worker/tests/review_2026_10_14.rs`.
 //!
@@ -11,42 +11,11 @@
 //! ones that begin `review_sound_` are edges that were tried and held.
 use pai_voice::{
     attention::{Attention, NAME_BEFORE_US, Verdict},
-    called::Called,
+    called::{Called, LEAST_SCORE},
     room_told::Room,
-    second_look::{BEFORE_US, LEAST_SCORE, SecondLook, WAIT_US},
 };
 
 const SECOND: u64 = 1_000_000;
-
-/// Someone calls the lamp plainly ("Hey Lamp", 1.000) and the part that
-/// listens for the name hears a little more of the same line a second
-/// later, faintly (0.91; it says a hearing from 0.9). The voice is sure
-/// someone is speaking only after both: in a busy room a new sound does
-/// not take the turn while an earlier answer is awaited (`floor_held`, up
-/// to 1.8 s), and over the lamp's own voice a start is held to be sure.
-/// Both hearings are inside the 1.5 s before the request began. The model
-/// says nothing to the request. The plain hearing should earn the second
-/// look; only the newest hearing before a request is kept, and a faint one
-/// replaces a plain one, so none is taken. Within a request the plainest
-/// is kept (`the_plainest_hearing_in_a_request_is_the_one_that_counts`);
-/// before it, the newest.
-#[test]
-fn review_a_plain_hearing_just_before_a_request_is_not_lost_to_a_fainter_one_after_it() {
-    let mut look = SecondLook::default();
-    look.name_heard(10 * SECOND, 1.0);
-    // A hearing is said at most 0.8 s after it began and the part then
-    // passes scores over for a second: 1.2 s on is the soonest another
-    // can follow one that was said at once.
-    look.name_heard(11 * SECOND + 200_000, 0.91);
-    let began = 11 * SECOND + 400_000;
-    assert!(10 * SECOND + BEFORE_US >= began, "both are in the window");
-    look.request_began(7, began);
-    assert_eq!(
-        look.finished(7, true, 17 * SECOND),
-        Some(1.0),
-        "a request called plainly by name and left unanswered is owed a second look"
-    );
-}
 
 /// A new session in a busy room, and its first heard request is a line to
 /// someone with a name like the lamp's ("Hey Liam, the meeting moved."):
@@ -83,37 +52,6 @@ fn review_the_lamps_own_second_look_does_not_use_up_a_new_sessions_held_requests
         matches!(verdict, Some(Verdict::Hold(_))),
         "the session's second heard request in a busy room was not held: {verdict:?}"
     );
-}
-
-/// The second look's own turn is not a heard request: whatever comes of
-/// it, and whatever is heard while it is in hand, nothing more is owed
-/// for it. A second look not taken in time is dropped and not taken
-/// later. No loop.
-#[test]
-fn review_sound_a_second_look_is_owed_once_and_its_own_turn_owes_nothing() {
-    let mut look = SecondLook::default();
-    look.name_heard(10 * SECOND, 1.0);
-    look.request_began(1, 10 * SECOND + 300_000);
-    assert_eq!(look.finished(1, true, 15 * SECOND), Some(1.0));
-    assert_eq!(look.due(15 * SECOND + 10_000), Some(1));
-    look.taken();
-    // The lamp's own turn is in hand. The name is heard during it (its
-    // own voice, or anyone's), and the turn ends with nothing said.
-    look.name_heard(16 * SECOND, 1.0);
-    assert_eq!(look.finished(2, true, 20 * SECOND), None);
-    assert_eq!(look.due(20 * SECOND), None);
-    // Owed and never taken: dropped once its moment has gone.
-    let mut look = SecondLook::default();
-    look.name_heard(30 * SECOND, 0.999);
-    look.request_began(3, 30 * SECOND);
-    assert!(look.finished(3, true, 35 * SECOND).is_some());
-    assert_eq!(look.due(35 * SECOND + WAIT_US + 1), None);
-    assert_eq!(look.due(35 * SECOND + 1), None);
-    // The least score is the one the note may lean on, and no less.
-    let mut look = SecondLook::default();
-    look.name_heard(40 * SECOND, LEAST_SCORE);
-    look.request_began(4, 40 * SECOND);
-    assert_eq!(look.finished(4, true, 45 * SECOND), Some(LEAST_SCORE));
 }
 
 /// The note while the person is still speaking is offered once for a

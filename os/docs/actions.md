@@ -46,7 +46,10 @@ The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
 `actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
-calls use it; the voice and `pai-skills` still use the socket.
+calls use it, and so do `pai-skills`' light and level steps, reminders and
+output caps where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
+simulator, the virtual lamp or a Mac, it keeps the socket). The voice
+still uses the socket.
 
 The units keep its folder, `/run/pai-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
@@ -82,8 +85,11 @@ With the exact environment value `PAI_SCHEDULE_TOOLS=on`, Actions appends
 seven Schedule tools to its ordinary catalog. Other values, including `ON`,
 leave its original catalog and dispatch unchanged. Voice separately gates
 the same declarations and routing; enabling Actions alone is insufficient.
-`PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
-`/run/pai-schedule/call.sock` only when enabled. A disabled configuration
+With `--bus-root`, the tools call Schedule's private bus service
+`schedule/call` and take answers only from `pai-schedule.service` (#10152);
+a bus root that cannot be used leaves them on the socket, said once.
+Without one, `PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket,
+defaulting to `/run/pai-schedule/call.sock` only when enabled. A disabled configuration
 does not inspect that setting or connect to Schedule. The product's
 `pai-actions.service` and `pai-voice.service` both set
 `PAI_SCHEDULE_TOOLS=on`.
@@ -358,7 +364,7 @@ What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-
 
 | Whose ask | Who | Held? |
 |---|---|---|
-| A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
+| A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-bridge` (an app on the lamp), `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
 | A skill's run | `pai-skills` | not here: it weighs each run before it begins ([skills.md](skills.md), "Held by the gate"), and a run it let begin may be a reminder's or a warning's, which its asks here don't say |
 | The choice's go | `pai-mind`, when its claim says `skill` | not here: the choice weighed it, and it may be something owed |
 | The lamp's own | every other caller | by `own`, `all`, or its output's own scope |
