@@ -260,8 +260,10 @@ nhật ký ([thought.md](../thought.md)). Nó được cho biết ai đang trong
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói. Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
 
-`Heard::of` điền nó từ câu nói và `world/state`: mọi lời mà `happened` còn giữ từ trước câu đó, trừ
-những gì có `care`. Một gương mặt bị mất dấu rồi tìm lại vẫn là cùng một giọng. Người nói quay về đèn
+`Heard::of` điền nó từ câu nói và `world/state`: mọi lời mà `happened` còn giữ từ trước câu đó. Câu
+nói về việc tự làm hại mình (`care`) và lời đáp lại nó cũng được kể, như dòng suy nghĩ vẫn được nghe: thiếu
+chúng, câu tiếp theo của cuộc nói chuyện ấy hầu như bị coi là nói với người khác (#12831). Câu `care` do giọng nói
+tự nói không có lời ở đó, nên chỉ được kể là đèn đã nói một câu. Một gương mặt bị mất dấu rồi tìm lại vẫn là cùng một giọng. Người nói quay về đèn
 thế nào chỉ được kể khi biết gương mặt nào đã nói; không biết thì câu đó là của "somebody".
 
 Mô hình trả lời bằng một từ: `lamp`, `person`, `phone`, `self`, `pet` hoặc `radio`. Từ trọn vẹn đầu tiên
