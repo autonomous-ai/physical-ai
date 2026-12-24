@@ -549,13 +549,26 @@ pub fn said_by(who: Option<pai_msgs::PersonSlot>, world: Option<&Value>) -> Said
     }
 }
 
+/// The face seen saying a line: its place, and the eyes' own id of it, from a voice that says one.
+type Face = (Option<pai_msgs::PersonSlot>, Option<String>);
+
+/// Whether two are the same face: by the eyes' id, as another can take the same place (contract
+/// 0.137), or by the place from a voice that says no id.
+fn same_face(one: &Face, other: &Face) -> bool {
+    match (&one.1, &other.1) {
+        (Some(one), Some(other)) => one == other,
+        (None, None) => one.0 == other.0,
+        _ => false,
+    }
+}
+
 /// Who was seen saying each line still open. `hearing/line` says the place at once when the eyes
 /// see who speaks, and the words up to seconds later, when that place may be somebody else's: so
 /// [`said_by`] is settled as the place is first said, and only its word is kept.
 #[derive(Debug, Default)]
 pub struct Sayers {
-    /// Each line, the place last said for it, and who that was.
-    open: Vec<(String, Option<pai_msgs::PersonSlot>, SaidBy)>,
+    /// Each line, its face last said (`hearing/line`'s `who` and `face`), and who that was.
+    open: Vec<(String, Face, SaidBy)>,
 }
 
 impl Sayers {
@@ -564,13 +577,16 @@ impl Sayers {
     pub fn saw(&mut self, line: &pai_msgs::HearingLine, world: Option<&Value>) -> SaidBy {
         let held = self.open.iter().position(|(id, ..)| *id == line.line);
         let kept = held.map(|at| self.open.remove(at));
+        let face = (line.who, line.face.clone());
+        let kept = kept.filter(|(_, was, _)| same_face(was, &face));
         let by = match kept {
-            Some((_, who, by)) if who == line.who => by,
+            // Somebody who wasn't the nearest, and couldn't be told, may be by now.
+            Some((.., by)) if by != SaidBy::Unknown => by,
             _ if line.r#final => SaidBy::Unknown,
             _ => said_by(line.who, world),
         };
         if !line.r#final {
-            self.open.push((line.line.clone(), line.who, by));
+            self.open.push((line.line.clone(), face, by));
             // A line whose end was lost is let go.
             keep_newest(&mut self.open, MOST_KEPT);
         }

@@ -364,6 +364,40 @@ fn a_line_is_said_by_who_was_there_as_it_was_said() {
     assert_eq!(last(&mut sayers, "l-4", None), SaidBy::Unknown);
 }
 
+/// Another face can take the same place while a line is open, and a face can change its place: the
+/// eyes' own id tells them apart (contract 0.137; Reviewer 1 on `448e1bc5b9`).
+#[test]
+fn a_line_is_said_by_the_face_and_not_by_its_place() {
+    use crate::stream::Sayers;
+    use pai_msgs::memory_note::SaidBy;
+    let line = |id: &str, who: u8, face: &str, over: bool| -> pai_msgs::HearingLine {
+        serde_json::from_value(json!({"line": id, "final": over, "called": {"open": false},
+            "who": who, "face": face, "start_us": 5}))
+        .unwrap()
+    };
+    let guest = json!({"people": [{"known": false}]});
+    let owner = json!({"people": [{"known": true}, {"known": false}]});
+    let mut sayers = Sayers::default();
+    // The guest's face, then the owner's, both in place 0.
+    sayers.saw(&line("l-1", 0, "f-guest", false), Some(&guest));
+    sayers.saw(&line("l-1", 0, "f-owner", false), Some(&owner));
+    let over = line("l-1", 0, "f-owner", true);
+    assert_eq!(sayers.saw(&over, Some(&guest)), SaidBy::Known);
+    // The guest is second by the time the words come: still the guest.
+    sayers.saw(&line("l-2", 0, "f-guest", false), Some(&guest));
+    let over = line("l-2", 1, "f-guest", true);
+    assert_eq!(sayers.saw(&over, Some(&owner)), SaidBy::Other);
+    // The owner was behind somebody, and came nearest while still speaking.
+    sayers.saw(&line("l-3", 1, "f-owner", false), Some(&guest));
+    sayers.saw(&line("l-3", 0, "f-owner", false), Some(&owner));
+    let over = line("l-3", 0, "f-owner", true);
+    assert_eq!(sayers.saw(&over, Some(&guest)), SaidBy::Known);
+    // The final line names a face the open one never did.
+    sayers.saw(&line("l-4", 0, "f-guest", false), Some(&guest));
+    let over = line("l-4", 0, "f-owner", true);
+    assert_eq!(sayers.saw(&over, Some(&owner)), SaidBy::Unknown);
+}
+
 /// A note goes out with who was seen saying the line it names, never with what the model wrote of
 /// that (contract 0.130). One that names no line says nothing of it when lines were told, and that
 /// it is nobody's words when none was.

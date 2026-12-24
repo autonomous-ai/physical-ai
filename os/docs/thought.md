@@ -127,7 +127,7 @@ moment, made of:
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the words and how they sounded, and in the place of `who`, which means nothing once the face has
   gone, `said_by`: `someone you know`, `someone you don't know` or `you didn't see who` (contract
-  0.130; `stream::Sayers`, settled as `hearing/line` first says the place, seconds before the words; of anybody
+  0.130; `stream::Sayers`, settled as `hearing/line` first says the face, seconds before the words, and kept by the eyes' own id of it (`face`, contract 0.137); of anybody
   but the nearest `pai-world` doesn't look, so that is `you didn't see who`), with whether it
   called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
   out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
