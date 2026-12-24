@@ -639,6 +639,9 @@ pub struct Mind {
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
+    /// The work going, for the next line, once the person was asked which to stop
+    /// ([`tasks::which_note`]).
+    which: std::sync::Mutex<Option<Value>>,
     /// The reminder or timer that is due ([`owed`]).
     owed: std::sync::Mutex<Option<owed::Owed>>,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
@@ -981,6 +984,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
+            which: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
         })
@@ -1401,7 +1405,15 @@ impl Mind {
             } else {
                 false
             };
+            if let Some(going) = self.which.lock().ok().and_then(|mut which| which.take()) {
+                system.push_str("\n\n");
+                system.push_str(&tasks::which_note(&going));
+            }
             tools.extend(tasks::tools(waiting));
+            // Nobody asked for anything to be stopped.
+            if line.is_note() {
+                tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);
+            }
         }
         let mut ask = Ask::line(&system, &line.words, tools);
         // The first round may ask acts; the second only words what they came to, and is not called
@@ -1882,7 +1894,10 @@ impl Mind {
                 continue;
             }
             if let Some(tasks) = &self.tasks
-                && matches!(call.name.as_str(), tasks::START_TASK | tasks::CONFIRM_TASK)
+                && matches!(
+                    call.name.as_str(),
+                    tasks::START_TASK | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                )
             {
                 let ask = format!("{id}-a{}", at + 1);
                 let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
@@ -2074,6 +2089,8 @@ impl Mind {
         Some((act("accepted"), Some(offer)))
     }
 
+    /// [`tasks::STOP_TASK`] is asked at once, on the person's word alone.
+    ///
     /// A task function the model called: its act for the decision (the answer's code as its
     /// setting) and what the model is told. [`tasks::START_TASK`] with its work is prepared by
     /// pai-tasks; any offer before it is let go first, whatever the prepare's answer, and the new
@@ -2106,6 +2123,47 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if call.name == tasks::STOP_TASK {
+            // A number that is none is never taken as "the only one going".
+            let task = match &call.args["task"] {
+                Value::Null => None,
+                given => match given.as_u64().filter(|task| *task > 0) {
+                    Some(task) => Some(task),
+                    None => {
+                        return (
+                            None,
+                            serde_json::json!({"ok": false, "why": "no_such_work"}),
+                        );
+                    }
+                },
+            };
+            let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
+            let (setting, told) = match stopped {
+                Ok(Ok(result)) => {
+                    let mut told = serde_json::json!({"ok": true});
+                    for key in ["stop", "work"] {
+                        told[key] = result[key].clone();
+                    }
+                    ("accepted".to_owned(), told)
+                }
+                Ok(Err(not)) => {
+                    let why = tasks::short_code(&not.why);
+                    let mut told = serde_json::json!({"ok": false, "why": why});
+                    if let Some(going) = not.going {
+                        told["going"] = going.clone();
+                        if let Ok(mut which) = self.which.lock() {
+                            *which = Some(going);
+                        }
+                    }
+                    (why, told)
+                }
+                Err(_) => (
+                    "failed".to_owned(),
+                    serde_json::json!({"ok": false, "why": "failed"}),
+                ),
+            };
+            return (Some(Act::new("tasks", "stop", Some(setting))), told);
+        }
         let (verb, outcome) = if call.name == tasks::START_TASK {
             let Some(task) = call.args["task"]
                 .as_str()

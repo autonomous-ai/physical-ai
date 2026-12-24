@@ -638,6 +638,8 @@ impl ActRequest {
     pub const TOPIC: &str = "act/request";
     /// A task's arg that starts work: the id of the ask that offered it.
     pub const START: &str = "start";
+    /// A task's arg that stops work under way: its number, or `true` for the only one going.
+    pub const STOP: &str = "stop";
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
@@ -693,6 +695,13 @@ impl ActRequest {
                 Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
                 Some(_) => return invalid("args.start is an ask's id".into()),
                 None => {}
+            }
+            let stop = self.action.args.get(Self::STOP);
+            if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {
+                return invalid("args.stop is a work's number, or true".into());
+            }
+            if stop.is_some() && self.action.args.contains_key(Self::START) {
+                return invalid("a task starts work or stops it".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());

@@ -61,6 +61,7 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
+TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
@@ -137,6 +138,8 @@ SCENES = {
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
+    "task-stop": dict(file="task-stop.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_STOP_MODEL)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),

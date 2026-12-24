@@ -228,6 +228,19 @@ def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask=
     return r
 
 
+def task_stop_scene(stop="accepted", ended="cut", twice=False, early=False):
+    """The yes at 10 s runs the work, the line at 20 s stops it, and the tasks end the run at 20.6 s."""
+    r = task_scene(ended="cut" if early else None)
+    r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop that task.", "finished": True})
+    r.add(20.5, "mind/decision", {"id": "d3", "cause": "line", "cause_id": "l3", "said": True, "quiet": None,
+                                  "acts": [{"actor": "tasks", "verb": "stop", "setting": stop}]})
+    if ended and not early:
+        r.outcome(20.6, "d2-a1", "l2", took_ms=10000, who="tasks", what="run", outcome=ended)
+        if twice:
+            r.outcome(20.7, "d2-a1", "l2", took_ms=10100, who="tasks", what="run", outcome=ended)
+    return r
+
+
 def expect(name, got, status, needle=None):
     code, printed = got
     ok = code == status and (needle is None or needle in printed)
@@ -2415,6 +2428,12 @@ def main():
     expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
 
     expect("task: passes", task_scene().run("task"), 0)
+    expect("task-stop: passes", task_stop_scene().run("task-stop"), 0, "PASS run-cut")
+    expect("task-stop: a stop refused fails", task_stop_scene(stop="which").run("task-stop"), 1, "FAIL stopped")
+    expect("task-stop: work that ends by itself fails", task_stop_scene(ended="did").run("task-stop"), 1, "FAIL run-cut")
+    expect("task-stop: work that goes on fails", task_stop_scene(ended=None).run("task-stop"), 1, "FAIL run-cut")
+    expect("task-stop: told twice fails", task_stop_scene(twice=True).run("task-stop"), 1, "FAIL run-cut")
+    expect("task-stop: ended before the line fails", task_stop_scene(early=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task: a refused offer fails", task_scene(offered="untrusted").run("task"), 1, "FAIL offered")
     expect("task: a run on the ask itself fails", task_scene(run_early=True).run("task"), 1,
            "FAIL nothing-before-the-yes")

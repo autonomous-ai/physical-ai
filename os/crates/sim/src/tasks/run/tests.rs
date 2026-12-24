@@ -3,6 +3,7 @@
 //! `robot/outcome` as pai-tasks tells it.
 use super::super::{Doors, RUN, RUN_TYPE, Store};
 use pai_act::tasks::{TaskAsk, Work};
+use pai_act::turns::Which;
 use pai_bus::service::Caller;
 use pai_bus::{Bus, action, service};
 use pai_msgs::{Actor, Claim, Priority, RobotOutcome, TaskStatus, TaskStep, Went};
@@ -75,7 +76,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
             )
         },
     );
-    assert_eq!((doors.reads.len(), doors.runs.is_some()), (3, true));
+    assert_eq!((doors.reads.len(), doors.runs.is_some()), (6, true));
     let store = Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -97,6 +98,19 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         // The yes: run, and the same work again is never asked, as its offer is spent.
         let ran = work.start(&ask("d-2-a1", "l-2"), "d-1-a1");
         let again = work.start(&ask("d-3-a1", "l-3"), "d-1-a1");
+        // Two going and none named: neither is stopped. Named, that one is.
+        work.start(&ask("d-4-a1", "l-4"), "d-1-a2")
+            .map_err(|not| not.why)?;
+        let which = work.stop(&ask("d-5-a1", "l-5"), Which::Only).unwrap_err();
+        let going = which.going.ok_or(which.why)?;
+        assert_eq!(
+            (&going[0]["work"], &going[1]["work"]),
+            (&"tidy my notes".into(), &"water the plants".into())
+        );
+        let named = Which::Task(going[1]["task"].as_u64().unwrap());
+        let stopped = work.stop(&ask("d-6-a1", "l-6"), named).unwrap();
+        assert_eq!(stopped["stop"], "stopped");
+        assert_eq!(stopped["work"], "water the plants");
         Ok::<_, String>((ran, again))
     });
     while !asker.is_finished() {
@@ -110,7 +124,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     // Each run ask ends once; the run that was taken once its news has ended.
     let mut told = Vec::new();
     let until = Instant::now() + Duration::from_secs(8);
-    while told.is_empty() && Instant::now() < until {
+    while told.len() < 2 && Instant::now() < until {
         doors.tick(&store, &steps, &status);
         if let Some(message) = outcomes.recv(Duration::from_millis(20)).unwrap() {
             let outcome: RobotOutcome = message.parse().unwrap();
@@ -133,8 +147,18 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         .collect();
     assert_eq!(
         ends,
-        vec![("d-2-a1", Some("l-2"), Actor::Tasks, "run", Went::Did, None),],
-        "only what was started ends here, once"
+        vec![
+            (
+                "d-4-a1",
+                Some("l-4"),
+                Actor::Tasks,
+                "run",
+                Went::Cut,
+                Some("cancelled")
+            ),
+            ("d-2-a1", Some("l-2"), Actor::Tasks, "run", Went::Did, None),
+        ],
+        "what was started ends once: the stopped one at once, the other by itself"
     );
     assert!(outcomes.recv(Duration::from_millis(100)).unwrap().is_none());
     drop((doors, outcomes, bus));

@@ -223,8 +223,19 @@ pub enum Ask {
         line: Option<String>,
         work: String,
         start: Option<String>,
+        /// Work under way to stop, for the person: which, or the only one going.
+        stop: Option<Which>,
         priority: Priority,
     },
+}
+
+/// The work a stop is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    /// The only one going.
+    Only,
+    /// By pai-tasks' number.
+    Task(u64),
 }
 
 impl Ask {
@@ -1324,6 +1335,10 @@ impl Turns {
             }
             ActionKind::Task => {
                 let start = action.args.get(ActRequest::START).and_then(Value::as_str);
+                let stop = action.args.get(ActRequest::STOP).map(|stop| {
+                    let task = stop.as_u64();
+                    task.map_or(Which::Only, Which::Task)
+                });
                 let work = request.work.as_deref().unwrap_or(what).trim();
                 (start.is_some() || !work.is_empty()).then(|| Ask::Task {
                     id,
@@ -1332,6 +1347,7 @@ impl Turns {
                     line: heard_line(request).or(cause),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
+                    stop,
                     priority,
                 })
             }

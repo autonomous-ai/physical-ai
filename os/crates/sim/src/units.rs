@@ -411,7 +411,7 @@ mod tests {
         {
             let (folder, bus) = (dir.join("tasks"), bus.clone());
             std::thread::spawn(move || {
-                let _ = crate::tasks::serve(&folder, &bus, &bus);
+                let _ = crate::tasks::serve(&folder, &bus, &bus, crate::tasks::LASTS);
             });
         }
         let served = root.join("tasks/status/request/subs/service.sock");

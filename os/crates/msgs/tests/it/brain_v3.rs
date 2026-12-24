@@ -1892,7 +1892,7 @@ fn an_impulse_decisions_by_and_answers_are_bounded() {
     assert!(asked_in_words.check().is_err());
 }
 
-/// Contract 0.6: a tasks act (`prepare`, `run`, `cancel`) says one code,
+/// Contract 0.6: a tasks act (`prepare`, `run`, `stop`, `cancel`) says one code,
 /// `accepted` or its refusal's, and never its target.
 #[test]
 fn a_tasks_act_says_one_code_and_never_its_target() {
@@ -1901,6 +1901,7 @@ fn a_tasks_act_says_one_code_and_never_its_target() {
             {"actor": "tasks", "verb": "prepare", "setting": "accepted"},
             {"actor": "tasks", "verb": "run", "setting": "no_yes"},
             {"actor": "tasks", "verb": "cancel"},
+            {"actor": "tasks", "verb": "stop", "setting": "which"},
             {"actor": "body", "verb": "move", "setting": "nod"}]}))
     .unwrap();
     assert_eq!(read.check(), Ok(()));

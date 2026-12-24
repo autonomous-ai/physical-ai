@@ -133,6 +133,8 @@ Long work goes to the lamp's agent only on the person's yes (R12, [the mind's ch
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
 
+**Stopped again: `task-stop`.** "Hey Lamp, stop that task." 11 s after the yes, with `--tasks-for 60`, so the work is still going. No yes is asked for a stop. `under-way`: one run began before the line. `stopped`: the line's decision has an act of the tasks `stop`, `accepted`. `run-cut`: the run ends once, `cut`, after the line; it says how long that took.
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

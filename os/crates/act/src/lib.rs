@@ -1623,11 +1623,18 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let work = match &ask {
-                turns::Ask::Task { line, start, .. } => Some(Ended {
+                turns::Ask::Task {
+                    line, start, stop, ..
+                } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: if start.is_some() { "run" } else { "prepare" }.to_owned(),
+                    what: match (start, stop) {
+                        (_, Some(_)) => "stop",
+                        (Some(_), None) => "run",
+                        (None, None) => "prepare",
+                    }
+                    .to_owned(),
                 }),
                 _ => None,
             };
@@ -1838,6 +1845,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             work,
             start,
+            stop,
             priority,
         } => {
             let asked = tasks::TaskAsk {
@@ -1848,6 +1856,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
+            if let Some(which) = stop {
+                return stopped(tasks.stop(&asked, which));
+            }
             match start {
                 None => match tasks.offer(&asked, &work) {
                     // Nothing started: the asker still has to ask the person.
@@ -1873,6 +1884,28 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         }
         // The light is sent at once.
         Ask::Light { .. } => Replied::refused("not_here"),
+    }
+}
+
+/// How a stop of work went, as `pai-tasks` said it: the asker is told in its own words, and the
+/// ask ends here, since `pai-tasks` tells only the work's end.
+fn stopped(said: Result<Value, tasks::NotStopped>) -> Replied {
+    match said {
+        Ok(result) => Replied {
+            result: Some(result),
+            ends: Some(Went::Did),
+            ..Replied::taken()
+        },
+        Err(not) => Replied {
+            // Sent, and not known to have stopped anything yet.
+            ends: Some(if not.sent {
+                Went::Failed
+            } else {
+                Went::Dropped
+            }),
+            result: not.going.map(|going| json!({"going": going})),
+            ..Replied::refused(&not.why)
+        },
     }
 }
 

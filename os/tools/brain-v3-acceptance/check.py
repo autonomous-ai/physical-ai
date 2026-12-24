@@ -29,7 +29,7 @@ import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
-          "task",
+          "task", "task-stop",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
@@ -943,6 +943,29 @@ def scene_task(messages, report, args, requests):
         report.check(bool(settled), "news-settled",
                      f"world/state says none running again (n={settled[0].n})" if settled
                      else "world/state still says a task running at the recording's end")
+
+
+def scene_task_stop(messages, report, args, requests):
+    """Work under way is stopped by the person's word alone. One run begins on the yes; the first decision after the
+    line that stops it has an act of the tasks `stop`, `accepted`; and the run then ends once, `cut`, from the tasks."""
+    lines = heard_lines(messages)
+    stops = [m for m in lines if "stop" in m.payload["text"].lower()]
+    if not report.check(bool(stops), "the-stop", f"heard at n={stops[0].n}" if stops else "no line that stops it"):
+        return
+    line = stops[0]
+    decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
+    began = [m for m in decisions if m.n < line.n and ("run", "accepted") in task_acts(m)]
+    report.check(len(began) == 1, "under-way", f"one run began before it ({ns(began)})" if len(began) == 1
+                 else f"{len(began)} runs began before the stop")
+    stopped = [m for m in decisions if m.n > line.n and ("stop", "accepted") in task_acts(m)]
+    report.check(len(stopped) == 1, "stopped", f"the stop's own decision stopped it ({ns(stopped)})" if len(stopped) == 1
+                 else f"acts of the tasks after the stop: {[task_acts(m) for m in decisions if m.n > line.n]}")
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+            and (m.payload.get("what") or "").partition(".")[0] == "run"]
+    cut = len(ends) == 1 and ends[0].n > line.n and ends[0].payload.get("outcome") == "cut"
+    report.check(cut, "run-cut", f"the run ended `cut`, {(ends[0].at_us - line.at_us) / 1e6:.1f} s after the line" if cut
+                 else f"the runs the tasks ended: {[(m.n, m.payload.get('outcome')) for m in ends]}"
+                 f" (wanted one, `cut`, after n={line.n})")
 
 
 # The stream (Dec 22 design): `thought/step`, what reaches the actors, and the first minute.

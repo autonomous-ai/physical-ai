@@ -57,8 +57,8 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
-pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare` and
-`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The voice
+pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
+`tasks/run`, `tasks/tasks_now`, `tasks/get_task` and `tasks/stop` beside Voice, on Voice's route; not `tasks/cancel`. The voice
 holds the yes before a confirm. For pai-act, which carries what
 the stream asks too, and the stream steps on everything it hears and sees,
 pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
@@ -7315,7 +7315,7 @@ and the install (part 2) are needed for a real run.
 
 #### A person's stop of a running task (`stop`)
 
-The voice's "stop that task" is the tasks part's `stop` op:
+A person's "stop that task" is the tasks part's `stop` op:
 `{"op":"stop","guard":<guard>,"id":<task id>}`, guarded as `cancel` (the
 store's id, a revision, a fresh request id), on the voice's socket only
 (below). Unlike every other mutation, its revision may be stale: a running
@@ -9321,175 +9321,26 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 
 ### Stop that task (`stop_agent_task`)
 
-The person can ask the lamp to stop work handed over that is still going
-("stop that task", "cancel the poem one"). This is the voice's half
-(`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
-voice always declares `stop_agent_task` with the tasks part (#8995), on its
-own: `tasks_now` needs `PAI_TASKS_NOW`. The stop sees only the speaker's
-own work (`task_stop::handed_by`): work this voice started on the yes of
-the lamp's owner, heard (`agent_tasks::Asker::person`, from
-`services::owner_of`; in the private room, whoever speaks), when the
-speaker is that owner. Another person's going work is never read, named,
-asked about or stopped, by no words, "that one", its words or its id
-("Nothing you asked for is running right now." when only theirs is
-going). A speaker not known as the owner hears "I can only stop work for
-the person who asked for it, and I can't tell who's asking." and nothing is
-read. Who started what is kept in memory, the last 64: work started before
-a restart, or from elsewhere, is nobody's to stop by voice. With
-`PAI_PRIVATE_ROOM=on`, as in the product, every speaker counts as the
-owner, so anyone in the room hears of and can stop the work the voice
-started; the owner-only rule holds only with `PAI_PRIVATE_ROOM` off. Test:
-`task_stop::tests::stop_only_the_speakers_own_work`. `PAI_TASKS_NOW=on` adds `tasks_now` beside it; both
-find the work going in the same record. The product unit leaves
-`PAI_TASKS_NOW` off. Without the tasks part
-it is not declared and never run, and a spoken stop is never handed to the
-model (`Place::stops`, the second route's `task_stops`). Test:
-`agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Its
-description tells the model to call it for a stop ask even when it is not
-sure any work is going, since the answer says "Nothing is running right
-now." then: without that, with nothing handed over, the model skipped the
-tool and asked back about an app's workout instead (#8995 B1, lamp-b028,
-4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
-unchanged: it drops that task, and the model is not called.
+The person can ask the lamp to stop work an agent is doing ("stop that task",
+"cancel the poem one"). The talk's model has `stop_agent_task` for it
+(`mind/src/tasks.rs`), offered with the tasks part. The call goes to `pai-act`
+as a `task` with `args.stop` ([act.md](act.md), "Work for the agent"), which
+asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then
+`tasks/stop`.
 
-- **A stop said over the lamp's answer, or just after it.** With
-  `PAI_SPOKEN_STOP_ENDS=on` a short stop said there ("Stop.", "Stop it.")
-  ends it, with nothing said and the model not asked (not-speech.md).
-  A stop that names the agent's work goes to the model instead, so "Stop
-  that task." just after "I'm still getting ready; I'll start in a moment."
-  calls `stop_agent_task` and never claims a stop that did not happen. That
-  holds only while the tasks part is set up and work this voice handed over may
-  still be going (`agent_tasks::work_handed`, kept in memory, so the check
-  reads nothing). Naming the work (`spoken_stop::names_agent_work`) means
-  "the", "that", "this", "my" or "your", then up to three words naming it,
-  then "task", "tasks", "job", "research", "agent" or "work" (or "the
-  agent's work"), ending the line, with only "now", "please" or "for me"
-  after it. So "Stop the solar battery task." names it (the Reviewer's P2 4
-  on #8996). "One" names it only with words between: "Stop the solar
-  battery one." does, and "Stop that one." does not, because "that one" is
-  as likely the lamp's own story. A word such as "about", "at", "me" or
-  "telling" between them means the phrase is not the stop's object.
-  "Stop, I need to work", "Stop talking about work", "Stop the job talk"
-  and "Stop the task talk now" are stops of the lamp's talk. With
-  no tasks part, or no work going, the stop gets the fixed line,
-  the conversation is closed and an ask with the agent is forgotten (the
-  Reviewer-lead's P2 on #8996).
-
-- **Arguments.** `which` holds the person's words for the work ("the poem
-  one"). `task` holds the `work_id` its hand-over answered. Both are
-  optional.
-- **Which work.** The voice reads `tasks_now`, then `get_task` for every
-  piece of work going (its `state` `working`, `starting`, `installing`,
-  `needs_input`, `unknown`, or `queued`: confirmed work still in the tasks
-  part's dispatch queue, the Reviewer's P2 5 on #8996),
-  all at once, not one after another. Any other state, including one the
-  voice doesn't know, is not going. A queued task gets the same `stop`, and
-  its `not_started` answer is "Okay, I won't start it." The voice's other
-  readers of `tasks_now` take `queued` as neither at work nor over:
-  `tasks_now` tells it as "waiting its turn, not handed over yet", with no
-  `told` and no `quiet_for`, and `harness_status` counts only
-  `working` work. A skill's make brief
-  is never counted. Nor is work whose `get_task` fails, since it may be a
-  make brief: it is never offered or stopped. If that is the only work
-  going, the lamp says "I couldn't stop it just now.", never "Nothing is
-  running right now." If more than one piece of work is going and one of
-  them can't be read, a stop chosen by words alone ("stop that task", "the
-  parser one") is not taken as the one that reads, since it may mean the
-  other. The model is told to ask whether the person means the one that
-  reads. Its `task` id still stops it (the Reviewer-lead's P3 3 and the
-  Reviewer's P2 1 on #8996). A `task` counts only when it is one of that
-  work going. An id for a make brief, for work already over, or for none at
-  all stops nothing, and never stops another task in its place, whatever
-  `which` matches. The model is told to ask about the work that is going.
-  So is a `task` that is given but is no work id ("not-a-work-id", -7, 7.5,
-  `true`; the Reviewer's P2 4 on #8996), and a `which` that is not words
-  (`{"which":7}`): neither is read as left out, so neither stops the only
-  work going. A `task` left out, null or blank is no id.
-  "That one", or no content words, means the only work going. Words single
-  out the work whose ask holds every one of them, a word counting in either
-  form of a common English inflection: a plural -s, -es or -ies/-y, -ing,
-  -ed, or a possessive 's ("the solar battery one" for "solar batteries",
-  "fixing" for "Fix", from the lamp row on #8996). A stem only matches a
-  word alike once stemmed, never as a prefix: "the planning one" is not
-  "Planet facts for my kid". Words that match only in
-  part ("the Paris trip" for "Plan the London trip") are asked about, never
-  taken as the best match. An agent's name never counts as such a word.
-  Several pieces of work going, with no words that single one out, get
-  `{"which":[…],"work_ids":[…],"next":…}`: the model asks which one, naming
-  each by its own ask (its label, at most 60 characters) and never by its
-  agent, then calls again with the chosen one's `task` id. With none going,
-  the lamp says "Nothing is running right now."
-- **The stop.** The voice sends `{"op":"stop","guard":<guard>,"id":<id>}`
-  on the tasks part's trusted `voice.sock`, the only socket that takes a
-  stop, on a thread of its own, its guard from `tasks_now`'s own reply (its
-  `store_id` and `revision`): a stop needs no fresh revision, so no
-  `status` is read first. A tasks part from before that answers a stale
-  guard `conflict`; the voice then reads `status` and asks once more with
-  a fresh guard and request id, never more.
-  That thread reads the answer for up to `STOP_READ` (33 s), past the 32 s
-  the tasks part can take (`STOP_REQUEST_DEADLINE`: up to 30 s for the
-  engine's confirmation, `STOP_CONFIRM_MOST`, and its reply), and asks again only while the store is not sure. The
-  call has one foreground budget of `STOP_WAIT` (3 s), or less if its own
-  deadline is shorter, for the reads and the wait together. The stop's
-  answer is waited for only what the reads left (the Reviewer's P2 7 on
-  #8996), so the turn is never held for the engine. With no answer by then,
-  the stop was still sent, so the lamp says it is not yet confirmed. The
-  reads (`tasks_now` and every `get_task`) share that same 3 s budget, so a
-  read slower than that ends as unread: no record means the tasks part was
-  not reached, and an ask not read in time is never offered or stopped.
-  The socket is connected on the stop's own thread, never the caller's (on
-  Linux a connect to a socket whose listen backlog is full blocks with no
-  timeout), and the thread says first whether it connected. If `voice.sock`
-  is missing or nobody listens on it, nothing is sent: the outcome is
-  `unsent`, the lamp says "I couldn't stop it just now.", never "I asked it
-  to stop", and the task is let go (the Reviewer's P3 on #8996). If the
-  connect has not finished within the budget, the stop may yet be sent:
-  the outcome is `unsure`, the lamp says "I tried to stop it, but I can't
-  tell yet whether it worked.", and the task stays kept as asked until the
-  thread finds the connect failed. The late answer is still read and
-  journalled, and it is never said. `stop` is read at the top level of
-  the answer, else inside `data`.
-- **One at a time.** Only one stop per task is in flight
-  (`task_stop::InFlight`). Another stop of the same task meanwhile answers
-  `unconfirmed` at once, because the first is asked and not yet confirmed.
-  It gets no thread and no exchange of its own. At most
-  `task_stop::MOST_IN_FLIGHT` (4) stops of different tasks are in flight at
-  once; past that a stop is refused at once ("I couldn't stop it just
-  now."). Nothing joins these threads at shutdown: each holds only a socket
-  read bounded by `STOP_READ`, and the tasks part finishes a stop it was
-  sent whether or not its answer is read.
-- **What the lamp says** (`skill_words::STOP_*_LINE`). The model is told
-  to say one line, once, and nothing else:
-
-  | `stop` answer | Line |
-  |---|---|
-  | `stopped` | "Okay, I stopped it." |
-  | `unconfirmed`, or no answer in time | "I asked it to stop, but I couldn't confirm it yet." |
-  | `unsure` (the trusted socket did not connect in time) | "I tried to stop it, but I can't tell yet whether it worked." |
-  | `unresolved` (the tasks part took the stop but sent nothing to the engine yet) | "I tried to stop it, but I can't tell yet whether it worked." Kept as asked, like `unsure` |
-  | `not_started` | "Okay, I won't start it." |
-  | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
-  | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |
-  | `not_running` | "That one had already finished." |
-  | error `busy` (being handed over right now, or the tasks part's stops at their cap; nothing was asked) | "I can't stop it just this second. Ask me again in a moment." |
-  | a refusal, an op this tasks part doesn't know, or `unsent` (`voice.sock` not reached) | "I couldn't stop it just now." |
-
-  No line names an agent, an engine or a code.
-- **Task news stays quiet.** A task that ends `stopped_by_person` (as the
-  observation's `code`, `reason` or last words, or the dispatch's `code`)
-  is never told as stopped or failed, and never retold
-  (`task_stop::ended_quietly`). So is the hand-over's failure of a task this
-  voice asked to stop (`hand_over_ended_quietly`). A task this voice asked
-  to stop that ended `stopped` with no `stopped_by_person` (its stop never
-  confirmed) is told as stopped (the Reviewer's P2 3 on #8996); if it
-  failed anyway, the failure is told as any failure; if it finished anyway,
-  it is told as done. The task
-  is kept as asked to stop before the stop is sent, so the tasks part can
-  never write it stopped while the answer is still awaited and have the
-  news tell it. It is let go again when the answer says nothing was stopped
-  (`not_running`, `cannot_stop`, `remote`, `busy`, `unsent` or a refusal); it is kept
-  for `stopped`, `unconfirmed`, `unsure` and `not_started` (the Reviewer-lead's P3 2
-  on #8996).
+- **A stop needs no yes,** and nobody is asked who they are: whoever talks to
+  the lamp may stop work, whoever started it, here or in the app.
+- **Several going, and none named:** nothing is stopped. The model is given each
+  with its number and its words, and asks which. The person's next line is
+  answered with that list beside it, so it can be stopped by its number. A
+  number that isn't going, or is none, stops nothing.
+- **What the lamp says is what came of it:** `stopped`, `not_started`, or a
+  refusal's code (`nothing_running`, `which`, `remote`, `cannot_stop`,
+  `not_running`). A stop the engine hasn't confirmed within `TASK_LIMIT` (3.5 s)
+  is `unconfirmed`, never told as stopped; the tasks part goes on with it.
+- **The end is no news.** Work that ends `stopped_by_person` is not told again by
+  the task news (`task_asked::says_stopped_by_person`), also when its stop was
+  first told as unconfirmed. Work that failed or finished anyway is told.
 - **A stop lost track of is told as such.** A task whose unresolved stop
   expired ends `failed` with pai-tasks' `direct::LOST_TRACK` as its last
   words (matched by that exact text, `task_news::LOST_TRACK_WORDS`: no code
@@ -9499,70 +9350,6 @@ unchanged: it drops that task, and the model is not called.
   without it), never the `stopped` words, never "What it last said", and
   never the short "has stopped" line (the Reviewer's P2 1 on #8996). Test:
   `task_news::tests::a_task_whose_stop_was_lost_track_of_is_told_so`.
-- **A late confirmation is told once.** On the lamp, Hermes confirmed a
-  stop 3.74 s after the call, past the 3 s budget: the lamp had said "I
-  asked it to stop, but I couldn't confirm it yet." and then nothing. Now a
-  stop answered `unconfirmed`, `unsure` or `unresolved` is marked, with its
-  time, after the answer (never before, so a stop confirmed in the budget,
-  "Okay, I stopped it.", stays quiet). Any other answer to a later stop of
-  that task drops the mark, so a second stop confirmed in the budget is
-  never told twice. If that task's `stopped_by_person` end happened within
-  `task_stop::TOLD_AGAIN_WITHIN` (30 s) of the mark, by the end's own time
-  (the read's time less its age), not the read's, `ended_quietly` is false
-  for that one end: the first end seen holds the mark, and the mark is not
-  used up by a read, so news read but not said yet is told later; its key
-  (`<store>:<id>:<observation>`, kept as offered and told) says it once.
-  The news says
-  Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
-  without it) as that one line, through the usual news gates, never as a
-  stopped report. Past 30 s it stays quiet. An end of any other kind (done,
-  failed) is news as before. Only with the tasks part, where
-  `stop_agent_task` is offered. Tests:
-  `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
-  `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
-  `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,
-  `task_news::tests::stop_news_tells_a_late_confirmed_stop_once`.
-- **Latency.** From the call to the stop leaving: `tasks_now`, then the
-  asks at once, then the stop: three local exchanges deep whatever the
-  number of tasks going (before: `tasks_now`, one `get_task` per task,
-  `status`, the stop, one after another). Each is a few milliseconds on
-  the lamp's request socket. The engine's confirmation is then one gateway
-  round trip (OpenClaw's `chat.abort`, Hermes's run stop), and the whole
-  call, reads included, takes at most `STOP_WAIT` (3 s): a 1 s `get_task`
-  and a 4 s stop answer are said at about 3.0 s. On lamp run 6 the whole reply, the
-  spoken line included, took 1.6 s, so the lamp says no "stopping it"
-  first: one line, said once, is the natural answer, and a filler before
-  it would only add words.
-- **Not yet shown:** a played stop on a lamp with the tasks part's `stop`
-  op. Like `tasks_now`, anyone who asks can stop any recent work.
-
-Tests: `task_stop::tests::stop_one_running_task_is_that_task`,
-`task_stop::tests::stop_several_running_asks_which_by_their_words`,
-`task_stop::tests::stop_each_outcome_maps_to_its_one_line`,
-`task_stop::tests::stop_no_line_names_an_engine`,
-`task_stop::tests::stop_against_the_tasks_part_sends_stop_for_the_one_going`,
-`task_stop::tests::stop_news_stays_silent_on_stopped_by_person`,
-`task_stop::tests::stop_answer_reads_the_top_level_then_data_and_busy_is_never_stopped`,
-`task_stop::tests::stop_never_holds_the_turn_for_a_slow_engine`,
-`task_stop::tests::stop_a_failure_after_an_unconfirmed_stop_is_told`,
-`task_stop::tests::stop_a_named_id_only_among_the_work_going`,
-`task_stop::tests::stop_reads_the_asks_of_the_work_going_at_once`,
-`task_stop::tests::stop_a_conflict_is_asked_again_once_with_a_fresh_guard`,
-`task_news::tests::stop_news_never_tells_a_task_the_person_stopped`,
-`task_news::tests::stop_news_drops_a_hand_over_failure_of_work_asked_to_stop`,
-`agent_tasks::tests::stop_tool_is_declared_with_tasks_now`,
-`spoken_stop::tests::a_stop_that_names_the_agents_work_is_the_models`,
-`second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`,
-`task_stop::tests::stop_one_at_a_time_per_task_and_kept_before_it_is_sent`,
-`task_stop::tests::stop_that_stopped_nothing_is_let_go`,
-`task_stop::tests::stop_in_flight_is_bounded`,
-`task_stop::tests::stop_a_task_whose_ask_cannot_be_read_is_never_offered`,
-`task_stop::tests::stop_an_unavailable_id_or_unmatched_words_never_stop_another_task`,
-`task_stop::tests::stop_a_queued_task_is_stoppable_and_never_started`,
-`task_stop::tests::stop_reads_and_wait_share_one_foreground_budget`,
-`task_stop::tests::stop_never_says_it_asked_when_the_trusted_socket_is_missing`,
-`task_stop::tests::stop_a_connect_that_hangs_never_holds_the_turn`,
-`agent_tasks::tests::tasks_now_tells_a_queued_task_as_waiting_its_turn`.
 
 ### The voice asks about its work (#7930)
 
