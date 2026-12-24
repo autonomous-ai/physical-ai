@@ -5,7 +5,7 @@
 //! ([`crate::WorldView::for_skills`]), and no model is told it.
 use crate::brain_v3::check_id;
 use crate::{
-    Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light,
+    Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light, MindState,
     ScheduleNotice, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource, VoiceMute,
 };
 use serde::{Deserialize, Serialize};
@@ -60,6 +60,10 @@ pub struct WorldSignals {
     /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_light: Option<Light>,
+    /// What the mind last said of itself, whole (contract 0.152). Once it has stopped speaking,
+    /// `gone`. Absent until it has spoken since pai-world began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mind: Option<MindState>,
 }
 
 /// A message that has no time of its own, and when it was said.
@@ -117,6 +121,9 @@ impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
+        }
+        if let Some(mind) = &self.mind {
+            mind.check()?;
         }
         Ok(())
     }

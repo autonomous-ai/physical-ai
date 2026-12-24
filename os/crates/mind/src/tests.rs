@@ -1008,6 +1008,14 @@ fn a_large_world_view_is_cut_to_its_bytes() {
     let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"]}]});
     let text = prompt(Some(&world), None, &[]);
     assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
+    // Nor what the senses and the mind said, the list, the memory, or how the motors are.
+    let bare = json!({"self": {"doing": []}});
+    let whole = json!({"self": {"doing": [], "motors": {"folds_at_c": 60}},
+        "signals": {"mind": {"thinking": true}}, "happened": {"n": 1}, "memory": {}});
+    assert_eq!(
+        prompt(Some(&whole), None, &[]),
+        prompt(Some(&bare), None, &[])
+    );
 }
 
 #[test]

@@ -11,9 +11,9 @@ use pai_msgs::{
     ActionDone, AirState, Bodies, BodyGesture, BodyMotors, CallVerdict, CameraPermit, ConsentState,
     ControlGesture, ControlsState, Faces, FacesAged, Hand, Health, HearingLine, HumanDoingNow,
     HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne,
-    MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue,
-    SoundClasses, Speech, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn,
+    MicrophonePrivacy, MindState, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
+    ScheduleDue, SoundClasses, Speech, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -108,6 +108,8 @@ pub enum Input {
     Hand,
     /// Brain v3: `body/motors`, how the lamp's motors are, from the body alone (contract 0.144).
     Motors,
+    /// Brain v3: `mind/state`, what the mind says of itself (contract 0.152).
+    Mind,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
@@ -122,7 +124,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 50] = [
+    pub const ALL: [Input; 51] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -168,6 +170,7 @@ impl Input {
         Input::Consent,
         Input::Hand,
         Input::Motors,
+        Input::Mind,
         Input::HandRaised,
         Input::Sudden,
         Input::LightShow,
@@ -177,8 +180,9 @@ impl Input {
 
     /// The only senders a topic is taken from, when it names them: the
     /// consents come from the voice alone (`ConsentState::WRITERS`), and
-    /// whose light it is from `pai-light` alone, as the ring takes it. Off
-    /// Linux no sender is named, so there the light is taken as it comes.
+    /// whose light it is from `pai-light` alone, as the ring takes it, and
+    /// what the mind says of itself from the program that thinks. Off Linux
+    /// no sender is named, so there these two are taken as they come.
     pub fn writers(self) -> Option<&'static [pai_bus::Writer]> {
         match self {
             Input::Consent => Some(ConsentState::WRITERS),
@@ -187,6 +191,7 @@ impl Input {
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
+            Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             _ => None,
         }
     }
@@ -199,6 +204,7 @@ impl Input {
         let (topic, type_name) = match self {
             Input::Posture => return (BodyPosture::TOPIC, None),
             Input::Motors => return (BodyMotors::TOPIC, None),
+            Input::Mind => return (MindState::TOPIC, None),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
@@ -427,6 +433,9 @@ pub fn feed(
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
         Input::Motors => message.parse::<BodyMotors>().map(|v| world.motors(v, at)),
+        Input::Mind => message
+            .parse::<MindState>()
+            .map(|v| world.signals.mind(v, at)),
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),

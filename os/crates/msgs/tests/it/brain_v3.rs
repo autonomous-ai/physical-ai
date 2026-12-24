@@ -3033,3 +3033,64 @@ fn what_happened_carries_what_its_kind_says() {
         assert!(event.check().is_err(), "{kind}");
     }
 }
+
+/// What the mind says back to the world, and `world/state` carries whole (0.152).
+#[test]
+fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
+    use pai_msgs::{MindState, WorldState, WorldView};
+    let read: MindState = contract(
+        json!({
+            "at_us": 9, "thinking": true, "since_us": 3,
+            "attends": {"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4,
+                        "at": {"x": 0.5, "y": 0.25}},
+        }),
+        &["at_us", "thinking", "since_us"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(MindState::gone(9).check(), Ok(()));
+    let off = |why: Option<&str>| MindState {
+        thinking: false,
+        why: why.map(str::to_owned),
+        attends: None,
+        ..read.clone()
+    };
+    assert_eq!(off(Some("offline")).check(), Ok(()));
+    let wrong = [
+        off(None),
+        off(Some("tired")),
+        MindState {
+            why: Some("offline".into()),
+            ..read.clone()
+        },
+        // It attends to nothing while it can't think, nor to what comes after it was said.
+        MindState {
+            attends: read.attends.clone(),
+            ..off(Some("offline"))
+        },
+        MindState {
+            at_us: 4,
+            ..read.clone()
+        },
+        MindState {
+            since_us: 0,
+            ..read.clone()
+        },
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    let state: WorldState = serde_json::from_value(state()).unwrap();
+    let view = WorldView {
+        signals: Some(pai_msgs::WorldSignals {
+            mind: Some(read.clone()),
+            ..Default::default()
+        }),
+        ..WorldView::from_state(state)
+    };
+    assert_eq!(view.check(), Ok(()));
+    let said = serde_json::to_value(&view).unwrap();
+    assert_eq!(
+        said["signals"]["mind"],
+        serde_json::to_value(&read).unwrap()
+    );
+}

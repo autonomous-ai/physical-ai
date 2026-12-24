@@ -711,6 +711,10 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
                 for field in ["signals", "happened", "memory"] {
                     told.remove(field);
                 }
+                // No model is told of the motors yet (contract 0.144).
+                if let Some(own) = told.get_mut("self").and_then(Value::as_object_mut) {
+                    own.remove("motors");
+                }
             }
             let mut json = told.to_string();
             if json.len() > MOST_WORLD_BYTES {

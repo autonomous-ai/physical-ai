@@ -17,7 +17,7 @@ use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
     HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
     SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
-    WorldState, consent,
+    WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -1277,7 +1277,8 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch, a laugh or a word was, and how long each person has been there.
+/// the touch, a laugh or a word was, how long each person has been there, and
+/// when the mind said the same again.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
@@ -1291,8 +1292,20 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
-        && a.signals == b.signals
+        && signals_same(a.signals.as_ref(), b.signals.as_ref())
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
+}
+
+/// The same signals: the mind that says the same again is no change.
+fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
+    let without = |signals: Option<&WorldSignals>| {
+        let mut signals = signals.cloned();
+        if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
+            mind.at_us = 0;
+        }
+        signals
+    };
+    a == b || without(a) == without(b)
 }
 
 /// `view` as it is sent, whole or without the oldest of what happened: a message over the bus's

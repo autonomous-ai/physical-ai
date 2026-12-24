@@ -2,9 +2,9 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Bodies, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent, ControlsState,
-    FacesAged, HandHeld, HearingTurn, Light, MoodState, NameHeard, NameSaid, SaidAt, ScheduleDue,
-    SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState,
-    VoiceMute, WorldSignals,
+    FacesAged, HandHeld, HearingTurn, Light, MindState, MoodState, NameHeard, NameSaid, SaidAt,
+    ScheduleDue, SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState,
+    TurnState, VoiceMute, WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -16,6 +16,7 @@ pub struct Signals {
     held_at: u64,
     mood_at: u64,
     camera_at: u64,
+    mind_at: u64,
 }
 
 fn us(time: std::time::Duration) -> u64 {
@@ -173,6 +174,14 @@ impl Signals {
         self.now.own_light = Some(light.clone());
     }
 
+    pub fn mind(&mut self, said: MindState, at_us: u64) {
+        // Gone is this program's own word for a mind that says nothing.
+        if said.check().is_ok() && said.why.as_deref() != Some(MindState::GONE) {
+            self.mind_at = at_us;
+            self.now.mind = Some(said);
+        }
+    }
+
     /// The signals that hold at `now_us`.
     pub fn at(&self, now_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
@@ -191,6 +200,12 @@ impl Signals {
         now.asleep = now.asleep.filter(|_| mood);
         now.felt = now.felt.filter(|felt| mood && now_us < felt.until_us);
         now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
+        // Gone from the moment its last word ran out, so that it is one state and not a new one at
+        // every look.
+        let gone_us = self.mind_at.saturating_add(us(MindState::LASTS));
+        if now.mind.is_some() && now_us > gone_us {
+            now.mind = Some(MindState::gone(gone_us));
+        }
         now
     }
 }
