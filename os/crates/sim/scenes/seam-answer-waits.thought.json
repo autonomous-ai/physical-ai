@@ -1,6 +1,7 @@
 {
   "model": "lamp-stream",
   "turns": [
+    {"when": "Just now, somebody said", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
     {"when": "next meeting", "first_ms": 2500, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: for me: he asks when his next meeting is\nthe people: him, alone\nthe mood: calm\nawareness: he asked me something\nthought: nothing\nhabits: nothing\naction selection: tell him\nlearning: nothing\nactions:\n- talk: tell him when his next meeting is"},
     {"when": "laughed", "first_ms": 300, "every_ms": 5, "say": "seeing: him, laughing\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he laughed\nthought: what was funny\nhabits: nothing\naction selection: a remark\nlearning: nothing\nactions:\n- talk: wonder out loud what was so funny"},
     {"again": true, "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
