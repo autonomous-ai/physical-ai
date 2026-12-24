@@ -95,7 +95,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.143 | `thought/attends`: what the lamp attends to when nothing asks for its head, a person, a thing or nothing | the living lamp, piece 4 (#12872) | Core Loop-140c, Quiet 2 | the stream's half built | no |
 | 0.144 | `body/motors`, once a second: each motor's temperature and load, and the reading at which the body sits down by itself; `world/state`'s `self.motors` carries it. No model is told of it yet | the living lamp (#12872) | Quiet | #12880, for group 22 | no |
 | 0.146 | `answers_line` on `voice/say`: the heard line these words answer, told on `voice/line` as `answers`, as a reply's is | the 24 Dec repeat (#12831) | Hearing, Core Loop (140c) | the voice's half built, for the repeat's group | no |
-| 0.152 | `mind/state` and `world/state`'s `mind`: what the mind says back to the world, whether it can think and what it attends to; later, for each line, whether it was for the lamp and is dealt with | one mind, step 1 (#12831) | Quiet 2, Quiet, Brain Loop, Core Loop (140c) | the first two built | no |
+| 0.152 | `mind/state` and `world/state`'s `mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
 
 The next free number is 0.147 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.139, 0.140, 0.142 and 0.145 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
