@@ -260,6 +260,14 @@ impl Gate {
     }
 
     fn stopped(&mut self, id: String, by: StopBy, said_us: u64, now_us: u64) -> GateStop {
+        // Known only after it was said, so somebody may have called the lamp again, or touched it, by
+        // now: the quiet after it is over already. Its own line's call is not one.
+        self.called_since = self
+            .last_called
+            .iter()
+            .flatten()
+            .any(|(line, at_us)| *line != id && *at_us > said_us)
+            || self.last_touch.is_some_and(|began| began > said_us);
         let stop = GateStop {
             id,
             by,
@@ -267,15 +275,13 @@ impl Gate {
             said_us: Some(said_us.clamp(1, now_us.max(1))),
         };
         self.stop = Some(stop.clone());
-        self.called_since = false;
         stop
     }
 
     /// The model that answered a line found it a stop (`gate/ask_stop`,
     /// contract 0.122), read at `now_us`: the stop to say on `gate/stop`, or
     /// none when one asked no earlier has ended all this one would, or this very
-    /// line was a stop already, so nothing is stopped twice. Who was called, or touched the lamp,
-    /// since the line has ended the quiet after it already.
+    /// line was a stop already, so nothing is stopped twice.
     pub fn ask_stop(&mut self, ask: &GateAskStopRequest, now_us: u64) -> Option<GateStop> {
         if self
             .stop
@@ -285,21 +291,8 @@ impl Gate {
         {
             return None;
         }
-        let stop = GateStop {
-            id: ask.line.clone(),
-            by: StopBy::Said,
-            at_us: now_us,
-            said_us: Some(ask.said_us),
-        };
-        self.called_since = self
-            .last_called
-            .iter()
-            .flatten()
-            .any(|(line, at_us)| *line != ask.line && *at_us > ask.said_us)
-            || self.last_touch.is_some_and(|began| began > ask.said_us);
         self.stopped_line = Some(ask.line.clone());
-        self.stop = Some(stop.clone());
-        Some(stop)
+        Some(self.stopped(ask.line.clone(), StopBy::Said, ask.said_us, now_us))
     }
 
     /// A person's mute, as kept ([`mute::load`]) or as just asked: it shuts

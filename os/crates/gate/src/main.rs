@@ -105,7 +105,7 @@ impl Reading {
     }
 }
 
-/// Who may ask for a stop: the two models that answer a line
+/// Who may ask for a stop: the talker, whose model answers a line
 /// ([`GateAskStopRequest::CALLERS`]), and off a lamp, where no kernel or no
 /// unit names a caller (a Mac, the virtual lamp's container), this process's
 /// own user, as `act/ask` takes its own.

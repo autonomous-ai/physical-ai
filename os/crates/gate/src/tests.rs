@@ -948,6 +948,36 @@ fn a_judged_stop_is_as_old_as_it_was_heard() {
     assert_eq!(held(&gate, 9 * S + HOLDS_US).0, ["all"]);
 }
 
+/// "Stop.", and at once "Hey Lamp, what's the time?", called by its name before the first one's words
+/// are read: somebody spoke to the lamp since, so no quiet begins (Reviewer 1 on #12831).
+#[test]
+fn a_stop_read_after_the_next_line_was_called_holds_nothing() {
+    let next = CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        ..judged("line-2", None, 9 * S + 500_000)
+    };
+    let read = CallVerdict {
+        waited_ms: 2_000,
+        ended_us: Some(9 * S),
+        ..judged("line-1", Some(CallKind::Stop), 10 * S)
+    };
+    for (called, quiet) in [(false, true), (true, false)] {
+        let mut gate = Gate::new();
+        if called {
+            assert!(gate.verdict(&next, 9 * S + 500_000).is_none());
+        }
+        assert!(gate.verdict(&read, 10 * S).is_some());
+        assert_eq!(
+            held(&gate, 9 * S + HOLDS_US + S).0 == ["all"],
+            quiet,
+            "{called}"
+        );
+    }
+}
+
 /// One known only once its words were read is as old as its line's end, so a line said meanwhile is
 /// no part of what it ends.
 #[test]
