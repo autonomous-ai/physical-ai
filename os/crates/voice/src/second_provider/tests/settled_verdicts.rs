@@ -705,7 +705,9 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
         let script = Arc::new(Script {
             agent_route: true,
             // The word is heard before what is said next is there.
-            first_event_after: Some(Duration::from_millis(200)),
+            first_event_after: Some(Duration::from_millis(if called { 600 } else { 200 })),
+            // The called line's word comes once what is said next was asked.
+            listened_every: called.then_some(Duration::from_millis(300)),
             heard: Mutex::new(
                 ["Tell me a story.", second]
                     .map(|words| Ok(words.to_owned()))
@@ -762,6 +764,11 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
             }
         }
         assert_eq!(ready, goes_on, "case {at}");
+        if called {
+            // What is said next is written by now, and never said.
+            until_the_agent_asked(&mut engine, &script, 2).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
         engine.submit(end(base + 1));
         let said = said_by(&mut engine, base + 1).await.concat();
         let expected = match (goes_on, called) {
@@ -774,11 +781,10 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
         let cuts = script.cuts.lock().unwrap().clone();
         assert!(!goes_on || cuts == [None, Some((base, 14))], "{cuts:?}");
         assert!(cuts.len() <= 2 + usize::from(called), "case {at}: {cuts:?}");
-        // They heard the story begin: a line of theirs is told so, not that none was heard.
-        assert!(
-            !called || cuts.last() == Some(&Some((base, 14))),
-            "{cuts:?}"
-        );
+        // Their line is told that they heard almost none of the agent's last words, the rest it
+        // had written, and not that its answer went unheard: they heard the story begin.
+        let last = [None, Some((base, 14)), Some((base, 0))];
+        assert!(!called || cuts == last, "{cuts:?}");
         assert!(!script.unheard.lock().unwrap().contains(&true), "case {at}");
     }
 }

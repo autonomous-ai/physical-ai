@@ -186,6 +186,8 @@ struct Script {
     said_finals: Mutex<VecDeque<Vec<bool>>>,
     /// How far each listener's results have listened ([`Listener::listened`]).
     listened_to: Mutex<VecDeque<Vec<net::Listened>>>,
+    /// How long before each of those comes: at once if none.
+    listened_every: Option<Duration>,
     /// Each chat measured for a cut-in's prompt block
     /// ([`Services::measured`], `PAI_CUT_IN_PROMPT_LOG`): its messages' words.
     measured: Mutex<Vec<Vec<String>>>,
@@ -212,6 +214,7 @@ struct ScriptListener {
     said: Vec<String>,
     said_finals: Vec<bool>,
     listened_to: Vec<net::Listened>,
+    listened_every: Option<Duration>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
 }
@@ -235,8 +238,18 @@ impl Listener for ScriptListener {
     }
     fn listened(&mut self) -> Option<mpsc::UnboundedReceiver<net::Listened>> {
         let (results, listened) = mpsc::unbounded_channel();
-        for each in std::mem::take(&mut self.listened_to) {
-            let _ = results.send(each);
+        let told = std::mem::take(&mut self.listened_to);
+        if let Some(every) = self.listened_every {
+            tokio::spawn(async move {
+                for each in told {
+                    tokio::time::sleep(every).await;
+                    let _ = results.send(each);
+                }
+            });
+        } else {
+            for each in told {
+                let _ = results.send(each);
+            }
         }
         Some(listened)
     }
@@ -378,6 +391,7 @@ impl Services for Script {
                     .unwrap()
                     .pop_front()
                     .unwrap_or_default(),
+                listened_every: self.listened_every,
                 listened_to: self
                     .listened_to
                     .lock()

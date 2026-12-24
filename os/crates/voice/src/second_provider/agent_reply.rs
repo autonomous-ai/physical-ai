@@ -345,7 +345,11 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
 fn cut_before(shared: &Shared, request: u64) -> (Option<(u64, u32)>, bool) {
     match kept_round::unheard_ahead(shared, request) {
         Some(of) => (Some((of, 0)), true),
-        None => (shared.cut_heard.lock().ok().and_then(|cut| *cut), false),
+        None => {
+            let rest = kept_round::rest_unheard(shared, request).map(|of| (of, 0));
+            let cut = || shared.cut_heard.lock().ok().and_then(|cut| *cut);
+            (rest.or_else(cut), false)
+        }
     }
 }
 

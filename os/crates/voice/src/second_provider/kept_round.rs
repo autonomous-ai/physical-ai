@@ -109,6 +109,15 @@ impl RoundLog {
         self.state.borrow().1 && written <= heard
     }
 
+    /// Whether any words of it were written.
+    fn worded(&self) -> bool {
+        self.events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|event| matches!(event, Ok(ChatEvent::Text(text)) if !text.trim().is_empty()))
+    }
+
     fn end(&self) {
         let count = self.events.lock().unwrap_or_else(|e| e.into_inner()).len();
         self.state.send_replace((count, true));
@@ -586,6 +595,16 @@ pub(super) fn unheard_ahead(shared: &Shared, request: u64) -> Option<u64> {
     let slot = shared.kept_answer.lock().ok()?;
     slot.as_ref()
         .filter(|kept| kept.goes_on && !kept.rest && may_be_said(shared, kept, request))
+        .map(KeptAnswer::request)
+}
+
+/// The line whose answer is gone on with ([`ask_ahead`]'s `rest`), some of it
+/// written and none heard: the agent's last words for it are these, so what was
+/// heard of the ones before them is not counted in these.
+pub(super) fn rest_unheard(shared: &Shared, request: u64) -> Option<u64> {
+    let slot = shared.kept_answer.lock().ok()?;
+    slot.as_ref()
+        .filter(|kept| kept.rest && may_be_said(shared, kept, request) && kept.log.worded())
         .map(KeptAnswer::request)
 }
 
