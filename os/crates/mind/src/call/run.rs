@@ -1,20 +1,23 @@
 //! The judge as `pai-mind` runs it, on a thread of its own: reads the lines a person begins
 //! (`hearing/turn`), the lamp's name heard (`name/heard`), taps of its head and presses of its main
 //! button (`controls/touch`), whether it speaks (`voice/state`), how its words ended
-//! (`robot/outcome`) and what the stream took a line for (`thought/listening`, from `pai-thought`'s
-//! unit alone), and says once for each line, on `call/verdict`, whether it was called and why
-//! (`docs/call.md`). It needs no model and waits for no answer.
+//! (`robot/outcome`), and says once for each line, on `call/verdict`, whether it was called and why
+//! (`docs/call.md`). A line no name and no hand called it asks a model about ([`for_me`]), and goes
+//! on judging the others meanwhile; with no model it calls none of those, and still hears a stop.
 use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
+use crate::for_me::{self, Heard};
+use crate::model::Model;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
     Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
-    HearingTurn, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening,
-    TouchEvent, TouchGesture, TouchSource, VoiceState,
+    HearingTurn, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, TouchEvent,
+    TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "call";
@@ -89,24 +92,6 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
 }
 
-/// What the stream took each line for, taken from this program alone, as the kernel names it
-/// (Linux, every lamp): it decides that a line is answered.
-#[cfg(target_os = "linux")]
-fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
-    bus.subscribe_from(
-        ThoughtListening::TOPIC,
-        SUBSCRIBER,
-        ThoughtListening::TYPE,
-        ThoughtListening::WRITERS,
-    )
-}
-
-/// Off Linux no kernel names a sender: read by its type alone.
-#[cfg(not(target_os = "linux"))]
-fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
-    bus.subscribe_typed(ThoughtListening::TOPIC, SUBSCRIBER, ThoughtListening::TYPE)
-}
-
 /// What the body says of itself, taken from `pai-body` alone, as the kernel names it (Linux, every
 /// lamp): it decides whether a stop has something to stop.
 #[cfg(target_os = "linux")]
@@ -120,9 +105,64 @@ fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subsc
     bus.subscribe_typed(topic, SUBSCRIBER, type_name)
 }
 
+/// How a line nothing called is asked about: the model, and the runtime its answers come on.
+pub struct Asking {
+    pub model: Arc<dyn Model>,
+    pub runtime: tokio::runtime::Handle,
+}
+
+impl Asking {
+    /// Asks whom `line`, over by `now_us`, was said to; the answer goes to `told`. False when there
+    /// is nothing to ask with: no words, or no world view. The journal has the answer's code, never
+    /// a word of the line.
+    fn ask(
+        &self,
+        bus: &Bus,
+        line: &HearingLine,
+        now_us: u64,
+        told: &mpsc::Sender<(String, Answer)>,
+    ) -> bool {
+        let world = bus
+            .latest(WorldState::TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<WorldView>().ok());
+        let Some(heard) = world.and_then(|world| Heard::of(line, now_us, &world)) else {
+            return false;
+        };
+        let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        self.runtime.spawn(async move {
+            let began = Instant::now();
+            let answer = for_me::ask(&*model, &heard).await;
+            let after = began.elapsed().as_millis();
+            let answer = match answer {
+                Ok(to) => {
+                    eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
+                    if to.for_lamp() {
+                        Answer::ForTheLamp
+                    } else {
+                        Answer::NotForIt
+                    }
+                }
+                Err(why) => {
+                    eprintln!(
+                        "pai-call: line {line}: no answer ({}) after {after} ms",
+                        why.0
+                    );
+                    Answer::NobodyKnows
+                }
+            };
+            // Nobody listens only once the judge has stopped.
+            let _ = told.send((line, answer));
+        });
+        true
+    }
+}
+
 /// Judges every line until `stop`, and then says that it stops on purpose. `bus` is the program's,
 /// on the scene's clock when it runs on one.
-pub fn serve(bus: &Bus, stop: &AtomicBool) -> std::io::Result<()> {
+pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
@@ -136,7 +176,9 @@ pub fn serve(bus: &Bus, stop: &AtomicBool) -> std::io::Result<()> {
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
-    let mut thought = listening(bus)?;
+    // The lines just over, until the look they came in has asked about them.
+    let mut over: Vec<HearingLine> = Vec::new();
+    let (told, answers) = mpsc::channel();
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -293,6 +335,7 @@ pub fn serve(bus: &Bus, stop: &AtomicBool) -> std::io::Result<()> {
                             }
                         );
                     }
+                    over.push(line);
                     true
                 }
                 _ => false,
@@ -327,27 +370,23 @@ pub fn serve(bus: &Bus, stop: &AtomicBool) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
-        any |= take(
-            &mut thought,
-            &mut counts,
-            |message| match message.parse::<ThoughtListening>() {
-                Ok(heard) if heard.check().is_ok() => {
-                    // With no step it is a line no step judged.
-                    let answer = match (heard.for_me, &heard.step) {
-                        (true, _) => Answer::ForTheLamp,
-                        (false, Some(_)) => Answer::NotForIt,
-                        (false, None) => Answer::NobodyKnows,
-                    };
-                    call.answered(&heard.line, answer);
-                    true
-                }
-                _ => false,
-            },
-        );
+        for (line, answer) in answers.try_iter() {
+            any = true;
+            call.answered(&line, answer);
+        }
         let now_us = clock_now();
         let verdicts = call.take(now_us);
-        // The stream judges every line by itself, unasked.
-        call.to_ask();
+        for id in call.to_ask() {
+            let line = over.iter().find(|line| line.r#final && line.line == id);
+            let asked = asking
+                .zip(line)
+                .is_some_and(|(asking, line)| asking.ask(bus, line, now_us, &told));
+            if !asked {
+                eprintln!("pai-call: line {id}: nobody could be asked whom it was said to");
+                call.answered(&id, Answer::NobodyKnows);
+            }
+        }
+        over.clear();
         for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;

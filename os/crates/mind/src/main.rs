@@ -9,19 +9,22 @@
 //! systemd runs (`pai_mind::caller::login_callers`).
 //!
 //! On a thread of its own it judges whether each line was for the lamp, and whether it was a stop
-//! (`docs/call.md`): that needs no model, so it goes on without one. It runs until SIGTERM or SIGINT.
+//! (`docs/call.md`). It asks the stream's model about a line no name and no hand called; without one it
+//! still hears its name and a stop. It runs until SIGTERM or SIGINT.
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
+use pai_mind::call::run::Asking;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
-use pai_mind::{Mind, http};
+use pai_mind::{Mind, door, http, route};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+  --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -32,6 +35,8 @@ struct Args {
     second_config: Option<PathBuf>,
     /// The key in place of the file the settings name (the unit's credential on a lamp).
     key_file: Option<PathBuf>,
+    /// The owner's door: which model is asked whom a line was said to (`pai_mind::door`).
+    models: PathBuf,
     /// The folder of the person's own keys (docs/own-keys.md): on a lamp, the unit's credentials.
     own_keys: Option<PathBuf>,
     /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
@@ -46,6 +51,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
     let mut key_file = None;
+    let mut models = PathBuf::from(door::OWNER);
     let mut own_keys = None;
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
@@ -57,6 +63,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
             "--key-file" => key_file = Some(PathBuf::from(value()?)),
+            "--models" => models = PathBuf::from(value()?),
             "--own-keys" => own_keys = Some(PathBuf::from(value()?)),
             "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
@@ -89,6 +96,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         listen,
         second_config,
         key_file,
+        models,
         own_keys,
         skills,
         clock,
@@ -162,7 +170,17 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
-    let judging = judge(bus.clone(), stop)?;
+    let asking = match asked_model(&args) {
+        Ok(model) => Some(Asking {
+            model,
+            runtime: runtime.handle().clone(),
+        }),
+        Err(why) => {
+            eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
+            None
+        }
+    };
+    let judging = judge(bus.clone(), asking, stop)?;
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -273,17 +291,33 @@ fn run(args: Args) -> Result<(), String> {
     ended
 }
 
+/// The model asked whom a line was said to: the stream's own, by its line in the door, at
+/// temperature 0, as it was counted (`pai_mind::for_me`).
+fn asked_model(args: &Args) -> Result<Arc<dyn Model>, String> {
+    let settings = args.second_config.as_deref().ok_or("no --second-config")?;
+    let (line, from) = door::line(door::PROGRAM, &args.models)?
+        .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;
+    let (chat, path) = route::chat(settings, args.key_file.as_deref(), &line)
+        .map_err(|error| error.to_string())?;
+    eprintln!(
+        "pai-mind: {} on {path} is asked whom a line was said to ({from})",
+        chat.told()
+    );
+    Ok(Arc::new(chat.at_temperature(0.0)))
+}
+
 /// Starts the judge (`docs/call.md`) on a thread of its own, and gives how it ended, once it has:
 /// at `stop`, or with an error.
 fn judge(
     bus: pai_bus::Bus,
+    asking: Option<Asking>,
     stop: Arc<AtomicBool>,
 ) -> Result<tokio::sync::oneshot::Receiver<std::io::Result<()>>, String> {
     let (ended, how) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .name("mind-call".into())
         .spawn(move || {
-            let _ = ended.send(pai_mind::call::run::serve(&bus, &stop));
+            let _ = ended.send(pai_mind::call::run::serve(&bus, asking.as_ref(), &stop));
         })
         .map_err(|error| format!("call/verdict thread: {error}"))?;
     Ok(how)

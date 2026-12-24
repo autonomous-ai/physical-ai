@@ -3,7 +3,7 @@
 //! model's (DeepSeek's `thinking`, say) and is never sent to the stream's. No rule about model
 //! names lives here: which base a model takes is the door's line.
 use crate::door::Line;
-use pai_mind::model::{Ask, ChatModel, REPLY_TEMPERATURE, Route, Settings, allowed_url};
+use crate::model::{Ask, ChatModel, REPLY_TEMPERATURE, Route, Settings, allowed_url};
 use serde_json::{Map, Value, json};
 use std::io;
 use std::path::Path;
@@ -44,12 +44,14 @@ pub fn route(settings: &Settings, line: &Line) -> io::Result<Route> {
 
 /// The stream's model from the settings file at `path`: a refusal says the service's reason in
 /// the journal (its error's fields, 300 bytes at most).
-/// With it, the route's path for the journal (never the host or the key).
-pub fn chat(path: &Path, line: &Line) -> io::Result<(ChatModel, String)> {
-    let settings = Settings::read(path)?;
+/// With it, the route's path for the journal (never the host or the key). `key_file` is the key in
+/// place of the file the settings name ([`Settings::key_in`]).
+pub fn chat(path: &Path, key_file: Option<&Path>, line: &Line) -> io::Result<(ChatModel, String)> {
+    let mut settings = Settings::read(path)?;
+    let key = settings.key_in(key_file)?;
     let route = route(&settings, line)?;
     let told = told_path(&route.url);
-    let chat = ChatModel::new(route, &settings.key()?)?.telling_refusals();
+    let chat = ChatModel::new(route, &key)?.telling_refusals();
     Ok((chat, told))
 }
 
