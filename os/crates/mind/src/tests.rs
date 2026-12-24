@@ -122,7 +122,7 @@ struct Stage {
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
-    said_answers: Mutex<Vec<bool>>,
+    said_answers: Mutex<Vec<Option<String>>>,
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
@@ -216,7 +216,7 @@ impl acts::Actors for Stage {
         cause: &str,
         text: &str,
         marks: &[pai_msgs::WordMark],
-        answers: bool,
+        answers: Option<&str>,
         within: Duration,
     ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
@@ -234,6 +234,7 @@ impl acts::Actors for Stage {
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
         self.said_marks.lock().unwrap().push(marks.to_vec());
+        let answers = answers.map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
         if let Some(went) = self.says_end {
             self.outcomes.keep(RobotOutcome {
@@ -6187,7 +6188,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             "d-1.ab-1",
             "Nice to see you.",
             &[word_mark("m1", 3)],
-            true,
+            Some("h-1.2-3"),
             Duration::from_secs(3),
         )
     });
@@ -6215,6 +6216,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (Some(acts::SAY_SKILL), Some(true))
     );
     assert_eq!(body["answers"], true);
+    assert_eq!(body["answers_line"], "h-1.2-3");
     assert_eq!(body["marks"], json!([{"id": "m1", "at": 3}]));
     // An answer has longer to find a pause than the lamp's own words, within its claim.
     let start_before = body["start_before_us"].as_u64().unwrap();
@@ -7276,7 +7278,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     assert_eq!(said, ["Your package came. It's by the door."]);
     assert_eq!(
         *stage.said_answers.lock().unwrap(),
-        [false],
+        [None],
         "its own line answers nobody"
     );
     let asked = model.asked();
@@ -7483,7 +7485,8 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
     let asked = model.asked();
     assert!(asked[0].words.contains("tell her where the keys are"));
     // The voice is told so: the conversation the line is in doesn't hold its answer.
-    assert_eq!(*stage.said_answers.lock().unwrap(), [true]);
+    let answers = Some("h-18d2a.1f3-7".to_owned());
+    assert_eq!(*stage.said_answers.lock().unwrap(), [answers]);
     assert!(asked[0].words.ends_with("\"have you seen my keys?\""));
     assert!(
         !asked[0].system.contains("stream of thought"),
@@ -7528,7 +7531,8 @@ async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
         [(format!("{id}-s1"), whole.clone())]
     );
     assert_eq!(*stage.said_causes.lock().unwrap(), [id]);
-    assert_eq!(*stage.said_answers.lock().unwrap(), [true]);
+    let answers = Some("h-1.2-3".to_owned());
+    assert_eq!(*stage.said_answers.lock().unwrap(), [answers]);
     assert_eq!(model.asked()[0].words, "have you seen my keys?");
     assert!(!mind.speaking_aloud());
     assert!(mind.hear_aloud(asked()).await.is_none());
@@ -7707,7 +7711,7 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     // While the lamp's own remark is said: nothing of the answer is.
     let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
     let remark = "I wonder about that cat.".to_owned();
-    mind.say("d-9", 1, remark, &[], false, Duration::from_secs(1))
+    mind.say("d-9", 1, remark, &[], None, Duration::from_secs(1))
         .await
         .unwrap();
     let asked = said_ago("h-1.2-3", "tell me a story", 3);
