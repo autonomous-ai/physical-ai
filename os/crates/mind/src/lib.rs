@@ -1027,13 +1027,21 @@ impl Mind {
         let (world, own) = tokio::join!(self.world(), self.last_lines(None));
         let mut system = prompt(world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own));
-        match self
+        // That cut alone: these words may be cut in on too, and the next line is told of that one.
+        let cut = self.actors.cut(&self.spoken.recent());
+        let ended = match self
             .round(turn, Ask::line(&system, &asked, Vec::new()), answer)
             .await
         {
             Ok(_) => answer.stopped.unwrap_or(ended::WHOLE),
             Err(code) => code,
+        };
+        // Gone on from, it is over: the next line isn't told the rest wasn't heard. After a quiet
+        // it wasn't, so that line is.
+        if let Some(cut) = cut.filter(|_| answer.said) {
+            self.spoken.told(&cut);
         }
+        ended
     }
 
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
