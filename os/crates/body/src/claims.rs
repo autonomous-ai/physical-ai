@@ -872,9 +872,37 @@ impl Door {
                         eprintln!("pai-body: outcome publish failed");
                     }
                 };
+                // An ask refused here never reaches the motor loop, and its own reply is read by
+                // whoever sent it alone: its end is told as any other's, once.
+                let refused = |ask: &BodyMoveRequest, why: &str, now: u64| {
+                    let what = format!("move.{}", ask.r#move);
+                    let mut value = RobotOutcome {
+                        ask: ask.id.clone(),
+                        cause: ask.cause.clone(),
+                        who: Actor::Body,
+                        what: if pai_msgs::is_name(&what) {
+                            what
+                        } else {
+                            "move.custom".into()
+                        },
+                        outcome: Went::Dropped,
+                        why: Some(why.to_owned()),
+                        by: None,
+                        at_us: now,
+                        took_ms: 0,
+                    };
+                    if value.check().is_ok()
+                        && outcomes.borrow_mut().publish(&mut value, now).is_err()
+                    {
+                        eprintln!("pai-body: outcome publish failed");
+                    }
+                };
                 let mut ticket = 0;
                 loop {
                     let stopping = done.try_recv().is_ok();
+                    // Before the ends: the motor loop sends a move's end and only then lets go of it
+                    // here, so an end that isn't in yet is of a move still said to play.
+                    let (key, since) = plays.read();
                     for mut end in ends.try_iter() {
                         if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
                             end.why = active.why(end.why);
@@ -917,7 +945,6 @@ impl Door {
                     }
                     // After the ends, so a move's outcome is out before the body is said to
                     // play nothing or the next.
-                    let (key, since) = plays.read();
                     let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
                     let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
                     let now = monotonic_us();
@@ -973,14 +1000,24 @@ impl Door {
                         );
                         continue;
                     }
+                    let (mut fresh, mut renewal) = (None, None);
                     let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
                         .map_err(|_| REFUSED)
                         .and_then(|ask| {
                             if request.call_id != ask.id
                                 || recent.contains(&ask.id)
                                 || accepted.values().any(|a| a.ask.id == ask.id)
-                                || std::time::Instant::now() >= request.deadline
                             {
+                                return Err(REFUSED);
+                            }
+                            // Known from here on: the same id again is no new ask. A renewal is part
+                            // of its first ask, and has no end of its own.
+                            if ask.renews.is_none() {
+                                fresh = Some(ask.clone());
+                            } else {
+                                renewal = Some(ask.id.clone());
+                            }
+                            if std::time::Instant::now() >= request.deadline {
                                 return Err(REFUSED);
                             }
                             // Before a drawn move is kept, so that an ask refused
@@ -997,7 +1034,6 @@ impl Door {
                                 return Err(REFUSED);
                             }
                             let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
-                            let id = ask.id.clone();
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
@@ -1047,12 +1083,18 @@ impl Door {
                                     },
                                 );
                             }
-                            recent.push_back(id);
-                            if recent.len() > 128 {
-                                recent.pop_front();
-                            }
                             Ok(())
                         });
+                    if let Some(id) = fresh
+                        .as_ref()
+                        .map(|ask| &ask.id)
+                        .or(renewal.as_ref().filter(|_| taken.is_ok()))
+                    {
+                        recent.push_back(id.clone());
+                        if recent.len() > 128 {
+                            recent.pop_front();
+                        }
+                    }
                     let _ = server.reply(
                         request,
                         Ok(json!(BodyMoveReply {
@@ -1060,6 +1102,9 @@ impl Door {
                             why: taken.err().map(Into::into)
                         })),
                     );
+                    if let (Some(ask), Err(why)) = (&fresh, taken) {
+                        refused(ask, why, now);
+                    }
                 }
                 for (
                     _,

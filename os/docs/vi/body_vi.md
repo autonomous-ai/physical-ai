@@ -296,6 +296,21 @@ Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không 
 chạy như trước. Trong một cảnh của đèn ảo, `pai-gate` chạy theo đồng hồ của cảnh, nên body đọc lệnh dừng
 và lệnh giữ của nó theo đồng hồ ấy.
 
+## Khi `pai-act` chia lượt (`body/move`, `body/now`)
+
+`pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
+
+- **Kết thúc một động tác:** `{id, end: id của yêu cầu}` kết thúc đúng động tác ấy, chỉ khi bên đã yêu cầu nó gọi.
+  Đang chạy thì `cut`, đang chờ thì `dropped`, lý do `withdrawn`. Đã xong rồi thì bị từ chối `over`.
+- **Thay chỗ một động tác:** `instead` nêu id của động tác bị thay, hoặc null khi không có gì đang chạy. Thân đèn
+  không so thứ hạng, chỉ xem đúng động tác ấy có đang chạy không. Đúng thì động tác mới chạy: hòa vào động tác cũ nếu
+  nó đang trên đường về, còn không thì động tác cũ lui ra nhẹ nhàng trước (`cut`, lý do `replaced`). Nếu động tác của
+  yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
+- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
+- **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
+- **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
+  `called` khi đèn nhìn người gọi tên nó. Kết quả của động tác luôn được báo trước khi `body/now` rời nó.
+
 ## Khi các động tác bị giữ (`gate/hold`)
 
 Đèn có thể nghe thấy âm giống "dừng" trước khi biết chắc từ đó là gì. Trong lúc chờ lời nói rõ,

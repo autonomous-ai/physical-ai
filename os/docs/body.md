@@ -5249,6 +5249,9 @@ An ask may say when what it's for was asked, `asked_at_us`. A move asked before 
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop.
 
+An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the
+reply's `why`. The same id asked again is refused and told no second time, and a refused renewal is told by its first ask.
+
 An ask may also say which move it takes the place of, `instead`: an ask's id, or null for none. The
 body then weighs no rank between the two. It checks that this is what plays, or waits to:
 - **It is, or nothing plays:** the new one plays. A move already on its way home is blended into it,

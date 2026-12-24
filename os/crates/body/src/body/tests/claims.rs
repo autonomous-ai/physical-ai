@@ -700,41 +700,6 @@ fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
     assert!(!late("unsaid", json!({}), Some(1_000)));
 }
 
-/// Stage 1, seam 1: a skill's step comes through `pai-act`, which passes the skill's own drawn move
-/// on unread. The body's checks are the same whoever sends it.
-#[test]
-fn a_skills_drawn_move_passed_on_by_pai_act_is_taken_under_the_same_checks() {
-    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-    let mut far = still.clone();
-    far["frames"][10] = json!([0, 0, 0, 0, 4_000]);
-    let mut f = Fixture::new("pai-act.service");
-    let far = f.draw("far", "wave", &far, json!({}));
-    assert_eq!(far.why.as_deref(), Some("unplayable"));
-    let own = f.draw("own", "nod", &still, json!({}));
-    assert_eq!(own.why.as_deref(), Some("unplayable"));
-    assert!(f.door.borrow().take().is_none(), "none reached the servos");
-    assert!(f.draw("wave", "wave", &still, json!({})).accepted);
-    assert_eq!(f.door.borrow().take().unwrap().0.name, "wave");
-}
-
-/// Stage 1, seam 1: a move already on its way as the person said stop isn't played after it. One
-/// asked since is, and so is one that doesn't say when it was asked.
-#[test]
-fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
-    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-    let mut f = Fixture::new("pai-act.service");
-    let mut late = |id: &str, more: Value, stopped: Option<u64>| {
-        assert!(f.draw(id, "wave", &still, more).accepted);
-        let source = f.door.borrow().take().unwrap().2;
-        crate::claims::asked_before(source, stopped)
-    };
-    assert!(late("before", json!({"asked_at_us": 999}), Some(1_000)));
-    assert!(!late("as", json!({"asked_at_us": 1_000}), Some(1_000)));
-    assert!(!late("after", json!({"asked_at_us": 1_001}), Some(1_000)));
-    assert!(!late("no-stop", json!({"asked_at_us": 999}), None));
-    assert!(!late("unsaid", json!({}), Some(1_000)));
-}
-
 #[test]
 fn same_named_asks_get_distinct_results_and_the_person_wins() {
     let mut f = Fixture::new("pai-mind.service");
@@ -2021,4 +1986,39 @@ fn an_ask_takes_the_place_of_the_move_it_names_and_of_no_other() {
     // The same, once the first is really over.
     let (ends, _) = after_a_turn(ms(5_000), Some(json!("dance")));
     assert_eq!(said(&ends), [is("dance", Went::Did, ""), did]);
+}
+
+/// An ask the body refuses at its door ends once, as `dropped` with the reply's own why: `pai-act`
+/// passes asks on, so nobody else would tell the mind that asked. The same id again is no new ask.
+#[test]
+fn an_ask_refused_at_the_door_ends_once_as_dropped() {
+    let mut f = Fixture::new("pai-act.service");
+    let clock = pai_bus::kernel_boot_id().unwrap();
+    let now = pai_bus::monotonic_us();
+    let until = now + 20_000_000;
+    assert!(!f.ask("no-clip", "not_a_clip", Priority::Skill, clock, until));
+    assert!(!f.ask("no-clip", "nod", Priority::Skill, clock, until));
+    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+    assert!(!f.draw("own-name", "nod", &still, json!({})).accepted);
+    // A renewal of nothing is part of an ask that has had its end.
+    let more = json!({"renews": "no-clip"});
+    assert!(!f.draw("again", "wave", &still, more).accepted);
+    assert!(f.ask("nod-1", "nod", Priority::Skill, clock, until));
+    let told: Vec<_> = (0..2)
+        .map(|_| f.next())
+        .map(|end| (end.ask, end.what, end.outcome, end.why, end.cause))
+        .collect();
+    let is = |ask: &str, what: &str, why: &str, cause: &str| {
+        let (why, cause) = (Some(why.to_owned()), Some(cause.to_owned()));
+        (ask.to_owned(), what.to_owned(), Went::Dropped, why, cause)
+    };
+    assert_eq!(
+        told,
+        [
+            is("no-clip", "move.not_a_clip", "refused", "line-1"),
+            is("own-name", "move.nod", "unplayable", "run-7"),
+        ]
+    );
+    let more = f.outcomes.recv(Duration::from_millis(100)).unwrap();
+    assert!(more.is_none(), "one end each, and none for one taken");
 }
