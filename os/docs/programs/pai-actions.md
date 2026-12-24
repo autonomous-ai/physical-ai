@@ -23,8 +23,8 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/hold` | kept | `pai-gate` |
-| `light/drawn` | – | `pai-voice` |
-| `light/state` | – | `pai-voice` |
+| `light/drawn` | – | – |
+| `light/state` | – | – |
 | `output/caps` | – | – |
 | `speaker/state` | – | – |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
@@ -33,8 +33,8 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-voice`, `pai-world` |
-| `output/caps` | – | `pai-voice` |
+| `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
+| `output/caps` | – | no program |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `speaker/state` | – | no program |
 | `speaker/volume` | – | `pai-control` |

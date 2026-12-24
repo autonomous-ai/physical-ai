@@ -31,7 +31,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `gate/senses` | kept | `pai-gate` |
 | `gate/stop` | kept | `pai-gate` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | `pai-voice` |
+| `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |

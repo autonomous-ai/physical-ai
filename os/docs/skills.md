@@ -1042,10 +1042,8 @@ A skill that passes loading but lacks a part gives, for example,
 for known missing parts and proceeds if nothing else blocks the switch.
 An unmet unknown requirement blocks in any position, even after a missing sensor.
 
-`deploy/units/pai-skills.service` stays the template for a lamp set up by hand.
 The product unit passes `--zone system`, the zone setup saved (#820), across
-summer time (#1384). lamp-4ace's passes neither yet, so there a skill with
-`[quiet]` hours never starts itself. Install puts Stuffy air on a home lamp;
+summer time (#1384). Install puts Stuffy air on a home lamp;
 lamp-4ace's folder doesn't have it.
 lamp-4ace's folder carries `pai-skills.service`, and its voice unit has the
 say service on. Welcome back is the lamp's only hello on an arrival: the
