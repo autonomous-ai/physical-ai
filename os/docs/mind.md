@@ -104,6 +104,10 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   `goes_on`: the answer counts as its answer too, so the stream's talk doesn't answer it again. Only when one
   person said both, judged as for the lamp's name and the line after it (at most 0.3 s for a voice print); a
   first part said over the lamp's voice is left out, as its words may be the lamp's own.
+  A line whose `called.why` is `computer` is a note nobody said (an app's `voice/say` to be worded, a
+  hello, a task's news): the model is told so (`NOTE_LINE`) and words it. It leaves a waiting yes or no,
+  and what was cut or paused, for the person's next line: a story paused by a "wait" can still be gone on
+  with after it.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's

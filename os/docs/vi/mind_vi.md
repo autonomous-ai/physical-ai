@@ -87,6 +87,10 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   trả lời được tính cho cả dòng đó, nên luồng suy nghĩ không trả lời nó lần nữa. Chỉ khi một người nói cả hai,
   xét như với tên của đèn và dòng sau nó (chờ dấu giọng nói tối đa 0,3 s); phần đầu nói đè lên giọng của đèn
   thì bỏ ra, vì lời của nó có thể là của chính đèn.
+  Câu có `called.why` là `computer` là một ghi chú không ai nói (`voice/say` của ứng dụng cần diễn đạt lại,
+  lời chào, tin về một việc đã giao): mô hình được báo như vậy (`NOTE_LINE`) và diễn đạt lại. Ghi chú để lời
+  "có" hay "không" đang chờ, và phần bị cắt hoặc đang tạm dừng, cho câu tiếp theo của người: câu chuyện
+  người đó bảo "chờ đã" vẫn kể tiếp được sau ghi chú.
 - **`mind/moment`** (riêng tư, `pai-act.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{impulses, opening,
   deadline_ms, talk}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
