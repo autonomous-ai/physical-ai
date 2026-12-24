@@ -122,6 +122,8 @@ for the place and one for the lamp itself. They are Markdown under `Pages/` in
 memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
 `self.md`), 0700 directories and 0600 files, and memory is their only writer.
 No store takes `Pages` for a person: a person's directory name is lowercase.
+Memory's own folders are listed once (`MEMORY_FOLDERS` in `pai-msgs`): the updater
+reads every other one as a person's when a lamp moves to new program names or back.
 They start with `--bus-root`.
 
 - **Written from the stream's notes.** Each `note` action comes through the
@@ -5024,40 +5026,45 @@ the memory owner's call on 5 Nov. Days checks each item alone: a bad item is
 dropped and counted, the good ones are kept (where Tiers threw the whole
 night away).
 
-- **When:** 03:00 to 06:00 local, after 20 minutes with nothing heard and
-  no line handed on (`nightly::stir`), with the privacy slide open and told
-  within the last second (`nightly::privacy`). One thread of its own,
-  looking every minute; nothing on a reply's path. The quiet is
-  `PAI_MEMORY_NIGHTLY_QUIET_S` when set, whole seconds from 60 to 14400
-  (Leo, 3 Dec: a row proves the pass starts by itself in minutes); any
-  other value is said once and the 20 minutes hold. The journal's
-  `nightly on` line says the quiet in use, in seconds.
+- **When:** a day of a known person's that is over and that nobody has
+  read yet is read, however long ago it was, the oldest first (with
+  `PAI_NIGHTLY_ANY_QUIET=on`, as in the product; off, only from 03:00 to
+  06:00 local, and only days this run of the voice heard). The pass works
+  beside the answers and is never in their way, so it waits for no quiet.
+  It begins nothing only while
+  - someone is speaking to the lamp or being answered (`nightly::talk`: the
+    voice's own loop says at each pass whether a person's turn is open);
+  - the privacy slide is closed, or was not told open within the last
+    second (`nightly::privacy`);
+  - the day's calls, bytes or tokens are spent (**Bounds**).
+
+  One thread of its own, looking every minute; nothing on a reply's path.
+- **It says when it waits, and why.** While a day waits, the journal has one
+  line each time the reason changes: `nightly: waiting: someone is speaking
+  to the lamp or being answered; …`, `waiting: the privacy slide is closed`,
+  `waiting: it is not night yet`, `waiting for tomorrow: today's calls,
+  bytes or tokens are spent`, or `no day over is left to read`. Each line
+  ends with how many person-days wait and how many are set aside until
+  tomorrow; counts only.
+- **Which days:** Days knows them. The voice asks it `nightly_pending`
+  (person ids, days and how far each was read, never words;
+  `memory-days.md`) at the thread's first look, when the local day turns
+  and after each day read, so a restart or a busy week loses no day; with no
+  answer (Days not listening yet, at boot) it asks again at each later look.
+  An older pai-memory answers `unknown_op`, and the list is this run's. An
+  exchange is kept 30 days: a day still unread then goes with it.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `pai_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
   on, the person the eyes know at the lamp (`known_faces`) is noted for
-  that day (the memory's writer runs in the route workers, not the night's
-  process); a day before today, within 3 days, at most 32 person-days
-  held, in memory only. Days itself gives only that person's own records
-  with their own words.
-- **Any quiet window (`PAI_NIGHTLY_ANY_QUIET=on`, #9396, Leo's proposal;
-  off unless set, on in the product (#9674)):** the hours are dropped. At
-  any hour, once a day has ended, the first look where the
-  quiet (20 minutes, or `PAI_MEMORY_NIGHTLY_QUIET_S`), the slide and the budget hold runs the pass; the budget (16
-  calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
-  and weekly chapters follow the same gate. From the night thread's
-  first look the voice asks Days `nightly_pending {days_back:3}` (the
-  known persons' days with exchanges that no nightly apply has reached,
-  ids and days only, never words; `memory-days.md`) and merges it into the
-  list, so a restart or an update before the pass loses no day. With no
-  answer (Days not listening yet, at boot) it asks again at each later
-  look, until `ok:true`; an older pai-memory answers `unknown_op`, and
-  the list is this run's, as off. The nobody-at-the-desk gate is
-  not wired yet: `PAI_DESK_OWNER_HOLD` (#9372) has merged and is on in the
-  product (#9390), but the pass does not read it, so a pass may run while
-  someone sits quietly at the desk (a marked hook in `nightly.rs`), and
-  this switch is on in the product (#9674) with that gate unwired. Off,
-  byte for byte as before.
+  that day too (the memory's writer runs in the route workers, not the
+  night's process); at most 32 person-days held at once, in memory only.
+  Days itself gives only that person's own records with their own words.
+- **The budget** (16 calls, 1 MiB, 200k tokens) is counted per local day, and
+  weekly chapters follow the same gate. The nobody-at-the-desk gate is not
+  wired: `PAI_DESK_OWNER_HOLD` (#9372) is on in the product (#9390), but the
+  pass does not read it (a marked hook in `nightly.rs`), so a pass may run
+  while someone sits quietly at the desk. It says and shows nothing.
 - **What is sent:** `nightly_prepare {person, day, after_id}` (with
   `knowledge:true` for the owner's days while patterns are on, "Habits over
   nights"); the
@@ -5076,25 +5083,26 @@ night away).
   night (the relay's `usage`, else a token a byte; a call whose reserve
   does not fit is not made), 60 s a call, a reply at most 60 KiB, and an
   apply line within Days' 64 KiB (else an empty proposal).
-- **Yielding:** speech heard, a line handed on, or the slide closing drops
-  the call in flight within 20 ms and applies nothing; the day is asked
-  again after the next quiet. A timeout or an unread reply is applied as an
-  empty proposal (with `PAI_NIGHTLY_RETRY_ONCE`, on in the product, only
-  at the second failure: below), which closes the job with nothing kept, so
-  nothing is retried in a loop. A refused prepare lets that day go.
+- **Yielding:** the slide closing drops the call in flight within 20 ms and
+  applies nothing; the day is asked again at a later look, and the dropped
+  call still counts. Speech does not drop it: the call is on a connection of
+  its own, away from the answers. Days answers one ask at a time, so what
+  the call read is given to it (`nightly_apply`) only once no turn is open.
+- **A day is read when a reply was read,** not when a call was made. After a
+  timeout or a reply that did not read nothing is applied: the day stays
+  unread in Days and is set aside until the local day turns, so the other
+  days go on and nothing is retried in a loop. So is a day whose prepare
+  Days refused. (A weekly chapter or a summary whose call failed is still
+  applied empty.)
 - **One more try (`PAI_NIGHTLY_RETRY_ONCE=on`, off unless set, on in the
-  product with the memory stack, #9390; #9378):** a
-  day's call that timed out or whose reply did not read is not applied at
-  once: like a call stopped by speech, nothing is applied and the day waits,
-  and Days gives the same job back at the next look that finds the lamp
-  quiet with the slide open. That second call counts against the same
-  night's calls, bytes and tokens (spent, it waits for the next night). A
-  second failure of the same job applies it empty and closes it, as with the
-  switch off; there is never a third call. The count is per job and in the
-  voice's memory only: a restart forgets it, with the pending days. The
-  journal has one line a retry, counts only (`nightly: the model's call timed
-  out; asked once more after the next quiet; tonight C of 16 calls, …`).
-  Weekly chapters are not retried. Off, nothing changes, byte for byte.
+  product with the memory stack, #9390; #9378):** a day's call that failed
+  is first asked once more the same day, at a later look, within the same
+  budget. A second failure of the same job sets the day aside; there is
+  never a third call that day. The count is per job and in the voice's
+  memory only. The journal has one line a retry, counts only (`nightly: the
+  model's call timed out; asked once more at a later look; tonight C of 16
+  calls, …`), and one when the day is set aside (`…; the day stays unread;
+  …`). Weekly chapters are not retried.
 - **The journal:** one line a step, `nightly: applied, accepted N (kind n,
   …), dropped N (…), reasons …; tonight C of 16 calls, …`: counts per kind
   and drop reason only, never a word of the day, the proposal or a
@@ -5117,16 +5125,18 @@ night away).
   lamp's live memory: it applies past nights, so on the live memory what
   it keeps would land in a real person's memory beside what the lamp's own
   nights kept.
-- **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
-  batches; the call, byte and token caps and a new night; speech and the
-  slide during a call; a timeout and an unread reply; one more try after a
-  failure, closed empty after a second, within the caps; the switches passed
-  through; counts-only journal; with any quiet window: a missed night at a
-  daytime quiet window, never while someone talks or the slide is closed,
-  the per-day budget, a restart rebuilt from Days, an older memory's
-  `unknown_op`, and off unchanged) and `nightly_prompt::tests`, against fixed
-  Days answers as the contract has them (the memory side is a separate
-  pull request).
+- **Tests:** `nightly::tests` (the hours, a turn and the slide, each reason
+  said once; a day of weeks ago read, the oldest first; people and days;
+  batches; the call, byte and token caps and a new night; the slide during a
+  call; speech during one, which finishes and is given once the turn ends; a timeout and an unread reply leaving the day unread
+  until the next day; one more try after a failure, set aside after a
+  second, within the caps; the switches passed through; counts-only journal;
+  with `PAI_NIGHTLY_ANY_QUIET`: a missed night by day, never while someone
+  talks or the slide is closed, the per-day budget, every unread day Days
+  names read from where it was read to, a failed day not asked again before
+  the day turns, an older memory's `unknown_op`, and off unchanged) and
+  `nightly_prompt::tests`, against fixed Days answers as the contract has
+  them.
 
 ### Each person's own (#764)
 

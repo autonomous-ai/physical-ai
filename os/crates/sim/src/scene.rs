@@ -1166,6 +1166,7 @@ pub fn play_with(
                             cut: None,
                             earlier: Vec::new(),
                             care: false,
+                            was: None,
                             early: false,
                         };
                         match ask_mind(client, &request) {

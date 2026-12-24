@@ -41,7 +41,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -3110,6 +3110,55 @@ def scene_seam_one_judge(messages, report, args, requests):
         said = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.payload.get("said") and m.at_us >= asked.at_us]
         report.check(bool(said), "overtaken-answered", "his question was answered, though a new sound came a second later" if said
                      else "his question got no answer once a new sound came")
+
+
+# `seam-asked-stop`'s lines, by words, and whether only the stream could tell the line was for the lamp (`for_me`).
+ASKED_STOPS = (("called", "stay where you are", False), ("unnamed", "sit still", True))
+
+
+def scene_seam_asked_stop(messages, report, args, requests):
+    """A stop in the words is the model's to judge (contract 0.122): neither line is a stop by `pai-call`'s list, the
+    talker asks for each, and the lamp's move ends for it."""
+    went = {}
+    for m in on(messages, "robot/outcome"):
+        went.setdefault(m.payload.get("ask"), m)
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    for name, words, for_me in ASKED_STOPS:
+        line = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not need(report, [line] if line else [], f"{name}-line", f"the line `{words}`"):
+            continue
+        final, settled = settled_for(messages, line)
+        if not need(report, settled, f"{name}-settled", "its settled verdict"):
+            continue
+        p = settled[0].payload
+        was = p.get("called") or {}
+        report.check(p.get("kind") != "stop" and was.get("open") is True and (was.get("why") == "for_me") == for_me, f"{name}-judged",
+                     f"`{words}`: called {was.get('open')} by {was.get('why')}, kind {p.get('kind')}")
+        report.check("move" in (p.get("over") or []), f"{name}-over-move", f"it was said over {p.get('over')}")
+        stops = [m for m in on(messages, "gate/stop") if line.at_us <= m.at_us <= line.at_us + 6_000_000]
+        if not need(report, stops, f"{name}-stop", "`gate/stop` within 6 s of the line"):
+            continue
+        stop = stops[0]
+        q = stop.payload
+        report.check(len(stops) == 1 and q.get("by") == "said" and q.get("id") == final.payload.get("line"), f"{name}-one-stop",
+                     f"{len(stops)} stop(s), by {q.get('by')}, " + ("for this line" if q.get("id") == final.payload.get("line") else "not for this line"))
+        # The line's end, or its start when nobody had said its end by then (the stand-in voice says a line's words first).
+        asked_us, of = (p["ended_us"], "end") if p.get("ended_us") else (final.payload.get("start_us"), "start")
+        report.check(asked_us is not None and q.get("said_us") == asked_us, f"{name}-when-asked",
+                     f"it is as old as the line's {of}" if asked_us is not None and q.get("said_us") == asked_us
+                     else f"said_us {q.get('said_us')}, the line's {of} {asked_us}")
+        before = [m for m in asks if line.at_us - 8_000_000 <= m.at_us <= line.at_us]
+        outs = [(m, went.get(m.payload.get("id"))) for m in before]
+        # The head's turn to who speaks may break the move off before the stop comes; that a stop does is pai-body's own test.
+        cut = [o for _, o in outs if o is not None and o.payload.get("outcome") == "cut" and line.at_us <= o.at_us <= stop.at_us + CUT_WITHIN_US]
+        after = [act_what(m) for m, o in outs if o is not None and o.payload.get("outcome") == "did" and o.at_us > stop.at_us + CUT_WITHIN_US]
+        answers = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == final.payload.get("line")]
+        report.check(bool(answers) and not any(m.payload.get("said") for m in answers), f"{name}-says-nothing",
+                     f"{len(answers)} answer(s), {sum(bool(m.payload.get('said')) for m in answers)} said")
+        told = "; ".join(f"{act_what(m)} {o.payload.get('outcome') if o else 'no outcome'}" for m, o in outs) or "no move was asked"
+        report.check(len(cut) == 1, f"{name}-cuts", f"the move under way ended {(cut[0].at_us - line.at_us) / 1000:.0f} ms after the line, "
+                     f"and the stop came {(stop.at_us - line.at_us) / 1000:.0f} ms after it ({told})" if len(cut) == 1 else f"{len(cut)} moves cut ({told})")
+        report.check(not after, f"{name}-nothing-after", "no move asked before it was made after it" if not after else f"made after the stop: {after}")
 
 
 WAITS_WORDS = "next meeting"

@@ -18,7 +18,7 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// One person the world view holds: states only, never who. What they are
+/// One person the world view holds: states, and memory's id for one the eyes know, never a name. What they are
 /// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
 /// lamp, away from skills and the bridge, until the vision owner says how it
 /// may reach the mind.
@@ -33,6 +33,11 @@ pub struct WorldPerson {
     /// stand by then. An id in no list is a face no longer held.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+    /// Memory's id for them (contract 0.159; [`crate::known::is_person_id`]), while the eyes know
+    /// whose this face is: what `memory/people/<person>` is told by ([`crate::person_topic`]).
+    /// Never a name. It stays on the lamp, and no skill or model is given it. None is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// The eyes recognise them.
     pub known: bool,
     /// How familiar, while known and counted (`humans/familiar`).
@@ -509,6 +514,8 @@ impl WorldView {
     pub const FELT: &str = "self.mood.felt";
     /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
     pub const HAPPENED: &str = "happened";
+    /// Memory's id for each of the people ([`WorldPerson::person`]).
+    pub const PERSON: &str = "people.person";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
 
@@ -516,7 +523,7 @@ impl WorldView {
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS];
+        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS, Self::PERSON];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
             .flatten()
@@ -575,6 +582,11 @@ impl WorldView {
                 if self.people[..at].iter().any(|p| p.ids.contains(id)) {
                     return invalid(format!("face {id} is two people's"));
                 }
+            }
+            if let Some(who) = &person.person
+                && !crate::known::is_person_id(who)
+            {
+                return invalid(format!("track {}: person is not memory's id", person.track));
             }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
@@ -897,6 +909,13 @@ pub struct GateStop {
     pub by: StopBy,
     /// When the gate took it, on the host's monotonic clock.
     pub at_us: u64,
+    /// When the person asked, on the same clock (contract 0.122): a stop ends
+    /// what was asked before it, and nothing asked after. The model that
+    /// judged the words answers about a second after them, and what was asked
+    /// meanwhile isn't what they stopped. Absent from a gate before it: read
+    /// it by [`GateStop::said`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
 }
 
 impl GateStop {
@@ -924,7 +943,18 @@ impl GateStop {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
+        if self
+            .said_us
+            .is_some_and(|said| said == 0 || said > self.at_us)
+        {
+            return invalid("said_us is from 1 to at_us".into());
+        }
         Ok(())
+    }
+
+    /// When the person asked it: what was asked before this ends.
+    pub fn said(&self) -> u64 {
+        self.said_us.unwrap_or(self.at_us)
     }
 
     /// Whether it is fresh enough to act on at `now_us`, on the gate's
@@ -932,6 +962,60 @@ impl GateStop {
     /// `id` it acted on, so it never acts on one stop twice.
     pub fn fresh(&self, now_us: u64) -> bool {
         now_us.saturating_sub(self.at_us) < Self::FRESH.as_micros() as u64
+    }
+}
+
+/// The model that answered a line found it a stop, and asks `pai-gate` to say
+/// so to every program (`gate/ask_stop`, contract 0.122). A service, so an ask
+/// that is lost is known and asked again: when no stop was heard in the sound,
+/// nothing else stops the lamp. Private, as it names who may ask; no words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateAskStopRequest {
+    /// The line it was asked in.
+    pub line: String,
+    /// When that line ended, on the host's monotonic clock.
+    pub said_us: u64,
+}
+
+impl GateAskStopRequest {
+    pub const SERVICE: &str = "gate/ask_stop";
+    pub const STEM: &str = "pai_msgs/GateAskStop";
+    pub const TYPE: &str = "pai_msgs/GateAskStopRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/ask_stop/request";
+    /// Its one asker, as the kernel names it: the talker, for a line that was
+    /// called.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)?;
+        if self.said_us == 0 {
+            return invalid("said_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
+/// `gate/ask_stop`'s answer: the lamp is stopped, for this ask or already.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateAskStopReply {
+    /// `gate/stop` was said for it. False when a stop asked no earlier than
+    /// this one had already ended everything it would end: an ask repeated,
+    /// or a press since.
+    pub said: bool,
+}
+
+impl GateAskStopReply {
+    pub const TYPE: &str = "pai_msgs/GateAskStopReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/ask_stop/reply";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 }
 
@@ -1147,6 +1231,8 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
         (GateStop::TOPIC, GateStop::declaration()),
+        (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),
+        (GateAskStopReply::TOPIC, GateAskStopReply::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
 }

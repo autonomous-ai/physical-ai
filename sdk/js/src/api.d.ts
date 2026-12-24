@@ -153,11 +153,15 @@ export declare const topics: {
   readonly eyes_light: Topic<"eyes/light", EyesLight>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
+  /** `said`: `gate/stop` was said for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
+  readonly gate_ask_stop_reply: Topic<"gate/ask_stop/reply", GateAskStopReply>;
+  /** The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. */
+  readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us`. */
+  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us` (when the gate took it: a reader p… */
   readonly gate_stop: Topic<"gate/stop", GateStop>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
@@ -593,7 +597,7 @@ export type BodyMotors = { motors: Array<Motor>; folds_at_c: number };
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
 /** Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`, served by `pai-body`). */
-export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; instead?: string | null | null; level?: number | null };
+export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
 export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };
@@ -814,6 +818,12 @@ export type Felt = { kind: FeltKind; until_us: number };
 /** What the lamp feels, as its own mind names it. */
 export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
 
+/** `gate/ask_stop`'s answer: the lamp is stopped, for this ask or already. */
+export type GateAskStopReply = { said: boolean };
+
+/** The model that answered a line found it a stop, and asks `pai-gate` to say so to every program (`gate/ask_stop`, contract 0.122). */
+export type GateAskStopRequest = { line: string; said_us: number };
+
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null };
 
@@ -821,7 +831,7 @@ export type GateHold = { scopes: Array<string>; why?: string | null };
 export type GateSenses = { open: boolean; why?: string | null };
 
 /** A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone: every output's act under way when it comes ends now, a person's own included, which no `gate/hold` scope ever holds. */
-export type GateStop = { id: string; by: StopBy; at_us: number };
+export type GateStop = { id: string; by: StopBy; at_us: number; said_us?: number | null };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 
@@ -1237,7 +1247,7 @@ export type SkillsChanged = { run: string; n: number; at_us: number };
 export type SkillsRunReply = { accepted: boolean; why?: string | null };
 
 /** Run a skill (`skills/run`, asked by `pai-policy` and `pai-mind`, served by `pai-skills`). */
-export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; skill: string; impulse?: string | null; args?: Record<string, Fact> };
+export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; skill: string; impulse?: string | null; args?: Record<string, Fact>; said_us?: number | null };
 
 /** The microphone privacy slide, as the voice last read it. */
 export type SlideState = "open" | "closed" | "unknown";

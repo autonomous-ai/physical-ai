@@ -43,6 +43,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 
 | It answers | Asked by |
 |---|---|
+| `gate/ask_stop` | `pai-mind` |
 | `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-control`, `pai-controls`, `pai-voice` |
 
 ## Its code and tests
@@ -51,7 +52,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-turns`, `first-hold-stop`, `seam-asks-end`, `seam-one-judge`, `split-stop`
+- **Scenes that check a topic it writes:** `act-turns`, `first-hold-stop`, `seam-asked-stop`, `seam-asks-end`, `seam-one-judge`, `split-stop`
 
 <!-- /facts -->
 

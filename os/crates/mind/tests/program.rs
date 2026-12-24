@@ -321,3 +321,105 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
     );
     let _ = asker.join();
 }
+
+/// Not a check: writes the first request the running `pai-mind` sends its model for each case of
+/// `os/tools/stop-count/cases.json` to `$STOP_ASKS`, one line of JSON each, for `count.py` to send
+/// to a real model. Each case has a program of its own, so none is told of another.
+#[test]
+#[ignore = "writes the requests os/tools/stop-count sends"]
+fn the_requests_for_the_stop_count() {
+    use std::os::unix::fs::OpenOptionsExt;
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tools/stop-count/cases.json")).unwrap();
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(std::env::var("STOP_ASKS").expect("STOP_ASKS, the file to add to"))
+        .unwrap();
+    // A few at a time: each waits on its own program.
+    for some in cases.chunks(6) {
+        let rows = std::thread::scope(|scope| {
+            let running: Vec<_> = some
+                .iter()
+                .map(|case| scope.spawn(|| request_for(case)))
+                .collect();
+            let ended = running.into_iter().map(|row| row.join().unwrap());
+            ended.collect::<Vec<_>>()
+        });
+        for row in rows {
+            writeln!(out, "{row}").unwrap();
+        }
+    }
+}
+
+fn request_for(case: &serde_json::Value) -> serde_json::Value {
+    let root = tempfile::Builder::new()
+        .prefix("pms")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 10, "say": "[quiet]"}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let at = SocketAddr::from(([127, 0, 0, 1], 0));
+    let standin = pai_model_standin::Standin::start_at(script, at, token.clone(), None).unwrap();
+    let (key, settings) = (root.path().join("token"), root.path().join("second.json"));
+    std::fs::write(&key, &token).unwrap();
+    let reached = serde_json::json!({"llm_base_url": standin.base_url(),
+            "llm_model": "lamp-mind", "llm_credential_file": key});
+    std::fs::write(&settings, reached.to_string()).unwrap();
+    for file in [&key, &settings] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    // One start at a time: a port found free is another's too until its program has it.
+    static STARTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let starting = STARTS.lock().unwrap();
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_the_door(listen, &mut mind.0);
+    drop(starting);
+    let before = standin.asked().len();
+    let now = pai_bus::monotonic_us();
+    let ask = serde_json::json!({"line": "line-7", "words": case["words"], "who": null,
+            "called": {"open": true, "why": "window"}, "start_us": now - 1_500_000,
+            "was": {"over": case["over"], "stop_sound": case["stop_sound"], "ended_us": now}});
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // The door opens a moment before the service does.
+    loop {
+        let asked = pai_bus::service::Client::new_private(
+            &bus,
+            pai_msgs::MindHearRequest::SERVICE,
+            pai_msgs::MindHearRequest::STEM,
+            "voice",
+        )
+        .and_then(|mut client| client.call("ask-7", &ask, Duration::from_secs(5)));
+        if asked.is_ok() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{case}: {asked:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let body = loop {
+        if let Some(asked) = standin.asked().get(before) {
+            break asked.body.clone();
+        }
+        assert!(Instant::now() < deadline, "no request for {case}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    serde_json::json!({"by": "talker", "case": case, "body": body})
+}

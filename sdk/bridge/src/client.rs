@@ -545,7 +545,7 @@ impl Client {
         // What stays on the lamp is told by the lamp's own parts alone: one
         // a client wrote would be taken as theirs (the voice's "why did you
         // do that?" reads what the lamp did).
-        if pai_msgs::STAYS_ON_THE_LAMP.contains(&channel.topic.as_str()) {
+        if pai_msgs::stays_on_the_lamp(&channel.topic) {
             let why = format!(
                 "{} stays on the lamp: no client publishes on it",
                 channel.topic

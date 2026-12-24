@@ -965,6 +965,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         let of = match asker {
             Some(Asker::Voice) => Of::Voice,
             Some(Asker::Skills) => Of::Skills,
+            Some(Asker::World) => Of::World,
             Some(Asker::ByHand) => Of::ByHand,
             _ => {
                 answer_to(
