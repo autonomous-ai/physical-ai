@@ -943,7 +943,7 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
                     Out::Dropped(id, n) => eprintln!(
-                        "pai-thought: step {id}: {n} body action(s) left out: not one of the moves"
+                        "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
                     ),
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"

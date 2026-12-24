@@ -628,8 +628,8 @@ pub enum Out {
     Failed(u64, String),
     /// Falling asleep or a forget let the step go; its half answer is dropped.
     Cut(u64),
-    /// The step left out this many body actions that named no move of the body's; the step
-    /// itself goes on.
+    /// The step left out this many actions, a move the body doesn't have or a timer without its
+    /// seconds; the step itself goes on, and the next moment says so to the model.
     Dropped(u64, usize),
     /// The day so far was swapped in for this many older exchanges.
     Summarised(usize),
@@ -1567,9 +1567,15 @@ impl Stream {
                             .map(|record| record::packaged(record, running.id % 2 == 1))
                     }) {
                         Ok(record) => {
-                            if record.dropped > 0 {
-                                out.push(Out::Dropped(running.id, record.dropped));
+                            if !record.dropped.is_empty() {
+                                out.push(Out::Dropped(running.id, record.dropped.len()));
                             }
+                            // No part ever sees such an ask, so its end is told here, as every
+                            // other's is (contract 0.115): once, in the next moment.
+                            self.events
+                                .extend(record.dropped.into_iter().map(|(ask, why)| {
+                                    (now_us, format!("your ask: {ask} (dropped, {why})"))
+                                }));
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
