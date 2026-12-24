@@ -11,7 +11,8 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target pai-world.service pai-memory.service
 StartLimitIntervalSec=600
-StartLimitBurst=5
+# The voice's limit: a model key set or removed restarts both, and one past the limit leaves no mind running.
+StartLimitBurst=10
 
 [Service]
 Type=simple

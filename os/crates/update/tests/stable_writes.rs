@@ -311,7 +311,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
         // move from their crates' folders into the product, as the B arm ran them.
         "product/pai-mind.service" => {
-            Some("bab25d433da047205b3443f98053bf979a1fb764c31735e8881af1c0f86dc1de")
+            Some("93ca473ad0e8cc53bdb9657297ddd483d5fe78adb5b90bbb72546f715a474d91")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
@@ -517,7 +517,9 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
          # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
-         InaccessiblePaths=-/var/lib/pai-gate\n",
+         InaccessiblePaths=-/var/lib/pai-gate\n\
+         # The day's descriptions of what the lamp saw (thought.md).\n\
+         InaccessiblePaths=-/var/lib/pai-thought\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).

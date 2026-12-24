@@ -3596,11 +3596,11 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     assert!(slow.said.lock().unwrap().is_empty());
 }
 
-/// `mind/moment` takes the choice by its unit, and its own user only where no unit names one:
+/// `mind/moment` takes `pai-act` by its unit, and its own user only where no unit names one:
 /// off Linux, and in the virtual lamp's container (`LAMPOS_CONTAINER=1` exactly), as pai-skills
-/// takes the choice's `skills/run`. On a lamp (no such variable) the choice's unit alone.
+/// takes `skills/run`. On a lamp (no such variable) `pai-act`'s unit alone.
 #[test]
-fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
+fn the_moment_takes_pai_act_and_its_own_user_only_where_no_unit_names_one() {
     use pai_bus::service::Writer;
     use std::ffi::OsStr;
     let off_linux = cfg!(not(target_os = "linux"));
@@ -3611,13 +3611,13 @@ fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
         (Some("1"), true),
     ] {
         let callers = moment::callers_in(container.map(OsStr::new));
-        assert_eq!(callers[..2], [moment::CHOICE, moment::ACT], "{container:?}");
+        assert_eq!(callers[0], moment::ACT, "{container:?}");
         assert_eq!(
             callers.contains(&Writer::same_user()),
             own_user,
             "{container:?}"
         );
-        assert_eq!(callers.len(), 2 + usize::from(own_user), "{container:?}");
+        assert_eq!(callers.len(), 1 + usize::from(own_user), "{container:?}");
     }
 }
 

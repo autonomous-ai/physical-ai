@@ -1357,14 +1357,14 @@ def thought_knock_test():
     expect("thought-knock: a move dropped fails", run(thought_knock_scene(outcome="dropped")), 1, "FAIL moved-on-knock")
 
 
-def look_stays_scene(stays=110, out=160, outcome="did"):
+def look_stays_scene(stays=110, out=160, outcome="did", already=0):
     """The stream's look at 30 s turns the head `out` counts and back; the gaze then keeps it `stays` counts off."""
     r = Recording().world(5.0)
     r.add(30.0, "act/request", {"id": "s5-0", "cause": "s5", "from": "thought", "action": {"kind": "body", "what": "look at him"}})
     r.outcome(31.7, "s5-0", "s5", who="body", what="look_at_face", outcome=outcome, took_ms=1600)
     for tick in range(280, 380):
         t = tick / 10
-        off = 0 if t < 30.1 else out if t < 31.2 else 0 if t < 32.5 else stays
+        off = already * (t > 28.5) + (0 if t < 30.1 else out if t < 31.2 else 0 if t < 32.5 else stays)
         r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
                                        "position": [0.0, 0.0, off * math.pi / 2048]}, recv_us=int(t * S))
     return r
@@ -1375,6 +1375,9 @@ def look_stays_test():
     expect("thought-look-stays: passes", run(look_stays_scene()), 0, "PASS look-stays")
     expect("thought-look-stays: a head back in front fails", run(look_stays_scene(stays=0)), 1, "FAIL look-stays")
     expect("thought-look-stays: a head gone the other way fails", run(look_stays_scene(stays=-110)), 1, "FAIL look-stays")
+    expect("thought-look-stays: already on them, and still, passes", run(look_stays_scene(out=0, stays=0, already=110)), 0, "PASS look-stays")
+    expect("thought-look-stays: already on them, then back in front, fails", run(look_stays_scene(out=0, stays=-110, already=110)), 1,
+           "FAIL look-stays")
     expect("thought-look-stays: a look that turned nothing fails", run(look_stays_scene(out=0)), 1, "FAIL look-turned")
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 

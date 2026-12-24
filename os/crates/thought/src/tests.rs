@@ -1915,10 +1915,6 @@ fn the_light_is_told_in_words_with_whose_it_is() {
     let warm = json!({"on": true, "colour": "warm", "level": 3});
     let told = |s: serde_json::Value| lit_of(&show(s), 7).map(|lit| (lit.shows, lit.whose));
     assert_eq!(
-        told(json!({"request": request("pai-choice", warm.clone()), "taken_at_us": 5})),
-        Some(("warm at level 3".into(), "the light you asked for".into()))
-    );
-    assert_eq!(
         told(json!({"request": request("pai-act", warm.clone()), "taken_at_us": 5})),
         Some(("warm at level 3".into(), "the light you asked for".into()))
     );
@@ -1942,12 +1938,12 @@ fn the_light_is_told_in_words_with_whose_it_is() {
     // brightest, a person's light without its time (Reviewer 1 on #12687).
     let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
     assert_eq!(
-        told(json!({"request": request("pai-choice", odd), "taken_at_us": 5})),
+        told(json!({"request": request("pai-act", odd), "taken_at_us": 5})),
         None
     );
     let bright = json!({"on": true, "colour": "warm", "level": 9});
     assert_eq!(
-        told(json!({"request": request("pai-choice", bright), "taken_at_us": 5})),
+        told(json!({"request": request("pai-act", bright), "taken_at_us": 5})),
         None
     );
     assert_eq!(told(json!({"person": warm.clone()})), None);

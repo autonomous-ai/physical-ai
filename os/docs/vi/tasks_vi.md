@@ -6566,8 +6566,13 @@ hoặc `failed (KIND) after X ms`); tin bị giữ và vì sao, một lần cho 
 do (`pai-voice: task news held: task N, REASON, X ms since it landed`, lý
 do là cổng đầu tiên đóng: `reminder_waiting`,
 `speech_not_paused`, `nobody_there`, `room_busy`, `lamp_replying`,
-`turn_open`, `not_ready`); tin được kể (`task news told: task N, X ms after
-it landed`); và một câu ngắn được kể.
+`turn_open`, `not_ready`; `turn_open` gồm cả một câu còn đang chờ, tiếng
+chưa được nhận, như nhắc nhở đến hạn vẫn chờ
+(`InputAdmission::idle_for_reminder`, #10162). Sau một lần Stop bằng tay khi
+một câu đang được nghe, admission vẫn không rảnh cho tới khi tiếng kế bắt đầu,
+nên tin, như nhắc nhở, chờ tiếng kế đó; tin đăng nhập cũng vậy, nên mã đăng
+nhập có thể chờ tiếng kế sau một lần Stop như thế); tin được kể (`task news told:
+task N, X ms after it landed`); và một câu ngắn được kể.
 
 ### Nhịp báo vẫn đang làm trước đây
 
@@ -6768,16 +6773,28 @@ tư, dịch vụ dừng, và các nguyên nhân còn lại. Một câu "stop" n�
 nào phát được nhận như lời nói chen, nên là `user_interrupted` và tin vẫn được
 đưa lại một lần như mọi lời nói chen. Chỉ một lần: lại bị cắt trước khi
 lời nào phát thì bỏ (journal: "none of the news (…) played a second time: let
-go"). Không áp dụng cho tin đã phát một phần (retell đã gỡ ở #9075 vẫn gỡ),
+go"). Lần cắt bởi một câu của người mà câu đó kết thúc không có lời nào (một
+tiếng động) thì không tính (#10162), tối đa hai lần cho mỗi tin
+(`task_news::RETRIES_KEPT_MOST`): khi lời cuối của câu đó về rỗng, reader
+được báo (`Wake::RetryKept`), tin giữ lại lần đưa lại của nó, và tin đã bị bỏ
+ở lần cắt đó vẫn được đưa lại một lần (journal: "task news (…) cut by a line
+with no words: the retry is kept"). Quá hai lần, lần cắt không lời được tính
+như câu có lời (journal: "… 2 retries kept already, so this cut counts"), nên
+một tiếng động đi kèm mỗi lần kể sẽ dừng sau tối đa bốn lần kể. Câu có lời
+vẫn tính như trước. Không áp dụng cho tin đã phát một phần (retell đã gỡ ở #9075 vẫn gỡ),
 tin tiến độ hay tin đăng nhập. Nếu trong lúc đó tin đã phát ở lượt khác (người
 dùng hỏi `check_agent_task` và câu trả lời đã bắt đầu phát hoặc được nghe
 trọn), tin không được kể lại (`Wake::Heard`). Không có công tắc. Test:
 `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
 `news_heard_while_offered_once_more_is_not_told_again`,
-`a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+`a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`,
+`a_cut_by_a_line_with_no_words_keeps_the_retry`,
+`only_the_cutting_lines_own_empty_words_keep_the_retry`,
+`a_sound_at_every_telling_keeps_the_retry_only_so_often`
 (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
-`a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
-(coordinator).
+`a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`,
+`news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words`,
+`news_does_not_begin_over_a_pending_line` (coordinator).
 
 - **Nghe trọn không còn quyết định việc đóng:** trên một đèn ngày 12/11, việc
   18 idle lúc 21:21:26, tin phát 21:21:32 đến 35 có khoảng trống
