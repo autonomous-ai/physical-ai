@@ -1264,13 +1264,12 @@ pub fn run(
                     NameHeard::TOPIC => hearing.name_heard(now),
                     // As pai-world took it: one with touch controls off is
                     // not a call.
-                    TouchEvent::TOPIC => {
+                    TouchEvent::TOPIC
                         if message
                             .parse::<TouchEvent>()
-                            .is_ok_and(|touch| touch.enabled)
-                        {
-                            hearing.touch(now);
-                        }
+                            .is_ok_and(|touch| touch.enabled) =>
+                    {
+                        hearing.touch(now);
                     }
                     _ => {}
                 }
