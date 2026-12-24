@@ -452,6 +452,7 @@ impl Hearing {
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
                 over_room_db: open.over_room_db,
                 heard_by: None,
+                early: false,
             }),
         });
     }
@@ -514,6 +515,7 @@ impl Hearing {
         let mut sound = waiting.sound;
         if let Some(sound) = sound.as_mut() {
             sound.heard_by = heard_by;
+            sound.early = take_early(waiting.request);
         }
         let mut most = words.len().min(HearingLine::WORDS_MOST);
         while !words.is_char_boundary(most) {
@@ -699,10 +701,12 @@ const PLACED_MOST: usize = 16;
 /// lines push out the one a test still waits for.
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
 
-/// The newest lines said, who each was placed on and when it began, for the voice's own
-/// ask of the mind ([`placed`]). Memory only, ids and slots.
-static PLACED: std::sync::Mutex<VecDeque<(String, Option<PersonSlot>, u64)>> =
-    std::sync::Mutex::new(VecDeque::new());
+/// A line said: its id, who it was placed on, when it began and whether its words are early ones.
+type Placed = (String, Option<PersonSlot>, u64, bool);
+
+/// The newest lines said, for the voice's own ask of the mind ([`placed`]). Memory only, ids and
+/// slots.
+static PLACED: std::sync::Mutex<VecDeque<Placed>> = std::sync::Mutex::new(VecDeque::new());
 
 /// Who `hearing/line` last placed the line `line` on: what the voice's ask
 /// of the mind (`mind/hear`) says of the same line. None for a line not
@@ -714,7 +718,7 @@ pub fn placed(line: &str) -> Option<PersonSlot> {
     kept.iter()
         .rev()
         .find(|(said, ..)| said == line)
-        .and_then(|(_, who, _)| *who)
+        .and_then(|(_, who, ..)| *who)
 }
 
 /// When the line `line` began, as `hearing/line` last said it.
@@ -725,7 +729,33 @@ pub fn began(line: &str) -> Option<u64> {
     kept.iter()
         .rev()
         .find(|(said, ..)| said == line)
-        .map(|(.., start_us)| *start_us)
+        .map(|(_, _, start_us, _)| *start_us)
+}
+
+/// Whether the line `line`'s words are those speech to text had while it was
+/// being said, as `hearing/line` last said it.
+pub fn is_early(line: &str) -> bool {
+    let kept = PLACED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.iter()
+        .rev()
+        .find(|(said, ..)| said == line)
+        .is_some_and(|(.., early)| *early)
+}
+
+/// `request`'s line was read again, whole: what the mind is asked is no early
+/// reading.
+pub fn read_whole(request: u64) {
+    let Some(line) = line_of(request) else {
+        return;
+    };
+    let mut kept = PLACED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (.., early) in kept.iter_mut().filter(|(said, ..)| *said == line) {
+        *early = false;
+    }
 }
 
 /// Keeps `line`'s newest placement for [`placed`].
@@ -734,7 +764,8 @@ fn keep_placed(line: &HearingLine) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.retain(|(said, ..)| *said != line.line);
-    kept.push_back((line.line.clone(), line.who, line.start_us));
+    let early = line.sound.is_some_and(|sound| sound.early);
+    kept.push_back((line.line.clone(), line.who, line.start_us, early));
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
@@ -863,6 +894,35 @@ fn take_heard_by(request: u64) -> Option<HeardBy> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let at = kept.iter().position(|(of, _)| *of == request)?;
     kept.remove(at).map(|(_, model)| model)
+}
+
+/// The requests whose words are those speech to text had on the way, until
+/// their line is said final. Memory only.
+static EARLY: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request`'s final words came back empty, and those told as its own
+/// ([`words`]) are the ones speech to text had on the way: its final line says
+/// so in `sound.early`.
+pub fn early(request: u64) {
+    let mut kept = EARLY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|of| *of != request);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_early(request: u64) -> bool {
+    let mut kept = EARLY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(at) = kept.iter().position(|of| *of == request) else {
+        return false;
+    };
+    kept.remove(at);
+    true
 }
 
 /// The requests whose turn a paired computer opened, until their line is
@@ -1007,6 +1067,8 @@ pub fn words(request: u64, text: &str) {
 
 /// The engine began `request` (`Engine::telling_each_start`).
 pub fn begun(request: u64) {
+    // Requests count from 1 again after a mute.
+    take_early(request);
     TOLD.begun(request);
 }
 

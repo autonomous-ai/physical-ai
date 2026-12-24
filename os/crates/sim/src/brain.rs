@@ -776,6 +776,7 @@ fn answer_lines(
             cut: cut.clone(),
             earlier: Vec::new(),
             care: false,
+            early: false,
         };
         answers(Some(line.line.clone()));
         match ask_mind_unless(asks, &request, &newer) {
@@ -2066,6 +2067,7 @@ mod tests {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            early: false,
         }
     }
 

@@ -89,9 +89,10 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | built: the eyes, the aim and the body; group 19 | yes |
 | 0.128 | a "stop" takes what somebody or something set going, never the lamp's own breath: `pai-call` reads `body/now` and `body/lease` in place of `moving` | stage 1, seam 2 | first-hey | built; group 19 | no |
 | 0.131 | `cut.unheard` on `mind/hear`: nobody heard the answer to the line before, so the model is told what that line was and what was already asked for it | stage 1, seam 2 | Hearing | built; group 20 | no |
+| 0.133 | `sound.early` on `hearing/line`, `early` on `mind/hear`: the words are those speech to text had while the line was being said, as its whole reading came back empty, so the model knows some may be wrong or missing | stage 1, seam 2 | Hearing | built; not in a group yet | no |
 | 0.137 | `face` on `hearing/line`: the eyes' own id of who was seen saying it, beside `who`, their place in the room | stage 1, seam 2 | Hearing, World | the voice's half built; World says how the id maps to `people[].track` | no |
 
-The next free number is 0.133 (0.126, 0.127, 0.129, 0.130 and 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.134 (0.126, 0.127, 0.129, 0.130 and 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
