@@ -115,7 +115,7 @@ pub struct Glow {
 
 impl Glow {
     /// The request to publish at `now_us`, if one is due. `person` is the
-    /// person's own light, `None` while it isn't known.
+    /// person's own light, `None` before anyone set one.
     pub fn step(
         &mut self,
         now_us: u64,
@@ -131,7 +131,9 @@ impl Glow {
             self.lifted &= felt.is_some();
         }
         let felt = felt.filter(|_| !self.spent)?;
-        let person = person?;
+        // Before anyone set one, the light a new lamp's ring rests in.
+        let first = crate::notice::at_first();
+        let person = person.unwrap_or(&first);
         if self.lit.is_none() {
             if !(may.begin && may.go_on) {
                 return None;

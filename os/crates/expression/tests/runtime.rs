@@ -1627,6 +1627,11 @@ mod feeling_light {
 
     impl Lamp {
         fn new(minute: i32) -> Self {
+            Self::lit(minute, Some(glow::LOW))
+        }
+
+        /// With the person's light white at `level`; none, and nobody ever set one.
+        fn lit(minute: i32, level: Option<u8>) -> Self {
             let root = Root::new();
             let (bus, wall_ms) = bus_on_its_own_clocks(&root.0);
             let offset = minute - i32::from(runtime::minute_of_day(bus.now().unix_ms, 0));
@@ -1640,9 +1645,11 @@ mod feeling_light {
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
-            publisher(Light::TOPICS[0], Light::declaration(), "actions")
-                .publish_json(1, &Light::new(true, "white", glow::LOW).unwrap())
-                .unwrap();
+            if let Some(level) = level {
+                publisher(Light::TOPICS[0], Light::declaration(), "actions")
+                    .publish_json(1, &Light::new(true, "white", level).unwrap())
+                    .unwrap();
+            }
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
@@ -1792,6 +1799,19 @@ mod feeling_light {
                 "the head shows it still"
             );
         }
+    }
+
+    /// A new lamp, whose light nobody has set, glows as one at the light its ring rests in.
+    #[test]
+    fn a_lamp_nobody_has_set_a_light_on_glows_too() {
+        let glows = |level| {
+            let mut lamp = Lamp::lit(NOON, level);
+            lamp.felt = Some(FeltKind::Happy);
+            let steps = lamp.run(5);
+            asked(&steps).first().map(|ask| ask.light.level)
+        };
+        assert!(glows(None).is_some());
+        assert_eq!(glows(None), glows(Some(1)));
     }
 
     /// A big feeling asks `pai-act` for one gesture, for the step that named it, and a small one for
