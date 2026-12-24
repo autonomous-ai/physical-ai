@@ -1,5 +1,6 @@
 # usage: sengate.sh ID IP — SEN63C check before every reset (kyle-aus, 3 Dec: "check sen63c everytime");
-# notes SEN63C in factory.env and sends it to the API; exit 1 (no reset) when it fails
+# notes SEN63C in factory.env and sends it to the API; exit 1 (no reset) when it fails. A lamp without one is a normal lamp
+# (remote/senrec.sh, NONE): said, noted, and it goes on
 D=$(cd "$(dirname "$0")" && pwd); ID=$1; IP=$2
 T=${KIT_TOOLS:-$D/../tools}
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$IP
@@ -13,4 +14,4 @@ fi
 r=$(sshpass -p orangepi ssh $O $H "bash -s -- $ID" < $D/remote/senrec.sh 2>/dev/null | grep '^SENREC|' | tail -1)
 IFS='|' read -r _ v text sent <<<"$r"
 echo "SEN63C $ID: ${v:-no result} $text; $sent"
-[ "$v" = PASS ]
+[ "$v" = PASS ] || [ "$v" = NONE ]
