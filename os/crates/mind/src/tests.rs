@@ -3232,6 +3232,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         after_acts: false,
         id: "d-1".into(),
         cause_id: "l-41".into(),
+        asked_us: 1,
         also: Vec::new(),
         told_acts: None,
         first: None,
@@ -7753,4 +7754,44 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
     let told = told_of_acts(&model);
     assert_eq!(told[0]["ok"], true, "the move's");
     assert_eq!(told[1], json!({"ok": false, "why": "not_there"}));
+}
+
+/// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of
+/// it was heard, and its stop is asked all the same, at its own line's time. Nothing else of it is.
+/// A newer line that takes it back ("No, go on.") keeps it from being asked.
+#[tokio::test]
+async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
+    for (newer, stops) in [("Okay.", true), ("No, go on.", false)] {
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&[" "])
+                    .every(Duration::from_millis(300))
+                    .calling("move", json!({"move": "nod"}))
+                    .calling(acts::STOP, json!({})),
+                Turn::says(&["All right."]),
+            ],
+            Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
+        );
+        let (tx, _rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-190", "Be quiet."), tx).await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        hear(&mind, line("l-191", newer)).await;
+        assert_eq!(older.await.unwrap().ended, quiet::SUPERSEDED, "{newer}");
+        // Longer than the older answer's model takes to its end, so a stop not asked is none.
+        for _ in 0..150 {
+            if stops && !stage.asked().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let asked = stage.asked();
+        assert_eq!(asked.len(), usize::from(stops), "{newer}: {asked:?}");
+        if let Some((service, _, body)) = asked.first() {
+            assert_eq!(*service, "gate/ask_stop");
+            assert_eq!(*body, json!({"line": "l-190", "said_us": 1}));
+        }
+    }
 }
