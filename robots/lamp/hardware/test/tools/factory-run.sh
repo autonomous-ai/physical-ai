@@ -745,6 +745,34 @@ grep -q -- "--gaze $GAZE" "$ENV_FILE" || fail "4d: --gaze $GAZE is not in lamp.e
   jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
 rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 
+# Lamp body v2 in lampOS (kyle-aus, 24 Dec: lamp-bde1 stood on the v1 stand, its head to the table): BODY_V2=yes
+# writes the lower stand the stress holds (BODY_V2_LOWER, offsets from rest: the head pitched up) and --body v2
+# (the servos let go when folded), when this lampOS's body takes them: its --help names --body v2, and a stand
+# pitched under the 1670 floor takes the floor down with it there. lamp-body is restarted on it further on.
+if [[ ${BODY_V2:-no} == yes ]]; then
+  bbin=$(systemctl show -p ExecStart --value lamp-body | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2)
+  if [[ -x $bbin ]] && "$bbin" --help 2>&1 | grep -q -- '--body v2'; then
+    v2s=$(python3 - "$ENV_FILE" "${BODY_V2_LOWER:-431,1,-994}" <<'PY'
+import re, sys
+env, off = sys.argv[1], [int(x) for x in sys.argv[2].split(",")]
+line = next(l for l in open(env) if l.startswith("BODY_POSES="))
+get = lambda k: [int(x) for x in re.search(rf"--{k} ([0-9,]+)", line).group(1).split(",")]
+home, fold, stand = get("home"), get("folded-arm"), get("stand")
+new = [home[0] + off[2], stand[1], stand[2], fold[0] + off[0], fold[1] + off[1]]   # PITCH,ROLL,YAW,SHOULDER,ELBOW
+assert all(0 <= v <= 4095 for v in new), new
+print(",".join(map(str, new)))
+PY
+) || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
+    grep -q -- "--stand $v2s" "$ENV_FILE" && grep -q -- '--body v2' "$ENV_FILE" ||
+      { cp -p "$ENV_FILE" "$ENV_FILE.before-v2-stand-$(date +%Y%m%d%H%M%S)" &&
+        sed -i -E "/^BODY_POSES=/{s/--stand [0-9,]+/--stand $v2s/; / --body v2/!s/\"\$/ --body v2\"/}" "$ENV_FILE"; }
+    grep -q -- "--stand $v2s" "$ENV_FILE" && grep -q -- '--body v2' "$ENV_FILE" || fail "body v2: lamp.env has not the lower stand"
+    rec "BODY_V2_STAND=$v2s (the lower stand, head pitched up; --body v2)"
+  else
+    rec "BODY_V2_STAND=not written: this lampOS's lamp-body has no --body v2, the v1 stand stays"
+  fi
+fi
+
 # The fan (HAT v2; kyle-aus, 23 Dec; lampOS's own 4g is the v1 units check): it turns at 100 %, follows 50 % and stops at 0 %, read on
 # its tacho (hatv2/fan-check.py; lamp-01c0's fan stood still at full PWM). It then cools the CPU
 # stress below: lamp-fan's own curve when lamp-fan runs (a rerun), else 100 % held by hand until
