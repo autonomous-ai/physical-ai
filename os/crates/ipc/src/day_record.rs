@@ -59,6 +59,14 @@ impl DayRecord {
         Ok(Self { to, lost })
     }
 
+    /// A hand whose rows go to the test, as they would to memory.
+    #[cfg(any(test, feature = "test-seam"))]
+    pub fn for_test() -> (Self, Receiver<Row>) {
+        let (to, rows) = sync_channel(QUEUE);
+        let lost = Arc::default();
+        (Self { to, lost }, rows)
+    }
+
     /// The rows of the thing `id`, which begins now.
     pub fn about(&self, id: &str) -> About {
         About {

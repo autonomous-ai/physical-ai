@@ -24,6 +24,7 @@ pub mod model;
 pub mod moment;
 pub mod outcomes;
 pub mod own;
+mod record;
 pub mod repair;
 pub mod rules;
 pub mod search;
@@ -475,6 +476,12 @@ pub struct Mind {
     /// lamp's only once it is over ([`Self::saying_note`]).
     saying: std::sync::Mutex<Option<(u64, String)>>,
     line_ended: tokio::sync::Notify,
+    /// The day's record (`record`), once it is kept.
+    record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
+    /// When words of self-harm were last said here, or words told from them, on the mind's clock:
+    /// while the talker is told what was said since ([`OWN_KEEPS`]), the record has no words of its
+    /// answers either.
+    care_us: std::sync::Mutex<Option<u64>>,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -733,7 +740,42 @@ impl Mind {
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
+            record: std::sync::OnceLock::new(),
+            care_us: std::sync::Mutex::default(),
         })
+    }
+
+    /// Hands what it asks and is answered to the day's record from now on (contract 0.124).
+    pub fn recording(&self, record: pai_ipc::day_record::DayRecord) {
+        let _ = self.record.set(record);
+    }
+
+    /// The record's rows for the decision `id`, which begins now. `care`: a care turn's own.
+    fn telling(&self, id: &str, cause: Value, care: bool) -> record::Telling {
+        if care {
+            self.care_told();
+        }
+        let since = self.care_us.lock().ok().and_then(|at| *at);
+        let told = since.is_some_and(|at| {
+            Duration::from_micros(clock::now_us().saturating_sub(at)) < OWN_KEEPS
+        });
+        record::Telling::new(self.record.get(), id, cause, told)
+    }
+
+    /// Words of self-harm were heard now, or an answer that was told of them has just been said.
+    fn care_told(&self) {
+        if let Ok(mut care_us) = self.care_us.lock() {
+            *care_us = Some(clock::now_us());
+        }
+    }
+
+    /// The last row of `telling`. What it said may say such words again, and the next answer is
+    /// told of it.
+    fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
+        if decision.said && telling.care() {
+            self.care_told();
+        }
+        telling.ended(decision, ended, sent);
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -825,6 +867,11 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            telling: self.telling(
+                &id,
+                serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
+                line.care,
+            ),
         };
         // No words, of a sound that cut an answer: the model says what is said now.
         let wordless = line.words.trim().is_empty();
@@ -905,6 +952,7 @@ impl Mind {
             said: answer.said,
             quiet: quiet.map(str::to_owned),
         };
+        self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
             self.publish(decision.clone()).await;
@@ -953,6 +1001,8 @@ impl Mind {
             .iter()
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        answer.telling.facts(world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
@@ -1025,6 +1075,10 @@ impl Mind {
             let results = self
                 .act(turn, id, line, (&settings, &apps), &calls, answer)
                 .await;
+            for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
+                let ask = format!("{id}-a{}", at + 1);
+                answer.telling.result(&ask, &call.name, result);
+            }
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -1074,6 +1128,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+        answer.telling.facts(world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
@@ -1106,7 +1161,7 @@ impl Mind {
         ask: Ask,
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
-        let mut pieces = self.model.ask(ask);
+        let mut pieces = answer.telling.ask(self.model.as_ref(), ask);
         answer.rounds.push(Round {
             asked: answer.asked_at(),
             came: None,
@@ -1943,6 +1998,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Its rows of the day's record.
+    telling: record::Telling,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.

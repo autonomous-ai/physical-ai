@@ -39,6 +39,8 @@ test-seam = ["pai-bus/test-seam"]
 
 [dev-dependencies]
 tempfile = "3"
+# The day's record handed to a test in memory's place (`DayRecord::for_test`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does); and a
 # stand-in pai-tasks' replies named as `pai-tasks.service`'s.
 pai-bus = { path = "../bus", features = ["test-seam"] }

@@ -297,6 +297,16 @@ rule (not yet tried on a lamp), until the folders are root's again: as root, wit
 build has a root mind; only the team's test lamps can meet this. `pai-sim run DIR --brain`
 starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
+## The day's record
+
+What each answer was asked with and all the model wrote goes to the lamp's own record
+(contract 0.124, `mind/src/record.rs`), a row at a time as it happens, by the decision's id:
+`facts`, then for each round `asked` and `answered`, a `result` for each act, and `ended`.
+A moment's and a talk's words too. `pai-memory` keeps it for a day; the mind answers as well
+without it. Of a care turn, and of any answer in the 10 minutes it is told of one, only ids
+and times go. What the stream tells the mind it is thinking of has no such mark: words of a
+care turn can still come by that, until the stream marks it.
+
 ## Not yet
 
 - `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
