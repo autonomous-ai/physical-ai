@@ -6518,8 +6518,8 @@ struct Turn {
     id: String,
     outcomes: Subscriber,
     bus: Bus,
-    /// `act/now` has named it.
-    listed: bool,
+    /// When the ask had reached `pai-act`, on the clock `act/now` is stamped by.
+    asked_us: u64,
 }
 
 impl Turn {
@@ -6591,15 +6591,22 @@ impl Turn {
             id,
             outcomes,
             bus: bus.clone(),
-            listed: false,
+            asked_us: clock::stamp_us(),
         }))
     }
 
-    /// How it went, once that is known. A `pai-act` that is gone, or that no longer names it with no
-    /// end told, says nothing more of it: no time is counted here.
+    /// How it went, once that is known. It isn't, and no more is said of it, when nobody has the move
+    /// any more and no end was told: `pai-act` neither plays nor keeps it, by an `act/now` said since it
+    /// read the ask (or by none), and the body doesn't play it. The two part when a move is cut:
+    /// `pai-act` gives the head on at once, and the body tells the end a moment later. No time is counted.
     fn end(&mut self) -> Option<Result<(), Stopped>> {
-        // Read first: a turn's end is told before `act/now` leaves it out.
-        let now = said_lately::<pai_msgs::ActNow>(&self.bus, pai_msgs::ActNow::TOPIC);
+        // Both before the ends: the body tells a move's end first, and then stops naming it.
+        let now = self.bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten();
+        let now = now.filter(|now| {
+            let age_ms = clock::wall_ms().saturating_sub(now.header.at_unix_ms);
+            u128::from(age_ms) <= pai_msgs::ActNow::LASTS.as_millis()
+        });
+        let plays = said_lately::<pai_msgs::BodyNow>(&self.bus, pai_msgs::BodyNow::TOPIC);
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
             let Ok(end) = message.parse::<RobotOutcome>() else {
                 continue;
@@ -6616,22 +6623,27 @@ impl Turn {
             stopped.cut.by = end.by;
             return Some(Err(stopped));
         }
-        let listed = now.as_ref().is_some_and(|now| {
-            now.head
-                .now
-                .iter()
-                .chain(&now.head.waiting)
-                .any(|act| act.id == self.id)
-        });
-        if now.is_none() || (self.listed && !listed) {
-            return Some(Err(Stopped::new(
-                "how the move went was never said",
-                Went::Failed,
-                "not_known",
-            )));
+        if plays.is_some_and(|body| body.ask.as_ref() == Some(&self.id)) {
+            return None;
         }
-        self.listed |= listed;
-        None
+        if let Some(now) = now {
+            // Said by a look that may have begun before the ask was there.
+            if now.header.at_us <= self.asked_us {
+                return None;
+            }
+            let Ok(now) = now.parse::<pai_msgs::ActNow>() else {
+                return None;
+            };
+            let mut has = now.head.now.iter().chain(&now.head.waiting);
+            if has.any(|act| act.id == self.id) {
+                return None;
+            }
+        }
+        Some(Err(Stopped::new(
+            "no end was told of the move",
+            Went::Failed,
+            "not_known",
+        )))
     }
 }
 
@@ -13572,62 +13584,97 @@ mod tests {
         assert_eq!(ran.went.ended().0, Went::Failed);
     }
 
-    /// Stage 1's seam 1: with a `pai-act` there, a run asks it for each move and waits for that move's
-    /// one end, whoever tells it: done, and the next is asked for; ended by a person, and nothing more
-    /// is; a `pai-act` that no longer names it with no end told, and the run says it isn't known.
-    /// Nothing goes to the body itself.
+    /// Stage 1's seam 1: with a `pai-act` there, a run asks it for each move, waits for that move's one
+    /// end, whoever tells it, and asks the body for nothing itself. What the second move comes to:
     #[test]
     fn a_runs_moves_take_their_turn_by_pai_act() {
-        use pai_msgs::{ActFrom, ActHeld, ActNow, Actor};
-        for (last, went) in [
-            (Some(Went::Did), (Went::Did, None, None)),
-            (Some(Went::Cut), (Went::Cut, Some("hand"), Some("person"))),
-            (None, (Went::Failed, Some("not_known"), None)),
+        use pai_msgs::{ActFrom, ActHeld, ActNow, Actor, BodyNow};
+        #[derive(Clone, Copy, PartialEq)]
+        enum Second {
+            /// Done.
+            Plays,
+            /// The head went to who called, and the body tells the cut a while after `act/now` has let
+            /// go of the move: the run says it was cut.
+            CutAfterItsTurn,
+            /// Listed, then let go of, with no end told: not known.
+            LetGo,
+            /// A `pai-act` started again before it read the ask: never listed, and not known.
+            Lost,
+        }
+        for (second, went) in [
+            (Second::Plays, None),
+            (
+                Second::CutAfterItsTurn,
+                Some((Went::Cut, "hand", Some("person"))),
+            ),
+            (Second::LetGo, Some((Went::Failed, "not_known", None))),
+            (Second::Lost, Some((Went::Failed, "not_known", None))),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let bus = Bus::new(dir.path().join("bus")).unwrap();
-            let sockets = nowhere(
-                dir.path(),
-                Permissions {
-                    body: true,
-                    ..Permissions::default()
-                },
-            );
+            let may = Permissions {
+                body: true,
+                ..Permissions::default()
+            };
+            let sockets = nowhere(dir.path(), may);
             let body = UnixDatagram::bind(&sockets.mood).unwrap();
             body.set_nonblocking(true).unwrap();
             let mut asks = bus.subscribe(ActRequest::TOPIC, ACT_READER).unwrap();
             let mut ends = bus
                 .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")
                 .unwrap();
+            let mut plays = bus
+                .publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
+                .unwrap();
             let mut now = bus
                 .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
                 .unwrap();
-            now.publish_json(1, &ActNow::default()).unwrap();
+            let mut say = move |ask: Option<&ActRequest>| {
+                let mut said = ActNow::default();
+                said.head.now = ask.map(|ask| ActHeld {
+                    id: ask.id.clone(),
+                    from: ask.from,
+                    asked_by: None,
+                    cause: ask.cause.clone(),
+                    what: Some(ask.action.what.clone()),
+                    since_us: 2,
+                });
+                now.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            };
+            say(None);
             let act = std::thread::spawn(move || {
+                let a_while = || std::thread::sleep(Duration::from_millis(400));
+                let mut body_plays = move |ask: Option<&ActRequest>| {
+                    let said = BodyNow {
+                        ask: ask.map(|ask| ask.id.clone()),
+                        reflex: None,
+                        other: false,
+                        since_us: 2,
+                    };
+                    plays.publish_json(2, &said).unwrap();
+                };
                 let mut told = Vec::new();
-                for end in [Some(Went::Did), last] {
+                for does in [Second::Plays, second] {
                     let ask = asks.recv(Duration::from_secs(10)).unwrap().unwrap();
                     let ask: ActRequest = ask.parse().unwrap();
                     assert_eq!(ask.check(), Ok(()));
-                    let mut plays = ActNow::default();
-                    plays.head.now = Some(ActHeld {
-                        id: ask.id.clone(),
-                        from: ask.from,
-                        asked_by: None,
-                        cause: ask.cause.clone(),
-                        what: Some(ask.action.what.clone()),
-                        since_us: 2,
-                    });
-                    now.publish_json(2, &plays).unwrap();
-                    std::thread::sleep(Duration::from_millis(400));
-                    if let Some(went) = end {
-                        let cut = went == Went::Cut;
+                    if does != Second::Lost {
+                        say(Some(&ask));
+                        a_while();
+                    }
+                    if matches!(does, Second::Plays | Second::CutAfterItsTurn) {
+                        body_plays(Some(&ask));
+                        let cut = does == Second::CutAfterItsTurn;
+                        if cut {
+                            say(None);
+                            a_while();
+                        }
                         let end = RobotOutcome {
                             ask: ask.id.clone(),
                             cause: ask.cause.clone(),
                             who: Actor::Body,
                             what: format!("move.{}", ask.action.what),
-                            outcome: went,
+                            outcome: if cut { Went::Cut } else { Went::Did },
                             why: cut.then(|| "hand".into()),
                             by: cut.then(|| "person".into()),
                             by_ask: None,
@@ -13638,8 +13685,10 @@ mod tests {
                         };
                         assert_eq!(end.check(), Ok(()));
                         ends.publish_json(3, &end).unwrap();
+                        body_plays(None);
                     }
-                    now.publish_json(4, &ActNow::default()).unwrap();
+                    a_while();
+                    say(None);
                     told.push(ask);
                 }
                 told
@@ -13651,13 +13700,10 @@ mod tests {
                 frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
                 hand_over_at_ms: None,
             };
+            let calls = [Call::Gesture("happy".into()), Call::Move(wave.clone())];
             let ran = perform(
                 "greets",
-                (
-                    &[Call::Gesture("happy".into()), Call::Move(wave.clone())],
-                    &[],
-                    &[],
-                ),
+                (&calls, &[], &[]),
                 &sockets,
                 &bus,
                 None,
@@ -13666,38 +13712,22 @@ mod tests {
             );
             let said = ran.joined();
             let told = act.join().unwrap();
-            assert_eq!(
-                (ran.went.undone.is_empty(), ran.went.begun),
-                (last == Some(Went::Did), true),
-                "{said}"
-            );
-            if last != Some(Went::Did) {
-                let undone = &ran.went.undone[0];
-                assert_eq!(
-                    (
-                        undone.outcome,
-                        Some(undone.why.as_str()),
-                        undone.by.as_deref()
-                    ),
-                    went,
-                    "{said}"
-                );
-                assert_eq!(undone.what, "move.wave");
-            }
+            assert!(ran.went.begun, "{said}");
+            let undone = ran.went.undone.first();
+            let how =
+                undone.map(|undone| (undone.outcome, undone.why.as_str(), undone.by.as_deref()));
+            assert_eq!(how, went, "{said}");
+            assert!(undone.is_none_or(|undone| undone.what == "move.wave"));
             assert_eq!(told[0].action.what, "happy");
             assert!(told[0].drawn.is_none() && told[0].id != told[1].id);
             assert_eq!(told[1].drawn.as_ref().unwrap().frames, wave.frames);
             for ask in &told {
-                assert_eq!(
-                    (ask.from, ask.cause.as_deref()),
-                    (ActFrom::Skill, Some("run-1"))
-                );
+                let from = (ask.from, ask.cause.as_deref());
+                assert_eq!(from, (ActFrom::Skill, Some("run-1")));
                 assert!(!ask.id.contains("greets"));
             }
-            assert!(
-                body.recv(&mut [0; 512]).is_err(),
-                "it asked the body: {said}"
-            );
+            let asked = body.recv(&mut [0; 512]);
+            assert!(asked.is_err(), "it asked the body: {said}");
         }
     }
 

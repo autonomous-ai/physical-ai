@@ -837,9 +837,9 @@ skills".)
   `pai-act` reads `act/request`, each `gesture` and `move` is asked there, a
   move whole, with the run's ask as its `cause`, and the run waits for that
   move's one `robot/outcome` before its next: no time is counted. Ended by
-  anyone, or never given a turn, the run goes no further and says why. When
-  `act/now` is no longer said, or no longer names the move and no end was
-  told, the run says it isn't known. A long dance's two parts, a `mood` and a
+  anyone, or never given a turn, the run goes no further and says why. It says
+  the end isn't known only when none was told and neither `act/now` (one said
+  since the ask was read, or none) nor `body/now` names the move any more. A long dance's two parts, a `mood` and a
   `look_at` still go as below, and so does every move where no `pai-act` runs.
 - **The steps.** `gesture`, `move` and `mood` are events on `body/request` on a
   lamp, or datagrams to the body's `mood.sock` (default `/run/pai-body/`)
