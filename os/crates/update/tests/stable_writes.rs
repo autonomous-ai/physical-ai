@@ -323,6 +323,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-search.service" => {
             Some("f120965f8429c451a5118c9806d99ae351accc7d89b700f5cca1405b1a5b10e7")
         }
+        // Lamps together (docs/lamps.md).
+        "product/pai-lamps.service" => {
+            Some("3faf7ac736ace60cc342034698e8c3fddd56eac3d849c78622af75b85f22d5f4")
+        }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
         // v3's parts are.
@@ -1315,8 +1319,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578).
-    assert_eq!(install::PRODUCT.len(), 74);
+    // `pai-search` (#12578). `pai-lamps` (docs/lamps.md).
+    assert_eq!(install::PRODUCT.len(), 75);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1355,7 +1359,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 62);
+    assert_eq!(build.units.len(), 63);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

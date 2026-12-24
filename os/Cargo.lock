@@ -3313,6 +3313,8 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-msgs",
+ "rustix",
+ "serde",
  "serde_json",
  "tempfile",
 ]

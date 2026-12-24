@@ -4,6 +4,7 @@
 //!
 //! Nothing is signed: whoever is on the network can send, under any name. So all of it is a
 //! stranger's: one line, cut short, its size and its rate bounded. Every number here is plumbing.
+use pai_msgs::lamps_line;
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashSet, VecDeque},
@@ -95,25 +96,10 @@ impl Refused {
     }
 }
 
-/// One line, control and format characters removed, at most `most` characters.
-pub fn line(text: &str, most: usize) -> String {
-    let hidden = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
-    };
-    let plain: String = text
-        .chars()
-        .map(|c| if hidden(c) { ' ' } else { c })
-        .collect();
-    let joined = plain.split_whitespace().collect::<Vec<_>>().join(" ");
-    joined.chars().take(most).collect()
-}
-
 /// A lamp's name as it is said on: letters, digits, `_`, `.` and `-`.
 fn name_of(raw: &str) -> String {
     raw.chars()
-        .filter(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
         .take(MOST_NAME)
         .collect()
 }
@@ -200,9 +186,9 @@ impl Link {
 
     /// Takes a message to send; [`Link::tick`] says it, and how it ended.
     pub fn send(&mut self, mut message: Outgoing, now: Instant) -> Result<(), Refused> {
-        message.id = line(&message.id, MOST_ID);
-        message.to = line(&message.to, MOST_NAME);
-        message.text = line(&message.text, MOST_CHARS);
+        message.id = lamps_line(&message.id, MOST_ID);
+        message.to = lamps_line(&message.to, MOST_NAME);
+        message.text = lamps_line(&message.text, MOST_CHARS);
         if message.id.is_empty() || message.text.is_empty() {
             return Err(Refused::Empty);
         }
@@ -310,7 +296,7 @@ impl Link {
             return nothing;
         };
         let word = |key: &str| frame.get(key).and_then(Value::as_str);
-        let Some(boot) = word("boot").map(|b| line(b, MOST_ID)) else {
+        let Some(boot) = word("boot").map(|b| lamps_line(b, MOST_ID)) else {
             return nothing;
         };
         if boot == self.boot {
@@ -339,10 +325,10 @@ impl Link {
             }
             return nothing;
         }
-        let Some(mid) = word("id").map(|i| line(i, MOST_ID)) else {
+        let Some(mid) = word("id").map(|i| lamps_line(i, MOST_ID)) else {
             return nothing;
         };
-        let text = line(word("text").unwrap_or_default(), MOST_CHARS);
+        let text = lamps_line(word("text").unwrap_or_default(), MOST_CHARS);
         if mid.is_empty() || boot.is_empty() || text.is_empty() {
             return nothing;
         }
@@ -351,7 +337,7 @@ impl Link {
             Some(d) if d.is_object() && d.to_string().len() <= MOST_DATA => Some(d.clone()),
             Some(_) => return nothing,
         };
-        let to = line(word("to").unwrap_or_default(), MOST_NAME);
+        let to = lamps_line(word("to").unwrap_or_default(), MOST_NAME);
         let mine = to.is_empty() || same_lamp(&to, &self.name);
         let id = format!("{boot}.{mid}");
         let mut heard = None;
