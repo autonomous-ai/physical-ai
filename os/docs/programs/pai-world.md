@@ -51,10 +51,10 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
-| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
-| `light/drawn` | – | `pai-voice` |
+| `light/command` | kept | `pai-actions`, `pai-cloud` |
+| `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | `pai-voice` |
+| `light/state` | – | – |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |

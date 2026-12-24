@@ -6150,7 +6150,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/UpdateStatus` v1 · **Kind** latest · **Rate** at least every 60 s; each good for 180 s · **Seen** 1 in 4 s
 
-What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; `hardware` (`Hardware`, #12846): `{hat, body, hat_from, sound_cards?}`, fixed words only, passed on by pai-cloud and read by no decision (updates.md), absent from a lamp-update that does not say it; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
+What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), for a refused, unreachable or no-quiet-moment round, `detail`, a fixed name for what stopped it (`UpdateResult::DETAILS`, updates.md), and when the round began (`started_at_unix_ms`); `reason` and `started_at_unix_ms` are both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; `hardware` (`Hardware`, #12846): `{hat, body, hat_from, sound_cards?}`, fixed words only, passed on by pai-cloud and read by no decision (updates.md), absent from a lamp-update that does not say it; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
 
 Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 
@@ -6182,6 +6182,7 @@ Example values (made up from the type, not from a lamp):
     "sequence": 1,
     "at_unix_ms": 1,
     "reason": "example",
+    "detail": "example",
     "started_at_unix_ms": 1
   },
   "harness": {
@@ -8933,6 +8934,7 @@ One round's end.
 | `sequence` | integer (may be absent) | — | — |
 | `at_unix_ms` | integer | ms since 1970 | — |
 | `reason` | string (may be absent) | — | For a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped, one of `UpdateResult::REASONS`: never the reason's text, which may carry… |
+| `detail` | string (may be absent) | — | For a round that refused, was unreachable or found no quiet moment, and a deferred migration, a fixed name for what stopped it, one of `UpdateResult::DETAILS` (`other` for one with no name of its o… |
 | `started_at_unix_ms` | integer (may be absent) | ms since 1970 | When the round began, its `checking`, in Unix milliseconds. |
 
 <a id="type-updateretry"></a>
