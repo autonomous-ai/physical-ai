@@ -50,7 +50,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `light/state` | – | `pai-voice` |
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
-| `mood/state` | kept | `pai-thought` |
+| `mood/state` | kept | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `onboarding/pending` | – | `pai-voice` |
 | `ring/unplug_state` | – | `pai-voice` |
@@ -89,8 +89,8 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `light/request` | event | `pai-light` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-thought`, `pai-world` |
-| `skills/changed` | kept | `pai-mind`, `pai-thought` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-world` |
+| `skills/changed` | kept | `pai-mind` |
 | `skills/events` | – | `pai-call`, `pai-cloud`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
@@ -101,7 +101,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | It answers | Asked by |
 |---|---|
-| `skills/brief` | `pai-mind`, `pai-thought` |
+| `skills/brief` | `pai-mind` |
 | `skills/call` | `pai-voice` |
 | `skills/catalog` | `pai-cloud` |
 | `skills/run` | `pai-act`, `pai-mind` |

@@ -11,7 +11,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['first/brain-v3']
     paths:
-      - 'os/crates/thought/**'
       - 'os/crates/sim/**'
       - 'os/crates/model-standin/**'
       - 'os/crates/choice/**'
@@ -29,7 +28,6 @@ on:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
     branches: ['first/brain-v3', 'tests-9674/run-*']
     paths:
-      - 'os/crates/thought/**'
       - 'os/crates/sim/**'
       - 'os/crates/choice/**'
       - 'os/crates/call/**'
@@ -106,13 +104,7 @@ jobs:
             ~/.cargo/git
           key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-registry-
-      - name: is the stream on this branch
-        id: stream
-        run: |
-          if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
-          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
       - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
-        if: steps.stream.outputs.here == 'yes'
         run: |
           mkdir -m 700 -p "$HOME/.lampsim"
           # Exit 1 is a failed check (the scene's own step below says it); exit 2 is a build or run that didn't happen.
@@ -121,7 +113,6 @@ jobs:
       # of them. Never side by side on one machine: their checks time the lamp to the second.
       - name: keep the programs for the scenes
         id: kept
-        if: steps.stream.outputs.here == 'yes'
         run: |
           cd os/target/release
           find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"

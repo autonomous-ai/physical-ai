@@ -70,7 +70,7 @@
 | `light/test` | – | `pai-selftest` |
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
-| `mood/state` | kept | `pai-thought` |
+| `mood/state` | kept | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
@@ -110,7 +110,7 @@ From the hardware: microphone 2.
 | `chat/out` | – | `pai-cloud` |
 | `consent/state` | – | `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-call`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-call`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-world` |
 | `hearing/turn` | kept | `pai-attention`, `pai-body`, `pai-call`, `pai-expression`, `pai-mind`, `pai-world` |
 | `light/command` | kept | `pai-expression`, `pai-light`, `pai-peek`, `pai-selftest` |
 | `light/drawn` | – | `pai-actions`, `pai-control`, `pai-selftest`, `pai-world` |
@@ -122,17 +122,17 @@ From the hardware: microphone 2.
 | `onboarding/pending` | – | `pai-cloud`, `pai-skills` |
 | `reports/request` | – | `pai-cloud` |
 | `ring/unplug_state` | – | `pai-skills` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-expression`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
-| `voice/camera_permit` | – | `pai-eyes`, `pai-thought` |
+| `voice/camera_permit` | – | `pai-eyes`, `pai-mind` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
-| `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
+| `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-world` |
 | `voice/link` | – | no program |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `voice/now` | – | `pai-act` |

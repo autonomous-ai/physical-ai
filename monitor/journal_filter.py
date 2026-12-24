@@ -66,7 +66,7 @@ ROUND_TIMES = re.compile(r"; model [0-9]{1,2}: asked at ([0-9]{1,8}) ms, (?:begu
 MIND_DECISION = re.compile(r"pai-mind: decision ([A-Za-z0-9_.:@-]{1,64}) for ([A-Za-z0-9_.:@-]{1,64}): "
                            r"said (true|false), quiet ([a-z0-9_:.-]{1,64}|-)$")
 # The stream (Brain v3's Dec 22 design), for the Stream view. pai-thought writes a step's id, its cause, its
-# actions' count and its time, never the moment's or the answer's words (crates/thought main.rs); a cut,
+# actions' count and its time, never the moment's or the answer's words (crates/mind think/run.rs); a cut,
 # failed or refused step's reason is mapped here to a fixed code, and a reason no rule knows is "other", since
 # a refused step's reason can quote what the model wrote. pai-choice writes codes per step and per action
 # (crates/choice run.rs): an action's id is its step's id and "-" and its place in the step.

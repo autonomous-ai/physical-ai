@@ -4,7 +4,7 @@
 //! each case's test moment (`fixtures/opening40-qwen.jsonl`, one JSON object a line:
 //! `{id, family, text}`). It shows whether the model writes a record, actions block included,
 //! that `record::parse` accepts.
-use pai_thought::record::{self, Kind};
+use pai_mind::think::record::{self, Kind};
 use serde_json::Value;
 
 const FIXTURE: &str = include_str!("fixtures/opening40-qwen.jsonl");

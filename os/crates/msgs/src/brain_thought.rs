@@ -289,10 +289,9 @@ impl ThoughtStep {
     pub const ARGS_MOST: usize = 8;
     /// The most bytes of one action's settings, as JSON.
     pub const ARGS_BYTES_MOST: usize = 1_024;
-    /// The one unit a reader takes it from: `pai-thought.service`, as root
-    /// like `pai-mind`, whose relay credential it uses
-    /// (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-thought.service", "root")];
+    /// The one unit a reader takes it from: `pai-mind.service`, whose thinking
+    /// half says it (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -610,8 +609,7 @@ impl ActRequest {
     pub const TOPIC: &str = "act/request";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
-        pai_bus::Writer::new("pai-thought.service", "root"),
-        // The talker: the moves and lights it marks in its words.
+        // The stream's acts, and the moves and lights the talker marks in its words.
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),

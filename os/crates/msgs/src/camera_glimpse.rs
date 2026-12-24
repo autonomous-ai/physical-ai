@@ -21,8 +21,8 @@ use std::time::Duration;
 pub const SERVICE: &str = "camera/glimpse";
 /// Its message type.
 pub const TYPE: &str = "pai_msgs/CameraGlimpse";
-/// `pai-thought`, run as root: the only caller.
-pub const CALLERS: &[Writer] = &[Writer::new("pai-thought.service", "root")];
+/// `pai-mind`, whose thinking half looks: the only caller.
+pub const CALLERS: &[Writer] = &[Writer::new("pai-mind.service", "pai")];
 /// `pai-eyes`, run as `pai`: the only server whose answers the stream takes.
 pub const SERVER: &[Writer] = &[Writer::new("pai-eyes.service", "pai")];
 /// The longest side when the ask names none: small, as the PM asked, and

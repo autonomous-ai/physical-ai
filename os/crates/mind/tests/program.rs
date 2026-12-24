@@ -142,7 +142,7 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
             .args(["--boot-id", "pai-sim-scene"])
             // The test is the chat door's caller, in no service: on a runner systemd starts, the
             // door takes it only when opened to it (#11971).
-            .arg("--login-callers")
+            .args(["--login-callers", "--no-thinking"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -292,7 +292,7 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
             .args(["--boot-id", "pai-sim-scene"])
             // The test is the chat door's caller, in no service: on a runner systemd starts, the
             // door takes it only when opened to it (#11971).
-            .arg("--login-callers")
+            .args(["--login-callers", "--no-thinking"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

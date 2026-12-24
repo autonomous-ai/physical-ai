@@ -422,7 +422,7 @@ mod tests {
     fn only_the_stream_may_ask_and_only_the_eyes_answer() {
         assert_eq!(
             camera_glimpse::CALLERS,
-            &[pai_bus::Writer::new("pai-thought.service", "root")]
+            &[pai_bus::Writer::new("pai-mind.service", "pai")]
         );
         assert_eq!(
             camera_glimpse::SERVER,

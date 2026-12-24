@@ -58,7 +58,9 @@ macro_rules! embedded {
 /// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
 /// part takes its own action from the stream's step). `pai-mood` is gone
 /// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
-/// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
+/// and `mood/state` are the stream's. It kept nothing on disk. `pai-thought`,
+/// the stream, runs inside `pai-mind` (the PM's 19:29, 24 Dec 2026): one
+/// program thinks and talks. Its state folder stays, `pai-mind`'s now.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -67,6 +69,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ),
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
+    ("pai-thought.service", &["/opt/pai/thought"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -118,7 +121,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
     // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
-    embedded!("pai-thought.service"),
     // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
     embedded!("pai-call.service"),
     // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
@@ -266,7 +268,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-skills-manage@.service",
     "pai-skills.service",
     "pai-tasks.service",
-    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",

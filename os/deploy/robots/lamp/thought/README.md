@@ -1,15 +1,15 @@
 # The stream's opening
 
-`pai-thought` sends these files as the fixed first message of the day's conversation with Qwen 4 (Dec 22 design, "How the session is built"). They are the robot's, beside its `robot.toml` and `ROBOT.md`: another robot ships its own folder.
+`pai-mind`'s stream sends these files as the fixed first message of the day's conversation with Qwen 4 (Dec 22 design, "How the session is built"). They are the robot's, beside its `robot.toml` and `ROBOT.md`: another robot ships its own folder.
 
-`pai-thought` is built with them (`include_str!`), so they reach a lamp inside its binary and need no path of their own there. `--opening FILE`, given once per file in order, replaces them.
+`pai-mind` is built with them (`include_str!`), so they reach a lamp inside its binary and need no path of their own there. `--opening FILE`, given once per file in order, replaces them.
 
 ## Load order
 
 1. `character.md`: who it is. `pai-mind` is built with this file too, and speaks from it, so nothing about the stream's own form belongs in it.
 2. `steps.md`: its days in short steps, which only the stream has.
 3. `manners.md`: some moments from its days and what it did in each, the way an actor is briefed: its voice and rhythm shown, not a list of rules.
-4. The day's own parts, which `pai-thought` adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
+4. The day's own parts, which the stream adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
 5. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow. It ends in three whole examples: something new, met with a move, a light and a question at once; bad news, met with a lean, a dimmer light and a kind word; and a moment where a curious kid would do nothing, which takes no action. Both are needed: with only an acting example, 98% of steps acted on an empty room (Pipeline, c7982624621); with an opening that leaned on rest, the lamp started almost nothing and named `calm` in 990 of 1,003 steps (c7998021437).
 
 **"Would a curious kid do something now?"** is the question at each step, in place of "take no action unless needed", and "take no action" replaces "rest" (the product owner's point 1, the PM's 22:30 on #12464, 23 Dec). `manners.md` has twelve moments the lamp started, each from a feeling (a new thing in view, the person leaning back, a sigh, a long quiet, someone arriving, music, a sound, looking about while he works), then eleven a person started, among them a joke, a compliment and two of bad news (the PM's 03:16, 24 Dec: twice it said nothing when told a dog was very sick), and ten where it took no action. The last group keeps what earlier runs taught: once is enough, a call isn't for it, a person deep in work keeps its question waiting in its notes, and an empty room has nobody to talk to.

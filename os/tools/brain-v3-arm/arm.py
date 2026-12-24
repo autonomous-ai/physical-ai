@@ -40,8 +40,7 @@ BIN = "/opt/pai-brain-trial/bin"
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
         "pai-name"]
-# pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
-# hearing/line, and asks its model through the relay credential pai-mind uses.
+# pai-mind talks and thinks: the Dec 22 design's stream (#11876 c7959402467) runs inside it.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
 # answers a line is held as not for the lamp (the PM's 05:05, item 2).
 # pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
@@ -49,11 +48,12 @@ SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
 # pai-stop says stop/heard to pai-call (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call", "pai-act", "pai-stop", "pai-search"]
-# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
-# pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
+       "pai-call", "pai-act", "pai-stop", "pai-search"]
+# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999),
+# pai-mood, whose sleep rule and feeling are the stream's (`mood/state`, 23 Dec 2026), and
+# pai-thought, the stream as a program of its own, which runs inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood"]
+STOP = ["pai-policy", "pai-mood", "pai-thought"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -132,10 +132,8 @@ def unit_text(root, name):
 
 def make(artifact, root, swap, new, tools, stop=()):
     stop = list(stop)
-    for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
-                      ("pai-thought", "the voice on the lamp may not say hearing/line")):
-        if part in new and "pai-voice" not in swap:
-            raise Refused("%s needs pai-voice swapped: %s" % (part, why))
+    if "pai-mind" in new and "pai-voice" not in swap:
+        raise Refused("pai-mind needs pai-voice swapped: the voice on the lamp may not know the bus way")
     # A swapped program's helpers go with it, as tools do.
     tools = tools + [h for b in swap for h in HELPERS.get(b, []) if h not in swap + new + tools]
     for name in swap + new + tools + stop:

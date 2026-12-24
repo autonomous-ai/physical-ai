@@ -38,7 +38,7 @@ the detector missed: the bridge.
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
-| `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
+| `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-mind` alone, no words |
 
 On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").

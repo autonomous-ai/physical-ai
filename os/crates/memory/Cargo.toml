@@ -52,5 +52,5 @@ pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # Runtime ownership stays separate; Memory does not link Voice in production.
 pai-voice = { path = "../voice" }
 # The stream's own hand-over of a kept moment, taken by this process's real store (tests only).
-pai-thought = { path = "../thought" }
+pai-mind = { path = "../mind" }
 pai-gemini = { path = "../gemini" }

@@ -1,7 +1,7 @@
 //! The camera's newest picture for the stream: `camera/glimpse`, a private call `pai-eyes`
 //! serves and `pai-thought` alone may ask (`pai_msgs::camera_glimpse`, #12667). It is asked on a
 //! thread of its own, one call at a time, so the step loop never waits on the camera: the loop
-//! says when it wants a picture ([`crate::stream::Stream::wants_picture`]) and takes what came at
+//! says when it wants a picture ([`crate::think::stream::Stream::wants_picture`]) and takes what came at
 //! its next tick. A picture is never journaled or printed; the journal says only how many were
 //! asked and given, once a minute.
 use pai_bus::Bus;

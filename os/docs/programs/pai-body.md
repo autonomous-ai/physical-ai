@@ -37,7 +37,7 @@
 | `gate/hold` | kept | `pai-gate` |
 | `gate/stop` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
-| `mood/state` | kept | `pai-thought` |
+| `mood/state` | kept | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
@@ -60,9 +60,9 @@ From the hardware: the servos' own readings.
 | `body/lease` | kept | `pai-act`, `pai-call` |
 | `body/limits` | – | `pai-control`, `pai-posture`, `pai-skills`, `pai-voice` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-call`, `pai-thought` |
+| `body/now` | – | `pai-act`, `pai-call`, `pai-mind` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
 
 To the hardware: the servos.
 

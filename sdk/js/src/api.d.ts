@@ -231,7 +231,7 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
-  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
+  /** The lamp's mood, from `pai-mind` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
@@ -336,9 +336,9 @@ export declare const topics: {
   readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
-  /** What the lamp attends to when nothing asks for its head (contract 0.143), from `pai-thought.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/s`… */
+  /** What the lamp attends to when nothing asks for its head (contract 0.143), from `pai-mind.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/step`… */
   readonly thought_attends: Topic<"thought/attends", ThoughtAttends>;
-  /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
+  /** Whether the stream can think (contract 0.119), from `pai-mind.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its… */
   readonly thought_now: Topic<"thought/now", ThoughtNow>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
   readonly update_check: Topic<"update/check", UpdateCheck>;

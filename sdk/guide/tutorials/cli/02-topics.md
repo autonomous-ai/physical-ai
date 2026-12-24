@@ -60,7 +60,7 @@ average rate: 12.50 a second (window: 38)
 | [`body/joint_states`](../../../reference/topics.md#topic-body-joint_states) | latest | Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. |
 | [`body/gesture`](../../../reference/topics.md#topic-body-gesture) | event | What became of one of the body's gestures. |
 | [`light/state`](../../../reference/topics.md#topic-light-state) | latest | The ring's base setting, the light as it was set (by voice, the app, `actions/call`). |
-| [`mood/state`](../../../reference/topics.md#topic-mood-state) | latest | The lamp's mood, from `pai-thought` alone. |
+| [`mood/state`](../../../reference/topics.md#topic-mood-state) | latest | The lamp's mood, from `pai-mind` alone. |
 | [`think/slow/events`](../../../reference/topics.md#topic-think-slow-events) | event | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge. |
 
 <!-- /topics -->

@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--models FILE] [--opening FILE]... [--pictures N] [--seen-dir DIR] [--think-config FILE] [--no-thinking]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
@@ -7,10 +7,15 @@
 //! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
 //! systemd runs (`pai_mind::caller::login_callers`).
+//!
+//! Beside the talking half runs the thinking half (`docs/thought.md`), on a thread and a runtime of
+//! its own, so neither waits for the other.
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
+use pai_mind::think::run::{Options, Thinker};
+use pai_mind::think::{door, stream};
 use pai_mind::{Mind, http};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -18,9 +23,15 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID] [--models FILE] [--opening FILE]... [--pictures N] [--seen-dir DIR] [--think-config FILE] [--no-thinking]\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
-                (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
+                (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS\n\
+  --models      the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
+  --opening     a file of the thinking half's opening, in order; none: the built-in one\n\
+  --pictures    the most pictures one of its moments shows\n\
+  --seen-dir    where the day's descriptions of what it saw are kept; none: none are written\n\
+  --think-config the thinking half's own settings file, in place of --second-config and --key-file\n\
+  --no-thinking the talking half alone, for a host with no model to think with";
 
 #[derive(Debug)]
 struct Args {
@@ -36,6 +47,15 @@ struct Args {
     /// Another clock to run on: its file and its boot id.
     clock: Option<(PathBuf, String)>,
     login_callers: bool,
+    /// The owner's door, for the thinking half's model.
+    models: PathBuf,
+    openings: Vec<PathBuf>,
+    pictures: usize,
+    seen_dir: Option<PathBuf>,
+    /// The thinking half's own settings file: the virtual lamp's, whose two models are two
+    /// stand-ins.
+    think_config: Option<PathBuf>,
+    thinking: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -47,6 +67,12 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
     let mut login_callers = false;
+    let mut models = PathBuf::from(door::OWNER);
+    let mut openings = Vec::new();
+    let mut pictures = stream::PICTURES_SHOWN;
+    let mut seen_dir = None;
+    let mut think_config = None;
+    let mut thinking = true;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -59,6 +85,18 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
             "--login-callers" => login_callers = true,
+            "--models" => models = PathBuf::from(value()?),
+            "--opening" => openings.push(PathBuf::from(value()?)),
+            "--seen-dir" => seen_dir = Some(PathBuf::from(value()?)),
+            "--think-config" => think_config = Some(PathBuf::from(value()?)),
+            "--no-thinking" => thinking = false,
+            "--pictures" => {
+                pictures = value()?
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=stream::PICTURES_MOST).contains(n))
+                    .ok_or_else(|| format!("--pictures is 1 to {}", stream::PICTURES_MOST))?;
+            }
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -90,6 +128,12 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         skills,
         clock,
         login_callers,
+        models,
+        openings,
+        pictures,
+        seen_dir,
+        think_config,
+        thinking,
     })
 }
 
@@ -227,6 +271,7 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?;
     }
+    let thinking = think(&args, bus, asks.clone())?;
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
@@ -245,8 +290,56 @@ fn run(args: Args) -> Result<(), String> {
                 Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
                 _ => Err("mind/hear stopped".to_owned()),
             },
+            why = thinking => Err(format!("the thinking half stopped: {why}")),
         }
     })
+}
+
+/// Starts the thinking half beside the talking one, on a thread and a runtime of its own, and gives
+/// why it ended, once it has. A setting it can't start with (a door that can't be read) leaves the
+/// lamp answering without it, and the journal says so.
+fn think(
+    args: &Args,
+    bus: pai_bus::Bus,
+    asks: pai_bus::Bus,
+) -> Result<impl Future<Output = String> + use<>, String> {
+    let (ended, why) = tokio::sync::oneshot::channel();
+    if args.thinking {
+        let (second_config, key_file) = match &args.think_config {
+            Some(own) => (Some(own.clone()), None),
+            None => (args.second_config.clone(), args.key_file.clone()),
+        };
+        match Thinker::new(Options {
+            bus_root: args.bus_root.clone(),
+            second_config,
+            key_file,
+            models: args.models.clone(),
+            openings: args.openings.clone(),
+            seen_dir: args.seen_dir.clone(),
+            pictures: args.pictures,
+        }) {
+            Ok(thinker) => {
+                std::thread::Builder::new()
+                    .name("mind-think".into())
+                    .spawn(move || {
+                        let Err(why) = thinker.run(bus, asks);
+                        let _ = ended.send(why);
+                    })
+                    .map_err(|error| format!("thinking thread: {error}"))?;
+                return Ok(over(Some(why)));
+            }
+            Err(why) => eprintln!("pai-mind: it answers and doesn't think: {why}"),
+        }
+    }
+    Ok(over(None))
+}
+
+/// Why the thinking half ended: a panic too. With none running it is never over.
+async fn over(why: Option<tokio::sync::oneshot::Receiver<String>>) -> String {
+    match why {
+        Some(why) => why.await.unwrap_or_else(|_| "it panicked".to_owned()),
+        None => std::future::pending().await,
+    }
 }
 
 /// Says how the person's own model is, once a second while they have one, for the lamp's health
@@ -477,6 +570,28 @@ mod tests {
                 .contains("together")
         );
         assert!(given(&["--bus-root", "/b"]).unwrap().clock.is_none());
+        let plain = given(&["--bus-root", "/b"]).unwrap();
+        assert!(plain.thinking && plain.openings.is_empty() && plain.seen_dir.is_none());
+        assert_eq!(plain.models, PathBuf::from("/etc/pai/models"));
+        assert_eq!(plain.pictures, 10);
+        let think = given(&[
+            "--bus-root",
+            "/b",
+            "--opening",
+            "/a",
+            "--opening",
+            "/c",
+            "--pictures",
+            "3",
+            "--no-thinking",
+        ])
+        .unwrap();
+        assert_eq!(think.openings, [PathBuf::from("/a"), PathBuf::from("/c")]);
+        assert!(think.pictures == 3 && !think.thinking);
+        for bad in ["0", "11", "many"] {
+            let refused = given(&["--bus-root", "/b", "--pictures", bad]).unwrap_err();
+            assert!(refused.contains("1 to 10"), "{bad}");
+        }
         let v6 = given(&["--bus-root", "/b", "--listen", "[::1]:7"]).unwrap();
         assert_eq!(v6.listen.port(), 7);
     }

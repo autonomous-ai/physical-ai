@@ -6,7 +6,7 @@
 //! sleeps; someone who comes, its name, a touch or a reminder that comes due wakes it. It has a
 //! thread of its own, so it holds with no model and no network, and while the stream waits on an
 //! answer.
-use crate::Failed;
+use crate::think::Failed;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
     ClockStamp, Familiarity, Felt, FeltKind, HearingLine, MOOD_BREATH_US, MoodBreath, MoodState,

@@ -34,7 +34,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
-| `mood/state` | kept | `pai-thought` |
+| `mood/state` | kept | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |

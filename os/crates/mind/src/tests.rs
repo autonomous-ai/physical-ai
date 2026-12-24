@@ -1402,11 +1402,15 @@ fn the_settings_name_the_voices_fast_model() {
 }
 
 /// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes
-/// from the start and keeps the newest step's awareness, from `pai-thought` alone. Its sender is
-/// named here as the kernel names it on a lamp (`ThoughtStep::WRITERS`).
+/// from the start and keeps the newest step's awareness, from `pai-mind.service` alone. Its sender is
+/// named here as the kernel names it on a lamp (`ThoughtStep::WRITERS`), but as root: a Mac has no
+/// user `pai`.
 #[test]
 fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     use std::sync::atomic::{AtomicBool, Ordering};
+    const NAMED: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
+    let writers = pai_msgs::ThoughtStep::WRITERS;
+    assert_eq!(writers, [pai_bus::Writer::new(NAMED[0].unit, "pai")]);
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let as_thought = Arc::new(AtomicBool::new(true));
@@ -1416,10 +1420,10 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
             pai_msgs::ThoughtStep::TOPIC,
             "mind",
             pai_msgs::ThoughtStep::TYPE,
-            pai_msgs::ThoughtStep::WRITERS,
+            NAMED,
             Box::new(move |_| {
                 let unit = if naming.load(Ordering::Acquire) {
-                    "pai-thought.service"
+                    "pai-mind.service"
                 } else {
                     "pai-skills.service"
                 };

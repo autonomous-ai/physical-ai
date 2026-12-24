@@ -3,7 +3,7 @@
 //! (`pai_msgs::memory_page`, contract 0.40) when the stream starts. They go between the manners
 //! and the record ([`with_day`]), so the record's instructions stay last.
 //!
-//! Memory answers `pai-thought.service` alone. No memory, no answer within [`WAIT`], or no page
+//! Memory answers `pai-mind.service` alone. No memory, no answer within [`WAIT`], or no page
 //! yet: the part is left out and the stream starts without it. A page is the lamp's own words
 //! about people, so it is never logged.
 use pai_bus::service::Client;
@@ -56,7 +56,7 @@ pub const PERSON: &str = "owner";
 
 /// The record's first line: the day's parts go just before it.
 pub fn record_starts() -> &'static str {
-    include_str!("../../../deploy/robots/lamp/thought/record.md")
+    include_str!("../../../../deploy/robots/lamp/thought/record.md")
         .lines()
         .next()
         .unwrap_or_default()
@@ -343,12 +343,12 @@ mod tests {
 
     #[test]
     fn the_shipped_opening_has_the_record_line() {
-        assert!(crate::stream::DEFAULT_OPENING.contains(record_starts()));
+        assert!(crate::think::stream::DEFAULT_OPENING.contains(record_starts()));
         assert!(!record_starts().is_empty());
     }
 
     /// Through a real bus: memory's two answers become the opening's parts, asked as
-    /// `pai-thought`, and taken from memory alone.
+    /// `pai-mind`, and taken from memory alone.
     #[test]
     fn the_opening_asks_memory_for_the_persons_page_and_yesterdays() {
         use pai_bus::caller::Caller;
@@ -357,18 +357,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+        // As root here: a Mac has no user `pai`.
+        const MIND: Writer = Writer::new("pai-mind.service", "root");
         const NAMED: &[Writer] = &[Writer::new("pai-memory.service", "root")];
         let mut server = Server::bind_private_for_test(
             &bus,
             memory_page::SERVICE,
             memory_page::TYPE,
             "memory",
-            &[THOUGHT],
+            &[MIND],
             Caller {
                 pid: std::process::id(),
                 uid: 0,
-                unit: Some(THOUGHT.unit.into()),
+                unit: Some(MIND.unit.into()),
             },
         )
         .unwrap();

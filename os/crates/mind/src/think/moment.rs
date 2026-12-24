@@ -3,10 +3,10 @@
 //! that. The picture of that step is described fully in a call of its own, then both go to
 //! `pai-memory` as a private `memory/remember` ask (`pai_msgs::memory_moment`, contract 0.103).
 //! The note's words go to memory as every note's do; every other picture is dropped.
-use crate::describe::{self, PROMPT};
-use crate::stream::{Call, Frame, SAID_CHARS, SAID_ROOM, ago, with_pictures};
+use crate::model::{Ask, Model};
+use crate::think::describe::{self, PROMPT};
+use crate::think::stream::{Call, Frame, SAID_CHARS, SAID_ROOM, ago, with_pictures};
 use pai_bus::service::Client;
-use pai_mind::model::{Ask, Model};
 use pai_msgs::FeltKind;
 use pai_msgs::memory_moment::{MOST_BYTES, MOST_TEXT, Moment, OP};
 use serde_json::json;
@@ -253,9 +253,9 @@ pub fn hand(client: &mut Client, ready: &Ready) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{End, Scripted, Turn};
     use pai_bus::Bus;
     use pai_bus::service::{Caller, Server};
-    use pai_mind::model::{End, Scripted, Turn};
     use pai_msgs::memory_moment::{SERVER, SERVICE, TYPE};
 
     const S: u64 = 1_000_000;
@@ -390,8 +390,9 @@ mod tests {
             SERVICE,
             TYPE,
             "memory",
-            &[pai_bus::Writer::new("pai-thought.service", "root")],
-            caller("pai-thought.service"),
+            // As root here: a Mac has no user `pai`.
+            &[pai_bus::Writer::new("pai-mind.service", "root")],
+            caller("pai-mind.service"),
         )
         .unwrap();
         let memory = std::thread::spawn(move || {

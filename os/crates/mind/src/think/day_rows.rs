@@ -5,8 +5,8 @@
 //!
 //! The rows are people's words: they go to `pai-memory` alone ([`pai_ipc::day_record`]), never to the
 //! journal.
+use crate::model::Ask;
 use pai_ipc::day_record::{About, part};
-use pai_mind::model::Ask;
 use pai_msgs::memory_record::Part;
 use serde_json::{Value, json};
 
@@ -88,7 +88,7 @@ mod tests {
                 json!({"role": "system", "content": "you are a lamp"}),
                 json!({"role": "user", "content": "A moment (clock)"}),
                 json!({"role": "assistant", "content": "seeing: a desk"}),
-                json!({"role": "user", "content": crate::stream::with_pictures(
+                json!({"role": "user", "content": crate::think::stream::with_pictures(
                     "A new moment",
                     &["data:image/jpeg;base64,AAAA"],
                 )}),

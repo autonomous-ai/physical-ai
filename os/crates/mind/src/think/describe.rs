@@ -3,18 +3,18 @@
 //! the model says itself whether anything changed since the picture it last wrote down, which it is
 //! shown beside the new one, each with its age (contract 0.123). It is never given its old words: a
 //! mistake in them would be read as something seen. What it writes is kept for the day by
-//! [`crate::seen::SeenDay`].
-use crate::record::labelled;
-use crate::stream::{Call, Frame, ago, with_pictures};
-use pai_mind::model::{Ask, Model};
+//! [`crate::think::seen::SeenDay`].
+use crate::model::{Ask, Model};
+use crate::think::record::labelled;
+use crate::think::stream::{Call, Frame, ago, with_pictures};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// What the model is asked of a picture alone (`deploy/robots/lamp/thought/describe.md`).
-pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/describe.md");
+pub const PROMPT: &str = include_str!("../../../../deploy/robots/lamp/thought/describe.md");
 /// What it is asked of the picture last written down and the one of now.
-pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
+pub const AGAIN: &str = include_str!("../../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
 /// A description not whole in this long is let go.
@@ -225,7 +225,7 @@ impl Describer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_mind::model::Piece;
+    use crate::model::Piece;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use tokio::sync::mpsc;

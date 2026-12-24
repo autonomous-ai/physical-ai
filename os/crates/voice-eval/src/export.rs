@@ -181,7 +181,6 @@ const PARTS: &[&str] = &[
     "pai-setup-wifi-restore",
     "pai-skills",
     "pai-tasks",
-    "pai-thought",
     "lamp-update",
     "lamp-update-apply",
     "lamp-update-back",

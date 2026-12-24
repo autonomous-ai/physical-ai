@@ -3,14 +3,14 @@
 //! newest picture alone, so no step waits for it. The step doesn't say it itself: beside its own
 //! last answers it wrote the old numbers again once the head had turned, 12 times in 13; asked by
 //! itself it was right 14 times in 14 (Builder 4's count, c8031141609 on #12872).
-use crate::stream::{Call, STEP_WITHIN, with_pictures};
-use pai_mind::model::{Ask, Model};
+use crate::model::{Ask, Model};
+use crate::think::stream::{Call, STEP_WITHIN, with_pictures};
 use pai_msgs::Place;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// What it is asked, THING being the thing in the step's own words.
-pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/where.md");
+pub const PROMPT: &str = include_str!("../../../../deploy/robots/lamp/thought/where.md");
 
 /// One question under way: which thing it is of, and when its picture was taken.
 pub(crate) struct Finding {

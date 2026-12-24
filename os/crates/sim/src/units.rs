@@ -117,11 +117,6 @@ const PARTS: &[(&str, &str)] = &[
         "pai-call",
         include_str!("../../../deploy/product/pai-call.service"),
     ),
-    // The stream (Dec 22); `thought/step` has its unit as its one writer.
-    (
-        "pai-thought",
-        include_str!("../../../deploy/product/pai-thought.service"),
-    ),
     // The shared action layer: the parts take its asks by its name.
     (
         "pai-act",
@@ -271,11 +266,10 @@ mod tests {
         assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
         assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
-        assert!(users.contains(&("pai-thought", "root")), "{users:?}");
-        // The stream's row is what the bus names as `thought/step`'s writer.
+        // The mind's row is what the bus names as `thought/step`'s writer.
         assert_eq!(
-            part_of(&Command::new("/opt/bin/pai-thought")),
-            Some(("pai-thought.service".into(), "root"))
+            part_of(&Command::new("/opt/bin/pai-mind")),
+            Some(("pai-mind.service".into(), "pai"))
         );
         // A part run through the watching shell is its argument.
         let mut watched = Command::new("sh");

@@ -728,7 +728,7 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
     assert_eq!(server.owner_person().name, None, "two lines");
 }
 
-/// Piece 13: `memory/page` answers the stream (`pai-thought`) alone, from
+/// Piece 13: `memory/page` answers the mind's stream, from
 /// the pages, and a note `pai-act` hands over is on today's page when the
 /// stream next asks for it.
 #[test]
@@ -736,7 +736,7 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
     // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
     // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
-    for (unit, uid, answered) in [(THOUGHT.unit, 0, true), (VOICE.unit, 0, false)] {
+    for (unit, uid, answered) in [(MIND.unit, 0, true), (VOICE.unit, 0, false)] {
         let root = PathBuf::from(format!(
             "/tmp/lmg{}{}{}",
             std::process::id(),
@@ -822,7 +822,7 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         worker.join().unwrap();
     }
     let (_, _, callers) = Operation::Page.descriptor();
-    assert_eq!(callers, &[THOUGHT, MIND, LEARN]);
+    assert_eq!(callers, &[MIND, LEARN]);
 }
 
 /// `pai-learn` (contract 0.100) reads the talk that's new, writes its list as the `learned`
@@ -1050,7 +1050,7 @@ fn only_the_action_layer_may_write_a_note() {
             let caller = Caller {
                 pid: std::process::id(),
                 uid: 0,
-                unit: Some(THOUGHT.unit.into()),
+                unit: Some(MIND.unit.into()),
             };
             service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
         })
@@ -1277,9 +1277,16 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
             let caller = Caller {
                 pid: std::process::id(),
                 uid: 0,
-                unit: Some(THOUGHT.unit.into()),
+                unit: Some(MIND.unit.into()),
             };
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
         })
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
@@ -1315,8 +1322,8 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
     let told = page.call("p1", &json!({"page":"moments"}), WAIT).unwrap();
     let told = told["text"].as_str().unwrap();
     assert!(told.ends_with("A birthday (felt happy)\n"), "{told}");
-    // The stream's own hand-over (`pai_thought::moment::hand`), as `pai-thought` sends it.
-    let ready = pai_thought::moment::Ready {
+    // The stream's own hand-over (`pai_mind::think::moment::hand`), as `pai-mind` sends it.
+    let ready = pai_mind::think::moment::Ready {
         id: "s-7".into(),
         moment: pai_msgs::memory_moment::Moment {
             op: pai_msgs::memory_moment::OP.into(),
@@ -1326,17 +1333,15 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
         },
         jpeg: jpeg.clone(),
     };
-    assert_eq!(pai_thought::moment::hand(&mut remember, &ready), Ok(()));
+    assert_eq!(pai_mind::think::moment::hand(&mut remember, &ready), Ok(()));
     let file = kept_in.join(format!("{}.jpg", NOW + 1_000));
     assert_eq!(fs::read(file).unwrap(), jpeg);
     let told = page.call("p2", &json!({"page":"moments"}), WAIT).unwrap();
     let told = told["text"].as_str().unwrap();
     assert!(told.ends_with("She got the job (felt happy)\n"), "{told}");
-    // No picture, another write, or a field of its own: refused.
+    // No picture, `pai-learn`'s write, or a field of its own: refused.
     assert!(remember.call("m2", &ask, WAIT).is_err());
     for (n, body) in [
-        json!({"op":"remember","text":"x"}),
-        json!({"op":"append","heard":"x","at_unix_ms":NOW}),
         json!({"op":"learned","begin":true}),
         json!({"op":"moment","at_unix_ms":NOW,"text":"x","person":PERSON}),
     ]
@@ -1361,7 +1366,7 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
 fn a_row_handed_over_is_kept_until_a_forget() {
     let _turn = one_store_at_a_time();
     let (_, _, callers) = Operation::Record.descriptor();
-    assert_eq!(callers, &[THOUGHT, MIND, ACT]);
+    assert_eq!(callers, &[MIND, ACT]);
     let root = PathBuf::from(format!("/tmp/lmd{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir(&root).unwrap();
@@ -1438,6 +1443,19 @@ fn a_row_handed_over_is_kept_until_a_forget() {
         (&json!("d-1"), &json!("talker"))
     );
     assert_eq!(rows[0]["words"]["messages"][0], prompt);
+    // The same program's thinking half calls by its own name, and its rows are the stream's.
+    let thinks = pai_ipc::day_record::DayRecord::open(&bus, "thought", |_| {}).unwrap();
+    let about = thinks.about("s-1");
+    about.row("asked", 8, json!({}), json!({}), Vec::new());
+    let until = std::time::Instant::now() + WAIT;
+    while kept().len() < 2 && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        kept()
+            .iter()
+            .any(|row| row["id"] == "s-1" && row["by"] == "stream")
+    );
     // Nothing in the store is about it, and the record goes all the same.
     let mut forget = client(&bus, Operation::Forget);
     let ask = json!({"op": "forget_about", "about": [["party"]]});

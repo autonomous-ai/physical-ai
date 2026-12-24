@@ -34,7 +34,7 @@ It has two jobs, both about what happened after.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `learn/notes` | event | `pai-thought` |
+| `learn/notes` | event | `pai-mind` |
 
 ## Asks
 

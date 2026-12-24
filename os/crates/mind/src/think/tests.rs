@@ -1,11 +1,11 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
-use crate::record::{self, Kind, Refused};
-use crate::stream::{
+use crate::model::{End, Model, Piece, Scripted, Settings, Turn};
+use crate::think::record::{self, Kind, Refused};
+use crate::think::stream::{
     Cause, Conversation, Entry, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
     Stream, View, awake as awake_for, base64, picture, time_told,
 };
-use crate::{door, route};
-use pai_mind::model::{End, Model, Piece, Scripted, Settings, Turn};
+use crate::think::{door, route};
 use pai_msgs::memory_record::Withheld;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -88,7 +88,7 @@ fn a_record_with_bold_labels_reads_the_same() {
 /// "Example of a whole record" to the next such line or the end: something new, bad news, then a
 /// step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
-    let opening = crate::stream::DEFAULT_OPENING;
+    let opening = crate::think::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
     let mut rest = opening;
     while let Some(at) = rest.find("Example of a whole record") {
@@ -102,11 +102,11 @@ fn openings_examples() -> Vec<&'static str> {
 
 #[test]
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
-    let opening = crate::stream::DEFAULT_OPENING;
+    let opening = crate::think::stream::DEFAULT_OPENING;
     assert!(opening.starts_with("You are Lamp"));
     // Who it is comes first, whole: the same file `pai-mind` speaks from.
     assert!(opening.starts_with(concat!(
-        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        include_str!("../../../../deploy/robots/lamp/thought/character.md"),
         "You think all day in short steps."
     )));
     let (manners, record) = (
@@ -316,8 +316,8 @@ fn to_keep_is_only_a_notes_and_needs_what_happened() {
 
 #[test]
 fn the_opening_asks_for_the_note_the_parser_types() {
-    assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
-    assert!(crate::stream::DEFAULT_OPENING.contains(record::TO_KEEP));
+    assert!(crate::think::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
+    assert!(crate::think::stream::DEFAULT_OPENING.contains(record::TO_KEEP));
 }
 
 #[test]
@@ -537,7 +537,7 @@ fn called(words: &str) -> Fresh {
 /// A heard line with its words as the moments after it tell them.
 fn worded(at_us: u64, words: &str) -> Fresh {
     Fresh {
-        heard: vec![crate::stream::Heard {
+        heard: vec![crate::think::stream::Heard {
             at_us,
             line: format!("line-{at_us}"),
             text: words.into(),
@@ -694,7 +694,7 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
 /// in the entry after it (the product owner, 24 Dec, #12831 c8029674363).
 #[tokio::test]
 async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
-    use crate::stream::{Did, Said};
+    use crate::think::stream::{Did, Said};
     let asks = |thought: &str| {
         Turn::says(&[&format!(
             "seeing: a desk\nthought: {thought}\nactions:\n- talk: ask about the trip\n"
@@ -779,7 +779,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
 /// skill had it say.
 #[tokio::test]
 async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
-    use crate::stream::{Did, Learned, Said};
+    use crate::think::stream::{Did, Learned, Said};
     let asks = "seeing: a desk\nthought: the recipe\nactions:\n- talk: ask about the recipe\n";
     let model = Scripted::new((0..12).map(|_| Turn::says(&[asks])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
@@ -941,7 +941,7 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
         panic!("{out:?}");
     };
     assert_eq!(why, "status 429: code=usage_limit");
-    assert!(!crate::stream::refused(why));
+    assert!(!crate::think::stream::refused(why));
 }
 
 #[test]
@@ -1018,7 +1018,7 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
     let mut stream = Stream::new(model.clone(), "opening".into());
     let care = Fresh {
         care: true,
-        said: vec![crate::stream::Said {
+        said: vec![crate::think::stream::Said {
             at_us: 1,
             text: "I'm here with you".into(),
             cut: false,
@@ -1186,7 +1186,7 @@ fn awake_is_the_moods_alone_and_online() {
 /// changes nothing remembered, so it is no wake, before or after (Mood's HOLD on #12525).
 #[test]
 fn a_wake_is_the_moods_word_and_a_gap_is_none() {
-    use crate::stream::Waking;
+    use crate::think::stream::Waking;
     let mut waking = Waking::default();
     // The first word after the start is no wake.
     assert!(!waking.saw(Some(false)));
@@ -1288,9 +1288,15 @@ async fn nonstop_steps_back_to_back_and_a_failure_waits() {
     let out = until_said(&mut stream, 15_000_005, &awake()).await;
     assert!(matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "5"));
     assert!(stream.stepping(), "through again: back to back");
-    assert_eq!(crate::stream::failed_wait(1), Duration::from_secs(5));
-    assert_eq!(crate::stream::failed_wait(3), Duration::from_secs(20));
-    assert_eq!(crate::stream::failed_wait(9), Duration::from_secs(60));
+    assert_eq!(crate::think::stream::failed_wait(1), Duration::from_secs(5));
+    assert_eq!(
+        crate::think::stream::failed_wait(3),
+        Duration::from_secs(20)
+    );
+    assert_eq!(
+        crate::think::stream::failed_wait(9),
+        Duration::from_secs(60)
+    );
 }
 
 /// Rests are kept in the history, a run of them folded into one exchange with its count and the
@@ -1656,8 +1662,8 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     )
     .unwrap();
     let standin = pai_model_standin::Standin::start(script).unwrap();
-    let chat = pai_mind::model::ChatModel::new(
-        pai_mind::model::Route {
+    let chat = crate::model::ChatModel::new(
+        crate::model::Route {
             url: format!("{}/chat/completions", standin.base_url()),
             model: "qwen/qwen4-35b-a3b".into(),
             extra: route::thinking_off(),
@@ -1739,7 +1745,7 @@ fn words_of(message: &serde_json::Value) -> String {
 /// it for the next step.
 #[test]
 fn only_a_refusal_lets_its_moment_go() {
-    use crate::stream::refused;
+    use crate::think::stream::refused;
     assert!(refused("status 400"));
     assert!(refused("status 422: message=bad field"));
     assert!(!refused("status 429"));
@@ -1753,7 +1759,7 @@ fn only_a_refusal_lets_its_moment_go() {
 /// A refusal's reason is the service's error fields, printable and short; never more.
 #[test]
 fn a_refusals_reason_is_its_error_fields_and_short() {
-    use pai_mind::model::{REFUSAL_MOST, refusal};
+    use crate::model::{REFUSAL_MOST, refusal};
     let body = json!({"error": {"message": "unknown field thinking", "type": "invalid_request_error", "param": "thinking", "code": null}});
     assert_eq!(
         refusal(body.to_string().as_bytes()),
@@ -1807,7 +1813,7 @@ fn only_the_ten_kinds_start_a_step() {
 /// answers (contract 0.121). A forget holds no note back: what is noted after it is new.
 #[test]
 fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
-    use crate::stream::{act_requests, kept_nowhere};
+    use crate::think::stream::{act_requests, kept_nowhere};
     use pai_msgs::{ActionKind, ThoughtStep};
     let record = record::parse(
         "thought: stay with them\nactions:\n- note: they feel very low\n- body: nod\n\
@@ -1851,7 +1857,7 @@ fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
 /// who asks. An intention stays in the stream; a rest asks nothing.
 #[test]
 fn a_steps_acts_go_to_pai_act_in_order() {
-    use crate::stream::act_requests;
+    use crate::think::stream::act_requests;
     use pai_msgs::{ActFrom, ActRequest, ActionKind, ThoughtStep};
     let record = record::parse(
         "thought: greet him\nactions:\n- body: nod\n- intention: ask about the trip later\n\
@@ -1920,7 +1926,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
 /// What the model's `listening` line says of what it heard, with the slips it makes.
 #[test]
 fn a_listening_answer_says_whether_it_was_for_the_lamp() {
-    use crate::stream::Listened::{ForMe, NotForMe};
+    use crate::think::stream::Listened::{ForMe, NotForMe};
     for (heard, said) in [
         ("for me: he asks the time", ForMe(vec![])),
         // In quote marks, as the model wrote it when the opening showed it so.
@@ -1937,7 +1943,7 @@ fn a_listening_answer_says_whether_it_was_for_the_lamp() {
         ("", NotForMe),
     ] {
         assert_eq!(
-            crate::stream::listened(&format!("listening:{heard}\n")),
+            crate::think::stream::listened(&format!("listening:{heard}\n")),
             Some(said),
             "{heard}"
         );
@@ -1964,7 +1970,7 @@ fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
 
 #[test]
 fn a_routine_on_the_page_is_due_within_five_minutes_on_its_days() {
-    use crate::day::{due, routines};
+    use crate::think::day::{due, routines};
     let page = "He likes tea.\n\n## Routines\n- 09:30 mon-fri: coffee\n- 17:15 sat: a walk\n- 11:00 daily: stretches\n- coffee around 9:30 on weekdays\n\n## Notes\n- 10:00 daily: not a routine here";
     let all = routines(page);
     // Only lines in the form, and only from the section: the prose line is no routine.
@@ -2016,7 +2022,7 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
 /// step; a forget lets it go.
 #[tokio::test]
 async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
-    use crate::stream::{LONG_CHARS, SAID_CHARS, Said};
+    use crate::think::stream::{LONG_CHARS, SAID_CHARS, Said};
     let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let said = |at_us: u64, text: &str, cut: bool| Said {
@@ -2267,7 +2273,7 @@ struct Finds {
 }
 
 impl Model for Finds {
-    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+    fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
         let asked = serde_json::to_string(&ask.messages).unwrap();
         let answer = if asked.contains("Where is ") {
             self.where_is.lock().unwrap().push(asked);
@@ -2393,7 +2399,7 @@ async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
 /// does sleep.
 #[tokio::test]
 async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
-    use crate::stream::{Heard, Said};
+    use crate::think::stream::{Heard, Said};
     let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let line = |at_us: u64, id: &str, words: &str, to_lamp: Option<bool>| Fresh {
@@ -2530,7 +2536,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
 /// same act again with nothing between is counted. It starts no step.
 #[tokio::test]
 async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
-    use crate::stream::{Did, Said};
+    use crate::think::stream::{Did, Said};
     let asks = "thought: x\nactions:\n- talk: ask what the noise was\n";
     let model = Scripted::new(
         std::iter::once(Turn::says(&[asks]))
@@ -2653,7 +2659,7 @@ async fn what_the_world_said_stays_told_after_its_step() {
 /// It's information only: nothing is held, and it starts no step.
 #[tokio::test]
 async fn what_people_did_after_its_acts_is_told_by_the_act() {
-    use crate::stream::{Did, Learned};
+    use crate::think::stream::{Did, Learned};
     let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let first = Fresh {
@@ -2799,7 +2805,7 @@ fn steps_alike_with_nothing_new_fold_into_one_entry() {
 /// so the stream doesn't ask for the light it already has (the PM's 16:51 on #12464, item 3).
 #[test]
 fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
-    use crate::stream::{Now, view};
+    use crate::think::stream::{Now, view};
     let now = 3_000_000_000u64;
     let world = json!({"self": {"light": {
         "on": true, "colour": "warm", "level": 3, "whose": "lamp", "ask": "run-4-0",
@@ -2977,8 +2983,8 @@ async fn a_refused_picture_steps_on_without_it() {
     )
     .unwrap();
     let standin = pai_model_standin::Standin::start(script).unwrap();
-    let chat = pai_mind::model::ChatModel::new(
-        pai_mind::model::Route {
+    let chat = crate::model::ChatModel::new(
+        crate::model::Route {
             url: format!("{}/chat/completions", standin.base_url()),
             model: "qwen/qwen4-35b-a3b".into(),
             extra: route::thinking_off(),
@@ -3091,7 +3097,7 @@ async fn the_newest_picture_alone_goes_large() {
         changed_pct: Some(100),
         large: large.map(<[u8]>::to_vec),
     };
-    let has = |words: &str, jpeg: &[u8]| words.contains(&crate::stream::base64(jpeg));
+    let has = |words: &str, jpeg: &[u8]| words.contains(&crate::think::stream::base64(jpeg));
     let mut told = async |now_us: u64, frames: Vec<Frame>| {
         let fresh = Fresh {
             frames,
@@ -3116,11 +3122,11 @@ async fn the_newest_picture_alone_goes_large() {
 /// The size asked is one `camera/glimpse` takes: within its bounds, below its default.
 #[test]
 fn the_picture_is_asked_small() {
-    use crate::glimpse::LONGEST;
+    use crate::think::glimpse::LONGEST;
     use pai_msgs::camera_glimpse::{self, LEAST_SIDE, longest_asked};
     assert_eq!(longest_asked(&json!({ "longest": LONGEST })), Some(LONGEST));
     assert!((LEAST_SIDE..camera_glimpse::LONGEST).contains(&LONGEST));
-    let newest = crate::glimpse::NEWEST;
+    let newest = crate::think::glimpse::NEWEST;
     assert_eq!(longest_asked(&json!({ "longest": newest })), Some(newest));
 }
 
@@ -3128,7 +3134,7 @@ fn the_picture_is_asked_small() {
 /// JPEG within the most; anything else none.
 #[test]
 fn a_glimpse_is_taken_only_whole_and_small() {
-    use crate::glimpse::{Given, given_of};
+    use crate::think::glimpse::{Given, given_of};
     use pai_msgs::camera_glimpse::MOST_BYTES;
     let good = json!({"width": 640, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(
@@ -3158,7 +3164,7 @@ fn a_glimpse_is_taken_only_whole_and_small() {
 /// the loop's next look; never a wait on the loop's side.
 #[test]
 fn glimpses_are_asked_one_at_a_time_off_the_loop() {
-    use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
+    use crate::think::glimpse::{AT_MOST_EVERY, Given, Glimpses};
     let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
         Given::NoPicture,
         Given::Picture(b"jpeg".to_vec(), None, None),
@@ -3199,7 +3205,7 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
 /// A picture asked for before a forget is never taken, though it comes after it; the next is.
 #[test]
 fn a_picture_on_its_way_at_a_forget_is_let_go() {
-    use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
+    use crate::think::glimpse::{AT_MOST_EVERY, Given, Glimpses};
     let (give, given) = std::sync::mpsc::channel::<Given>();
     let mut glimpses = Glimpses::start_with(move |calls| {
         calls.serve(|| given.recv().unwrap_or(Given::Failed));
@@ -3312,7 +3318,7 @@ async fn a_failed_step_retried_after_no_picture_holds_none() {
 /// A failure with a picture in its ask is told by its status, type and code alone.
 #[test]
 fn a_failure_is_told_without_the_services_words() {
-    use crate::stream::without_words;
+    use crate::think::stream::without_words;
     assert_eq!(
         without_words("status 429: type=rate_limit code=usage_limit message=Usage limit reached"),
         "status 429: type=rate_limit code=usage_limit"
@@ -3332,7 +3338,7 @@ fn a_failure_is_told_without_the_services_words() {
 /// lifespan, a no shutting it at once.
 #[test]
 fn the_cameras_permission_holds_only_while_the_voice_says_yes() {
-    use crate::glimpse::Permit;
+    use crate::think::glimpse::Permit;
     use pai_msgs::CameraPermit;
     let at = Instant::now();
     let mut permit = Permit::default();
@@ -3455,7 +3461,7 @@ async fn a_long_quiet_with_someone_there_is_told() {
 /// sound with no words doesn't.
 #[tokio::test]
 async fn the_lamp_is_told_it_spoke_last() {
-    use crate::stream::Said;
+    use crate::think::stream::Said;
     let said = |at_us: u64| Fresh {
         said: vec![Said {
             at_us,
@@ -3537,7 +3543,7 @@ async fn a_forget_drops_what_it_saw_before() {
 /// A span in words, as the moment says how long something has been so.
 #[test]
 fn spans_are_said_in_seconds_minutes_and_hours() {
-    use crate::stream::for_how_long;
+    use crate::think::stream::for_how_long;
     let s = |secs: u64| for_how_long(secs * 1_000_000);
     assert_eq!(s(0), "0 s");
     assert_eq!(s(59), "59 s");
@@ -3552,7 +3558,7 @@ fn spans_are_said_in_seconds_minutes_and_hours() {
 /// asking again for what it already does).
 #[test]
 fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
-    use crate::stream::{Now, view};
+    use crate::think::stream::{Now, view};
     let now = 3_000_000_000u64;
     let world = json!({
         "people_in_view": 1,
@@ -3600,7 +3606,7 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
 /// Each moment carries those words under its picture.
 #[tokio::test]
 async fn each_moment_carries_how_long_in_words() {
-    use crate::stream::Now;
+    use crate::think::stream::Now;
     let model = Scripted::new(vec![Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let here = View {
@@ -3626,7 +3632,7 @@ async fn each_moment_carries_how_long_in_words() {
 /// asked for, and a hand pushing it.
 #[test]
 fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
-    use crate::stream::Now;
+    use crate::think::stream::Now;
     let now = 20_000_000_000u64;
     let held = json!({"self": {"posture": {
         "stand": "standing", "share": 30,
@@ -3663,7 +3669,7 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
 /// asked again. A talk's words are not on `act/now`, and what is under way is told beside it.
 #[test]
 fn the_moment_says_what_still_waits_for_its_turn() {
-    use crate::stream::Now;
+    use crate::think::stream::Now;
     let now = 20_000_000_000u64;
     let act: pai_msgs::ActNow = serde_json::from_value(json!({
         "head": {
@@ -3692,7 +3698,7 @@ fn the_moment_says_what_still_waits_for_its_turn() {
 /// person asked for not knowing it. The arm settling a little lower since is no other reason.
 #[test]
 fn the_moment_says_who_chose_the_posture_while_it_is_still_that_one() {
-    use crate::stream::Now;
+    use crate::think::stream::Now;
     let now = 100_000_000u64;
     let words = |stand: &str, since_us: u64, posture: serde_json::Value| {
         let world = json!({"self": {"posture": {
@@ -3753,7 +3759,7 @@ async fn its_running_notes_come_back_in_its_newest_record() {
 /// Every move the opening offers by name is one the parser takes, so none is dropped.
 #[test]
 fn every_move_the_opening_names_is_a_move() {
-    let opening = crate::stream::DEFAULT_OPENING;
+    let opening = crate::think::stream::DEFAULT_OPENING;
     let line = opening
         .lines()
         .find(|line| line.starts_with("- body: one move by its name"))
@@ -3836,7 +3842,7 @@ fn an_act_a_person_asked_for_is_told_from_the_lamps_own() {
 /// step does beside it is the lamp's own, and names nobody.
 #[tokio::test]
 async fn an_act_a_person_asked_for_is_left_to_the_talker() {
-    use crate::stream::act_requests;
+    use crate::think::stream::act_requests;
     let turn = Turn::says(&[
         "listening: for me: he wants a nod\nactions:\n- body: nod (asked)\n\
          - light: warm\n- skill: dance\n- talk: say yes, gladly\n",
@@ -4032,7 +4038,7 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
 /// "for me".
 #[test]
 fn listening_is_read_only_once_its_line_is_whole() {
-    use crate::stream::{Listened, listened};
+    use crate::think::stream::{Listened, listened};
     assert_eq!(listened("seeing: a man\nlistening: for me: he as"), None);
     assert_eq!(
         listened("seeing: a man\nlistening: for me: he asks the time\n"),
@@ -4315,7 +4321,7 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     stream.poll(4_000_000, &view, Fresh::default());
     settle().await;
     let mut first = rows();
-    let id = crate::stream::step_id("r1", 1);
+    let id = crate::think::stream::step_id("r1", 1);
     first.retain(|row| row.id == id);
     let what: Vec<_> = first.iter().map(|row| row.what.as_str()).collect();
     assert_eq!(what, ["facts", "asked", "answered"]);
@@ -4418,7 +4424,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
     assert!(held(&rows) && said == Some(Withheld::Care), "{rows:?}");
     // A wake's fresh conversation is still told what was said before it.
     let told = Fresh {
-        said: vec![crate::stream::Said {
+        said: vec![crate::think::stream::Said {
             at_us: 11_000_000,
             text: "I'm here with you".into(),
             cut: false,
@@ -4442,7 +4448,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
 /// step that never knew it.
 #[tokio::test]
 async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
-    use crate::stream::Did;
+    use crate::think::stream::Did;
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(5_000_000, &awake(), Fresh::default());

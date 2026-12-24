@@ -199,7 +199,7 @@ def main(argv):
     start = int(time.time())
     got = {t: [] for t in TOPICS}
     journal = []
-    jproc, jreader = follow(["journalctl", "-u", "pai-thought", "-f", "-n", "0", "--no-pager", "-o", "cat"], journal)
+    jproc, jreader = follow(["journalctl", "-u", "pai-mind", "-u", "pai-thought", "-f", "-n", "0", "--no-pager", "-o", "cat"], journal)
     threads = [threading.Thread(target=tap, args=(pai_bus, t, seconds, got[t])) for t in TOPICS]
     for th in threads:
         th.start()

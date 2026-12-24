@@ -1,6 +1,6 @@
 //! What the lamp attends to, for those who place its head when nothing else does
 //! (`thought/attends`, contract 0.143): a state the stream holds from step to step until it names
-//! another ([`crate::stream::Stream::attends`]). No words: what the thing is stays on `thought/step`.
+//! another ([`crate::think::stream::Stream::attends`]). No words: what the thing is stays on `thought/step`.
 
 use pai_msgs::ThoughtAttends;
 

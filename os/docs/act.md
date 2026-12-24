@@ -2,7 +2,7 @@
 
 The Curious Lamp's design (23 Dec 2026, the design page's row 19) puts one
 program between the lamp's own minds and its parts. The stream
-(`pai-thought`), the reflexes (`pai-attention`, `pai-expression`) and the
+(`pai-mind`'s), the reflexes (`pai-attention`, `pai-expression`) and the
 talker each say what they want done on `act/request`. `pai-act` gives each
 device one turn at a time, by one fixed rank, and is the one writer of what
 those minds ask the parts. It is the mirror of the shared picture
@@ -27,13 +27,13 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   one clock and never passes the flag.
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
-    (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
+    (`ActRequest::WRITERS`): `pai-mind` (the user `pai`), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, pai);
   - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
     one writer;
-  - `thought/now`, from `pai-thought` alone: whether the stream can think
+  - `thought/now`, from `pai-mind` alone: whether the stream can think
     ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
@@ -331,7 +331,7 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
 (`fold.rs`), when all of these hold:
 
 - **The stream can't think:** `thought/now` says so, with why, or is older than its 3 s
-  (`pai-thought` is gone).
+  (`pai-mind` is gone).
 - **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`; one that doesn't
   know counts as nobody). While no fresh one is there (`pai-world` is gone, and the stream can't think
   without it), the eyes' own: `room/presence`, a glance away held for 20 s (`pai_msgs::HeldPresence`,

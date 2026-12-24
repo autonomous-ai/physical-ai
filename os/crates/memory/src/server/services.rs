@@ -24,11 +24,10 @@ const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
-/// The stream (the Dec 22 build, contract 0.33), root's as the voice is:
-/// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
-/// `memory/recall` too. Its one write is a moment kept for good with its
-/// picture (`memory/remember`'s `moment`, contract 0.103).
-const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+/// The name the mind's thinking half calls by ([`pai_bus::Header::source`]). It
+/// asks for pages for its opening (piece 13) and keeps a moment for good with
+/// its picture (`memory/remember`'s `moment`, contract 0.103).
+const STREAM: &str = "thought";
 /// The tasks' runner, the night's tidy among its runs: a person's routines (`memory/routines`).
 const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// What `pai-learn` learns about the people (contract 0.100), root's as the
@@ -64,13 +63,9 @@ impl Operation {
             Self::Remember => (
                 "memory/remember",
                 "pai_msgs/Remember",
-                &[VOICE, MIND, LEARN, THOUGHT],
+                &[VOICE, MIND, LEARN],
             ),
-            Self::Recall => (
-                "memory/recall",
-                "pai_msgs/Recall",
-                &[VOICE, MIND, THOUGHT, LEARN],
-            ),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND, LEARN]),
             Self::Forget => (
                 "memory/forget",
                 "pai_msgs/Forget",
@@ -84,7 +79,7 @@ impl Operation {
             Self::Page => (
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
-                &[THOUGHT, MIND, LEARN],
+                &[MIND, LEARN],
             ),
             Self::Routines => (
                 pai_msgs::routines::SERVICE,
@@ -99,7 +94,7 @@ impl Operation {
             Self::Record => (
                 pai_msgs::memory_record::SERVICE,
                 pai_msgs::memory_record::TYPE,
-                &[THOUGHT, MIND, ACT],
+                &[MIND, ACT],
             ),
         }
     }
@@ -113,8 +108,7 @@ impl Operation {
         match self {
             Self::Remember | Self::Recall
                 if unit == Some(VOICE.unit)
-                    || (self == Self::Recall
-                        && (unit == Some(MIND.unit) || unit == Some(THOUGHT.unit))) =>
+                    || (self == Self::Recall && unit == Some(MIND.unit)) =>
             {
                 let expected = if self == Self::Remember {
                     "remember"
@@ -362,9 +356,12 @@ impl Server {
             }
             return;
         }
-        // A moment kept for good (contract 0.103), from the stream alone and
-        // nothing else of its: the page and its picture, never the store.
-        if op == Operation::Remember && request.caller.unit.as_deref() == Some(THOUGHT.unit) {
+        // A moment kept for good (contract 0.103), from the mind alone: the page
+        // and its picture, never the store.
+        if op == Operation::Remember
+            && request.caller.unit.as_deref() == Some(MIND.unit)
+            && request.body["op"] == pai_msgs::memory_moment::OP
+        {
             let moment = serde_json::from_value::<Moment>(request.body.take());
             let picture = request.attachment(pai_msgs::memory_moment::MOST_BYTES);
             let result = match (moment, picture, self.pages.as_ref()) {
@@ -381,18 +378,17 @@ impl Server {
             }
             return;
         }
-        // A page (piece 13): to the stream, and to `pai-mind` and
-        // `pai-learn` (contract 0.100), from the pages, never the store. No
+        // A page (piece 13): to `pai-mind` and `pai-learn` (contract 0.100), from the pages, never the store. No
         // page is an empty text, not an error.
         if op == Operation::Page {
-            // The library took the call only from `THOUGHT`, unit and user: on a lamp by the
+            // The library took the call only from those two, unit and user: on a lamp by the
             // kernel's names (its uid, root's), on the virtual lamp by pai-sim's table, where a part
             // runs as the developer's own uid. So the unit is checked again here, as for a person's
             // name, and never a uid of its own.
-            let stream = [THOUGHT.unit, MIND.unit, LEARN.unit]
+            let asker = [MIND.unit, LEARN.unit]
                 .contains(&request.caller.unit.as_deref().unwrap_or_default());
             let result = match (
-                stream,
+                asker,
                 pai_msgs::memory_page::Page::asked(&request.body),
                 self.pages.as_ref(),
             ) {
@@ -432,7 +428,9 @@ impl Server {
         // the store.
         if op == Operation::Record {
             let by = match request.caller.unit.as_deref() {
-                Some(unit) if unit == THOUGHT.unit => Some("stream"),
+                Some(unit) if unit == MIND.unit && request.header.source == STREAM => {
+                    Some("stream")
+                }
                 Some(unit) if unit == MIND.unit => Some("talker"),
                 Some(unit) if unit == ACT.unit => Some("act"),
                 _ => None,
@@ -484,10 +482,7 @@ impl Server {
             // The person whose turn it is: what was kept goes only to them.
             let person = request.body["person"].as_str().map(str::to_owned);
             let unit = request.caller.unit.as_deref();
-            let result = if unit == Some(VOICE.unit)
-                || unit == Some(MIND.unit)
-                || unit == Some(THOUGHT.unit)
-            {
+            let result = if unit == Some(VOICE.unit) || unit == Some(MIND.unit) {
                 self.ahead
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())

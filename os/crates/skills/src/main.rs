@@ -3146,14 +3146,10 @@ fn one_line(text: &str) -> Option<String> {
     Some(format!("{head}…"))
 }
 
-/// Who may ask `skills/brief`: the mind (its unit runs as `pai`) and the stream
-/// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
+/// Who may ask `skills/brief`: the mind, whose stream asks for its opening's list; off Linux or in the virtual lamp's container,
 /// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(vec![
-        pai_bus::Writer::new("pai-mind.service", "pai"),
-        pai_bus::Writer::new("pai-thought.service", "root"),
-    ])
+    pai_skills::with_own_user(vec![pai_bus::Writer::new("pai-mind.service", "pai")])
 }
 
 /// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that

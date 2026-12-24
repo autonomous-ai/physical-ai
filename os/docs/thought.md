@@ -1,25 +1,37 @@
-# pai-thought: the stream
+# The stream: how the lamp thinks
 
-`pai-thought` is Brain v3's own small loop, piece 2 of the Dec 22 build
+The stream is Brain v3's own small loop, piece 2 of the Dec 22 build
 ([#11876](https://github.com/autonomous-ai/physical-ai/issues/11876)). It holds one conversation
 with the model all day, takes a step at a time, and publishes each step's record on `thought/step`.
-It moves nothing itself: `pai-choice` carries out a step's actions.
+It moves nothing itself: `pai-act` carries out a step's actions.
+
+**It is the thinking half of `pai-mind`** (the PM's 19:29 on 24 Dec 2026, #12831), in
+`crates/mind/src/think`, beside the half that answers people ([mind.md](mind.md)). Each has a thread
+and a runtime of its own, so neither waits for the other. Until then it was a program of its own,
+`pai-thought`. That name stays on its journal lines (`pai-thought: …`, in `pai-mind`'s journal), on
+its line in the door and on its day's folder, and this page uses it for the half.
+
+- **When it can't start** (a door that can't be read), the lamp still answers, and the journal says
+  `pai-mind: it answers and doesn't think: ` and why.
+- **When it ends later,** `pai-mind` ends with it and systemd starts both again.
 
 ## Command line
 
+Its options are `pai-mind`'s:
+
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID]
+pai-mind … [--models FILE] [--opening FILE]... [--pictures N] [--seen-dir DIR] [--think-config FILE] [--no-thinking]
 ```
 
-- `--second-config`: the voice's `second.json`. The stream reads its `llm_credential_file`, and
-  its `llm_base_url` for a door line with no base, the way `pai-mind` reads them. The voice's
+- `--second-config` and `--key-file`: the voice's `second.json` and the key, the same two the
+  talking half uses. The stream takes `llm_base_url` from it for a door line with no base. The voice's
   `llm_extra` belongs to the voice's model (DeepSeek's `thinking`, say) and is never sent.
   Without the file the stream runs, says once that it never steps, and never asks the model.
-- `--models`: the owner's door, `/etc/pai/models` by default ("The door", below).
-- `--model`: the stream's model, over its door line. The settings' `llm_model` is the voice's and
-  isn't used.
-- `--model-base`: the model's OpenAI-compatible base, over its door line (https, or plain http on
-  loopback).
+- `--think-config`: a settings file of the stream's own, in place of those two. The virtual lamp
+  gives it, as its two models are two stand-ins.
+- `--models`: the owner's door, `/etc/pai/models` by default ("The door", below). It names the
+  stream's model and its base (https, or plain http on loopback).
+- `--no-thinking`: the talking half alone, for a host with no model to think with.
 
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
 line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
@@ -31,7 +43,7 @@ asks the settings' own `llm_base_url`, as it is. No rule about a model's name li
 stream: which base a model takes is its line's. A line that isn't `PROGRAM MODEL [BASE]`, a
 program named twice, or a base that isn't https (or plain http on loopback) stops the start with
 the line's number. The start's journal line names where the stream's line came from: `(the
-robot's door)`, the owner's file, or `--model`/`--model-base` over it. The key is never in the
+robot's door)` or the owner's file. The key is never in the
 door.
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
@@ -40,7 +52,7 @@ door.
   `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
 - `--seen-dir`: where the day's descriptions of what it saw are kept ("What it saw today", below);
   the unit gives `/var/lib/pai-thought`. With none, nothing is described or kept.
-- `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
+- `--clock-file` with `--boot-id`: the virtual lamp's scene clock, one for both halves.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
 `pai-mind`'s client at temperature 0.3, with `reasoning_effort: "none"` to turn thinking off, and
@@ -51,8 +63,8 @@ status the service gives is journaled with the service's reason, its error's `ty
 `param` and `message` (printable, 300 bytes at most), never the request's words. (Until 23 Dec the
 start asked only `GET .../models`, and every step went to the voice's DeepSeek route with the
 voice's `llm_extra`: every step on the main test lamp failed 400, #11876.)
-The unit is `deploy/product/pai-thought.service`. It runs as root, because the settings and the key
-in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
+The unit is `deploy/product/pai-mind.service`, as the user `pai`: the settings and the key, root's in
+`/etc/pai/voice`, reach it as the unit's credentials.
 
 ## A step
 
@@ -240,7 +252,7 @@ while the lamp's own words are the last said, so it can leave the others their t
 words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
 its own and never stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
-from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
+from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-mind.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
 attachment, on no topic). `glimpse.rs` asks it for a small picture, 320 pixels on its longest side
 (`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), and then for a larger one,
@@ -408,7 +420,7 @@ actions:
 - light: warm
 ```
 
-`record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
+`record::parse` reads it (`crates/mind/src/think/record.rs`) into the contract's own types
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
 a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
@@ -509,7 +521,8 @@ the day.
   `until_ms`: the picture's time, the newest one's that showed nothing else, what the last step said it
   felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes. The day is at most
   4 MB of words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
-- **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
+- **Whose:** `pai-mind`'s user's alone (0600 in a 0700 folder, `/var/lib/pai-thought`, the unit's state
+  folder), and never in the journal. A forget wipes the whole
   day at once, the description under way and the picture held, since any of them may hold what was
   forgotten; so does
   a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the

@@ -44,8 +44,8 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
 /// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
-/// its watcher, `memory/ahead` and the forgets it tells: its store and its services stay on the host's clock. `pai-thought` takes it for
-/// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
+/// its watcher, `memory/ahead` and the forgets it tells: its store and its services stay on the host's clock. `pai-mind` takes it for
+/// its steps too: they read `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
 /// `pai-expression` takes it for what it reads and says; what it asks of the light and the body, and the body's joints, stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
@@ -57,7 +57,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-body",
     "pai-light",
     "pai-memory",
-    "pai-thought",
     "pai-expression",
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
@@ -271,7 +270,7 @@ impl ScriptedFiles {
         asked: "model.asked.jsonl",
         settings: "second.json",
     };
-    /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
+    /// The stream's: `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
         token: "thought.token",
         asked: "thought.asked.jsonl",
@@ -334,9 +333,8 @@ fn scripted(
     })
 }
 
-/// Brain v3's stream (the Dec 22 design): `pai-thought`, one conversation with its model that answers each moment with a
-/// nine-line record and its actions, published on `thought/step`.
-pub const THOUGHT_PROGRAM: &str = "pai-thought";
+/// The stream's line in the door (`pai_mind::think::door::PROGRAM`).
+const THOUGHT_LINE: &str = "pai-thought";
 /// The stream's scripted model when `--thought-script FILE` names none: a record for each moment.
 const DEFAULT_THOUGHT_SCRIPT: &str = include_str!("../../model-standin/scripts/stream.json");
 
@@ -348,18 +346,18 @@ pub fn thought_script(args: &[String]) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The stream's line in the robot's own door, built into `pai-thought` as well: the virtual lamp asks the path it names.
+/// The stream's line in the robot's own door, built into `pai-mind` as well: the virtual lamp asks the path it names.
 const ROBOT_DOOR: &str = include_str!("../../../deploy/robots/lamp/models");
 /// Where the company relay answers the stream's chat. The stand-in answers there alone, so a door line that writes another path
 /// gets the 404 a lamp would (23 Dec: the line lacked `/api/v1`). This is our own copy of the path: it catches a line that
 /// differs from it, not a path the relay has moved.
 const RELAY_CHAT: &str = "/api/v1/ai/v1/qwen/v1/chat/completions";
 
-/// The path of [`THOUGHT_PROGRAM`]'s base in the robot's door, its scheme and host left out.
+/// The path of [`THOUGHT_LINE`]'s base in the robot's door, its scheme and host left out.
 fn door_path() -> Option<&'static str> {
     let base = ROBOT_DOOR.lines().find_map(|line| {
         let mut words = line.split_whitespace();
-        (words.next() == Some(THOUGHT_PROGRAM))
+        (words.next() == Some(THOUGHT_LINE))
             .then(|| words.nth(1))
             .flatten()
     })?;
@@ -384,24 +382,11 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
     Ok(model)
 }
 
-/// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
-pub fn thought_missing(bin: &Path) -> Option<String> {
-    (!bin.join(THOUGHT_PROGRAM).is_file())
-        .then(|| format!("no {THOUGHT_PROGRAM} beside pai-sim: no stream, and no thought/step"))
-}
-
-/// `pai-thought` on the lamp's bus, its key from `model`'s settings (the same shape as the mind's `--second-config`), and its
-/// door an owner's file (`--models`, `thought.md`, "The door") made from the robot's own line with only the scheme and host the
-/// stand-in's, when its binary is in `bin`; else the line that says the lamp runs without the stream.
-pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, String> {
-    if let Some(line) = thought_missing(bin) {
-        return Err(line);
-    }
-    let program = bin.join(THOUGHT_PROGRAM);
+/// What `pai-mind` is given for its thinking half: that model's own settings, and a door (`--models`, `thought.md`, "The door")
+/// made from the robot's own line with only the scheme and host the stand-in's.
+pub fn thinking(model: &Model) -> Result<Vec<String>, String> {
     let Some((name, base)) = &model.scripted else {
-        return Err(format!(
-            "{THOUGHT_PROGRAM}'s model isn't the scripted one: no stream, and no thought/step"
-        ));
+        return Err("the stream's model isn't the scripted one: no thought/step".to_owned());
     };
     let (origin, path) = base
         .strip_suffix("/v1")
@@ -409,21 +394,15 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
         .ok_or_else(|| "the robot's door names no base for the stream".to_owned())?;
     let models = write_private(
         &model.second_config.with_file_name("thought.models"),
-        &format!("{THOUGHT_PROGRAM} {name} {origin}{path}\n"),
+        &format!("{THOUGHT_LINE} {name} {origin}{path}\n"),
     )
     .map_err(|why| format!("the stream's door: {why}"))?;
-    Ok(Part {
-        name: THOUGHT_PROGRAM,
-        program,
-        args: words(&[
-            "--bus-root",
-            &bus_root.display().to_string(),
-            "--second-config",
-            &model.second_config.display().to_string(),
-            "--models",
-            &models.display().to_string(),
-        ]),
-    })
+    Ok(words(&[
+        "--think-config",
+        &model.second_config.display().to_string(),
+        "--models",
+        &models.display().to_string(),
+    ]))
 }
 
 /// The voice's second-route settings file, from its prepared settings.
@@ -1166,20 +1145,13 @@ mod tests {
         assert!(thought_script(&args(&["--thought-script", "a.json"])) == Some("a.json".into()));
         assert!(thought_script(&args(&["--mind-script", "a.json"])).is_none());
 
-        let bin = folder("thought-bin");
-        let line = thought(&bin, Path::new("/bus"), &model).unwrap_err();
-        assert!(line.contains("no pai-thought beside pai-sim"), "{line}");
-        std::fs::write(bin.join(THOUGHT_PROGRAM), "").unwrap();
-        let part = thought(&bin, Path::new("/bus"), &model).unwrap();
         // The robot's own door line with the stand-in's scheme and host: never the relay from here.
         let base = settings["llm_base_url"].as_str().unwrap();
         let models = dir.join("brain/thought.models");
         assert_eq!(
-            part.args,
+            thinking(&model).unwrap(),
             args(&[
-                "--bus-root",
-                "/bus",
-                "--second-config",
+                "--think-config",
                 &model.second_config.display().to_string(),
                 "--models",
                 &models.display().to_string(),
@@ -1196,7 +1168,6 @@ mod tests {
         );
         assert_eq!(format!("{path}/chat/completions"), RELAY_CHAT);
         let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_dir_all(&bin);
     }
 
     #[test]
@@ -1351,7 +1322,6 @@ mod tests {
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
             ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
-            ("pai-thought", include_str!("../../thought/src/main.rs")),
             (
                 "pai-expression",
                 include_str!("../../expression/src/main.rs"),

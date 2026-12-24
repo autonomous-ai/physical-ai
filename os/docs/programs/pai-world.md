@@ -47,7 +47,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `light/state` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
-| `mood/state` | kept | `pai-thought` |
+| `mood/state` | kept | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
@@ -70,10 +70,10 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills` |
 | `world/doing` | kept | `pai-mind` |
-| `world/events` | event | `pai-learn`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
+| `world/events` | event | `pai-learn`, `pai-mind`; not yet: `pai-skills` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
 
 ## Its code and tests
 

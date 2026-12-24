@@ -3,7 +3,7 @@ name: night-sleep
 description: The lamp falls asleep at night once nobody has been at the desk for fifteen minutes.
 ---
 
-This core skill asked for the lamp's sleep at night. `pai-thought` says when the
+This core skill asked for the lamp's sleep at night. `pai-mind` says when the
 lamp sleeps now, at any hour ([One sleep rule](../../os/docs/alive.md#one-sleep-rule)),
 so Expression refuses this skill's rest, on or off, and the skill is to be
 taken out. It has no model tool and says nothing, lights nothing and plays

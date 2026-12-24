@@ -51,7 +51,8 @@ mute_now() {   # the strongest record's: muted, asleep or open; one that can't b
   echo $w
 }
 # A part's own word in its journal: only its latest start is read, so a bench's second B round
-# never quotes the first. $1 the part, $2 the start of its newest-work line, $3 said without one.
+# never quotes the first. $1 whose lines, $2 the start of its newest-work line, $3 said without one,
+# $4 the unit that writes them when it isn't $1: pai-mind writes its stream's, as pai-thought's.
 part_journal() {
   inv=$(systemctl show -p InvocationID --value "$1")
   if [ -n "$inv" ]; then journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat --no-pager 2>/dev/null
@@ -71,19 +72,20 @@ held_by_condition() {
   }
 }
 part_word() {
-  said=$(part_journal "$1" | grep "^$1: " | tail -1)
-  if [ "$(systemctl is-active "$1" || true)" != active ]; then
+  unit=${4:-$1}
+  said=$(part_journal "$unit" | grep "^$1: " | tail -1)
+  if [ "$(systemctl is-active "$unit" || true)" != active ]; then
     why "$1 is not running; its last word: ${said:-none}"; return
   fi
-  model=$(part_journal "$1" | grep "^$1: its model " | tail -1)
+  model=$(part_journal "$unit" | grep "^$1: its model " | tail -1)
   if [ -n "$model" ]; then echo "$model"
   else
-    since=$(systemctl show -p ActiveEnterTimestamp --value "$1")
+    since=$(systemctl show -p ActiveEnterTimestamp --value "$unit")
     echo "$1: up since ${since:-a time not read}; no word on its model in the journal"
   fi
   case "$1" in pai-mind) who="the mind";; pai-thought) who="the stream";; *) who=$1;; esac
   case "$model" in *"can't be reached"*) why "$who can't reach its model";; esac
-  last=$(part_journal "$1" | grep "^$1: $2" | tail -1)
+  last=$(part_journal "$unit" | grep "^$1: $2" | tail -1)
   echo "${last:-$1: $3}"
 }
 # What a B arm left on the lamp, whatever its lists were: the units it added, and the programs it
@@ -269,7 +271,7 @@ check)
   part_word pai-mind 'line [^ :]*: ' 'no answer in the journal yet'
   # The stream (Dec 22 design): its model, then its newest step. It never steps asleep or offline,
   # so no step yet fails nothing.
-  among pai-thought "$NEW" && part_word pai-thought 'step [^ :]*: ' 'no step in the journal yet'
+  part_word pai-thought 'step [^ :]*: ' 'no step in the journal yet' pai-mind
   if [ -s "$MARK/mute-found" ]; then
     was=$(cat "$MARK/mute-found"); now=$(mute_now)
     if [ "$now" = "$was" ]; then echo "mute: $now, as B found it"; else echo "mute: $now; B found it $was"; fi

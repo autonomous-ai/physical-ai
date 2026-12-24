@@ -303,7 +303,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("4586f9d1391553315b43f98d5b0e3f9cd7c504dbdb699b672470cabed047ee5a")
+            Some("b378214b8df37119a7e722b032e8bb12240633a05b8f76342eacddcc168c5ef7")
         }
         "product/pai-act.service" => {
             Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
@@ -311,10 +311,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
         // move from their crates' folders into the product, as the B arm ran them.
         "product/pai-mind.service" => {
-            Some("93ca473ad0e8cc53bdb9657297ddd483d5fe78adb5b90bbb72546f715a474d91")
-        }
-        "product/pai-thought.service" => {
-            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
+            Some("822764d9e9b41ee9157a032000f979c68c988e5b4904d04509b766e355a6370c")
         }
         "product/pai-call.service" => {
             Some("f007fe31ab82c7ce2d3304fb823bf57499db7d68eb0d5ace4b6a6b0362b79ec3")
@@ -404,7 +401,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `speak = true` are gone, so the stand is asked at once.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fd05987f670e203186187a006a27902b4fd948eae77b0d9cb1c43b20b0577dd1",
+            "a9cd07b7ae64a1d5f7c32556fc43b1ffaecfaeabef706d5de90e489308fb2040",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -1355,8 +1352,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578).
-    assert_eq!(install::PRODUCT.len(), 74);
+    // `pai-search` (#12578). `pai-thought` retired: it runs inside `pai-mind`.
+    assert_eq!(install::PRODUCT.len(), 73);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1395,7 +1392,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 89);
+    // `pai-thought` retired: it runs inside `pai-mind`.
+    assert_eq!(build.units.len(), 88);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

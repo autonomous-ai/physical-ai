@@ -1,7 +1,7 @@
 //! `memory/page` (the Dec 22 build's piece 13, #11876 c7959683023): what the
 //! lamp remembers, as plain pages, for the stream's opening. `pai-memory`
 //! keeps the pages (one for each day, each person, the place and itself) and
-//! is their only writer. Its one named caller is `pai-thought.service`, which
+//! is their only writer. Its one named caller is `pai-mind.service`, which
 //! puts yesterday's page and the person's page into the opening. The service
 //! is private: only the server subscribes, and the reply goes to that caller
 //! alone, as `memory/person`'s does.

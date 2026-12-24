@@ -1,7 +1,7 @@
 # Mood: one topic, from the brain
 
 `mood/state` (`pai_msgs::MoodState`) says how the lamp is: awake or asleep,
-and what it feels. `pai-thought` alone writes it, from a thread of its own
+and what it feels. `pai-mind` alone writes it, from a thread of its own
 ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), at each change
 and every second, good for 2.5 s. It needs no model and no network.
 

@@ -49,7 +49,7 @@ fn the_health_part_follows_the_persons_key() {
             .args(["--listen", &port.to_string()])
             .arg("--second-config")
             .arg(at("second.json"))
-            .arg("--own-keys")
+            .args(["--no-thinking", "--own-keys"])
             .arg(at("own"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())

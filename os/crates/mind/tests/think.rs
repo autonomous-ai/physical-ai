@@ -1,4 +1,4 @@
-//! pai-thought as the lamp runs it: the program started on a bus of its own, its model the
+//! The thinking half as the lamp runs it: `pai-mind` started on a bus of its own, its model the
 //! scripted stand-in on loopback, reached through a settings file as the voice's `second.json`
 //! gives it. It steps on the clock once it has a picture, steps at once on the world's call, says
 //! each step in the journal, and stops on SIGTERM.
@@ -10,6 +10,7 @@ use pai_msgs::{
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -26,6 +27,12 @@ fn root(prefix: &str) -> tempfile::TempDir {
         .prefix(prefix)
         .tempdir_in("/tmp")
         .unwrap()
+}
+
+/// A port of its own for the program's chat door, which these tests don't use.
+fn free_port() -> String {
+    let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    door.local_addr().unwrap().to_string()
 }
 
 fn private(path: &Path, text: &str) {
@@ -61,7 +68,7 @@ fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtS
             return message.parse().unwrap();
         }
         if let Some(status) = program.0.try_wait().unwrap() {
-            panic!("pai-thought ended, {status}: {}", program.stderr());
+            panic!("pai-mind ended, {status}: {}", program.stderr());
         }
         if Instant::now() >= deadline {
             let _ = program.0.kill();
@@ -166,8 +173,9 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let earlier = serde_json::json!({"at_ms": wall_ms - 60_000, "text": "He holds a cake."});
     private(&seen_file, &format!("{earlier}\n"));
     let mut program = Running(
-        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
             .env_clear()
+            .args(["--listen", &free_port()])
             .arg("--bus-root")
             .arg(root.path())
             .arg("--second-config")
@@ -445,7 +453,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(20));
     };
     let stderr = program.stderr();
-    assert!(status.success(), "{status}: {stderr}");
+    // Ended by the signal itself, as systemd stops it: nothing it does holds a stop up.
+    assert_eq!(status.signal(), Some(15), "{status}: {stderr}");
     assert!(
         stderr.contains("pai-thought: its model answers (HTTP 200)"),
         "{stderr}"
@@ -469,7 +478,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             || stderr.contains("pai-thought: memory forgot: the conversation starts afresh"),
         "{stderr}"
     );
-    assert!(stderr.contains("stopped on purpose"), "{stderr}");
     // No words of the moment or the answer in the journal.
     assert!(
         !stderr.contains("line-7")
@@ -561,8 +569,9 @@ fn nonstop_steps_back_to_back() {
         })
     };
     let mut program = Running(
-        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
             .env_clear()
+            .args(["--listen", &free_port()])
             .arg("--bus-root")
             .arg(root.path())
             .arg("--second-config")
@@ -674,8 +683,9 @@ fn hours_with_nobody_leave_it_awake() {
         .clocks(move || wall.now().1, move || monotonic.now().0)
         .boot_id(Some("scene"));
     let mut program = Running(
-        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
             .env_clear()
+            .args(["--listen", &free_port()])
             .args(["--boot-id", "scene", "--bus-root"])
             .arg(root.path())
             .arg("--clock-file")
@@ -697,7 +707,7 @@ fn hours_with_nobody_leave_it_awake() {
                 return state;
             }
             if let Some(status) = program.0.try_wait().unwrap() {
-                panic!("pai-thought ended, {status}: {}", program.stderr());
+                panic!("pai-mind ended, {status}: {}", program.stderr());
             }
             assert!(Instant::now() < deadline, "no mood/state at {now}");
             thread::sleep(Duration::from_millis(10));
@@ -777,8 +787,9 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
         })
     };
     let mut program = Running(
-        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
             .env_clear()
+            .args(["--listen", &free_port()])
             .arg("--bus-root")
             .arg(root.path())
             .arg("--second-config")

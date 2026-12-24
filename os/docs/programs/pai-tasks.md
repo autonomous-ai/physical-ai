@@ -25,7 +25,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 |---|---|---|
 | `call/verdict` | kept | `pai-call` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
-| `mood/state` | kept | `pai-thought` |
+| `mood/state` | kept | `pai-mind` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -39,7 +39,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/reply` | – | no program |
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |

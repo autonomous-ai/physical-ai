@@ -396,7 +396,7 @@ pub fn packaged(record: Record, left: bool) -> Record {
         }
         _ => true,
     });
-    if crate::rest::named(&packed.answers.mood).is_some() {
+    if crate::think::rest::named(&packed.answers.mood).is_some() {
         let feeling = packed.answers.mood.trim().to_ascii_lowercase();
         talk.args
             .insert(MindTalk::FEELING.to_owned(), Value::from(feeling));

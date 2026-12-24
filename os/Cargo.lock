@@ -3371,8 +3371,8 @@ dependencies = [
  "pai-ipc",
  "pai-local-time",
  "pai-memory-tiers",
+ "pai-mind",
  "pai-msgs",
- "pai-thought",
  "pai-voice",
  "rusqlite",
  "rustix",
@@ -3947,23 +3947,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
-]
-
-[[package]]
-name = "pai-thought"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-ipc",
- "pai-local-time",
- "pai-mind",
- "pai-model-standin",
- "pai-msgs",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
- "tokio",
 ]
 
 [[package]]

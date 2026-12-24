@@ -33,14 +33,14 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/events` | – | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
-| `thought/listening` | – | `pai-thought` |
+| `thought/listening` | – | `pai-mind` |
 | `voice/state` | – | `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `call/verdict` | kept | `pai-act`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-mind`, `pai-tasks`, `pai-thought`, `pai-voice` |
+| `call/verdict` | kept | `pai-act`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-mind`, `pai-tasks`, `pai-voice` |
 
 ## Its code and tests
 

@@ -30,6 +30,7 @@ pub mod repair;
 pub mod rules;
 pub mod search;
 pub mod tasks;
+pub mod think;
 pub mod time;
 
 use acts::Actors;

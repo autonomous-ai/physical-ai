@@ -3,7 +3,7 @@
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
 //! and the skills), then the day so far, then what has happened since, one entry for each thing
 //! that happened ([`Entry`]), and last the new moment: the picture, the events and the lines heard
-//! since the last step, and the frames. The model answers with a record ([`crate::record`]).
+//! since the last step, and the frames. The model answers with a record ([`crate::think::record`]).
 //!
 //! **An entry is an event, not a tick** (the product owner, 24 Dec, #12831 c8029674363). A step runs
 //! about every second whether anything changed or not. Kept each on its own, the history was forty
@@ -30,9 +30,9 @@
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
-use crate::record::{self, Refused};
+use crate::model::{Ask, Model, Piece};
+use crate::think::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
-use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
@@ -87,12 +87,12 @@ pub const PICTURES_PAUSE: Duration = Duration::from_secs(600);
 /// its words come from one character. The day's parts (the person, yesterday's page and
 /// the skills) go between the manners and the record once their pieces give them.
 pub const DEFAULT_OPENING: &str = concat!(
-    include_str!("../../../deploy/robots/lamp/thought/character.md"),
-    include_str!("../../../deploy/robots/lamp/thought/steps.md"),
+    include_str!("../../../../deploy/robots/lamp/thought/character.md"),
+    include_str!("../../../../deploy/robots/lamp/thought/steps.md"),
     "\n",
-    include_str!("../../../deploy/robots/lamp/thought/manners.md"),
+    include_str!("../../../../deploy/robots/lamp/thought/manners.md"),
     "\n",
-    include_str!("../../../deploy/robots/lamp/thought/record.md"),
+    include_str!("../../../../deploy/robots/lamp/thought/record.md"),
 );
 
 const SUMMARY_SYSTEM: &str = "You keep the lamp's page for today. Write the day so far in at most \
@@ -162,7 +162,7 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
-    /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
+    /// The moments it chose to keep, and what came of each ([`crate::think::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
     pub kept_since_us: Option<u64>,
@@ -181,7 +181,7 @@ pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
     /// With nobody here: when it last saw a face, and when someone last spoke or touched it, by the
-    /// talker's words ([`pai_mind::unseen`], contract 0.123). Not while someone is here and only
+    /// talker's words ([`crate::unseen`], contract 0.123). Not while someone is here and only
     /// their face is out of view, as they look down or the head turns: told so, the model took the
     /// face's coming back for their coming back, and greeted them.
     pub unseen: Option<String>,
@@ -276,14 +276,14 @@ impl Now {
         Self {
             here,
             unseen: (world["here"]["someone"] == false)
-                .then(|| pai_mind::unseen(world))
+                .then(|| crate::unseen(world))
                 .flatten(),
             turn,
             doing,
             posture,
             sits: None,
             hand,
-            light: pai_mind::light_of(world),
+            light: crate::light_of(world),
             waiting: Vec::new(),
         }
     }
@@ -364,7 +364,7 @@ impl Now {
             ));
         }
         if let Some(light) = &self.light {
-            text.push_str(&pai_mind::light_now(light, now_us));
+            text.push_str(&crate::light_now(light, now_us));
             text.push('\n');
         }
         if !self.doing.is_empty() {
@@ -451,7 +451,7 @@ pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usi
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
-/// `robot/online` word (`online`) and the one sleep rule ([`crate::rest`], `asleep`):
+/// `robot/online` word (`online`) and the one sleep rule ([`crate::think::rest`], `asleep`):
 /// awake by the rule, and online. With no fresh world it doesn't step.
 pub fn awake(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> bool {
     world.is_some() && online != Some(false) && asleep == Some(false)
@@ -565,7 +565,7 @@ impl Said {
     /// `line` of `voice/line`, said at `at_us`. What a step asks to say goes through `pai-mind`, whose
     /// ask the voice tells as a skill's.
     pub fn told(line: &pai_msgs::SaidLine, at_us: u64) -> Self {
-        let by_mind = line.app.as_deref() == Some(pai_mind::acts::SAY_SKILL);
+        let by_mind = line.app.as_deref() == Some(crate::acts::SAY_SKILL);
         Self {
             at_us,
             text: line.text.trim().to_owned(),
@@ -701,7 +701,7 @@ pub const NOTES_KEEPS: Duration = Duration::from_secs(600);
 /// The most of them told in one moment, and of what its eyes were on before: the newest.
 pub const NOTES_MOST: usize = 12;
 
-/// The room, in characters, for the moments it chose to keep, in one moment ([`crate::moment`]): past
+/// The room, in characters, for the moments it chose to keep, in one moment ([`crate::think::moment`]): past
 /// it the oldest goes. Room is its only limit (contract 0.116). A quarter of the history's own.
 pub const SAID_ROOM: usize = LONG_CHARS / 4;
 /// The most characters of one of them told.
@@ -718,7 +718,7 @@ fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
 
 /// How long ago, said simply.
 pub(crate) fn ago(us: u64) -> String {
-    pai_mind::ago(Duration::from_micros(us))
+    crate::ago(Duration::from_micros(us))
 }
 
 /// One picture from the camera, as `pai-eyes` gives it: a small JPEG, never journaled.
@@ -728,7 +728,7 @@ pub struct Frame {
     pub jpeg: Vec<u8>,
     /// How much of it changed since the one before, in percent (`Glimpse::changed_pct`).
     pub changed_pct: Option<u8>,
-    /// The same view larger ([`crate::glimpse::NEWEST`]), for the newest of a moment: the model
+    /// The same view larger ([`crate::think::glimpse::NEWEST`]), for the newest of a moment: the model
     /// says where a thing is in it. None when the eyes gave none.
     pub large: Option<Vec<u8>>,
 }
@@ -1079,7 +1079,7 @@ async fn whole(
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
             Piece::Failed(why) => return Err(why),
-            Piece::UsageLimit(_) => return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned()),
+            Piece::UsageLimit(_) => return Err(crate::model::USAGE_LIMIT_WHY.to_owned()),
         }
     }
     Err("cut".to_owned())
@@ -1114,17 +1114,17 @@ struct Running {
 }
 
 impl Running {
-    /// Writes down how it ended, with all the model wrote ([`crate::day_rows`]).
+    /// Writes down how it ended, with all the model wrote ([`crate::think::day_rows`]).
     fn ended(&self, at_us: u64, how: &'static str, text: Option<&str>, why: Option<&str>) {
         if let Some(about) = &self.about {
             let took_ms = self.began.elapsed().as_millis() as u64;
-            crate::day_rows::came_back(about, at_us, took_ms, how, text, why);
+            crate::think::day_rows::came_back(about, at_us, took_ms, how, text, why);
         }
     }
 
     /// Cut, for `why`: nothing of its answer is taken, nor was it whole.
     fn cut(self, why: &'static str) -> Out {
-        self.ended(pai_mind::clock::now_us(), why, None, None);
+        self.ended(crate::clock::now_us(), why, None, None);
         Out::Cut(self.id)
     }
 }
@@ -1208,7 +1208,7 @@ pub struct Stream {
     /// so it knows how its attention went and how long it has stayed.
     attended: std::collections::VecDeque<(String, u64)>,
     /// Where the thing it attends to is, being asked ([`Self::find`]).
-    finding: Option<crate::find::Finding>,
+    finding: Option<crate::think::find::Finding>,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
@@ -1562,7 +1562,7 @@ impl Stream {
     }
 
     /// Whether to ask the camera for a picture now: always while awake, unless pictures rest.
-    /// `Glimpses` keeps the asks [`crate::glimpse::AT_MOST_EVERY`] apart, one at a time.
+    /// `Glimpses` keeps the asks [`crate::think::glimpse::AT_MOST_EVERY`] apart, one at a time.
     pub fn wants_picture(&self, now_us: u64) -> bool {
         self.pictures_off_until_us
             .is_none_or(|until| now_us >= until)
@@ -1948,7 +1948,7 @@ impl Stream {
             && held.to == pai_msgs::AttendsTo::Thing
         {
             let step = held.step.clone();
-            let asked = crate::find::Finding::ask(&self.model, what, step, *seen_at_us, url);
+            let asked = crate::think::find::Finding::ask(&self.model, what, step, *seen_at_us, url);
             self.finding = Some(asked);
         }
     }
@@ -1956,7 +1956,11 @@ impl Stream {
     /// The answer of [`Self::find`], once it has come: the place and its picture, together. With no
     /// place in it, what was known before stays.
     fn found(&mut self) {
-        let Some(place) = self.finding.as_mut().and_then(crate::find::Finding::taken) else {
+        let Some(place) = self
+            .finding
+            .as_mut()
+            .and_then(crate::think::find::Finding::taken)
+        else {
             return;
         };
         if let (Some(asked), Some(place), Some((held, _))) =
@@ -2019,7 +2023,7 @@ impl Stream {
             if let Some(why) = self.withheld {
                 about.withhold(why);
             }
-            let given = crate::day_rows::Given {
+            let given = crate::think::day_rows::Given {
                 cause: cause_name(cause),
                 cause_id: cause_id.as_deref(),
                 pictures: (self.recent.iter().skip(self.recent.len() - shown))
@@ -2028,7 +2032,7 @@ impl Stream {
                 model,
                 world: &view.world,
             };
-            crate::day_rows::given(&about, now_us, &given, &ask);
+            crate::think::day_rows::given(&about, now_us, &given, &ask);
             about
         });
         self.pending = false;
@@ -2282,7 +2286,7 @@ impl Stream {
                             }
                             // The same feeling named again goes on; an answer that names none
                             // leaves it.
-                            match crate::rest::named(&record.answers.mood) {
+                            match crate::think::rest::named(&record.answers.mood) {
                                 Some(Some(kind))
                                     if self.felt.is_none_or(|felt| felt.kind != kind) =>
                                 {

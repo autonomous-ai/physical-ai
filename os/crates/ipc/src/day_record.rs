@@ -156,7 +156,8 @@ fn hand_over(
     }
     let Some(client) = client else { return Ok(()) };
     let bytes = serde_json::to_vec(row)?;
-    let call = format!("r{}-{n}", std::process::id());
+    // With the asker's name: `pai-mind`'s two halves are one process, and the same id is a retry.
+    let call = format!("r-{source}-{}-{n}", std::process::id());
     client
         .call_attached(&call, &json!({}), Some(&bytes), 0, TAKES)
         .map(|_| ())

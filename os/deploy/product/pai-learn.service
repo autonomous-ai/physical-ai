@@ -5,7 +5,7 @@
 # In each quiet it also makes the list of what it has learned about the people
 # (contract 0.100): the talk pai-memory journalled and today's notes, asked of
 # the voice's second-route model, the list kept as pai-memory's learned page.
-# So it runs as root, as pai-thought does, to read the voice's private
+# So it runs as root, to read the voice's private
 # settings and key, and reaches the model over the network.
 [Unit]
 Description=lampOS learn (pai-learn)

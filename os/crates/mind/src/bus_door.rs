@@ -439,7 +439,7 @@ pub fn fresh(at_us: u64, now_us: u64) -> bool {
     u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
 }
 
-/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
+/// `thought/step`, from its one writer (`pai-mind.service`, the thinking half), checked by the kernel on a lamp.
 #[cfg(target_os = "linux")]
 fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ThoughtStep;

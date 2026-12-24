@@ -3,13 +3,13 @@
 //! (`os/deploy/robots/lamp/models`, built in), then the owner's file (`/etc/pai/models`, or
 //! `--models FILE`), which overrides them line by line. So one line swaps a program's model, and
 //! no program holds a rule about model names. The key is never in the door.
-use pai_mind::model::allowed_url;
+use crate::model::allowed_url;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
 /// The robot's own lines, built in.
-pub const ROBOT: &str = include_str!("../../../deploy/robots/lamp/models");
+pub const ROBOT: &str = include_str!("../../../../deploy/robots/lamp/models");
 /// The owner's file, read when it is there.
 pub const OWNER: &str = "/etc/pai/models";
 /// This program's name in the door.
