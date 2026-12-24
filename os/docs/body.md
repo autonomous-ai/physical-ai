@@ -1104,7 +1104,7 @@ the shoulder (servo 2) and the elbow (servo 3):
   all.
 - With presence (#7301, "Someone at the lamp" below) a
   standing lamp also stays up while `room/presence` says someone is there,
-  for at most 15 quiet minutes. It never stands a folded lamp for them.
+  with `pai-act` gone. It never stands a folded lamp for them.
 - The way is one number from 0, folded, to 1, stood up. It moves at most the
   whole way in `--stand-seconds` (5 without it; 2 to 20), reaching that speed
   in half a second, and the two joints follow it eased at both ends, so

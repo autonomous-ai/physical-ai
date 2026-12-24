@@ -98,7 +98,7 @@ The ruling is in [design-rules.md](../design-rules.md). Marked by the program's 
 | `CALLED_EVERY` 10 s, `ASKED_MOVE_REST` 15 s, `GLANCE_AFTER_TALK` 2.5 s | `act/now`: what the lamp is doing |
 | Its own test of a call: `HEARD_WITHIN`, `OPENED_AFTER`, `OPENED_ALONE_EVERY` | `pai-call`'s settled verdict |
 | The shifts and their waits, `LIVELY_FOR`, `SHIFT_QUIET`, the energy levels, `EXPRESSION_REACH`, `LET_GO_US`, `MOVE_HEADROOM` | The stream asks for each small move, with its size and pace |
-| Fold after 90 s (`--awake-seconds`) or 15 min (`QUIET_STAND`); stand after 6 looks (`COMPANY_SIGHTS`) | The stream decides to stand or fold |
+| Fold after 90 s (`--awake-seconds`), since 24 Dec only with `pai-act` gone; stand after 6 looks (`COMPANY_SIGHTS`) | The stream decides to stand or fold |
 
 The idle life's builder marked some of the same rules that day, and differs on one: the shifts are life, not judgment, and should move to `pai-expression`. That is still open.
 
