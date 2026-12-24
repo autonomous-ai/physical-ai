@@ -4176,9 +4176,14 @@ async fn play_words(
     } else {
         let mut clip = Vec::new();
         for _ in 0..2 {
-            let mut speech = shared
-                .services
-                .speak_for(line.to_owned(), net::Turn { request, heard_at });
+            let mut speech = shared.services.speak_for(
+                line.to_owned(),
+                net::Turn {
+                    request,
+                    heard_at,
+                    later: false,
+                },
+            );
             let mut failed = false;
             while let Some(packet) = speech.next().await {
                 let Ok(packet) = packet else {
@@ -18391,6 +18396,9 @@ impl Services for LettingGo {
     ) -> futures_util::stream::BoxStream<'static, net::Result<Vec<i16>>> {
         self.0.speak_for(text, turn)
     }
+    fn audio_ends(&self, request: u64, at: std::time::Instant) {
+        self.0.audio_ends(request, at);
+    }
     fn spoken(&self, request: u64) {
         self.0.spoken(request);
     }
@@ -21631,7 +21639,11 @@ async fn answer(
             shared,
             &mut speech,
             ANNOUNCEMENT.to_owned(),
-            net::Turn { request, heard_at },
+            net::Turn {
+                request,
+                heard_at,
+                later: false,
+            },
         )
     });
     let (sentences, queued) = mpsc::channel(SENTENCES_AHEAD);
@@ -27578,9 +27590,14 @@ impl Playback<'_> {
                         "lamp-voice second: request {request}: the piece not said goes with the next one, as one piece ({} words)",
                         joined.split_whitespace().count()
                     );
-                    let speech = shared
-                        .services
-                        .speak_for(joined.clone(), net::Turn { request, heard_at });
+                    let speech = shared.services.speak_for(
+                        joined.clone(),
+                        net::Turn {
+                            request,
+                            heard_at,
+                            later: false,
+                        },
+                    );
                     (joined, speech)
                 }
                 None => (
@@ -27632,7 +27649,9 @@ impl Playback<'_> {
                     let length = Duration::from_micros(
                         samples.len() as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE),
                     );
-                    audio_end = Some(audio_end.map_or(now, |end| end.max(now)) + length);
+                    let end = audio_end.map_or(now, |end| end.max(now)) + length;
+                    audio_end = Some(end);
+                    shared.services.audio_ends(request, end.into_std());
                 }
                 for part in samples.chunks(PACKET_SAMPLES) {
                     let audio = ProviderOutput::Audio {
@@ -28220,6 +28239,7 @@ impl Queue<'_> {
         let turn = net::Turn {
             request: self.request,
             heard_at: self.heard_at,
+            later: self.pieces > 1,
         };
         let packets = start_speech(self.shared, self.speech, spoken, turn);
         self.send(text, packets, ends).await

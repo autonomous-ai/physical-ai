@@ -92,6 +92,11 @@ pub trait Services: Send + Sync + 'static {
         let _ = turn;
         self.speak(text)
     }
+    /// `request`'s audio given to the speaker so far ends at `at`: how long
+    /// a later piece may still wait for its voice ([`net::PcmTts::audio_ends`]).
+    fn audio_ends(&self, request: u64, at: std::time::Instant) {
+        let _ = (request, at);
+    }
     /// `request`'s turn is over: the voice's line on its pieces, if it
     /// keeps one ([`net::Tts::told`]).
     fn spoken(&self, request: u64) {
@@ -1096,11 +1101,13 @@ async fn gemini_first(
 async fn pcm_first(
     tts: &PcmTts,
     text: &str,
+    turn: Option<net::Turn>,
+    within: std::time::Duration,
 ) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
-    let mut speech = tts.speak(text).await?;
-    let first = speech
-        .next()
-        .await?
+    let (mut speech, left) = tts.speak_for(text, turn, within).await?;
+    let first = tokio::time::timeout(left, speech.next())
+        .await
+        .unwrap_or(Err(net::Error::Timeout("speech's first sound")))?
         .ok_or(net::Error::Protocol("speech with no sound"))?;
     let rest = stream::try_unfold(speech, |mut speech| async move {
         Ok(speech.next().await?.map(|packet| (packet, speech)))
@@ -1188,7 +1195,7 @@ impl Voice {
             // then give way.
             Self::OwnPcm(own, lamps, lost) => {
                 if !lost.is_lost() {
-                    match pcm_first(own, text).await {
+                    match pcm_first(own, text, turn, self.start_within()).await {
                         Err(net::Error::Status(status @ (401 | 403))) => {
                             lost.refused_by(status, own.name());
                         }
@@ -1197,7 +1204,7 @@ impl Voice {
                         // notice, and the next piece tries the person's
                         // voice again; never a failure that gives way.
                         Err(net::Error::Timeout(net::LIMITED)) => {
-                            return Box::pin(lamps.first(text, turn)).await;
+                            return lamps.first_in_time(text, turn).await;
                         }
                         spoken => return spoken,
                     }
@@ -1206,7 +1213,7 @@ impl Voice {
                     Some(_) => lost.told_by(text, own.name()),
                     None => text.to_owned(),
                 };
-                Box::pin(lamps.first(&text, turn)).await
+                lamps.first_in_time(&text, turn).await
             }
             // #8754: Phonon says it if it can start; else the lamp's one
             // voice does, with no notice (the model may still be fetching).
@@ -1267,11 +1274,31 @@ impl Voice {
         }
     }
 
+    /// [`Voice::first`] of the lamp's own voice behind the person's Gradium
+    /// or HeyGen one, within its whole [`START_WITHIN`].
+    async fn first_in_time(
+        &self,
+        text: &str,
+        turn: Option<net::Turn>,
+    ) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
+        tokio::time::timeout(START_WITHIN, Box::pin(self.first(text, turn)))
+            .await
+            .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
+    }
+
     /// Whether [`Voice::first`] bounds each of its own steps, so the caller
     /// adds no [`START_WITHIN`] of its own: Phonon, whose wait for its turn
-    /// and first sound come before the lamp's one voice's window.
+    /// and first sound come before the lamp's one voice's window; and the
+    /// person's own Gradium or HeyGen voice ([`Self::waits_on_a_limit`]).
     fn times_itself(&self) -> bool {
-        matches!(self, Self::Phonon(..))
+        matches!(self, Self::Phonon(..)) || self.waits_on_a_limit()
+    }
+
+    /// Whether a piece may first wait on the service's own limit, which is
+    /// no part of its window: the person's own Gradium or HeyGen voice while
+    /// it speaks, asked the first time or again.
+    fn waits_on_a_limit(&self) -> bool {
+        matches!(self, Self::OwnPcm(_, _, lost) if !lost.is_lost())
     }
 
     /// [`Voice::first`] asked again after a piece failed to start (#4338):
@@ -1462,6 +1489,9 @@ fn in_one_voice_near(
             let text = text.clone();
             let voice = voice.clone();
             async move {
+                if voice.waits_on_a_limit() {
+                    return voice.first_fresh(&text, turn).await;
+                }
                 tokio::time::timeout(voice.start_within(), voice.first_fresh(&text, turn))
                     .await
                     .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
@@ -1724,6 +1754,12 @@ impl Services for Net {
     ) -> BoxStream<'static, net::Result<Vec<i16>>> {
         let (voice, own) = self.turn_voice();
         in_one_voice_near(voice, own, text, Some(turn))
+    }
+
+    fn audio_ends(&self, request: u64, at: std::time::Instant) {
+        if let Some((own, _)) = &self.own_pcm {
+            own.audio_ends(request, at);
+        }
     }
 
     fn spoken(&self, request: u64) {
@@ -2132,6 +2168,7 @@ pub(crate) mod tests {
         let turn = net::Turn {
             request: 4338,
             heard_at: std::time::Instant::now(),
+            later: false,
         };
         let samples = said(in_one_voice(
             Voice::Configured(tts, "OpenAI"),
@@ -2151,6 +2188,7 @@ pub(crate) mod tests {
         let turn = Some(net::Turn {
             request: 4345,
             heard_at: std::time::Instant::now(),
+            later: false,
         });
         let tts =
             Arc::new(Tts::with(TtsProvider::OpenAi, "http://127.0.0.1:9", "k", None).unwrap());
@@ -2312,6 +2350,7 @@ pub(crate) mod tests {
         Some(net::Turn {
             request,
             heard_at: std::time::Instant::now(),
+            later: false,
         })
     }
 
