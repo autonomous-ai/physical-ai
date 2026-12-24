@@ -157,9 +157,10 @@ enum Act {
     /// as a capture with buffering and echo work behind it: on time, but
     /// each kept frame already 30 ms old.
     CaptureLag,
-    /// The coordinator itself is held up 120 ms inside its next pass, with
-    /// nothing read meanwhile: every lease lapses in it.
-    StallInPass,
+    /// The coordinator itself is held up 120 ms inside its next pass, after
+    /// it has looked for a gap, with nothing read meanwhile: every lease
+    /// lapses in it.
+    StallPastTheGap,
 }
 
 /// How the speaker peer behaves.
@@ -787,8 +788,9 @@ impl Peers {
             }
             Act::CaptureUnclocked => self.capture_unclocked = 3,
             Act::CaptureLag => self.capture_lag_us = 30_000,
-            Act::StallInPass => {
-                super::TEST_STALL_IN_PASS.with(|stall| stall.set(Some((0, 120_000))));
+            Act::StallPastTheGap => {
+                super::TEST_STALL_PAST_THE_GAP
+                    .with(|stall| stall.set(Some(Duration::from_millis(120))));
             }
             Act::SlowRead(extra_us) => {
                 self.capture.as_mut().unwrap().origin_us += extra_us;
@@ -2314,8 +2316,9 @@ fn a_stall_inside_a_question_abandons_it_and_the_voice_goes_on() {
 
 /// The lamp, 24 Dec 16:44: the voice itself was held up while somebody was
 /// speaking, and it ended on "accepted capture lineage changed", deaf until
-/// it had started again. Held up inside a pass, the line is cut as any gap
-/// cuts it, and the voice goes on to the mute.
+/// it had started again. Held up after the pass has looked for a gap, the
+/// line is cut on the next one as any gap cuts it, and the voice goes on to
+/// the mute.
 #[test]
 fn the_voice_held_up_inside_a_question_abandons_it_and_goes_on() {
     let _one = one_session();
@@ -2323,14 +2326,13 @@ fn the_voice_held_up_inside_a_question_abandons_it_and_goes_on() {
     let run = run(Script {
         speech: 40..90,
         actions: vec![
-            (When::Block(60), Act::StallInPass),
+            (When::Block(60), Act::StallPastTheGap),
             (When::Block(250), Act::Mute),
         ],
         privacy_start: PrivacyStart::Controls,
         ..Script::question(Answer::Complete(12))
     });
     super::TEST_PRIVACY_RIDES_STALL.with(|rides| rides.set(false));
-    super::TEST_STALL_IN_PASS.with(|stall| stall.set(None));
     assert!(is_mute(&run.result), "{:?}", run.result);
     run.assert_invariants();
     assert_eq!(run.seen.starts.len(), 1, "the line was in hand");

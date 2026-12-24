@@ -5524,6 +5524,9 @@ thread_local! {
     /// scenario clock, the pass after its top is held this many
     /// microseconds with nothing read, as a page fault in running code is.
     static TEST_STALL_IN_PASS: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+    /// The same, held after the pass has looked for a gap: only the line's
+    /// own check, further down the same pass, can still see it.
+    static TEST_STALL_PAST_THE_GAP: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
     /// A loop test's `PAI_MISHEARD_HUM=on` (#828), as `TEST_FULL_LOOK`.
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `PAI_HOLDING_ANSWER=on`, without changing process-wide flags.
@@ -9188,6 +9191,11 @@ fn conversation_with_gate_inner(
             snapshot = owner.snapshot(now())?;
             rig.publish(snapshot)?;
             return Ok(());
+        }
+        #[cfg(test)]
+        if let Some(stall) = TEST_STALL_PAST_THE_GAP.with(std::cell::Cell::take) {
+            assert!(admission.owns_stream(), "somebody's line is in hand");
+            crate::scenario_clock::elapse_in_pass(stall)?;
         }
         if let Some(capture) = capture_lineage {
             let context = AdmissionContext {
