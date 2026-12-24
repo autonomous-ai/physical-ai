@@ -363,7 +363,7 @@ their own, so nothing plays twice and `pai-talk` has the last say. The moves go 
 names (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
 
-**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none: the talker asks the person first, and nothing starts without a yes.
+**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none, about the line the step was about as any talk is: the talker asks the person first, and nothing starts without a yes.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.

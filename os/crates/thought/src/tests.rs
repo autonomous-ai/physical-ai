@@ -1101,6 +1101,25 @@ async fn a_talk_in_a_step_a_line_started_answers_that_line() {
     assert_eq!(step.actions[0].answers, None);
 }
 
+/// A task with no talk of its own goes as one, about the line its step was: so it waits for that
+/// line's verdict as an answer does. With no line told, the offer is the lamp's own.
+#[tokio::test]
+async fn a_task_offered_in_a_step_a_line_started_answers_that_line() {
+    let task = "thought: x\nactions:\n- task: find a pancake recipe\n";
+    for (fresh, line) in [
+        (heard("I want pancakes"), Some("line-3")),
+        (Fresh::default(), None),
+    ] {
+        let out = talk_step(task, fresh).await;
+        let [Out::Step(step, _)] = out.as_slice() else {
+            panic!("{out:?}");
+        };
+        assert_eq!(step.actions.len(), 1);
+        assert_eq!(step.actions[0].args["task"], "find a pancake recipe");
+        assert_eq!(step.actions[0].answers.as_deref(), line);
+    }
+}
+
 #[tokio::test]
 async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
     let named = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-3\", \"soft\": true}\n";
