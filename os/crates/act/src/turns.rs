@@ -85,6 +85,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Timer
         | ActionKind::Call
         | ActionKind::Withdraw
+        | ActionKind::Stop
         | ActionKind::Intention => None,
     }
 }
@@ -990,9 +991,11 @@ impl Turns {
                 args: Value::Object(action.args.clone().into_iter().collect()),
                 priority,
             }),
-            ActionKind::Talk | ActionKind::Skill | ActionKind::Withdraw | ActionKind::Intention => {
-                None
-            }
+            ActionKind::Talk
+            | ActionKind::Skill
+            | ActionKind::Withdraw
+            | ActionKind::Stop
+            | ActionKind::Intention => None,
             ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
                 id,
                 cause,

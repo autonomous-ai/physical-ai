@@ -109,6 +109,11 @@ pub enum ActionKind {
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
     Withdraw,
+    /// A person asked the lamp to stop or be quiet (contract 0.122): `answers`
+    /// is the line they asked it in, and `what` is what they meant. `pai-thought`
+    /// asks `pai-gate` itself (`gate/ask_stop`), before the step's other acts;
+    /// it never waits in `pai-act`'s queues.
+    Stop,
 }
 
 /// One action of a step.

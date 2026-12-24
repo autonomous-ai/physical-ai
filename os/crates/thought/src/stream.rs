@@ -436,6 +436,12 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// What a line was said over and whether it sounded like a stop, as `pai-call` settled it, by
+    /// the line's id (contract 0.122): facts for the model, which judges by the words.
+    pub was: Vec<(String, pai_msgs::LineWas)>,
+    /// When each line was asked, by its id: as it began (`hearing/line`), then as it ended, once
+    /// `pai-call` settles it. A stop in it ends what was asked before that.
+    pub asked_us: Vec<(String, u64)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -462,6 +468,12 @@ impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
+        if !verdict.line.is_empty() && verdict.settled {
+            let was = pai_msgs::LineWas::from(&verdict);
+            let ended = was.ended_us.map(|at_us| (verdict.line.clone(), at_us));
+            self.asked_us.extend(ended);
+            self.was.push((verdict.line.clone(), was));
+        }
         if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
             self.called.push((verdict.line, verdict.called));
         }
@@ -973,6 +985,9 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// [`Fresh::was`] and [`Fresh::asked_us`], the newest kept.
+    was: Vec<(String, pai_msgs::LineWas)>,
+    asked_us: Vec<(String, u64)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -1086,6 +1101,8 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            was: Vec::new(),
+            asked_us: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -1148,9 +1165,22 @@ impl Stream {
                     .get(n)
                     .and_then(|id| self.called.iter().find(|(of, _)| of == id))
                     .and_then(|(_, called)| serde_json::to_value(called).ok());
+                let was = self
+                    .line_ids
+                    .get(n)
+                    .and_then(|id| self.was.iter().rfind(|(of, _)| of == id))
+                    .map(|(_, was)| was);
                 let told = match (serde_json::from_str::<Value>(line), called) {
                     (Ok(Value::Object(mut fields)), Some(called)) => {
                         fields.insert("called".to_owned(), called);
+                        if let Some(was) = was {
+                            if !was.over.is_empty() {
+                                fields.insert("over_your".to_owned(), serde_json::json!(was.over));
+                            }
+                            if was.stop_sound {
+                                fields.insert("sounded_like_a_stop".to_owned(), Value::from(true));
+                            }
+                        }
                         Value::Object(fields).to_string()
                     }
                     _ => line.clone(),
@@ -1158,6 +1188,16 @@ impl Stream {
                 (*at_us, told)
             })
             .collect()
+    }
+
+    /// The stop a person asked for in `step`, for `pai-gate` (`gate/ask_stop`): the line, and when
+    /// it was asked.
+    pub fn stop_asked(&self, step: &ThoughtStep) -> Option<pai_msgs::GateAskStopRequest> {
+        let stop = step.actions.iter().find(|a| a.kind == ActionKind::Stop)?;
+        let line = stop.answers.clone()?;
+        let asked = self.asked_us.iter().filter(|(of, _)| *of == line);
+        let said_us = asked.map(|(_, at_us)| *at_us).max()?;
+        Some(pai_msgs::GateAskStopRequest { line, said_us })
     }
 
     /// Lets go of everything waiting for the next moment.
@@ -1672,6 +1712,10 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        self.was.append(&mut fresh.was);
+        keep_newest(&mut self.was, MOST_KEPT);
+        self.asked_us.append(&mut fresh.asked_us);
+        keep_newest(&mut self.asked_us, 2 * MOST_KEPT);
         for did in &fresh.did {
             self.acts.push_back((did.ask.clone(), did.what.clone()));
         }
@@ -1810,7 +1854,9 @@ impl Stream {
             // An early yes can't be taken back: a step that then has no talk and no act the person
             // asked for, or fails, leaves its line called and unanswered. Counted (Hearing's rule 4).
             let talked = |record: &record::Record| {
-                let talk = |act: &record::Action| act.kind == record::Kind::Talk;
+                let talk = |act: &record::Action| {
+                    matches!(act.kind, record::Kind::Talk | record::Kind::Stop)
+                };
                 !record.asked.is_empty() || record.actions.iter().any(talk)
             };
             let answers = matches!(&said, Ok(text) if record::parse(text).is_ok_and(|record| talked(&record)));
@@ -2069,13 +2115,14 @@ pub fn without_words(why: &str) -> String {
 
 /// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
 /// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
-/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
+/// nothing, a `stop` is `pai-gate`'s ([`Stream::stop_asked`]), and an `intention` stays in the
+/// stream: the stream holds, rests and follows
 /// nothing itself, which is `pai-act`'s (the design's row 19).
 pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
     step.actions
         .iter()
         .enumerate()
-        .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
+        .filter(|(_, action)| !matches!(action.kind, ActionKind::Intention | ActionKind::Stop))
         .map(|(n, action)| {
             let mut action = action.clone();
             // The line in which a person asked for it: a talk's is the line it answers, which
@@ -2127,7 +2174,8 @@ fn answered(
         if action.kind != record::Kind::Talk {
             // Asked for by a person, in the line the step is about; with no line told, nobody
             // asked, and it is the lamp's own.
-            if record.asked.contains(&n) {
+            // A stop is only ever a person's.
+            if record.asked.contains(&n) || action.kind == record::Kind::Stop {
                 action.answers = started_by_a_line.clone();
             }
             continue;
@@ -2138,6 +2186,13 @@ fn answered(
             None => action.answers = started_by_a_line.clone(),
         }
     }
+    // With no line told, nobody asked for a stop: it is left out, and the model is told so.
+    let nobodys = |act: &record::Action| act.kind == record::Kind::Stop && act.answers.is_none();
+    for stop in record.actions.iter().filter(|act| nobodys(act)) {
+        let ask = format!("stop {}", stop.what);
+        record.dropped.push((ask, "nobody_asked"));
+    }
+    record.actions.retain(|act| !nobodys(act));
     Ok(record)
 }
 
