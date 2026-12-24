@@ -849,6 +849,12 @@ fn a_mind_decision_names_acts_and_never_words() {
     assert_eq!(quiet.check(), Ok(()));
     assert!(quiet.acts.is_empty());
     let act = read.acts[1].clone();
+    // All its acts, however many: a long story marks a move at many of its lines (hear-m2's, 24 Dec).
+    let story = MindDecision {
+        acts: vec![act.clone(); 19],
+        ..read.clone()
+    };
+    assert_eq!(story.check(), Ok(()));
     for bad in [
         MindDecision {
             quiet: Some("busy".into()),
@@ -857,10 +863,6 @@ fn a_mind_decision_names_acts_and_never_words() {
         MindDecision {
             quiet: Some("they were busy".into()),
             said: false,
-            ..read.clone()
-        },
-        MindDecision {
-            acts: vec![act.clone(); 9],
             ..read.clone()
         },
         MindDecision {

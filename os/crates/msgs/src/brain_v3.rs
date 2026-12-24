@@ -1359,8 +1359,6 @@ impl MindDecision {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/decision";
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
-    /// The most acts in one decision.
-    pub const ACTS_MOST: usize = 8;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -1374,13 +1372,6 @@ impl MindDecision {
         }
         for say in &self.says {
             check_id("says", say)?;
-        }
-        if self.acts.len() > Self::ACTS_MOST {
-            return invalid(format!(
-                "{} acts: at most {}",
-                self.acts.len(),
-                Self::ACTS_MOST
-            ));
         }
         for act in &self.acts {
             act.check()?;
