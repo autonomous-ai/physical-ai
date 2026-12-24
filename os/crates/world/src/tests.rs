@@ -478,9 +478,9 @@ fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
             words: None,
         };
         world.signals.turn(&turn, T0);
-        assert_eq!(world.signals.at(T0).turn, Some(turn));
+        assert_eq!(world.signals.at(T0, T0).turn, Some(turn));
         world.voice_gone(T0);
-        assert_eq!(world.signals.at(T0).turn, None);
+        assert_eq!(world.signals.at(T0, T0).turn, None);
     }
 }
 
