@@ -1,8 +1,13 @@
-"""Stop words said over the lamp's voice, as the lamp's own canceller leaves them.
+"""Stop words said over the lamp's voice, as the lamp's own canceller leaves them, at both its outputs.
 
     python canceller.py inputs --part K/N      # training inputs, for train.py
     python canceller.py sounds --part K/N      # the test, held-out speakers
-    python canceller.py measure NAME=MODEL.onnx ...
+    python canceller.py measure SOUND:NAME=MODEL.onnx ...
+
+SOUND is `out`, what `mic2/audio` carries and `pai-stop` gets today, or
+`linear`, the canceller before its suppressor: more of the person's word is
+left in it, and more of the lamp's voice. Both come from the same streams, so
+a model of one can be set beside a model of the other.
 
 While the lamp speaks, `pai-stop` gets the microphone after `pai-audio`'s echo
 canceller. It takes the lamp's voice out, and with it much of a word said over
@@ -16,14 +21,16 @@ itself, built from this repository:
 
 CANCEL names that program if it is built elsewhere.
 
-"inputs" writes words-canceller-K.npz (targets the canceller took under 9 dB
-from, other words, and a quarter of the rest) and talk-canceller-K.npz (the
-lamp alone). A target it took more from is left out: there is nothing left to
-learn. "sounds" keeps the test's inputs in canceller-test/; "measure" counts
-words heard over the lamp, by how much the canceller took from each, and how
-often the lamp's voice alone is taken for a stop, then compares models at
-the bars where that happens equally often. The room, the loudspeaker and the
-voice are made up: only a lamp gives the true share.
+"inputs" writes, for each sound, words-canceller-SOUND-K.npz (targets that can
+still be heard in it, other words, and a quarter of the rest) and
+talk-canceller-SOUND-K.npz (the lamp alone). A target that can't be heard is
+left out: in `out`, one the canceller took 9 dB or more from; in `linear`, one
+more than 6 dB under what is left of the lamp's voice while it is said.
+"sounds" keeps the test's inputs in canceller-test/; "measure" counts words
+heard over the lamp, by how loud each was beside the lamp at the microphone,
+and how often the lamp's voice alone is taken for a stop, then compares models
+at the bars where that happens equally often. The room, the loudspeaker and
+the voice are made up: only a lamp gives the true share.
 """
 
 from __future__ import annotations
@@ -50,6 +57,7 @@ FIRST, EVERY = 12, 4
 WORDS = (SECONDS - FIRST - 2) // EVERY
 STREAMS_WITH_WORDS, STREAMS_MIXED, STREAMS_TEST = 540, 800, 60
 BARS = (0.7, 0.8, 0.9)
+SOUNDS = ("out", "linear")
 
 
 def room(rng: np.random.Generator, seconds: float, direct: float) -> np.ndarray:
@@ -65,14 +73,15 @@ def noise(rng: np.random.Generator, length: int) -> np.ndarray:
     return rng.standard_normal(length) * FULL * 10 ** (-68 / 20)
 
 
-def cancelled(microphone: np.ndarray, played: np.ndarray) -> np.ndarray:
-    """The microphone (16 kHz) after the lamp's canceller, given what the speaker played (24 kHz)."""
+def cancelled(microphone: np.ndarray, played: np.ndarray) -> dict[str, np.ndarray]:
+    """The microphone (16 kHz) at each of SOUNDS, given what the speaker played (24 kHz)."""
     with tempfile.TemporaryDirectory() as folder:
         files = [str(Path(folder) / name) for name in ("microphone", "played", "out")]
         for sound, path in zip((microphone, played), files):
             np.clip(np.round(sound), -32768, 32767).astype("<i2").tofile(path)
         subprocess.run([CANCEL, *files], check=True)
-        return np.fromfile(files[2], "<i2").astype(np.float32)
+        paths = {"out": files[2], "linear": f"{files[2]}.linear"}
+        return {sound: np.fromfile(paths[sound], "<i2").astype(np.float32) for sound in SOUNDS}
 
 
 def said_over(rng: np.random.Generator, voice, words: list, bend: float = 0.5):
@@ -102,10 +111,17 @@ def said_over(rng: np.random.Generator, voice, words: list, bend: float = 0.5):
     return person, echo, resample_poly(v, 3, 2), at
 
 
-def taken(sound: np.ndarray, start: float, end: float, db: float) -> float:
-    """How many dB quieter a word is than it was said."""
-    word = sound[int(start * RATE) : int(end * RATE)]
-    return db - 10 * np.log10((word**2).mean() / FULL**2 + 1e-9)
+def level(sound: np.ndarray, start: float, end: float) -> float:
+    """The mean level of a stretch, dBFS."""
+    x = sound[int(start * RATE) : int(end * RATE)]
+    return float(10 * np.log10((x**2).mean() / FULL**2 + 1e-9))
+
+
+def audible(sound: str, heard: dict, lamp: dict, start: float, end: float, db: float) -> bool:
+    """Whether a word said at `db` can still be heard in one of SOUNDS; `lamp` is the lamp's voice alone there."""
+    if sound == "out":
+        return db - level(heard["out"], start, end) < 9
+    return db - level(lamp["linear"], start, end) > -6
 
 
 def training_words(rng: np.random.Generator, targets: list, others: list):
@@ -142,46 +158,53 @@ def inputs(part: int, parts: int) -> None:
 
     targets = [Store(f"{n}-train") for n in ("sc-stop", "mswc-stop", "mswc-wait", "libri-asking", "piper-asking")]
     others = [Store(f"{n}-train") for n in ("mswc-near", "piper-near", "sc-word", "mswc-word", "piper-calling")]
-    xs, ys, alone = [], [], []
+    kept = {sound: ([], [], []) for sound in SOUNDS}
+    left = []
     for n in range(part, STREAMS_WITH_WORDS + STREAMS_MIXED, parts):
         rng = np.random.default_rng([n, 17])
         # In the second run of streams, every third is the lamp alone.
         lamp_alone = n >= STREAMS_WITH_WORDS and n % 3 == 0
         words, is_target = ([], []) if lamp_alone else training_words(rng, targets, others)
         person, echo, played, at = said_over(rng, voice, words, float(rng.uniform(0.1, 0.6)))
-        sound = cancelled(echo + person + noise(rng, len(echo)), played)
-        x = stacks(front.of(sound)).astype(np.float16)
-        if lamp_alone:
-            alone.append(x)
-            continue
-        t = seen_until(np.arange(len(x)))
-        y = np.zeros(len(x), np.int8)
-        near = np.zeros(len(x), bool)
-        for (start, end, db), target in zip(at, is_target):
-            if not target:
-                near |= (t > start) & (t < end + 1.2)
-            elif taken(sound, start, end, db) < 9:
-                since = t - end
-                y[(since >= 0.02) & (since <= 0.74)] = 1
-                y[((since < 0.02) & (t > start)) | ((since > 0.74) & (since <= 1.2))] = -1
-            else:
-                y[(t > start) & (t <= end + 1.2)] = -1
-        keep = (y == 1) | ((y == 0) & (near | (rng.random(len(y)) < 0.25)))
-        xs.append(x[keep])
-        ys.append(y[keep])
+        floor = noise(rng, len(echo))
+        lamp = cancelled(echo + floor, played)
+        left.append(active_level(echo[FIRST * RATE :]) - active_level(lamp["linear"][FIRST * RATE :]))
+        heard = lamp if lamp_alone else cancelled(echo + person + floor, played)
+        for sound, (xs, ys, alone) in kept.items():
+            x = stacks(front.of(heard[sound])).astype(np.float16)
+            if lamp_alone:
+                alone.append(x)
+                continue
+            t = seen_until(np.arange(len(x)))
+            y = np.zeros(len(x), np.int8)
+            near = np.zeros(len(x), bool)
+            for (start, end, db), target in zip(at, is_target):
+                if not target:
+                    near |= (t > start) & (t < end + 1.2)
+                elif audible(sound, heard, lamp, start, end, db):
+                    since = t - end
+                    y[(since >= 0.02) & (since <= 0.74)] = 1
+                    y[((since < 0.02) & (t > start)) | ((since > 0.74) & (since <= 1.2))] = -1
+                else:
+                    y[(t > start) & (t <= end + 1.2)] = -1
+            keep = (y == 1) | ((y == 0) & (near | (rng.random(len(y)) < 0.25)))
+            xs.append(x[keep])
+            ys.append(y[keep])
     folder = CACHE / "inputs"
     folder.mkdir(parents=True, exist_ok=True)
-    y, talk = np.concatenate(ys), np.concatenate(alone)
-    np.savez(
-        folder / f"words-canceller-{part}.npz",
-        x=np.concatenate(xs), y=y, source=np.zeros(len(y), np.int16), level=np.zeros(len(y), np.float16),
-        suppressed=np.ones(len(y), np.int8), names=np.array(["canceller"]),
-    )
-    np.savez(
-        folder / f"talk-canceller-{part}.npz",
-        x=talk, y=np.zeros(len(talk), np.int8), source=np.full(len(talk), -1, np.int16), names=np.array([]),
-    )
-    print(f"canceller part {part}: {len(y)} inputs, {int(y.sum())} positive, {len(talk)} of the lamp alone", flush=True)
+    print(f"part {part}: `linear` has the lamp's voice {np.percentile(left, [5, 50, 95]).round(1)} dB quieter than the microphone")
+    for sound, (xs, ys, alone) in kept.items():
+        y, talk = np.concatenate(ys), np.concatenate([*alone, np.zeros((0, *xs[0].shape[1:]), np.float16)])
+        np.savez(
+            folder / f"words-canceller-{sound}-{part}.npz",
+            x=np.concatenate(xs), y=y, source=np.zeros(len(y), np.int16), level=np.zeros(len(y), np.float16),
+            suppressed=np.ones(len(y), np.int8), names=np.array(["canceller"]),
+        )
+        np.savez(
+            folder / f"talk-canceller-{sound}-{part}.npz",
+            x=talk, y=np.zeros(len(talk), np.int8), source=np.full(len(talk), -1, np.int16), names=np.array([]),
+        )
+        print(f"{sound}, part {part}: {len(y)} inputs, {int((y == 1).sum())} positive, {len(talk)} of the lamp alone", flush=True)
 
 
 def sounds(part: int, parts: int) -> None:
@@ -190,47 +213,52 @@ def sounds(part: int, parts: int) -> None:
     stores = {name: Store(name) for name in ("sc-stop-test", "mswc-stop-test", "mswc-wait-test")}
     pool = [(name, i) for name, store in stores.items() for i in range(len(store))]
     np.random.default_rng(3).shuffle(pool)
-    kept = {"over": [], "clear": [], "alone": []}
+    kept = {f"{kind}_{sound}": [] for kind in ("over", "clear", "alone") for sound in SOUNDS}
     at_all = []
     for n in range(part, STREAMS_TEST, parts):
         rng = np.random.default_rng([n, 5])
         words = [(stores[a].audio(int(i)), *stores[a].meta[int(i)]["targets"][0][1:]) for a, i in pool[n * WORDS : (n + 1) * WORDS]]
         person, echo, played, at = said_over(rng, lambda r: generated.audio(int(r.integers(len(generated)))), words)
         floor = noise(rng, len(echo))
-        over = cancelled(echo + person + floor, played)
-        kept["over"].append(stacks(front.of(over)))
-        kept["clear"].append(stacks(front.of(cancelled(person + noise(rng, len(echo)), played * 0))))
-        kept["alone"].append(stacks(front.of(cancelled(echo + floor, played))))
-        at_all.append([(start, end, taken(over, start, end, db)) for start, end, db in at])
+        for kind, heard in (
+            ("over", cancelled(echo + person + floor, played)),
+            ("clear", cancelled(person + noise(rng, len(echo)), played * 0)),
+            ("alone", cancelled(echo + floor, played)),
+        ):
+            for sound in SOUNDS:
+                kept[f"{kind}_{sound}"].append(stacks(front.of(heard[sound])))
+        lamp = active_level(echo[FIRST * RATE :])
+        at_all.append([(start, end, db - lamp) for start, end, db in at])
     TEST.mkdir(parents=True, exist_ok=True)
     np.savez(TEST / f"{part}.npz", at=np.array(at_all), **{k: np.array(v, np.float16) for k, v in kept.items()})
 
 
 def measure(models: list[str]) -> None:
-    parts = [dict(np.load(path)) for path in sorted(TEST.glob("*.npz"))]
-    at = np.concatenate([p["at"] for p in parts])
-    lost = at[..., 2].ravel()
-    groups = [("all", lost < 1e9), ("under 6 dB taken", lost < 6), ("6 to 15", (lost >= 6) & (lost < 15)), ("over 15", lost >= 15)]
-    for name, path in (m.split("=", 1) for m in models):
+    parts = [np.load(path) for path in sorted(TEST.glob("*.npz"))]
+    beside = np.concatenate([p["at"] for p in parts])[..., 2].ravel()
+    groups = [("all", beside < 1e9), ("louder than it", beside >= 0), ("up to 6 dB under", (beside >= -6) & (beside < 0)), ("further under", beside < -6)]
+    for given in models:
+        sound, rest = given.split(":", 1)
+        name, path = rest.split("=", 1)
         model = Model(Path(path))
         best = {"over": [], "clear": []}
         alone = []
         for p in parts:
             for kind in best:
-                for x, words in zip(p[kind], p["at"]):
+                for x, words in zip(p[f"{kind}_{sound}"], p["at"]):
                     scores = model.scores(x)
                     t = seen_until(np.arange(len(scores)))
                     best[kind] += [scores[(t >= start) & (t < end + 1)].max() for start, end, _ in words]
-            alone += [model.scores(x) for x in p["alone"]]
+            alone += [model.scores(x) for x in p[f"alone_{sound}"]]
         over, clear = np.array(best["over"]), np.array(best["clear"])
         minutes = sum(len(s) for s in alone) * 0.08 / 60
         false = lambda bar: sum(len(hearings(s, bar, 1)) for s in alone)  # noqa: E731
-        print(f"{name}, heard at {'/'.join(map(str, BARS))}")
+        print(f"{name} on `{sound}`, heard at {'/'.join(map(str, BARS))}")
         for label, group in groups:
             print(f"  over the lamp, {label}: {'/'.join(str(int((over[group] >= b).sum())) for b in BARS)} of {int(group.sum())}")
         print(f"  no lamp speaking: {'/'.join(str(int((clear >= b).sum())) for b in BARS)}")
         print(f"  the lamp alone taken for a stop: {'/'.join(str(false(b)) for b in BARS)} in {minutes:.0f} min")
-        for most in (5, 12):
+        for most in (2, 5, 12):
             bar = next(b for b in np.arange(0.2, 1.0, 0.005) if false(b) <= most)
             print(f"  at the bar with at most {most} of those ({bar:.2f}): {int((over >= bar).sum())}", flush=True)
 
