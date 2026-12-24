@@ -285,7 +285,7 @@ hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ 
 ## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
-`gate/stop`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
+`gate/stop`, từ phán quyết loại `stop` của `pai-mind` hoặc từ cú bấm. Body chỉ nhận nó từ
 `pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
 `pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
 

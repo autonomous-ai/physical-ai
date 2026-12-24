@@ -14,7 +14,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 - It does not write the lamp's words. It says "greet him"; `pai-mind` writes the line.
 - It does not reach a motor, a light or a skill, or decide who goes first. That is `pai-act`.
-- It does not have the last word on whether a line was for the lamp. That is `pai-call`, which takes the stream's yes.
+- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge, which takes the stream's yes.
 - It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -25,7 +25,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 |---|---|---|
 | `act/now` | – | `pai-act` |
 | `body/now` | – | `pai-body` |
-| `call/verdict` | kept | `pai-call` |
+| `call/verdict` | kept | `pai-mind` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
 | `hearing/line` | event | `pai-voice` |
 | `learn/notes` | event | `pai-learn` |
@@ -50,7 +50,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `act/request` | event | `pai-act` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `thought/attends` | kept | `pai-attention` |
-| `thought/listening` | – | `pai-call` |
+| `thought/listening` | – | `pai-mind` |
 | `thought/now` | – | `pai-act` |
 | `thought/step` | event | `pai-mind` |
 

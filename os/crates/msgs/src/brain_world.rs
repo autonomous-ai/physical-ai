@@ -819,7 +819,7 @@ impl GateSenses {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopBy {
-    /// A line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`).
+    /// A line `pai-mind` judged a stop (`call/verdict`'s `kind: "stop"`).
     Said,
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).

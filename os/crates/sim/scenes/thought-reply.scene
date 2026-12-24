@@ -3,7 +3,7 @@
 # words it, and about 5 s after the line ends he answers with no "Hey Lamp". The line is called by the window after the
 # lamp's own words and answered. Run it with `pai-sim run DIR --brain --thought-script thought-talk.thought.json
 # --mind-script thought-reply.model.json`. The real `pai-voice` (#12596) isn't on the virtual lamp: this holds the window's
-# rule in `pai-call` and the virtual lamp's hearing, not the voice's own.
+# rule in `pai-mind` and the virtual lamp's hearing, not the voice's own.
 0:05 arrive
 0:08 sit
 0:14 say I'm good, thanks for asking.

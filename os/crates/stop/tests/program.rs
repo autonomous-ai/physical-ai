@@ -3,7 +3,7 @@
 //!     PAI_STOP_MODELS=DIR PAI_STOP_SOUND=stop.wav \
 //!         cargo test -p pai-stop --test program -- --ignored --nocapture
 //!
-//! With `PAI_STOP_CALL` naming a built `pai-call`, that program runs beside it
+//! With `PAI_STOP_CALL` naming a built `pai-mind`, its judge runs beside it
 //! and what it makes of each hearing is printed and checked too.
 //!
 //! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
@@ -93,8 +93,12 @@ fn played(
         .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
         .unwrap();
     let _call = std::env::var("PAI_STOP_CALL").ok().map(|call| {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let listen = door.local_addr().unwrap().to_string();
+        drop(door);
         let call = Command::new(call)
             .args(["--bus-root", root.to_str().unwrap()])
+            .args(["--listen", &listen])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -102,7 +106,7 @@ fn played(
             .unwrap();
         // The last topic it subscribes to.
         while bus.subscribers("thought/listening").unwrap().is_empty() {
-            assert!(Instant::now() < up_by, "pai-call never listened");
+            assert!(Instant::now() < up_by, "pai-mind never listened");
             std::thread::sleep(Duration::from_millis(10));
         }
         Running(call)

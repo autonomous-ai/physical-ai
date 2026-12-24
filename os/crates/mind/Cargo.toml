@@ -23,6 +23,8 @@ pai-ipc = { path = "../ipc" }
 # The process's user for the settings' owner check, and O_NOFOLLOW: the version and features
 # pai-bus builds, so no new package.
 rustix = { version = "1.1", features = ["fs", "process"] }
+# How the program ends on SIGTERM, as every part that says it stops on purpose.
+signal-hook = "0.4"
 serde.workspace = true
 serde_json.workspace = true
 # The versions, features and TLS setup (ring, webpki roots) pai-voice and pai-cloud build, so no new

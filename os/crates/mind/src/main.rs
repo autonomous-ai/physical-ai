@@ -7,6 +7,9 @@
 //! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
 //! systemd runs (`pai_mind::caller::login_callers`).
+//!
+//! On a thread of its own it judges whether each line was for the lamp, and whether it was a stop
+//! (`docs/call.md`): that needs no model, so it goes on without one. It runs until SIGTERM or SIGINT.
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
@@ -115,15 +118,27 @@ fn run(args: Args) -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|error| format!("runtime: {error}"))?;
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(signal, Arc::clone(&stop))
+            .map_err(|error| format!("signal {signal}: {error}"))?;
+    }
+    let chat = args.second_config.as_deref().map(|path| {
+        ChatModel::from_config_keyed(path, args.key_file.as_deref())
+            .map_err(|error| error.to_string())
+    });
     let mut warmed = None;
-    let model: Arc<dyn Model> = match &args.second_config {
-        Some(path) => {
-            let chat = ChatModel::from_config_keyed(path, args.key_file.as_deref())
-                .map_err(|error| error.to_string())?;
+    let model: Arc<dyn Model> = match chat {
+        Some(Ok(chat)) => {
             eprintln!("pai-mind: the fast model is {}", chat.told());
             let first = OwnFirst::new(args.own_keys.clone(), chat.clone());
             warmed = Some((chat, first.clone()));
             Arc::new(first)
+        }
+        // A lamp with no key still stops when it is told to.
+        Some(Err(why)) => {
+            eprintln!("pai-mind: it judges every line and can't answer one: {why}");
+            Arc::new(Unset)
         }
         None => {
             eprintln!("pai-mind: no --second-config: every line fails at once");
@@ -147,6 +162,7 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
+    let judging = judge(bus.clone(), stop)?;
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -237,8 +253,12 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
-    runtime.block_on(async {
+    let ended = runtime.block_on(async {
         tokio::select! {
+            judged = judging => match judged {
+                Ok(judged) => judged.map_err(|error| format!("call/verdict: {error}")),
+                Err(_) => Err("call/verdict: it panicked".to_owned()),
+            },
             served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
                 Ok(Ok(Ok(()))) => Ok(()),
@@ -246,7 +266,27 @@ fn run(args: Args) -> Result<(), String> {
                 _ => Err("mind/hear stopped".to_owned()),
             },
         }
-    })
+    });
+    // Dropped, it would wait for `mind/hear`'s thread, which never ends: the program would stay,
+    // answering nobody, and systemd would start no other.
+    runtime.shutdown_background();
+    ended
+}
+
+/// Starts the judge (`docs/call.md`) on a thread of its own, and gives how it ended, once it has:
+/// at `stop`, or with an error.
+fn judge(
+    bus: pai_bus::Bus,
+    stop: Arc<AtomicBool>,
+) -> Result<tokio::sync::oneshot::Receiver<std::io::Result<()>>, String> {
+    let (ended, how) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("mind-call".into())
+        .spawn(move || {
+            let _ = ended.send(pai_mind::call::run::serve(&bus, &stop));
+        })
+        .map_err(|error| format!("call/verdict thread: {error}"))?;
+    Ok(how)
 }
 
 /// Says how the person's own model is, once a second while they have one, for the lamp's health

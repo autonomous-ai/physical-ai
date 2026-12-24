@@ -24,7 +24,6 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 | [`pai-voice`](pai-voice.md) | hears and speaks: the microphone, the turn, the words, speech, the speaker |
 | [`pai-name`](pai-name.md) | hears its name |
 | [`pai-stop`](pai-stop.md) | hears "stop", "wait" and "hold on" in the sound ([stop-word.md](../stop-word.md)) |
-| [`pai-call`](pai-call.md) | was the lamp called? One verdict for each line, before its words are known ([call.md](../call.md)) |
 | [`pai-posture`](pai-posture.md) | where its own body is |
 | [`pai-eyes`](pai-eyes.md) | reads the camera: faces, who, doing |
 | [`pai-ears`](pai-ears.md) | reads microphone 1: the room's sounds |
