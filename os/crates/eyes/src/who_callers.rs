@@ -395,7 +395,7 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Cloud, Kit, Memory, Skills, Voice, World};
+        use Asker::{Cloud, Kit, Memory, Mind, Skills, Voice, World};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Voice, Kit]),
             (
