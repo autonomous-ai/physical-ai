@@ -396,10 +396,12 @@ fn the_rest_of_a_cut_line_is_that_lines_alone() {
     assert_eq!(phrases.rest_of(9), None);
 }
 
-/// What `told` says, in order: "began", a mark, or how it ended.
+/// What `told` says, in order: "began", "waits" for one cut that may still
+/// be said, a mark, or how it ended.
 fn steps(told: &[VoicePhrase]) -> Vec<(String, String)> {
     let step = |said: &VoicePhrase| match (&said.mark, said.ended) {
-        _ if said.began => "began".to_owned(),
+        _ if said.began == Some(true) => "began".to_owned(),
+        _ if said.began == Some(false) => "waits".to_owned(),
         (Some(mark), _) => mark.clone(),
         (None, how) => format!("{how:?}"),
     };
@@ -451,18 +453,22 @@ fn an_answer_that_never_came_or_that_a_newer_one_replaces_ends_at_once() {
     // Cut unheard, and the newer line has an answer of its own.
     let phrases = Phrases::default();
     begin(&phrases, 7, "line-7");
-    assert!(phrases.tick(Some(8), None, 10_100_000).is_empty());
+    let told = phrases.tick(Some(8), None, 10_100_000);
+    assert_eq!(steps(&told), [step("line-7", "waits")]);
     let told = begin(&phrases, 8, "line-8");
     assert_eq!(
         steps(&told),
         [step("line-7", "Some(Cut)"), step("line-8", "began")]
     );
 
-    // Cut unheard, and said in the newer line's place: one start, one end.
+    // Cut unheard, and said in the newer line's place: it starts again, and
+    // ends once.
     let phrases = Phrases::default();
     begin(&phrases, 7, "line-7");
-    assert!(phrases.tick(Some(8), None, 10_100_000).is_empty());
-    assert!(begin(&phrases, 8, "line-7").is_empty());
+    let told = phrases.tick(Some(8), None, 10_100_000);
+    assert_eq!(steps(&told), [step("line-7", "waits")]);
+    let told = begin(&phrases, 8, "line-7");
+    assert_eq!(steps(&told), [step("line-7", "began")]);
     let over = phrases.ended(8, PhrasesEnd::Done, 12_000_000);
     assert_eq!(steps(&over), [step("line-7", "Some(Done)")]);
 }

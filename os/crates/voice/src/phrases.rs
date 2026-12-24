@@ -41,6 +41,8 @@ struct Answer {
     of: Option<String>,
     /// Its `began` is not told yet.
     owes_began: bool,
+    /// Its `began` is told.
+    began: bool,
     /// The marks not told yet, in the order of their places.
     marks: Vec<WordMark>,
     pieces: Vec<Piece>,
@@ -72,6 +74,9 @@ impl Held {
     /// `answer` was cut: its end, told now if any of it was heard.
     fn cut(&mut self, answer: Answer, now_us: u64) {
         let over = answer.sounded || answer.silent;
+        if !over && answer.began {
+            self.gone.extend(answer.holds(false, now_us));
+        }
         for end in answer.ended(PhrasesEnd::Cut, now_us) {
             if over {
                 self.gone.push(end);
@@ -220,7 +225,7 @@ impl Answer {
     fn phrase(of: &str, mark: String, at_us: u64) -> VoicePhrase {
         VoicePhrase {
             of: of.to_owned(),
-            began: false,
+            began: None,
             mark: Some(mark),
             at_us,
             ended: None,
@@ -229,10 +234,18 @@ impl Answer {
 
     /// Its start, if it owes one.
     fn began(&mut self, at_us: u64) -> Option<VoicePhrase> {
-        let of = self.of.clone()?;
-        std::mem::take(&mut self.owes_began).then_some(VoicePhrase {
-            of,
-            began: true,
+        if !std::mem::take(&mut self.owes_began) {
+            return None;
+        }
+        self.began = true;
+        self.holds(true, at_us)
+    }
+
+    /// That it has the voice, or has it no more though it may still be said.
+    fn holds(&self, began: bool, at_us: u64) -> Option<VoicePhrase> {
+        Some(VoicePhrase {
+            of: self.of.clone()?,
+            began: Some(began),
             mark: None,
             at_us,
             ended: None,
@@ -253,7 +266,7 @@ impl Answer {
             .collect();
         told.push(VoicePhrase {
             of,
-            began: false,
+            began: None,
             mark: None,
             at_us,
             ended: Some(how),
@@ -308,6 +321,7 @@ impl Phrases {
                 request,
                 of: None,
                 owes_began: false,
+                began: false,
                 marks: Vec::new(),
                 pieces: Vec::new(),
                 seen: false,
@@ -395,18 +409,12 @@ impl Phrases {
         let Held {
             answer, kept, gone, ..
         } = &mut *held;
-        let Some(answer) = answer.as_mut().filter(|answer| answer.request == request) else {
+        if answer.as_ref().map(|answer| answer.request) != Some(request) {
             return;
-        };
+        }
         // An answer cut unheard goes on here, and its cut was no end; or
         // another is said now, and that one never will be.
-        if let Some((end, _)) = kept.take() {
-            if end.of == of {
-                answer.owes_began = false;
-            } else {
-                gone.push(end);
-            }
-        }
+        gone.extend(kept.take().map(|(end, _)| end).filter(|end| end.of != of));
     }
 
     /// A phrase of `request`'s answer is marked: it is told under `of`.

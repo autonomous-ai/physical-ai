@@ -805,7 +805,7 @@ fn tell_phrases(
     let mut tell = |mark: Option<String>, at_us: u64, ended: Option<PhrasesEnd>| {
         let phrase = VoicePhrase {
             of: of.to_owned(),
-            began: mark.is_none() && ended.is_none(),
+            began: (mark.is_none() && ended.is_none()).then_some(true),
             mark,
             at_us,
             ended,
@@ -1047,7 +1047,7 @@ mod tests {
                 cue.send(PhraseCue::Over(whole)).unwrap();
             });
             let began = read.recv(Duration::from_millis(50)).unwrap().unwrap();
-            assert!(began.parse::<VoicePhrase>().unwrap().began);
+            assert_eq!(began.parse::<VoicePhrase>().unwrap().began, Some(true));
             let mut told = Vec::new();
             while let Some(message) = read.recv(Duration::from_millis(50)).unwrap() {
                 let said: VoicePhrase = message.parse().unwrap();

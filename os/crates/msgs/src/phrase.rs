@@ -40,17 +40,19 @@ pub enum PhrasesEnd {
 
 /// `voice/phrase`: the voice takes an answer to a person on (`began`), a
 /// marked phrase plays at `at_us`, or, with `ended`, the words are over. An
-/// answer has one `began` and one `ended`, also when it was cut before any of
-/// it was heard or never came; words of a `voice/say` have no `began`, and an
+/// answer has a `began` and one `ended`, also when it never came. One cut
+/// before any of it was heard, which may still be said, tells `began: false`:
+/// it has the voice no more, until `began: true` comes again. Words of a `voice/say` have no `began`, and an
 /// end only if they had a mark. Never any words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoicePhrase {
     /// The person's line the words answer, or the `voice/say` ask that had
     /// them said.
     pub of: String,
-    /// The voice takes the answer on, before its first word plays.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub began: bool,
+    /// The voice takes the answer on, before its first word plays; `false`,
+    /// it was cut unheard and may still be said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
     /// When the phrase's sound starts at the speaker, on the host's
@@ -76,8 +78,8 @@ impl VoicePhrase {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("of", &self.of)?;
         match (self.began, &self.mark, self.ended) {
-            (false, Some(mark), None) => check_id("mark", mark),
-            (true, None, None) | (false, None, Some(_)) => Ok(()),
+            (None, Some(mark), None) => check_id("mark", mark),
+            (Some(_), None, None) | (None, None, Some(_)) => Ok(()),
             _ => invalid("a phrase has a start, a mark or an end, and only one".to_owned()),
         }
     }
@@ -96,7 +98,7 @@ mod tests {
         assert_eq!((starts.mark.as_deref(), starts.ended), (Some("m1"), None));
         let ended = VoicePhrase {
             of: "line-7".into(),
-            began: false,
+            began: None,
             mark: None,
             at_us: 9,
             ended: Some(PhrasesEnd::Cut),
@@ -108,7 +110,16 @@ mod tests {
         );
         let began: VoicePhrase =
             serde_json::from_value(json!({"of": "line-7", "began": true, "at_us": 5})).unwrap();
-        assert_eq!(began.check(), Ok(()));
+        assert_eq!((began.check(), began.began), (Ok(()), Some(true)));
+        let cut = VoicePhrase {
+            began: Some(false),
+            ..began
+        };
+        assert_eq!(cut.check(), Ok(()));
+        assert_eq!(
+            serde_json::to_value(&cut).unwrap(),
+            json!({"of": "line-7", "began": false, "at_us": 5})
+        );
         for bad in [
             json!({"of": "line-7", "at_us": 5}),
             json!({"of": "line-7", "began": true, "mark": "m1", "at_us": 5}),
