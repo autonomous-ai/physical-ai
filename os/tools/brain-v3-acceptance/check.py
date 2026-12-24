@@ -38,7 +38,7 @@ HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
-           "alone-awake", "act-turns", "first-joke", "first-dance", "thought-look-stays",
+           "alone-awake", "act-turns", "first-joke", "first-dance", "first-music-dance", "thought-look-stays",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2591,6 +2591,46 @@ def scene_first_dance(messages, report, args, requests):
                          f"the second dance: {how}, {after / 1e6:.1f} s after his stop")
         else:
             report.check(how == "did", f"{name}-whole", f"the {name} dance: {how} after {(ended - began) / 1e6:.1f} s")
+
+
+MUSIC_TOLD_US = 13_000_000   # told once it has played ten seconds (`WorldHeard::MUSIC_HELD_S`)
+MUSIC_OVER_US = 10_000_000   # gone from the picture no later than this after it stops
+
+
+def scene_first_music_dance(messages, report, args, requests):
+    """Music, then a dance: the music he puts on is told in `world/state` and to the stream, the dance he asks for is danced
+    through, the music is still known when it ends (the lamp's own sound doesn't wipe it), and gone once it stops."""
+    heard = [m for m in on(messages, "ears/classes") if ((m.payload.get("scores") or {}).get("music") or 0) > 0.6]
+    if not need(report, heard, "music-played", "`ears/classes` scoring music"):
+        return
+    began, stopped = heard[0].at_us, heard[-1].at_us
+    states = [(m.at_us, (m.payload.get("heard") or {}).get("music_playing_s")) for m in on(messages, "world/state")]
+    told = [at for at, playing in states if playing is not None and at >= began]
+    late = (told[0] - began) / 1e6 if told else None
+    report.check(bool(told) and told[0] - began <= MUSIC_TOLD_US, "music-known", f"`world/state` says music plays {late:.1f} s after "
+                 "it began" if told else "`world/state` never says music plays")
+    if args.thought_requests is not None:
+        after = [r for r in args.thought_requests if request_us(r) >= began]
+        say = [r for r in after if "music_playing_s" in request_text(r)]
+        report.check(bool(say), "stream-told-music", f"{len(say)} of the stream's {len(after)} requests since it began tell it" if say
+                     else f"none of the stream's {len(after)} requests since it began says `music_playing_s`")
+    asked = [m.payload["start_us"] for m in on(messages, "hearing/line") if m.payload.get("final")
+             and "dance" in (m.payload.get("words") or "").lower()]
+    if not report.check(len(asked) == 1, "asked", f"he asked for {len(asked)} dance(s)"):
+        return
+    mine = [d for d in dances(messages) if 0 <= d[0] - asked[0] <= DANCE_BEGINS_US]
+    if not report.check(bool(mine), "danced", f"the dance began {(mine[0][0] - asked[0]) / 1e6:.1f} s after he asked" if mine
+                        else f"no dance began within {DANCE_BEGINS_US // 1_000_000} s of his ask and ended"):
+        return
+    start, end, how = mine[0]
+    report.check(how == "did", "danced-whole", f"the dance: {how} after {(end - start) / 1e6:.1f} s")
+    if told and end < stopped:
+        lost = [at for at, playing in states if max(told[0], start) <= at <= end and playing is None]
+        report.check(not lost, "music-plays-on", "the music stays known through the dance" if not lost
+                     else f"`world/state` loses the music {(lost[0] - start) / 1e6:.1f} s into the dance")
+    over = [at for at, playing in states if at > stopped and playing is None]
+    report.check(bool(over) and over[0] - stopped <= MUSIC_OVER_US, "music-over", f"no longer told {(over[0] - stopped) / 1e6:.1f} s "
+                 "after it stopped" if over else "still told at the end of the scene")
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")

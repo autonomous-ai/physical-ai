@@ -1,0 +1,10 @@
+# Music, then a dance (the product owner's scorecard, 24 Dec: untested). He sits down and puts music on; the ears score it
+# with each look (`ears/classes`), and once it has played ten seconds `pai-world` tells it in `world/state`
+# (`heard.music_playing_s`), so the stream is told. He asks for a dance to it: it is danced through, the music plays on in
+# the lamp's picture meanwhile, and is gone from it soon after it stops. The music is its score alone, no sound of its own.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script first-music-dance.model.json`.
+0:05 arrive
+0:08 sit
+0:10 music 0:50
+0:26 say Hey Lamp, dance to this.
+1:02 end

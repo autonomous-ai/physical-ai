@@ -1493,6 +1493,35 @@ def first_dance_test():
     expect("first-dance: no move marked fails", run(first_dance_scene(marked=False)), 1, "FAIL move-marked")
 
 
+def music_dance_scene(told=(20.0, 53.0), dance=(28.0, 37.0, "did"), lost=None, asked="music_playing_s"):
+    """Music from 10 to 50 s, told in `world/state` from `told[0]` to `told[1]` but at `lost`; he asks for a dance at 26 s."""
+    r = Recording().world(4.0)
+    for at in range(10, 50):
+        r.add(at + 0.2, "ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": 0.9, "laughter": 0.0}}, source="ears")
+    for at in range(10, 62):
+        playing = told and told[0] <= at < told[1] and at != lost
+        r.add(at + 0.4, "world/state", {"people": [{"track": 1}], **({"heard": {"music_playing_s": at - 10}} if playing else {})})
+    r.add(26.0, "hearing/line", {"line": "l-26", "final": True, "start_us": int(26 * S), "words": "Hey Lamp, dance to this."})
+    if dance:
+        r.outcome(dance[1], "body-1", None, who="body", what="move.dance_groove", outcome=dance[2],
+                  took_ms=round((dance[1] - dance[0]) * 1000))
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(21.0, asked)])}
+    return r
+
+
+def music_dance_test():
+    run = lambda r: r.run("first-music-dance", "--thought-asked", "{dir}/thought.jsonl")
+    expect("first-music-dance: passes", run(music_dance_scene()), 0, "PASS music-over")
+    expect("first-music-dance: no music in the recording fails", run(music_dance_scene().without("ears/classes")), 1, "FAIL music-played")
+    expect("first-music-dance: music never told fails", run(music_dance_scene(told=None)), 1, "FAIL music-known")
+    expect("first-music-dance: music told late fails", run(music_dance_scene(told=(24.0, 53.0))), 1, "FAIL music-known")
+    expect("first-music-dance: a stream never told fails", run(music_dance_scene(asked="a moment")), 1, "FAIL stream-told-music")
+    expect("first-music-dance: no dance fails", run(music_dance_scene(dance=None)), 1, "FAIL danced")
+    expect("first-music-dance: a cut dance fails", run(music_dance_scene(dance=(28.0, 28.9, "cut"))), 1, "FAIL danced-whole")
+    expect("first-music-dance: music lost during the dance fails", run(music_dance_scene(lost=32)), 1, "FAIL music-plays-on")
+    expect("first-music-dance: music told long after it stopped fails", run(music_dance_scene(told=(20.0, 61.0))), 1, "FAIL music-over")
+
+
 def thought_laugh_test():
     run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
@@ -1515,6 +1544,7 @@ def main():
     thought_knock_test()
     first_joke_test()
     first_dance_test()
+    music_dance_test()
     look_stays_test()
     note_test()
     first_minute_test()
