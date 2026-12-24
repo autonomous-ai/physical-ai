@@ -7,12 +7,12 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
 - **What is too late:** an old timer or reminder is dropped, not said.
+- **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one `robot/outcome`; the list is answered at once.
 - **One change, once:** each change names the store, its revision and a request id, so the same ask sent twice is done once.
 
 ## What it never does
 
 - It doesn't say a reminder aloud: `pai-skills` runs it and `pai-voice` speaks. This program makes no sound.
-- It doesn't offer reminder tools to the model: `pai-actions` does, and calls this program.
 - It doesn't understand "in ten minutes": `pai-mind` turns the words into a number or a time.
 - It doesn't choose a good moment for the lamp's own ideas: `pai-thought` does.
 
@@ -82,6 +82,7 @@ The best acceptance scene is a reminder, from due to said:
 
 ## Start reading here
 
+- `os/crates/schedule/src/tools.rs`: the tools, and what the model is told after each. `door.rs` is how another part asks for one.
 - `os/crates/schedule/src/protocol.rs`: every request and answer. Short, and it shows the whole job.
 - `os/crates/schedule/src/engine.rs`: the decisions. What is due, late or dropped, and who may see or change a reminder. Its constants are at the top.
 - `os/crates/schedule/src/time.rs`: repeats, days and zones.

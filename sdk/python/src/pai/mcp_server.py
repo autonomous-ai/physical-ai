@@ -46,7 +46,7 @@ READ_SERVICES = frozenset({"actions/tools", "apps/list", "apps/logs", "skills/ch
 # What each of the others does, said at the head of its description. A service named in neither
 # counts as an action.
 ACTION_SERVICES = {
-    "actions/call": "Changes the robot (light, volume, timers)",
+    "actions/call": "Changes the robot (light, volume)",
     "apps/deploy": "Deploys and runs a program on the robot",
     "apps/remove": "Removes a program",
     "apps/start": "Runs a program",
@@ -66,10 +66,9 @@ ACTION_SERVICES = {
 }
 # Their answers hold people's words, faces or what programs logged of them.
 PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "robot/socket", "schedule/call", "tasks/call"})
-# actions/call's functions that answer with nothing of a person's. Any other (the reminders
-# read back, or one newer than this kit) needs --allow-private too.
+# actions/call's functions that answer with nothing of a person's. Any other (one newer than
+# this kit) needs --allow-private too.
 PLAIN_FUNCTIONS = ("light_", "volume_")
-PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 # Cannot be undone by another call.
 DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
@@ -422,9 +421,9 @@ class Server:
             self._take(args, tuple(schema["properties"]))
         if service == "actions/call" and not self.private:
             function = args.get("name")
-            if not (isinstance(function, str) and (function.startswith(PLAIN_FUNCTIONS) or function in PLAIN_FUNCTION_NAMES)):
+            if not (isinstance(function, str) and function.startswith(PLAIN_FUNCTIONS)):
                 raise Refused(
-                    f"{function} may read back people's reminders or words; "
+                    f"{function} may read back people's words; "
                     f"the person starts pai mcp with {PRIVATE_FLAG} to allow it"
                 )
         try:

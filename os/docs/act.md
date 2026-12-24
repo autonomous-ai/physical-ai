@@ -263,8 +263,9 @@ light and a paired computer's moves go as before.
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
   leaves them.
-- **A `timer`** is `pai-actions`' `set_timer` on `actions/call`: its label and
-  its seconds. It takes no turn, so two in one step are both set. The stream
+- **A `timer`** is `pai-schedule`'s `set_timer` on `schedule/call`: its label and
+  its seconds. A `call` of any other change of a timer or reminder goes there too, with its `caller`
+  passed on unread (0.173); the list is no act and never comes here. It takes no turn, so two in one step are both set. The stream
   hears the talker's lines too, and the talker sets what they ask by itself:
   a timer within 15 s of a line said to the lamp, however it was called, is
   passed over as `not_ours`, so it's never set twice. The verdict on a line

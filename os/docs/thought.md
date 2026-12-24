@@ -416,7 +416,7 @@ not on the contract's list (body, light, skill, talk, task, note, intention, tim
 to say, and the talker words it), args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
-whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
+whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-schedule`'s
 `set_timer` (`pai-act` asks it); one without seconds the contract takes is left out, and the rest of
 the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.

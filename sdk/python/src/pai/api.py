@@ -409,7 +409,7 @@ class topics:
 
 class services:
     actions_call = Service("actions/call")
-    """Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes."""
+    """Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes."""
     actions_tools = Service("actions/tools")
     """The executive's functions now, from its `tools.json`."""
     apps_deploy = Service("apps/deploy")

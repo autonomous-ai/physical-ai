@@ -1884,6 +1884,47 @@ mod tests {
         assert!(!turns.timer_waits("tea"));
     }
 
+    /// A person's change of a reminder goes on with whose it is; a hold on sound holds the lamp's
+    /// own, but not a person's nor a skill's step, whose run was weighed before it.
+    #[test]
+    fn a_reminder_is_asked_with_whose_it_is_and_held_as_what_it_does() {
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["speak".into()],
+                why: None,
+            }),
+            ..open()
+        };
+        for (from, asked_by, given) in [
+            ("talk", Some("line-1"), true),
+            ("app", Some("a1"), true),
+            ("skill", None, true),
+            ("talk", None, false),
+        ] {
+            let mut turns = Turns::new();
+            let mut set = req("a1", "line-1", from, "call", "set_timer");
+            set.asked_by = asked_by.map(str::to_owned);
+            set.caller = Some(pai_msgs::ScheduleCaller {
+                setter: Some("p-0123456789abcdef".into()),
+                ..Default::default()
+            });
+            assert_eq!(set.check(), Ok(()));
+            let taken = turns.request(&set, &quiet, &|_| None, 5);
+            if !given {
+                assert_eq!(taken, Taken::Passed("held"), "{from}");
+                continue;
+            }
+            let Taken::Given(Ask::Call { name, caller, .. }) = &taken else {
+                panic!("{from}: {taken:?}");
+            };
+            assert_eq!((name.as_str(), caller), ("set_timer", &set.caller));
+        }
+        // Only a timer's or a reminder's change has one.
+        let mut volume = req("a2", "line-1", "talk", "call", "volume_up");
+        volume.caller = Some(pai_msgs::ScheduleCaller::default());
+        assert!(volume.check().is_err());
+    }
+
     /// A note goes to memory at once, whatever holds the lamp and whatever else is asked, each of
     /// a step's own and once: its words as one line, about whom it says.
     #[test]

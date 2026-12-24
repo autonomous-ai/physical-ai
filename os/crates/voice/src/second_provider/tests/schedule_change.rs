@@ -20,7 +20,7 @@
 use super::*;
 
 /// What pai-actions answers a cancel that took its timer or reminder away
-/// (`crates/actions/src/schedule.rs`).
+/// (`crates/schedule/src/tools.rs`).
 fn cancelled(id: u64) -> Value {
     json!({
         "status": "committed",

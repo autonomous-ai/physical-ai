@@ -446,12 +446,11 @@ and none of the skills' own (`crate::use_skill`):
 
 ### Schedule tools and due speech
 
-`PAI_SCHEDULE_TOOLS=on` enables six additional Actions tools:
+`PAI_SCHEDULE_TOOLS=on` enables Schedule's tools:
 `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`,
-`cancel_reminder`, and `snooze_reminder`. Both Actions and Voice need that
-exact value. Voice still needs `PAI_ACTIONS_DIR`; it filters these names from
-both declaration and dispatch when the switch is absent, even if an old
-`tools.json` still lists them. `off`, `ON`, `true`, `1` and padded values do not
+`cancel_reminder`, `snooze_reminder` and `move_reminder`. Voice declares them from Schedule's own
+catalog, still needs `PAI_ACTIONS_DIR`, and never takes one of these names from a
+`tools.json`. `off`, `ON`, `true`, `1` and padded values do not
 enable anything. The normal catalog and ordinary Written wire messages stay
 unchanged with the switch off.
 
@@ -488,16 +487,14 @@ so is too wide to force a call on. Host tests:
 `a_plain_question_one_word_short_is_still_forced`,
 `one_word_short_never_forces_another_ask`.
 
-Actions validates arguments before IPC, owns Schedule's CAS guards, and calls
-Schedule's bus service `schedule/call` when it has `--bus-root`, else the
-socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
-`/run/pai-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
-the adapter refuses unknown fields and invalid civil dates/zones. Model schemas
+Schedule validates the arguments and guards its own store. Voice asks a change of
+`act/ask` and the list of `schedule/call` ([Schedule](schedule.md#who-asks-and-how)).
+Text is 1–300 UTF-8 bytes without controls; a tool refuses unknown fields and invalid civil dates/zones. Model schemas
 use the provider's supported `parameters` subset; runtime checks enforce byte
 and shape limits omitted from those declarations. List replies are bounded
 pages with complete text and an explicit next cursor. The model never supplies
 store revisions, acknowledgement tokens or Unix-clock arithmetic. See
-[Schedule](schedule.md#proposed-model-tools) and [Actions](actions.md).
+[Schedule](schedule.md#proposed-model-tools).
 
 Only an actual durable mutation receipt is success. An unavailable service or
 proven refusal means the lamp cannot set it just now. A sent request with a
