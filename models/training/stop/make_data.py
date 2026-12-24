@@ -1,6 +1,6 @@
 """Step 4 of make.sh: the training inputs, as `lamp-name` would give them to the model.
 
-    python make_data.py words|calls|talk|talk-more|office|check|check-talk --part I/K
+    python make_data.py words|calls|scraps|talk|talk-more|office|check|check-talk --part I/K
 
 Each example is a stretch of sound of 2.59 s, long enough for nine model
 inputs 80 ms apart. Input j sees the sound up to (1280 j + 31712) / 16000 s
@@ -15,6 +15,8 @@ inputs 80 ms apart. Input j sees the sound up to (1280 j + 31712) / 16000 s
 near miss, short reply or other word likewise, labelled 0.
 "calls": the lamp called by its name, labelled 0, and called with a target
 after it, each mixed as "words" are.
+"scraps": targets and other words said in the clear right after loud scraps of
+another voice, as the lamp's canceller leaves its own, and the scraps alone.
 "talk", "talk-more": long stretches of the other voice alone, and of two
 voices, all 0.
 "office": a room's own sound from the lamp's microphone, all 0, and the
@@ -101,7 +103,25 @@ def sounding_end(clip: np.ndarray) -> float:
     return float((loud[-1] + 1) * hop / RATE) if len(loud) else len(clip) / RATE
 
 
-def example_with(clip, targets, others, noise, rng, positive: bool, span=None):
+def scraps_of(voice: np.ndarray, until: int, rng: np.random.Generator) -> np.ndarray:
+    """One to four pieces of the voice, 0.05 to 0.5 s each and each at a level of its own, with
+    silence between them and after the last, which ends 0 to 0.3 s before sample `until`."""
+    out = np.zeros(len(voice), np.float32)
+    end = until - int(rng.uniform(0.0, 0.3) * RATE)
+    for _ in range(rng.integers(1, 5)):
+        start = end - int(rng.uniform(0.05, 0.5) * RATE)
+        if start < 0:
+            break
+        piece = voice[start:end] * gain_for(0.0, rng.uniform(-12, 0))
+        n = min(RATE // 200, len(piece) // 2)
+        piece[:n] *= np.linspace(0.0, 1.0, n, dtype=np.float32)
+        piece[-n:] *= np.linspace(1.0, 0.0, n, dtype=np.float32)
+        out[start:end] = piece
+        end = start - int(rng.uniform(0.02, 0.4) * RATE)
+    return out
+
+
+def example_with(clip, targets, others, noise, rng, positive: bool, span=None, scraps: bool = False):
     """One example: the clip under another voice (or alone), its sound and its labels.
 
     A target clip is placed so that a target ends 0.02 to 0.10 s before the
@@ -134,7 +154,17 @@ def example_with(clip, targets, others, noise, rng, positive: bool, span=None):
     other = None
     noise_part = None
     relative = ALONE
-    if rng.random() < 0.12:
+    if scraps:
+        voice = (others[0] if rng.random() < 0.5 else others[1]).stretch(rng, LENGTH)
+        level = rng.uniform(-30, -10)
+        voice = scaled(voice, active_level(voice), level)
+        relative = rng.uniform(-10, 12)
+        # Some of the scraps are alone: they are no stop either.
+        alone = not positive and rng.random() < 0.3
+        person = np.zeros(LENGTH, np.float32) if alone else scaled(person, word_level, level + relative)
+        until = at + int(start * RATE) if end is not None else int(rng.integers(LENGTH // 2, LENGTH))
+        person = person + scraps_of(voice, until, rng)
+    elif rng.random() < 0.12:
         person = scaled(person, word_level, rng.uniform(-35, -10))
     else:
         voices = others[0] if rng.random() < 0.6 else others[1]
@@ -150,10 +180,10 @@ def example_with(clip, targets, others, noise, rng, positive: bool, span=None):
     sound = mixture(person, other, rng, noise_part, done)
     shifted = [(s + at / RATE, e + at / RATE) for s, e in targets]
     y = labels(shifted) if positive else np.zeros(INPUTS, np.int8)
-    return sound, y, relative, bool(done.get("suppressed"))
+    return sound, y, relative, scraps or bool(done.get("suppressed"))
 
 
-def words(part: int, parts: int, check: bool, calls: bool = False) -> None:
+def words(part: int, parts: int, check: bool, calls: bool = False, scraps: bool = False) -> None:
     front = FrontEnd(CACHE / "oww", threads=int(os.environ.get("OMP_NUM_THREADS", "2")))
     keep_train = lambda m: not held_out_reader(m)  # noqa: E731
     keep_check = held_out_reader
@@ -177,6 +207,9 @@ def words(part: int, parts: int, check: bool, calls: bool = False) -> None:
     if calls:
         positives = [("piper-calling-to-stop-train", 3)]
         negatives = [("piper-calling-train", 9000)]
+    if scraps:
+        positives = [(name, 1) for name, _ in positives]
+        negatives = [(name, count // 3) for name, count in negatives] + [("piper-calling-train", 1500)]
     jobs = []
     for name, repeat in positives:
         store = Store(name)
@@ -194,12 +227,12 @@ def words(part: int, parts: int, check: bool, calls: bool = False) -> None:
     for n, (name, i, r, positive) in enumerate(jobs):
         if n % parts != part:
             continue
-        rng = np.random.default_rng([n, r, 7 if check else 11 if calls else 1])
+        rng = np.random.default_rng([n, r, 7 if check else 11 if calls else 13 if scraps else 1])
         store = stores.setdefault(name, Store(name))
         clip = store.audio(i)
         targets = [(t[1], t[2]) for t in store.meta[i].get("targets", [])]
         span = store.meta[i].get("span")
-        sound, y, relative, was_suppressed = example_with(clip, targets, others, noise, rng, positive, span)
+        sound, y, relative, was_suppressed = example_with(clip, targets, others, noise, rng, positive, span, scraps)
         x = stacks(front.of(sound))
         assert len(x) == INPUTS, (len(x), len(sound))
         keep_rows = y >= 0
@@ -212,7 +245,7 @@ def words(part: int, parts: int, check: bool, calls: bool = False) -> None:
         if n % 5000 < parts:
             print(f"part {part}: {n}/{len(jobs)}", flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    tag = "check" if check else "words-calls" if calls else "words"
+    tag = "check" if check else "words-calls" if calls else "words-scraps" if scraps else "words"
     np.savez(
         OUT / f"{tag}-{part}.npz",
         x=np.concatenate(xs), y=np.concatenate(ys), source=np.concatenate(srcs),
@@ -352,7 +385,7 @@ def talk(part: int, parts: int, what: str) -> None:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("what", choices=["words", "calls", "talk", "talk-more", "talk-vi", "office", "check", "check-talk"])
+    p.add_argument("what", choices=["words", "calls", "scraps", "talk", "talk-more", "talk-vi", "office", "check", "check-talk"])
     p.add_argument("--part", default="0/1")
     a = p.parse_args()
     part, parts = (int(v) for v in a.part.split("/"))
@@ -361,4 +394,4 @@ if __name__ == "__main__":
     elif a.what == "office":
         office(part, parts, Path(os.environ["STOP_OFFICE"]))
     else:
-        words(part, parts, a.what == "check", a.what == "calls")
+        words(part, parts, a.what == "check", a.what == "calls", a.what == "scraps")
