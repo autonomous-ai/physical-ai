@@ -917,6 +917,19 @@ def scene_task(messages, report, args, requests):
                  if len(runs) == 1 and did
                  else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
                  f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
+    # The agents' news back (#11876, the System 2 arrows): the run's task said working on `tasks/status`, read by
+    # pai-world into `world/state`'s `tasks_running`, and settled again by the run's end.
+    states = [m for m in on(messages, "world/state") if m.n > yes.n]
+    end = did[0].n if did else None
+    working = [m for m in states if (m.payload.get("tasks_running") or 0) >= 1 and (end is None or m.n < end)]
+    report.check(bool(working), "news-running",
+                 f"world/state says a task running after the yes (n={working[0].n})" if working
+                 else "no world/state after the yes says a task running before the run ended")
+    if working:
+        settled = [m for m in states if m.n > working[0].n and (m.payload.get("tasks_running") or 0) == 0]
+        report.check(bool(settled), "news-settled",
+                     f"world/state says none running again (n={settled[0].n})" if settled
+                     else "world/state still says a task running at the recording's end")
 
 
 # The stream (Dec 22 design): `thought/step`, what reaches the actors, and the first minute.
