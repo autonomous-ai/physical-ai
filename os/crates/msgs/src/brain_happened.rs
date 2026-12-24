@@ -37,7 +37,7 @@ pub struct Happened {
     /// Never [`WorldEventKind::is_speech_edge`].
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// When it began to be so, never after `at_us`: a line's first word.
+    /// When it began to be so, never after `at_us`: a line's first word, an act's start.
     pub since_us: u64,
     /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
     /// on `world/events`.
