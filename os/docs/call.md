@@ -49,7 +49,9 @@ the call, a stop or a pause, and the name when it is heard in a line something
 else called first. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing, so
-`pai-gate`, `pai-act`, `pai-mind` and `pai-tasks` skip it. A line only the
+who acts on a stop or a pause skips it (`pai-gate`, `pai-mind`, the voice's
+cut); who asks whether a line was called takes it (`pai-voice`, `pai-act`,
+`pai-tasks`). An early "not called" is not final. A line only the
 stream can call is settled by the stream, or 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.

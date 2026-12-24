@@ -708,8 +708,8 @@ pub enum CallKind {
 /// head, or the conversation's window; or, with none of these, by the
 /// stream, which has read the words: that waits for its step. Written by `pai-call`, once for each
 /// line; read by `pai-voice`, which sends a line to be transcribed only
-/// once it is called, and by `pai-attention`. A paired computer's turn is
-/// no heard line, so `why` is never `computer` here.
+/// once it is called, and by `pai-attention`. A paired computer's turn has
+/// its settled verdict alone (contract 0.114).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with

@@ -32,8 +32,9 @@
 //! (`hearing/line`) when no model heard it. A stop or a pause is a verdict of
 //! its own, said at once, and is not a line to answer.
 //!
-//! It has no topic yet for a turn a paired computer opened or the lamp opened
-//! itself: the voice calls those lines itself.
+//! Last, one **settled** verdict for every line whose final `hearing/line` came
+//! (contract 0.114): what the line was, for good. A line a paired computer
+//! opened has that one alone.
 mod asked;
 pub use asked::opens_with;
 
