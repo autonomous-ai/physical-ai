@@ -293,6 +293,11 @@ pub trait Senses: Send + Sync + 'static {
     fn own_lines(&self) -> Vec<Own> {
         Vec::new()
     }
+    /// The words of the line `line`, one the mind was handed or not (`hearing/line`): none by
+    /// default, or for one with no words, too old, or forgotten.
+    fn heard_words(&self, _line: &str) -> Option<String> {
+        None
+    }
     /// When memory last forgot, on [`clock::now_us`]'s clock: what was said to the lamp before it
     /// is let go too. Read after [`Senses::own_lines`], which takes the forgets in.
     fn forgot_us(&self) -> u64 {
@@ -1686,14 +1691,17 @@ impl Mind {
             .ok()
             .flatten()
     }
-    /// The words of a line heard lately, by its id: none once it is older than [`LINES_KEPT`].
+    /// The words of a line heard lately, by its id: none once it is older than [`LINES_KEPT`]. One
+    /// the voice never handed the mind, or handed it empty, by the voice's own telling of it: the
+    /// stream answers those too, and without their words the talker answered blind (#12464, 24 Dec).
     pub(crate) fn line_words(&self, line: &str) -> Option<String> {
-        let lines = self.lines.lock().ok()?;
-        lines
-            .iter()
-            .rev()
-            .find(|(id, _, _)| id == line)
-            .map(|(_, words, _)| words.clone())
+        let handed = self.lines.lock().ok().and_then(|lines| {
+            let mut newest = lines.iter().rev();
+            newest
+                .find(|(id, words, _)| id == line && !words.trim().is_empty())
+                .map(|(_, words, _)| words.clone())
+        });
+        handed.or_else(|| self.senses.heard_words(line))
     }
 
     /// The lamp's own last lines and the ones said to it, oldest first, but for `now`: the line
