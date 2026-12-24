@@ -703,6 +703,7 @@ pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> Hear
         words: Some(words.trim().to_owned()),
         sound: None,
         opened: Some(OpenedBy::Person),
+        care: false,
     }
 }
 

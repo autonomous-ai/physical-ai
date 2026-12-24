@@ -207,6 +207,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 words: Some("what time is it".into()),
                 sound: None,
                 opened: None,
+                care: false,
             },
         )
         .unwrap();
@@ -321,6 +322,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             words: Some(line.into()),
             sound: None,
             opened: None,
+            care: false,
         };
         lines.publish_json(now, &said).unwrap();
     };

@@ -636,6 +636,10 @@ pub struct HearingLine {
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<OpenedBy>,
+    /// Its words say a person might harm themselves (contract 0.121): no
+    /// reader keeps them, or a note of them, past the moment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).

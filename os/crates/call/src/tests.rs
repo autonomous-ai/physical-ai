@@ -493,6 +493,7 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         words: Some(words.into()),
         sound: None,
         opened: None,
+        care: false,
     }
 }
 
@@ -537,6 +538,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             words: Some(said_as.into()),
             sound: None,
             opened: None,
+            care: false,
         };
         call.words(&line, 100 * S + after_ms * MS);
         said(&mut call, 100 * S + after_ms * MS)
@@ -1179,6 +1181,7 @@ fn a_typed_line_is_called_at_once() {
             words: Some(words.into()),
             sound: None,
             opened: None,
+            care: false,
         };
         assert_eq!(line.check(), Ok(()));
         call.words(&line, 100 * S);

@@ -383,6 +383,19 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
+    // Words of self-harm are told as that, and a line without says nothing.
+    assert!(!not_called.care);
+    assert!(
+        serde_json::to_value(&not_called)
+            .unwrap()
+            .get("care")
+            .is_none()
+    );
+    let care = HearingLine {
+        care: true,
+        ..not_called
+    };
+    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
     // A slot is a number: a name is not read as one.
     assert!(
         serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
