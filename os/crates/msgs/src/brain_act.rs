@@ -160,6 +160,20 @@ pub struct ActHeld {
 }
 
 impl ActNow {
+    /// The move that is why the body stands as it does, `stand` (`standing` or `folded`) since
+    /// `since_us`: [`Self::posture`], if the body was so already as that move ended. One that has
+    /// folded or risen since did it for another reason, its own safety say.
+    pub fn why_so(&self, stand: &str, since_us: u64) -> Option<&ActHeld> {
+        let so = match stand {
+            "standing" => BodyMoveRequest::STAND,
+            "folded" => BodyMoveRequest::FOLD,
+            _ => return None,
+        };
+        self.posture
+            .as_ref()
+            .filter(|last| last.what.as_deref() == Some(so) && since_us <= last.since_us)
+    }
+
     pub const TYPE: &str = "pai_msgs/ActNow";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/now";
