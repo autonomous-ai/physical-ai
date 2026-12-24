@@ -3560,7 +3560,7 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     let care = Fresh {
         lines: vec!["{\"line\":\"line-7\"}".into()],
         line_ids: vec!["line-7".into()],
-        care: vec!["line-7".into()],
+        care: true,
         ..Fresh::default()
     };
     stream.poll(5_000_000, &view, care);
@@ -3605,7 +3605,25 @@ async fn a_forget_of_one_thing_holds_back_the_conversations_words() {
     stream.poll(4_000_000, &awake(), Fresh::default());
     let rows: Vec<_> = kept.try_iter().collect();
     assert!(rows.len() > 1 && rows.iter().all(|row| row.began_us < forgot_us));
+    // A wake's fresh conversation is still told what was said before it: held back until that goes.
+    let said = Fresh {
+        said: vec![crate::stream::Said {
+            at_us: 5_000_000,
+            text: "the party is on Friday".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(5_000_000, &awake(), said);
     let _ = stream.afresh("opening".into());
+    let _ = kept.try_iter().count();
+    stream.poll(8_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(9_000_000, &awake(), Fresh::default());
+    let rows: Vec<_> = kept.try_iter().collect();
+    assert!(rows.len() > 1 && rows.iter().all(|row| row.began_us < forgot_us));
+    let _ = stream.afresh("opening".into());
+    stream.forget_said();
     let _ = kept.try_iter().count();
     stream.poll(20_000_000, &awake(), Fresh::default());
     let rows: Vec<_> = kept.try_iter().collect();

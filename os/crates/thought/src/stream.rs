@@ -396,8 +396,8 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
-    /// Those of `line_ids` whose words are of self-harm (`hearing/line`'s `care`).
-    pub care: Vec<String>,
+    /// One of the lines is of self-harm (`hearing/line`'s `care`).
+    pub care: bool,
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
@@ -957,12 +957,15 @@ pub struct Stream {
     answers: Vec<ThoughtListening>,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
-    /// The lines of self-harm (`care`, contract 0.121) that the conversation still holds: while
-    /// there is one, a step's rows have ids and times and no words.
-    care: Vec<String>,
-    /// When the conversation began, by the host's clock, once one thing was forgotten in it: it may
-    /// still say that thing, so no step of it leaves words in the record.
+    /// What the steps are told may hold a line of self-harm (`care`, contract 0.121): their rows have
+    /// ids and times and no words ([`Stream::rows_hold_back`]).
+    care: bool,
+    /// It may hold what one forget took: when that conversation began, by the host's clock, so its
+    /// steps' rows count as begun before the forget.
     held_us: Option<u64>,
+    /// The conversation is a fresh one since then: the newest line or note from before it that is
+    /// still told.
+    carried_us: Option<u64>,
     began_us: u64,
 }
 
@@ -1056,8 +1059,9 @@ impl Stream {
             unanswered: Vec::new(),
             answers: Vec::new(),
             record: None,
-            care: Vec::new(),
+            care: false,
             held_us: None,
+            carried_us: None,
             began_us: pai_ipc::monotonic_us(),
         }
     }
@@ -1173,12 +1177,9 @@ impl Stream {
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
         self.felt = None;
         self.conversation = Conversation::new(opening);
-        self.held_us = None;
         self.began_us = pai_ipc::monotonic_us();
-        // The history that told a line of self-harm is gone: only one still in what was said counts.
-        let heard = &self.heard;
-        self.care
-            .retain(|line| heard.iter().any(|heard| heard.line == *line));
+        // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
+        self.carried_us = Some(self.told_at().max().unwrap_or(0));
         cut
     }
 
@@ -1191,13 +1192,33 @@ impl Stream {
         self.heard.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
-        self.care.clear();
+        self.care = false;
+        self.held_us = None;
+    }
+
+    /// When each line and note was said that a fresh conversation is still told.
+    fn told_at(&self) -> impl Iterator<Item = u64> + '_ {
+        let said = self.said.iter().map(|said| said.at_us);
+        let heard = self.heard.iter().map(|heard| heard.at_us);
+        said.chain(heard)
+            .chain(self.notes.iter().map(|(at_us, _)| *at_us))
+    }
+
+    /// Lets go of `care` and `held_us` once nothing from before a fresh conversation is told.
+    fn rows_hold_back(&mut self) {
+        if let Some(carried) = self.carried_us
+            && !self.told_at().any(|at_us| at_us <= carried)
+        {
+            self.care = false;
+            self.held_us = None;
+        }
     }
 
     /// Memory forgot one thing (`memory/forgot_one`): the conversation goes on, and may still hold it,
     /// so the record has none of its words until a fresh one begins.
     pub fn forgot_one(&mut self) {
-        self.held_us = Some(self.began_us);
+        self.held_us = self.held_us.or(Some(self.began_us));
+        self.carried_us = None;
     }
 
     /// Keeps what each step is given and answers in the day's record (contract 0.124), with the
@@ -1541,9 +1562,10 @@ impl Stream {
             Cause::Change => self.cause_id.clone(),
             Cause::Clock => None,
         };
+        self.rows_hold_back();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&step_id(&self.run, id));
-            if !self.care.is_empty() {
+            if self.care {
                 about.care();
             }
             if let Some(began_us) = self.held_us {
@@ -1605,7 +1627,10 @@ impl Stream {
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
-        self.care.append(&mut fresh.care);
+        if fresh.care {
+            self.care = true;
+            self.carried_us = None;
+        }
         self.keep_to_room();
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);

@@ -722,9 +722,7 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.worded |= heard.is_some();
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
-                if care {
-                    fresh.care.push(id.clone());
-                }
+                fresh.care |= care;
                 fresh.line_ids.push(id);
             }
             for message in take(&mut verdicts) {
