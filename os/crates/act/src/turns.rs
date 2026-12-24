@@ -82,7 +82,11 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Task => Some(Device::Tasks),
         ActionKind::Note => Some(Device::Memory),
-        ActionKind::Light | ActionKind::Timer | ActionKind::Call | ActionKind::Intention => None,
+        ActionKind::Light
+        | ActionKind::Timer
+        | ActionKind::Call
+        | ActionKind::Withdraw
+        | ActionKind::Intention => None,
     }
 }
 
@@ -173,6 +177,8 @@ pub enum Ask {
         args: Map<String, Value>,
         priority: Priority,
     },
+    /// Ends the move `of`, which its asker took back.
+    End { id: String, of: String },
     /// Not carried yet: a task, a note. Let go by the bus side until its
     /// part's ask is agreed.
     Other { id: String, kind: ActionKind },
@@ -187,6 +193,7 @@ impl Ask {
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
+            | Self::End { id, .. }
             | Self::Other { id, .. } => id,
         }
     }
@@ -209,6 +216,18 @@ pub enum Taken {
     /// `world_holds`, `not_for_lamp`, `unknown_move`, `empty`, `seen`,
     /// `not_ours`.
     Passed(&'static str),
+}
+
+/// What an act its asker takes back was doing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Withdrawn {
+    /// It waited, and waits no more.
+    Waited(Box<ActRequest>),
+    /// It holds this device: its part ends it, and its outcome frees the
+    /// device.
+    Holds(Device),
+    /// Neither: it has ended, was never asked, or is another's.
+    Over,
 }
 
 /// A turn holding a device.
@@ -623,6 +642,28 @@ impl Turns {
         dropped
     }
 
+    /// The act `id` is no longer wanted by `from`, who asked it. Only its own
+    /// asker takes an act back.
+    pub fn withdraw(&mut self, id: &str, from: ActFrom) -> Withdrawn {
+        let its = |request: &ActRequest| request.id == id && request.from == from;
+        let waited = if let Some(at) = self.following.iter().position(its) {
+            self.following.remove(at)
+        } else if let Some(at) = self.asked.iter().position(its) {
+            self.asked.remove(at)
+        } else if let Some(at) = self.waiting_verdict.iter().position(|(r, _)| its(r)) {
+            self.waiting_verdict.remove(at).map(|(request, _)| request)
+        } else {
+            None
+        };
+        if let Some(request) = waited {
+            return Withdrawn::Waited(Box::new(request));
+        }
+        self.held
+            .iter()
+            .find(|(_, turn)| turn.act.id == id && turn.act.from == from)
+            .map_or(Withdrawn::Over, |(device, _)| Withdrawn::Holds(*device))
+    }
+
     /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
     /// interrupted.
     pub fn speech_cut(&mut self, of: &str) {
@@ -774,7 +815,9 @@ impl Turns {
                 args: Value::Object(action.args.clone().into_iter().collect()),
                 priority,
             }),
-            ActionKind::Talk | ActionKind::Skill | ActionKind::Intention => None,
+            ActionKind::Talk | ActionKind::Skill | ActionKind::Withdraw | ActionKind::Intention => {
+                None
+            }
             ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
                 id,
                 cause,
@@ -1199,6 +1242,39 @@ mod tests {
         // A stop leaves nothing under way and nothing waiting.
         turns.stop(70);
         assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// An asker takes back its own act and no other's: one that waits leaves the queue and the rest
+    /// keep their order; one that holds the head holds it until its outcome comes.
+    #[test]
+    fn an_asker_takes_back_its_own_act_waiting_or_under_way() {
+        let mut turns = Turns::new();
+        for (id, what) in [("a1", "happy_wiggle"), ("a2", "nod"), ("a3", "bob")] {
+            let mut act = req(id, id, "talk", "body", what);
+            act.asked_by = Some(id.into());
+            turns.request(&act, &open(), &unjudged, 0);
+        }
+        let talk = ActFrom::Talk;
+        assert_eq!(turns.withdraw("a2", ActFrom::Thought), Withdrawn::Over);
+        assert!(
+            matches!(turns.withdraw("a2", talk), Withdrawn::Waited(act) if act.id == "a2"),
+            "it waited"
+        );
+        assert_eq!(turns.withdraw("a2", talk), Withdrawn::Over);
+        assert_eq!(turns.withdraw("a1", talk), Withdrawn::Holds(Device::Head));
+        assert_eq!(turns.now().head.now.unwrap().id, "a1", "until it has ended");
+        turns.outcome("a1", &Went::Cut, &open(), 1);
+        let done = turns.poll(&open(), &unjudged, 1);
+        assert!(
+            matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "a3"),
+            "{done:?}"
+        );
+        // One waiting for its line's verdict is taken back too.
+        let mut answer = req("s1-0", "s1", "thought", "talk", "it is noon");
+        answer.action.answers = Some("line-9".into());
+        assert_eq!(turns.request(&answer, &open(), &unjudged, 2), Taken::Waits);
+        let taken = turns.withdraw("s1-0", ActFrom::Thought);
+        assert!(matches!(taken, Withdrawn::Waited(_)), "{taken:?}");
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a

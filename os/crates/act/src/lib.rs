@@ -148,7 +148,7 @@ impl Ended {
                 (Actor::Actions, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
-            ActionKind::Note | ActionKind::Intention => return None,
+            ActionKind::Note | ActionKind::Withdraw | ActionKind::Intention => return None,
         };
         Some(Self {
             ask: request.id.clone(),
@@ -371,6 +371,10 @@ impl Act {
                     continue;
                 }
             };
+            if request.action.kind == ActionKind::Withdraw {
+                let _ = self.withdraw(&request, now_us);
+                continue;
+            }
             if request.when.is_some() {
                 let taken = self
                     .phrases
@@ -505,6 +509,20 @@ impl Act {
             self.reply(call, refused("not_carried"));
             return;
         }
+        if request.action.kind == ActionKind::Withdraw {
+            match self.withdraw(&request, now_us) {
+                Ok(true) => self.asking.push((request.id, call)),
+                Ok(false) => self.reply(
+                    call,
+                    ActAskReply {
+                        turn: "given".into(),
+                        ..ActAskReply::default()
+                    },
+                ),
+                Err(why) => self.reply(call, refused(why)),
+            }
+            return;
+        }
         let taken = self.weigh(&request, gate, now_us);
         // The part's own answer is the asker's, but the light has none: the
         // ring is told on a topic.
@@ -528,6 +546,39 @@ impl Act {
         } else {
             self.reply(call, reply);
         }
+    }
+
+    /// An asker takes back an act of its own (`what`, its id). One that waits
+    /// is let go, and told `withdrawn`; a move under way is ended by the body,
+    /// whose outcome says so. Whether its part still has to answer, or why it
+    /// can't be taken back: `over`, or `not_carried` for a talk or a run
+    /// under way, which their parts can't end by its id yet.
+    fn withdraw(&mut self, request: &ActRequest, now_us: u64) -> Result<bool, &'static str> {
+        let id = request.action.what.as_str();
+        let marked = self.phrases.withdraw(id, request.from);
+        let timer = self.timers.withdraw(id, request.from);
+        let waited = match marked.or(timer) {
+            Some(waited) => turns::Withdrawn::Waited(Box::new(waited)),
+            None => self.turns.withdraw(id, request.from),
+        };
+        let done = match waited {
+            turns::Withdrawn::Waited(waited) => {
+                self.tell(&waited, "passed", Some("withdrawn"), now_us);
+                Ok(false)
+            }
+            turns::Withdrawn::Holds(turns::Device::Head) => {
+                self.parts.send(turns::Ask::End {
+                    id: request.id.clone(),
+                    of: id.to_owned(),
+                });
+                Ok(true)
+            }
+            turns::Withdrawn::Holds(_) => Err("not_carried"),
+            turns::Withdrawn::Over => Err("over"),
+        };
+        let turn = if done.is_ok() { "given" } else { "passed" };
+        self.tell(request, turn, done.err(), now_us);
+        done
     }
 
     /// `act/ask`'s answer to its asker.
@@ -873,6 +924,10 @@ pub fn decision(
     opening: pai_msgs::Opening,
 ) -> Option<pai_msgs::ImpulseDecision> {
     use pai_msgs::{DecisionTo, ImpulseVerdict};
+    // Taking an act back is no choice to act.
+    if request.action.kind == ActionKind::Withdraw {
+        return None;
+    }
     let (verdict, why) = match turn {
         "given" => (ImpulseVerdict::Go, "given"),
         "follows" | "waits" => (ImpulseVerdict::Wait, turn),
@@ -1129,9 +1184,10 @@ impl Parts {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
-            turns::Ask::Move { .. } | turns::Ask::Light { .. } | turns::Ask::Other { .. } => {
-                &self.body
-            }
+            turns::Ask::Move { .. }
+            | turns::Ask::End { .. }
+            | turns::Ask::Light { .. }
+            | turns::Ask::Other { .. } => &self.body,
         };
         let _ = part.send(ask);
     }
@@ -1247,6 +1303,13 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
             .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.body)
+        }
+        Ask::End { id, of } => {
+            let reply = held(clients.body, || {
+                Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
+            })
+            .and_then(|client| client.call(&id, &json!({"id": id, "end": of}), ACT_WAIT));
             taken(reply, clients.body)
         }
         Ask::Skill {
@@ -1421,6 +1484,13 @@ struct Running {
 }
 
 impl Timers {
+    /// The timer `id`, which its asker `from` takes back before it is judged.
+    fn withdraw(&mut self, id: &str, from: pai_msgs::ActFrom) -> Option<ActRequest> {
+        let its = |(request, _): &(ActRequest, u64)| request.id == id && request.from == from;
+        let at = self.waiting.iter().position(its)?;
+        self.waiting.remove(at).map(|(request, _)| request)
+    }
+
     /// The timers judged now, each with why it isn't set, if it isn't. The stream thinks on after it
     /// set one, and may ask it again: one with the label of a timer still running is that one.
     fn due(
@@ -1828,6 +1898,53 @@ mod tests {
         assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
         let said = heard(&mut act, second + 2).expect("said on the change");
         assert_eq!(said.head.now.map(|act| act.id).as_deref(), Some("9-0"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A mark taken back before its phrase ends once, `withdrawn`; taken back again it is `over`,
+    /// and so is another asker's.
+    #[test]
+    fn an_act_taken_back_ends_once_as_withdrawn() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-wd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut heard = bus
+            .subscribe_typed(
+                pai_msgs::RobotOutcome::TOPIC,
+                "test",
+                pai_msgs::RobotOutcome::TYPE,
+            )
+            .unwrap();
+        let ask = |value: Value| -> ActRequest {
+            let request: ActRequest = serde_json::from_value(value).unwrap();
+            assert_eq!(request.check(), Ok(()));
+            request
+        };
+        let laugh = ask(
+            json!({"id": "m1", "at_us": 5, "cause": "line-1", "from": "talk",
+            "action": {"kind": "body", "what": "laugh"}, "when": {"of": "line-1", "mark": "m"}}),
+        );
+        assert_eq!(act.phrases.wait(&laugh, 5), None);
+        let back = |id: &str, from: &str| {
+            ask(json!({"id": id, "at_us": 6, "from": from,
+                "action": {"kind": "withdraw", "what": "m1"}}))
+        };
+        assert_eq!(act.withdraw(&back("w0", "thought"), 6), Err("over"));
+        assert_eq!(act.withdraw(&back("w1", "talk"), 7), Ok(false));
+        assert_eq!(act.withdraw(&back("w2", "talk"), 8), Err("over"));
+        let end: pai_msgs::RobotOutcome = heard
+            .recv(Duration::ZERO)
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            (end.ask.as_str(), end.outcome, end.why.as_deref()),
+            ("m1", Went::Dropped, Some("withdrawn"))
+        );
+        assert!(heard.recv(Duration::ZERO).unwrap().is_none(), "once");
         let _ = std::fs::remove_dir_all(&root);
     }
 

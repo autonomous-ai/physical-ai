@@ -54,6 +54,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `what` is a name or short text: the move, the light's word, what to say,
   the skill. `args` are its settings (a light's `level`, a skill's
   arguments). `answers` is for a `talk` only: the line it answers.
+- `kind: withdraw` takes back an act its asker no longer wants, by that act's id
+  in `what`. Waiting, it leaves its queue and ends `dropped`, `withdrawn`; a move
+  under way is ended by the body. A talk or a run under way can't be yet
+  (`not_carried`), nor a light or a timer already set (`over`).
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.

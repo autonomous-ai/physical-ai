@@ -106,6 +106,9 @@ pub enum ActionKind {
     /// `actions/call`. `what` is its name (`set_volume`), `args` its
     /// arguments. The talker's, never a step's.
     Call,
+    /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
+    /// that act's own id. Waiting, it leaves its queue; a move under way ends.
+    Withdraw,
 }
 
 /// One action of a step.
@@ -133,6 +136,9 @@ impl StepAction {
                 return invalid("only a talk answers a line".into());
             }
             check_id("answers", line)?;
+        }
+        if self.kind == ActionKind::Withdraw {
+            check_id("the act withdrawn", &self.what)?;
         }
         if self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
