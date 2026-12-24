@@ -845,6 +845,19 @@ grep -q -- "--gaze $GAZE" "$ENV_FILE" || fail "4d: --gaze $GAZE is not in lamp.e
   jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
 rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 
+# A stand SHOULDER,ELBOW,PITCH from lamp.env's rest, said as lamp-body takes it: PITCH,ROLL,YAW,SHOULDER,ELBOW.
+low_stand() {
+  python3 - "$ENV_FILE" "$1" <<'PY'
+import re, sys
+env, off = sys.argv[1], [int(x) for x in sys.argv[2].split(",")]
+line = next(l for l in open(env) if l.startswith("BODY_POSES="))
+get = lambda k: [int(x) for x in re.search(rf"--{k} ([0-9,]+)", line).group(1).split(",")]
+home, fold, stand = get("home"), get("folded-arm"), get("stand")
+new = [home[0] + off[2], stand[1], stand[2], fold[0] + off[0], fold[1] + off[1]]   # PITCH,ROLL,YAW,SHOULDER,ELBOW
+assert all(0 <= v <= 4095 for v in new), new
+print(",".join(map(str, new)))
+PY
+}
 # Lamp body v2 in lampOS (kyle-aus, 24 Dec: lamp-bde1 stood on the v1 stand, its head to the table): BODY_V2=yes
 # writes the lower stand the stress holds (BODY_V2_LOWER, offsets from rest: the head pitched up) and --body v2
 # (the servos let go when folded), when this lampOS's body takes them: its --help names --body v2, and a stand
@@ -856,17 +869,7 @@ if [[ ${BODY_V2:-no} == yes ]]; then
   [[ -L $ENV_FILE ]] && ENV_FILE=$(readlink -f "$ENV_FILE")   # sed -i would replace the link, not the file behind it
   bbin=$(systemctl show -p ExecStart --value lamp-body | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2)
   if [[ -x $bbin ]] && "$bbin" --help 2>&1 | grep -q -- '--body v2'; then
-    v2s=$(python3 - "$ENV_FILE" "${BODY_V2_LOWER:-431,1,-994}" <<'PY'
-import re, sys
-env, off = sys.argv[1], [int(x) for x in sys.argv[2].split(",")]
-line = next(l for l in open(env) if l.startswith("BODY_POSES="))
-get = lambda k: [int(x) for x in re.search(rf"--{k} ([0-9,]+)", line).group(1).split(",")]
-home, fold, stand = get("home"), get("folded-arm"), get("stand")
-new = [home[0] + off[2], stand[1], stand[2], fold[0] + off[0], fold[1] + off[1]]   # PITCH,ROLL,YAW,SHOULDER,ELBOW
-assert all(0 <= v <= 4095 for v in new), new
-print(",".join(map(str, new)))
-PY
-) || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
+    v2s=$(low_stand "${BODY_V2_LOWER:-431,1,-994}") || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
     grep -q -- "--stand $v2s" "$ENV_FILE" && grep -q -- '--body v2' "$ENV_FILE" ||
       { cp -p "$ENV_FILE" "$ENV_FILE.before-v2-stand-$(date +%Y%m%d%H%M%S)" &&
         sed -i -E "/^BODY_POSES=/{s/--stand [0-9,]+/--stand $v2s/; / --body v2/!s/\"\$/ --body v2\"/}" "$ENV_FILE"; }
@@ -875,7 +878,18 @@ PY
   else
     rec "BODY_V2_STAND=not written: this lampOS's lamp-body has no --body v2, the v1 stand stays"
     if [[ -f /etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf ]]; then
-      rec "BODY_V2_STAND=the kit's own lamp-body (tools/body-v2) holds the lower stand"
+      # tools/body-v2 wrote its poses once, from the lamp.env of that day. After a calibration they count from a rest that is
+      # gone: written again as its install.sh writes them, before the body may start, and its put.sh has to check the stand.
+      bv2=/opt/hw-first/body-v2/stand.env
+      v2s=$(low_stand 431,1,-994) || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
+      poses=$(grep '^BODY_POSES=' "$ENV_FILE" | sed -E "s/--stand [0-9,]+/--stand $v2s/")
+      if [[ $(cat "$bv2" 2>/dev/null) == "$poses" ]]; then
+        rec "BODY_V2_STAND=the kit's own lamp-body (tools/body-v2) holds the lower stand"
+      else
+        echo "$poses" >"$bv2.new" && chmod 644 "$bv2.new" && mv "$bv2.new" "$bv2" || fail "body v2: $bv2 is from before this calibration and could not be written again"
+        rec "BODY_V2_STAND=$v2s (the kit's own lamp-body, tools/body-v2: its poses were from another calibration and are written again)"
+        not_tested+=("the lower stand in lampOS: tools/body-v2 was put on before the last calibration, so its stand is new: put.sh $ID IP on, again")
+      fi
     else
       not_tested+=("the lower stand in lampOS: build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold it, so this v2 arm stands on the v1 stand, its head to the table")
     fi
