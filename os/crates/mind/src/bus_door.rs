@@ -539,11 +539,12 @@ pub fn note_open(who: &str, session: &str) -> Value {
     })
 }
 
-/// TEST ONLY: what a person's note holds beside its habits (its `facts`, `about` and `summary`),
-/// quoted as the voice tells a known person's note (`pai-voice` `remember.rs` `session_note`'s
-/// second snapshot, with its `FACT_DAY_RULE`, `ABOUT_RULE` and `SUMMARY_RULE`, and without its
-/// habits, as `without_habits`), worded for the one note the mind opens. Nothing when it holds
-/// none of them, or when the quoted note is over [`TEST_NOTE_BYTES`], the open's own cap.
+/// TEST ONLY: what a person's note holds beside its habits (its `facts`, `about`, `summary` and
+/// `learned`), quoted as the voice tells a known person's note (`pai-voice` `remember.rs`
+/// `session_note`'s second snapshot, with its `FACT_DAY_RULE`, `ABOUT_RULE` and `SUMMARY_RULE`,
+/// and without its habits, as `without_habits`), worded for the one note the mind opens. Nothing
+/// when it holds none of them, or when the quoted note is over [`TEST_NOTE_BYTES`], the open's
+/// own cap.
 // ponytail: a fact's day stays as the store writes it (YYYY-MM-DD), not the voice's
 // `day_said` words; the rule and the prompt's own date carry it.
 pub fn known_note(theirs: Option<&Value>) -> String {
@@ -560,7 +561,7 @@ pub fn known_note(theirs: Option<&Value>) -> String {
     let facts = quoted["facts"].as_array().map_or(&[][..], Vec::as_slice);
     let about = quoted["about"].is_string();
     let summary = quoted["summary"].is_string();
-    if facts.is_empty() && !about && !summary {
+    if facts.is_empty() && !about && !summary && !quoted["learned"].is_array() {
         return String::new();
     }
     let dated = facts.iter().any(|fact| fact["on"].is_string());

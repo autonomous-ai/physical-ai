@@ -5393,7 +5393,7 @@ fn a_test_speakers_note_facts_about_and_summary_are_told_before_their_habits() {
     assert_eq!(asks[0]["max_bytes"], 16_384);
 }
 
-/// TEST ONLY: a note with none of facts, about or summary tells nothing, nor one past the open's
+/// TEST ONLY: a note with none of facts, about, summary or learned tells nothing, nor one past the open's
 /// 16,384-byte cap; a dated fact brings the day's rule, and only the parts it holds their rules.
 #[test]
 fn a_test_speakers_note_is_told_only_with_something_in_it_and_within_its_cap() {
@@ -5415,6 +5415,10 @@ fn a_test_speakers_note_is_told_only_with_something_in_it_and_within_its_cap() {
     let about = of(json!({"facts": [], "about": "A tailor."}));
     let told = bus_door::known_note(Some(&about));
     assert!(told.contains("Its \"about\"") && !told.contains("Its \"summary\""));
+    // A note whose only content is learned is still told.
+    let learned_only = of(json!({"facts": [], "learned": [{"text": "plays the cello"}]}));
+    let told = bus_door::known_note(Some(&learned_only));
+    assert!(told.contains("plays the cello"), "{told}");
     // At the cap told; one byte over, nothing.
     let at = |bytes: usize| {
         let empty = json!({"facts": [], "summary": ""}).to_string().len();
