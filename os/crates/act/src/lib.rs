@@ -947,6 +947,15 @@ impl Act {
                         what: "light".to_owned(),
                     };
                     self.end(ended, Went::Failed, "not_sent", now_us);
+                } else if back && !mood {
+                    // Given back with no id, so the ring tells no end of it.
+                    let ended = Ended {
+                        ask: id,
+                        cause,
+                        who: pai_msgs::Actor::Light,
+                        what: "light".to_owned(),
+                    };
+                    self.end(ended, Went::Did, "", now_us);
                 }
             }
             ask => {

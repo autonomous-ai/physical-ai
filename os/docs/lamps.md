@@ -48,7 +48,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 
 Nothing between lamps is signed. Anyone on the network can send a message under any name, and read every one. So:
 
-- **An invitation names a move and a light, one of each at most,** by names this lamp already has. Never words to say, a skill, a task, a note, a function or a timer. `pai-act` checks it again before it starts.
+- **An invitation names a move and a light, one of each at most,** by names this lamp already has. Never `settle`, which only gives a lamp's own light back. Never words to say, a skill, a task, a note, a function or a timer. `pai-act` checks it again before it starts.
 - **A text is one plain line.** Control characters, line ends and hidden marks become spaces. The minds are told it as something another lamp said, never as a person's words or an order.
 - **It listens on the lamp's own physical network alone,** and what comes in is bounded: its size, how much a second, and how much is kept.
 - **None of it leaves the lamp by another way.** The topics are on `STAYS_ON_THE_LAMP`, no skill reads them, and only `pai-act` may ask.

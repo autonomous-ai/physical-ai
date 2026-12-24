@@ -124,6 +124,16 @@ impl LampsAct {
             }
         }
         check_line("what", &self.what, LAMPS_WHY_MOST)?;
+        // Each lamp would give back only what it asked for itself: nothing to see together.
+        let word = self
+            .what
+            .trim()
+            .trim_end_matches(|c: char| c.is_ascii_punctuation());
+        if self.kind == LampsActKind::Light && word.eq_ignore_ascii_case("settle") {
+            return invalid(
+                "`settle` gives a lamp's own light back: nothing to do together".into(),
+            );
+        }
         self.action().check()
     }
 
@@ -770,5 +780,22 @@ mod tests {
             &plan,
             json!({"state": "off", "why": "person"})
         )));
+    }
+
+    #[test]
+    fn settle_is_nothing_to_do_together() {
+        for what in ["settle", " Settle. "] {
+            let act = LampsAct {
+                kind: LampsActKind::Light,
+                what: what.into(),
+                args: BTreeMap::new(),
+            };
+            assert!(LampsAct::check_all(&[act]).is_err(), "{what:?}");
+        }
+        let asked = act(
+            "light",
+            json!({"do": "invite", "light": {"what": "settle"}}),
+        );
+        assert!(LampsAsk::of("a1", &asked).is_err());
     }
 }

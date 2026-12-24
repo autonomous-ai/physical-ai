@@ -186,6 +186,7 @@ fn a_call_becomes_one_act_or_a_code() {
         (json!({"do": "invite", "move": "rm -rf"}), "unknown_move"),
         (json!({"do": "invite"}), "unknown_move"),
         (json!({"do": "invite", "light": "strobe"}), "unknown_move"),
+        (json!({"do": "invite", "light": "settle"}), "unknown_move"),
         (json!({"do": "join"}), "no_code"),
         (json!({"do": "run", "code": "x"}), "do_what"),
         (json!({}), "do_what"),

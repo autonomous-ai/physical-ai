@@ -515,4 +515,29 @@ mod tests {
             }
         }
     }
+
+    /// A light given back goes to the ring with no id, so only this layer can
+    /// tell its end: without one, what asked for it waits for ever.
+    #[test]
+    fn a_light_given_back_ends_as_it_is_sent() {
+        let (root, bus, mut act, _lamps) = unanswered("lamps-settle");
+        let mut ends = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+            .unwrap();
+        let settle = request(
+            json!({"id": "5f2a-light", "at_us": 1, "cause": "s1", "from": "thought",
+            "action": {"kind": "light", "what": "settle"}}),
+        );
+        let now = pai_ipc::monotonic_us();
+        let gate = act.gate(now);
+        let taken = act.turns.request(&settle, &gate, &|_| None, now);
+        act.taken(&settle, taken, now);
+        let mut told = Vec::new();
+        while let Ok(Some(message)) = ends.recv(Duration::ZERO) {
+            let end: RobotOutcome = message.parse().unwrap();
+            told.push((end.ask, end.outcome, end.why));
+        }
+        assert_eq!(told, [("5f2a-light".to_owned(), Went::Did, None)]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
