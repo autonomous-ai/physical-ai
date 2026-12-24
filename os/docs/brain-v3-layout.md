@@ -65,15 +65,16 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.101 | a raised hand: `world/state`'s `seen {raised_hand_ms_ago}` for 60 s, and `hand_raised` on `world/events` once each time a hand goes up, from the eyes' `humans/gestures`. Not where, how sure, or who | the 23 Dec build | Scholes | #12782 | yes, #12796 |
 | 0.102 | music is playing, in `world/state`, from `ears/classes` (the PM's 23:49, point 6) | the 23 Dec build | World | #12787 | yes |
 | 0.103 | a strong moment kept for good: `pai-thought` hands `pai-memory` its picture and the full description (the PM's 23:49, point 5) | the 23 Dec build | Core Loop-140c, Brain Loop | #12812 | yes |
-| 0.104 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | | no |
+| 0.104 | `camera/glimpse`'s answer gains `changed_pct`, how much of the picture changed since the last one, so the stream's model gets five pictures when something moves and one when nothing does (the PM's 23:49, point 5) | the 24 Dec build | Mood | #12803 | yes |
 | 0.105 | `memory/forget`: a person asks the lamp to forget something ("forget about the party"), and `pai-mind` asks `pai-memory` to drop it | I | Brain Loop | #12812 | yes |
 | 0.106 | a short sudden sound: `sudden_sound` on `world/events`, from `ears/sudden`, so the stream steps on it | the 24 Dec build | Quiet 2 | #12806 | yes |
 | 0.107 | the v1 lamp's eight dances, each asked for by its name | the 24 Dec build | Builder #2 | #12806 | yes |
 | 0.108 | `memory/forgot_one`: `pai-memory` tells the programs that keep a person's words of their own that one thing was forgotten, so they drop it too | I | Builder 2b | #12812 | yes |
 | 0.109 | the stream offers a task or a timer, and it starts only on a person's yes | I | World, Quiet 2 | #12812 | yes |
 | 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | waits for the PM's yes | no |
+| 0.111 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | its first number, 0.104, had landed with another change | no |
 
-The next free number is 0.111: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.112: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 
