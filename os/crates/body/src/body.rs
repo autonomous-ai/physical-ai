@@ -9113,6 +9113,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 awake_until = Some(now + up.awake);
                 woke_for_gesture = true;
             }
+            // A move whose turn `pai-act` gave waits for the lamp to stand however long that takes, so the
+            // window it opened stays open for the whole of it.
+            if let Some((clip, _)) = pending.filter(|(clip, _)| from_outside(clip))
+                && crate::claims::in_turn(pending_by.1)
+                && !kept_down
+            {
+                let needed = now + Duration::from_micros(clip.duration_within_us(stretch));
+                if awake_until.is_none_or(|until| until < needed) {
+                    awake_until = Some(needed);
+                    if let Some((_, opened)) = pending_window.as_mut() {
+                        *opened = awake_until;
+                    }
+                }
+            }
             let awake = awake_until.is_some_and(|until| now < until);
             let mut wanted = if leaving.is_none() && awake && !kept_down {
                 asked_now
@@ -10345,7 +10359,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.gestures += 1;
                 began_woke = Some(pending_woke);
             }
+            let turn = from_outside(clip) && crate::claims::in_turn(pending_by.1);
+            if turn && pending.is_some() && !ready && !awake_now {
+                // It isn't to stand now, for a reason of its own: resting, sat down, stopping.
+                pending = None;
+                gesture_fates.push_told(
+                    (clip.name, crate::moves::CANT_STAND),
+                    Told {
+                        source: pending_by.1,
+                        by: None,
+                    },
+                );
+            }
             if pending.is_some()
+                && !turn
                 && (!ready || yielding)
                 && !asked_now.held_still
                 && now.saturating_sub(since) >= GESTURE_WAIT

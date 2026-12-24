@@ -5260,6 +5260,10 @@ body then weighs no rank between the two. It checks that this is what plays, or 
 - **The look on a call is there:** it is dropped, why `held`, and may be asked again once `body/now` says the look is over.
 - **It names an ask that has ended:** that counts as null.
 
+A move asked with `instead` waits for the lamp to stand for as long as that takes, and the lamp stays up
+for it; only its claim ends the wait. When the lamp isn't to stand now (it rests after a strain, sits, or is
+stopping), the move ends at once as `failed`, why `not_standing`. An ask without `instead` still waits 3 s.
+
 While a move asked with `instead` plays, one that comes by the mood socket or `body/request` is dropped as
 `playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without
 `instead` over another ask's move is ranked by its claim, as before.

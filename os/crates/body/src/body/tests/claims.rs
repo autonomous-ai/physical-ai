@@ -2022,3 +2022,78 @@ fn an_ask_refused_at_the_door_ends_once_as_dropped() {
     let more = f.outcomes.recv(Duration::from_millis(100)).unwrap();
     assert!(more.is_none(), "one end each, and none for one taken");
 }
+
+/// How a nod by `pai-act` ends when, from its ask on, the stand asked of the lamp is `share` at each
+/// moment since: `(outcome, why)`.
+fn a_nod_as_it_stands(
+    instead: bool,
+    share: impl Fn(Duration) -> Option<f32>,
+) -> (Went, Option<String>) {
+    let mut f = Fixture::new("pai-act.service");
+    let mut body = json!({"id": "nod-1", "cause": "line-1", "move": "nod", "claim": {
+        "source": "mind", "priority": "skill",
+        "clock_id": pai_bus::kernel_boot_id().unwrap(),
+        "until_us": pai_bus::monotonic_us() + 25_000_000}});
+    if instead {
+        body["instead"] = Value::Null;
+    }
+    let reply = f.client.call("nod-1", &body, Duration::from_secs(2));
+    assert_eq!(reply.unwrap()["accepted"], true);
+    let mut nod = f.door.borrow().take();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(28));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let asked_at = Duration::from_secs(9);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let now = time.get();
+            let mut asked = Asked {
+                deadlines: f.door.borrow().deadlines(),
+                stand_share: now.checked_sub(asked_at).and_then(&share),
+                ..Asked::default()
+            };
+            if now >= asked_at
+                && let Some((clip, by, source)) = nod.take()
+            {
+                asked.gesture = Some(clip);
+                return (asked, by, Some(source));
+            }
+            (asked, Priority::Conversation, None)
+        },
+        |g| f.door.borrow_mut().step(g, &[]),
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    let end = f.next();
+    assert_eq!(end.ask, "nod-1");
+    (end.outcome, end.why)
+}
+
+/// Stage 1, seam 1: a move whose turn has come isn't thrown away because the lamp takes long to
+/// stand. It waits until it stands, and is told as failed if the lamp isn't to stand at all.
+#[test]
+fn a_move_whose_turn_came_waits_until_the_lamp_stands() {
+    // Up and down for 8 s, never still, then left at its height.
+    let restless = |since: Duration| {
+        let share = if (since.as_millis() / 400).is_multiple_of(2) {
+            0.4
+        } else {
+            1.0
+        };
+        (since < Duration::from_secs(8)).then_some(share)
+    };
+    assert_eq!(a_nod_as_it_stands(true, restless), (Went::Did, None));
+    assert_eq!(a_nod_as_it_stands(false, restless).0, Went::Dropped);
+    let down = |_| Some(0.0);
+    assert_eq!(
+        a_nod_as_it_stands(true, down),
+        (Went::Failed, Some("not_standing".to_owned()))
+    );
+}

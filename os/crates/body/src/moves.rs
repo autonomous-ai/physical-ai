@@ -276,6 +276,8 @@ pub(crate) enum Instead {
 
 /// Another ask's move holds the head than the one an ask named ([`Instead`]).
 pub(crate) const TURN_TAKEN: &str = "dropped: the head is another ask's turn";
+/// Said of a move whose turn came while the lamp can't stand up for it.
+pub(crate) const CANT_STAND: &str = "dropped: the lamp can't stand up now";
 /// Said of a move whose place an ask took by its [`Instead`], before its way home.
 pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
 /// The look on a call holds it, a reflex outside the turns.

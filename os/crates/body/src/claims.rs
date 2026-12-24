@@ -372,6 +372,8 @@ fn reason(why: &str) -> &'static str {
         "collides"
     } else if [moves::REPLACED, moves::HANDED_ON, moves::TURN_OVER].contains(&why) {
         "replaced"
+    } else if why == moves::CANT_STAND {
+        "not_standing"
     } else if why == moves::TURN_TAKEN {
         BodyMoveRequest::PLAYING
     } else if why.contains("servo reads in a row were missed") {
@@ -457,7 +459,7 @@ impl Ledger {
                     since: at,
                 }
             };
-            let outcome = if reason(why) == "servo" {
+            let outcome = if reason(why) == "servo" || why == moves::CANT_STAND {
                 Went::Failed
             } else if interrupted {
                 Went::Cut

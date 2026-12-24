@@ -306,6 +306,8 @@ và lệnh giữ của nó theo đồng hồ ấy.
   không so thứ hạng, chỉ xem đúng động tác ấy có đang chạy không. Đúng thì động tác mới chạy: hòa vào động tác cũ nếu
   nó đang trên đường về, còn không thì động tác cũ lui ra nhẹ nhàng trước (`cut`, lý do `replaced`). Nếu động tác của
   yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
+- **Chờ đèn đứng dậy:** động tác có `instead` chờ đến khi đèn đứng xong, không giới hạn 3 s; chỉ claim của nó
+  kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
 - **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
