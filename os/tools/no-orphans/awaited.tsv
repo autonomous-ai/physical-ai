@@ -10,3 +10,4 @@ humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner take
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
 act/ask	caller	Core Loop-88a8's talker: its move, run_skill and settings ask here (seam 1, #12821)
 thought/attends	reader	none since pai-attention reads it in world/state's mind (24 Dec 2026): Quiet 2 takes the topic out with thought/now, once pai-act reads the world (0.152, #12831)
+thought/now	reader	none since pai-act reads world/state's mind (0.152): the topic goes with thought/attends, once pai-attention reads it there too (Quiet 2)

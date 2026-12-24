@@ -441,6 +441,23 @@ fn what_the_mind_says_back_is_told_as_it_said_it_until_it_is_gone() {
     assert_eq!(gone.mind, run.world.view(T0 + 60 * s, false).mind);
 }
 
+/// A mind that hasn't spoken since `pai-world` began isn't known at first: a world that starts again
+/// would else call a mind gone that thinks, and the lamp would fold in front of someone. Silent for as
+/// long as its word lasts, it is gone as any other.
+#[test]
+fn a_mind_not_heard_yet_is_unknown_and_then_gone() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    assert_eq!(run.world.view(T0, false).mind, None);
+    assert_eq!(run.world.view(T0 + 3 * s, false).mind, None);
+    let gone = run.world.view(T0 + 3 * s + MS, false).mind.unwrap();
+    assert_eq!(
+        (gone.why.as_deref(), gone.since_us),
+        (Some("gone"), T0 + 3 * s)
+    );
+    assert_eq!(run.world.view(T0 + 60 * s, false).mind, Some(gone));
+}
+
 /// `body/hand` from the body is `self.hand` (contract 0.10): pushed or
 /// not, since when on this clock, and null once the body has said nothing
 /// for [`HAND_US`]. A push and a let-go seen against a fresh reading are
@@ -2420,6 +2437,8 @@ fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
         let view = serde_json::to_value(run.world.view(at, false)).unwrap();
         view["heard"]["music_style_guess_best_first"].clone()
     };
+    // Watched from the start: a mind never heard is gone by then, and no news later.
+    run.world.view(T0, false);
     let first = json!(["jazz", "classical", "rock", "hip_hop"]);
     song(&mut run, T0, T0 + 5 * S, json!([]));
     song(&mut run, T0 + 5 * S + 500 * MS, T0 + 9 * S, first.clone());
