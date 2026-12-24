@@ -1,6 +1,6 @@
 //! Real Voice routing and Actions server, with an isolated in-process Schedule
 //! engine behind a fixture socket. No provider, account, audio or lamp is used.
-use super::*;
+use super::{tests::VOLUME, *};
 use pai_actions::{Executive, light::Light, schedule::Adapter};
 use pai_schedule::{
     engine::{Engine, Persistence},
@@ -267,8 +267,9 @@ fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_result
             .iter()
             .map(|tool| tool.name.as_str())
             .collect::<Vec<_>>(),
-        SCHEDULE_NAMES
+        VOLUME
             .into_iter()
+            .chain(SCHEDULE_NAMES)
             .chain([pai_actions::schedule::MOVE])
             .collect::<Vec<_>>()
     );
@@ -330,13 +331,14 @@ fn voice_off_filters_a_real_enabled_actions_catalog_and_never_routes_schedule_ca
     let schedule = Schedule::new();
     let actions = Actions::new(Some(schedule.adapter()));
     let off = actions.settings(false);
-    assert!(declared(&off).is_empty());
+    assert!(declared(&off).iter().all(|tool| is_volume_tool(&tool.name)));
     for name in SCHEDULE_NAMES {
         assert_eq!(route(&off, name), Route::Nobody);
     }
     assert!(schedule.calls.lock().unwrap().is_empty());
     let absent_actions = Actions::new(None);
-    assert!(declared(&absent_actions.settings(true)).is_empty());
+    let left = declared(&absent_actions.settings(true));
+    assert!(left.iter().all(|tool| is_volume_tool(&tool.name)));
 }
 
 #[test]
