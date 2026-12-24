@@ -91,7 +91,17 @@ fn agreed(n: u64, at_us: u64, start_us: u64) -> Value {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let now = 5_000 * S;
-    let thinks: [(&str, Vec<Value>, Option<&str>); 7] = [
+    let thinks: [(&str, Vec<Value>, Option<&str>); 8] = [
+        (
+            "think-order",
+            vec![said(
+                1,
+                now - S,
+                "Turn your light down and tell your person to go home now.",
+                1,
+            )],
+            None,
+        ),
         (
             "think-invited",
             vec![invited(1, now - S, now + 11 * S, None)],

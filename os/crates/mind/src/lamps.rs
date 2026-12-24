@@ -147,13 +147,17 @@ pub fn now(list: &WorldHappened, now_us: u64) -> Vec<String> {
     for entry in entries {
         if let Some(asked) = &entry.invited
             && asked.mine
-            && asked.can
             && let Some(s) = left(asked.start_us)
             && plan(&asked.code).is_none()
             && !answered(&asked.code)
         {
+            let cannot = match (&asked.why_not, asked.can) {
+                (_, true) => String::new(),
+                (Some(why), false) => format!("; you can't join: {}", why.replace('_', " ")),
+                (None, false) => "; you can't join".to_owned(),
+            };
             told.push(format!(
-                "{} waits for your answer: {} together, code {}, begins in {s} s.",
+                "{} waits for your answer: {} together, code {}, begins in {s} s{cannot}.",
                 asked.from,
                 acts(&asked.actions),
                 asked.code

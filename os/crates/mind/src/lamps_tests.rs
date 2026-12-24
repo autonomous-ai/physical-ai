@@ -103,7 +103,10 @@ fn an_invitation_waits_until_it_is_answered_agreed_or_begun() {
         ["lamp-ee17 waits for your answer: happy wiggle together, code ab12, begins in 8 s."]
     );
     assert!(now(&open, 20_000_000).is_empty());
-    assert!(now(&list(vec![invited(8, false)]), 9_000_000).is_empty());
+    assert!(
+        now(&list(vec![invited(8, false)]), 9_000_000)[0]
+            .ends_with("begins in 11 s; you can't join: clock not set.")
+    );
     let mut answered = entry(9, WorldEventKind::Outcome);
     answered.went =
         serde_json::from_value(json!({"who": "lamps", "what": "decline.ab12", "outcome": "did"}))
