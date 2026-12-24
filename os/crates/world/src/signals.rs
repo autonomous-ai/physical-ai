@@ -4,7 +4,8 @@ use pai_msgs::{
     AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent,
     ControlsState, FacesAged, HandHeld, HeadPet, HearingTurn, Light, MindState, MoodState,
     NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp, StopAsked,
-    StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
+    StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState, TurnState, VoiceMute,
+    VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -17,6 +18,15 @@ pub struct Signals {
     mood_at: u64,
     camera_at: u64,
     mind_at: u64,
+    /// The talk's newest word, when it came, and since when it is about that line.
+    talk: TalkState,
+    talk_at: u64,
+    talk_since: u64,
+    /// The line the voice answers, since when, and when it last said so.
+    voice: Option<(String, u64)>,
+    voice_at: u64,
+    /// Memory last forgot then: no words from before it are told.
+    forgot_us: u64,
     mute_at: u64,
     /// The line a stop was last told of: its verdict read again is no second stop.
     stopped_line: Option<String>,
@@ -229,6 +239,57 @@ impl Signals {
         }
     }
 
+    pub fn talk(&mut self, said: TalkState, at_us: u64) {
+        if said.check().is_ok() {
+            if said.answers != self.talk.answers {
+                self.talk_since = at_us;
+            }
+            (self.talk, self.talk_at) = (said, at_us);
+        }
+    }
+
+    /// The line the voice answers now, or nobody's.
+    pub fn answers(&mut self, now: &VoiceNow, at_us: u64) {
+        if now.check().is_err() {
+            return;
+        }
+        let lapsed = at_us.saturating_sub(self.voice_at) > us(VoiceNow::LASTS);
+        let was = self.voice.take().filter(|_| !lapsed);
+        self.voice_at = at_us;
+        self.voice = (now.answers.as_ref()).map(|line| {
+            was.filter(|was| was.0 == *line)
+                .unwrap_or((line.clone(), at_us))
+        });
+    }
+
+    /// The line being answered at `now_us`: the talk's while it is at it, else the voice's.
+    fn talk_at(&self, now_us: u64) -> Option<WorldTalk> {
+        let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
+        let talk = holds(self.talk_at, us(TalkState::LASTS)).then_some(&self.talk);
+        let voice = (self.voice.as_ref()).filter(|_| holds(self.voice_at, us(VoiceNow::LASTS)));
+        let at_it = talk.filter(|talk| talk.at_it);
+        let line = (at_it.and_then(|talk| talk.answers.clone()))
+            .or_else(|| voice.map(|(line, _)| line.clone()))?;
+        let words = talk.filter(|talk| talk.answers.as_ref() == Some(&line));
+        let since = (voice.filter(|voice| voice.0 == line).map(|voice| voice.1))
+            .into_iter()
+            .chain(words.map(|_| self.talk_since));
+        let since_us = since.min()?;
+        // What was written before a forget may say what was forgotten, and so may the rest of it.
+        let words = words.filter(|_| since_us > self.forgot_us);
+        Some(WorldTalk {
+            line,
+            since_us,
+            said: words.map(|talk| talk.said.clone()).unwrap_or_default(),
+            withheld: words.and_then(|talk| talk.withheld),
+        })
+    }
+
+    /// Memory forgot at `at_us`: what the thinking noticed and the talk said until then goes.
+    pub fn forget(&mut self, at_us: u64) {
+        self.forgot_us = self.forgot_us.max(at_us);
+    }
+
     /// The signals that hold at `now_us`, by a pai-world that began at `begun_us`.
     pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
@@ -265,6 +326,13 @@ impl Signals {
         if now_us > gone_us {
             now.mind = Some(MindState::gone(gone_us));
         }
+        if let Some(mind) = &mut now.mind {
+            let after = |at_us: u64| at_us > self.forgot_us;
+            mind.aware.take_if(|aware| !after(aware.at_us));
+            mind.saw.take_if(|saw| !after(saw.at_us));
+            mind.withheld.take_if(|told| !after(told.at_us));
+        }
+        now.talk = self.talk_at(now_us);
         now
     }
 }

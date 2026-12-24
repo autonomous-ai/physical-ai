@@ -125,7 +125,8 @@ pub use changed::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), and what the
+/// thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -144,6 +145,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
+    MindState::TOPIC,
+    TalkState::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3596,6 +3599,8 @@ mod tests {
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
+                super::MindState::TOPIC,
+                super::TalkState::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

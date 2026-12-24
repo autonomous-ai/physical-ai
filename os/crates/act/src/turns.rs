@@ -164,6 +164,7 @@ pub enum Ask {
         what: String,
         answers: Option<String>,
         args: Map<String, Value>,
+        withheld: Option<pai_msgs::memory_record::Withheld>,
     },
     Skill {
         id: String,
@@ -1001,6 +1002,7 @@ impl Turns {
                 what: what.to_owned(),
                 answers: action.answers.clone(),
                 args: action.args.clone().into_iter().collect(),
+                withheld: request.withheld,
             }),
             ActionKind::Skill if !what.is_empty() => Some(Ask::Skill {
                 id,

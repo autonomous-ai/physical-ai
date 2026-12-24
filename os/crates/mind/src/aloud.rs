@@ -289,8 +289,9 @@ impl Mind {
             return true;
         }
         let senses = self.senses.clone();
-        let own = tokio::task::spawn_blocking(move || senses.own_lines()).await;
-        self.still_saying(&own.unwrap_or_default()).is_some()
+        let world = tokio::task::spawn_blocking(move || senses.world()).await;
+        let world = world.ok().flatten();
+        world.as_ref().and_then(crate::talk_in).is_some()
     }
 
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor

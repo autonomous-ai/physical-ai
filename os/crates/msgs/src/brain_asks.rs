@@ -333,6 +333,9 @@ pub struct MindTalk {
     /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
+    /// [`crate::ActRequest::withheld`], as the ask for it had it (contract 0.162).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
 }
 
 impl MindTalk {

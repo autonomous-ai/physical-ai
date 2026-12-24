@@ -616,8 +616,8 @@ ends it, and it keeps nothing awake.
 ## `mind/state`
 
 What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract 0.152), in one message on a change and once a
-second: whether it can think, and what it attends to. `pai-world` passes it on as `world/state`'s `signals.mind`, where `pai-act`
-([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it. No words.
+second: whether it can think, what it attends to, and what it noticed. `pai-world` passes it on as `world/state`'s `signals.mind`, where `pai-act`
+([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it, and `pai-mind` what it noticed. It has words, so it stays on the lamp.
 
 **Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `asleep` (the sleep rule), `offline`
 (`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
@@ -641,6 +641,16 @@ about half a second later. The step itself writes no numbers: beside its own las
 again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
 c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
 sleep and a forget let the question go.
+
+**What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
+anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
+newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and
+asleep it is aware of nothing. It is said before the step's acts are asked, and a `talk` asked by a withheld step says so itself
+(`act/request`'s `withheld`), as it may be worded before the world has that step.
+
+**What its own voice is doing** comes the other way, from `world/state`'s `signals.talk` (0.162, `stream::Talk`). While the
+voice answers somebody each moment says so: `They are talking with you, and your voice is answering them: "why is the sky
+blue?". It has said so far: "Blue light scatters"`. What to do about it is the model's to judge.
 
 ## `thought/step`
 

@@ -73,11 +73,13 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `schedule/due` | – | `pai-schedule` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
+| `talk/state` | kept | `pai-mind` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/mute` | – | `pai-voice` |
+| `voice/now` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |

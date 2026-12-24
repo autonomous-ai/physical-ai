@@ -195,8 +195,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
-/// (contract 0.155), for `call/verdict`'s reason.
-pub const NEVER_READ: [&str; 25] = [
+/// (contract 0.155), for `call/verdict`'s reason. `mind/state` and `talk/state` are the last two
+/// (contract 0.162): what the thinking noticed, and what the talk is saying, in words.
+pub const NEVER_READ: [&str; 27] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -222,6 +223,8 @@ pub const NEVER_READ: [&str; 25] = [
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
     pai_msgs::MindTurn::TOPIC,
+    pai_msgs::MindState::TOPIC,
+    pai_msgs::TalkState::TOPIC,
 ];
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by

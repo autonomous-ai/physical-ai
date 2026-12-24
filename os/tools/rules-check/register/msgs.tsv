@@ -6,6 +6,8 @@ msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
+msgs/brain_thought.rs TalkState::EVERY	plumbing	how often the topic is said
+msgs/brain_thought.rs TalkState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
@@ -21,3 +23,4 @@ msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself li
 msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
+msgs/phrase.rs VoiceNow::LASTS	plumbing	how long a message is good for once its writer is gone
