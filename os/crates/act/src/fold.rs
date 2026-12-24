@@ -7,9 +7,7 @@
 //! who had it stand. Once for each time the lamp stood up, and again once something else has had
 //! or held the head since. No time is counted here.
 
-use pai_msgs::{
-    ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, Stand, StepAction, ThoughtNow,
-};
+use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, Stand, StepAction};
 use serde_json::Value;
 
 /// The move, one of the body's own (`pai_msgs::BodyMoveRequest::FOLD`).
@@ -26,7 +24,7 @@ pub struct Folds {
 /// world hasn't heard from it yet and so doesn't say. With no world the mind has nothing to think by.
 pub fn why(world: Option<&Value>) -> Option<String> {
     let Some(world) = world else {
-        return Some(ThoughtNow::NO_WORLD.to_owned());
+        return Some(MindState::NO_WORLD.to_owned());
     };
     serde_json::from_value::<MindState>(world.get("mind")?.clone())
         .ok()?

@@ -25,6 +25,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
+| `mind/state` | kept | `pai-thought` |
 | `name/heard` (not yet) | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `world/state` | kept | `pai-world` |

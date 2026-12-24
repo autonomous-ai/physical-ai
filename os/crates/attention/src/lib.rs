@@ -978,7 +978,7 @@ impl Attention {
 impl Attends {
     /// Still said: a stream that can't think stops saying it.
     fn held(&self, now_us: u64) -> bool {
-        u128::from(now_us.saturating_sub(self.last_us)) < ThoughtAttends::LASTS.as_micros()
+        u128::from(now_us.saturating_sub(self.last_us)) < pai_msgs::MindState::LASTS.as_micros()
     }
 }
 

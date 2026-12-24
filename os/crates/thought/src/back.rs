@@ -42,7 +42,7 @@ impl Back {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{AttendsTo, ThoughtNow};
+    use pai_msgs::AttendsTo;
 
     #[test]
     fn it_is_said_on_a_change_and_each_second_and_attends_only_while_it_thinks() {
@@ -65,7 +65,7 @@ mod tests {
         let again = back.say(None, Some(&mug), 1_500_010).unwrap();
         assert_eq!((again.at_us, again.since_us), (1_500_010, 10));
         // Offline: said at once, and its head is on nothing of its own.
-        let off = back.say(Some(ThoughtNow::OFFLINE), Some(&mug), 1_600_000);
+        let off = back.say(Some(MindState::OFFLINE), Some(&mug), 1_600_000);
         let off = off.unwrap();
         assert_eq!((off.thinking, off.since_us), (false, 1_600_000));
         assert_eq!(off.attends, None);
