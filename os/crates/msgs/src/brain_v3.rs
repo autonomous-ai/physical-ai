@@ -928,8 +928,8 @@ pub struct CallVerdict {
     /// which judges by the words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_sound: bool,
-    /// With `settled`, on a stop (contract 0.122) or on a line called (0.166):
-    /// when the line ended, the time of what was asked in it. Absent when its end isn't known, as for one
+    /// With `settled`, or on a stop (contract 0.122): when the line ended, the
+    /// time of a stop asked in it. Absent when its end isn't known, as for one
     /// typed or still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_us: Option<u64>,
@@ -968,10 +968,8 @@ impl CallVerdict {
         if !self.settled && (self.stop_sound || !self.over.is_empty()) {
             return invalid("only a settled verdict says what the line was over".into());
         }
-        if self.ended_us.is_some()
-            && !(self.settled || self.called.open || self.kind == Some(CallKind::Stop))
-        {
-            return invalid("no early \"not called\" or pause says when the line ended".into());
+        if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
+            return invalid("only a settled verdict, or a stop, says when the line ended".into());
         }
         if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
             return invalid("over names each thing once".into());

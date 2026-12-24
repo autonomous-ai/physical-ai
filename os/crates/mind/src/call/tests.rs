@@ -1269,10 +1269,9 @@ fn one_name_opens_one_line() {
     assert_eq!(its, Some((name, start, Some(0.95))));
 }
 
-/// The model's yes comes after the line, so it says when the line ended: a stop said since is no part
-/// of it (`pai-gate`). And a line is given up by its end: a long one is still asked about.
+/// A line is given up by its end, not its start: a long one is still asked about.
 #[test]
-fn a_late_yes_says_when_its_line_ended_however_long_it_was() {
+fn a_long_line_is_asked_about_too() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     take(&mut call, 100 * S);
@@ -1285,7 +1284,6 @@ fn a_late_yes_says_when_its_line_ended_however_long_it_was() {
     let early = take(&mut call, end + 2 * S);
     let yes = early.last().expect("said early");
     assert_eq!(yes.called.why, Some(CalledWhy::ForMe));
-    assert_eq!(yes.ended_us, Some(end));
 }
 
 /// Contract 0.122: the model that answers a line is told what the lamp was at
@@ -1325,8 +1323,9 @@ fn a_settled_verdict_says_what_the_line_was_over() {
         assert_eq!(settled.ended_us, Some(101 * S));
         for early in verdicts {
             assert!(early.over.is_empty() && !early.stop_sound, "{early:?}");
+            let stop = early.kind == Some(CallKind::Stop);
             assert!(
-                !early.settled && (early.called.open || early.ended_us.is_none()),
+                !early.settled && (stop || early.ended_us.is_none()),
                 "{early:?}"
             );
         }

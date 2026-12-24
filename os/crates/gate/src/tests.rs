@@ -962,33 +962,3 @@ fn a_stop_judged_late_is_as_old_as_its_lines_end() {
     let stop = gate.verdict(&read_late, 10 * S + 5_000).unwrap();
     assert_eq!((stop.at_us, stop.said()), (10 * S + 5_000, 9 * S));
 }
-
-/// "And tomorrow?", "Stop.", and then the model's yes for the first: nobody has spoken to the lamp
-/// since the stop. The stop's own line, which asked more, and one said after it do end the quiet.
-#[test]
-fn a_late_yes_for_a_line_before_the_stop_ends_no_quiet() {
-    let yes = |line: &str, ended_us: u64| CallVerdict {
-        called: Called {
-            open: true,
-            why: Some(CalledWhy::ForMe),
-        },
-        ended_us: Some(ended_us),
-        ..judged(line, None, 12 * S)
-    };
-    for (line, ended_us, spoken_to) in [
-        ("line-1", 9 * S, false),
-        ("line-2", 10 * S, true),
-        ("line-3", 11 * S, true),
-    ] {
-        let mut gate = Gate::new();
-        let stop = CallVerdict {
-            ended_us: Some(10 * S),
-            ..judged("line-2", Some(CallKind::Stop), 10 * S)
-        };
-        gate.verdict(&stop, 10 * S).unwrap();
-        assert_eq!(yes(line, ended_us).check(), Ok(()));
-        assert!(gate.verdict(&yes(line, ended_us), 12 * S).is_none());
-        let still = held(&gate, 12 * S + HOLDS_US).0 == ["all"];
-        assert_eq!(still, !spoken_to, "{line}");
-    }
-}

@@ -197,9 +197,7 @@ impl Gate {
     /// and no pause, ends the hold of a stop before it. The stop's own line
     /// may say so too: "Stop, what time is it?" is heard as a stop first, and
     /// then its words ask more, so it is answered. "Hey Lamp, stop" is called
-    /// before its stop, never after. A line over before the stop was said ends
-    /// nothing, however late its call comes: the model that judges it is asked
-    /// once its words are in.
+    /// before its stop, never after.
     ///
     /// A `settled` call repeats an early one, and may be of a line said before
     /// the stop, so it ends no hold. A computer's line has no other verdict.
@@ -211,7 +209,6 @@ impl Gate {
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
         {
-            let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
             let [older, newer] = std::mem::take(&mut self.last_called);
             let same = |(line, _): &(String, u64)| *line == verdict.line;
             let other = if newer.as_ref().is_some_and(same) {
@@ -219,11 +216,11 @@ impl Gate {
             } else {
                 newer
             };
-            self.last_called = [other, Some((verdict.line.clone(), said_us))];
+            self.last_called = [other, Some((verdict.line.clone(), verdict.at_us))];
             self.called_since |= self
                 .stop
                 .as_ref()
-                .is_some_and(|stop| verdict.at_us > stop.said() && said_us >= stop.said());
+                .is_some_and(|stop| verdict.at_us > stop.said());
         }
     }
 
