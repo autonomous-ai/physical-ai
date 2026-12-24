@@ -809,6 +809,19 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} body action(s) left out: not one of the moves"
                     ),
+                    Out::Listening(heard) => {
+                        if let Err(error) = listening.publish_json(now, &heard) {
+                            eprintln!(
+                                "pai-thought: step {}: early {} not published: {error}",
+                                heard.step,
+                                ThoughtListening::TOPIC
+                            );
+                        }
+                    }
+                    Out::EarlyYesUnanswered(id) => eprintln!(
+                        "pai-thought: step {id}: its early \"for me\" went out, and it ended with no \
+                         talk: the line is called and unanswered"
+                    ),
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
                     ),

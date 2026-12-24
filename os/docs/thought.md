@@ -403,6 +403,17 @@ for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `f
 just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
 no line says nothing here.
 
+**A yes for the line that started the step goes out early** (the PM's 17:34 plan on #12464, A3;
+Hearing's rules): the step's call watches its answer as it streams in, and as soon as the
+`listening` line is whole and starts with `for me:` (`listening_says_for_me`), the stream says
+`{step, line, for_me: true}` for the line that started the step (`Out::Listening`): one said by
+someone turned to the lamp starts it, called or not. It
+doesn't wait for the other eight answers and the actions, which come after it in the record. Only
+a yes goes early, and only for that line. A clock step, a step another event started, a no, or a talk that
+names another line still goes out just before the record as above, and the same line said twice is one
+verdict to `pai-call`. An early yes can't be taken back: a step that then asks no talk, or fails,
+leaves the line called and unanswered, and the journal says so each time (`Out::EarlyYesUnanswered`).
+
 ## Awake, asleep, and the feeling held
 
 `pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`

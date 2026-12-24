@@ -627,6 +627,13 @@ pub enum Out {
     /// The route refused the step for its picture: it goes on without, and this many have been
     /// refused so far.
     ImagesRefused(u64, u64),
+    /// A step's `listening` said "for me" of the line that started it, as soon as that line of the
+    /// record was complete: sent on `thought/listening` before the rest of the record (the PM's
+    /// 17:34 plan on #12464, A3; Hearing's shape).
+    Listening(ThoughtListening),
+    /// A step whose early "for me" went out ended with no talk, or failed: the line was called
+    /// and gets no answer (Hearing asked for the count).
+    EarlyYesUnanswered(u64),
 }
 
 /// The conversation: the opening, the day so far, and the exchanges since.
@@ -776,20 +783,50 @@ impl Conversation {
 struct Call {
     task: JoinHandle<()>,
     answer: oneshot::Receiver<Result<String, String>>,
+    /// Said once, as soon as the answer's `listening` line is complete and says "for me".
+    for_me: Option<oneshot::Receiver<()>>,
 }
 
 impl Call {
     fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
+        Self::watching(model, ask, within, false)
+    }
+
+    /// [`Self::start`], watching the answer as it comes for a `listening` line that says "for
+    /// me" when `listen` is so.
+    fn watching(model: &Arc<dyn Model>, ask: Ask, within: Duration, listen: bool) -> Self {
         let (tx, answer) = oneshot::channel();
+        let (heard, for_me) = if listen {
+            let (heard, for_me) = oneshot::channel();
+            (Some(heard), Some(for_me))
+        } else {
+            (None, None)
+        };
         let model = Arc::clone(model);
         let task = tokio::spawn(async move {
-            let said = match tokio::time::timeout(within, whole(model, ask)).await {
+            let said = match tokio::time::timeout(within, whole(model, ask, heard)).await {
                 Ok(said) => said,
                 Err(_) => Err("no whole answer in time".to_owned()),
             };
             let _ = tx.send(said);
         });
-        Self { task, answer }
+        Self {
+            task,
+            answer,
+            for_me,
+        }
+    }
+
+    /// Whether the answer's `listening` line has just said "for me": once.
+    fn heard_for_me(&mut self) -> bool {
+        let said = self
+            .for_me
+            .as_mut()
+            .is_some_and(|for_me| for_me.try_recv().is_ok());
+        if said {
+            self.for_me = None;
+        }
+        said
     }
 
     /// The answer once it has come.
@@ -810,12 +847,26 @@ impl Drop for Call {
 }
 
 /// The model's whole text for `ask`.
-async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
+async fn whole(
+    model: Arc<dyn Model>,
+    ask: Ask,
+    mut for_me: Option<oneshot::Sender<()>>,
+) -> Result<String, String> {
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
-            Piece::Text(words) => text.push_str(&words),
+            Piece::Text(words) => {
+                text.push_str(&words);
+                // Watched no more once the `listening` line has come, whatever it says.
+                if for_me.is_some()
+                    && let Some(said) = listening_says_for_me(&text)
+                    && let Some(heard) = for_me.take()
+                    && said
+                {
+                    let _ = heard.send(());
+                }
+            }
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
             Piece::Failed(why) => return Err(why),
@@ -838,6 +889,11 @@ struct Running {
     took: (usize, usize),
     /// Whether the ask carried a picture.
     seeing: bool,
+    /// The line that started this step, for its early "for me" (`thought/listening`); none for a
+    /// clock step or one an event started.
+    early_line: Option<String>,
+    /// Whether that early "for me" went out.
+    early_sent: bool,
     call: Call,
 }
 
@@ -1301,6 +1357,13 @@ impl Stream {
             Cause::Clock => None,
         };
         self.pending = false;
+        // Early only for a line that started the step (Hearing's rule 1): what a clock step says
+        // of a line still goes out just before the record.
+        let early_line = match (cause, &cause_id) {
+            (Cause::Change, Some(id)) if self.line_ids.contains(id) => Some(id.clone()),
+            _ => None,
+        };
+        let listen = early_line.is_some();
         self.running = Some(Running {
             id,
             cause,
@@ -1311,7 +1374,9 @@ impl Stream {
             line: self.line(cause, shown),
             took: (self.events.len(), self.lines.len()),
             seeing,
-            call: Call::start(&self.model, ask, STEP_WITHIN),
+            early_line,
+            early_sent: false,
+            call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
         });
     }
 
@@ -1455,11 +1520,32 @@ impl Stream {
         if changed && self.running.is_some() {
             self.pending = true;
         }
+        // The early "for me", before the rest of the record (Hearing's rules 1 and 2: the line
+        // that started the step, and a yes alone).
+        if let Some(running) = self.running.as_mut()
+            && running.call.heard_for_me()
+            && let Some(line) = running.early_line.take()
+        {
+            running.early_sent = true;
+            out.push(Out::Listening(ThoughtListening {
+                step: step_id(&self.run, running.id),
+                line,
+                for_me: true,
+                at_us: now_us,
+            }));
+        }
         if let Some(running) = self.running.as_mut()
             && let Some(said) = running.call.taken()
         {
             let running = self.running.take().expect("a step is running");
             let took = running.began.elapsed();
+            // An early yes can't be taken back: a step that then has no talk, or fails, leaves
+            // its line called and unanswered. Counted (Hearing's rule 4).
+            let talked = matches!(&said, Ok(text) if record::parse(text)
+                .is_ok_and(|record| record.actions.iter().any(|act| act.kind == record::Kind::Talk)));
+            if running.early_sent && !talked {
+                out.push(Out::EarlyYesUnanswered(running.id));
+            }
             match said {
                 Ok(text) => {
                     self.taken(running.took);
@@ -1701,18 +1787,31 @@ fn answered(
 /// lamp (`deploy/robots/lamp/thought/record.md`).
 pub const FOR_ME: &str = "for me:";
 
+/// Whether a `listening` answer says that what was heard was for the lamp. The one reading of it:
+/// the early yes and the record's own both go by it.
+fn says_for_me(heard: &str) -> bool {
+    // Less a quote mark the model puts before it: 21 of 30 questions said to the lamp read as not
+    // for it that way (tests-9674 on #12464, c8002692424).
+    heard
+        .trim_start_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{2018}".contains(c))
+        .get(..FOR_ME.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME))
+}
+
+/// Whether an answer, as far as it has come, says "for me" in its `listening` line: none until
+/// that line is whole (ended by a newline). The line is read as the record's parser reads it.
+pub fn listening_says_for_me(text: &str) -> Option<bool> {
+    text.split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .filter_map(record::labelled)
+        .find(|(label, _)| label == "listening")
+        .map(|(_, heard)| says_for_me(heard))
+}
+
 /// What `step` says of each line a `talk` of its answers (`thought/listening`): whether it was for
 /// the lamp. Of an answered line alone, once each: nothing waits on the others.
 pub fn listening(step: &ThoughtStep, at_us: u64) -> Vec<ThoughtListening> {
-    // Less a quote mark the model puts before it: 21 of 30 questions said to the lamp read as not
-    // for it that way (tests-9674 on #12464, c8002692424).
-    let heard = step
-        .answers
-        .listening
-        .trim_start_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{2018}".contains(c));
-    let for_me = heard
-        .get(..FOR_ME.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));
+    let for_me = says_for_me(&step.answers.listening);
     let mut said = Vec::<ThoughtListening>::new();
     for action in &step.actions {
         if action.kind == ActionKind::Talk
