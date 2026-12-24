@@ -86,6 +86,45 @@ Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that tak
 - **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
 - A higher claim takes the actor, and the act it ends reports `cut`, with `by` the new claim's source. An ask that cannot be taken reports `dropped`, with `by` the holder. Only the asker cancels its own ask; a person's stop and a higher claim are settled inside the actor.
 
+## What changed, and how it went (proposed, not built)
+
+Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), without the light and `pai-world`'s own events, which are World's half. Where nothing tells a program that something changed, it asks again on a clock. Where nothing tells it how an ask went, it guesses by a time. Both are rules that stand in for a missing message.
+
+**What is missing today, as read in the code:**
+
+| Who | What it does instead | What the lamp then does |
+|---|---|---|
+| `pai-thought` | asks memory for the person's page and yesterday's once an hour (`REFRESH_EVERY`) | goes on for up to an hour by a page that was changed |
+| `pai-thought` | asks for the skills' list until it has one answer, then never again | doesn't know a skill added since, and may pick one that was turned off |
+| `pai-mind` | keeps a skill's brief for 10 minutes (`BRIEF_KEPT`: "no topic says so") | words a changed skill by its old brief |
+| `pai-act` | passes an ask over (`busy`, `held`, ...) and says so only on `act/turns`, which no program reads. What a part refuses it by an error or no answer goes to its journal only | the model that asked is never told, and thinks it did it |
+| `pai-thought` | takes only the body's and the light's outcomes, without `why` or `by` | isn't told how a skill, a timer, a task or a talk it asked for went |
+| `pai-skills` | decides how a run went by looking for words ("dropped", "failed", ...) in the sentence its end is told with (`outcome_of_run`). "Cut" isn't one of them, and `by` is always null | a dance cut after a second is told as `did`; so is a run whose line was said but whose move was refused |
+| `pai-mind` | leaves a talk unsaid and answers `said: false` with no reason | the stream isn't told that its remark was never said |
+
+**1. `memory/pages`** (new; kept, on change; `pai-memory` alone writes; `pai-thought` and `pai-mind` read): `{run: id, pages: {person, yesterday, today, place, self, learned: n}, at_us}`.
+
+- `n` goes up by one each time what `memory/page` would answer for that page changes: a write, a tidy, a forget, the day's turn. `run` is new at each start of memory, so a count that began again is never taken for the same page.
+- `person` counts a change to any person's page. It names nobody, and no word of a page is here.
+- A reader asks `memory/page` when `run` or its page's `n` isn't the one it has. It is kept, so a reader that starts late or misses one still sees the newest, and its first sight of the topic says that memory is up.
+- `memory/forgot` and `memory/forgot_one` stay: they also end the talk so far, which a changed page doesn't.
+
+**2. `skills/changed`** (new; kept, on change; `pai-skills` alone writes; `pai-thought` and `pai-mind` read): `{run: id, n, at_us}`. `n` goes up when a skill is added, changed, removed, or turned on or off. A reader then asks `skills/brief` again. No skill is named here.
+
+**3. Every ask ends with exactly one `robot/outcome`, and the one who asked reads it.**
+
+- **The part that was asked tells it,** a refusal too, as `pai-skills` does today.
+- **`pai-act` tells it for an ask that no part answered for:** passed over, withdrawn, or asked of a part that isn't there. `outcome: "dropped"`, `who` the part it was for, `why` the code `act/turns` gives. It never tells a second one for an ask its part told.
+- **A talk ends too.** `mind/moment`'s answer gains `why: code | null` when `said` is false (the model left it unsaid, a newer line came, the voice refused it, it was late), and `say: ask id | null`, the `voice/say` ask that carries the words. `pai-act` tells the talk's outcome, `who: "voice"`, `what: "talk"`: at once when it wasn't said, else as the voice ends that say (`did`, or `cut` with `by`).
+- **A skill's run says how it went, from its steps' own results.** Each step's `robot/outcome` has the run's ask as its `cause`. The run is `did` when every step was done; else it ends as the first step that wasn't, with that step's `why` and `by`. No sentence is read for it. A say that was spoken still ends the owed impulse it was for, whatever its move did.
+- **`pai-thought` reads the outcome of every act it asked,** whichever part tells it, by the act's own id, with `why` and `by`. How the model is told, and with what age, is seam 4's.
+
+**What seam 1 gets from it:** `pai-act` can hold a turn until its ask has ended, since every ask ends. A part that stops is the one case left: it is seen by its unit going away, not by a time.
+
+**What can then go, in code:** `REFRESH_EVERY` and both retries at the start (`RETRY_FIRST`, `RETRY_EVERY`) in `pai-thought`; `BRIEF_KEPT` in `pai-mind`; the filter on the body and the light in `pai-thought`; the word lists in `pai-skills`' `outcome_of_run`; with seam 1, the 10 s and 20 s a turn holds.
+
+**What stays:** `pai-skills` looking at its folders every 2 s, since a folder sends no message, and the time an ask waits for an answer. Both are plumbing. When `pai-learn` makes its list is a judgment, so it is stage 2's.
+
 ## What a person is doing
 
 The vision owner's rule (#10529, 20 Dec), kept exactly:
