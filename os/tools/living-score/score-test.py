@@ -125,7 +125,8 @@ class Score(unittest.TestCase):
         sad, own = felt("sad"), felt("happy", "s2")
         for rows, feeling, why in (
                 ([(0, None), (2, sad), (9, sad), (99, None)], "sad", None),
-                ([(0, None), (2, sad), (5, None), (99, None)], "sad", None),
+                ([(0, None), (2, sad), (5, None), (99, None)], "sad", "ended before"),
+                ([(0, own), (2, None), (4, sad), (99, None)], "sad", None),
                 ([(0, own), (2, own), (3, sad), (99, sad)], "sad", None),
                 ([(0, None), (2, sad), (5, own), (99, None)], "sad", "replaced"),
                 ([(0, None), (2, sad), (5, felt("sad", "s2")), (99, None)], "sad", "replaced"),

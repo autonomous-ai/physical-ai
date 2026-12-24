@@ -100,20 +100,22 @@ def felt_rows(recording):
 
 def spoiled(rows, feeling, began, ended):
     """Why a clip can't be scored, or None. The lamp goes on thinking while it is filmed, and may feel something of
-    its own. A feeling that simply ends is the lamp's own way, and counts."""
+    its own, or end this one. A feeling is held far longer than a clip, so one that is gone was ended."""
     before = [felt for at, felt in rows if at <= began]
     if not before or rows[-1][0] < ended:
         return "the recording doesn't cover it"
-    during = [felt for at, felt in rows if began < at <= ended and felt]
+    during = [felt for at, felt in rows if began < at <= ended]
     if feeling == NOTHING:
-        return "it felt something" if before[-1] or during else None
+        return "it felt something" if before[-1] or any(during) else None
     # What was still felt when the ask went out may be told once more before the ask is taken.
     left = before[-1] and (before[-1]["kind"], before[-1].get("step"))
-    names = [(felt["kind"], felt.get("step")) for felt in during]
-    while names and names[0] == left:
+    names = [felt and (felt["kind"], felt.get("step")) for felt in during]
+    while names and names[0] in (None, left):
         names.pop(0)
     if not names or names[0][0] != feeling:
-        return "it never felt it" if feeling not in [kind for kind, _ in names] else "another feeling came first"
+        return "another feeling came first" if feeling in [name[0] for name in names if name] else "it never felt it"
+    if None in names:
+        return "it ended before the clip did"
     return "another feeling replaced it" if len(set(names)) > 1 else None
 
 
