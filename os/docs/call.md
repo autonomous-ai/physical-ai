@@ -90,18 +90,19 @@ says what kind of opening its words have ("a greeting and another word"),
 never the words.
 
 The numbers of the first three are the voice's own. A turn a paired computer opened, and one the
-lamp opened itself, have no topic `pai-call` reads yet, so the voice calls
-those lines itself.
+lamp opened itself, are told by the line's `opened`.
 
-**The voice follows it** (the PM's 13:35 on #12464, 23 Dec; `pai-voice`'s
-`call_in.rs`). While `pai-call` runs, a line it called by a tap, the name or
-the window is answered, and one it hasn't called is not, whatever the voice's
-own count of the window says. A line called `for_me` is answered by the
-stream's own talk, not by the voice. Three things stay the voice's: "Hey Lamp"
-in the transcribed words, or nearly that and the name nearly heard, because `pai-call` is handed a line's words only
-after the voice has judged it; a line a stop or a pause was heard in, which its
-words settle; and every line while `pai-call` is not running (nothing from it
-on `diagnostics` for 3 s) or can't tell of it.
+**The voice answers by it, and by nothing else** (contract 0.114; `pai-voice`'s
+`settled.rs`). The voice says a line's words first, then the turn waits for the
+line's settled verdict. A line called by its name, the window, a touch or a
+computer goes to the mind. A stop ends what the lamp was saying or doing; a
+stop, a pause and a line not called go no further. A line called `for_me` is
+answered by the stream's own talk, so once `pai-call` says only the stream can
+still call a line (an early verdict, not called, with no `kind`), its turn ends
+and leaves the lamp's voice free. A sound with no words that opened no line is
+no line, and waits for nothing. While `pai-call` is not running nobody else
+judges: the turn waits, and the voice says every line not settled yet again as
+soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 
 The voice also keeps its own stop by words until this one is shown on a lamp.
 
