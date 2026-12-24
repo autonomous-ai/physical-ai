@@ -880,6 +880,11 @@ fn a_stop_a_model_finds_in_the_words_is_said_once_at_the_lines_time() {
         gate.verdict(&judged("line-1", Some(CallKind::Stop), 13 * S), 13 * S),
         None
     );
+    // Nor is an ask for a line already a stop by its sound, before it ended.
+    let mut heard = read_unmuted();
+    let by_sound = judged("line-1", Some(CallKind::Stop), 9 * S);
+    assert!(heard.verdict(&by_sound, 9 * S).is_some());
+    assert_eq!(heard.ask_stop(&asked("line-1", 10 * S), 12 * S), None);
     // A newer stop has ended all an older line's would.
     assert!(gate.controls(&pressed(1, true), 19 * S).is_none());
     assert!(gate.controls(&pressed(2, true), 20 * S).is_some());
@@ -909,6 +914,14 @@ fn a_call_or_a_touch_since_the_line_has_ended_its_quiet() {
     gate.verdict(&called("line-2", 11 * S), 11 * S);
     gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
     assert!(quiet(&gate, 12 * S));
+    assert!(!quiet(&gate, 10 * S + HOLDS_US));
+
+    // The stop's own line, called once more after it, hides nobody's call.
+    let mut gate = read_unmuted();
+    gate.verdict(&called("line-2", 11 * S), 11 * S);
+    gate.verdict(&called("line-1", 11 * S + 1), 11 * S + 1);
+    gate.verdict(&called("line-1", 11 * S + 2), 11 * S + 2);
+    gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
     assert!(!quiet(&gate, 10 * S + HOLDS_US));
 
     let mut gate = read_unmuted();
