@@ -3878,7 +3878,7 @@ fn observe_provider_output(
         | ProviderOutput::InputDiscarded { .. } => {}
         ProviderOutput::LongMakeFinished { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
-        ProviderOutput::WordsEnd { .. } => {}
+        ProviderOutput::WordsEnd { .. } | ProviderOutput::AnswerReady { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -5966,6 +5966,8 @@ fn conversation_with_gate_inner(
     // floor was last held, so that the record says so once.
     let mut speech_ended: Option<(u64, u64)> = None;
     let mut floor_held_for: Option<u64> = None;
+    // The turn ended for an answer that is ready, till that answer begins.
+    let mut answer_ready: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
     // (`PAI_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
@@ -8434,6 +8436,19 @@ fn conversation_with_gate_inner(
                         detector.words_end(unfinished);
                     }
                 }
+                // A sound with no words so far is still heard, and the answer
+                // to the line before it can be said: the sound ends here.
+                ProviderOutput::AnswerReady { request, ready } => {
+                    if let Some(current) = reply
+                        .as_ref()
+                        .filter(|current| current.owner.turn() == request)
+                    {
+                        answer_ready = ready.then_some(request);
+                        if ready && !current.local_input_ended {
+                            detector.answer_ready();
+                        }
+                    }
+                }
                 ProviderOutput::RequestedAudio {
                     request,
                     session,
@@ -9796,6 +9811,14 @@ fn conversation_with_gate_inner(
                                     })
                                 }
                         });
+                    // Nor for a sound that goes on where one was ended for an
+                    // answer that is ready, until that answer begins.
+                    let holding = holding
+                        || reply.as_ref().is_some_and(|current| {
+                            answer_ready == Some(current.owner.turn())
+                                && current.local_input_ended
+                                && current.playback.is_none()
+                        });
                     // A line ending before a name can carry its continuation
                     // through normal admission, including the busy-room checks.
                     let goes_on_from_name = open_name::goes_on(
@@ -9844,7 +9867,7 @@ fn conversation_with_gate_inner(
                             record(
                                 trace,
                                 json!({"kind":"floor_held","turn":turn,"at_us":at_us,
-                                    "boundary":"a new sound did not take the turn while an answer was awaited in a busy room"}),
+                                    "boundary":"a new sound did not take the turn while an answer was awaited, in a busy room or ready to be said"}),
                             )?;
                         }
                         continue;

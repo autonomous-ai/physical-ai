@@ -255,6 +255,9 @@ pub struct TurnDetector {
     /// The words so far end unfinished, as the second route last told
     /// ([`crate::unfinished_words`]).
     unfinished: Option<Trailing>,
+    /// It has no words so far, and an answer waits to be said
+    /// ([`Self::answer_ready`]).
+    answer_ready: bool,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
     /// more of quiet.
     held_end: Option<HeldEnd>,
@@ -306,6 +309,7 @@ impl Default for TurnDetector {
             waiting: false,
             waited: false,
             unfinished: None,
+            answer_ready: false,
             held_end: None,
             held_blocks: 0,
             held_told: None,
@@ -447,6 +451,13 @@ impl TurnDetector {
         if self.active {
             self.unfinished = class;
         }
+    }
+
+    /// The utterance in hand is a sound with no words so far, and the answer
+    /// to the line before it can be said: it ends with the next block. Nothing
+    /// with no utterance in hand.
+    pub fn answer_ready(&mut self) {
+        self.answer_ready = self.active;
     }
 
     /// The last end held for unfinished words, once, for the journal.
@@ -650,10 +661,19 @@ impl TurnDetector {
                     ..EndpointDecision::silence(self.silence_count)
                 });
             }
+            if decision.is_none() && self.answer_ready {
+                self.cancel_confirmation();
+                self.held_end = None;
+                decision = Some(EndpointDecision {
+                    basis: "answer_ready",
+                    ..EndpointDecision::silence(self.silence_count)
+                });
+            }
             if let Some(decision) = decision {
                 self.active = false;
                 self.waiting = false;
                 self.unfinished = None;
+                self.answer_ready = false;
                 self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
@@ -717,6 +737,7 @@ impl TurnDetector {
             self.opening_speech = 0;
             self.waiting = false;
             self.unfinished = None;
+            self.answer_ready = false;
             self.held_end = None;
             self.held_blocks = 0;
             self.waited = false;
@@ -864,6 +885,7 @@ impl TurnDetector {
         self.abandoned = false;
         self.waiting = false;
         self.unfinished = None;
+        self.answer_ready = false;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -884,6 +906,7 @@ impl TurnDetector {
         self.await_pause = false;
         self.waiting = false;
         self.unfinished = None;
+        self.answer_ready = false;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -933,6 +956,7 @@ impl TurnDetector {
         // utterance can wait again.
         self.waiting = false;
         self.unfinished = None;
+        self.answer_ready = false;
         self.held_end = None;
         self.waited = true;
     }
@@ -1594,6 +1618,33 @@ mod tests {
             .chunks_exact(CAPTURE_SAMPLES)
             .map(|chunk| chunk.try_into().unwrap())
             .collect()
+    }
+
+    /// Told that an answer is ready, the sound in hand ends with its next
+    /// block; told with none in hand, the next one goes on as any other.
+    #[test]
+    fn a_sound_ends_for_an_answer_that_is_ready() {
+        let mut detector = TurnDetector::default();
+        let push = |sequence: u64, detector: &mut TurnDetector| {
+            detector.push(
+                ObservedAudio {
+                    sequence,
+                    captured_at_us: sequence * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                },
+                0.95,
+            )
+        };
+        detector.answer_ready();
+        for sequence in 1..=60 {
+            assert!(!matches!(push(sequence, &mut detector), Activity::End(_)));
+        }
+        detector.answer_ready();
+        assert!(matches!(push(61, &mut detector), Activity::End(_)));
+        assert_eq!(detector.last_endpoint().unwrap().basis, "answer_ready");
+        for sequence in 62..=120 {
+            assert!(!matches!(push(sequence, &mut detector), Activity::End(_)));
+        }
     }
 
     #[test]

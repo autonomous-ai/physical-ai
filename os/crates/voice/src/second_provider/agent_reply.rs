@@ -116,6 +116,70 @@ pub(super) async fn answer(
     finish_reply(&playback, ended, &ran, &ran, false).await;
 }
 
+/// An older line called and never asked is asked at once, while `request`, a
+/// newer sound, is still open ([`overtaken`]). Done once the answer `request`
+/// may say in its place has words enough to begin; never, if there is none.
+/// A care turn's lines wait for `request`'s end, whose turn they mark.
+pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
+    let mut older = shared.overtaken.take(request).await;
+    let care = older.iter().any(|line| line.harm)
+        || shared
+            .care
+            .as_ref()
+            .is_some_and(|care| care.holds(Instant::now()));
+    if care {
+        shared.overtaken.put_back(older);
+    } else if let Some(line) = older.pop() {
+        eprintln!(
+            "pai-voice second: request {}: called, and request {request} is open: asked now",
+            line.request
+        );
+        shared.let_out_by_the_rule(line.request);
+        if let Some(heard) = &shared.words_heard {
+            heard(line.request, &line.words);
+        }
+        let chat = shared.services.agent_chat(AgentLine {
+            request: line.request,
+            words: line.words,
+            why: line.why,
+            cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
+            earlier: older,
+            care: false,
+        });
+        kept_round::ask_ahead(shared, (line.request, request), chat);
+    }
+    if let Some(mut answer) = kept_round::coming_answer(shared, request) {
+        let mut pieces = Pieces {
+            first: shared.first_words,
+            ..Pieces::default()
+        };
+        let mut begun = |next| matches!(pieces.push(next), Ok(Some(_)));
+        loop {
+            match answer.next().await {
+                Some(Ok(ChatEvent::Text(text))) => {
+                    if text.chars().any(|next| begun(Some(next))) {
+                        return;
+                    }
+                }
+                Some(Ok(ChatEvent::Done)) | None => {
+                    if begun(None) {
+                        return;
+                    }
+                    break;
+                }
+                Some(Ok(
+                    ChatEvent::Searched
+                    | ChatEvent::Reasoning(_)
+                    | ChatEvent::Line(_)
+                    | ChatEvent::Mark(..),
+                )) => {}
+                Some(_) => break,
+            }
+        }
+    }
+    std::future::pending().await
+}
+
 /// The agent's answer to `of`, kept past this line's start
 /// ([`kept_round::take_answer`]), said for `request`, a line not answered
 /// (no words, or held back) that cut it before any of it was heard: its

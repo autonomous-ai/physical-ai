@@ -423,6 +423,10 @@ pub(super) struct KeptAnswer {
     /// sentences when a line cut it in its middle ([`answer_counted`]): what
     /// comes after it is the agent's to say or not ([`cut_in_part`]).
     from: Option<usize>,
+    /// The line that may say it hands it on, still unheard, to a newer one:
+    /// it was asked while that line was open ([`ask_ahead`]), or that line was
+    /// ended for it ([`answer_ready`]).
+    goes_on: bool,
 }
 
 /// A kept answer to say in a line's place ([`take_answer`]).
@@ -485,6 +489,7 @@ pub(super) fn start_answer(
         sounded,
         stopped: Arc::clone(&stopped),
         from: None,
+        goes_on: false,
     };
     match shared.kept_answer.lock() {
         Ok(mut slot) => {
@@ -511,6 +516,68 @@ pub(super) fn start_answer(
             replay(log, Some(guard))
         }
         Err(_) => replay(log, Some(Guard::Answer { _answer: kept })),
+    }
+}
+
+/// The agent's answer to `of` (`chat`), asked while the newer line `sayer` is
+/// still open: kept for that line to say, as one its start cut would be.
+pub(super) fn ask_ahead(
+    shared: &Shared,
+    (of, sayer): (u64, u64),
+    chat: BoxStream<'static, net::Result<ChatEvent>>,
+) {
+    let log = Arc::new(RoundLog::new());
+    let task = tokio::spawn(drain(chat, Arc::clone(&log)));
+    if let Ok(mut slot) = shared.kept_answer.lock() {
+        *slot = Some(KeptAnswer {
+            request: of,
+            sayer,
+            at: Instant::now(),
+            log,
+            task: Some(task),
+            cut: Arc::new(AtomicBool::new(true)),
+            playing: of,
+            sounded: Arc::default(),
+            stopped: Arc::default(),
+            from: None,
+            goes_on: true,
+        });
+    } else {
+        task.abort();
+    }
+}
+
+/// Whether `kept` may be said in `request`'s place, none of it heard.
+fn may_be_said(shared: &Shared, kept: &KeptAnswer, request: u64) -> bool {
+    kept.sayer == request
+        && kept.cut.load(Ordering::Acquire)
+        && !kept.sounded.load(Ordering::Acquire)
+        && kept.from.is_none()
+        && !stopped_short(shared, kept)
+        && kept.at.elapsed() <= KEPT_FOR
+}
+
+/// The events of the kept answer `request` may say in its place, from the
+/// first and as they come; it stays kept ([`take_answer`] says it).
+pub(super) fn coming_answer(
+    shared: &Shared,
+    request: u64,
+) -> Option<BoxStream<'static, net::Result<ChatEvent>>> {
+    let slot = shared.kept_answer.lock().ok()?;
+    let kept = slot
+        .as_ref()
+        .filter(|kept| may_be_said(shared, kept, request))?;
+    Some(replay(Arc::clone(&kept.log), None))
+}
+
+/// `request`, a sound with no words so far, is ended for the answer it says in
+/// its place. A newer sound before that answer is heard takes both over
+/// ([`answer_cut`]).
+pub(super) fn answer_ready(shared: &Shared, request: u64) {
+    if let Ok(mut slot) = shared.kept_answer.lock()
+        && let Some(kept) = slot.as_mut().filter(|kept| kept.sayer == request)
+    {
+        kept.goes_on = true;
     }
 }
 
@@ -553,9 +620,12 @@ pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
     let Ok(mut slot) = shared.kept_answer.lock() else {
         return;
     };
-    let Some(kept) = slot.as_ref().filter(|kept| kept.playing <= through) else {
+    let Some(kept) = slot.as_mut().filter(|kept| kept.playing <= through) else {
         return;
     };
+    if kept.goes_on && kept.sayer <= through {
+        kept.sayer = through + 1;
+    }
     kept.cut.store(true, Ordering::Release);
     if !kept.sounded.load(Ordering::Acquire) {
         return;

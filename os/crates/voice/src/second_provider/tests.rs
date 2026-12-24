@@ -182,6 +182,8 @@ struct Script {
     /// Whether each of those results was final ([`Listener::said_finals`]);
     /// none told when empty.
     said_finals: Mutex<VecDeque<Vec<bool>>>,
+    /// How far each listener's results have listened ([`Listener::listened`]).
+    listened_to: Mutex<VecDeque<Vec<net::Listened>>>,
     /// Each chat measured for a cut-in's prompt block
     /// ([`Services::measured`], `PAI_CUT_IN_PROMPT_LOG`): its messages' words.
     measured: Mutex<Vec<Vec<String>>>,
@@ -207,6 +209,7 @@ struct ScriptListener {
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
     said_finals: Vec<bool>,
+    listened_to: Vec<net::Listened>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
 }
@@ -227,6 +230,13 @@ impl Listener for ScriptListener {
             let _ = finals.send((finished, 0.0));
         }
         Some(said_finals)
+    }
+    fn listened(&mut self) -> Option<mpsc::UnboundedReceiver<net::Listened>> {
+        let (results, listened) = mpsc::unbounded_channel();
+        for each in std::mem::take(&mut self.listened_to) {
+            let _ = results.send(each);
+        }
+        Some(listened)
     }
     fn flush(&self) -> net::Result<()> {
         self.flushed.fetch_add(1, Ordering::Relaxed);
@@ -352,6 +362,12 @@ impl Services for Script {
                 said: self.said.lock().unwrap().pop_front().unwrap_or_default(),
                 said_finals: self
                     .said_finals
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or_default(),
+                listened_to: self
+                    .listened_to
                     .lock()
                     .unwrap()
                     .pop_front()
@@ -706,6 +722,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             }
             ProviderOutput::WordsEnd { unfinished, .. } => {
                 (format!("words_end:{unfinished:?}"), false)
+            }
+            ProviderOutput::AnswerReady { request, ready } => {
+                (format!("answer_ready:{request}:{ready}"), false)
             }
             ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
             ProviderOutput::PersonTranscript { request, .. } => {
