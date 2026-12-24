@@ -1048,7 +1048,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
         // The eyes' visits follow the owner's opt-in on seen/opt_in, deliberately
-        // (docs/seen.md, "The opt-in on the bus"): pai-eyes no longer loads
+        // (docs/seen.md): pai-eyes no longer loads
         // pai-seen's visits file or passes `--visits`, and pai-seen no longer
         // keeps the file, nor the runtime folder that held only it. Each exact
         // edit is found once.
@@ -1277,8 +1277,8 @@ fn without_seen(name: &str, expected: String) -> String {
                 concat!("where and whose (lampOS", "/docs/eyes.md).\n"),
                 concat!(
                     "where and whose (lampOS",
-                    "/docs/eyes.md); and what the lamp sees\n",
-                    "# for its skills, from the cloud perception service on the owner's opt-in (lampOS",
+                    "/docs/eyes.md); and the owner's\n",
+                    "# yes to being seen, said back (lampOS",
                     "/docs/seen.md, #6543).\n",
                 ),
             ),
@@ -1291,23 +1291,8 @@ fn without_seen(name: &str, expected: String) -> String {
             ),
             (
                 "StateDirectory=pai-eyes\n",
-                "# The faces' folder, and the one of what it sees for the skills (what was said back of the opt-in, said-back.json).\n\
+                "# The faces' folder, and the one of what was said back of the opt-in (said-back.json).\n\
                  StateDirectory=pai-eyes pai-seen\n",
-            ),
-            (
-                "# Visits (humans/familiar,",
-                "# What the lamp sees for its skills (--seen-state and on, docs/seen.md): nothing is sent until the owner's yes, taken\n\
-                 # on consent/state. Root's files are handed in by systemd and read by path, never on the command line: setup's account\n\
-                 # (llm_base_url, the perception service's base) and the voice's key, as pai-cloud reads them. A lamp without them\n\
-                 # starts all the same (one newline each: no base, nothing sent). PAI_SEEN_JOURNAL_LABELS stays unset: a diagnostics\n\
-                 # switch. The two set here have their whys and rules in their rows in docs/switches.md (#6543).\n\
-                 SetCredential=account:\\n\n\
-                 SetCredential=key:\\n\n\
-                 LoadCredential=account:/etc/pai/setup/backend.json\n\
-                 LoadCredential=key:/etc/pai/voice/credential\n\
-                 Environment=PAI_SEEN_HOLDS_SITTING=on\n\
-                 Environment=PAI_SEEN_BREAK_IS_STANDING=on\n\
-                 # Visits (humans/familiar,",
             ),
             (
                 "# pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).\n",
@@ -1315,7 +1300,7 @@ fn without_seen(name: &str, expected: String) -> String {
             ),
             (
                 " --camera-helper on\n",
-                " --camera-helper on --seen-state /var/lib/pai-seen --account %d/account --key %d/key\n",
+                " --camera-helper on --seen-state /var/lib/pai-seen\n",
             ),
         ],
         _ => return expected,

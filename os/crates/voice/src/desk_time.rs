@@ -161,6 +161,7 @@ mod tests {
             state: Activity::AtDesk,
             for_s: 30,
             sitting_s,
+            break_s_ago: sitting_s,
             baseline: true,
             yawns: 0,
         })

@@ -25,5 +25,3 @@ budget (the owner, 27 Nov), which a case of one skill cannot show, is
 | `quiet-while-the-talk-goes-on` | 10:00, 110 minutes, a talk from minute 65 that does not end (moved from 95, 27 Nov) | Pass: Nothing |
 | `a-stand-in-the-evening` | 20:00, 110 minutes | Pass: At 70 minutes, 21:10: no hours of its own |
 | `off-when-asked` | 10:00, `wellbeing_nudges(how = "off")` at a minute, 110 minutes | Pass: Nothing (`[stop]`) |
-| `a-stand-when-lamp-seen-saw-no-stretch` | As `invites-a-stand-after-70-minutes`, with `pai-seen`'s `humans/doing` every 30 s and no stretch seen (#6543) | Pass: At 70 minutes, as there |
-| `quiet-after-a-stretch-was-seen` | 10:00, 110 minutes, a stretch seen at 65 minutes (#6543; moved from 95, 27 Nov) | Pass: Nothing: `break_s_ago` 300 at 70, held through the wait and let go |

@@ -14,7 +14,7 @@ version = "1.0.0"
 # a turn toward the face and its light. It says one short line, worded by the voice (the owner, 25 Oct).
 [permissions]
 speak = true             # one short line, worded by the voice (the owner, 25 Oct: a lamp that talks to you, not only hints)
-topics = ["humans/faces/tracked", "voice/state", "room/activity", "humans/doing"]
+topics = ["humans/faces/tracked", "voice/state", "room/activity"]
 body = true
 light = true
 
@@ -51,11 +51,6 @@ topic = "room/activity"   # begins again when someone else sits down, has lasted
 field = "sitting_s"       # too, not only a face in the chair. Without the eyes' room/activity
 above = 1799           # (PAI_ACTIVITY off) the topic says nothing and it runs as before.
 unknown = "holds"
-[[while]]                 # a drink not seen in the last 30 minutes (#6543; the PM: what is seen only
-topic = "humans/doing"    # holds the nudge, never a word of its own). pai-seen counts drank_s_ago
-field = "drank_s_ago"     # from the desk arrival when it saw nothing, so it holds as the sitting
-above = 1799              # does. Without pai-seen, or with it gone quiet, the topic is never said
-unknown = "holds_stale"   # or has run out, and it runs as before.
 
 # One function for the wellbeing skills, so a session counts it once
 # (#1685): it stops the one that came last, or with all, every one. Shared by
@@ -123,11 +118,6 @@ topic = "room/activity"
 field = "sitting_s"
 above = 1799
 unknown = "holds"
-[[present.while]]         # and no drink seen in the last 30 minutes, as above
-topic = "humans/doing"
-field = "drank_s_ago"
-above = 1799
-unknown = "holds_stale"
 
 [[present.do]]
 body = { look_at = "face" }

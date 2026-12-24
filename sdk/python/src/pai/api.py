@@ -174,12 +174,8 @@ class topics:
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
     """The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one…"""
-    humans_doing = Topic("humans/doing")
-    """What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea…"""
     humans_doing_more = Topic("humans/doing_more")
-    """The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on…"""
-    humans_doing_seen = Topic("humans/doing_seen")
-    """One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1."""
+    """The sitting's other timers (#6543), a topic of its own; nobody says it (seen.md): `tired_s_ago` (a yawn, or a stretch of an arm or a leg), `tired_seen` (how many times tiredness was newly seen this…"""
     humans_faces_tracked = Topic("humans/faces/tracked")
     """A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout…"""
     humans_familiar = Topic("humans/familiar")

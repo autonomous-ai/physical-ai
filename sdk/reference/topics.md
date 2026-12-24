@@ -26,7 +26,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
-- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
+- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
@@ -1825,10 +1825,8 @@ Who is at the desk, what they are doing, and how the room is.
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
 | [`humans/bodies/tracked`](#topic-humans-bodies-tracked) | `pai_msgs/Bodies` | latest | each good for 1 s | not seen on the lamp read | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… |
-| [`humans/doing`](#topic-humans-doing) | `pai_msgs/HumanDoing` | latest | at least every 30 s; each good for 90 s | none in 4 s | What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… |
-| [`humans/doing_more`](#topic-humans-doing_more) | `pai_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… |
+| [`humans/doing_more`](#topic-humans-doing_more) | `pai_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own; nobody says it (seen.md): `tired_s_ago` (a yawn, or a stretch of an arm or a leg), `tired_seen` (how many times tiredness was newly seen this… |
 | [`humans/doing_now`](#topic-humans-doing_now) | `pai_msgs/HumanDoingNow` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | What the person at the desk is doing now as the lamp's own eyes read it, never through the bridge: it stays on the lamp (#10529), so no client is told of this topic. |
-| [`humans/doing_seen`](#topic-humans-doing_seen) | `pai_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
 | [`humans/faces/gaze`](#topic-humans-faces-gaze) | `pai_msgs/FacesGaze` | latest | as it happens | not seen on the lamp read | Where each face looks, for one look, from `pai-eyes-gaze` to `pai-eyes`, which votes it into `humans/faces/tracked`'s `looking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `angle_deg` (0 t… |
 | [`humans/faces/marks`](#topic-humans-faces-marks) | `pai_msgs/FacesMarks` | latest | as it happens | not seen on the lamp read | The faces' five marks of one look, from `pai-eyes` to speaking, gaze, who, hands, seems and activity: `frame`, `at_us`, at most 16 `faces` (`VISION_FACES_MOST`: the writer keeps the 16 it is surest… |
 | [`humans/faces/speaking`](#topic-humans-faces-speaking) | `pai_msgs/FacesSpeaking` | latest | as it happens | not seen on the lamp read | Whether each face speaks, for one look, from `pai-eyes-speaking` to `pai-eyes`, which folds it into `humans/faces/tracked`'s `speaking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `speakin`… |
@@ -1884,57 +1882,24 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-humans-doing"></a>
-
-### `humans/doing`
-
-**Type** `pai_msgs/HumanDoing` v1 · **Kind** latest · **Rate** at least every 30 s; each good for 90 s · **Seen** none in 4 s
-
-What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `pai-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
-
-- **Published by:** `pai-eyes` (seen.md, #6543 phase 2); `pai-eyes` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published from phase 2, `humans/posture` by nobody yet
-- **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
-
-Fields of `HumanDoing` (`crates/msgs/src/doing.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `drank_s_ago` | integer | — | Seconds since a drink was seen, or since the desk arrival. |
-| `ate_s_ago` | integer | — | Seconds since eating was seen, or since the desk arrival. |
-| `break_s_ago` | integer | — | Seconds since a stretch was seen, or since the desk arrival. |
-| `last` | one of `drinking`, `eating`, `break`, `none` | — | The last thing seen this sitting; `none` before anything. |
-| `confidence` | number | 0 to 1 | How sure the read behind `last` was, 0 to 1; 0 with `none`. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "drank_s_ago": 1,
-  "ate_s_ago": 1,
-  "break_s_ago": 1,
-  "last": "drinking",
-  "confidence": 0.5
-}
-```
-
 <a id="topic-humans-doing_more"></a>
 
 ### `humans/doing_more`
 
 **Type** `pai_msgs/HumanDoingMore` v1 · **Kind** latest · **Rate** at least every 30 s; each good for 90 s · **Seen** none in 4 s
 
-The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on `humans/doing`), `tired_seen` (how many times tiredness was newly seen this sitting), `yawn_seen` with `yawn_s_ago` and `stretch_seen` with `stretch_s_ago` (#8123: a yawn and a stretch of an arm or a leg apart, each counted as `tired_seen` is; a burst that newly saw both counts only the surer; read as 0 when absent, from an older `pai-seen`), `drank_seen` and `ate_seen` (how many drinks and how much eating were newly seen this sitting: the sightings `humans/doing_seen` says, 0 before any), `desk_work_s_ago` with `desk_work`, a coarse kind (`computer`, `phone`, `reading`, `writing`, or `none` before any; never the raw label), `desk_s` (this sitting's desk-work time in seconds: the time between two bursts in a row that both saw desk work, each gap counted up to the burst period, 60 s, so a missed burst never counts a long gap; a burst without desk work ends the run; 0 before any; read as 0 when absent, from an older `pai-seen`), and `celebrate_seen` (how many times celebrating, clapping or applauding was newly seen this sitting, counted as `tired_seen` is, #7401; 0 before any; read as 0 when absent, from an older `pai-seen`, whose `celebrate_s_ago` is passed over). Each count is of a move newly seen: one seen in two bursts in a row that answered is one. Every field always said, each timer counting from the desk arrival until its kind is seen. None of them sets `HumanDoing`'s `last` or says `humans/doing_seen`; laughing, crying and singing are never said. A skill reads it only by naming it, the `seen_more` use the owner agrees to (cloud.md). Producer: `pai-seen`, only with `PAI_SEEN_MORE_DOINGS=on` (off, the topic is not declared); read by Tired glow and the four seen reactions (skills.md). `doing_topics()` lists it
+The sitting's other timers (#6543), a topic of its own; nobody says it (seen.md): `tired_s_ago` (a yawn, or a stretch of an arm or a leg), `tired_seen` (how many times tiredness was newly seen this sitting), `yawn_seen` with `yawn_s_ago` and `stretch_seen` with `stretch_s_ago` (#8123: a yawn and a stretch of an arm or a leg apart, each counted as `tired_seen` is; a burst that newly saw both counts only the surer; read as 0 when absent, from an older `pai-seen`), `drank_seen` and `ate_seen` (how many drinks and how much eating were newly seen this sitting; 0 before any), `desk_work_s_ago` with `desk_work`, a coarse kind (`computer`, `phone`, `reading`, `writing`, or `none` before any; never the raw label), `desk_s` (this sitting's desk-work time in seconds: the time between two bursts in a row that both saw desk work, each gap counted up to the burst period, 60 s, so a missed burst never counts a long gap; a burst without desk work ends the run; 0 before any; read as 0 when absent, from an older `pai-seen`), and `celebrate_seen` (how many times celebrating, clapping or applauding was newly seen this sitting, counted as `tired_seen` is, #7401; 0 before any; read as 0 when absent, from an older `pai-seen`, whose `celebrate_s_ago` is passed over). Each count is of a move newly seen: one seen in two bursts in a row that answered is one. Every field always said, each timer counting from the desk arrival until its kind is seen. None of them sets `HumanDoing`'s `last` or says `humans/doing_seen`; laughing, crying and singing are never said. A skill reads it only by naming it, the `seen_more` use the owner agrees to (cloud.md). Producer: `pai-seen`, only with `PAI_SEEN_MORE_DOINGS=on` (off, the topic is not declared); read by Tired glow and the four seen reactions (skills.md). `doing_topics()` lists it
 
-- **Published by:** `pai-eyes` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()`
-- **Listened to by:** nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` (cloud.md)
+- **Published by:** nobody (seen.md); declared in `pai_msgs::doing_topics()`
+- **Listened to by:** the four seen remarks; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` (cloud.md)
 
 Fields of `HumanDoingMore` (`crates/msgs/src/doing.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `tired_s_ago` | integer | — | Seconds since tiredness was seen (a yawn, or a stretch of an arm or a leg: the two together; each apart below), or since the desk arrival. |
-| `tired_seen` | integer | — | How many times tiredness was newly seen this sitting (not seen in the burst before), as a sighting is counted for `humans/doing_seen`. |
-| `drank_seen` | integer | — | How many times a drink was newly seen this sitting: each sighting `humans/doing_seen` said, and nothing else (#6543: a count only of what was seen). |
+| `tired_seen` | integer | — | How many times tiredness was newly seen this sitting (not seen in the burst before). |
+| `drank_seen` | integer | — | How many times a drink was newly seen this sitting. |
 | `ate_seen` | integer | — | The same for eating. |
 | `desk_work_s_ago` | integer | — | Seconds since desk work was seen, or since the desk arrival. |
 | `desk_work` | one of `computer`, `phone`, `reading`, `writing`, `none` | — | The desk work last seen this sitting; `none` before any. |
@@ -1989,33 +1954,6 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "doing": "working",
-  "confidence": 0.5
-}
-```
-
-<a id="topic-humans-doing_seen"></a>
-
-### `humans/doing_seen`
-
-**Type** `pai_msgs/DoingSeen` v1 · **Kind** event · **Rate** each good for 5 s · **Seen** none in 4 s
-
-One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. Said once for each, for Policy and logs. It lasts 5 s (`DoingSeen::LASTS`, `expires_ms`), as `room/stood_up`. Producer: `pai-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
-
-- **Published by:** `pai-eyes` (seen.md, #6543 phase 2); `pai-eyes` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published from phase 2, `humans/posture` by nobody yet
-- **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
-
-Fields of `DoingSeen` (`crates/msgs/src/doing.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `what` | one of `drinking`, `eating`, `break`, `none` | — | What was seen; never `none`. |
-| `confidence` | number | 0 to 1 | How sure the read was, 0 to 1. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "what": "drinking",
   "confidence": 0.5
 }
 ```
@@ -2308,8 +2246,8 @@ Example values (made up from the type, not from a lamp):
 
 How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s, at most 60), `bad_share`, the share of its samples read as bad, 0 to 1, and `region`, the one most often bad: `neck`, `trunk`, `upper_arm`, `lower_arm` or `general` (bad by the overall RULA risk, `risk_level` 2 or more, with no one region high (the neck's subscore 3 or more, any other's 4 or more), or no bad sample yet; `none` until the owner's call of 27 Nov on #8377, read as nothing wrong, and still read as `general` by a typed reader so a value said before it keeps its meaning, never written; two paths are left uncovered across an update, each for at most one 90 s life of a value: a skill's predicates compare the raw text, so a kept `none` matches no region rule until the next value 30 s on, and an older typed reader refuses a new `general`; `wrist` is left out: the server fixes it at 1). Not said while the window holds fewer than 2 samples (frames not going out: the opt-in off, the slide shut, the server busy, no body found, the sitting just begun, a privacy or sleep wipe), so the topic runs out and a skill with `unknown = "holds_stale"` runs as it did; a `bad_share` of 0 is said only over at least 2 samples. pai-seen's window is its newest two samples, a check every 30 s, so it says `window_s` 60, a full minute (the owner, #8377). Never a picture or a keypoint. Producer: `pai-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `pai-eyes` (seen.md, #6543 phase 3; off unless `PAI_SEEN_POSTURE=on`); `pai-eyes` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published from phase 2, `humans/posture` by nobody yet
-- **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
+- **Published by:** nobody: the lamp sends no picture to be read (seen.md); nobody (seen.md); declared in `pai_msgs::doing_topics()`
+- **Listened to by:** the posture skill; a skill names it in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanPosture` (`crates/msgs/src/doing.rs`):
 
@@ -2368,7 +2306,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RoomActivity` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1.2 a second
 
-What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
+What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), `break_s_ago`, since they last came back from standing up and leaving, or since the sitting began when they have not (0 while away; 0 from an eyes that says none), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_ACTIVITY=on`; the eyes, with `PAI_ACTIVITY=on`, from their looks (eyes.md)
 - **Listened to by:** `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md)
@@ -2380,6 +2318,7 @@ Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 | `state` | one of `away`, `at_desk`, `leaning_in`, `head_down` | — | — |
 | `for_s` | integer | s | How long `state` has held, in whole seconds. |
 | `sitting_s` | integer | s | How long this sitting has lasted, from its first face, a gap under `RoomActivity::SITTING_GAP_S` forgiven; 0 while away. |
+| `break_s_ago` | integer (may be absent) | — | How long since they last took a break this sitting: since they came back from standing up and leaving (`room/stood_up`), or since the sitting began; 0 while away. |
 | `baseline` | boolean | — | Whether the sitting's baseline is in, so that leaning in and head down can be said at all. |
 | `yawns` | integer (may be absent) | — | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`PAI_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
 
@@ -2390,6 +2329,7 @@ Example values (made up from the type, not from a lamp):
   "state": "away",
   "for_s": 1,
   "sitting_s": 1,
+  "break_s_ago": 1,
   "baseline": true,
   "yawns": 1
 }

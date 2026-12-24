@@ -573,7 +573,7 @@ fn every_skill_folder_says_its_kind_and_version() {
         ]
     );
     // Meal check is 1.0.1 for its `[present.budget]` (#5207), and 1.1.0 for
-    // its `[[while]]` on humans/doing (#6543), so the Store's package reaches
+    // a `[[while]]` on what was seen (#6543, gone), so the Store's package reaches
     // a lamp that has the one before. Task news is 1.1.0 for its
     // `checking`, `failed_not_started` and `start_unsure` words (#8170),
     // and 1.2.0 for its still-working beats' words. Meal check is 1.2.0
@@ -3122,29 +3122,28 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     }
 }
 
-/// #6543: Stretch break's `[[while]]` on `humans/doing` waits for 30
-/// minutes of no stretch seen. Its yawn sooner is dropped (#9053, the
-/// owner, 30 Nov: "drop it", yawns seen while they talked): with pai-seen
-/// saying nothing seen, a yawn no longer brings the stretch forward, it
-/// comes at its own 50 minutes; a stretch seen at 26 minutes holds it past
-/// the sitting's end at 55.
+/// #6543: Stretch break waits for 30 minutes since a stand-up, as the eyes'
+/// `break_s_ago` counts. Its yawn sooner is dropped (#9053, the owner, 30
+/// Nov: "drop it", yawns seen while they talked): with no stand-up a yawn no
+/// longer brings the stretch forward, it comes at its own 50 minutes; back
+/// from one at 26 minutes, it is held past the sitting's end at 55.
 #[test]
 fn a_yawn_no_longer_brings_the_stretch_forward() {
     let skill = load(&skills_root().join("stretch-break")).unwrap();
-    let yawned = r#"{"state":"at_desk","for_s":60,"sitting_s":600,"baseline":true,"yawns":1}"#;
-    let runs = |stretched_at: Option<u64>| {
+    let runs = |back_at: Option<u64>| {
         let mut messages: Vec<(u64, &str, String)> =
             vec![(0, "voice/state", r#"{"state":"resting"}"#.into())];
-        // pai-seen's word first at each 30 s, before the faces of that second.
+        // The eyes' word first at each 30 s, before the faces of that second.
         for at in (0..=3300).step_by(30) {
-            let stretch = stretched_at.filter(|seen| at >= *seen);
-            let break_s = stretch.map_or(at, |seen| at - seen);
+            let break_s = back_at
+                .filter(|back| at >= *back)
+                .map_or(at, |back| at - back);
+            let yawns = u8::from(at >= 600);
             messages.push((
                 at,
-                "humans/doing",
+                "room/activity",
                 format!(
-                    r#"{{"drank_s_ago":{at},"ate_s_ago":{at},"break_s_ago":{break_s},"last":"{}","confidence":0.9}}"#,
-                    if stretch.is_some() { "break" } else { "none" }
+                    r#"{{"state":"at_desk","for_s":{at},"sitting_s":{at},"break_s_ago":{break_s},"baseline":true,"yawns":{yawns}}}"#
                 ),
             ));
         }
@@ -3153,15 +3152,13 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
                 .into_iter()
                 .map(|(at, topic, payload)| (at, topic, payload.to_string())),
         );
-        messages.push((600, "room/activity", yawned.into()));
         messages.sort_by_key(|message| message.0);
         let mut engine = Engine::new(vec![skill.clone()]);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
-            let lasting = (*topic == "humans/doing").then_some(90_000);
             // A run that makes its calls, not a chance let go.
             if engine
-                .observe(topic, when * 1_000_000, payload.as_bytes(), lasting)
+                .observe(topic, when * 1_000_000, payload.as_bytes(), None)
                 .iter()
                 .any(|run| !run.calls.is_empty())
             {
@@ -3170,15 +3167,9 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
         }
         at
     };
-    assert_eq!(runs(None), [3000], "nothing seen: its own 50 minutes");
-    // A stretch seen at 26 minutes holds it at 50 (24 minutes of no
-    // stretch), through the rest of this sitting: 29 minutes at its end at
-    // 55, short of the 30.
-    assert_eq!(
-        runs(Some(1560)),
-        Vec::<u64>::new(),
-        "a stretch seen at 26 minutes"
-    );
+    assert_eq!(runs(None), [3000], "no stand-up: its own 50 minutes");
+    // 24 minutes since it at 50, and 29 at the sitting's end at 55.
+    assert_eq!(runs(Some(1560)), Vec::<u64>::new(), "back at 26 minutes");
 }
 
 /// #940 item 3: a light file's pattern is loaded into its call, its kind's
@@ -3912,17 +3903,10 @@ fn a_meal_check_names_no_food_and_takes_no_picture() {
             );
         }
     }
-    // `humans/doing` (#6543) is pai-seen's timers, never a picture: a meal
-    // seen only holds the question.
     assert_eq!(
         toml["permissions"]["topics"].as_array().unwrap(),
-        &[
-            "humans/faces/tracked",
-            "voice/state",
-            "room/activity",
-            "humans/doing"
-        ]
-        .map(|topic| toml::Value::String(topic.to_owned()))
+        &["humans/faces/tracked", "voice/state", "room/activity"]
+            .map(|topic| toml::Value::String(topic.to_owned()))
     );
     assert_eq!(skill.kind, SkillKind::Installable);
 }
@@ -13173,8 +13157,7 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
 /// minutes at the desk, not at 29, and again an hour later, not sooner: its
 /// cooldown held to the wellbeing lines' hour, which holds the same skill
 /// too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062),
-/// with the eyes' `sitting_s` and pai-seen's `drank_s_ago` (no drink seen)
-/// counting the same sitting.
+/// with the eyes' `sitting_s` counting the same sitting.
 #[test]
 fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
     let sip = pai_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
@@ -13187,10 +13170,6 @@ fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
         let now = second * 1_000_000;
         let mut runs = Vec::new();
         if second % 30 == 0 {
-            let doing = format!(
-                r#"{{"drank_s_ago":{second},"ate_s_ago":{second},"break_s_ago":{second},"last":"none","confidence":0.9}}"#
-            );
-            runs.extend(engine.observe("humans/doing", now, doing.as_bytes(), Some(90_000)));
             let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
             runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
         }
@@ -13548,13 +13527,11 @@ fn apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range() {
 }
 
 /// Faces at the desk every second from 0 to `minutes`, the voice resting,
-/// pai-seen's sitting and its drink `drank_at_s` (none before it): each
-/// skill that said a line, at its second. With `posture_from_s`, a neck
+/// the eyes' sitting: each skill that said a line, at its second. With `posture_from_s`, a neck
 /// bad over the whole window from then, each 30 s.
 fn wellbeing_sitting(
     skills: Vec<pai_skills::Skill>,
     minutes: u64,
-    drank_at_s: u64,
     posture_from_s: Option<u64>,
 ) -> Vec<(u64, String)> {
     let mut engine = Engine::new(skills);
@@ -13566,11 +13543,6 @@ fn wellbeing_sitting(
         let now = second * 1_000_000;
         let mut runs = Vec::new();
         if second % 30 == 0 {
-            let since = second.saturating_sub(drank_at_s);
-            let doing = format!(
-                r#"{{"drank_s_ago":{since},"ate_s_ago":{second},"break_s_ago":{second},"last":"none","confidence":0.9}}"#
-            );
-            runs.extend(engine.observe("humans/doing", now, doing.as_bytes(), Some(90_000)));
             let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
             runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
             if posture_from_s.is_some_and(|from| second >= from) {
@@ -13597,21 +13569,18 @@ fn wellbeing_sitting(
     said
 }
 
-/// #9053: two different wellbeing kinds due 3 minutes apart, Rest your eyes
-/// at 30 minutes and A sip of water at 33 (a drink seen at 3 minutes): the
-/// sip waits until an hour after the eyes' line, and comes then, not
-/// dropped; the eyes, due again at 75, wait behind it. Nothing else in the
-/// 104 minutes.
+/// #9053: two different wellbeing kinds due together, Rest your eyes and A
+/// sip of water at 30 minutes: one comes then, the other an hour later, not
+/// dropped. Nothing else in the 104 minutes.
 #[test]
-fn two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart() {
+fn two_wellbeing_kinds_due_together_come_an_hour_apart() {
     let skills = ["rest-your-eyes", "sip-of-water"]
         .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .to_vec();
-    let said = wellbeing_sitting(skills, 104, 180, None);
+    let said = wellbeing_sitting(skills, 104, None);
     assert_eq!(said.len(), 2, "{said:?}");
-    assert_eq!(said[0].1, "rest-your-eyes", "{said:?}");
+    assert_ne!(said[0].1, said[1].1, "{said:?}");
     assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
-    assert_eq!(said[1].1, "sip-of-water", "{said:?}");
     assert!(
         (said[0].0 + 3600..said[0].0 + 3605).contains(&said[1].0),
         "{said:?}"
@@ -13625,7 +13594,7 @@ fn a_posture_line_and_a_sip_due_together_come_an_hour_apart() {
     let skills = ["posture", "sip-of-water"]
         .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .to_vec();
-    let said = wellbeing_sitting(skills, 104, 0, Some(30 * 60));
+    let said = wellbeing_sitting(skills, 104, Some(30 * 60));
     assert_eq!(said.len(), 2, "{said:?}");
     assert_ne!(said[0].1, said[1].1, "{said:?}");
     assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");

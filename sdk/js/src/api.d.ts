@@ -167,12 +167,8 @@ export declare const topics: {
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
   readonly humans_bodies_tracked: Topic<"humans/bodies/tracked", Bodies>;
-  /** What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… */
-  readonly humans_doing: Topic<"humans/doing", HumanDoing>;
-  /** The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… */
+  /** The sitting's other timers (#6543), a topic of its own; nobody says it (seen.md): `tired_s_ago` (a yawn, or a stretch of an arm or a leg), `tired_seen` (how many times tiredness was newly seen this… */
   readonly humans_doing_more: Topic<"humans/doing_more", HumanDoingMore>;
-  /** One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. */
-  readonly humans_doing_seen: Topic<"humans/doing_seen", DoingSeen>;
   /** A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… */
   readonly humans_faces_tracked: Topic<"humans/faces/tracked", Faces>;
   /** How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. */
@@ -726,12 +722,6 @@ export type DevicesEvent = { device_id: string; device_type: DeviceType; event: 
 /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
-/** What the person was last seen doing, as a coarse kind: never the raw label ("eating burger"). */
-export type Doing = "drinking" | "eating" | "break" | "none";
-
-/** One activity newly seen: an event, once each time, for Policy and logs. */
-export type DoingSeen = { what: Doing; confidence: number };
-
 /** A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's pose at each step, in servo counts (pitch, roll, yaw, shoulder, elbow), beginning and ending at nothing. */
 export type DrawnMove = { step_ms: number; frames: Array<Array<number>>; hand_over_at_ms?: number | null };
 
@@ -881,9 +871,6 @@ export type HearingTurn = { line: string; state: TurnState; since_us: number; re
 export type HeatLevel = "ok" | "warm" | "hot";
 
 export type HoldTier = "none" | "mute" | "extended_mute";
-
-/** The sitting's timers: how long the person has not been seen drinking, eating or taking a break, and the last thing seen. */
-export type HumanDoing = { drank_s_ago: number; ate_s_ago: number; break_s_ago: number; last: Doing; confidence: number };
 
 /** The sitting's other timers (#6543): how long the person has not been seen tired or at desk work, the desk work last seen, and how often tiredness, a drink, eating and celebrating were newly seen. */
 export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_seen: number; ate_seen: number; desk_work_s_ago: number; desk_work: DeskWork; desk_s?: number; celebrate_seen?: number; yawn_seen?: number; yawn_s_ago?: number; stretch_seen?: number; stretch_s_ago?: number };
@@ -1161,7 +1148,7 @@ export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; wha
 export type Room = "unknown" | "quiet" | "busy";
 
 /** What the person at the lamp is doing, said by the eyes. */
-export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number };
+export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; break_s_ago?: number; baseline: boolean; yawns?: number };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
 export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };

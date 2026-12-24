@@ -10,7 +10,7 @@ version = "1.0.0"
 # what the person at the desk is doing, and the body. It says one short line, worded by the voice (the owner, 25 Oct).
 [permissions]
 speak = true             # one short line, worded by the voice (the owner, 25 Oct: a lamp that talks to you, not only hints)
-topics = ["humans/faces/tracked", "voice/state", "room/activity", "humans/doing"]
+topics = ["humans/faces/tracked", "voice/state", "room/activity"]
 body = true
 
 [trigger]
@@ -46,14 +46,11 @@ topic = "room/activity"   # within the ten minutes above, and lets this sitting'
 field = "state"           # It never says a word about posture. Without the eyes' room/activity
 not_equals = "head_down"  # (PAI_ACTIVITY off) the topic says nothing and it runs as before.
 unknown = "holds"
-[[while]]                 # a stretch not seen in the last 30 minutes (#6543; the PM: what is seen only
-topic = "humans/doing"    # holds the nudge, never a word of its own). pai-seen counts break_s_ago
-field = "break_s_ago"     # from the desk arrival when it saw nothing, so it holds as the sitting
-above = 1799              # does. Without pai-seen, or with it gone quiet, the topic is never said
-unknown = "holds_stale"   # or has run out, and it runs as before. 30 minutes, as when a yawn
-                          # brought the stretch to 30 (dropped, #9053); kept unchanged.
-                          # With PAI_SEEN_BREAK_IS_STANDING=on a break is a stand-up, not a
-                          # stretch: break_s_ago counts from their return (#6543 step 2).
+[[while]]                 # no stand-up in the last 30 minutes (#6543 step 2): the eyes' break_s_ago
+topic = "room/activity"   # counts from their return after one, or from when the sitting began.
+field = "break_s_ago"
+above = 1799
+unknown = "holds"
 
 # The wellbeing nudges' one function (#1685), shared by `[stop] group`
 # (the owner, 27 Nov: Stretch break is one of the nine wellbeing nudges,

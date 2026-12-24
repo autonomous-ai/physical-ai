@@ -774,10 +774,7 @@ of every chat request while the walk is under way
 (`onboarding::under_way_now`) and given again once it ends (test
 `the_desk_offer_is_never_made_during_setups_walk`).
 
-**Without the yes** (the first builder, c6948639068): Without your yes, the lamp still keeps, on the lamp only, how long you've sat at the desk; it sends nothing. Once a
-remembered face sits at the desk, pai-seen says the sitting's local timers on
-`humans/doing` (the clock and the face only, whatever the opt-in); no
-picture is taken or sent and nothing from the cloud is in them.
+**Without the yes** (the first builder, c6948639068): Without your yes, the lamp still keeps, on the lamp only, how long you've sat at the desk; it sends nothing. That is the eyes' `room/activity`.
 
 | | Room sounds | Seen activity |
 |---|---|---|

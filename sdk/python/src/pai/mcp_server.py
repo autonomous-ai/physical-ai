@@ -96,7 +96,7 @@ PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command brain/events memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
 apps/call apps/called apps/context apps/said apps/trigger attachments/arrived consent/state
 camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
-humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
+humans/bodies/tracked humans/doing_more humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due
 skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events

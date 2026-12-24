@@ -4,17 +4,15 @@
 //! the journal stays on the lamp across reboots, past a forget and the
 //! opt-in going off. So unless [`LABELS`] is `on` in `pai-skills`'
 //! environment, a journal line that names one says [`NEUTRAL`] in its
-//! place, and the readings that name a kind ([`READINGS`]) say [`READING`],
-//! as `pai-seen`'s own journal keeps to counts (docs/seen.md, "The
-//! journal"). The skills hidden are [`crate::SEEN_PRODUCT`] always, every
+//! place, and the readings that name a kind ([`READINGS`]) say [`READING`].
+//! The skills hidden are [`crate::SEEN_PRODUCT`] always, every
 //! skill an engine loads that names the topic, and every name kept in
 //! [`crate::SEEN_MORE_FILE`]. Only the journal changes: what goes on the
 //! bus is as before.
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
-/// `pai-seen`'s diagnostics switch (`pai_seen::JOURNAL_LABELS`), read
-/// here too, once: `on` exactly names them. In no unit.
+/// A diagnostics switch, read once: `on` exactly names them. In no unit.
 pub const LABELS: &str = "PAI_SEEN_JOURNAL_LABELS";
 /// Said in a hidden skill's place.
 pub const NEUTRAL: &str = "a seen reaction";

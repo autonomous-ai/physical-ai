@@ -1230,7 +1230,7 @@ struct TestFile {
     /// rule's topic on a lamp without the rules); a value that has run out
     /// still does not hold. Left out, a silent topic never holds.
     /// `"holds_stale"` (#6543): it also holds on a value that has run out,
-    /// as a topic gone quiet (`humans/doing`); a fresh value is judged as
+    /// as a topic gone quiet; a fresh value is judged as
     /// ever, its `for` counted from that value.
     unknown: Option<String>,
     /// A lower `above` while another topic's field is above a line (#6543):

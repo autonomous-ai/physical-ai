@@ -97,6 +97,7 @@ impl Sitting {
             },
             for_s: seconds(now_us.saturating_sub(self.since_us)),
             sitting_s,
+            break_s_ago: sitting_s,
             baseline: false,
             yawns: 0,
         };

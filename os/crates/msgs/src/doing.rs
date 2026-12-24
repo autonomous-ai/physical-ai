@@ -1,80 +1,14 @@
 //! What the person at the desk was last seen doing, and how they sat, from
-//! pictures sent to be labelled (#6543, cloud perception): `humans/doing`,
-//! `humans/doing_seen`, `humans/doing_more` and `humans/posture`. Labels and numbers only: no
-//! picture, no box, no raw label and nobody's identity. Only this sitting:
-//! the timers begin again on `room/stood_up`, so no history is kept.
+//! pictures sent to be labelled (#6543, cloud perception):
+//! `humans/doing_more` and `humans/posture`. Labels and numbers only: no
+//! picture, no box, no raw label and nobody's identity.
 //!
-//! Their producer is `pai-seen`, run inside `pai-eyes` (bus name `lamp_seen`).
+//! Nothing says them: the lamp sends no picture to be labelled. The posture
+//! skill and the seen remarks still name them, and end with them.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-
-/// What the person was last seen doing, as a coarse kind: never the raw
-/// label ("eating burger").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Doing {
-    Drinking,
-    Eating,
-    /// A stretch (V1's `break` bucket: stretching an arm or a leg).
-    Break,
-    /// Nothing seen yet this sitting.
-    #[serde(rename = "none")]
-    Nothing,
-}
-
-/// The sitting's timers: how long the person has not been seen drinking,
-/// eating or taking a break, and the last thing seen.
-///
-/// Every timer is always present. When nothing has been seen this sitting
-/// (or frames do not go out: the opt-in off, the server busy, the slide
-/// shut), it counts from the desk arrival, so it is the sitting's length:
-/// a skill's `[[while]] above` on it still holds, and the skill runs on the
-/// clock as it did without these topics. A missing field would make
-/// `above` never hold (#6543, the optional-field blocker). Read a timer as
-/// "not seen doing it for at least this long".
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct HumanDoing {
-    /// Seconds since a drink was seen, or since the desk arrival.
-    pub drank_s_ago: u32,
-    /// Seconds since eating was seen, or since the desk arrival.
-    pub ate_s_ago: u32,
-    /// Seconds since a stretch was seen, or since the desk arrival.
-    pub break_s_ago: u32,
-    /// The last thing seen this sitting; `none` before anything.
-    pub last: Doing,
-    /// How sure the read behind `last` was, 0 to 1; 0 with `none`.
-    pub confidence: f32,
-}
-
-impl HumanDoing {
-    pub const TYPE: &str = "pai_msgs/HumanDoing";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "humans/doing";
-    /// Said every 30 s while someone sits at the desk.
-    pub const EVERY: Duration = Duration::from_secs(30);
-    /// A value means nothing this long after it was said.
-    pub const LASTS: Duration = Duration::from_secs(90);
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Self::EVERY)
-            .lasting(Self::LASTS)
-    }
-
-    /// The confidence is from 0 to 1, and 0 when nothing was seen.
-    pub fn check(&self) -> Result<(), Invalid> {
-        share("confidence", self.confidence)?;
-        if self.last == Doing::Nothing && self.confidence != 0.0 {
-            return Err(Invalid(format!(
-                "last is none, and confidence is {}: 0 with none",
-                self.confidence
-            )));
-        }
-        Ok(())
-    }
-}
 
 /// The desk work last seen, as a coarse kind: never the raw label
 /// ("reading newspaper").
@@ -97,15 +31,12 @@ pub enum DeskWork {
 /// The sitting's other timers (#6543): how long the person has not been
 /// seen tired or at desk work, the desk work last seen, and how often
 /// tiredness, a drink, eating and celebrating were newly seen. A topic of its
-/// own, apart from `humans/doing`, so a skill given drinking, eating and
-/// breaks does not receive these: one reads them only by naming
-/// `humans/doing_more`, which the owner agrees to as a use of its own. Said by `pai-seen` only with
-/// `PAI_SEEN_MORE_DOINGS=on`.
+/// own: a skill reads them only by naming `humans/doing_more`, which
+/// the owner agrees to as a use of its own.
 ///
 /// Every field is always present (but `desk_s`, `celebrate_seen` and the
 /// yawn and stretch fields, which an older `pai-seen` leaves out), and each timer counts from the desk
-/// arrival until its kind is seen, as `HumanDoing`'s do. None of these ever
-/// sets `HumanDoing::last` or says `humans/doing_seen`.
+/// arrival until its kind is seen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HumanDoingMore {
     /// Seconds since tiredness was seen (a yawn, or a stretch of an arm or
@@ -113,11 +44,9 @@ pub struct HumanDoingMore {
     /// arrival.
     pub tired_s_ago: u32,
     /// How many times tiredness was newly seen this sitting (not seen in
-    /// the burst before), as a sighting is counted for `humans/doing_seen`.
+    /// the burst before).
     pub tired_seen: u32,
-    /// How many times a drink was newly seen this sitting: each sighting
-    /// `humans/doing_seen` said, and nothing else (#6543: a count only of
-    /// what was seen). 0 before any.
+    /// How many times a drink was newly seen this sitting. 0 before any.
     pub drank_seen: u32,
     /// The same for eating.
     pub ate_seen: u32,
@@ -161,7 +90,7 @@ impl HumanDoingMore {
     pub const TYPE: &str = "pai_msgs/HumanDoingMore";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/doing_more";
-    /// Said every 30 s while someone sits at the desk, with `humans/doing`.
+    /// Said every 30 s while someone sits at the desk.
     pub const EVERY: Duration = Duration::from_secs(30);
     /// A value means nothing this long after it was said.
     pub const LASTS: Duration = Duration::from_secs(90);
@@ -170,35 +99,6 @@ impl HumanDoingMore {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Self::EVERY)
             .lasting(Self::LASTS)
-    }
-}
-
-/// One activity newly seen: an event, once each time, for Policy and logs.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DoingSeen {
-    /// What was seen; never `none`.
-    pub what: Doing,
-    /// How sure the read was, 0 to 1.
-    pub confidence: f32,
-}
-
-impl DoingSeen {
-    pub const TYPE: &str = "pai_msgs/DoingSeen";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "humans/doing_seen";
-    /// A sighting means nothing this long after it: a reader that keeps the
-    /// newest value (pai-skills) lets it go, as `room/stood_up`.
-    pub const LASTS: Duration = Duration::from_secs(5);
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event).lasting(Self::LASTS)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if self.what == Doing::Nothing {
-            return Err(Invalid("what is none: a sighting is of something".into()));
-        }
-        share("confidence", self.confidence)
     }
 }
 
@@ -288,8 +188,6 @@ fn share(name: &str, value: f32) -> Result<(), Invalid> {
 /// The cloud-perception topics, apart from the first topics.
 pub fn doing_topics() -> Vec<(&'static str, Declaration)> {
     vec![
-        (HumanDoing::TOPIC, HumanDoing::declaration()),
-        (DoingSeen::TOPIC, DoingSeen::declaration()),
         (HumanPosture::TOPIC, HumanPosture::declaration()),
         (HumanDoingMore::TOPIC, HumanDoingMore::declaration()),
     ]
@@ -319,64 +217,6 @@ mod tests {
         let mut later: Value = serde_json::from_str(text).unwrap();
         later["added_later"] = json!(1);
         assert_eq!(&serde_json::from_value::<T>(later).unwrap(), value);
-    }
-
-    #[test]
-    fn doing_is_three_timers_always_said_a_last_and_a_confidence() {
-        let doing = HumanDoing {
-            drank_s_ago: 1200,
-            ate_s_ago: 5400,
-            break_s_ago: 5400,
-            last: Doing::Drinking,
-            confidence: 0.75,
-        };
-        let text = r#"{"drank_s_ago":1200,"ate_s_ago":5400,"break_s_ago":5400,"last":"drinking","confidence":0.75}"#;
-        round_trip(&doing, text);
-        doing.check().unwrap();
-        for field in [
-            "drank_s_ago",
-            "ate_s_ago",
-            "break_s_ago",
-            "last",
-            "confidence",
-        ] {
-            needs::<HumanDoing>(text, field);
-        }
-        // Nothing seen: the timers are the sitting's length, confidence 0.
-        let nothing = HumanDoing {
-            drank_s_ago: 600,
-            ate_s_ago: 600,
-            break_s_ago: 600,
-            last: Doing::Nothing,
-            confidence: 0.0,
-        };
-        round_trip(
-            &nothing,
-            r#"{"drank_s_ago":600,"ate_s_ago":600,"break_s_ago":600,"last":"none","confidence":0.0}"#,
-        );
-        nothing.check().unwrap();
-        assert!(
-            HumanDoing {
-                confidence: 0.5,
-                ..nothing
-            }
-            .check()
-            .is_err()
-        );
-        for confidence in [-0.1, 1.1, f32::NAN] {
-            assert!(
-                HumanDoing {
-                    confidence,
-                    ..doing
-                }
-                .check()
-                .is_err()
-            );
-        }
-        // Never a raw label.
-        assert!(
-            serde_json::from_str::<HumanDoing>(&text.replace("drinking", "eating burger")).is_err()
-        );
     }
 
     #[test]
@@ -453,35 +293,6 @@ mod tests {
                 "{label}"
             );
         }
-    }
-
-    #[test]
-    fn a_sighting_is_of_something() {
-        let seen = DoingSeen {
-            what: Doing::Break,
-            confidence: 0.6,
-        };
-        let text = r#"{"what":"break","confidence":0.6}"#;
-        round_trip(&seen, text);
-        seen.check().unwrap();
-        needs::<DoingSeen>(text, "what");
-        needs::<DoingSeen>(text, "confidence");
-        assert!(
-            DoingSeen {
-                what: Doing::Nothing,
-                ..seen
-            }
-            .check()
-            .is_err()
-        );
-        assert!(
-            DoingSeen {
-                confidence: 2.0,
-                ..seen
-            }
-            .check()
-            .is_err()
-        );
     }
 
     #[test]

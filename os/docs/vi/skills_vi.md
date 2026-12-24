@@ -7109,7 +7109,7 @@ Bảng đầy đủ các khóa trigger ở [skills.md](../skills.md).
 | Giá trị | Ý nghĩa |
 |---------|---------|
 | `unknown = "holds"` | Điều kiện giữ khi chủ đề chưa nói gì (#1677). Một giá trị đã hết hạn vẫn không giữ: `[[while]]` đóng cho tới khi có giá trị mới. Đi với phép thử của một trường, không có `for` hay `present`. Nghĩa này không đổi. |
-| `unknown = "holds_stale"` | Điều kiện giữ khi chủ đề chưa nói gì *và* khi giá trị mới nhất đã hết hạn, như một chủ đề đã im (cho `humans/doing`). Một giá trị còn hạn được xét theo chính nó như mọi khi; một giá trị còn hạn đến sau một giá trị đã hết hạn bắt đầu `for` từ chính nó, không từ giá trị cũ. Vì vậy, với `for`, điều kiện đóng trong khoảng đó khi chủ đề nói lại (ví dụ pai-seen khởi động lại), dù nó đã giữ trong lúc chủ đề im. Đi với phép thử của một trường, không có `present` (`for` được phép). Chọn thêm: chỉ các kỹ năng đọc `humans/doing` hay `humans/posture` dùng nó. Kiểm thử (`crates/skills/tests/it/skills.rs`): `an_unknown_holds_stale_condition_holds_on_a_topic_never_said_or_run_out` |
+| `unknown = "holds_stale"` | Điều kiện giữ khi chủ đề chưa nói gì *và* khi giá trị mới nhất đã hết hạn, như một chủ đề đã im . Một giá trị còn hạn được xét theo chính nó như mọi khi; một giá trị còn hạn đến sau một giá trị đã hết hạn bắt đầu `for` từ chính nó, không từ giá trị cũ. Vì vậy, với `for`, điều kiện đóng trong khoảng đó khi chủ đề nói lại (ví dụ pai-seen khởi động lại), dù nó đã giữ trong lúc chủ đề im. Đi với phép thử của một trường, không có `present` (`for` được phép). Chọn thêm: chỉ các kỹ năng đọc `humans/doing` hay `humans/posture` dùng nó. Kiểm thử (`crates/skills/tests/it/skills.rs`): `an_unknown_holds_stale_condition_holds_on_a_topic_never_said_or_run_out` |
 
 Bảng đầy đủ các khóa `[[while]]` ở [skills.md](../skills.md).
 
@@ -8489,12 +8489,9 @@ thư mục thì mô hình vẫn được nói cùng một câu, kể cả Postur
 
 ## Chủ đề người ở bàn đang làm gì (#6543, chưa có bên phát)
 
-Đã khai báo cho #6543 (nhận biết qua đám mây), chưa có phần nào phát:
-`humans/doing` (số giây từ lần cuối thấy uống, ăn hay vươn vai trong lần
-ngồi này, việc thấy cuối và độ chắc), `humans/doing_seen` (mỗi việc mới
-thấy, một sự kiện) và `humans/posture` (độ dài cửa sổ, tỉ lệ mẫu ngồi xấu
-và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát chúng,
-đến cùng giai đoạn 2 và 3 của #6543. Kỹ năng ghi một chủ đề này trong
+Đã khai báo cho #6543, không phần nào phát ([seen.md](../seen.md)):
+`humans/posture` (độ dài cửa sổ, tỉ lệ mẫu ngồi xấu và vùng xấu nhiều nhất,
+[msgs.md](../msgs.md)). Kỹ năng ghi chủ đề này trong
 `[permissions] topics` hiện quyền dùng `seen`, riêng tư
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `robot/did` (đèn đã làm gì
@@ -8526,7 +8523,7 @@ chủ đề nào trong số đó mang lời trên bus: lời của một bước
 và ăn mừng, `pai-seen` chỉ phát khi `PAI_SEEN_MORE_DOINGS=on`, tắt trong
 sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ
 đề riêng: kỹ năng ghi nó hiện quyền dùng `seen_more`, riêng tư và tách khỏi
-`seen`, nên kỹ năng được `humans/doing` không bao giờ nhận nó. Bốn kỹ năng
+`seen`. Bốn kỹ năng
 phản ứng với điều thấy được đọc nó, là kỹ năng sản phẩm từ lần bật (#7668, bên dưới), và im lặng khi công tắc tắt trong sản phẩm. **Lời đồng ý seen_more của chủ đèn** (#6543): kỹ năng ghi chủ
 đề này không nhận được gì từ nó cho tới khi chủ đèn đồng ý cho chính kỹ năng
 đó trong app (`skills.seen_more`, [cloud.md](../cloud.md)), giữ theo tên
@@ -8569,43 +8566,12 @@ my desk" gửi tới nó dưới dạng snooze hay off sẽ thành lệnh dừng
 mang một trong các tên đó, vẫn cần lời đồng ý `seen_more` riêng; không có gì
 mới được ghi hay rời khỏi đèn (test
 `the_desk_noticing_yes_covers_the_four_with_no_seen_more_line`,
-`a_skill_not_among_the_four_still_needs_its_own_seen_more_yes`). Ba bộ đếm của `humans/doing` luôn có mặt, đếm từ
-lúc đến bàn khi chưa thấy gì, nên `[[while]] topic = "humans/doing" field =
-"drank_s_ago" above = 1799 unknown = "holds_stale"` vẫn đúng với người đèn
-chưa thấy uống, như khi chỉ có đồng hồ; mỗi giá trị `humans/posture` được
-nói đều có `window_s` (0 lúc cửa sổ bắt đầu), và chủ đề không được nói khi
-cửa sổ của pai-seen chưa có mẫu nào (ảnh không được gửi đi, máy chủ bận,
-cửa sổ vừa bị xoá), nên nó hết hạn như khi không có pai-seen. Một chủ đề có giá trị cuối đã hết hạn không làm
+`a_skill_not_among_the_four_still_needs_its_own_seen_more_yes`). Một chủ đề có giá trị cuối đã hết hạn không làm
 `[[while]]` có `unknown = "holds"` đúng, vì nó chỉ áp dụng cho chủ đề chưa
 từng nói gì; `unknown = "holds_stale"` đúng cả khi giá trị đã hết hạn.
 
-Bốn kỹ năng đi kèm đọc chúng như vậy (#6543, phần kỹ năng), mỗi điều kiện có
-`unknown = "holds_stale"`, nên khi không có `pai-seen`, hoặc nó đã im, mỗi
-kỹ năng chạy đúng như trước: Uống ngụm nước (`drank_s_ago` trên 1799, 30
-phút của các trigger, ở cả hai khối), Đứng dậy (`break_s_ago` trên 4199, 70
-phút của trigger, chủ sở hữu, 27/11; trước đó 5999), Vươn vai
-(`break_s_ago` trên 1799: 30 phút, như khi `sooner` theo cái ngáp còn đưa nó
-về 30, giữ nguyên; `sooner` đã bị bỏ từ #9053, chủ sở hữu, 30/11, "drop it",
-cái ngáp bị thấy khi họ đang nói chuyện, nên nó đến ở mốc 50 phút của chính
-nó), Hỏi bữa ăn
-(`ate_s_ago` trên 4499, 75 phút của các trigger; phiên bản 1.1.0). Một lần thấy uống, ăn hay vươn
-vai chỉ giữ một lời nhắc lại, không bao giờ thành một lời nói riêng, và không
-lưu gì về một người (quyết định của PM). Nghỉ giải lao (comfort break) không
-đọc chủ đề nào: không việc gì thấy được cho biết lần nghỉ đỡ cần hơn (thấy
-uống nước càng không). Các ca: `a-sip-when-lamp-seen-saw-no-drink`,
-`quiet-after-a-drink-was-seen`, `a-sip-when-lamp-seen-went-quiet`,
-`a-stand-when-lamp-seen-saw-no-stretch` của Đứng dậy,
-`acts-when-lamp-seen-saw-no-stretch` của Vươn vai,
-`quiet-after-a-stretch-was-seen` của Đứng dậy và Vươn vai,
-`lunch-when-lamp-seen-saw-no-meal` và `not-when-a-meal-was-seen` của Hỏi bữa
-ăn; kiểm thử
-`a_yawn_no_longer_brings_the_stretch_forward`.
-Mọi ca ghi trước đây không có `humans/doing` hay `humans/posture`, tức chủ đề
-chưa từng nói, và vẫn qua không đổi. Ngưỡng của mỗi bộ đếm bằng đúng `for`
-của trigger, không có khoảng dư: nếu lúc đến bàn của pai-seen (bắt đầu lại
-khi có `room/stood_up`) muộn hơn lần ngồi mà trigger đếm (lần ngồi này vẫn
-giữ qua các khoảng trống tới 2 phút), lời nhắc phải chờ bộ đếm, và chờ quá
-`wait` của trigger thì mất lời nhắc của lần ngồi đó.
+Uống ngụm nước và Hỏi bữa ăn chỉ theo lần ngồi: mắt đèn đọc việc ăn và
+uống ngay trên đèn (`humans/doing_now`), không kỹ năng nào đọc chủ đề đó.
 
 Tư thế (Posture, `skills/posture`, #6543; quyết định của chủ sở hữu ngày
 23/11, "tách chúng ra": Ngồi thẳng lại là khuôn mặt to hơn, kỹ năng này là
@@ -8671,9 +8637,8 @@ so the carry is made again at the next start`, và lần khởi động sau chuy
 lại. Đặt lại (reset) xoá `DIR/carried` cùng phần còn lại của thư mục.
 Kiểm thử trong `crates/skills/tests/it/posture_carry.rs`.
 
-Khi `PAI_SEEN_BREAK_IS_STANDING=on` (#6543 bước 2, bật trong sản phẩm,
-[seen.md](../seen.md)),
-nghỉ giải lao là đứng dậy, không phải vươn vai: `break_s_ago` đếm từ lúc
+Từ #6543 bước 2 ([seen.md](../seen.md)),
+nghỉ giải lao là đứng dậy, không phải vươn vai: `break_s_ago` của mắt đèn trên `room/activity` đếm từ lúc
 người đó quay lại sau `room/stood_up`, và thấy vươn vai không còn đặt lại nó.
 Vì vậy Đứng dậy và Vươn vai giữ lời nhắc sau một lần thật sự đứng dậy, kể cả
 khi quay lại trong khoảng trống 2 phút của trigger, và không còn giữ sau một

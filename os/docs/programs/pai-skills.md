@@ -40,10 +40,9 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/stop` | kept | `pai-gate` |
-| `humans/doing` | – | `pai-eyes` |
-| `humans/doing_more` | – | `pai-eyes` |
+| `humans/doing_more` | – | – |
 | `humans/faces/tracked` | – | `pai-eyes` |
-| `humans/posture` | – | `pai-eyes` |
+| `humans/posture` | – | – |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
 | `light/state` | – | – |

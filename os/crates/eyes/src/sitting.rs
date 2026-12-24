@@ -51,6 +51,10 @@ pub struct Sitting {
     pub from_us: u64,
     /// When the sitter's face was last seen.
     pub last_face_us: u64,
+    /// When they last came back from standing up, if they did:
+    /// `break_s_ago` counts from it.
+    #[serde(default)]
+    pub back_from_us: Option<u64>,
     /// Their last look, where they are followed from.
     pub sitter: Look,
     /// The sitting's baseline, once in: leaning in and head down need it.
@@ -63,7 +67,13 @@ impl Sitting {
     /// The same but for the sitter's last look and when it was seen, which
     /// move at each look and are written only every [`WRITE_EVERY_US`].
     fn same_but_seen(&self, other: &Self) -> bool {
-        (self.from_us, self.baseline, self.state) == (other.from_us, other.baseline, other.state)
+        (self.from_us, self.back_from_us, self.baseline, self.state)
+            == (
+                other.from_us,
+                other.back_from_us,
+                other.baseline,
+                other.state,
+            )
     }
 }
 

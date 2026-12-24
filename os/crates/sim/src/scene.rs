@@ -1415,6 +1415,11 @@ pub fn play_with(
                 } else {
                     0
                 },
+                break_s_ago: if person.in_view {
+                    since(person.sat_us)
+                } else {
+                    0
+                },
                 baseline: false,
                 yawns: 0,
             };

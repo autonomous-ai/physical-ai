@@ -174,7 +174,7 @@ against lamp-06c1.
   the same folder (`/var/lib/pai-cloud/region`, 0644, written whole and
   renamed into place) and the journal says `the backend places the lamp in
   region "CN"`. It is kept across boots and read at start, so only a change
-  is written; the voice reads it (`second-voice.md`), and on a change root's `pai-region.service` gives a lamp in `CN`, and only it, China's name and time servers (`install.md`, #6256). The reply's `seen_clip` (#7401), `{"every_s": N, "until_unix_s": T}` in whole seconds, the burst period the cloud asks of pai-seen, is kept the same way as `/var/lib/pai-cloud/seen-clip.json` (0644, written whole on a change, `ping::SeenClipKept`) and removed when a reply leaves it out; anything not exactly those two whole numbers reads as left out, and the rest of the reply is read as before. The cloud moves `until_unix_s` on with each reply, so while it sends one the file is written again on most pings; the journal says only a new `every_s` (`the backend asks a burst every 30 s (seen_clip)`) or its end (`the backend leaves out seen_clip`). pai-seen ignores it and keeps a minimum interval of one minute (seen.md, "One burst a minute"). A failing ping is said once, and
+  is written; the voice reads it (`second-voice.md`), and on a change root's `pai-region.service` gives a lamp in `CN`, and only it, China's name and time servers (`install.md`, #6256). A failing ping is said once, and
   once when it answers again. When the lamp's address moves, the HTTP
   client is made afresh, as V1 drops its idle connections.
 
@@ -1471,8 +1471,8 @@ between the look and the open fails the same way). The app shows FILES for every
   | `presence` | notices whether someone is at the desk, with the camera | the privacy switch stops it | `room/presence`, `room/activity` |
   | `body_pose` | sees where your head, shoulders, arms and hands are, with the camera | the privacy switch stops it | `humans/bodies/tracked` (the eyes, while `room/presence` says someone, which a sure body holds) |
   | `hands` | sees your hands and the gestures you make, such as a raised hand, with the camera | the privacy switch stops it | `humans/hands/tracked`, `humans/gestures` (the eyes, only while a near face is seen or a computer wants a hand) |
-  | `seen` | knows when you were last seen drinking, eating or stretching, and how you sat, from pictures sent to be labelled | the privacy switch stops it | `humans/doing`, `humans/doing_seen`, `humans/posture` (#6543; `pai-seen` publishes them, coming with phases 2 and 3) |
-  | `seen_more` | knows when you last looked tired, worked at the desk and at what, or celebrated, from pictures sent to be labelled | the privacy switch stops it | `humans/doing_more` (#6543; `pai-seen` says it only with `PAI_SEEN_MORE_DOINGS=on`). Its own use, apart from `seen`: a skill given drinking, eating and breaks never receives tiredness or desk work; one names this topic, and the owner agrees to it |
+  | `seen` | knows how you sat, from pictures sent to be labelled | the privacy switch stops it | `humans/posture` (#6543; nobody says it, seen.md) |
+  | `seen_more` | knows when you last looked tired, worked at the desk and at what, or celebrated, from pictures sent to be labelled | the privacy switch stops it | `humans/doing_more` (#6543; nobody says it, seen.md). Its own use, apart from `seen`: a skill names this topic, and the owner agrees to it |
   | `hearing` | hears what is said to it | the privacy switch stops it | `voice/heard`, `name/heard` |
   | `room_sound` | hears how loud the room is | the privacy switch stops it | `ears/level`, `ears/sudden` |
   | `touch` | feels a touch on the lamp | — | `controls/touch`, `controls/gesture`, `controls/pet` |
@@ -3513,9 +3513,8 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
 
 ## Desk noticing from the app (#6543, `desk_noticing.get`, `desk_noticing.set`)
 
-The owner's switch for desk noticing (pai-seen looks now and then at whether
-they eat, drink or take a break, and with posture on how they sit, and sends
-those pictures to the perception service to be labelled), turned on and off
+The owner's switch for desk noticing (the eyes read, on the lamp, whether
+they eat, drink or take a break; no picture leaves it), turned on and off
 in the app like the mute (the owner's call on #6543, c6946201674; the first
 builder's plan, c6946710545: the yes comes from the app button while the
 voice offer stays off). Only with `PAI_CLOUD=on`; off, neither kind is in `can`, both are "not on this lamp", and
@@ -3575,9 +3574,8 @@ file, no yes.
   so a reset lamp takes the app's next yes whatever came before.
 - **Off is the voice's stop.** `allow: false` removes the file, as
   `stop_looking_at_my_desk` does, whoever gave the yes. The voice says the
-  no on `consent/state` at once and pai-seen follows it within a second: its
-  gate closes, nothing more is sent, and the sitting it held
-  (posture's window, the held sitting) is forgotten, as for a stop by voice.
+  no on `consent/state` at once and pai-seen follows it within a second, as
+  for a stop by voice.
   With `PAI_NOTICING_BY_DEFAULT=on` (#7767, switches.md), where a missing
   file is on, the off keeps a no instead,
   `{"version":1,"seen_activity":"no","at_unix_s":N,"by":"app"}`, under the
@@ -3599,29 +3597,15 @@ file, no yes.
   so the app picks the disclosure below.
 - **What the lamp says.** Nothing new: pai-seen says its own on line once
   when the yes appears, whoever gave it, and its off line when it goes
-  (`said_back::ON_LINE`, "I'll look now and then to see if you're eating,
-  drinking or slouching. I keep none of the pictures."; with posture,
-  `POSTURE_ON_LINE`; `OFF_LINE`, "Okay, I've stopped looking at the
-  desk."), and no picture goes before the on line has begun.
+  (`said_back::ON_LINE`, "I'll look now and then to see if you're eating
+  or drinking. I keep none of the pictures."; `OFF_LINE`, "Okay, I've
+  stopped looking at the desk.").
 - **What the app shows before the switch** (for the app, unowned (#7570)): the voice's
-  disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`, as #7476
-  words it with the lead's "you or anyone else":
+  disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`:
 
-  > I can notice when you eat, drink, take a break, look tired or
-  > celebrate, and I react to what I notice. To do that, while you or anyone
-  > else is at the desk I'd send a few pictures from my camera to
-  > Autonomous's server to be labelled, and they're deleted once they're
-  > checked. My light shows each time I send one, and you can tell me to stop
-  > any time. Shall I?
-
-  With `"posture": true` in the reply (`PAI_SEEN_POSTURE=on`),
-  `SEEN_DISCLOSURE_POSTURE`:
-
-  > I can notice when you eat, drink, take a break, look tired or
-  > celebrate, and how you're sitting, and I react to what I notice. To do
-  > that, while you or anyone else is at the desk I'd send a few pictures from
-  > my camera to Autonomous's server to be labelled, and they're deleted once
-  > they're checked. My light shows each time I send one, and you can tell me
+  > I can notice when you eat, drink or take a break, while you or anyone
+  > else is at the desk. I look with my own camera and work it out here on
+  > the lamp: no picture leaves me, and I keep none of them. You can tell me
   > to stop any time. Shall I?
 
   #7506 turns posture on with activity in the product, so that is the

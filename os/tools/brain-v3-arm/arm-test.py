@@ -354,7 +354,7 @@ class OnTheLamp(unittest.TestCase):
         old = (UNIT % (name, "eyes", name)).replace("/opt/pai/", self.a_root() + "/")
         drop_in = os.path.join(self.lamp, "run", name + ".service.d", "zz-b-arm.conf")
         sets = dict(swap=("pai-world", "pai-voice", name))
-        added = " --seen-state /var/lib/pai-seen --account %d/account --key %d/key"
+        added = " --seen-state /var/lib/pai-seen"
         for text, gains in ((old, True), (old.replace("--bus-root /run/pai-bus", "--bus-root /run/pai-bus" + added), False)):
             with open(os.path.join(self.lamp, "etc", name + ".service"), "w") as f:
                 f.write(text)
@@ -366,10 +366,7 @@ class OnTheLamp(unittest.TestCase):
             start = "ExecStart=%s/%s --bus-root /run/pai-bus%s" % (os.path.join(self.lamp, "bin"), name, added)
             self.assertEqual(lines[-2:], ["ExecStart=", start])
             self.assertEqual(lines[0], "[Service]")
-            wanted = ["StateDirectory=pai-eyes pai-seen", "SetCredential=account:\\n", "SetCredential=key:\\n",
-                      "LoadCredential=account:/etc/pai/setup/backend.json",
-                      "LoadCredential=key:/etc/pai/voice/credential",
-                      "Environment=PAI_SEEN_HOLDS_SITTING=on", "Environment=PAI_SEEN_BREAK_IS_STANDING=on"]
+            wanted = ["StateDirectory=pai-eyes pai-seen"]
             self.assertEqual(sorted(lines[1:-2]), sorted(wanted) if gains else [])
             self.assertEqual(self.run_script("back", **sets).returncode, 0)
         self.assertIn("pai-seen", arm.STOP)

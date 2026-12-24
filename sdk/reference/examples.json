@@ -364,23 +364,11 @@
    "seconds": 4.0,
    "type": "pai_msgs/CameraClosed"
   },
-  "humans/doing": {
-   "count": 0,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/HumanDoing"
-  },
   "humans/doing_more": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/HumanDoingMore"
-  },
-  "humans/doing_seen": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/DoingSeen"
   },
   "humans/faces/tracked": {
    "count": 7,

@@ -1,13 +1,12 @@
 //! The owner's yes to seen activity, by voice (#6543, `docs/onboarding.md`,
-//! "Seen activity"): pai-seen may look now and then at whether they are
-//! eating, drinking or taking a break, and so sends pictures from the camera
-//! to the lamp's server to be labelled. Three system functions the model
-//! calls; never a skill.
+//! "Seen activity"): the lamp may look now and then at whether they are
+//! eating, drinking or taking a break. It is read on the lamp: no picture
+//! leaves it. Three system functions the model calls; never a skill.
 //!
 //! The yes is informed (the Reviewer-lead's P2 on #6912): the model first
 //! calls `offer_desk_noticing`, which gives it the disclosure to say word
 //! for word ([`SEEN_DISCLOSURE`], or [`SEEN_DISCLOSURE_POSTURE`] with
-//! `PAI_SEEN_POSTURE=on`), naming the server, and keeps that offer
+//! `PAI_SEEN_POSTURE=on`), and keeps that offer
 //! pending. The offer counts only once the lamp played the disclosure
 //! whole, every word of it uncut ([`lamp_said`], [`lamp_cut`], as a
 //! read-back's is checked: `services::read_back_said`); cut, interrupted or
@@ -73,18 +72,13 @@ pub const LOOK: &str = "look_at_my_desk";
 /// The function the model calls on a "stop looking".
 pub const STOP: &str = "stop_looking_at_my_desk";
 
-/// What the lamp says before any yes, the PM's wording on #6543 with the
-/// first builder's c6957770745 and the lead's "you or anyone else"
-/// (#1711, no stranger check): what it notices (eating, drinking, a
-/// break, looking tired, celebrating) and that it reacts to it, that
-/// pictures go to Autonomous's server to be labelled and are deleted once
-/// checked, that the light shows each send, and that a
-/// stop works any time. "Deleted once they're checked" waits on the
-/// backend's written retention confirmation before the switch goes on
-/// (#6912).
-pub const SEEN_DISCLOSURE: &str = "I can notice when you eat, drink, take a break, look tired or celebrate, and I react to what I notice. To do that, while you or anyone else is at the desk I'd send a few pictures from my camera to Autonomous's server to be labelled, and they're deleted once they're checked. My light shows each time I send one, and you can tell me to stop any time. Shall I?";
+/// What the lamp says before any yes: what it notices (eating, drinking, a
+/// break), of whom (the lead's "you or anyone else", #1711), that it is
+/// read on the lamp and no picture leaves it, and that a stop works any
+/// time.
+pub const SEEN_DISCLOSURE: &str = "I can notice when you eat, drink or take a break, while you or anyone else is at the desk. I look with my own camera and work it out here on the lamp: no picture leaves me, and I keep none of them. You can tell me to stop any time. Shall I?";
 /// [`SEEN_DISCLOSURE`] with posture on.
-pub const SEEN_DISCLOSURE_POSTURE: &str = "I can notice when you eat, drink, take a break, look tired or celebrate, and how you're sitting, and I react to what I notice. To do that, while you or anyone else is at the desk I'd send a few pictures from my camera to Autonomous's server to be labelled, and they're deleted once they're checked. My light shows each time I send one, and you can tell me to stop any time. Shall I?";
+pub const SEEN_DISCLOSURE_POSTURE: &str = "I can notice when you eat, drink or take a break, and how you're sitting, while you or anyone else is at the desk. I look with my own camera and work it out here on the lamp: no picture leaves me, and I keep none of them. You can tell me to stop any time. Shall I?";
 
 /// Told with the disclosure.
 pub const OFFER_SAY: &str = "Say exactly the words in \"say\", and nothing else, then wait for their answer. Only a plain yes in their very next words is a yes: then call look_at_my_desk.";
@@ -147,14 +141,14 @@ pub fn tools() -> [Tool; 3] {
 /// looking again", with no offer before it.
 const LOOK_AGAIN: &str = "Call this when the person asks you to start looking at their desk or at \
                           what they are doing again, after they asked you to stop (\"start looking \
-                          again\", \"you can watch me again\"). It turns noticing back on, which \
-                          sends pictures from your camera to the lamp's server to be labelled. An \
+                          again\", \"you can watch me again\"). It turns noticing back on; no \
+                          picture leaves the lamp for it. An \
                           ordinary request to look at something (\"look at my desk, where are my \
                           keys?\") is a look, never this. Then say only what it tells you.";
 
 /// The stop with `PAI_NOTICING_BY_DEFAULT` on (#7767): face reads too.
 const STOP_ALL: &str = "Call this when someone asks you to stop looking at them, at their desk or at \
-                        what they are doing, or to stop sending pictures (\"stop looking at my desk\", \
+                        what they are doing (\"stop looking at my desk\", \
                         \"stop noticing what I'm doing\", \"stop watching me\"). It stops noticing \
                         what they do at the desk and how their face seems; seen_remarks stops only \
                         what you say about it. Then say only what it tells you.";
@@ -176,8 +170,7 @@ fn tools_as_today() -> [Tool; 3] {
             name: OFFER.into(),
             description: "Call this when the person asks you to notice what they do at the desk now and \
                           then, such as when they eat, drink or take a break (\"keep an eye on whether I \
-                          eat\", \"watch what I'm doing\"). That sends pictures from your camera to the \
-                          lamp's server to be labelled, so it is always offered first, in the lamp's own \
+                          eat\", \"watch what I'm doing\"). It is always offered first, in the lamp's own \
                           words. An ordinary request to look at something (\"look at my desk, where are \
                           my keys?\") is a look, never this. Then say exactly what it gives you as \"say\", \
                           and nothing else."
@@ -190,8 +183,8 @@ fn tools_as_today() -> [Tool; 3] {
             description: "Call this when the person asks you to notice what they do at the desk, or to \
                           start looking at their desk or at what they are doing (\"keep an eye on whether \
                           I eat\", \"start looking at my desk\"), or says a plain yes to your offer to \
-                          notice it. It turns on sending pictures from your camera to the lamp's server \
-                          to be labelled. An ordinary request to look at something (\"look at my desk, \
+                          notice it. It turns the noticing on; no picture leaves the lamp for it. \
+                          An ordinary request to look at something (\"look at my desk, \
                           where are my keys?\") is a look, never this, and never call it on a maybe. \
                           Then say only what it tells you."
                 .into(),
@@ -201,7 +194,7 @@ fn tools_as_today() -> [Tool; 3] {
         Tool {
             name: STOP.into(),
             description: "Call this when someone asks you to stop looking at their desk or at what they \
-                          are doing, or to stop sending pictures (\"stop looking at my desk\", \"stop \
+                          are doing (\"stop looking at my desk\", \"stop \
                           noticing what I'm doing\", \"stop watching me\"). It stops the noticing \
                           itself; seen_remarks stops only what you say about it. Then say only what it \
                           tells you."
@@ -413,8 +406,8 @@ fn state_words(yes: bool, by_default: bool, face: bool) -> String {
             "what they do at the desk"
         };
         format!(
-            "{head} {how}: you are noticing {what}, sending a few pictures from your camera to be \
-             labelled. {stands} If they ask whether you are watching or noticing, say it is on. If \
+            "{head} {how}: you are noticing {what}, on the lamp itself: no picture of it leaves the \
+             lamp. {stands} If they ask whether you are watching or noticing, say it is on. If \
              they ask you to stop looking at them or at their desk, call {STOP}, and never say you \
              stopped without calling it.)"
         )
@@ -1392,7 +1385,7 @@ mod tests {
         assert!(is_tool(OFFER) && is_tool(LOOK) && is_tool(STOP) && !is_tool("look"));
         // #7767, slice 6 (the first builder's 13:55 on #7767): with
         // PAI_NOTICING_BY_DEFAULT on, the offer is never declared, so the
-        // lamp never asks to send pictures while it already sends them.
+        // lamp never asks to look while it already looks.
         assert_eq!(
             arguments_or(Some("on"), Some("on"), true),
             [FLAG, POSTURE_FLAG]
@@ -1413,13 +1406,13 @@ mod tests {
             ),
             Some(path())
         );
-        // Every description says the pictures go to the server, and the
-        // offer's and the yes's that an ordinary look is no yes.
+        // No description says a picture goes anywhere, and the offer's and
+        // the yes's say that an ordinary look is no yes.
         let tools = tools();
         assert!(
-            tools[..2]
+            tools
                 .iter()
-                .all(|tool| tool.description.contains("server"))
+                .all(|tool| !tool.description.contains("server"))
         );
         assert!(tools[0].description.contains("where are my keys"));
         assert!(tools[1].description.contains("where are my keys"));
@@ -1427,28 +1420,12 @@ mod tests {
     }
 
     #[test]
-    fn the_disclosure_names_the_server_and_posture_only_when_on() {
-        for line in [SEEN_DISCLOSURE, SEEN_DISCLOSURE_POSTURE] {
-            assert!(
-                line.contains("to Autonomous's server to be labelled"),
-                "{line}"
-            );
-            assert!(line.contains("they're deleted once they're checked"));
-            assert!(line.contains("My light shows each time I send one"));
-            assert!(line.contains("tell me to stop any time") && line.ends_with("Shall I?"));
-            // What the yes covers, the first builder's c6957770745: tired
-            // and celebrating as well as eating and drinking, and a reaction.
-            assert!(line.starts_with(
-                "I can notice when you eat, drink, take a break, look tired or celebrate,"
-            ));
-            assert!(line.contains("and I react to what I notice."));
-        }
-        assert_eq!(
-            SEEN_DISCLOSURE_POSTURE,
-            SEEN_DISCLOSURE.replacen("celebrate,", "celebrate, and how you're sitting,", 1)
-        );
-        assert!(!SEEN_DISCLOSURE.contains("sitting"));
-        assert!(SEEN_DISCLOSURE_POSTURE.contains("celebrate, and how you're sitting,"));
+    fn the_disclosure_says_what_is_noticed_and_that_no_picture_leaves() {
+        assert!(SEEN_DISCLOSURE.starts_with("I can notice when you eat, drink or take a break,"));
+        assert!(SEEN_DISCLOSURE.contains("no picture leaves me"));
+        assert!(SEEN_DISCLOSURE.contains("tell me to stop any time"));
+        assert!(SEEN_DISCLOSURE.ends_with("Shall I?"));
+        assert!(!SEEN_DISCLOSURE.contains("server"));
         let mut offer = Offer::default();
         assert_eq!(offered(&mut offer, 4, true, false)["say"], SEEN_DISCLOSURE);
         assert_eq!(
@@ -2248,7 +2225,7 @@ mod tests {
         }
         assert!(on[1].description != today[1].description);
         assert!(on[1].description.contains("start looking"));
-        assert!(on[1].description.contains("server"));
+        assert!(on[1].description.contains("no picture leaves"));
         assert!(on[1].description.contains("where are my"));
         assert!(!on[1].description.contains("offer"));
         assert!(on[2].description != today[2].description);

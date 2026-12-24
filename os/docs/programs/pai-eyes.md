@@ -34,22 +34,14 @@ one picture for one ask, is.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `board/heat` | – | – |
 | `body/joint_states` | – | `pai-body` |
-| `camera/image` | – | – |
-| `expression/state` | – | `pai-expression` |
 | `humans/bodies/tracked` | – | – |
-| `humans/faces/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `memory/forgot` | – | `pai-memory` |
 | `mic2/audio` | – | `pai-voice` |
-| `room/activity` | – | – |
-| `room/presence` | – | – |
-| `room/stood_up` | – | – |
 | `voice/activity` | – | `pai-voice` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 
@@ -65,15 +57,11 @@ From the hardware: the camera.
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
-| `humans/doing` | – | `pai-skills` |
-| `humans/doing_more` | – | `pai-skills` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/doing_seen` | – | no program |
 | `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
-| `humans/posture` | – | `pai-skills` |
 | `humans/seems` | – | no program |
 | `room/activity` | – | `pai-skills`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-act`, `pai-peek`, `pai-skills`, `pai-world` |

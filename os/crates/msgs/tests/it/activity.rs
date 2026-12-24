@@ -7,18 +7,19 @@ use pai_msgs::{
 use std::time::Duration;
 
 #[test]
-fn activity_is_a_state_and_three_counts() {
+fn activity_is_a_state_and_its_counts() {
     let reading = RoomActivity {
         state: Activity::HeadDown,
         for_s: 340,
         sitting_s: 2710,
+        break_s_ago: 900,
         baseline: true,
         yawns: 0,
     };
     let text = serde_json::to_string(&reading).unwrap();
     assert_eq!(
         text,
-        r#"{"state":"head_down","for_s":340,"sitting_s":2710,"baseline":true}"#
+        r#"{"state":"head_down","for_s":340,"sitting_s":2710,"break_s_ago":900,"baseline":true}"#
     );
     assert_eq!(
         serde_json::from_str::<RoomActivity>(&text).unwrap(),

@@ -3,7 +3,7 @@
 //! of seven kinds and a confidence, from Perception Encoder Core B16 on the lamp's NPU
 //! and a linear head in pai-eyes. No name, no face, no picture; the topic
 //! stays on the lamp (`crate::STAYS_ON_THE_LAMP`). Apart from
-//! `humans/doing` (#6543), which pai-seen says from frames labelled off the
+//! `humans/doing_more` (#6543), which came from frames labelled off the
 //! lamp.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};

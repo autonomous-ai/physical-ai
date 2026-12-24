@@ -377,11 +377,11 @@ pub const USES: [Use; 25] = [
         "sees your hands and the gestures you make, such as a raised hand, with the camera",
         true,
     ),
-    // What the person at the desk was seen doing and how they sat, from
-    // pictures sent to be labelled (#6543): the camera's, so private.
+    // How the person at the desk sat, from pictures sent to be labelled
+    // (#6543): the camera's, so private.
     use_of(
         "seen",
-        "knows when you were last seen drinking, eating or stretching, and how you sat, from pictures sent to be labelled",
+        "knows how you sat, from pictures sent to be labelled",
         true,
     ),
     // Tiredness, desk work and celebrating (#6543, `humans/doing_more`): a
@@ -427,7 +427,7 @@ fn topic_use(topic: &str) -> &'static str {
         "room/presence" | "room/activity" => "presence",
         "humans/bodies/tracked" => "body_pose",
         "humans/hands/tracked" | "humans/gestures" => "hands",
-        "humans/doing" | "humans/doing_seen" | "humans/posture" => "seen",
+        "humans/posture" => "seen",
         "humans/doing_more" => "seen_more",
         "voice/heard" | "name/heard" => "hearing",
         "ears/level" | "ears/sudden" => "room_sound",
@@ -1864,7 +1864,7 @@ pub mod tests {
         assert!(may_use(&Permissions::default()).is_empty());
         // The cloud-perception topics (#6543) are the camera's, so private,
         // never the lamp's own state.
-        for topic in ["humans/doing", "humans/doing_seen", "humans/posture"] {
+        for topic in ["humans/posture"] {
             let seen = may_use(&Permissions {
                 topics: vec![topic.into()],
                 ..Permissions::default()
@@ -1903,7 +1903,7 @@ pub mod tests {
             [("seen_more", Some(PRIVACY))]
         );
         let both = may_use(&Permissions {
-            topics: vec!["humans/doing".into(), "humans/doing_more".into()],
+            topics: vec!["humans/posture".into(), "humans/doing_more".into()],
             ..Permissions::default()
         });
         assert_eq!(

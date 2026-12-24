@@ -171,6 +171,8 @@ pub struct Judge {
     /// When this sitting began, and its last near face.
     sitting_from: Option<u64>,
     last_face: Option<u64>,
+    /// When they last came back from standing up and leaving, this sitting.
+    back_from: Option<u64>,
     /// The sitting's first looks, until the baseline is in.
     samples: Vec<Look>,
     baseline: Option<Look>,
@@ -184,6 +186,8 @@ pub struct Judge {
     /// A face lost as if standing up, when, the sitting it left, and the
     /// side of the picture it was last seen at.
     leaving: Option<(u64, u32, Option<Side>)>,
+    /// That leave was said standing up, and they are not back yet.
+    stood_said: bool,
     said: Option<(Activity, u64)>,
     journaled_at: Option<u64>,
     /// The journal's line for a sitter's face lost, once a loss: how its
@@ -337,11 +341,15 @@ impl Judge {
     /// The sitter's face in a look: follow them, start a sitting if none.
     fn accept(&mut self, now_us: u64, face: Look) {
         self.leaving = None;
+        if std::mem::take(&mut self.stood_said) {
+            self.back_from = Some(now_us);
+        }
         let new_sitting = self.last_face.is_none_or(|last| {
             now_us.saturating_sub(last) > u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000
         });
         if new_sitting {
             self.sitting_from = Some(now_us);
+            self.back_from = None;
             self.samples.clear();
             self.baseline = None;
             self.recent.clear();
@@ -424,6 +432,7 @@ impl Judge {
         Some(Sitting {
             from_us: self.sitting_from?,
             last_face_us,
+            back_from_us: self.back_from,
             sitter: self.sitter?,
             baseline: self.baseline,
             state: self.state,
@@ -453,6 +462,7 @@ impl Judge {
         }
         self.sitting_from = Some(kept.from_us);
         self.last_face = Some(kept.last_face_us);
+        self.back_from = kept.back_from_us;
         self.sitter = Some(kept.sitter);
         self.baseline = kept.baseline;
         self.state = kept
@@ -463,6 +473,7 @@ impl Judge {
         }
         self.sitting_from = None;
         self.last_face = None;
+        self.back_from = None;
         self.sitter = None;
         self.baseline = None;
         self.state = None;
@@ -574,11 +585,11 @@ impl Judge {
     /// lost rising, if it did not come back.
     pub fn stood_up(&mut self, now_us: u64) -> Option<StoodUp> {
         let (lost_at, sitting_s, side) = self.leaving?;
-        if now_us.saturating_sub(lost_at) < STOOD_GONE_US {
+        if self.stood_said || now_us.saturating_sub(lost_at) < STOOD_GONE_US {
             return None;
         }
-        self.leaving = Some((u64::MAX / 2, 0, None));
-        (lost_at < u64::MAX / 2).then_some(StoodUp { sitting_s, side })
+        self.stood_said = true;
+        Some(StoodUp { sitting_s, side })
     }
 
     /// What the face at the desk shows at `now_us`, while the eyes look.
@@ -612,10 +623,14 @@ impl Judge {
             self.sitting_from
                 .map_or(0, |from| (now_us.saturating_sub(from) / 1_000_000) as u32)
         };
+        let break_s_ago = self.back_from.map_or(sitting_s, |back| {
+            sitting_s.min((now_us.saturating_sub(back) / 1_000_000) as u32)
+        });
         Some(RoomActivity {
             state,
             for_s: (now_us.saturating_sub(since) / 1_000_000) as u32,
             sitting_s,
+            break_s_ago,
             baseline: self.baseline.is_some() && state != Activity::Away,
             yawns: 0,
         })
@@ -1106,6 +1121,43 @@ mod tests {
         judge.looked(131 * S, &[]);
         judge.looked(132 * S, &[SEATED]);
         assert_eq!(judge.stood_up(134 * S), None);
+    }
+
+    /// A break is a stand-up: `break_s_ago` is the sitting's length until
+    /// they stand up and leave, and counts from their return after it, a
+    /// restart in between or not; a new sitting begins it anew.
+    #[test]
+    fn a_break_counts_from_the_return_after_standing_up() {
+        let mut judge = Judge::default();
+        looks(&mut judge, 0, 130 * S, Some(SEATED));
+        let now = judge.now(130 * S).unwrap();
+        assert_eq!((now.sitting_s, now.break_s_ago), (130, 130));
+        for (k, centre) in [0.45, 0.38, 0.30, 0.22].iter().enumerate() {
+            judge.looked(
+                130 * S + k as u64 * 250_000,
+                &[Look {
+                    centre_y: *centre,
+                    ..SEATED
+                }],
+            );
+        }
+        judge.looked(131 * S, &[]);
+        assert!(judge.stood_up(134 * S).is_some());
+        assert_eq!(judge.now(145 * S).unwrap().break_s_ago, 0, "away");
+        looks(&mut judge, 150 * S, 160 * S, Some(SEATED));
+        let back = judge.now(160 * S).unwrap();
+        assert_eq!((back.sitting_s, back.break_s_ago), (160, 10));
+        let mut again = Judge::default();
+        assert!(again.take_back(161 * S, judge.sitting(160 * S).unwrap(), &[SEATED]));
+        again.looked(161 * S, &[SEATED]);
+        assert_eq!(again.now(161 * S).unwrap().break_s_ago, 11, "kept");
+        // A look away is no break.
+        looks(&mut judge, 161 * S, 165 * S, None);
+        looks(&mut judge, 166 * S, 170 * S, Some(SEATED));
+        assert_eq!(judge.now(170 * S).unwrap().break_s_ago, 20);
+        looks(&mut judge, 400 * S, 405 * S, Some(SEATED));
+        let new = judge.now(405 * S).unwrap();
+        assert_eq!((new.sitting_s, new.break_s_ago), (5, 5), "a new sitting");
     }
 
     /// PAI_FACE_FOLLOW_NEAR_NEW_ID reads this: a face lost without rising

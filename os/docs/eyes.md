@@ -4580,8 +4580,7 @@ With `,activity` in `PAI_EYES_NPU` and `PAI_BUS=on`, the eyes say on
 is doing: `doing`, one of `working`, `reading`, `eating`, `drinking`,
 `on_a_call`, `resting` or `none`, and a `confidence` from 0 to 1, with no
 name, face or picture (`crate::doing_now`). Apart from `room/activity`
-(below), read from the face's box alone, and from pai-seen's
-`humans/doing`, labelled off the lamp. The topic stays on the lamp
+(below), read from the face's box alone. The topic stays on the lamp
 (`pai_msgs::STAYS_ON_THE_LAMP`), no skill reads it (`NEVER_READ`), and
 nothing on the lamp reads it yet.
 
@@ -6696,9 +6695,8 @@ else to who speaks, and stays with its focus while the lamp speaks
 
 ## The camera's frame link for pai-seen (removed)
 
-`pai-seen` reads the camera from `camera/image` since #10393
-([seen.md](seen.md), "Where the frames come from"; #10152, "everything over
-topics"), in stable builds from 20485. So the eyes' private frame link for it
+`pai-seen` read the camera from `camera/image` from #10393 (#10152,
+"everything over topics") until it stopped asking for pictures ([seen.md](seen.md)). So the eyes' private frame link for it
 is gone with its code (`frame_link.rs`, its tests and its bench): the eyes'
 `--frame-link` and `--frame-link-boots` (#6543, #6693), the socket they
 served at `/run/pai-eyes-frames/camera.frames`, and that folder, which

@@ -16326,6 +16326,7 @@ light = { colour = "green", level = 3, for = "20s" }
                     state: pai_msgs::Activity::Away,
                     for_s: 0,
                     sitting_s: 0,
+                    break_s_ago: 0,
                     baseline: false,
                     yawns: 1,
                 })),

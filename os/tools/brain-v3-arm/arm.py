@@ -53,13 +53,12 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
 # pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-# pai-seen runs inside pai-eyes (24 Dec 2026): today's own beside it would send each frame twice.
+# pai-seen runs inside pai-eyes (24 Dec 2026): today's own beside it would send pictures.
 STOP = ["pai-policy", "pai-mood", "pai-seen"]
 # What B's unit of a swapped program gives it that a lamp's older unit may lack: from this option of its
 # start line on, and the [Service] lines that go with it, put in its drop-in when the lamp's line has not
 # the option. Read from the product unit, so there is one place that says them.
-GAINED = {"pai-eyes": ("--seen-state", ("SetCredential=", "LoadCredential=", "Environment=PAI_SEEN_",
-                                        "StateDirectory="))}
+GAINED = {"pai-eyes": ("--seen-state", ("StateDirectory=",))}
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the

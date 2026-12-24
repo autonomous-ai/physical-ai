@@ -34,6 +34,11 @@ pub struct RoomActivity {
     /// How long this sitting has lasted, from its first face, a gap under
     /// [`RoomActivity::SITTING_GAP_S`] forgiven; 0 while away.
     pub sitting_s: u32,
+    /// How long since they last took a break this sitting: since they came
+    /// back from standing up and leaving (`room/stood_up`), or since the
+    /// sitting began; 0 while away.
+    #[serde(default)]
+    pub break_s_ago: u32,
     /// Whether the sitting's baseline is in, so that leaning in and head
     /// down can be said at all.
     pub baseline: bool,

@@ -10476,18 +10476,14 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
     assert!(folder.join("notes").exists());
 }
 
-/// Cloud perception is on in the product (#6543's switch-on): the eyes
-/// with activity and the stand-up break, and the held sitting's switch
-/// (inert while posture is off: no pose answer shows a close person, so
-/// a sitting ends when the face is lost past the 120 s keep); pai-skills'
-/// `sooner`. Posture
-/// (`PAI_SEEN_POSTURE`) and the more doings (`PAI_SEEN_MORE_DOINGS`,
-/// #7529) are off in every unit (the owner, 30 Nov: the posture readings
-/// were not correct, and the four seen reactions made the lamp chatty).
-/// The journal's labels stay a diagnostics switch, in no unit, and the
-/// voice's own offer (`PAI_SEEN_VOICE_OFFER`) is in none either.
+/// The eyes send no picture of the desk: their unit holds the folder of
+/// what was said back of the owner's yes (docs/seen.md), and no account, key
+/// or switch of the sending. Posture (`PAI_SEEN_POSTURE`) and the more
+/// doings (`PAI_SEEN_MORE_DOINGS`, #7529) are off in every unit (the owner,
+/// 30 Nov), and so are the journal's labels and the voice's own offer
+/// (`PAI_SEEN_VOICE_OFFER`).
 #[test]
-fn the_product_sees_with_cloud_perception() {
+fn the_product_sends_no_picture_of_the_desk() {
     let unit = |name: &str| {
         install::PRODUCT
             .iter()
@@ -10495,21 +10491,10 @@ fn the_product_sees_with_cloud_perception() {
             .unwrap()
             .1
     };
-    for (name, lines) in [(
-        "pai-eyes.service",
-        &[
-            "Environment=PAI_SEEN_HOLDS_SITTING=on",
-            "Environment=PAI_SEEN_BREAK_IS_STANDING=on",
-        ][..],
-    )] {
-        let service = section(unit(name), "Service");
-        for line in lines {
-            assert_eq!(
-                service.iter().filter(|set| *set == line).count(),
-                1,
-                "{name} lacks {line}"
-            );
-        }
+    let eyes = unit("pai-eyes.service");
+    assert!(eyes.contains(" --seen-state /var/lib/pai-seen"));
+    for gone in ["--account", "--key", "LoadCredential=", "PAI_SEEN_"] {
+        assert!(!eyes.contains(gone), "{gone}");
     }
     for (name, _) in install::PRODUCT {
         assert!(

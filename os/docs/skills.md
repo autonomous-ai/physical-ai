@@ -70,19 +70,16 @@ a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
 A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
 
-Declared for #6543 (cloud perception), with no publisher yet:
-`humans/doing` (seconds since a drink, eating or a stretch was seen this
-sitting, the last seen and how sure), `humans/doing_seen` (each newly seen,
-an event) and `humans/posture` (the window's length, its share of bad
-samples and the region most often bad) ([msgs.md](msgs.md)). `pai-seen`
-publishes them, coming with #6543 phases 2 and 3. A skill that names one in
+Declared for #6543, and said by nobody ([seen.md](seen.md)):
+`humans/posture` (the window's length, its share of bad samples and the
+region most often bad, [msgs.md](msgs.md)). A skill that names it in
 `[permissions] topics` shows the `seen` use, private ([cloud.md](cloud.md)).
 `humans/doing_more` (tiredness, desk work as a coarse kind and celebrating,
 said by `pai-seen` only with `PAI_SEEN_MORE_DOINGS=on`, off in the product
 since 30 Nov: the owner and the boss, the reactions made the lamp chatty)
 is a topic of its
 own: a skill naming it shows the `seen_more` use, private and apart from
-`seen`, so a skill given `humans/doing` never receives it. The four seen
+`seen`. The four seen
 reactions read it, product skills since their switch-on (#6543, #7668, in the table of skills below), and are quiet while the switch is off in the product. **The owner's seen_more yes** (#6543): a skill that names it receives
 nothing from it until the owner says yes to that skill in the app
 (`skills.seen_more`, [cloud.md](cloud.md)), kept by name in `--state-dir`'s
@@ -122,39 +119,12 @@ back by voice"). Any other skill, an installable or pushed one of those names
 included, still needs its own `seen_more` yes; nothing new is written or
 leaves the lamp (tests `the_desk_noticing_yes_covers_the_four_with_no_seen_more_line`,
 `a_skill_not_among_the_four_still_needs_its_own_seen_more_yes`).
-`humans/doing`'s three timers are always said, counted from the desk
-arrival when nothing was seen, so `[[while]] topic = "humans/doing" field =
-"drank_s_ago" above = 1799 unknown = "holds_stale"` holds for someone the
-lamp has not seen drink, as the clock alone would; each `humans/posture`
-said has `window_s` (0 at its start), and it is not said while pai-seen's
-window holds no sample (frames not going out, the server busy, a wipe), so it
-runs out as if pai-seen were not there. A topic whose last value has run out holds
+A topic whose last value has run out holds
 no `[[while]]` with `unknown = "holds"`, which covers only a topic never said;
 `unknown = "holds_stale"` holds on one that ran out too.
 
-Four shipped skills read them so (#6543, the skill side), each with
-`unknown = "holds_stale"`, so without `pai-seen`, or with it gone quiet,
-each runs exactly as before: A sip of water (`drank_s_ago` above 1799, its
-triggers' 30 minutes, in both blocks), Stand up (`break_s_ago` above 4199, its
-trigger's 70 minutes, the owner, 27 Nov), Stretch break
-(`break_s_ago` above 1799: 30 minutes, as when its yawn `sooner` brought it
-to 30, kept unchanged; the `sooner` is dropped since #9053, the owner, 30 Nov,
-"drop it", yawns seen while they talked, so it comes at its own 50), A meal check (`ate_s_ago` above 4499, its
-triggers' 75 minutes; since version 1.1.0). A drink, a meal or a stretch seen only holds a nudge, never a word of
-its own, and nothing is kept of a person (the PM's rulings). A comfort break
-reads none: nothing seen says a break is less due (a drink seen makes it no
-less). Cases: `a-sip-when-lamp-seen-saw-no-drink`, `quiet-after-a-drink-was-seen`,
-`a-sip-when-lamp-seen-went-quiet`, Stand up's `a-stand-when-lamp-seen-saw-no-stretch`,
-Stretch break's `acts-when-lamp-seen-saw-no-stretch`, Stand up's and Stretch
-break's `quiet-after-a-stretch-was-seen`, A meal check's
-`lunch-when-lamp-seen-saw-no-meal` and `not-when-a-meal-was-seen`; test
-`a_yawn_no_longer_brings_the_stretch_forward`.
-Every case recorded before has no `humans/doing` or `humans/posture`, the
-topic never said, and passes unchanged. Each timer's threshold equals its
-trigger's `for`, with no margin: if pai-seen's desk arrival (begun again on
-`room/stood_up`) starts later than the sitting the trigger counts (which
-survives gaps up to 2 minutes), the nudge waits for the timer, and a wait past
-the trigger's `wait` loses that sitting's nudge.
+A sip of water and A meal check go by the sitting alone: the eyes read
+eating and drinking on the lamp (`humans/doing_now`), which no skill reads.
 
 Posture (`skills/posture`, #6543; the owner's call of 23 Nov, "split them":
 Sit back is the face grown bigger, this one the cloud model's reading) is
@@ -215,13 +185,11 @@ kept, so the carry is made again at the next start`, and the next start
 carries again. A reset removes `DIR/carried` with the rest of the folder.
 Tests in `crates/skills/tests/it/posture_carry.rs`.
 
-With `PAI_SEEN_BREAK_IS_STANDING=on` (#6543 step 2, on in the product,
-[seen.md](seen.md)) a
-break is a stand-up, not a stretch: `break_s_ago` counts from their return
-after `room/stood_up`, and a stretch seen no longer restarts it. So Stand up
-and Stretch break hold after a real stand-up, even one back within the
-trigger's 2-minute gap, and no longer after a stretch at the desk. Case:
-Stretch break's `quiet-after-a-stand-up`.
+A break is a stand-up (#6543 step 2): Stand up and Stretch break read the
+eyes' `break_s_ago` on `room/activity`, which counts from their return
+after `room/stood_up`. So they hold after a real stand-up, even one back
+within the trigger's 2-minute gap, and not after a stretch at the desk.
+Case: Stretch break's `quiet-after-a-stand-up`.
 
 **"I just had water"** (the first builder's c6972988862: "'I just had water'
 snoozes the water nudge for 30 minutes through `wellbeing_nudges`"). A drink
