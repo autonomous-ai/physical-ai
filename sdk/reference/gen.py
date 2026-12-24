@@ -310,14 +310,15 @@ def split_top(text: str, sep: str = ",") -> list[str]:
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def parse_fields(body: str, public: bool = True) -> list[tuple[str, str, str, list[str]]]:
+def parse_fields(body: str, public: bool = True, private: bool = False) -> list[tuple[str, str, str, list[str]]]:
     """Each `pub name: Type` of a struct body (each `name: Type` of an enum
-    variant's, with `public` false), with its doc and attributes."""
+    variant's, with `public` false; both kinds with `private`), with its doc
+    and attributes."""
     out = []
     lines = body.split("\n")
     i = 0
     while i < len(lines):
-        m = re.match(r"\s*pub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*(.*)$", lines[i]) if public else \
+        m = re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)" + ("?" if private else "") + r"(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i]) if public else \
             re.match(r"\s*(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i])
         if not m:
             i += 1
@@ -469,7 +470,9 @@ class Rust:
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             fields = []
-            for fname, rust, fdoc, fattrs in parse_fields(body):
+            # A struct that serde writes puts its private fields on the wire too (`Hardware`).
+            written = any(a.startswith("#[derive") and re.search(r"\bSerialize\b", a) for a in attrs)
+            for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
@@ -1633,7 +1636,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
         "who": ("the voice's ring writer", "the unplug skill")},
 }
 
-# About how many topics a lamp lists (`pai ls`): 131 on the rc1 run, 3 Dec. It
+# About how many topics a lamp lists (`pai topic ls`): 131 on the rc1 run, 3 Dec. It
 # changes with what runs on the lamp (a program's own topics, a part that is
 # off), so it is said as "about".
 ROBOT_LISTS_ABOUT = 130
@@ -1751,7 +1754,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",
         "",
-        "**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as "
+        "**Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as "
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
@@ -2460,8 +2463,9 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     return "\n".join([
         "# The lamp developer reference",
         "",
+        "- [CLI and SDK names](commands.md) compares Python and JavaScript calls with their commands.",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
-        f"{ROBOT_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        f"{ROBOT_LISTS_ABOUT}, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "

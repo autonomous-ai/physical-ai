@@ -304,10 +304,52 @@ Lượt tiếp theo phải xác minh lại quyền cập nhật.
 
 Sau khi chuyển bản, trình cập nhật kiểm tra lại kênh, quyền, bản đã cài
 và tình trạng dịch vụ trước khi chạy tác vụ chuyển đổi riêng qua systemd.
-Kênh ổn định cần quyền còn hiệu lực cho đèn trên kênh đó. Kênh thử nghiệm
+Kênh ổn định cần quyền còn hiệu lực cho đèn trên kênh đó, hoặc quyền gate
+ghi rõ đèn (gate trước một đợt). Kênh thử nghiệm
 GitHub cố định phải khớp số thứ tự đã xác nhận và có quyền còn hiệu lực
 ghi rõ đèn. Đèn thử nghiệm ở bản gốc không có ý định cập nhật trung gian
 vẫn cần quy trình thủ công. Lệnh thủ công không nhận quyền kênh ổn định.
+
+Khi sản phẩm cũ còn chạy, vòng lặp chỉ dành cho trình cập nhật là nơi duy
+nhất báo `update/status` (#12192), ngay từ khi bắt đầu: lần tự xác nhận
+sau khi trình cập nhật được nâng cấp được báo là kết quả gần nhất, nên cảnh
+báo cập nhật của sản phẩm cũ gửi `self-confirmed`. Mỗi lần thử chuyển đổi
+tự động cũng được báo, chỉ bằng các giá trị cố định, không bao giờ kèm nội
+dung lý do hoãn vì nội dung đó có thể chứa đường dẫn. Lần thử khởi động
+được tác vụ báo `switching` kèm bản sẽ chuyển sang. Lần thử bị hoãn kết
+thúc `refused` cho bản trên kênh (`sequence` của bản đó, khi đã đọc bản
+kê), và `reason` là bước nó đã tới (`job::Said`):
+
+| `reason` | Lần thử dừng ở đâu |
+|---|---|
+| `checking` | các bước tự kiểm của đèn (Auto update và quy trình thiết lập, sản phẩm cũ đã ổn định, trình cập nhật đã xác nhận) hoặc khi đọc kênh |
+| `fetching` | quyền cập nhật theo đợt: chưa có, hoặc đèn nằm ngoài phần được cấp |
+| `switching` | sau khi có quyền, cho đến lúc khởi động tác vụ |
+
+Đèn dưới 21233 cài bước 21233 đã ký rồi đi lại các bước kiểm tra, nên lần
+thử dừng ở đó báo `checking`.
+
+Cùng một lý do hoãn lặp lại mỗi 900 giây được coi là cùng một kết quả,
+nên cảnh báo của sản phẩm cũ chỉ gửi một lần, và gửi lại khi bước dừng
+thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản
+đang chờ người dùng bấm Update now. Nội dung lý do hoãn vẫn chỉ nằm trong
+nhật ký của lamp-update, dạng `automatic migration deferred: …`.
+
+Quy trình thiết lập giữ lại một lần thử chuyển đổi tự động như cách nó giữ
+một vòng cập nhật thường (#3689): tối đa `walk::MOST_HELD` lần thử, đếm
+trong cùng tệp `walk-held`, sau đó lần thử tiếp tục. Khi Auto update tắt,
+mỗi lần người dùng bấm Update now cũng được đếm như vậy. Vòng lặp chỉ dành cho
+trình cập nhật không chạy vòng thường nào, nên việc chuyển đổi tự đếm số
+lần thử của mình; nếu không, một quy trình thiết lập bỏ dở sẽ giữ việc
+chuyển đổi mãi mãi (#12192).
+
+Bước kiểm tra các mục `/run` đã duyệt đọc bảng mount của máy chủ (của
+PID 1), không phải của chính trình cập nhật. Trên sản phẩm cũ, sandbox của
+dịch vụ cập nhật bind thư mục bus của sản phẩm cũ lên chính nó (`ReadWritePaths`),
+nên trong bảng của trình cập nhật, bus luôn là một điểm mount trên mọi đèn.
+Điều đó khiến mọi lần thử tự động bị từ chối với `unverified product runtime
+path`. Tác vụ chuyển đổi và lệnh `migrate --check` chạy trong namespace của
+máy chủ, nơi hai bảng giống nhau (#12192).
 
 Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang chờ
 (`self.json`) hoặc lần hoàn tác sau rào chắn (`migration-reversed.json` ở
@@ -372,6 +414,8 @@ tạm giữ đều chặn việc đổi tên. Bên gọi phải kiểm tra riên
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
 
 Quá trình đổi tên mang theo `controls/controls.json`, `controls/controls-pins.json` và `expression/expression.json` riêng của đèn từ `/etc/lampOS/` sang `/etc/pai/`, thay cho bản mặc định của bản dựng. Chân mặc định của bản dựng là của bo v1, nên nếu không mang theo, đèn HAT v2 sẽ đọc ngược công tắc riêng tư và mọi đèn sẽ mất hiệu chỉnh đầu từ nhà máy (`head_pads`, `head_rest`). Các tệp cũ được giữ nguyên, và khi quay lại chỉ các bản mới bị gỡ. `records.json` có ghi đường dẫn nên vẫn dùng bản của bản dựng. Chân của đèn HAT v2 được thêm `button_chip` theo cùng quy tắc mà một vòng cập nhật dùng (`hatv2_buttons::given_text`, #9865), trừ khi tại `/etc/systemd/system/lamp-hatv2-reset.service` có một unit không phải của bộ kit. Khi chân được mang theo đọc BT_3, quá trình chuyển dừng dịch vụ reset thay thế của bộ kit và cất unit của nó theo mã băm thành `lamp-hatv2-reset.service.before-pai`, giữ nguyên liên kết kích hoạt, để Controls mới đọc nút reset ngay sau khi chuyển. Mọi lần quay lại đều đặt unit về đúng từng byte và khởi động lại nó, vì Controls cũ không đọc được BT_3.
+
+Unit đặt mức loa chuyển tên cùng các drop-in của nó (`migration/speaker_unit.rs`). Unit này do image cài, còn bản phát hành không mang các tệp của image, trong khi quá trình đổi tên chuyển hai drop-in của nó, `zz-factory-speaker.conf` (mức của nhà máy) và `zzz-loudness-boost.conf`, vào `pai-cmedia-speaker.service.d/`. Trên đèn làm từ image cũ không có unit nào mang tên đó, nên luật udev cũ chạy unit cũ mà không có hai drop-in: từ lần bật nguồn đầu tiên sau khi đổi tên, loa ở mức -28 dB của image. Giờ chính `lamp-cmedia-speaker.service` của đèn mang tên `pai-cmedia-speaker.service`, và tên cũ là alias của nó, nên luật cũ chạy unit mới với cả hai drop-in. Quá trình đổi tên làm việc này trước lần bật nguồn kế tiếp. Đèn đã đổi tên từ trước được sửa ở vòng cập nhật kế tiếp: vòng đó nạp lại systemd và khởi động lại unit một lần nếu có card loa, nên mức loa trở lại mà không cần tắt bật nguồn. Nội dung unit là của chính đèn, nên mức của từng biến thể hay chỉnh sửa tay được giữ nguyên; nếu cả hai unit cùng có mà khác nhau, cả hai được để nguyên và vòng cập nhật nói rõ. Không drop-in nào được đặt lại ở tên cũ: lần khôi phục cài đặt gốc kế tiếp sẽ coi đó là quá trình đổi tên chưa xong và từ chối. Quay lại tên cũ không cần thêm bước nào, vì systemd cũng nạp drop-in của alias.
 
 Đèn được bộ kit phần cứng gắn lamp body v2 trên 21233 có một drop-in trên `lamp-body`, `zz-hw-body-v2.conf`, chạy `lamp-body` v2 riêng của bộ kit với tư thế đứng thấp trong `/opt/hw-first/body-v2/stand.env`; bộ kit không bao giờ sửa `lamp.env`. Quá trình chuyển cất mọi tệp `*.conf` trong `lamp-body.service.d` sang bên cạnh theo đúng mã băm thực của nó thành `<tên>.before-pai`, khi Body đã dừng, và trả lại từng tệp đúng từng byte khi quay lại; không tệp nào bị xét hay bị từ chối. `lamp-body.service` trở thành bí danh của `pai-body.service`, và systemd nạp drop-in của bí danh, nên một tệp còn để lại ở đó sẽ chạy Body mới với dòng khởi động cũ. Chỉ `exit-note.conf` đã ghim của nó được kiểm tra theo byte, như trên mọi đơn vị cũ. Một drop-in ở đó không phải tệp thường, hoặc tên `.before-pai` của nó đã bị chiếm, được để nguyên như trên mọi đơn vị cũ (#11562); chỉ khi tên `zz-hw-body-v2.conf.before-pai` của chính bộ kit đã bị chiếm thì bước ghi nhận mới dừng lại và nêu đường dẫn đó. Sau đó quá trình đổi tên nhận đúng bộ kit (`migration/host/body_v2.rs`): drop-in đúng từng byte như bộ kit ghi cho tên của đèn này và dòng khởi động `lamp-body` của 21233, tệp tư thế đứng đúng như bộ kit suy ra từ `lamp.env` của đèn này (pitch thấp hơn home 994, vai cao hơn tư thế gập 431 và khuỷu 1, giữ roll và yaw của đèn), và tệp chạy của bộ kit theo mã băm. Với đèn đó, sau khi việc di chuyển được xác nhận, quá trình chuyển còn giữ `/etc/pai/body/lamp.env` đã chuyển sang bên cạnh thành `lamp.env.before-pai` rồi ghi vào chỗ đó cùng tệp ấy với tư thế đứng của bộ kit và `--body v2` trên dòng tư thế, dưới một dòng chú thích: đúng dạng của đèn v2 trên sản phẩm này ([body.md](../body.md), "The low stand"), để Body mới đứng thấp như cũ và thả servo khi nghỉ. Khi quay lại, tệp đó được gỡ, `lamp.env` riêng của đèn và drop-in được đặt lại đúng từng byte trước khi sản phẩm cũ khởi động, nên `lamp-body` của bộ kit chạy lại. Nếu `lamp.env` đã đổi sau khi chuyển thì việc quay lại tùy chọn bị từ chối, như khi hồ sơ robot đã đổi. Bất cứ tệp nào ở đường dẫn của drop-in mà không đúng của bộ kit cũng được cất sang bên cạnh như vậy nhưng không được mang theo: Body của đèn đó chạy các tư thế trong `lamp.env` riêng của nó, cùng các servo với tư thế đứng mặc định. `lamp.env` mang theo cần Body có lamp body v2, nên thay đổi này đi cùng bản dựng có nó.
 
@@ -601,13 +645,62 @@ nhật đầu tiên của hệ điều hành mới cài những gì tác nhân c
 
 ## Cập nhật theo từng đợt có chữ ký
 
-Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
-`rollout_bps=1000` trong bản kê có chữ ký. Bản cũ có thể nhận riêng trình
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 18 (`rollout::LEVEL`), tệp
+`lamp-update` và `rollout_bps=1000` trong bản kê có chữ ký. **Cấp 18 từ
+R12e** (#12192): trình cập nhật của 23970 ở cấp 17, và bản #12550 sửa cũng ở
+cấp 17, nên đèn đã chạy cấp 17 của 23970 không bao giờ nhận bản sửa trước khi
+chuyển sản phẩm. Bản dựng yêu cầu 18 khiến đèn đó coi mình quá cũ và trước
+hết chuyển sang `lamp-update` mà bản dựng mang theo, không cần quyền, như
+đèn cấp 15 và 16 đã làm. Mức tối thiểu mà một bản phát hành theo đợt được
+yêu cầu vẫn là 17 (`rollout::ROLLOUT_LEVEL`, `check_policy`), nên trình cập
+nhật cấp 18 vẫn đọc được bản phát hành yêu cầu 17. Bản cũ có thể nhận riêng trình
 cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
 Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
 mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
 đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
 tra lại quyền trước khi chuyển bản.
+Lần kiểm tra cuối cùng diễn ra sau rào chắn, khi sản phẩm cũ đã dừng và các
+kho dữ liệu đã được chuyển, nơi một lần hoàn tác không bao giờ được thử lại.
+Ở đó, nếu không đọc được quyền (Wi-Fi vừa có lại sau khi mất, nguồn trả lỗi
+5xx, trình ký đang thay quyền) hoặc quyền chưa dành cho bản phát hành này,
+trình cập nhật hỏi lại mỗi 20 giây, 30 lần: khoảng 10 đến 20 phút, vì mỗi
+lần tải không có phản hồi cũng tự thử lại (`switch::approved_after_fence`, #12192). Lệnh tạm dừng hoặc lý do từ chối
+khác có hiệu lực ngay.
+
+Đợt cập nhật và quyền chỉ dành cho lần chuyển từ 21233 (chủ sản phẩm, 22/12,
+#12192). Đèn đã chạy sản phẩm đổi tên nhận bản đổi tên sau đó như một bản cập
+nhật thường, không cần quyền, và lệnh tạm dừng không giữ nó lại
+(`rollout::ordinary_grant`). Bản lỗi được sửa bằng cách đưa lên một bản mới
+hơn: đèn không bao giờ nhận bản cũ hơn bản đang chạy. Đèn còn ở 21233 chỉ
+chuyển khi có quyền cho đúng bản mà kênh ổn định đang phát, nên lần đưa bản
+nào cần mang theo các đèn này thì cũng ký một quyền. Bản phát hành theo đợt
+nhưng không đổi tên vẫn cần quyền. Lần xem thử (`lamp-update check`, và lần
+tự xác nhận của trình cập nhật mới) dừng trước phần sản phẩm của mọi bản phát
+hành theo đợt, đổi tên hay không: trên đèn còn ở 21233, sản phẩm đổi tên được
+lập kế hoạch cạnh các unit cũ sẽ có một phần mang hai tên, và trình cập nhật
+mới không tự xác nhận được (bản 24132).
+
+### Một tỷ lệ stable nhận những đèn nào
+
+Đèn đọc nguồn stable nhận quyền Stable: quyền này không ghi tên đèn nào, và
+`share_bps` chỉ là 0, 1.000 (10%) hoặc 10.000 (tất cả) (`rollout.rs`
+`admit`). Nó cũng nhận quyền gate, quyền chỉ cho phép các đèn có tên trong
+danh sách chuyển: đó là cách một đèn khách chuyển trên nguồn stable bằng chính
+các vòng cập nhật của nó trước một đợt (#12192, gate trước một đợt, bên dưới). Những
+đèn mà tỷ lệ 10% nhận được cố định theo tên máy của từng đèn và SHA-256 của
+phong bì bản phát hành (`member`), nên biết được ngay khi phong bì đã ký,
+trước khi công bố quyền:
+
+    python3 -IB .github/scripts/lampos-rollout-members.py \
+        --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
+
+Nó đọc tên máy (`lamp-xxxx`) từ đầu vào chuẩn, in ra các đèn được nhận và số
+lượng (dòng không phải tên đèn nào có thể có, vì trình cập nhật chỉ nhận quyền
+trên tên máy `lamp-xxxx`, được đếm là bị từ chối); không tải hay gửi gì, nên danh sách khách hàng ở yên trên máy chạy nó.
+Bài kiểm tra của nó và `the_members_script_names_the_lamps_a_share_takes`
+trong `rollout.rs` ghim cùng một danh sách, nên hai bên không lệch nhau. Cách
+này không chọn được đèn: muốn ghi tên, hãy trỏ từng đèn tới thư mục bản phát
+hành cố định và cấp quyền gate cho nó (bên dưới).
 
 ### Cấp quyền Gate cho một bản dựng cố định
 
@@ -648,6 +741,72 @@ lại quyền. Nếu không xác minh được tệp sau khi tải lên, kiểm 
 dựng đó trước khi làm tiếp.
 Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
 hay đưa bản dựng lên Stable.
+
+### Quyền theo đợt Stable cho bản dựng đã đưa lên
+
+`lampos-stable-grant.yml` ký quyền mở một bản dựng đã đưa lên Stable cho các
+đèn Stable, với cùng môi trường bảo vệ và khóa như quyền Gate. Chạy thủ công
+trên `main` **sau** khi đưa bản dựng lên Stable và sau khi CDN sao chép nó.
+Quyền gắn với mã băm của cả hai bản kê, và đèn giữ quyền đầu tiên nó đọc cho
+một bản dựng: nó từ chối quyền sau mang mã băm khác. Quyền ký trước khi bản kê
+trên CDN tồn tại sẽ chặn mọi đèn đã đọc nó. Giữa lúc đưa lên Stable và lúc có
+quyền, đèn chỉ nhận trình cập nhật cấp 18 và chờ.
+
+Nhập số bản dựng, tỷ lệ (`1000` cho đợt đầu, `10000` cho mọi đèn, `0` để tạm
+dừng), SHA-256 của toàn bộ `lampos-manifest.json` trên GitHub Stable và trên
+CDN, và thời điểm hết hạn tính bằng giây Unix trong vòng 365 ngày. Đèn Stable
+có thể ngoại tuyến nhiều tháng mà vẫn tìm được lần chuyển, nên hạn dùng là một
+năm. Tạm dừng là một quyền sau với
+tỷ lệ 0, và mọi đèn nhận phiên bản sau thay cho quyền đang giữ. Trước khi ký,
+tác vụ kiểm tra:
+
+- bản kê trên GitHub Stable giống từng byte bản kê của chính bản dựng cố định
+  (`lampos-lamp-voice-<seq>`), và mang cấp 18, `lamp-update` và 1.000 điểm cơ bản
+  (bốn tập lệnh cấp quyền kiểm tra đúng 18 từ R12e: bản dựng trước lần nâng
+  cấp không còn được cấp quyền hay đưa lên nữa);
+- bản kê trên CDN xác minh được bằng cùng khóa và là bản sao của nó: cùng nội
+  dung, chỉ khác địa chỉ tệp và mô hình, với tệp nằm dưới
+  `lampos/stable/<seq>/files/`;
+- hai mã băm được nhập khớp với những gì hai nguồn đang phục vụ;
+- hai nguồn phục vụ cùng một quyền đang dùng, nếu có.
+
+Quyền đang dùng phải là quyền Stable hoặc gate, cho bản dựng này hoặc bản cũ
+hơn. Với bản dựng này, nó phải gắn cùng mã băm, và quyền mới mang phiên bản
+tiếp theo.
+
+**Gate trước một đợt (#12192).** Trước mọi đợt Stable, một đèn khách 21233
+giống đèn Stable chuyển bằng chính các vòng cập nhật của nó trên nguồn stable.
+Nhập `gate_ids`, mã băm danh tính rollout của đèn khách
+(`sha256("lampos-rollout/1\0<hostname>")`, từ 1 đến 32, không bao giờ là của
+khách hàng), với tỷ lệ `10000` và hạn trong vòng 6 giờ. Quyền là
+`audience: gate` trên cả hai nguồn stable: chỉ các đèn có tên trong danh sách
+được chuyển, mọi đèn khác chờ với `outside gate`. Khi lần chuyển của đèn khách
+đã đạt, đợt cập nhật là lần chạy tiếp theo không có `gate_ids`, một quyền
+Stable với phiên bản tiếp theo. Không có gì tự kiểm tra đèn khách, nên hãy
+kiểm tra trước: `update/status` của nó ghi bản dựng đã được cài. Đèn khách
+còn ở giữa các bước kiểm tra khi đợt mở sẽ thuộc tỷ lệ của đợt như mọi đèn
+khác. Bản tóm tắt của lần chạy nhắc điều này mỗi khi quyền Stable đi sau một
+quyền gate. Quyền gate không bao giờ đi sau quyền Stable
+của cùng bản dựng, vì nó sẽ lấy quyền của đợt khỏi mọi đèn không có tên trong
+danh sách, kể cả đèn đang chuyển. Quyền gate sau phải giữ mọi đèn mà quyền
+đang dùng có.
+Việc chọn đèn dùng hàm `member()` của trình cập nhật trên mã băm bản kê GitHub
+và tên máy của đèn, nên có thể biết các đèn của một đợt từ mã băm đó trước khi mở.
+
+Tác vụ ghi lên GitHub trước, rồi CDN, và đọc lại từng nơi. Trên GitHub, quyền
+mới được tải lên với tên `lampos-rollout-<seq>-r<N>.json`, quyền đang dùng được
+đổi về tên lưu của nó (giữ lại, không xóa), rồi quyền mới được đổi tên thành
+`lampos-rollout.json`. Trên CDN, mỗi phiên bản được ghi một lần vào
+`lampos/stable/lampos-rollout-<seq>-r<N>.json`, không bao giờ ghi đè, rồi vào
+`lampos/stable/lampos-rollout.json` với `no-cache`. Tác vụ phát hành chạy
+trong nhóm đồng thời của tác vụ sao chép CDN, không bao giờ chạy cùng lúc với
+nó. Nếu lần chạy sau thấy hai nguồn phục vụ hai quyền khác nhau, nó không ký
+gì. Điều đó xảy ra khi ghi lên CDN lỗi sau khi đã ghi lên GitHub. Hoàn tất
+bằng tay: chép các byte của `lampos-rollout.json` đang dùng trên GitHub vào
+`lampos/stable/lampos-rollout-<seq>-r<N>.json` và
+`lampos/stable/lampos-rollout.json` trên CDN (với `no-cache`), rồi đọc lại cả
+hai. Trước đó, lệnh tạm dừng chỉ đến các đèn đọc GitHub. Tác vụ từ chối chạy
+lại, và không đưa bản dựng lên Stable hay sao chép nó.
 
 ### Nguồn cập nhật của đèn phát triển
 
@@ -844,15 +1003,99 @@ Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệ
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
 giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
 thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
-nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Máy có bộ công cụ nhà
-máy HAT v2 bị từ chối cho đến khi việc bàn giao cho Controls mới nằm trong
-lần chuyển (#9865): bất kỳ unit nào ở
-`/etc/systemd/system/lamp-hatv2-reset.service` (dịch vụ thay thế nút reset
-của bộ công cụ, đọc BT_3 qua các đường dẫn setup cũ mà lần chuyển này di
-dời), hoặc drop-in dev cũ `zz-hatv2-dev.conf` của bộ công cụ trong
-`lamp-controls.service.d` hay `pai-controls.service.d` (chép pin của bộ công
-cụ đè lên pin của Controls mỗi lần khởi động). Giấy phép phát hành
-ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Hiện tại mọi máy HAT
+v2 đều bị giữ lại** (Leo trên #12192, c7984578274): máy có bất kỳ dấu vết nào
+của bộ công cụ (dịch vụ thay thế nút reset, trình đọc riêng tư, các chân mà
+cách dev đã để riêng, hoặc drop-in dev dưới một trong hai unit Controls) bị từ
+chối "HAT v2 reset kit present; rename held for its handoff" trước các kiểm
+tra bên dưới, như trên 23970, cho đến khi các hàng nghe của HAT v2 (R11) đạt.
+**Trình cập nhật hỏi cả bo mạch** (`hat_board.rs`), vì máy mới thiết lập từ ứng
+dụng không có tệp nào của bộ công cụ: một máy như vậy đã chuyển với pin của v1
+và công tắc riêng tư bị đọc ngược (#12192, c8022344962). PL4
+(`/dev/gpiochip1`, chân 4) được nối trên v2, tới đầu thứ hai của công tắc
+trượt, nên giữ nguyên mức dù đặt điện trở kéo nào; trên v1 nó đi theo điện trở
+kéo. Trình cập nhật đọc chân này với mỗi điện trở kéo, hai lần, ở chế độ ngõ
+vào, không bao giờ xuất tín hiệu. Máy có bo mạch v2 bị từ chối "HAT v2 board;
+rename held". Máy không phân biệt được (chân đang bị dùng, không đọc được, hoặc
+đổi mức trong lúc đọc) bị từ chối "cannot tell a HAT v1 board from a v2; rename
+held", kèm nguyên nhân, và được hỏi lại ở vòng sau. Khi dưới thư mục gốc không
+có chip này, như ở bản chụp đĩa, chỉ các tệp của bộ công cụ được đọc.
+Đó là `HATV2_MOVES` trong `migration/job.rs`, đang tắt; khi bật, các kiểm tra
+bên dưới quyết định. **Máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
+để R11a, R11d và R11e2 thử lần chuyển thật): máy HAT v2 được một giấy phép Gate
+còn hạn ghi tên cho bản phát hành đang có thì không bị giữ, và các kiểm tra bên
+dưới quyết định nó có chuyển hay không (`hatv2_held`, cách đọc của bước kiểm
+tra Gate, không ghi lại gì). Máy khách hàng không bao giờ có tên trong giấy
+phép Gate, nên mọi máy HAT v2 của khách hàng vẫn bị giữ; không đọc được bản phát
+hành hay giấy phép cũng giữ máy lại. Cả tác vụ thủ công lẫn vòng tự động (Cập
+nhật ngay, bước lên 21233) đều đọc nó. `precheck` ngoại tuyến không đọc giấy
+phép nên vẫn báo mọi máy HAT v2 bị giữ; với máy Gate có tên, lệnh `check` thủ
+công cho câu trả lời. Máy có bộ công cụ nhà
+máy HAT v2 (#9865, #11461) chỉ được qua khi lần chuyển bàn giao nút reset,
+BT_3, cho Controls mới: unit ở
+`/etc/systemd/system/lamp-hatv2-reset.service` đúng là dịch vụ thay thế của
+bộ công cụ, và pin được mang theo của máy khi đó đọc BT_3 (cùng quyết định
+mà lần chuyển ghi lại, ở trên). Dịch vụ thay thế đọc BT_3 qua các đường dẫn
+setup cũ mà lần chuyển này di dời. Máy bị từ chối, "HAT v2 reset kit
+present; rename held for its handoff", khi:
+- có một unit khác ở đường dẫn đó;
+- pin không đọc BT_3, chẳng hạn pin không có phần công tắc trượt của v2;
+- hoặc có drop-in dev cũ `zz-hatv2-dev.conf` của bộ công cụ trong
+  `pai-controls.service.d`, hoặc trong `lamp-controls.service.d` nhưng không
+  đúng như bộ công cụ đã ghi.
+
+Drop-in dev đó nằm trên các máy HAT v2 mà bộ công cụ nhà máy thiết lập theo
+cách đầu tiên (9–11/12), dù máy tên gì. Mỗi lần khởi động, nó chép
+pin của bộ công cụ đè lên pin của Controls và bắt Controls cũ đọc công tắc
+trượt qua trình đọc của bộ công cụ, `lamp-dev-privacy.service`. Máy như vậy
+được qua khi drop-in trong `lamp-controls.service.d` đúng từng byte của bộ
+công cụ (SHA-256 `314ae6d5…`), trình đọc là của bộ công cụ hoặc không có, và
+unit ở đường dẫn của dịch vụ thay thế là của bộ công cụ hoặc không có (máy có
+cả hai bộ thì chuyển cùng lúc). Khi đó lần chuyển cất drop-in cùng các
+drop-in khác của unit cũ, dừng trình đọc và đặt unit của nó sang bên theo
+digest, như với dịch vụ thay thế,
+rồi mang pin của máy theo, có thêm phần công tắc trượt của v2 và
+`button_chip` (BT_2 là nút chính, BT_3 là nút reset), để Controls mới tự đọc
+cả hai. Pin của bộ công cụ mang phần công tắc trượt của v1, nên không bao giờ
+được mang theo nguyên trạng. Bo mạch âm thanh được đọc như bộ công cụ đọc,
+từ các card trong `/proc/asound` (`hatv2_buttons::sound`):
+- **ReSpeaker Lite** (card `Lite`): máy chưa có
+  `/etc/autonomous/hardware-profile` được ghi `pro-respeaker-lite`, như bộ
+  công cụ ghi, để OS mới ghi các tệp image của ReSpeaker.
+- **Bản Basic** (DAC của bộ công cụ, card `lamp_dac`): không ghi profile, vì
+  bộ công cụ không ghi. Bản này chưa có biến thể image riêng, nên máy vẫn là
+  `standard` và `asound.conf` do bộ công cụ ghi vẫn là của máy.
+- **Không có cả hai:** máy giữ sản phẩm của mình, "early HAT v2 lamp with
+  neither the ReSpeaker Lite nor the Basic DAC; rename held".
+
+Profile máy đã có là của máy. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
+trình đọc được khởi động lại, profile do lần chuyển ghi được gỡ đi nếu chưa
+bị đổi; pin cũ của máy không hề bị đổi. Trình đọc chỉ được coi là của bộ
+công cụ khi unit của nó đúng từng byte của bộ công cụ
+(`hatv2_buttons::DEV_PRIVACY_SHA256`, `e27f8290…`: phiên bản duy nhất của
+`robots/lamp/hardware/test/tools/hatv2/lamp-dev-privacy.service`, mà
+`hatv2-setup.sh` cài nguyên trạng). Máy có bất kỳ unit nào khác ở đường dẫn
+đó bị từ chối.
+
+Công tắc trượt của HAT v2 nằm trên cùng đường của v1 nhưng theo chiều ngược
+lại, và lần chuyển mang theo pin riêng của máy đúng như đang có. Vì vậy máy
+mà bộ công cụ đã đánh dấu là HAT v2 (có dịch vụ thay thế nút reset, có trình
+đọc riêng tư `lamp-dev-privacy.service`, hoặc có pin mà cách dev cất riêng,
+`controls-pins.before-hatv2-dev.json`, bất kỳ thứ gì ở một trong các đường
+dẫn đó) chỉ được chuyển khi `controls-pins.json` của chính máy đọc công tắc
+theo kiểu v2: chip 1 đường 9, `active_low: false`. Nếu không, Controls mới
+sẽ đọc chế độ riêng tư BẬT thành mở và cho phép micro. Máy như vậy bị từ
+chối, "HAT v2 board whose pins read v1's slide; rename held", và máy không có
+pin riêng cũng vậy, vì pin của bản dựng là của v1 (#12192). Trình đọc riêng
+tư của bộ công cụ, nếu vẫn bật sau khi drop-in dev đã được gỡ, giữ đường của
+công tắc trượt, và lần chuyển chỉ cất nó đi trên máy đời đầu mà nó chuyển,
+nên mọi máy khác có nó cũng được giữ lại ("HAT v2 reset kit present"). Máy
+đời đầu mà lần chuyển chuyển đi (ở trên) qua được cả hai kiểm tra này: pin
+trên đĩa là của bộ công cụ, theo kiểu v1, nhưng lần chuyển mang chúng theo
+kiểu v2 và cất trình đọc đi. Máy v1 không có những thứ này và được chuyển
+như trước.
+
+Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
 Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
 `lamp-update.service`, dùng cùng tệp thực thi và tham số nhưng thay
@@ -1396,7 +1639,7 @@ gắn lại đĩa bản phát hành có chữ ký và tạo lại dấu hiệu m
   hai nhóm tên, kiểm tra dữ liệu gốc, bản sao và tài khoản rồi khôi phục
   dịch vụ, danh tính, quy tắc khởi động và bản ghi phiên bản cũ. Dữ liệu
   thay đổi sẽ chặn khôi phục. Khởi động lại để thử bản cũ. Trình cập nhật
-  vẫn ở mức 17. Không cho phép tự hạ cấp hay đặt lại máy. Chương trình
+  vẫn ở mức của nó (18). Không cho phép tự hạ cấp hay đặt lại máy. Chương trình
   và cấu hình không hoạt động có thể còn trên đĩa máy thử.
 
 Khi bắt đầu từ bản cũ hơn, lưu bằng chứng bản có chữ ký, mức trình cập nhật,
@@ -1603,3 +1846,44 @@ vào bản kê cho từng cấu hình phần cứng. Tùy chọn
 `--image` dùng riêng cho toàn bộ ảnh hệ thống. Khi cập nhật, máy giữ lại
 các chỉnh sửa cục bộ. journald đọc `ForwardToSyslog=no` ở lần khởi động
 kế tiếp. Giới hạn 20 MiB không đảm bảo thời gian lưu cố định.
+
+## Phần cứng của đèn (`hardware`)
+
+`update/status` còn mang `hardware`; `system.info` và báo cáo sức khỏe chuyển
+tiếp nguyên giá trị này:
+
+```json
+"hardware": {"hat": "v1", "body": "unknown", "hat_from": "board", "sound_cards": ["c-media", "usb-mic"]}
+```
+
+`hat` và `body` là `v1`, `v2` hoặc `unknown`; `hat_from` là `board`, `factory`
+hoặc `none`. Trường này chỉ để báo: không quyết định cập nhật, giữ lại hay
+giọng nói nào được đọc nó, và các trường con là riêng tư trong thông điệp nên
+không crate nào đọc được. Cơ chế giữ HAT v2 vẫn tự hỏi bo mạch như trước.
+
+- **HAT.** Theo câu trả lời của bo mạch (chân mà cơ chế giữ đọc, chỉ đọc đầu
+  vào). Nếu bo mạch không trả lời rõ hoặc không có chip GPIO, lấy dòng `HAT=`
+  cuối cùng trong `/var/lib/lamp-test/factory.env`. Không nguồn nào trả lời
+  thì là `unknown`, không bao giờ đoán v1.
+- **Thân đèn.** Xác định theo cánh tay, chỉ từ `factory.env`: từ đầu tiên của
+  dòng `ARM=` cuối cùng, `v1` hoặc `v2`. Nếu không, xét dải quay của servo gật
+  đầu trong dòng `SERVO_CAL=` cuối cùng (`5:offset/thấp-cao`), theo ngưỡng của
+  bộ kiểm tra nhà máy: `v2` khi đầu thấp từ 600 đến 999 và đầu cao dưới 2650,
+  `v1` khi đầu thấp trên 1100 và đầu cao từ 2651 đến 3299. Còn lại là
+  `unknown`.
+- **Card âm thanh.** Mọi card dưới đây mà ALSA liệt kê trong `/proc/asound`,
+  theo đúng thứ tự này, không suy ra từ HAT: `c-media` (`device_cmedia`),
+  `respeaker-lite` (`Lite`), `basic-dac` (`lamp_dac`), `usb-mic`
+  (`device_micro2`). Card được nhận ra theo mã ALSA đó, hoặc theo mã USB
+  (`/proc/asound/card<N>/usbid`): `0d8c:0014`, `2886:0019`, `001f:0b23` và
+  `4c4a:4155` theo cùng thứ tự, và chỉ nêu một lần. `[]` là đọc được danh sách
+  nhưng không có card nào trong số đó; không có trường `sound_cards` là không
+  đọc được danh sách. Card khác không được nêu tên. Danh sách được đọc mỗi lần
+  tạo trạng thái, vì card USB có thể xuất hiện muộn hoặc rớt ra, nên thay đổi
+  đi cùng trạng thái kế tiếp và không làm gửi thêm.
+
+lamp-update hỏi bo mạch một lần mỗi khi khởi động; chỉ khi chưa rõ mới hỏi lại
+lúc bắt đầu một đợt cập nhật. Tệp ghi của nhà máy được đọc cùng những lúc đó,
+không đọc lại mỗi lần phát trạng thái. Tệp phải là tệp thường, tối đa 64 KiB,
+không đi qua liên kết, và chỉ các giá trị cố định trên được gửi ra. Bản
+lamp-update chưa gửi `hardware` thì cả hai câu trả lời đều không có trường này.

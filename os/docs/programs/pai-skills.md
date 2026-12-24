@@ -47,15 +47,15 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `humans/posture` | – | `pai-seen` |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
-| `light/state` | – | – |
+| `light/state` | – | `pai-voice` |
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `onboarding/pending` | – | `pai-voice` |
-| `ring/unplug_state` | – | – |
+| `ring/unplug_state` | – | `pai-voice` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
@@ -83,13 +83,14 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `body/request` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-body`, `pai-posture` |
 | `body/unplug_cancel` | – | `pai-body` |
-| `body/unplug_request` | – | `pai-body`, `pai-expression` |
+| `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-voice` |
 | `brain/calls` | – | no program |
 | `expression/rest_request` | – | `pai-expression` |
 | `light/request` | event | `pai-light` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-thought`, `pai-world` |
+| `skills/changed` | kept | `pai-mind`, `pai-thought` |
 | `skills/events` | – | `pai-call`, `pai-cloud`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
@@ -120,7 +121,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-skills`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

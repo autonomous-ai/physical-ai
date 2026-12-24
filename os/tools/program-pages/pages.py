@@ -131,6 +131,9 @@ class Ends:
             self.uses[program] = {name for name, other in homes.items() if other.resolve() in folders}
         self.shared, self.code = shared_names(repo), {}
         self.programs = set(data["programs"]) | {p for p in homes if (repo / f"os/deploy/product/{p}.service").is_file()}
+        # a library that one program alone links is that program's code; one that many link says nothing of each
+        linked = {lib: [p for p, uses in self.uses.items() if lib in uses] for lib in homes if lib not in self.programs}
+        self.owned = {lib: by[0] for lib, by in linked.items() if len(by) == 1 and by[0] in self.programs}
 
     def names_it(self, program, name):
         if program not in self.homes:
@@ -148,6 +151,7 @@ class Ends:
                 for sort, programs in kinds.items():
                     code.setdefault(sort, {}).update(programs)
         seen = {p for p in code.get(kind, {}) if p in self.programs}
+        seen |= {self.owned[lib] for lib in code.get(kind, {}) if lib in self.owned}
         later, alone = set(), set()
         for program, flag in self.links.get((name, kind), ()):
             by_library = any(library in self.uses.get(program, ()) for library in code.get(kind, {}))
@@ -161,6 +165,8 @@ class Ends:
 
     def of(self, program, kind):
         named = {n for n, kinds in self.names.items() if "*" not in n and program in kinds.get(kind, {})}
+        own = {program} | {lib for lib, owner in self.owned.items() if owner == program}
+        named |= {n for n, kinds in self.names.items() if "*" not in n and own & set(kinds.get(kind, {}))}
         named |= {n for (n, k), links in self.links.items() if k == kind and any(p == program for p, _ in links)}
         return sorted(named)
 
@@ -278,11 +284,11 @@ def index(shown):
     lines = ["# The programs, one short page each", "",
              "## First, watch a lamp think", "",
              "From a checkout, on your own computer:", "",
-             "```sh", "python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX --debug", "```", "",
-             "Then open <http://127.0.0.1:8770/>. It shows, live, what the lamp sees and hears, what its programs make of that, each "
-             "thought, and what it did. Python 3 is all it needs, and it installs nothing on the lamp. `--debug` shows the camera and the "
-             "microphone, so use it only on a lamp you may watch that closely. How it reaches the lamp, and how a shared lamp is "
-             "taken in turns: [brain-dash](../../tools/brain-dash/README.md).", "",
+             "```sh", "pai monitor lamp-XXXX", "```", "",
+             "It opens Robot Monitor, one page. The last 10 minutes are a strip across the top, a cell for each step of the lamp's thought, "
+             "and one moment is open below it, whole: what it had, what it made of it, and what came of it. It installs nothing on the "
+             "lamp. It shows the camera and the words heard and said, so use it only on a lamp you may watch that closely. How it reaches "
+             "the lamp, and how a shared lamp is taken in turns: [monitor](../../../monitor/README.md).", "",
              "## The pages", "",
              "What a new owner of a program reads first. How they work together is [brain-v3.md](../brain-v3.md), the messages are "
              "[brain-v3-contract.md](../brain-v3-contract.md), who owns which is [brain-v3-owners.md](../brain-v3-owners.md), and the rules "
