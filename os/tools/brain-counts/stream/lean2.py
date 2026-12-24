@@ -5,7 +5,7 @@ from lost import P, E
 SK = "../skills/"
 DESC = {"sit-back": "Tells someone who has been leaning in toward the desk for a long while, once and kindly, that it might be a good moment to sit back. The lamp looks at them and says one short line.", "welcome-back": "Greets someone who has come back to the desk. The lamp turns to them, warms its light and says a short hello, by name if it knows them.", "music-sway": "Sways its head a little from side to side, once, like someone enjoying the music in the room."}
 def skills(): return "The skills on this lamp. A skill runs only when a step asks for it: an action of kind skill names it in `what`, for one with steps `args.on` names the step, and what a skill takes goes in `args` by its name.\n" + "\n".join(f"- {os.path.basename(f)[:-3]}: " + (DESC.get(os.path.basename(f)[:-3]) or re.search(r"^description: *(.*)$", open(f).read(), re.M)[1].strip('"')) for f in sorted(glob.glob(SK + "*.md")))
-G = lambda n: open(f"../note_both/{n}.md").read()
+G = lambda n: open(f"../opening/with-note-words/{n}.md").read()
 def opening(): return G("character") + G("steps") + "\n" + G("manners") + "\n" + skills() + "\n" + G("record")
 W = lambda n: [("here", 60 + 3 * i, None) for i in range(n)]
 def away(ages): return [("gone", a, "left" if i == 0 else None) for i, a in enumerate(ages)]

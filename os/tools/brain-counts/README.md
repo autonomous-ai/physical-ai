@@ -22,7 +22,8 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/forme_18.py` | "was this said to me?": 18 follow-ups, and 12 lines to somebody else, told six ways |
 | `stream/taken3.py` | does a step see how somebody took what the lamp did? `ARMS`, `SCN`, `RUNS`, `OPDIR` (which opening) |
 | `stream/note_words3.py` | which words make it write notes; `Q3` adds an opening |
-| `stream/attention3.py` | what the thinking does while the voice answers, with and without being told |
+| `stream/attention3.py` | what the thinking does while the voice answers, with and without being told. **Its "not told" side is wrong:** it gives the person's line again in every moment, step 1 only once. Use `again7.py` |
+| `stream/again5.py`, `again6.py`, `again7.py` | does the thinking ask the talk's own question again? Told as step 1 tells it (`moment()` in `thought/src/stream.rs`), and with the shared facts (0.162) |
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
@@ -31,3 +32,17 @@ Every line in them is invented. No key, no address and no picture is in here.
 
 **Run the two versions side by side, and again half an hour later, before anybody acts on a gap.** One gap of 45 against 61
 of 64, side by side at 02:20, was gone at 03:05: 53 and 51.
+
+## `again5` to `again7`: the 72 runs with misheard lines
+
+| Script | Run with | What is told with 0.162 | Misheard runs a side |
+|---|---|---|---:|
+| `again5.py` | `RUNS=10` | the fact from the second step on | 40 |
+| `again6.py` | `RUNS=2` | the same; a third side leaves their line out of the fact; `late`: the line comes with the second step | 16 |
+| `again7.py` | `RUNS=1`, twice | the fact from the first step on, which is how 0.162 does it | 16 |
+
+- `OUT` names the file for the answers, `EMPTY` any still picture (it is opened, not shown). `DRY=1` prints the moments and asks nobody.
+- The lines are `L` in `again5.py` (four misheard) and `Q` in `again6.py` (four questions).
+- **The opening was `opening/with-note-words`, not step 1's own.** `OPDIR=step1` takes step 1's; not counted yet.
+- **The picture:** `picss/person.jpg` beside the scripts, 640 by 480: a rendered office desk with a lamp and a screen, and one drawn face in the middle that looks at the camera.
+- "Heard again" is an ask to speak in the third step or later, when the voice is free. The talk itself isn't asked, so its words aren't checked.

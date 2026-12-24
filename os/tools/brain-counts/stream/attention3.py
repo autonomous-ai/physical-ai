@@ -3,8 +3,8 @@ Five moments, 3 s apart, in one answer. not told: only the lines said, as today.
 # attention2: the same, and then six moments more after the answer has ended: does it bring up what came in between?
 import concurrent.futures as cf, json, os, re, stream_see as S
 END, N = 5, 5
-from judge import O, P
-OP = (lambda f: f("character") + f("steps") + "\n" + f("manners") + "\n" + f("record"))(lambda n: open(f"../note_both/{n}.md").read())
+from judge import P
+OP = (lambda f: f("character") + f("steps") + "\n" + f("manners") + "\n" + f("record"))(lambda n: open(f"../opening/{os.environ.get('OPDIR', 'with-note-words')}/{n}.md").read())
 Q = [("What's a good way to learn the guitar?", ["Start with three easy chords,", "and play them slowly every day.", "Your fingers will hurt for a week or two,", "then it gets fun. Pick a song you love,", "and learn only its first line."]),
      ("Why is the sky blue?", ["Sunlight has every colour in it.", "The air scatters the blue the most,", "so blue comes at us from everywhere.", "In the evening the light travels further,", "and mostly the red is left."])]
 QUIET = "seeing: him typing, just as before\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\nthought: nothing new to look at\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: quiet for a while now\nactions: none"
