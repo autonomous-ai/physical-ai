@@ -58,6 +58,8 @@ struct Lamp {
     register_times: Vec<Duration>,
     /// One servo cannot pass this position and presses on it instead.
     wall: Option<(usize, f32)>,
+    /// Others that cannot pass theirs, as `wall`.
+    walls: Vec<(usize, f32)>,
     /// One servo cannot go under this position, as an arm that meets its
     /// rest before its folded count (a factory lamp's elbow, 23 Nov, 61 counts up, its
     /// head askew under it): it stops there and reads this load while its
@@ -217,6 +219,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             goal_positions: Vec::new(),
             register_times: Vec::new(),
             wall: None,
+            walls: Vec::new(),
             floor: None,
             floor_until: None,
             short: None,
@@ -412,12 +415,11 @@ impl Lamp {
             };
             let moved = (wanted - servo.position).clamp(-rising * step, fastest * step);
             servo.position += moved;
-            if let Some((walled, at)) = self.wall
-                && walled == index
-                && servo.position > at
-            {
-                servo.position = at;
-                servo.load = 300;
+            for &(walled, at) in self.wall.iter().chain(&self.walls) {
+                if walled == index && servo.position > at {
+                    servo.position = at;
+                    servo.load = 300;
+                }
             }
             if let Some((rests, at, load)) = self.floor
                 && rests == index
