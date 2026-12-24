@@ -128,6 +128,9 @@ pub struct ToolCall {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatEvent {
     Text(String),
+    /// The line this answers, by the id it was handed to `pai-mind` under:
+    /// the first event of the mind's answer, before the mind has it.
+    Line(String),
     /// A phrase of the answer that something goes with, before its words:
     /// what it is told under (`voice/phrase`), and the mark. From `pai-mind`.
     Mark(String, pai_msgs::WordMark),

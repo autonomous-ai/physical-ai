@@ -58,6 +58,9 @@ struct Held {
     /// it is kept back: a line with no words says that answer in its own
     /// place (`kept_round`), under the same `of`, and then it was no end.
     kept: Option<(VoicePhrase, u64)>,
+    /// The request answered last, the line it answers, and whether it has
+    /// been the reply in hand.
+    line: Option<(u64, String, bool)>,
     /// The mind's own line a newer line cut, and its words not said whole.
     cut_line: Option<(u64, Vec<String>)>,
 }
@@ -348,8 +351,25 @@ impl Phrases {
                 self.samples(*request, samples.len());
             }
             ProviderOutput::PieceOver { request } => self.piece_over(*request),
+            ProviderOutput::Answering { request, of } if pai_msgs::is_id(of) => {
+                self.held().line = Some((*request, of.clone(), false));
+            }
             _ => {}
         }
+    }
+
+    /// The line the reply in hand (`reply`) answers, if it answers one
+    /// (`voice/answer`). An answer cut unheard and said after all in another
+    /// line's place names its own line again, for the request that says it.
+    pub fn answering(&self, reply: Option<u64>) -> Option<String> {
+        let mut held = self.held();
+        // Over or cut: request numbers begin again after a mute, so what is
+        // over is let go.
+        held.line
+            .take_if(|(request, _, seen)| *seen && reply != Some(*request));
+        let (request, of, seen) = held.line.as_mut()?;
+        *seen = reply == Some(*request);
+        seen.then(|| of.clone())
     }
 
     /// A phrase of `request`'s answer is marked: it is told under `of`.

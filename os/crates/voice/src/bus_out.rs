@@ -1326,6 +1326,10 @@ pub struct BusOut {
     line: Publisher,
     /// `voice/phrase`: when the marked phrases of the lamp's words play.
     phrase: Publisher,
+    /// `voice/answer`: the line of a person's the voice answers now.
+    answer: Publisher,
+    /// What it said last, and when.
+    last_answer: Option<(pai_msgs::VoiceAnswer, u64)>,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
@@ -1426,6 +1430,12 @@ impl BusOut {
                 &pai_msgs::VoicePhrase::declaration(),
                 SOURCE,
             )?,
+            answer: bus.publisher_declared(
+                pai_msgs::VoiceAnswer::TOPIC,
+                &pai_msgs::VoiceAnswer::declaration(),
+                SOURCE,
+            )?,
+            last_answer: None,
             replying: None,
             reply_alone: false,
             reply_verbatim: false,
@@ -1728,6 +1738,23 @@ impl BusOut {
                 self.phrase.topic(),
             );
         }
+    }
+
+    /// The line the voice answers now, or none (`voice/answer`). Call every
+    /// tick: it publishes on a change and once a second.
+    pub fn answer(&mut self, of: Option<String>, now_us: u64) {
+        let since_us = match &self.last_answer {
+            Some((last, at)) if last.of == of => {
+                if now_us.saturating_sub(*at) < REPEAT_US {
+                    return;
+                }
+                last.since_us
+            }
+            _ => now_us,
+        };
+        let now = pai_msgs::VoiceAnswer { of, since_us };
+        crate::bus_out::loud(self.answer.publish_json(now_us, &now), self.answer.topic());
+        self.last_answer = Some((now, now_us));
     }
 
     /// The reply to `request` has played out: told as its line, `cut` if
@@ -3372,6 +3399,39 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         out.state(Some(RingPhase::Speaking), 2);
         out.said(1, "still talking", true, 3);
+    }
+
+    /// The line answered is told as it changes and once a second, so a
+    /// message lost is made good, with when it began kept.
+    #[test]
+    fn the_line_answered_is_told_on_a_change_and_each_second() {
+        let (bus, root) = bus("answer");
+        let mut told = bus
+            .subscribe_typed("voice/answer", "a", pai_msgs::VoiceAnswer::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let line = || Some("line-7".to_owned());
+        let steps = [
+            (None, 1),
+            (None, 2),
+            (line(), 3),
+            (line(), 4),
+            (line(), 3 + REPEAT_US),
+            (None, 5 + REPEAT_US),
+        ];
+        let mut said = Vec::new();
+        for (of, now) in steps {
+            out.answer(of, now);
+            while let Some(message) = told.recv(std::time::Duration::from_millis(20)).unwrap() {
+                let answer: pai_msgs::VoiceAnswer = message.parse().unwrap();
+                said.push((answer.of, answer.since_us));
+            }
+        }
+        assert_eq!(
+            said,
+            [(None, 1), (line(), 3), (line(), 3), (None, 5 + REPEAT_US)]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// A reply is the owner's only if the owner was alone in view at every

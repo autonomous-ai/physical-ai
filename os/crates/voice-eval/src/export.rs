@@ -887,6 +887,7 @@ const BUS_TOPICS: &[&str] = &[
     "update/engine_install",
     "update/status",
     "voice/activity",
+    "voice/answer",
     "voice/arrival",
     "voice/camera_permit",
     "voice/decision",

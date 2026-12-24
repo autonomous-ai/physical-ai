@@ -14,8 +14,8 @@ use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, HearingLine, HearingTurn,
     LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoicePhrase,
-    VoiceState, WordMark,
+    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoiceAnswer,
+    VoicePhrase, VoiceState, WordMark,
 };
 use serde_json::{Value, json};
 use std::{
@@ -23,7 +23,10 @@ use std::{
     net::SocketAddr,
     os::unix::{fs::DirBuilderExt, net::UnixStream},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -478,6 +481,11 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
+    let mut answers =
+        bus.publisher_declared(VoiceAnswer::TOPIC, &VoiceAnswer::declaration(), "voice")?;
+    answers.stamp_monotonic_clock();
+    let answering = Mutex::new(None);
+    let mut answered: Option<(VoiceAnswer, u64)> = None;
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
     let mut speaks =
@@ -499,12 +507,13 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
         // The newest line handed over or stop heard: it ends the answer still on its way.
         let newest = std::sync::Arc::new(AtomicU64::new(0));
         let handed_over = std::sync::Arc::clone(&newest);
+        let answering = &answering;
         scope.spawn(move || {
             answer_lines(
                 bus,
                 asks,
                 say_socket,
-                (&handed, &handed_over),
+                (&handed, &handed_over, answering),
                 &mut said,
                 &mut lines,
                 &mut phrases,
@@ -519,6 +528,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             let message = heard.recv(look)?;
             let now_us = bus.now().monotonic_us;
+            tell_answering(answering, &mut answered, &mut answers, now_us);
             // A line's words come whole, so its turn is open just long enough for a reader of the newest turn alone.
             if let Some((turn, _)) =
                 open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
@@ -604,6 +614,33 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     })
 }
 
+/// Tells which line is being answered, on a change and once a second, as the real voice does (`voice/answer`).
+fn tell_answering(
+    answering: &Mutex<Option<String>>,
+    told: &mut Option<(VoiceAnswer, u64)>,
+    answers: &mut pai_bus::Publisher,
+    now_us: u64,
+) {
+    let of = answering
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let since_us = match told {
+        Some((last, at)) if last.of == of => {
+            if now_us.saturating_sub(*at) < 1_000_000 {
+                return;
+            }
+            last.since_us
+        }
+        _ => now_us,
+    };
+    let now = VoiceAnswer { of, since_us };
+    if let Err(error) = answers.publish_json(now_us, &now) {
+        eprintln!("pai-sim: the line answered was not told ({error})");
+    }
+    *told = Some((now, now_us));
+}
+
 /// How long a line's turn stays open, and how often the bus is looked at with nothing to wait for.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// How often it is looked at while a line waits for its settled verdict.
@@ -674,11 +711,16 @@ fn answer_lines(
     bus: &Bus,
     asks: &Bus,
     say_socket: &Path,
-    (handed, newest): (&std::sync::mpsc::Receiver<(u64, HearingLine)>, &AtomicU64),
+    (handed, newest, answering): (
+        &std::sync::mpsc::Receiver<(u64, HearingLine)>,
+        &AtomicU64,
+        &Mutex<Option<String>>,
+    ),
     said: &mut pai_bus::Publisher,
     lines: &mut pai_bus::Publisher,
     phrases: &mut pai_bus::Publisher,
 ) {
+    let answers = |of| *answering.lock().unwrap_or_else(PoisonError::into_inner) = of;
     let mut request: u64 = 0;
     let mut cut: Option<CutHeard> = None;
     // How much of it was heard, if a person cut it.
@@ -731,6 +773,7 @@ fn answer_lines(
             earlier: Vec::new(),
             care: false,
         };
+        answers(Some(line.line.clone()));
         match ask_mind_unless(asks, &request, &newer) {
             Ok(_) if newer() => {
                 eprintln!(
@@ -764,6 +807,7 @@ fn answer_lines(
                 refused_hint(&error)
             ),
         }
+        answers(None);
     }
 }
 
