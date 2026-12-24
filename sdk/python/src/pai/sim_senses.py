@@ -1,4 +1,4 @@
-"""What ``pai sim`` says by itself, as often as a lamp does, so a program that reads it has
+"""What ``the simulator`` says by itself, as often as a lamp does, so a program that reads it has
 something to read. Without a webcam, camera/jpeg is a still test picture twice a second,
 ears/level a quiet room ten times a second, and light/state the kept light once a second."""
 
@@ -8,7 +8,7 @@ import threading
 import time
 
 from .testing import Client, FakeBridge
-from .sim_scenes import Player
+from .comedy_crowd import Player
 
 EVERY = 0.5
 # A 320 by 240 JPEG: colour bars and the words "simulated lamp, no camera here: a test picture", with a JPEG comment
@@ -184,7 +184,7 @@ CHANGES = {"people": ("0", "1"), "touch": ("pet","push"), "hear": ("clap","knock
 
 
 def room(bridge: FakeBridge, *, background: bool = True) -> Player | None:
-    """Install after seed_catalog. Only pai sim offers these changes, never a robot bridge."""
+    """Install after seed_catalog. Only the simulator offers these changes, never a robot bridge."""
     bridge.emit("air/state", AIR, keep=True)
     bridge.emit("ears/level", QUIET, keep=True)
     contact = 0

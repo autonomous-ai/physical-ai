@@ -61,6 +61,8 @@ export declare const topics: {
   readonly body_limits: Topic<"body/limits", BodyLimits>;
   /** body/mood_command */
   readonly body_mood_command: Topic<"body/mood_command", unknown>;
+  /** How the body's motors are (contract 0.144), from `pai-body.service` alone (`BodyMotors::WRITERS`): `motors`, each with its joint's `name`, its own reading `temperature_c` and its `load` now (0 to 1… */
+  readonly body_motors: Topic<"body/motors", BodyMotors>;
   /** `accepted`, or not with a `why`. */
   readonly body_move_reply: Topic<"body/move/reply", BodyMoveReply>;
   /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
@@ -581,6 +583,9 @@ export type BodyLease = { state: LeaseState; why?: string | null; since_us: numb
 /** What the body may do, joint by joint (`body/limits`): its bounds, the poses it keeps, and the caps on how it moves. */
 export type BodyLimits = { joints: Array<JointLimits>; speed: number; acceleration: number; force?: number | null; heat_stop: number; stands: boolean; app_reach?: boolean };
 
+/** How the body's motors are (`body/motors`, contract 0.144), written by `pai-body` alone, once a second: readings, and no word for them. */
+export type BodyMotors = { motors: Array<Motor>; folds_at_c: number };
+
 /** Taken, or refused with a short code. */
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
@@ -835,8 +840,16 @@ export type HandTrack = { x: number; y: number; size: number; open: boolean; con
 /** Whether anyone wants a hand looked for (`humans/hands/wanted`): pai-control says `true` while a computer's `look` at `hand` stands, `false` when it ends. */
 export type HandsWanted = { wanted: boolean };
 
+/** Which hardware the lamp is, to be told (`system.info`, health reports) and nothing else: no update, hold or voice decision may read it. */
+export type Hardware = { hat: HardwareVersion; body: HardwareVersion; hat_from: HatFrom; sound_cards?: Array<SoundCard> | null };
+
+export type HardwareVersion = "v1" | "v2" | "unknown";
+
 /** Where Harness's install on the lamp is (#5197), as lamp-update's records keep it, in the app's snapshot form: `install` one of `HarnessInstall::INSTALL`, `error` (with `failed` only) one of `Harnes`… */
 export type HarnessInstall = { install: string; revision: number; at_unix_ms: number; version?: string | null; pinned?: boolean | null; error?: string | null; from_version?: string | null; message: string };
+
+/** What told the HAT's version: the board itself, or the factory's record. */
+export type HatFrom = "board" | "factory" | "none";
 
 /** A hand petting the head, the pads taking turns alone (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
 export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; contact_id: number; began_us: number; petted_us: number; observed_us: number; swaps: number; swaps_per_second: number; resting: boolean; ended: boolean };
@@ -1003,6 +1016,9 @@ export type ModelCall = { route: string; status: number; bytes_in: number; ms: n
 export type MoodBreath = { phase: number; pace: number };
 
 export type MoodState = { stamp: ClockStamp; session_id: string; awake: number; energy: number; warmth: number; asleep: boolean; attention?: AttentionTarget | null; familiarity: Familiarity; familiar?: FamiliarLevel | null; breath?: MoodBreath | null; felt?: Felt | null };
+
+/** One of the body's motors, as it reads itself. */
+export type Motor = { name: string; temperature_c: number; load: number };
 
 /** The styles of music the lamp has a dance for that the sound model can name (#12464, the PM's 23:49 on 23 Dec 2026, item 6). */
 export type MusicStyle = "classical" | "hip_hop" | "jazz" | "rock";
@@ -1220,6 +1236,9 @@ export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim
 /** The microphone privacy slide, as the voice last read it. */
 export type SlideState = "open" | "closed" | "unknown";
 
+/** A sound card lampOS knows. */
+export type SoundCard = "c-media" | "respeaker-lite" | "basic-dac" | "usb-mic" | "unknown";
+
 export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence; styles?: Array<MusicStyle> };
 
 /** Independent model scores; their sum need not be one. */
@@ -1366,7 +1385,10 @@ export type UpdateRetry = { sequence: number; cause: string; attempts: number };
 export type UpdateRound = { started_at_unix_ms: number; step_started_at_unix_ms: number; target?: UpdateBuild | null; waiting?: string | null; asked?: string | null };
 
 /** What lamp-update is doing and last did (`update/status`, #2194), for the app's Lamp 2 page through pai-cloud. */
-export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null };
+export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null; updater?: UpdaterBuild | null; hardware?: Hardware | null };
+
+/** Which lamp-update is running: its `level`, the one a release's `min_updater` is checked against, and `sha12`, the first 12 hex of its own file's SHA-256 (the name its folder under `update/` has), w… */
+export type UpdaterBuild = { level: number; sha12?: string | null };
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";

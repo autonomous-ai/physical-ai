@@ -62,7 +62,7 @@ From the hardware: the camera.
 | `humans/hands/tracked` | – | `pai-control` |
 | `humans/seems` | – | no program |
 | `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice` |
-| `room/presence` | – | `pai-body`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-body`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills` |
 
 ## Asks
@@ -91,7 +91,7 @@ From the hardware: the camera.
 - **On a lamp:** `os/deploy/product/pai-eyes.service`
 - **Tests:** beside the code and in `os/crates/eyes/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-eyes`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `first-arrival-awake`, `seam-nobody-told`
 
 <!-- /facts -->
 
