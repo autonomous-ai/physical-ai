@@ -2178,7 +2178,7 @@ def main():
     expect("line: a final hearing/line carries its words", r.run("line"), 0, "PASS no-words")
     r = line_scene()
     r.add(1.1, "hearing/line", {**said, "final": False, "words": "Hey Lamp, what time is it?"})
-    expect("line: words on a line not final fail", r.run("line"), 1, "FAIL no-words")
+    expect("line: its words so far, on a line not final (0.158)", r.run("line"), 0, "PASS no-words")
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
