@@ -2,7 +2,6 @@
 //! (`docs/lamps.md`). What came is in `world/state`'s `happened`; here it becomes words, facts only.
 //! What is asked goes to `pai-act` as any act does, and how it went comes on `robot/outcome`.
 use crate::ago;
-use crate::marks::LIGHTS;
 use crate::model::Call;
 use pai_msgs::{
     ActionKind, Happened, LAMPS_TEXT_MOST, LampsAct, LampsActKind, LampsAsk, LampsPlan,
@@ -258,7 +257,7 @@ pub fn tools() -> Vec<Value> {
             json!({
                 "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
                 "move": {"type": "string", "enum": crate::acts::offered()},
-                "light": {"type": "string", "enum": together_lights(), "description": "a light to go with the move, or alone, with no move"},
+                "light": {"type": "string", "enum": together_lights(), "description": LOOKS},
                 "code": {"type": "string", "description": "of the invitation answered or called off"},
                 "to": to,
             }),
@@ -267,11 +266,20 @@ pub fn tools() -> Vec<Value> {
     ]
 }
 
-/// The lights to ask other lamps for: not `settle`, which only gives a lamp's own back.
-fn together_lights() -> Vec<&'static str> {
-    let lights = LIGHTS.iter().copied();
-    lights.filter(|light| *light != "settle").collect()
+/// The lights to ask other lamps for: each colour a light has, and `dim` and `lift`. Not `settle`,
+/// which only gives a lamp's own back.
+pub fn together_lights() -> Vec<&'static str> {
+    let mut lights = pai_msgs::Light::COLOURS.to_vec();
+    lights.extend(["dim", "lift"]);
+    lights
 }
+
+/// How they look, for a mind that has to choose one by what a person asked for.
+const LOOKS: &str = "a light to go with the move, or alone, with no move. White is the coolest there \
+is, for cool white or daylight. Warm is a soft amber, orange a deeper one, yellow like the sun. Cyan is \
+blue with green in it, purple is violet; red, green, blue and pink look as they are called. The colour is \
+the same on every lamp. Dim and lift are no colour: each lamp goes darker, or a step brighter, from its own \
+light.";
 
 /// Whether `name` is one of [`tools`]'.
 pub fn is(name: &str) -> bool {
