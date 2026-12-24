@@ -223,7 +223,12 @@ light and a paired computer's moves go as before.
   ends what it has under way. A step's later moves, the talks still waiting
   for a verdict and the moves waiting for their phrase go no further, each
   told `passed` as `held` (the gate holds `all` after a stop), and no request made before the stop gets a
-  turn after it, a person's own app's included. So a talk waiting for its
+  turn after it, a person's own app's included. **What a person asked for in a line that ended no
+  earlier than the stop's `said_us` stays,** under way or waiting (contract 0.122): a stop the model
+  judges comes about a second after its words. `pai-act` has each line's end from `call/verdict`
+  (`ended_us`), and sends it on as `said_us` to `body/move` and `skills/run`, which go by it too.
+  An act whose line's end isn't known ends with every stop, as before, and so does the lamp's
+  own move begun between the words and the stop: it says no such time, and the body ends it. So a talk waiting for its
   verdict is never said after "stop". The lights its turns asked whose claims
   still hold are given back as `settle` gives one back (the claim asked again,
   already lapsed), so none stays up for its 10 s; a person's own light, the
