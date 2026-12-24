@@ -139,11 +139,13 @@ def drop(joint, way, target):
 def sweep(joint, lo, hi):
     if joint in free:
         lo, hi = max(lo, free[joint][0]), min(hi, free[joint][1])
-    met.clear(); moving[0] = joint; out, done, target, hits = [], {1: 0, -1: 0}, lo, 0
+    met.clear(); moving[0] = joint; out, done, target, hits, rest = [], {1: 0, -1: 0}, lo, 0, [pos[joint], time.time()]
     goal(joint, target, SPEED); limit = (hi - lo) / SPEED + 15; since = time.time()
     say(f"{NAME[joint]} alone, {deg(joint, lo)} to {deg(joint, hi)}, {PASSES} times each way")
     while not stop[0] and min(done.values()) < PASSES:
         look(); way = 1 if target == hi else -1
+        if abs(pos[joint] - rest[0]) > 3:
+            rest[:] = [pos[joint], time.time()]
         if met:   # stay 10 degrees short of it from now on
             at, what = met.pop(); hits += 1
             if target == hi:
@@ -156,7 +158,7 @@ def sweep(joint, lo, hi):
             free[joint] = [lo, hi]; target = lo if target > lo and at > (lo + hi) / 2 else hi; goal(joint, target, SPEED); since = time.time()
         elif lost:
             x = drop(joint, way, target); out += [x] if x else []; goal(joint, target, SPEED); since = time.time()
-        elif abs(pos[joint] - target) <= 15:
+        elif abs(pos[joint] - target) <= 15 or abs(pos[joint] - target) <= 60 and time.time() - rest[1] > 0.5:   # there, or at rest a little short
             done[way] += 1; target = lo if target == hi else hi; goal(joint, target, SPEED); since = time.time()
         elif time.time() - since > limit:
             stop[0] = stop[0] or f"{NAME[joint]}: held up at {pos[joint]}"
