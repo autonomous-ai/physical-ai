@@ -248,10 +248,21 @@ body_may_start() { rm -f "$BODY_OFF"; }
 # lamp-body leaves all five servos holding when it is stopped, by design: the
 # person at the pads fought the motors (lamp-fd08, 10 Dec), and a base held
 # after a failed run went from 38 to 53 C in 2 min (lamp-1dd6, 9 Dec).
+# Not while another program still has the servo port: "systemctl stop factory-run" tells every program of the run to stop, this
+# script too, and the stress and steps.sh's own lamp-body fold the arm before they end, up to 15 s. Torque taken off meanwhile
+# dropped a standing arm half a second after the stop (a stand-in arm, 24 Dec). The unit is given 90 s to stop.
+SERVO_PORT=${SERVO_PORT:-/dev/ttyACM0}
+port_used() { [[ $(ls -l /proc/[0-9]*/fd 2>/dev/null) == *"-> $SERVO_PORT"* ]]; }
 release_servos() {
-  local out st
+  local out st n
   st=$(systemctl is-active $PRE-body)        # every caller has just stopped it
   [[ $st =~ ^(inactive|failed)$ ]] || { rec "SERVO_RELEASED=NO: $PRE-body still $st"; say "$PRE-body still $st: torque not turned off"; return 0; }
+  for ((n = 0; n < 60; n++)); do             # 30 s
+    port_used || break
+    (( n )) || say "a program of this run still has the servos: waiting until it has folded the arm"
+    sleep 0.5
+  done
+  (( n < 60 )) || say "WARN it still has them after 30 s: they are let go all the same"
   out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
   say "$out"
 }
@@ -319,8 +330,7 @@ cleanup() {
   # or when a passed run ends with hatv2-setup.sh (below).
   [[ $voice_on == yes ]] && systemctl start $PRE-voice
   # Every unset run ends with torque off on all five, a passed one too (the
-  # hardware lead, 23 Dec): lamp-body, started above to check it runs on the
-  # new lamp.env, holds them while it runs. Last, after the daemon-reloads.
+  # hardware lead, 23 Dec). Last, after the daemon-reloads.
   systemctl stop $PRE-body 2>/dev/null; systemctl reset-failed $PRE-body 2>/dev/null
   release_servos
   body_may_start                             # when the lamp is next set up, reset or switched on; nothing starts it now
@@ -338,9 +348,11 @@ for f in lamp-names.sh lamp-updates.sh lamp-guard.sh; do [[ -f $HOME_DIR/$f ]] |
 [[ $MODE == unset && -e $SETUP_DONE && ${SET_UP_OK:-} != yes ]] &&
   fail "already set up: the unset run is for a lamp before the app setup (SET_UP_OK=yes runs it anyway)"
 if [[ $MODE == unset || ${RESET:-no} == yes ]]; then   # a self-test that ends in a reset must not meet an update either
-  [[ $MODE == unset ]] && trap cleanup EXIT
-  status "RUNNING hold lampOS's updates (up to 15 min when one is under way)$([[ $MODE == unset ]] && echo "; hands off the arm")"
-  out=$(bash "$HOME_DIR/lamp-updates.sh" hold $([[ $MODE == unset ]] && echo body) 2>&1); rc=$?; echo "$out"
+  # The hold's reload would start a stopped lamp-body, the lamp left so by the unset run before: kept off here too, until the
+  # self-test itself starts it, after it has said that the lamp will stand up.
+  if [[ $MODE == unset ]]; then trap cleanup EXIT; else trap 'body_may_start; report' EXIT; fi
+  status "RUNNING hold lampOS's updates (up to 15 min when one is under way); hands off the arm"
+  out=$(bash "$HOME_DIR/lamp-updates.sh" hold body 2>&1); rc=$?; echo "$out"
   names                                      # a rename under way was let finish
   [[ $rc == 2 ]] && fail "$MIXED"
   [[ $rc == 0 ]] || fail "lampOS's updates could not be held for the run: $(tail -1 <<<"$out")"
@@ -367,6 +379,7 @@ if [[ $MODE == selftest ]]; then
   [[ -e $SETUP_DONE ]] || fail "not set up from the app: step 4 runs on a set-up lamp"
   card_start
   began=$(date +%s)
+  body_may_start                             # factory-voice.py says it first, then steps.sh starts the body
   # steps.sh's reset question is answered no: this decides the ring and
   # resets the lamp itself, the way steps.sh would.
   steps --decline-reset -- ./steps.sh --unit-id "$ID" --write --from 4; steps_rc=$?
@@ -1007,7 +1020,12 @@ fi
 body_may_start
 systemctl reset-failed $PRE-body 2>/dev/null; systemctl restart $PRE-body
 for _ in $(seq 20); do systemctl is-active -q $PRE-body && break; sleep 0.5; done
-systemctl is-active -q $PRE-body || fail "$PRE-body did not start on the new lamp.env"
+sleep 4                                      # one that does not take its poses is active for a moment, then ends
+systemctl is-active -q $PRE-body && [[ $(systemctl show -p NRestarts --value $PRE-body) == 0 ]] || fail "$PRE-body did not start on the new lamp.env"
+# It runs. Folded and let go again now, before the last words and the board setup: said while it was awake, "All steps done" had
+# the arm fold and go limp in the hands of the person who came to pack it.
+body_off
+systemctl stop $PRE-body; release_servos
 
 # HAT v2: lampOS has no v2 support yet (#9865), so a passed v2 lamp is left
 # what it needs to run lampOS (hatv2/hatv2-setup.sh: the overlays, the amp,

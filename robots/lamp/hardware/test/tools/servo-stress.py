@@ -553,7 +553,15 @@ def fold_and_release(reason):
     for sid in FOLD:
         goal(sid, FOLD[sid], 300)
     fatal[0], why = None, fatal[0]  # let watch run while the arm folds
-    folded = watch(FOLD, 15.0); fatal[0] = why
+    # A servo that no longer answers (a loose lead) must not end this wait at its first read, with the arm still up: factory-run.sh
+    # lets all five go right after. Its goal is sent as well, and it has as long as the others, 5 s at least (994 counts at 300 a
+    # second is the longest way).
+    lost = [sid for sid in FOLD if state(sid) is None]
+    began = time.time(); last_read.update({sid: began for sid in FOLD})
+    folded = watch({sid: g for sid, g in FOLD.items() if sid not in lost}, 15.0) and len(lost) < len(FOLD); fatal[0] = why
+    if lost:
+        say(f"no answer from servo {', '.join(map(str, lost))}: told to fold, not seen to")
+        time.sleep(max(0.0, began + 5.0 - time.time()))
     if not folded:
         say("NOT folded: torque left on so the arm does not drop")
         return
