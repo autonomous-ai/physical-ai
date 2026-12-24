@@ -5259,6 +5259,101 @@ fn a_breathing_lamp_turns_to_someone_arriving() {
     assert!(high - low >= 50, "it breathes on after: {low} to {high}");
 }
 
+/// With its pictures' ages the same lamp needn't stop breathing to turn to
+/// someone arriving: a face is placed from where the head pointed when its
+/// picture was taken. The eyes here see as a camera in that head does, 180 ms
+/// late, so the turn must also end on the person and not swing past them.
+#[test]
+fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits {
+        rest_glance: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 100, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    // The base's yaw at each step, and the person's place, 137 counts round.
+    let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
+    let taken_from = yaws.clone();
+    let mut last = Duration::ZERO;
+    let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            let now = asked_at.get();
+            let there = now >= Duration::from_secs(15);
+            let age = Duration::from_millis(180);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                let yaw = taken_from
+                    .borrow()
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| *at + age <= now)
+                    .map_or(2_015.0, |(_, yaw)| f32::from(*yaw));
+                Seen {
+                    face: there.then_some(crate::gaze::Sight {
+                        x: (2_015.0 + 137.0 - yaw) / 342.0,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            Asked {
+                seen,
+                seen_age: seen.map(|_| age),
+                someone: Some(there),
+                breath: breathes(None),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            let at = seen_at.get();
+            yaws.borrow_mut().push((at, glimpse.positions[2]));
+            steps.push((at, glimpse.arm_goals[0], glimpse.look[0]));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let turned = steps
+        .iter()
+        .find(|step| step.2 != 0.0)
+        .map(|step| step.0.as_secs_f32() - 15.0)
+        .expect("the head never turned to the arrival");
+    assert!((0.2..=0.6).contains(&turned), "{turned}");
+    let farthest = steps.iter().map(|step| step.2).fold(0.0, f32::max);
+    assert!((68.0..=150.0).contains(&farthest), "{farthest}");
+    // It breathes through the turn: no half second of it keeps the arm still.
+    let still = steps
+        .iter()
+        .filter(|step| (15.0..18.0).contains(&step.0.as_secs_f32()))
+        .collect::<Vec<_>>()
+        .windows(50)
+        .any(|steps| steps.iter().all(|step| step.1 == steps[0].1));
+    assert!(!still, "the breath stopped for the arrival");
+}
+
 /// While an app holds the body the lamp stands at the height asked for and
 /// does not breathe, and a feeling that changes meanwhile moves nothing
 /// (the SDK's c8000135267 on #12464).

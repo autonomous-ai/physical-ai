@@ -2091,9 +2091,15 @@ The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
 between them:
 
-- A sight counts only if no joint has been asked to move for 0.4 s and the
-  lamp is not folded or folding. A picture taken while the head moved shows
-  where the face was.
+- **A sight whose picture's age is known counts at once,** however the lamp
+  moves (`body/gaze_command`'s `age_ms`, `src/placed.rs`). The body keeps its
+  joints for 2 s, looks up the pose the picture was taken in, and works out
+  where the face stands for a head that is where it has been asked to be. All
+  five joints are in it, since the arm tilts the camera too. A sway or a
+  thinking's wander passes, so neither is measured from.
+- A sight with no age counts only if no joint has been asked to move for
+  0.4 s: a picture taken while the head moved shows where the face was. The
+  gaze socket's sights have none. Neither kind counts folded or folding.
 - The head turns only while the lamp is listening or speaking. Sights are
   also taken while it rests or thinks, so when it begins to listen it turns
   at once from what it already saw, with the listening pose, if the newest
@@ -2544,12 +2550,14 @@ in the body's unit (and the bus on), the body listens to `expression/body`
   sentences, out at most about 52 counts from centre and back) is added to
   the turn the body's own gaze has, never instead of it. While Speaking
   the gaze corrects only a face more than 0.35 of a half-picture off the
-  middle, and only from a head still for 0.4 s. On lamp-52e6
+  middle, and only from a head still for 0.4 s if the picture's age isn't
+  known. On lamp-52e6
   (`--gaze 782,557`) 52 counts move a face about 0.07, so a face within
   about 0.28 of the middle is never pushed past 0.35 and the sway is left
   alone. A face further out than that is not corrected during a sway
-  either: the sway moves the goal through its whole 1.6 s, and the gaze
-  waits for a head still for 0.4 s. Expression's sway relies on this 0.35.
+  either, if its picture's age isn't known: the sway moves the goal through
+  its whole 1.6 s, and the gaze waits for a head still for 0.4 s. With an age
+  it is, measured without the sway. Expression's sway relies on this 0.35.
 - **Which request counts.** One that passes its own check, is of this
   start of the machine (the kernel's boot identity), has not run out, was
   not made ahead of the body's clock, lasts no longer than a request may
@@ -2640,7 +2648,7 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 
 - **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
 - **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
-- **It stays exactly where it is** while a turn to someone arriving is due (`a_breathing_lamp_turns_to_someone_arriving`: the gaze needs the lamp still for 0.4 s, which a breath never is), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
+- **It stays exactly where it is** while a turn to someone arriving is due and the eyes' looks come with no picture's age (`a_breathing_lamp_turns_to_someone_arriving`: the gaze then needs the lamp still for 0.4 s, which a breath never is; with an age it breathes on, `a_breathing_lamp_turns_to_someone_arriving_and_breathes_on`), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
 - **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
 - Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway`, `a_breath_goes_for_an_app_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
 

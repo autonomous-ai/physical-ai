@@ -1074,6 +1074,8 @@ fn from_outside(clip: &Clip) -> bool {
 pub struct Asked {
     pub deadlines: crate::claims::Deadlines,
     pub seen: Option<Seen>,
+    /// How long ago the picture `seen` is from was taken, if that is known.
+    pub seen_age: Option<Duration>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
     /// (`crate::expression_in`, `docs/expression.md`): encoder counts to
@@ -1257,6 +1259,7 @@ impl Asked {
     /// gesture asked while paused is passed on only to be dropped and said.
     pub const PAUSED: Asked = Asked {
         seen: Some(Seen { face: None }),
+        seen_age: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -8244,6 +8247,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut asleep = [false; 3];
     let mut arriving = [0u8; 3];
     let mut wanted_of = commanded;
+    // The joints as read over the last seconds, for a picture's own pose.
+    let mut poses = crate::placed::Poses::default();
+    // What Expression's sway and a long thinking's wander had in `wanted_of`:
+    // they pass, so no turn to a face is measured from them.
+    let mut passing = [0.0f32; 3];
     // While resting after a hand, the arm keeps its overload protection.
     let trip_at = Joint::ALL.map(|joint| match report.force {
         Some(force) if joint == Joint::BaseYaw || (standing.is_some() && ARM.contains(&joint)) => {
@@ -8330,6 +8338,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     by: None,
                 },
             );
+        }
+        // Where the face stands for a head already where it is asked to be,
+        // a sway or a wander apart, when the picture's age says which pose it
+        // was taken from.
+        let mut placed = false;
+        if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking) {
+            let goal = [
+                wanted_of[2] - passing[2],
+                f32::from(arm_written[0]),
+                f32::from(arm_written[1]),
+                wanted_of[1] - passing[1],
+                wanted_of[0] - passing[0],
+            ];
+            if let Some(seen) = poses.place(seen, age, now, goal, lens) {
+                asked_now.seen = Some(seen);
+                placed = true;
+            }
         }
         face_target.observe(now, asked_now.seen, looking, look);
         // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
@@ -10877,12 +10902,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
             // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
-            // Nor does it breathe in an arrival's moment: the gaze turns to them only once no joint has been asked to move for
-            // `gaze::STILL_US`, and a breath asks the arm on nearly every step.
+            // Nor does it breathe in an arrival's moment when the looks come with no picture's age: the gaze turns on those only
+            // once no joint has been asked to move for `gaze::STILL_US`, and a breath asks the arm on nearly every step.
             let turns_to_them = may
                 && shifts
                 && gaze.as_ref().is_some_and(|gaze| {
-                    gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
+                    gaze.needs_stillness()
+                        && gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
                 });
             let kept = blind
                 || in_hand_now
@@ -11090,12 +11116,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             } else if !asked_now.held {
-                look = gaze.step(
+                look = gaze.step_placed(
                     seen,
                     mood,
                     awake_now,
                     u64::from(still_steps) * TICK.as_micros() as u64,
                     now.as_micros().try_into().unwrap_or(u64::MAX),
+                    placed,
+                    ready,
                 );
             }
             // A turn of the gaze, or its going back, is the head's to make,
@@ -11274,6 +11302,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             std::array::from_fn(|index| pose[index] + wander[index])
         };
+        passing = std::array::from_fn(|index| extra[index] + wander[index]);
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
         for left in &mut easing {
@@ -12061,6 +12090,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A write below that fails changes nothing and is tried again.
         let mut failed: Option<String> = None;
         report.last = Some(samples);
+        poses.read(now, &samples);
         if stand > 0.0 && stand_velocity >= 0.0 {
             arm_came = [true; 2];
         }
