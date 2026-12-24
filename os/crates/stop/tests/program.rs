@@ -6,6 +6,9 @@
 //! With `PAI_STOP_CALL` naming a built `pai-call`, that program runs beside it
 //! and what it makes of each hearing is printed and checked too.
 //!
+//! `PAI_STOP_WORD` is the word the clip must be named: `stop`, `pause`, or
+//! empty for none.
+//!
 //! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{Audio, CallVerdict, ClockStamp, Speech, StopHeard, VoicePlayout, VoiceState};
@@ -174,7 +177,10 @@ fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
     assert_eq!(asked.len(), usize::from(with_call));
     assert_eq!(persons.len(), 1);
     assert_eq!(persons[0].0.check(), Ok(()));
-    assert_eq!(persons[0].0.word, None);
+    if let Ok(word) = std::env::var("PAI_STOP_WORD") {
+        let said = persons[0].0.word.map(|word| format!("{word:?}").to_lowercase());
+        assert_eq!(said.unwrap_or_default(), word);
+    }
     let (own, asked) = played("own", "The little boat waited, and the river went on.");
     println!("the lamp's own: {own:?} {asked:?}");
     assert!(own.is_empty() && asked.is_empty());

@@ -10,7 +10,7 @@ use pai_name::{
     quiet::{LEAD, Quiet},
     said::GAP,
 };
-use pai_stop::{LEAST, MODEL, Nears, Once, STEP_MS, own::Own};
+use pai_stop::{LEAST, MODEL, Nears, Once, STEP_MS, WORD_MODEL, own::Own, word};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -129,6 +129,7 @@ fn report(coming: bool, source_gone: bool, failed: Option<&str>, counts: &Counts
 fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let started = Instant::now();
     let hearer = Hearer::load_stop(models, MODEL)
+        .and_then(|hearer| hearer.with_word(WORD_MODEL, LEAST))
         .and_then(|hearer| hearer.with_step_ms(STEP_MS))
         .and_then(|hearer| hearer.with_lead(LEAD))
         .map_err(std::io::Error::other)?;
@@ -203,10 +204,14 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 if !once.score(score.name, now) {
                                     continue;
                                 }
+                                let word = word(score.named);
                                 let score = score.name.clamp(0.0, 1.0);
-                                if voice.own.is_saying(monotonic_us()) {
+                                if let Some(own) = voice.own.word_at(monotonic_us()) {
                                     counts.own += 1;
-                                    log(&format!("its own word: score={score:.3}"));
+                                    log(&format!(
+                                        "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={}",
+                                        own.heard_s, own.due_s, own.learnt
+                                    ));
                                     continue;
                                 }
                                 counts.heard += 1;
@@ -217,7 +222,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     &StopHeard {
                                         score,
                                         ago_ms,
-                                        word: None,
+                                        word,
                                     },
                                 );
                                 log(&format!("heard a stop word: score={score:.3}"));

@@ -1086,6 +1086,7 @@ mod tests {
             name,
             stop: None,
             late: 0,
+            named: None,
         };
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);

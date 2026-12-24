@@ -53,6 +53,7 @@ pub const FILES: [&str; 3] = ["melspectrogram.onnx", "embedding_model.onnx", "na
 /// The stop model, installed beside them, and the SHA-256 it must have
 /// (`models/stop/SOURCE.md`): another file under its name is refused.
 pub const STOP_FILE: &str = "stop.onnx";
+const WORD_FILE: &str = "word.onnx";
 pub const STOP_SHA256: &str = "5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41";
 
 /// Whether `bytes` are the stop model: its pinned SHA-256.
@@ -85,7 +86,14 @@ pub struct Score {
     /// time; more for one a woken grid gave late ([`Grids::first`]). A
     /// hearing is dated by the sound it is of, not by when its score came.
     pub late: u32,
+    /// Which word it was, when the naming model is loaded and the score
+    /// reached its bar ([`Hearer::with_word`]).
+    pub named: Option<Named>,
 }
+
+/// How likely the word heard was "stop", a pause ("wait", "hold on"), or
+/// neither, in that order; the three add up to 1.
+pub type Named = [f32; 3];
 
 type Plan = Arc<TypedRunnableModel>;
 
@@ -145,6 +153,13 @@ fn head(path: &Path, sha256: &str, whose: &str) -> Result<Plan, String> {
         return Err(format!("{what}: no score from 0 to 1"));
     }
     Ok(plan)
+}
+
+/// What the naming model makes of sixteen embeddings.
+fn named(word: &Plan, embeddings: &[f32]) -> Result<Named, String> {
+    let three = run(word, &[1, CONTEXT, EMBEDDING], embeddings, WORD_FILE)?;
+    Named::try_from(three.as_slice())
+        .map_err(|_| format!("{WORD_FILE}: {} numbers, not 3", three.len()))
 }
 
 /// The steps `--step-ms` takes, in ms: 80 is one grid, as always; 40 and
@@ -378,6 +393,8 @@ struct Models {
     name: Plan,
     /// Offline replay only ([`Hearer::with_stop`]).
     stop: Option<Plan>,
+    /// The model that names a word, and the least score it is asked for.
+    word: Option<(Plan, f32)>,
 }
 
 /// One grid of steps: the sound it has not yet made into frames, and the
@@ -548,6 +565,12 @@ fn higher(one: Score, other: Score) -> Score {
         } else {
             one.late
         },
+        // Likewise the word's name: of the sound the kept score is of.
+        named: if other.name > one.name {
+            other.named
+        } else {
+            one.named
+        },
     }
 }
 
@@ -697,12 +720,18 @@ impl Stream {
                 ),
                 None => None,
             };
+            let name = *score.first().ok_or("name.onnx: no score")?;
+            let named = match &models.word {
+                Some((word, least)) if name >= *least => Some(named(word, &flat)?),
+                _ => None,
+            };
             scores.push((
                 position - CONTEXT,
                 Score {
-                    name: *score.first().ok_or("name.onnx: no score")?,
+                    name,
                     stop,
                     late: 0,
+                    named,
                 },
             ));
         }
@@ -736,6 +765,21 @@ impl Hearer {
         Self::with_classifier(directory, stop)
     }
 
+    /// The model that says which word was heard, from its own `bytes`, for
+    /// each score from `least` up ([`Score::named`]).
+    pub fn with_word(mut self, bytes: &[u8], least: f32) -> Result<Self, String> {
+        if self.woken.is_some() || self.fed > 0 {
+            return Err("the naming model goes in before any sound is heard".into());
+        }
+        let word = load_bytes(bytes, Path::new(WORD_FILE), &[1, CONTEXT, EMBEDDING])?;
+        let silence = named(&word, &[0.0; CONTEXT * EMBEDDING])?;
+        if !silence.iter().all(|share| (0.0..=1.0).contains(share)) {
+            return Err(format!("{WORD_FILE}: no shares from 0 to 1"));
+        }
+        self.models.word = Some((word, least));
+        Ok(self)
+    }
+
     fn with_classifier(directory: &Path, name: Plan) -> Result<Self, String> {
         let [mel, embedding, _] = FILES;
         let mut hearer = Self {
@@ -744,6 +788,7 @@ impl Hearer {
                 embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
                 name,
                 stop: None,
+                word: None,
             },
             streams: vec![Stream::new(0)],
             grids: Grids::new(1),
@@ -1012,6 +1057,7 @@ mod tests {
             name,
             stop: None,
             late: 0,
+            named: None,
         }
     }
 
@@ -1074,6 +1120,7 @@ mod tests {
             name,
             stop: Some(stop),
             late: 0,
+            named: None,
         };
         let mut both = Grids::new(2);
         both.hearing_at(0.9);
@@ -1240,11 +1287,13 @@ mod tests {
             name: 0.2,
             stop: Some(0.7),
             late: 0,
+            named: None,
         };
         let other = Score {
             name: 0.9,
             stop: Some(0.1),
             late: 0,
+            named: None,
         };
         assert_eq!(
             higher(one, other),
@@ -1252,6 +1301,7 @@ mod tests {
                 name: 0.9,
                 stop: Some(0.7),
                 late: 0,
+                named: None,
             }
         );
     }

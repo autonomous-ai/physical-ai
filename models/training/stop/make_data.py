@@ -1,6 +1,6 @@
 """Step 4 of make.sh: the training inputs, as `lamp-name` would give them to the model.
 
-    python make_data.py words|talk|talk-more|check|check-talk --part I/K
+    python make_data.py words|talk|talk-more|office|check|check-talk --part I/K
 
 Each example is a stretch of sound of 2.59 s, long enough for nine model
 inputs 80 ms apart. Input j sees the sound up to (1280 j + 31712) / 16000 s
@@ -15,6 +15,11 @@ inputs 80 ms apart. Input j sees the sound up to (1280 j + 31712) / 16000 s
 near miss, short reply or other word likewise, labelled 0.
 "talk", "talk-more": long stretches of the other voice alone, and of two
 voices, all 0.
+"office": a room's own sound from the lamp's microphone, all 0, and the
+target clips and near misses said over it, so the room says nothing of
+whether a word is a target. Its WAVs (16 kHz) come from the folder in
+STOP_OFFICE; each may have a `NAME.skip.json` beside it, [[from, to], ...] in
+seconds, for the times someone may have said a target.
 "check", "check-talk": the same for validation: Speech Commands' validation
 speakers under LibriSpeech readers held out of training, and an hour of
 those readers alone.
@@ -25,13 +30,15 @@ LibriSpeech dev readers whose number ends in 3 are held out for validation.
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import wave
 from pathlib import Path
 
 import numpy as np
 
 from features import STEP, WINDOW, FrontEnd, stacks
-from mix import RATE, active_level, gain_for, mixture, place
+from mix import RATE, active_level, gain_for, high_low, mixture, place, room
 from store import CACHE, Store
 
 INPUTS = 9
@@ -209,12 +216,96 @@ def words(part: int, parts: int, check: bool) -> None:
     print(f"{tag} part {part}: {sum(len(v) for v in ys)} inputs, {int(sum(v.sum() for v in ys))} positive")
 
 
+def office_stretches(folder: Path) -> list[np.ndarray]:
+    """The sound of every WAV in the folder, cut at the times its `.skip.json` leaves out."""
+    out = []
+    for path in sorted(folder.glob("*.wav")):
+        with wave.open(str(path)) as w:
+            assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, RATE), path.name
+            sound = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32)
+        beside = path.with_suffix(".skip.json")
+        at = 0
+        for start, end in sorted(json.loads(beside.read_text())) if beside.exists() else []:
+            out.append(sound[at : max(at, int(start * RATE))])
+            at = max(at, int(end * RATE))
+        out.append(sound[at:])
+    return [x for x in out if len(x) > 2 * LENGTH]
+
+
+def office(part: int, parts: int, folder: Path) -> None:
+    """office-N.npz: the room alone, as it was, then twice more at another level and band.
+    words-office-N.npz: targets and near misses over it, with the lamp's far and near levels."""
+    front = FrontEnd(CACHE / "oww", threads=int(os.environ.get("OMP_NUM_THREADS", "2")))
+    rooms = office_stretches(folder)
+    minute = 60 * RATE
+    plan = [(k, at, again) for again in range(3) for k, x in enumerate(rooms) for at in range(0, len(x), minute)]
+    xs = []
+    for n, (k, at, again) in enumerate(plan):
+        sound = rooms[k][at : at + minute + WINDOW]
+        if n % parts != part or len(sound) < LENGTH:
+            continue
+        rng = np.random.default_rng([n, 8])
+        if again:
+            sound = high_low(sound * gain_for(0, rng.uniform(-10, 14)), rng.uniform(80, 300), rng.uniform(4500, 7500))
+        xs.append(stacks(front.of(np.clip(sound, -32768, 32767))).astype(np.float16))
+    x = np.concatenate(xs)
+    np.savez(OUT / f"office-{part}.npz", x=x, y=np.zeros(len(x), np.int8), source=np.full(len(x), -1, np.int16), names=np.array([]))
+    print(f"office part {part}: {len(x)} inputs")
+
+    keep = lambda m: not held_out_reader(m)  # noqa: E731
+    jobs = []
+    for name, repeat in [("sc-stop-train", 1), ("mswc-stop-train", 2), ("mswc-wait-train", 2), ("libri-asking-train", 3), ("piper-asking-train", 1)]:
+        jobs += [(name, i, r, True) for i, m in enumerate(Store(name).meta) if keep(m) and m.get("targets") for r in range(repeat)]
+    for name, count in [("piper-near-train", 6000), ("mswc-near-train", 6000), ("sc-word-train", 4000), ("mswc-word-train", 9000), ("piper-listening-train", 1000), ("libri-talk-train", 3000)]:
+        index = [i for i, m in enumerate(Store(name).meta) if keep(m) and not (name == "mswc-near-train" and m["text"] == "hold")]
+        jobs += [(name, int(index[k % len(index)]), k // len(index), False) for k in range(count)]
+    sizes = np.array([len(x) for x in rooms], np.float64)
+    stores, xs, ys, levels = {}, [], [], []
+    for n, (name, i, r, positive) in enumerate(jobs):
+        if n % parts != part:
+            continue
+        rng = np.random.default_rng([n, r, 9])
+        store = stores.setdefault(name, Store(name))
+        clip = store.audio(i)
+        targets = [(t[1], t[2]) for t in store.meta[i].get("targets", [])]
+        span = store.meta[i].get("span")
+        if positive:
+            start, end = targets[rng.integers(len(targets))]
+        else:
+            start, end = span if span is not None else (0.0, min(sounding_end(clip), 1.0 + rng.uniform(0, 8)))
+        at = int(round((SEEN_UNTIL[0] - rng.uniform(0.02, 0.10) - end) * RATE))
+        level = active_level(clip[int(start * RATE) : max(int(start * RATE) + 1600, int(end * RATE))])
+        person = scaled(place(clip, at, LENGTH), level, rng.uniform(-42, -15))
+        if rng.random() < 0.5:
+            person = room(person, rng)
+        if rng.random() < 0.5:
+            person = high_low(person, rng.uniform(80, 400), rng.uniform(2500, 7500))
+        bed = rooms[rng.choice(len(rooms), p=sizes / sizes.sum())]
+        from_ = rng.integers(0, len(bed) - LENGTH)
+        sound = np.clip(person + bed[from_ : from_ + LENGTH] * gain_for(0, rng.uniform(-8, 6)), -32768, 32767)
+        y = labels([(s + at / RATE, e + at / RATE) for s, e in targets]) if positive else np.zeros(INPUTS, np.int8)
+        x = stacks(front.of(sound))
+        rows = y >= 0
+        xs.append(x[rows].astype(np.float16))
+        ys.append(y[rows])
+        levels.append(np.full(int(rows.sum()), ALONE, np.float16))
+        if n % 5000 < parts:
+            print(f"words over the office, part {part}: {n}/{len(jobs)}", flush=True)
+    y = np.concatenate(ys)
+    np.savez(
+        OUT / f"words-office-{part}.npz", x=np.concatenate(xs), y=y, source=np.full(len(y), -2, np.int16),
+        level=np.concatenate(levels), suppressed=np.zeros(len(y), np.int8), names=np.array([]),
+    )
+    print(f"words-office part {part}: {len(y)} inputs, {int(y.sum())} positive")
+
+
 def talk(part: int, parts: int, what: str) -> None:
     """Long stretches of the other voice alone, or of two voices, every input labelled 0.
 
     "talk": 10 h of single voices (LibriSpeech dev readers and generated)
     and 2 h of two at once. "talk-more": 21 h of train-clean-100's readers
-    and 4 h of two at once. "check-talk": one hour of the held-out readers.
+    and 4 h of two at once. "talk-vi": 10 h of single
+    Vietnamese voices (FLEURS) and 2 h of two at once. "check-talk": one hour of the held-out readers.
     """
     front = FrontEnd(CACHE / "oww", threads=int(os.environ.get("OMP_NUM_THREADS", "2")))
     check = what == "check-talk"
@@ -226,9 +317,12 @@ def talk(part: int, parts: int, what: str) -> None:
     elif what == "talk-more":
         more = Voices(Store("libri-more-talk-train"), lambda m: True)
         plan = [("one", more)] * 1260 + [("two", more)] * 240
+    elif what == "talk-vi":
+        vi = Voices(Store("fleurs-vi-talk-train"), lambda m: True)
+        plan = [("one", vi)] * 600 + [("two", vi)] * 120
     else:
         plan = [("one", libri)] * 450 + [("one", piper_talk)] * 150 + [("two", libri)] * 120
-    seed = {"check-talk": 4, "talk": 3, "talk-more": 5}[what]
+    seed = {"check-talk": 4, "talk": 3, "talk-more": 5, "talk-vi": 6}[what]
     xs = []
     for n, (how, voices) in enumerate(plan):
         if n % parts != part:
@@ -238,7 +332,7 @@ def talk(part: int, parts: int, what: str) -> None:
         a = scaled(a, active_level(a), rng.uniform(-30, -10))
         b = None
         if how == "two":
-            other = piper_talk if rng.random() < 0.5 else libri
+            other = voices if what == "talk-vi" else piper_talk if rng.random() < 0.5 else libri
             b = other.stretch(rng, minute)
             b = scaled(b, active_level(b), active_level(a) + rng.uniform(-20, 0))
         sound = mixture(a, b, rng) if b is not None else mixture(None, a, rng)
@@ -253,11 +347,13 @@ def talk(part: int, parts: int, what: str) -> None:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("what", choices=["words", "talk", "talk-more", "check", "check-talk"])
+    p.add_argument("what", choices=["words", "talk", "talk-more", "talk-vi", "office", "check", "check-talk"])
     p.add_argument("--part", default="0/1")
     a = p.parse_args()
     part, parts = (int(v) for v in a.part.split("/"))
-    if a.what in ("talk", "talk-more", "check-talk"):
+    if a.what in ("talk", "talk-more", "talk-vi", "check-talk"):
         talk(part, parts, a.what)
+    elif a.what == "office":
+        office(part, parts, Path(os.environ["STOP_OFFICE"]))
     else:
         words(part, parts, a.what == "check")

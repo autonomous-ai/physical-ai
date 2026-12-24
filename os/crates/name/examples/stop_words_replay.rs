@@ -650,6 +650,7 @@ mod tests {
                         name: 0.0,
                         stop: Some(if loud { 0.99 } else { 0.01 }),
                         late: 0,
+                        named: None,
                     });
                 }
             }

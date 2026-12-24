@@ -9,6 +9,8 @@
 
 pub mod own;
 
+use pai_msgs::StopWord;
+use pai_name::hear::Named;
 use pai_name::said::HOLD_OFF;
 use std::time::Instant;
 
@@ -16,12 +18,29 @@ use std::time::Instant;
 pub const MODEL: &[u8] = include_bytes!("../../../../models/stop/stop.onnx");
 /// The bar the model was measured at (`docs/stop-word.md`).
 pub const LEAST: f32 = 0.9;
+/// `word.onnx`: which word a hearing was (`models/training/stop/word.py`).
+pub const WORD_MODEL: &[u8] = include_bytes!("../../../../models/stop/word.onnx");
+/// How sure the naming model must be to name the word. Under it the hearing
+/// has no name, the lamp goes still, and the line's words settle it.
+pub const SURE: f32 = 0.9;
 /// A word's score counts from here in the journal, though it is not said:
 /// one played run then shows what every bar would have heard.
 pub const NEAR: f32 = 0.5;
 /// Two grids of 80 ms steps, 40 ms apart: over 20 of the Mac's voices a
 /// bare "Wait." reached the bar for 12, and for 4 with one grid.
 pub const STEP_MS: usize = 40;
+
+/// The word, when the naming model is sure of it.
+pub fn word(named: Option<Named>) -> Option<StopWord> {
+    let [stop, pause, _neither] = named?;
+    if stop >= SURE {
+        Some(StopWord::Stop)
+    } else if pause >= SURE {
+        Some(StopWord::Pause)
+    } else {
+        None
+    }
+}
 
 /// The best score of each run that stays from [`NEAR`] to under the bar, for
 /// the journal alone.
@@ -111,6 +130,15 @@ mod tests {
         twice.extend([0.1; 12]);
         twice.push(0.95);
         assert_eq!(heard(&twice), [0, 14]);
+    }
+
+    #[test]
+    fn only_a_sure_name_is_said() {
+        assert_eq!(word(Some([0.95, 0.03, 0.02])), Some(StopWord::Stop));
+        assert_eq!(word(Some([0.02, 0.93, 0.05])), Some(StopWord::Pause));
+        assert_eq!(word(Some([0.6, 0.35, 0.05])), None);
+        assert_eq!(word(Some([0.01, 0.01, 0.98])), None);
+        assert_eq!(word(None), None);
     }
 
     #[test]
