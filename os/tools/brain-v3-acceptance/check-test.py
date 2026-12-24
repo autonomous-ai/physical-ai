@@ -1521,6 +1521,10 @@ def giver_scene(free=(), missing=None):
 def giver_test():
     run = lambda r: r.run("seam-one-giver")
     expect("seam-one-giver: passes, a skill's move by the turn its run had", run(giver_scene()), 0, "PASS one-turn-giver")
+    r = giver_scene(missing="d1-a1")
+    r.add(26.0, "act/turns", {"id": "d1-a1", "cause": "l-1", "from": "talk", "kind": "talk", "turn": "given", "why": None})
+    r.outcome(28.0, "d1-a1", "l-1", what="reply")
+    expect("seam-one-giver: the voice's reply is the talker's words", run(r), 0, "PASS case-words")
     expect("seam-one-giver: words with no turn fail", run(giver_scene(free=("d1-a1",))), 1, "1 of 3 had none: voice say 1")
     expect("seam-one-giver: a dance with no turn fails", run(giver_scene(free=("skills-run-2",))), 1, "FAIL one-turn-giver")
     expect("seam-one-giver: no dance is no case", run(giver_scene(missing="skills-run-2")), 1, "FAIL case-dance")
@@ -1547,15 +1551,15 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
             (6.0, "s1-0", "body", "glance", "passed", "busy", "dropped"),
             (17.0, "s2-0", "talk", "say something funny back", "given", None, "dropped"),
             (17.0, "s2-1", "body", "somersault", "passed", "unknown_move", "dropped"),
-            (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what was so funny", "given", None, "did"),
-            (53.0, "s4-1", "body", "nod", "given", None, "did")):
+            (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
+            (63.0, "s5-0", "body", "nod", "given", None, "did")):
         r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident[:2], "from": "thought", "action": {"kind": kind, "what": what}})
         r.add(at + 0.01, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": code})
         if ident not in leave:
             r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
                                             "why": None if outcome == "did" else why or code or "unsaid",
                                             "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
-    return r.add(70.0, "world/state", {"people": [], "self": {}})
+    return r.add(76.0, "world/state", {"people": [], "self": {}})
 
 
 def ends_test():
@@ -1568,9 +1572,9 @@ def ends_test():
     expect("seam-asks-end: a cut with nobody named fails", run(ends_scene(by=None)), 1, "FAIL ends-cut")
     expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-passed")
     twice = ends_scene()
-    twice.outcome(40.0, "s4-1", "s4", who="body", what="move.nod", outcome="dropped")
-    expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s4-1)")
-    late = ends_scene().add(69.0, "act/request", {"id": "s5-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
+    twice.outcome(40.0, "s5-0", "s5", who="body", what="move.nod", outcome="dropped")
+    expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s5-0)")
+    late = ends_scene().add(74.0, "act/request", {"id": "s6-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
     expect("seam-asks-end: one asked as it ends isn't judged", run(late), 0, "PASS every-ask-ends")
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
 

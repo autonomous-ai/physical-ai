@@ -2666,7 +2666,7 @@ def scene_thought_learned(messages, report, args, requests):
 
 
 # The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
-GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", "say"), ("the dance", "body", "move.dance_"))
+GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", ("say", "reply")), ("the dance", "body", "move.dance_"))
 
 
 def scene_seam_one_giver(messages, report, args, requests):
@@ -2692,7 +2692,7 @@ def scene_seam_asks_end(messages, report, args, requests):
 
     def ended(name, kind, what, want, says=None):
         found = [a for a in mine if act_kind(a[0]) == kind and act_what(a[0]).startswith(what)]
-        if not need(report, [a[0] for a in found], "asked-" + name, f"the stream's {kind} `{what}` on `act/request`"):
+        if not need(report, [a[0] for a in found], "asked-" + name, f"the stream's {kind} `{what}` on `act/request` (one it leaves out by itself never ends, and its model isn't told)"):
             return
         ask, ends, turn = found[0]
         if not ends:
@@ -2710,7 +2710,7 @@ def scene_seam_asks_end(messages, report, args, requests):
     ended("no-such-move", "body", "somersault", "dropped", "why")
     ended("unsaid", "talk", "say something funny", "dropped", "why")
     ended("cut", "skill", "dance", "cut", "by")
-    ended("said", "talk", "ask what was", "did")
+    ended("said", "talk", "ask what that knock", "did")
     ended("done", "body", "nod", "did")
     lost, more = unended(asked), [m.payload.get("id") for m, ends, _ in asked if len(ends) > 1]
     report.check(not lost and not more, "every-ask-ends", f"each of {len(asked)} asks had one `robot/outcome` of its own"

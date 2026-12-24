@@ -112,6 +112,8 @@ class Seams(unittest.TestCase):
 
     def test_asks_nobody_ended_are_counted(self):
         self.assertIn("3 of 4 asks", self.seams(leave=("s4-0",))["seam-3-ends"])
+        again = (45.0, "robot/outcome", {"ask": "s4-0", "cause": "s4", "who": "voice", "what": "talk", "outcome": "did"})
+        self.assertIn("1 ended more than once", self.seams(again)["seam-3-ends"])
 
     def test_settled_verdicts_are_one_for_each_line(self):
         line = lambda at, i: (at, "hearing/line", {"line": i, "final": True})

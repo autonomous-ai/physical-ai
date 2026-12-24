@@ -205,7 +205,7 @@ def seams(messages):
     asked = check.asks_ended(messages)
     lost = check.unended(asked)
     say("SHOW", "seam-3-ends", f"{sum(not ends for _, ends, _ in asked)} of {len(asked)} asks with no `robot/outcome` of their own"
-        + (f": {lost}" if lost else ""))
+        + (f": {lost}" if lost else "") + f"; {sum(len(ends) > 1 for _, ends, _ in asked)} ended more than once")
     # An answer to a person: a talk that names the line it answers.
     turns = {}
     for m in check.on(messages, "act/turns"):
