@@ -713,7 +713,7 @@ impl Mind {
                                 first.push_str(&clause);
                                 first.push(' ');
                                 if !marks::split(&first).0.is_empty() {
-                                    return Ok((first, ready.collect()));
+                                    return Ok((first, ready.collect(), false));
                                 }
                             }
                         }
@@ -728,7 +728,7 @@ impl Mind {
                             return if words.is_empty() && marked.is_empty() {
                                 Err(quiet::MODEL)
                             } else {
-                                Ok((first, Vec::new()))
+                                Ok((first, Vec::new(), true))
                             };
                         }
                         Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {
@@ -738,7 +738,7 @@ impl Mind {
                 }
             })
             .await;
-        let (mut first, mut rest) = match first {
+        let (mut first, mut rest, done) = match first {
             Ok(Ok(first)) => first,
             Ok(Err(why)) => {
                 let decision = decide(false, Some(why));
@@ -752,7 +752,9 @@ impl Mind {
         // The rest, waited for a moment and said with the first words. Not written by then, they go
         // alone, and the rest follows them.
         let soon = WHOLE_WITHIN.min(deadline.saturating_duration_since(Instant::now()));
-        let written = rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest);
+        // One sentence is only complete as the model finishes: nothing more comes to be read.
+        let written =
+            async { done || rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await };
         let written = tokio::time::timeout(soon, written).await;
         // `ended`: no more comes, though the model may have failed. `whole`: it finished.
         let (ended, mut whole) = (written.is_ok(), written == Ok(true));
