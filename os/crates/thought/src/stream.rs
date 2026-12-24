@@ -1527,10 +1527,6 @@ impl Stream {
                 ));
             }
         }
-        if let Some(felt) = &self.felt {
-            text.push_str(&pai_mind::feeling(felt, now_us));
-            text.push('\n');
-        }
         if let Some((at_us, notes)) = &self.running_notes {
             text.push_str(&format!(
                 "Your own notes, from your step {}: \"{}\"\n",
