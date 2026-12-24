@@ -1282,9 +1282,7 @@ impl Peers {
                     | ProviderInput::LongMakeHeard { .. }
                     | ProviderInput::WalkUnderWay { .. }
                     | ProviderInput::LampSaid { .. }
-                    | ProviderInput::TurnOpened { .. }
-                    | ProviderInput::LookHeld { .. }
-                    | ProviderInput::LookLetGo { .. },
+                    | ProviderInput::TurnOpened { .. },
                 )) => {}
                 Ok(Some(ProviderInput::Reminder { .. })) => {
                     panic!("reminders are disabled in this fixture")

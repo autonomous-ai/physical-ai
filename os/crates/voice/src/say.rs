@@ -4494,8 +4494,6 @@ pub struct SoundNow {
     /// As `listening`, but a pause of [`ANSWER_PAUSE_US`] in the speech is
     /// enough: what the mind's answer to a person waits for.
     pub talked_over: bool,
-    /// The lamp said it would look, and its answer is owed.
-    pub reply_owed: bool,
     /// A reminder held for its skill is said first.
     pub reminder_waiting: bool,
     /// Since the last turn.
@@ -4529,8 +4527,6 @@ pub fn may_play_sound(now: &SoundNow) -> Result<(), &'static str> {
         Err("the lamp is speaking")
     } else if now.listening {
         Err("the lamp is listening")
-    } else if now.reply_owed {
-        Err("the lamp owes an answer")
     } else if now.reminder_waiting {
         Err("a reminder is said first")
     } else if now.since_turn_us < QUIET_US {
@@ -4592,9 +4588,6 @@ pub fn may_play_exact(now: &SoundNow) -> ExactNow {
     }
     if now.conversing {
         return ExactNow::Wait("someone is talking with the lamp");
-    }
-    if now.reply_owed {
-        return ExactNow::Wait("the lamp owes an answer");
     }
     if now.reminder_waiting {
         return ExactNow::Wait("a reminder is said first");
@@ -4784,7 +4777,6 @@ mod tests {
         speaking: false,
         listening: false,
         talked_over: false,
-        reply_owed: false,
         reminder_waiting: false,
         since_turn_us: QUIET_US,
         since_sound_us: Some(SOUND_EVERY_US),
@@ -4831,13 +4823,6 @@ mod tests {
                     ..REST
                 },
                 "the lamp is listening",
-            ),
-            (
-                SoundNow {
-                    reply_owed: true,
-                    ..REST
-                },
-                "the lamp owes an answer",
             ),
             (
                 SoundNow {
@@ -7164,7 +7149,6 @@ mod tests {
                 ..REST
             },
             SoundNow {
-                reply_owed: true,
                 reminder_waiting: true,
                 ..REST
             },
@@ -8605,13 +8589,6 @@ mod tests {
             ),
             (
                 SoundNow {
-                    reply_owed: true,
-                    ..REST
-                },
-                "the lamp owes an answer",
-            ),
-            (
-                SoundNow {
                     reminder_waiting: true,
                     ..REST
                 },
@@ -9048,7 +9025,6 @@ mod tests {
             speaking: false,
             listening: false,
             talked_over: false,
-            reply_owed: false,
             reminder_waiting: false,
             since_turn_us: u64::MAX,
             since_sound_us: None,

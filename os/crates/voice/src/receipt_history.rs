@@ -47,9 +47,6 @@ pub(crate) const SPOKEN_STOP: &str = "spoken_stop";
 /// A pause `pai-call` heard over the lamp's voice (`crate::pause_in`): cut
 /// as a spoken stop, and the conversation stays open.
 pub(crate) const SPOKEN_PAUSE: &str = "spoken_pause";
-/// A push on the body while a skill's search goes on (`body/hand`, #2904):
-/// the search's turn in hand is cut as a spoken stop cuts it.
-pub(crate) const BODY_PUSHED: &str = "body_pushed";
 /// A computer ended the turn it opened through pai-control
 /// (`crate::control_turn`, `turn: "end"`): cut as the button's stop cuts.
 pub(crate) const CONTROL_ENDED: &str = "control_ended";
@@ -72,7 +69,7 @@ pub(crate) const STREAM_REMINDER_DUE: &str = "stream_reminder_due";
 /// the queued sound it drops is expected, never a cancelled tail that ends
 /// the voice. Its asker is told only `held` (`say::CARE_CUT`).
 pub(crate) const CARE_HELD: &str = "care_held";
-pub(crate) const LOCAL_CANCELS: [&str; 14] = [
+pub(crate) const LOCAL_CANCELS: [&str; 13] = [
     LAST_WORDS,
     HEAD_SLEEP,
     SOFTWARE_MUTED,
@@ -81,7 +78,6 @@ pub(crate) const LOCAL_CANCELS: [&str; 14] = [
     CAPTURE_GAP,
     SPOKEN_STOP,
     SPOKEN_PAUSE,
-    BODY_PUSHED,
     CONTROL_ENDED,
     ASKER_STOPPED,
     STREAM_REPLACED,

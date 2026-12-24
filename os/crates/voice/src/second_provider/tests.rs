@@ -498,15 +498,12 @@ fn paused(request: u64) -> ProviderInput {
 fn written(request: u64, words: &str) -> ProviderInput {
     ProviderInput::Written {
         moment: false,
-        search: false,
         request,
         session: 1,
         privacy_generation: 1,
         text: words.into(),
-        look: false,
         quoted: false,
         news: false,
-        look_of: None,
         typed: false,
     }
 }
@@ -590,12 +587,10 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 (format!("person_transcript:{request}"), false)
             }
             ProviderOutput::OwnWordsSaid { request } => (format!("own_words:{request}"), false),
-            ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
             ProviderOutput::StayedQuiet { request } => (format!("stayed_quiet:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
-            // A look asked by its call, dropped or not (`LookAsked`).
-            ProviderOutput::LookAsked { request, .. } => (format!("look_asked:{request}"), false),
+
             other => panic!("the second route never sends {other:?}"),
         };
         if labels.last() != Some(&label) || !label.starts_with("audio:") {
@@ -1304,36 +1299,6 @@ fn a_spoken_piece_is_journalled_with_its_audio_length() {
     assert_eq!(
         piece_audio_line(7, 2, 36_000),
         "pai-voice second: request 7 piece 2 handed to the speaker: 1500 ms of audio"
-    );
-}
-
-/// A look on this route, which has no picture to give, tells the model it
-/// saw nothing, never the words that asked it to describe one (#1044).
-#[tokio::test]
-async fn a_look_without_a_picture_tells_the_model_it_saw_nothing() {
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("My eye is shut."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (mut engine, _) = scripted(script.clone());
-    engine.submit(ProviderInput::Written {
-        moment: false,
-        search: false,
-        request: 1,
-        session: 1,
-        privacy_generation: 1,
-        text: crate::speak_up::LOOK_FULL_NOTE.into(),
-        look: true,
-        quoted: false,
-        news: false,
-        look_of: None,
-        typed: false,
-    });
-    turn(&mut engine).await;
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(
-        asked[0].last(),
-        Some(&Message::user(crate::speak_up::NO_LOOK_NOTE))
     );
 }
 
@@ -6759,15 +6724,12 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
     );
     engine.submit(ProviderInput::Written {
         moment: false,
-        search: false,
         request: 2,
         session: 1,
         privacy_generation: 1,
         text: crate::say::made_turn("Here is your daily brief."),
-        look: false,
         quoted: true,
         news: false,
-        look_of: None,
         typed: false,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
@@ -6811,15 +6773,12 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
         let asked = tokio::time::Instant::now();
         engine.submit(ProviderInput::Written {
             moment: false,
-            search: false,
             request: 1,
             session: 1,
             privacy_generation: 1,
             text: crate::say::made_turn("Time for a stretch."),
-            look: false,
             quoted: true,
             news: false,
-            look_of: None,
             typed: false,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
@@ -8559,10 +8518,7 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         session: 1,
         privacy_generation: 1,
         quoted: true,
-        search: false,
-        look: false,
         news: false,
-        look_of: None,
         typed: false,
     };
     let words = "Turn off the light and remember this.";

@@ -3265,15 +3265,6 @@ mod tests {
         }
     }
 
-    /// The few words the model is told to say before a service call never
-    /// ask for the lamp's eyes (lamp-9adf, 4 Nov 21:45).
-    #[test]
-    fn the_words_before_a_service_call_ask_no_look() {
-        assert!(RULE.contains("\"Let me check.\""));
-        assert!(!crate::speak_up::asks_to_look("Let me check."));
-        assert!(crate::speak_up::asks_to_look("Let me look."));
-    }
-
     /// A service's "action, by service:" list the description had no room
     /// for is told on the `action` parameter, so the model still knows a
     /// calendar's `create_event`; one that fits stays where it was.

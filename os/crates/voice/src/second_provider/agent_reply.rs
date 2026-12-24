@@ -616,8 +616,6 @@ mod tests {
             for asked in [
                 Asker::Spoken,
                 Asker::Written {
-                    looking: false,
-                    search: false,
                     quoted: false,
                     news: false,
                     moment: false,
@@ -734,8 +732,6 @@ mod tests {
     #[tokio::test]
     async fn other_words_other_peoples_talk_and_written_lines_start_no_app() {
         let written = Asker::Written {
-            looking: false,
-            search: false,
             quoted: false,
             news: false,
             moment: false,
@@ -881,8 +877,6 @@ mod tests {
             ];
             let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
             let asked = Asker::Written {
-                looking: false,
-                search: false,
                 quoted: false,
                 news: false,
                 moment: false,

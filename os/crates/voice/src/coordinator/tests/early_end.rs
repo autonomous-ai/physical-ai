@@ -1210,7 +1210,6 @@ fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
         ("second", None, "Let me look.", true),
         ("provider", Some(200), "snake_case is valid.", false),
     ] {
-        let look = TEST_FULL_LOOK.replace(Some("unused-agent-still".into()));
         let session = Setup::lamp(
             early,
             4,
@@ -1221,7 +1220,6 @@ fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
             },
         )
         .run_for_role(role);
-        TEST_FULL_LOOK.replace(look);
         session.ok();
         if agent {
             assert_eq!(session.seen.played(FIRST_ANSWER), 48, "{words}");

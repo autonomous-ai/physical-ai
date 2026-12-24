@@ -2690,8 +2690,6 @@ impl Shared {
     }
 }
 
-impl Shared {}
-
 /// `text` said by the route's voice into one clip, at most
 /// `DOWN_LINE_MOST_SAMPLES`; empty if the voice failed.
 async fn render_line(services: &Arc<dyn Services>, text: &str) -> Vec<i16> {
@@ -5284,7 +5282,6 @@ impl Engine {
             ProviderInput::Onboarding { request, .. } => {
                 crate::sleep_asked::mark_onboarding(request);
             }
-            ProviderInput::LookHeld { .. } | ProviderInput::LookLetGo { .. } => {}
             // The walk under way or not (#5931): this process's own, read
             // as the model's words are said ([`crate::onboarding::model_words`]).
             ProviderInput::WalkUnderWay {
@@ -5386,8 +5383,6 @@ impl Engine {
                 request,
                 session,
                 text,
-                look,
-                search,
                 quoted,
                 news,
                 moment,
@@ -5399,18 +5394,6 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
-                // The mind is given no picture: it is told the lamp saw nothing,
-                // never left to describe one (sixth-P2, #1044).
-                let text = if look {
-                    crate::speak_up::NO_LOOK_NOTE.to_owned()
-                } else {
-                    text
-                };
-                // A full look whose still never came reaches here as the
-                // no-look note without `look` (`sight::Look::turn`): a
-                // look all the same, with its 5 s and its line (the reviewer
-                // on #1154).
-                let looking = look || text == crate::speak_up::NO_LOOK_NOTE;
                 // An add-on's quoted line is never the person's: no one's
                 // memory is read or written with it (#2530 part 2).
                 let memory_scope = if quoted {
@@ -5464,8 +5447,6 @@ impl Engine {
                         (request, lease),
                         text,
                         Asker::Written {
-                            looking,
-                            search,
                             quoted,
                             news,
                             moment,
@@ -6199,16 +6180,11 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
-        | ProviderOutput::LookAsked { request, .. }
-        | ProviderOutput::LookCarried { request, .. }
-        | ProviderOutput::LookPutBack { request, .. }
-        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
-        | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
@@ -9999,17 +9975,13 @@ enum Asker {
     /// A person spoke: the wait's sound and the down line may be heard, and
     /// a tool runs as heard.
     Spoken,
-    /// The lamp wrote it (a hello, a "Sorry?", a skill's say), or a look
-    /// with `looking`; with `search`, a skill's search's own turn
-    /// (`ProviderInput::Written`'s `search`); with `quoted`, an add-on's
+    /// The lamp wrote it (a hello, a "Sorry?", a skill's say); with `quoted`, an add-on's
     /// line, asked with no functions and running none (#2530 part 2); with
     /// `news`, a finished task's news (`ProviderInput::Written`'s `news`),
     /// whose first round waits [`WRITTEN_NEWS_BEGIN_WITHIN`] (#10162); with
     /// `moment`, a skill's own note marked so (#10683), framed as a moment
     /// and offered `stay_quiet`.
     Written {
-        looking: bool,
-        search: bool,
         quoted: bool,
         news: bool,
         moment: bool,
@@ -10074,8 +10046,6 @@ impl Shared {
         self.emit(stages).await
     }
 }
-
-impl Shared {}
 
 /// A fault's category as a decision's error code (`voice/decision`,
 /// #7267): `rate_limited`, `transport`, …; never server text.

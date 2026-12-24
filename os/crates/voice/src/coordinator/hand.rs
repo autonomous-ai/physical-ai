@@ -70,15 +70,10 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::Unclear { request, .. }
-        | ProviderOutput::LookAsked { request, .. }
-        | ProviderOutput::LookCarried { request, .. }
-        | ProviderOutput::LookPutBack { request, .. }
-        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
-        | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }

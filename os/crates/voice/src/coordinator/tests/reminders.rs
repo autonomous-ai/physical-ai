@@ -42,218 +42,6 @@ fn reminder_quiet_uses_current_admission_time_after_new_capture_arrived_in_loop(
     ));
 }
 
-/// #1712, lamp-4ace 19 Oct 13:23: "Let me look that up" before a web search
-/// took a picture twice. Its words come in pieces, and "Let me look" alone
-/// is not yet a look: the next piece decides. A look only once the phrase
-/// closes.
-#[test]
-fn an_answer_that_looks_something_up_takes_no_picture() {
-    let look = |pieces: &[&str]| {
-        let mut opening = None;
-        let mut wanted = None;
-        let mut trace = SessionState::default();
-        for text in pieces {
-            record_look_intent(
-                true,
-                Some(7),
-                text,
-                None,
-                None,
-                &mut opening,
-                &mut wanted,
-                &mut trace,
-            )
-            .unwrap();
-        }
-        wanted.map(|(turn, _)| turn)
-    };
-    assert_eq!(look(&["Let me look", " that up."]), None);
-    assert_eq!(look(&["Let me ", "look into", " it."]), None);
-    assert_eq!(look(&["Let me look", "."]), Some(7));
-    assert_eq!(look(&["Let me look."]), Some(7));
-}
-
-/// lamp-9adf, 4 Nov 21:45: "what's on my calendar tomorrow?" opened "Let me
-/// look.", called `service_read`, and once the turn ended the lamp took a
-/// picture of the room unasked. A turn the second route says called a
-/// linked service (`ServiceCalled`) takes no look from its words, whether
-/// they came before the call was told or after; the same words with no
-/// service called still look, as before.
-#[test]
-fn a_turn_that_calls_a_linked_service_takes_no_look_from_its_words() {
-    let words = |turn: u64,
-                 pieces: &[&str],
-                 service_turn: Option<u64>,
-                 opening: &mut Option<(u64, String)>,
-                 wanted: &mut Option<(u64, u64)>,
-                 trace: &mut SessionState| {
-        for text in pieces {
-            record_look_intent(
-                true,
-                Some(turn),
-                text,
-                None,
-                service_turn,
-                opening,
-                wanted,
-                trace,
-            )
-            .unwrap();
-        }
-    };
-    let kinds = |trace: &SessionState| -> Vec<String> {
-        trace
-            .iter()
-            .map(|row| row["kind"].as_str().unwrap_or_default().to_owned())
-            .collect()
-    };
-    // The words first, then the call told: the look is dropped and says
-    // why, and the turn's later words ask nothing again.
-    let (mut opening, mut wanted, mut trace) = (None, None, SessionState::default());
-    let mut service_turn = None;
-    words(
-        7,
-        &["Let me look."],
-        service_turn,
-        &mut opening,
-        &mut wanted,
-        &mut trace,
-    );
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(7));
-    service_called(&mut service_turn, &mut wanted, None, 7, &mut trace).unwrap();
-    assert!(wanted.is_none());
-    let dropped = trace
-        .iter()
-        .find(|row| row["kind"] == "look_dropped")
-        .unwrap();
-    assert_eq!(
-        (dropped["turn"].as_u64(), dropped["by"].as_str()),
-        (Some(7), Some("words"))
-    );
-    assert_eq!(dropped["why"], "its turn called a linked service");
-    opening = None;
-    words(
-        7,
-        &["Let me ", "take a look."],
-        service_turn,
-        &mut opening,
-        &mut wanted,
-        &mut trace,
-    );
-    assert!(wanted.is_none());
-    assert_eq!(kinds(&trace), ["look_asked", "look_dropped"]);
-    // The call told first: its words ask for nothing at all.
-    let (mut opening, mut wanted, mut trace) = (None, None, SessionState::default());
-    let mut service_turn = None;
-    service_called(&mut service_turn, &mut wanted, None, 8, &mut trace).unwrap();
-    words(
-        8,
-        &["Let me look", "."],
-        service_turn,
-        &mut opening,
-        &mut wanted,
-        &mut trace,
-    );
-    assert!(wanted.is_none());
-    assert_eq!(trace.len(), 0);
-    // The next turn, no service called: "Let me look." looks, as today.
-    words(
-        9,
-        &["Let me look."],
-        service_turn,
-        &mut opening,
-        &mut wanted,
-        &mut trace,
-    );
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(9));
-    assert_eq!(kinds(&trace), ["look_asked"]);
-}
-
-/// A skill's look (#941, `look_held`) in a turn that also called a linked
-/// service is the skill's, not the words': it stands.
-#[test]
-fn a_tool_s_look_stands_in_a_turn_that_called_a_linked_service() {
-    let mut trace = SessionState::default();
-    let mut wanted = None;
-    let mut service_turn = None;
-    record_tool_look(true, 5, Some(5), None, &mut wanted, &mut trace).unwrap();
-    let asked = wanted;
-    assert_eq!(asked.map(|(turn, _)| turn), Some(5));
-    service_called(&mut service_turn, &mut wanted, Some((5, 1)), 5, &mut trace).unwrap();
-    assert_eq!(wanted, asked);
-    assert_eq!(service_turn, Some(5));
-    assert!(!trace.iter().any(|row| row["kind"] == "look_dropped"));
-}
-
-#[test]
-fn stored_reminder_words_cannot_start_a_camera_followup_even_when_transcript_is_late() {
-    let mut opening = None;
-    let mut wanted = None;
-    let mut trace = SessionState::default();
-    for text in ["Let me ", "take a look."] {
-        record_look_intent(
-            true,
-            Some(1),
-            text,
-            None,
-            None,
-            &mut opening,
-            &mut wanted,
-            &mut trace,
-        )
-        .unwrap();
-    }
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(1));
-    assert_eq!(trace.len(), 1);
-    wanted = None;
-    for text in ["Let me ", "take a look."] {
-        record_look_intent(
-            true,
-            Some(2),
-            text,
-            Some(2),
-            None,
-            &mut opening,
-            &mut wanted,
-            &mut trace,
-        )
-        .unwrap();
-    }
-    assert!(wanted.is_none());
-    assert_eq!(opening.as_ref().unwrap().0, 1);
-    assert_eq!(trace.len(), 1);
-    record_look_intent(
-        true,
-        Some(3),
-        "Let me look.",
-        Some(2),
-        None,
-        &mut opening,
-        &mut wanted,
-        &mut trace,
-    )
-    .unwrap();
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(3));
-    assert_eq!(trace.len(), 2);
-    wanted = None;
-    for turn in [1, 2] {
-        record_look_intent(
-            true,
-            Some(turn),
-            "Let me look.",
-            Some(2),
-            None,
-            &mut opening,
-            &mut wanted,
-            &mut trace,
-        )
-        .unwrap();
-    }
-    assert!(wanted.is_none());
-    assert_eq!(opening.as_ref().unwrap().0, 3);
-    assert_eq!(trace.len(), 2);
-}
-
 struct Speaker {
     channels: WorkerChannels,
 }
@@ -422,27 +210,13 @@ impl Test {
         true
     }
 
-    fn renew_input_evidence(&mut self) {
-        // Explicit capture/admission heartbeats after fixture storage work;
-        // provider output and reminder preparation do not renew readiness.
-        let until = MonoTime::from_micros(monotonic_us() + 1_000_000);
-        self.owner
-            .set_capture(now(), CaptureState::RetainingUntil(until))
-            .unwrap();
-        self.owner
-            .set_admission(now(), AdmissionState::OpenUntil(until))
-            .unwrap();
-        self.snapshot = self.owner.snapshot(now()).unwrap();
-    }
-
-    fn followup(&mut self, note: &str, look: bool, basis: &'static str) -> VecDeque<ProviderInput> {
+    fn followup(&mut self, note: &str, basis: &'static str) -> VecDeque<ProviderInput> {
         let mut queue = VecDeque::new();
         self.snapshot = commit_written_turn(
             &mut self.owner,
             &mut self.reply,
             &mut queue,
             note,
-            look,
             basis,
             1,
             PlayoutStart::default(),
@@ -452,90 +226,6 @@ impl Test {
         .unwrap();
         queue
     }
-}
-
-#[test]
-fn reminder_waits_for_promised_look_after_final_pcm_and_delayed_provider_terminal() {
-    // On the stepped scenario clock, as `reminder_roundtrip` (#935): the
-    // turn's input evidence lasts 500 ms, and on the real clock a busy
-    // host's SQLite commits in `fixture.offer()` outlasted it, so the turn was
-    // revoked (`StaleOwner`, #1569). Taken first, so it is dropped last.
-    let clock = crate::scenario_clock::Scope::enter(Duration::from_secs(24)).unwrap();
-    clock.set_pump(|_| Ok(())).unwrap();
-    let mut fixture = RoundtripFixture::new();
-    let mut test = Test::new();
-    // The preceding answer is ordinary, not a reminder quoting stored words.
-    test.reply.as_mut().unwrap().reminder = None;
-    test.mask = PlaybackMask::new(TurnTaking::V1Baseline);
-    let previous = test.reply.as_ref().unwrap().owner;
-    let mut opening = None;
-    let mut wanted = None;
-    record_look_intent(
-        true,
-        Some(previous.turn()),
-        "Let me take a look.",
-        None,
-        None,
-        &mut opening,
-        &mut wanted,
-        &mut test.trace,
-    )
-    .unwrap();
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(previous.turn()));
-
-    let chunk = test.generation(17);
-    test.accept(&chunk, 240);
-    let drained_at = monotonic_us();
-    test.event(WorkerEvent::SpeechDrained {
-        owner: previous,
-        sequence: chunk.chunk_sequence,
-        last_sample: PlaybackCursor {
-            epoch: 1,
-            frame: test.cursor,
-        },
-        observed_at_us: drained_at,
-    })
-    .unwrap();
-    test.retire(&chunk);
-    assert!(!test.reply.as_ref().unwrap().provider_idle);
-    assert!(!test.finish_if_settled());
-    // A delayed provider terminal can arrive after the real mask's tail has
-    // expired. Final speaker retirement alone therefore cannot protect the
-    // promised look from a prepared reminder.
-    let tail_ends = monotonic_us() + crate::turn_taking::TAIL_US + 1_000;
-    while monotonic_us() < tail_ends {
-        crate::scenario_clock::step(crate::scenario_clock::Phase::Run).unwrap();
-    }
-    assert!(test.mask.available(monotonic_us()));
-    let offer = fixture.offer();
-    test.renew_input_evidence();
-    test.provider_complete();
-    assert!(test.finish_if_settled());
-    test.trace.receipts.completed(previous).unwrap();
-    assert!(test.snapshot.listening_ready(now()));
-    assert!(test.pending.is_none());
-    assert!(fixture.parent().offer(monotonic_us()).is_some());
-
-    assert!(
-        idle_reminder_offer(fixture.parent(), &test.reply, wanted, monotonic_us()).is_none(),
-        "the promised camera action owns the next opportunity"
-    );
-    assert!(test.snapshot.owner().is_none());
-    assert_eq!(wanted.take().unwrap().0, previous.turn());
-    let queue = test.followup(crate::speak_up::LOOK_NOTE, true, "lamp_looks");
-    let following = test.reply.as_ref().unwrap().owner;
-    assert_ne!(following, previous);
-    assert_eq!(queue.len(), 1);
-    assert!(matches!(queue.front(), Some(ProviderInput::Written {
-        request, text, look: true, ..
-    }) if *request == following.turn() && text == crate::speak_up::LOOK_NOTE));
-    assert!(idle_reminder_offer(fixture.parent(), &test.reply, wanted, monotonic_us()).is_none());
-    assert_eq!(
-        fixture.parent().offer(monotonic_us()).unwrap().token,
-        offer.token
-    );
-    assert_eq!(fixture.settle_parent(), 0);
-    assert!(fixture.ack_requests().is_empty());
 }
 
 #[test]
@@ -1249,108 +939,11 @@ fn an_unclear_turn_is_asked_again_once_over_and_never_late_or_over_someone() {
         assert!(crate::speak_up::ASK_AGAIN_NOTE.contains(must), "{must}");
     }
     let mut test = Test::new();
-    let queue = test.followup(crate::speak_up::ASK_AGAIN_NOTE, false, "asked_again");
+    let queue = test.followup(crate::speak_up::ASK_AGAIN_NOTE, "asked_again");
     let asking = test.reply.as_ref().unwrap().owner;
     assert!(matches!(queue.front(), Some(ProviderInput::Written {
-        request, text, look: false, ..
+        request, text, ..
     }) if *request == asking.turn() && text == crate::speak_up::ASK_AGAIN_NOTE));
-}
-
-/// #941, the first builder on #1146: a turn the lamp wrote itself (its own
-/// look, a hello, a "Sorry?") takes no still from "Let me take a look.":
-/// pictures never chain with nobody speaking. A turn someone spoke still does.
-#[test]
-fn a_lamp_written_turn_s_phrase_asks_for_no_still() {
-    for (note, look) in [
-        (crate::speak_up::LOOK_FULL_NOTE, true),
-        (crate::speak_up::ASK_AGAIN_NOTE, false),
-    ] {
-        let mut test = Test::new();
-        test.followup(note, look, "lamp_looks");
-        let written = test.reply.as_ref().unwrap().owner.turn();
-        let (mut opening, mut wanted) = (None, None);
-        record_look_intent(
-            true,
-            Some(written),
-            "Let me take a look.",
-            None,
-            None,
-            &mut opening,
-            &mut wanted,
-            &mut test.trace,
-        )
-        .unwrap();
-        assert_eq!(wanted, None, "{note}");
-        record_look_intent(
-            true,
-            Some(written + 1),
-            "Let me take a look.",
-            None,
-            None,
-            &mut opening,
-            &mut wanted,
-            &mut test.trace,
-        )
-        .unwrap();
-        assert_eq!(wanted.map(|(turn, _)| turn), Some(written + 1), "{note}");
-    }
-}
-
-/// The reviewer's 23:47 P2 on #1172: a new service cycle (a mute) numbers its
-/// turns from 1 again, so the turn the lamp wrote last cycle is not its own
-/// now: the same number spoken asks for the still.
-#[test]
-fn after_a_new_cycle_the_last_cycle_s_written_turn_number_spoken_asks_for_the_still() {
-    let mut test = Test::new();
-    test.followup(crate::speak_up::LOOK_FULL_NOTE, true, "lamp_looks");
-    let written = test.reply.as_ref().unwrap().owner.turn();
-    // Through the service cycle's own start (`run_inner`), which stops at a
-    // head with no camera right after it makes the cycle's turn owner.
-    let motor = crate::options::MotorOptions {
-        worker: "absent-motor-worker".into(),
-        config: "absent-motor-config".into(),
-        head: Some(crate::options::HeadOptions {
-            plan: "absent-plan".into(),
-            channel: "absent-channel".into(),
-        }),
-    };
-    let error = run_inner(
-        ProviderSource::Fixture {
-            wav: Path::new("absent.wav"),
-            sha256: "",
-            at_ms: None,
-        },
-        Lifetime::Serve,
-        &mut SessionState::default(),
-        None,
-        crate::options::DirectedOptions::default(),
-        None,
-        Some(&motor),
-        &mut true,
-        &FailureNotices::none(),
-        &mut None,
-        &Termination::inactive(),
-        &mut None,
-        &mut None,
-    )
-    .unwrap_err();
-    assert!(
-        error.to_string().contains("requires prepared camera"),
-        "{error}"
-    );
-    let (mut opening, mut wanted) = (None, None);
-    record_look_intent(
-        true,
-        Some(written),
-        "Let me take a look.",
-        None,
-        None,
-        &mut opening,
-        &mut wanted,
-        &mut test.trace,
-    )
-    .unwrap();
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(written));
 }
 
 /// #926, the reviewer: an Unclear consumed before a hand's Stop is dropped
@@ -1570,7 +1163,7 @@ fn on_unmute_the_owed_reminder_is_offered_to_the_first_turn() {
     let offer = fixture.offer();
     let _ = muted_with_a_due_reminder(&mut fixture, 4, |fixture, _| fixture.tick());
     fixture.tick();
-    let first = idle_reminder_offer(fixture.parent(), &None, None, monotonic_us())
+    let first = idle_reminder_offer(fixture.parent(), &None, monotonic_us())
         .expect("the owed reminder is offered to the first turn after unmute");
     assert_eq!(first.token, offer.token);
     assert_eq!(first.text, offer.text);
@@ -1647,7 +1240,7 @@ fn a_reminder_cancelled_while_muted_is_never_said() {
     assert!(!fixture.pending());
     fixture.settle_parent();
     fixture.tick();
-    assert!(idle_reminder_offer(fixture.parent(), &None, None, monotonic_us()).is_none());
+    assert!(idle_reminder_offer(fixture.parent(), &None, monotonic_us()).is_none());
     assert!(
         !fixture
             .received()

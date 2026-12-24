@@ -77,7 +77,6 @@ impl Test {
             &mut reply,
             &mut queue,
             written,
-            false,
             "skill_says",
             1,
             PlayoutStart::default(),
@@ -88,7 +87,7 @@ impl Test {
         reply.as_mut().unwrap().say = Some(ticket);
         let turn = reply.as_ref().unwrap().owner;
         assert!(matches!(queue.front(), Some(ProviderInput::Written {
-            request, session: 1, text, look: false, ..
+            request, session: 1, text, ..
         }) if *request == turn.turn() && text == written));
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
@@ -956,7 +955,6 @@ fn sound_now(
             submission_draining: false,
             heard_quiet: true,
             heard_pause: true,
-            reply_owed: false,
             reminder_waiting: false,
             since_turn_us: crate::say::QUIET_US,
         },
@@ -1825,10 +1823,6 @@ fn the_minds_own_line_is_said_within_a_conversation() {
                 playing: true,
                 ..talking
             },
-            crate::say::SoundNow {
-                reply_owed: true,
-                ..talking
-            },
         ] {
             assert!(!take_exact(
                 &mut says, &over, &mut owner, &mut reply, &mut trace
@@ -1937,7 +1931,6 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
         &mut reply,
         &mut queue,
         "Remind them to call the bank.",
-        false,
         "skill_says",
         1,
         PlayoutStart::default(),
@@ -2049,7 +2042,6 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
         &mut reply,
         &mut VecDeque::new(),
         "Remind them to call the bank.",
-        false,
         "skill_says",
         1,
         PlayoutStart::default(),
@@ -2668,7 +2660,6 @@ fn only_a_tasks_news_turn_is_queued_marked_as_news() {
             &mut reply,
             &mut queue,
             "(Nobody has spoken. News from work you handed over.)",
-            false,
             basis,
             1,
             PlayoutStart::default(),

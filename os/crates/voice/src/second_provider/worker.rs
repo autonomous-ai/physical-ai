@@ -292,16 +292,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::LookHeld {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::LookLetGo {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -12700,10 +12690,7 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
-            look: false,
-            search: false,
             quoted: false,
-            look_of: None,
             news: true,
             moment: false,
             typed: false,
@@ -12741,11 +12728,8 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text,
-            look: false,
-            search: false,
             quoted: false,
             news: false,
-            look_of: None,
             typed: false,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
@@ -12837,11 +12821,8 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: "Hermes: the report is done.".to_owned(),
-            look: false,
-            search: false,
             quoted: true,
             news: false,
-            look_of: None,
             typed: false,
         };
         {
@@ -12873,11 +12854,8 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: "(Sip of water: suggest a glass of water.)".into(),
-            look: false,
-            search: false,
             quoted: false,
             news: false,
-            look_of: None,
             typed: false,
         };
         let window = std::time::Duration::from_secs(300);
@@ -12951,11 +12929,8 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: text.to_owned(),
-            look: false,
-            search: false,
             quoted,
             news: false,
-            look_of: None,
             typed: false,
         };
         let said = [

@@ -2937,11 +2937,6 @@ fn second_route_worker_environment(
         // Read by the second worker for the reply's owner-by-default (#3884).
         crate::person::BY_DEFAULT_ENVIRONMENT,
         crate::remember::FORGET_ASKED_ENVIRONMENT,
-        crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
-        crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
-        crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-        // A forced look's phrase is said as its round is asked.
-        crate::look_at_once::ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
         crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3242,10 +3237,6 @@ mod tests {
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
             crate::person::BY_DEFAULT_ENVIRONMENT,
-            crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
-            crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
-            crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-            crate::look_at_once::ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
             crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -4196,10 +4187,6 @@ mod tests {
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
-                    || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
-                    || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
-                    || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
-                    || name == crate::look_at_once::ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
                     || name == crate::speaking_faces::READ_LOOKS_ENVIRONMENT
@@ -4324,10 +4311,6 @@ mod tests {
                     "PAI_LAMP_LINES_OWNER=on",
                     "PAI_LANGUAGE_FILE=/etc/pai/setup/language",
                     "PAI_LEDGER_REFENCE=on",
-                    "PAI_LOOK_ANSWER_OUTLASTS=on",
-                    "PAI_LOOK_CARRIES_STILL=on",
-                    "PAI_LOOK_OUTLASTS_WORDLESS=on",
-                    "PAI_LOOK_SAYS_AT_ONCE=on",
                     "PAI_MAKE_AGENT_FIRST=on",
                     "PAI_MAKE_AGENT_GUIDE=on",
                     "PAI_MAKE_AGENT_ONE_PATH=on",

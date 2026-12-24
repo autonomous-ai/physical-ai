@@ -10,10 +10,6 @@ mod reminder_policy;
 /// Files the provider worker is told of by its flags.
 #[derive(Default)]
 pub struct Files {
-    /// The eyes' newest frame (`--eyes-look`).
-    pub look: Option<std::path::PathBuf>,
-    /// A look is a full look (`--eyes-look-full`, #836).
-    pub look_full: bool,
     /// The conversation's thread (`--thread-file`).
     pub thread: Option<std::path::PathBuf>,
     /// Whether a line said over the lamp's reply and left unanswered is
@@ -107,8 +103,6 @@ pub struct Files {
 /// refused (by the camera context's parse, which takes the rest).
 pub type Parsed = (Files, Option<VisualSource>);
 pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed> {
-    let (look, flags) = crate::sight::take_look(flags)?;
-    let (look_full, flags) = crate::sight::take_look_full(flags);
     let (thread, flags) = crate::thread::take_file(flags)?;
     let (cut_ins_not_talk, flags) = crate::room_told::take_cut_ins(flags);
     let (room_file, flags) = crate::room_told::take_file(flags)?;
@@ -146,8 +140,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     }
     let visual = VisualSource::parse(dir, flags)?;
     let files = Files {
-        look,
-        look_full,
         thread,
         cut_ins_not_talk,
         room_file,
@@ -404,32 +396,6 @@ pub enum ProviderInput {
     /// the second route's replies drop the walk's step words in its own
     /// process, which never reads the coordinator's (#5931). The Live
     /// worker takes nothing from it.
-    /// The look the coordinator still holds as this line begins, parked or
-    /// about to go (`PAI_LOOK_CARRIES_STILL`): the turn that asked it and
-    /// the id its still was asked with (`sight::still_id`). Only that look,
-    /// with that still, may be carried by this line on the second route;
-    /// one the coordinator let go (a stop, a head touch, a gap, a mute, a
-    /// privacy close, a line that played) is never told. Sent just after the
-    /// line's Start, and only with the switch on. The Live worker takes
-    /// nothing from it.
-    LookHeld {
-        request: u64,
-        privacy_generation: u64,
-        look: u64,
-        still: u64,
-    },
-    /// The look told held with the line `request` (`LookHeld`) let go by the
-    /// coordinator before that line answered it: the lines that parked it
-    /// did not end in time, one of them played, a newer look was asked, or a
-    /// push. The route carries it no more, lets go one it carries now, never
-    /// putting it back, and lets go its own parked ask of it
-    /// (`PAI_LOOK_CARRIES_STILL`, the re-review's P3 on #9756). The Live
-    /// worker takes nothing from it.
-    LookLetGo {
-        request: u64,
-        privacy_generation: u64,
-        look: u64,
-    },
     WalkUnderWay {
         request: u64,
         privacy_generation: u64,
@@ -461,27 +427,6 @@ pub enum ProviderInput {
         session: u64,
         privacy_generation: u64,
         text: String,
-        /// The lamp is taking a look: the eyes' newest frame goes with the
-        /// note, if they are open and this worker was told where it is.
-        #[serde(default)]
-        look: bool,
-        /// The turn goes on with a skill's search a person asked for on the
-        /// second route: its newest look's turn
-        /// (`coordinator::look_note`). A skill's look asked in it is taken,
-        /// though the lamp wrote it (`PAI_SECOND_SKILL_LOOK`); every other
-        /// turn the lamp wrote takes none. Sent only when true, so the wire
-        /// is as before for every other turn and on the Live route.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        search: bool,
-        /// For a look's turn (`look`) with `PAI_LOOK_OUTLASTS_WORDLESS` on:
-        /// the turn that asked that look. The second route takes only that
-        /// look's parked ask for it, never another look's (the re-review's
-        /// P3 on #9756). The coordinator sets it on every look's turn while
-        /// that switch is on, whichever route answers; the Live worker reads
-        /// nothing from it. With the switch off, and for every other turn,
-        /// it is left off the wire, as before.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        look_of: Option<u64>,
         /// A skill's own note marked `moment` (`say::Ticket::moment`,
         /// #10683): the second route frames it as a moment and offers
         /// `stay_quiet` on it alone. Left off the wire when false; the Live
@@ -652,65 +597,6 @@ pub enum ProviderOutput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cut_in: bool,
     },
-    /// A skill's function the model called for `request` was answered with
-    /// `"look": true` (a skill's look step, #941): the coordinator takes
-    /// the full look for that turn itself, as if the lamp had said it
-    /// would look, for `session`, the one that made the call. With
-    /// `dropped`, the look is not taken, and why: the answer never reached
-    /// the model, or the turn is one the lamp wrote itself.
-    LookAsked {
-        request: u64,
-        session: u64,
-        dropped: Option<String>,
-        /// A skill's look on the second route: a search the person asked
-        /// for, which may go on in the lamp's own turns after it
-        /// (`ProviderInput::Written`'s `search`). Never for the route's own
-        /// look call (`take_a_look`), nor on the Live route. Sent only when
-        /// true, so the wire is as before for every other look.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        search: bool,
-        /// With `search`, the skill's call that asked the look, as the model
-        /// made it. Sent only when there is one.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        call: Option<SearchCall>,
-    },
-    /// A spoken line `request` on the second route carried the still of a
-    /// look parked by it (`PAI_LOOK_CARRIES_STILL`): the look asked in turn
-    /// `look` is answered in that line's turn, so the coordinator lets its
-    /// parked look go and never sends its look turn after the line. Sent
-    /// only with the switch on.
-    LookCarried {
-        request: u64,
-        session: u64,
-        look: u64,
-    },
-    /// A spoken line `request` that carried the still of the look asked in
-    /// turn `look` (`LookCarried` not sent) put it back as parked: its answer
-    /// played nothing (a silent decline, a failure, a chat that never began,
-    /// a still refused), or a newer line cut it first. The look was not
-    /// answered: what that line played (a wait sound, "my thoughts are
-    /// slow") never drops it, and the coordinator sends it on as its own look
-    /// turn once the lines over it end. Sent only with
-    /// `PAI_LOOK_CARRIES_STILL` on (the look run's finding on #9756, 9 Dec).
-    LookPutBack {
-        request: u64,
-        session: u64,
-        look: u64,
-    },
-    /// `PAI_LOOK_SAYS_AT_ONCE` (`crate::look_at_once`): the second route
-    /// said its look phrase ("Let me look.") for the spoken line `request`
-    /// as its forced round 1 was asked, before any call (`taken_back`
-    /// false): the look the phrase's words ask is that line's own, which its
-    /// call's ask (or the route's own, for a round with none) joins, its wait
-    /// to begin counted from that ask. Told again with `taken_back` when
-    /// that round was refused (a usage limit, a 4xx) before any look was
-    /// asked: the look the phrase's words asked is dropped, and the line's
-    /// later words ask none, so no still is sent for it. Sent only with the
-    /// switch on; no input or speech is granted by it.
-    LookAtOnce {
-        request: u64,
-        taken_back: bool,
-    },
     /// `check_agent_task` answered `request` with a finished task's news, and
     /// the answer reached the model (#1390): the coordinator puts its `key` on
     /// that turn, so the tasks part is told it was heard only once the turn
@@ -740,19 +626,6 @@ pub enum ProviderOutput {
     MadeRunNow {
         request: u64,
         skill: String,
-    },
-    /// The model called a linked service's function
-    /// ([`crate::services::NAMES`]: `service_read` and the rest) for
-    /// `request` on the second route, so its own "Let me look." in that
-    /// turn was it looking something up, never asking for the eyes
-    /// (lamp-9adf, 4 Nov 21:45: "what's on my calendar tomorrow?" opened
-    /// "Let me look.", called `service_read`, and once the calendar was
-    /// read the lamp took a picture and described the room unasked). The
-    /// coordinator drops that turn's look asked by words, and takes none
-    /// from its later words; a tool's look stands. Sent once a request,
-    /// before its calls run; no input or speech is granted by it.
-    ServiceCalled {
-        request: u64,
     },
     /// A line begun while onboarding's `how_you_sound` waits for a call
     /// (`ProviderInput::StepCall`) whose words were the lamp's name alone
