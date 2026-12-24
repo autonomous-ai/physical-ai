@@ -3065,6 +3065,36 @@ impl Skill {
         reads
     }
 
+    /// What its function takes, as [`arguments`] checks it, for the
+    /// stream's list (contract 0.118): its choice and its flag. None for a
+    /// skill with no function. A search's [`FOUND`] is left out: it is an
+    /// answer to a look, and refused as a run.
+    pub fn takes(&self) -> Vec<pai_msgs::SkillTakes> {
+        if self.tool.is_none() {
+            return Vec::new();
+        }
+        let answered = self
+            .search
+            .as_ref()
+            .is_some_and(|search| search.found.is_some());
+        let choice = self.choice.iter().map(|choice| pai_msgs::SkillTakes {
+            name: choice.name.clone(),
+            about: choice.about.clone(),
+            one_of: choice
+                .one_of
+                .iter()
+                .filter(|one| !(answered && *one == FOUND))
+                .cloned()
+                .collect(),
+        });
+        let flag = self.flag.iter().map(|flag| pai_msgs::SkillTakes {
+            name: flag.name.clone(),
+            about: flag.about.clone(),
+            one_of: Vec::new(),
+        });
+        choice.chain(flag).collect()
+    }
+
     /// What the model is told of a call that says the search found the
     /// thing (`[search]`'s `found`, #1871): its choice [`FOUND`]. None for
     /// any other call, or a skill with no search or no `found`.

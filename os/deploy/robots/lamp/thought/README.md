@@ -14,7 +14,7 @@
 
 **"Would a curious kid do something now?"** is the question at each step, in place of "take no action unless needed", and "take no action" replaces "rest" (the product owner's point 1, the PM's 22:30 on #12464, 23 Dec). `manners.md` has twelve moments the lamp started, each from a feeling (a new thing in view, the person leaning back, a sigh, a long quiet, someone arriving, music, a sound, looking about while he works), then eleven a person started, among them a joke, a compliment and two of bad news (the PM's 03:16, 24 Dec: twice it said nothing when told a dog was very sick), and ten where it took no action. The last group keeps what earlier runs taught: once is enough, a call isn't for it, a person deep in work keeps its question waiting in its notes, and an empty room has nobody to talk to.
 
-`describe.md` isn't part of the opening. It's what a second call beside the steps is asked: to write down fully what a picture shows, for the day ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
+`describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
 
 Join the parts with one blank line, but `character.md` and `steps.md` with none: they are one part. The files don't change during the day, so the model server reads the opening once.
 

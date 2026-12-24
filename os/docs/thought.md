@@ -449,15 +449,20 @@ the day.
 
 - **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
   at a time, and one starts at most every 10 s. One not whole in 20 s is let go.
-- **What is asked:** `deploy/robots/lamp/thought/describe.md`, with the last description and the
-  picture. For the same scene the model answers `same`, and nothing is written.
-- **What is kept** (`seen.rs`): `{at_ms, felt, text}` in `seen.jsonl`, for one day: the picture's time,
-  the feeling the last step named, and the description, up to 4,096 bytes. The day is at most 4 MB of
-  words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
+- **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
+  (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description is of, each with
+  its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
+- **What is read of the answer:** its `changed:` and `seen:` lines alone. On `changed: no` nothing is
+  written but until when the scene was seen the same.
+- **What is kept** (`seen.rs`): `{at_ms, until_ms, felt, text}` in `seen.jsonl`, for one day from
+  `until_ms`: the picture's time, the newest one's that showed nothing else, what the last step said it
+  felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes. The day is at most
+  4 MB of words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
-  day at once, and the description under way, since any of them may hold what was forgotten; so does
+  day at once, the description under way and the picture held, since any of them may hold what was
+  forgotten; so does
   a forget of one thing (`memory/forgot_one`, contract 0.108), which leaves the conversation. When the
-  camera closes, the one under way goes. A factory reset wipes the folder.
+  camera closes, the one under way and the picture held go. A factory reset wipes the folder.
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
