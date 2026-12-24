@@ -6,7 +6,7 @@
 //! the body does by itself at rest: its breath turns a joint as a move does
 //! (contract 0.128). So `pai-stop` listens whenever a joint turns, and
 //! `pai-call` goes by [`Acting::set_going`].
-use crate::{BodyLease, BodyNow, BodyPosture, LeaseState, SkillEvent, SkillStage, Stand};
+use crate::{BodyLease, BodyNow, BodyPosture, LeaseState, SkillEvent, SkillStage};
 use std::time::Duration;
 
 /// A run nobody has said is done is taken for over after this long.
@@ -20,9 +20,7 @@ const STILL_UNDER_WAY: &str = "its last run is still under way";
 pub struct Acting {
     /// The last posture: whether a joint turned, and when it was read.
     posture: Option<(bool, u64)>,
-    /// Whether it was rising or folding then, and when that was read.
-    stands: Option<(bool, u64)>,
-    /// Whether a move played (`body/now`), and when that was read.
+    /// Whether a move played, or it stood up or folded (`body/now`), and when that was read.
     plays: Option<(bool, u64)>,
     /// Whether a computer held the body (`body/lease`), and when that was read.
     held: Option<(bool, u64)>,
@@ -38,13 +36,11 @@ impl Acting {
     /// `body/posture`, read at `now_us`.
     pub fn posture(&mut self, posture: &BodyPosture, now_us: u64) {
         self.posture = Some((posture.moving, now_us));
-        let stands = matches!(posture.stand, Stand::Rising | Stand::Folding);
-        self.stands = Some((stands, now_us));
     }
 
     /// `body/now`, read at `now_us`.
     pub fn body(&mut self, body: &BodyNow, now_us: u64) {
-        let plays = body.ask.is_some() || body.reflex.is_some() || body.other;
+        let plays = body.ask.is_some() || body.reflex.is_some() || body.other || body.stands;
         self.plays = Some((plays, now_us));
     }
 
@@ -80,7 +76,6 @@ impl Acting {
     pub fn set_going(&self, now_us: u64) -> bool {
         let says = |said, lasts| still_said(said, lasts, now_us) == Some(true);
         says(self.plays, BodyNow::LASTS)
-            || says(self.stands, BodyPosture::LASTS)
             || says(self.held, BodyLease::LASTS) && self.moves(now_us) == Some(true)
             || self.runs(now_us)
     }
@@ -109,7 +104,7 @@ fn still_said(said: Option<(bool, u64)>, lasts: Duration, now_us: u64) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Aim;
+    use crate::{Aim, Stand};
 
     const S: u64 = 1_000_000;
 
@@ -187,6 +182,7 @@ mod tests {
             ask: ask.map(str::to_owned),
             reflex: reflex.map(str::to_owned),
             other,
+            stands: false,
             since_us: 1,
         }
     }
@@ -215,28 +211,28 @@ mod tests {
             body(Some("m-1"), None, false),
             body(None, Some(BodyNow::CALLED), false),
             body(None, None, true),
+            BodyNow {
+                stands: true,
+                ..body(None, None, false)
+            },
         ] {
             let mut acting = Acting::new();
             acting.body(&plays, S);
             assert!(acting.set_going(4 * S), "{plays:?}");
             assert!(!acting.set_going(4 * S + 1), "a body gone plays nothing");
         }
-        for (stand, is) in [
-            (Stand::Rising, true),
-            (Stand::Folding, true),
-            (Stand::Standing, false),
-            (Stand::Folded, false),
-        ] {
-            let mut acting = Acting::new();
-            acting.posture(
-                &BodyPosture {
-                    stand,
-                    ..posture(true)
-                },
-                S,
-            );
-            assert_eq!(acting.set_going(S), is, "{stand:?}");
-        }
+        // A change of feeling lifts a breathing arm far enough to read as rising: the body says it
+        // doesn't stand up.
+        let mut acting = Acting::new();
+        acting.posture(
+            &BodyPosture {
+                stand: Stand::Rising,
+                ..posture(true)
+            },
+            S,
+        );
+        acting.body(&body(None, None, false), S);
+        assert!(!acting.set_going(S));
         for (state, moving, is) in [
             (LeaseState::Held, true, true),
             (LeaseState::Held, false, false),

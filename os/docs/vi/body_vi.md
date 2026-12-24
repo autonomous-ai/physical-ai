@@ -324,6 +324,8 @@ và lệnh giữ của nó theo đồng hồ ấy.
 - **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
   `called` khi đèn nhìn người gọi tên nó, hoặc `other` là true khi một động tác đến bằng đường khác (cái gật đầu
   của giọng nói, động tác của ứng dụng). Kết quả của động tác luôn được báo trước khi `body/now` rời nó.
+  `stands` là true khi thân đang đứng lên hoặc gập xuống. Nhịp thở và thay đổi cảm xúc cũng làm hai khớp đó
+  chuyển động nhưng không được báo như vậy, nên lời "dừng" chỉ dừng việc đứng lên hay gập, không dừng nhịp thở.
 
 ## Khi các động tác bị giữ (`gate/hold`)
 

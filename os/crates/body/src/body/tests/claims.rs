@@ -1327,6 +1327,41 @@ fn an_asker_ends_the_one_move_it_names_and_no_other() {
     );
 }
 
+/// Contract 0.132: `body/now` says at once that the body stands up or folds, and that it doesn't any
+/// more, with nothing playing; `since_us` stays the move's.
+#[test]
+fn a_stand_is_said_at_once_and_leaves_the_moves_time() {
+    use pai_msgs::BodyNow;
+    let f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "call", BodyNow::TYPE)
+        .unwrap();
+    let mut until = |is: bool| {
+        let by = pai_bus::monotonic_us() + 800_000;
+        loop {
+            let message = now.recv(Duration::from_secs(2)).unwrap().expect("body/now");
+            let said: BodyNow = message.parse().unwrap();
+            said.check().unwrap();
+            assert_eq!((&said.ask, &said.reflex, said.other), (&None, &None, false));
+            if said.stands == is {
+                return said.since_us;
+            }
+            assert!(pai_bus::monotonic_us() < by, "stands {is} isn't said");
+        }
+    };
+    let since = until(false);
+    for is in [true, false] {
+        let glimpse = Glimpse {
+            stands: is,
+            ..Default::default()
+        };
+        f.door.borrow_mut().step(&glimpse, &[]);
+        assert_eq!(until(is), since);
+    }
+}
+
 /// Stage 1, seam 1: `body/now` says which ask really plays, or that the look on a call does, and
 /// that a move is over only once its outcome is out.
 #[test]
