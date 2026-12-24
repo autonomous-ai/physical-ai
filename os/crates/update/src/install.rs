@@ -492,24 +492,6 @@ macro_rules! skill_file {
         )
     };
 }
-/// A core pilot's brief, written beside its
-/// `agent.toml` from lamp-skills' own copy in its source
-/// (`crates/skills/src/core_agent/briefs`, pinned to
-/// `pai_skills::core_agent::script` there): no skill folder of the
-/// repository carries a script (the SDK's check, #7862), and the bundle
-/// writes the same ([`crate::product_skills::make`]).
-macro_rules! core_brief {
-    ($skill:literal) => {
-        (
-            concat!("/var/lib/pai/skills/", $skill, "/scripts/agent.py"),
-            include_str!(concat!(
-                "../../skills/src/core_agent/briefs/",
-                $skill,
-                ".py"
-            )),
-        )
-    };
-}
 /// The product's settings that no build carries, and where each goes:
 /// in `/etc/lampOS/<part>/`, readable by the parts' user (docs/install.md),
 /// and the product skills' files.
@@ -562,8 +544,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("watch-you-leave", "moves/watch-right.json"),
     skill_file!("sit-back", "skill.toml"),
     skill_file!("sit-back", "SKILL.md"),
-    skill_file!("sit-back", "agent.toml"),
-    core_brief!("sit-back"),
     skill_file!("head-pat", "skill.toml"),
     skill_file!("head-pat", "SKILL.md"),
     skill_file!("head-pat", "README.md"),

@@ -3663,6 +3663,34 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(Now::of(&let_go).words(now), "");
 }
 
+/// How the person at the desk sits is told with since when, as `pai-world` passes it on (contract
+/// 0.149). That they sit there at all is `here`'s to say.
+#[test]
+fn the_moment_says_how_they_sit_at_the_desk() {
+    use crate::stream::Now;
+    let now = 20_000_000_000u64;
+    let told = |state| {
+        let signals = pai_msgs::WorldSignals {
+            desk: Some(pai_msgs::AtDesk {
+                state,
+                since_us: now - 12 * 60 * 1_000_000,
+            }),
+            ..Default::default()
+        };
+        Now::of(&json!({"signals": signals})).words(now)
+    };
+    assert_eq!(
+        told(pai_msgs::Activity::LeaningIn),
+        "They have been leaning in toward the desk for 12 min.\n"
+    );
+    assert_eq!(
+        told(pai_msgs::Activity::HeadDown),
+        "They have had their head down for 12 min.\n"
+    );
+    assert_eq!(told(pai_msgs::Activity::AtDesk), "");
+    assert_eq!(told(pai_msgs::Activity::Away), "");
+}
+
 /// What was asked and has no turn yet is told, with whose idea it was and for how long, so it isn't
 /// asked again. A talk's words are not on `act/now`, and what is under way is told beside it.
 #[test]

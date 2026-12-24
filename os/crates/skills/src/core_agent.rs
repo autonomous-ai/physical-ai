@@ -38,7 +38,7 @@ const THIS_TASKS_LINE: &str = "the line this run's task names, for this moment";
 /// whose fire is only light, a fixed sound or a move, a fixed line, a
 /// `do.read`, or a skill a conversation calls (its line is the
 /// conversation's reply) never does.
-pub const PILOTS: [Pilot; 11] = [
+pub const PILOTS: [Pilot; 10] = [
     Pilot {
         name: "sip-of-water",
         fire: "someone has sat at the desk a while, half an hour or more",
@@ -84,17 +84,6 @@ pub const PILOTS: [Pilot; 11] = [
             on: None,
             task: "One short, light line suggesting a rest for the eyes, perhaps looking at \
                    something far away.",
-        }],
-    },
-    Pilot {
-        name: "sit-back",
-        fire: "someone has leaned in toward the desk a while",
-        says: THIS_TASKS_LINE,
-        tasks: &[Task {
-            on: Some("leaned_in"),
-            task: "One short, kind line, the way a friend would, that it might be a good \
-                       moment to sit back for a bit; nothing about their body, back, neck or \
-                       looks, and nothing about health.",
         }],
     },
     Pilot {

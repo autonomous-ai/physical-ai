@@ -2308,6 +2308,25 @@ def main():
     expect("thought-welcome: no hello said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
     expect("thought-welcome: two hellos fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
 
+    def sits_back(leans=True, by_itself=False, said=1):
+        r = Recording()
+        event = {"skill": "sit-back", "why": "", "allowed": None}
+        if leans:
+            r.add(20, "world/state", {"signals": {"desk": {"state": "leaning_in", "since_us": 20 * S}}})
+        if by_itself:
+            r.add(70, "skills/events", {**event, "stage": "triggered"})
+        r.add(85, "thought/step", {"id": "s1", "actions": [{"kind": "skill", "what": "sit-back"}]})
+        r.add(85.5, "skills/events", {**event, "stage": "answered", "allowed": True})
+        for n in range(said):
+            r.outcome(87 + n, f"s1-{n}", "s1", who="skills", what="say")
+        return r
+
+    expect("thought-sit-back: passes", sits_back().run("thought-sit-back"), 0)
+    expect("thought-sit-back: nobody leaned in fails", sits_back(leans=False).run("thought-sit-back"), 1, "FAIL leans-in")
+    expect("thought-sit-back: the skill before it is asked for fails", sits_back(by_itself=True).run("thought-sit-back"), 1,
+           "FAIL not-by-itself")
+    expect("thought-sit-back: no line said fails", sits_back(said=0).run("thought-sit-back"), 1, "FAIL said-once")
+
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",
            company_scene(done_in_world=True).run("company-unanswered"), 0, "PASS looked")

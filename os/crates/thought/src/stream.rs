@@ -194,6 +194,9 @@ pub struct Now {
     pub posture: Option<Posture>,
     /// Since when it has sat at rest the way it sits (`signals.sits_since_us`, contract 0.148).
     pub sits: Option<u64>,
+    /// How the person at the desk sits, `leaning_in` or `head_down`, and since when
+    /// (`signals.desk`, contract 0.149); none when they just sit there.
+    pub desk: Option<(pai_msgs::Activity, u64)>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -282,6 +285,9 @@ impl Now {
             doing,
             posture,
             sits: world["signals"]["sits_since_us"].as_u64(),
+            desk: serde_json::from_value(world["signals"]["desk"]["state"].clone())
+                .ok()
+                .zip(since(&world["signals"]["desk"])),
             hand,
             light: pai_mind::light_of(world),
             waiting: Vec::new(),
@@ -329,6 +335,19 @@ impl Now {
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
             text.push('\n');
+        }
+        // `at_desk` and `away` are what `here` says already.
+        let sits = match self.desk {
+            Some((pai_msgs::Activity::LeaningIn, since)) => {
+                Some(("They have been leaning in toward the desk", since))
+            }
+            Some((pai_msgs::Activity::HeadDown, since)) => {
+                Some(("They have had their head down", since))
+            }
+            _ => None,
+        };
+        if let Some((how, since)) = sits {
+            text.push_str(&format!("{how} for {}.\n", long(since)));
         }
         if let Some((state, since)) = &self.turn {
             text.push_str(&format!(

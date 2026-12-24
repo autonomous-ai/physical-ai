@@ -5475,13 +5475,16 @@ fn manifest(
         }
     };
     // What a person stops is what the lamp starts itself, so only in a
-    // skill with a trigger, and not with an each trigger, whose items' runs
+    // skill with a trigger or one the mind picks, and not with an each trigger, whose items' runs
     // are news they asked for (chosen, as `[quiet]` is not with one).
     let stop = match file.stop {
         None => None,
-        Some(_) if triggers.is_empty() || triggers.iter().any(|trigger| trigger.each.is_some()) => {
+        Some(_)
+            if (triggers.is_empty() && (kind != SkillKind::Core || file.tool.is_some()))
+                || triggers.iter().any(|trigger| trigger.each.is_some()) =>
+        {
             return Err(
-                "[stop] stops what a skill starts itself: in a skill with a trigger, not an each trigger"
+                "[stop] stops what the lamp starts itself: in a skill with a trigger or one the mind picks, not an each trigger"
                     .into(),
             );
         }
@@ -12470,6 +12473,14 @@ impl Engine {
     /// [`Engine::run_now`]'s run of `name` made at `now_us`: a read is
     /// under way from here, as a trigger's is once made.
     pub fn ran_now(&mut self, name: &str, now_us: u64) {
+        // "Stop that" means the one that came last, whoever asked for it.
+        if self
+            .skills
+            .iter()
+            .any(|skill| skill.name == name && skill.stop.is_some())
+        {
+            self.group_ran.insert(name.to_owned(), now_us);
+        }
         if self
             .skills
             .iter()

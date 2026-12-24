@@ -1,0 +1,10 @@
+# The nudge to sit back, the stream's own pick: someone sits, and leans in toward the desk for a while. The skill watches
+# nothing itself; the stream is told since when they lean in and names it (`thought-sit-back.thought.json`). Run it with
+# `run-scene.py thought-sit-back`.
+0:05 arrive
+0:08 sit
+0:20 lean in
+1:20 look away
+1:22 look back
+1:50 lean back
+2:00 end

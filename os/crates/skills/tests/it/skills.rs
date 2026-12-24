@@ -708,11 +708,11 @@ fn a_skills_kind_and_version_are_read_and_checked() {
 /// condition to wait for.
 #[test]
 fn a_skill_the_mind_picks_watches_nothing_and_runs_by_its_name() {
-    for name in ["welcome-back", "music-sway"] {
+    for name in ["welcome-back", "music-sway", "sit-back"] {
         let skill = load(&skills_root().join(name)).unwrap();
         assert!(skill.triggers.is_empty() && skill.tool.is_none(), "{name}");
         let mut engine = Engine::new(vec![skill]);
-        // Welcome back finds the face it looks at, and that starts nothing.
+        // Two of them find the face they look at, and that starts nothing.
         assert!(
             engine
                 .topics()
@@ -728,6 +728,15 @@ fn a_skill_the_mind_picks_watches_nothing_and_runs_by_its_name() {
             engine.ran_now(name, 1_000_000);
         }
     }
+    // "Stop that" after its nudge stops it alone, not the group, and it stays so for the mind too.
+    let two = ["sip-of-water", "sit-back"].map(|name| load(&skills_root().join(name)).unwrap());
+    let mut engine = Engine::new(two.into());
+    engine.run_now("sit-back", 1_000_000).unwrap();
+    engine.ran_now("sit-back", 1_000_000);
+    let off = serde_json::json!({pai_skills::STOP_CHOICE: "off"});
+    engine.tool("wellbeing_nudges", &off, 2_000_000).unwrap();
+    assert!(engine.run_now("sit-back", 3_000_000).is_err());
+    assert!(!engine.stopped("sip-of-water", 3_000_000));
     let dir = tempfile::tempdir().unwrap();
     for more in [
         "[ask]\npolicy = \"hello\"\n",
@@ -4046,18 +4055,16 @@ fn follows_names_another_trigger_of_the_skill_and_is_refused_otherwise() {
 
 /// #3694: what Sit back says, what the model is told of it and its stop
 /// words never speak of a body or looks: only a good moment to sit back.
-/// It reads only the eyes' word on the person at the desk, the faces and the
-/// voice's state: no picture (no `look`).
+/// It reads only where the face is: no picture (no `look`).
 #[test]
 fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/sit-back");
+    let folder = skills_root().join("sit-back");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let steps = toml["do"].as_array().unwrap();
     assert_eq!(steps.len(), 1);
-    assert_eq!(steps[0]["on"].as_str(), Some("leaned_in"));
     let mut told = vec![markdown];
     for step in steps {
         let say = step["say"].as_str().unwrap();
@@ -4097,13 +4104,10 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
             );
         }
     }
-    // The eyes' leaning in alone: the cloud's posture reading
-    // (`humans/posture`) is Posture's, never Sit back's (the owner's call of
-    // 23 Nov, "split them").
+    // The face it looks at alone: how they sit is the mind's to know.
     assert_eq!(
         toml["permissions"]["topics"].as_array().unwrap(),
-        &["room/activity", "humans/faces/tracked", "voice/state"]
-            .map(|topic| toml::Value::String(topic.to_owned()))
+        &[toml::Value::String("humans/faces/tracked".to_owned())]
     );
     // In no budget and with no rest (the owner, 27 Nov): another wellbeing
     // skill's run never holds it back, and words unnoticed never rest it.
@@ -13501,7 +13505,7 @@ const WELLBEING_APART: [&str; 14] = [
 fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
     for name in WELLBEING_APART {
         for present in [true, false] {
-            let skill = pai_skills::load_with(&skills_root().join(name), present).unwrap();
+            let skill = pai_skills::load_with(&skill_root(name), present).unwrap();
             assert_eq!(
                 skill.apart,
                 Some(("wellbeing".to_owned(), 60 * 60_000_000)),
@@ -13772,7 +13776,7 @@ fn an_unheard_wellbeing_line_is_not_tried_again_in_the_talk() {
 fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
     let skills: Vec<pai_skills::Skill> = ["sip-of-water", "rest-your-eyes", "sit-back"]
         .iter()
-        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
+        .map(|name| pai_skills::load_with(&skill_root(name), true).unwrap())
         .collect();
     let mut engine = Engine::new(skills);
     // 10:00 local at 0 s.
@@ -13816,7 +13820,7 @@ fn skill_with_test_follow_up() -> pai_skills::Skill {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("sit-back");
     fs::create_dir(&folder).unwrap();
-    let source = skills_root().join("sit-back");
+    let source = triggered_root().join("sit-back");
     fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     let mut spec = fs::read_to_string(source.join("skill.toml")).unwrap();
     spec.push_str(

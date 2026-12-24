@@ -310,6 +310,8 @@ pub enum Act {
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
     LookAway(bool),
+    /// Leaning in toward the desk (true), or sitting back as they sat.
+    LeanIn(bool),
     /// The same face under a new id, as the eyes give one they lost and found again.
     NewFace,
     /// The lamp's body: standing (true) or folded.
@@ -382,6 +384,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
+            ("lean", "in") => Act::LeanIn(true),
+            ("lean", "back") => Act::LeanIn(false),
             ("face", "new") => Act::NewFace,
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
@@ -394,7 +398,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, lean in, lean back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -441,6 +445,8 @@ struct Person {
     /// Where across the picture the face came in, for the first [`COMES_IN_US`], or for good ([`ComesIn::stays`]).
     came_in_at: ComesIn,
     sat_us: Option<u64>,
+    /// Since when they lean in toward the desk (`lean in`), until `lean back`, `stand` or `leave`.
+    leans_us: Option<u64>,
     /// When a face was last seen or a line last heard: what `room/presence` counts from.
     last_us: Option<u64>,
     /// Talking until then, by the scene's monotonic clock (us).
@@ -1048,6 +1054,7 @@ pub fn play_with(
                     person.arrived_us = Some(now_us);
                 }
                 Act::Sit => person.sat_us = Some(now_us),
+                Act::LeanIn(leans) => person.leans_us = leans.then_some(now_us),
                 // As the voice: a muted lamp hears no line.
                 Act::Say(_) | Act::StopSound(_) if muted == Some(true) => {}
                 Act::StopSound(kind) => {
@@ -1143,11 +1150,13 @@ pub fn play_with(
                     )?;
                     played.stood += 1;
                     person.sat_us = None;
+                    person.leans_us = None;
                 }
                 Act::Leave => {
                     person.in_view = false;
                     person.arrived_us = None;
                     person.sat_us = None;
+                    person.leans_us = None;
                     person.talking_until_us = None;
                     person.laughing_until_us = None;
                 }
@@ -1341,7 +1350,9 @@ pub fn play_with(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view {
+        let state = if person.leans_us.is_some() {
+            Activity::LeaningIn
+        } else if person.in_view {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -1354,7 +1365,7 @@ pub fn play_with(
             let value = RoomActivity {
                 state,
                 for_s: if person.in_view {
-                    since(person.arrived_us)
+                    since(person.leans_us.or(person.arrived_us))
                 } else {
                     0
                 },
@@ -1363,7 +1374,8 @@ pub fn play_with(
                 } else {
                     0
                 },
-                baseline: false,
+                // The eyes say leaning in only against how they sat.
+                baseline: person.leans_us.is_some(),
                 yawns: 0,
             };
             out.activity.publish_json(now_us, &value)?;
@@ -2431,6 +2443,37 @@ mod tests {
             [None, Some("pause".to_owned()), Some("stop".to_owned())]
         );
         assert_eq!(played.lines, 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Leaning in is told with since when, against how they sat, and ends with `lean back`.
+    #[test]
+    fn leaning_in_is_what_they_do_until_they_lean_back() {
+        let dir = folder("lean");
+        let events = parse("0 arrive\n0 sit\n10 lean in\n20 lean back\n30 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let reader = Clock::attach(&dir.join("clock"))
+            .unwrap()
+            .bus(&dir.join("bus"))
+            .unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [5_000, 15_000, 25_000].contains(&at.as_millis()) {
+                let said = reader.latest(RoomActivity::TOPIC).unwrap().unwrap();
+                let said = said.parse::<RoomActivity>().unwrap();
+                said.check().unwrap();
+                seen.push((said.state, said.for_s));
+            }
+            true
+        })
+        .unwrap();
+        let states: Vec<Activity> = seen.iter().map(|(state, _)| *state).collect();
+        assert_eq!(
+            states,
+            [Activity::AtDesk, Activity::LeaningIn, Activity::AtDesk]
+        );
+        assert!((4..=5).contains(&seen[1].1), "{seen:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 

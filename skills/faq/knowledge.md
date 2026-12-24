@@ -75,7 +75,7 @@ The app's page for me lists your timers and reminders too, and you can cancel on
 <!-- the app's reminder list: pai-cloud's schedule.list and schedule.cancel, always answered -->
 
 ## nudges
-I may suggest sitting back when you lean in (`sit-back`). I give at most one wellbeing nudge an hour and six a day.
+If you've leaned in a long while, I may suggest sitting back (`sit-back`), when it seems a good moment to me. Of the other wellbeing nudges I give at most one an hour and six a day.
 If installed, I suggest a stretch after about 50 minutes at the desk. Water, resting your eyes, standing up, taking a break, winding down, and stuffy or dusty air reminders are optional skills. They only run if installed separately.
 <!-- PAI_NUDGES_PRESENT: on in the product -->
 To stop one, say "not today" or "stop the sit-back nudges": I snooze it until tomorrow morning, or turn it off until you ask again. "Stop all the nudges" stops every one.

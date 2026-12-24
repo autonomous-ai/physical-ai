@@ -36,8 +36,10 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
+# The nudge to sit back, the same way.
+SIT_BACK_SKILL = "sit-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
-SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
+SCENES += ("thought-sit-back", "thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
@@ -1107,34 +1109,54 @@ def scene_thought_welcome(messages, report, args, requests):
     report.check(bool(back), "came-back", "`world/events` left, then arrived again" if back else "nobody left and came back")
     if not back:
         return
-    skill = [m for m in on(messages, "skills/events") if m.payload.get("skill") == HELLO_SKILL]
+    told = (on(messages, "skills/events"), on(messages, "thought/step"),
+             on(messages, "act/request"), on(messages, "act/turns"), on(messages, "robot/outcome"))
+    the_mind_picks(told, report, HELLO_SKILL, back[0], "the return")
+
+
+def scene_thought_sit_back(messages, report, args, requests):
+    """The nudge to sit back, picked by the stream: it is told since when they lean in, names the skill, and one line is
+    said. Nothing of the skill before they lean in, nor before it was asked for."""
+    leans = [m for m in on(messages, "world/state")
+             if (((m.payload.get("signals") or {}).get("desk") or {}).get("state")) == "leaning_in"]
+    if need(report, leans, "leans-in", "`world/state` with somebody leaning in"):
+        told = (on(messages, "skills/events"), on(messages, "thought/step"),
+                 on(messages, "act/request"), on(messages, "act/turns"), on(messages, "robot/outcome"))
+        the_mind_picks(told, report, SIT_BACK_SKILL, leans[0], "they leaned in")
+
+
+def the_mind_picks(told, report, name, since, what):
+    """The skill `name` watches nothing itself: a step of the stream names it once, after the message `since`, and it says
+    its one line. Nothing of it before that, nor before it was asked for."""
+    events_told, steps_told, requests, turns, outcomes = told
+    skill = [m for m in events_told if m.payload.get("skill") == name]
 
     def stage(name):
         return [m for m in skill if m.payload.get("stage") == name]
 
-    early = [m for m in skill if m.n < back[0].n]
-    report.check(not early, "not-before", "nothing of the skill before the return" if not early else f"{ns(early)}")
-    picks = [m for m in on(messages, "thought/step")
-             if any(a.get("kind") == "skill" and a.get("what") == HELLO_SKILL for a in m.payload.get("actions") or [])]
-    report.check(len(picks) == 1 and picks[0].n > back[0].n, "picked",
-                 f"a `thought/step` asked for the skill, after the return: {len(picks)} ({ns(picks)})")
+    early = [m for m in skill if m.n < since.n]
+    report.check(not early, "not-before", f"nothing of the skill before {what}" if not early else f"{ns(early)}")
+    picks = [m for m in steps_told
+             if any(a.get("kind") == "skill" and a.get("what") == name for a in m.payload.get("actions") or [])]
+    report.check(len(picks) == 1 and picks[0].n > since.n, "picked",
+                 f"a `thought/step` asked for the skill, after {what}: {len(picks)} ({ns(picks)})")
     if not picks:
         return
     # The step's own ask is given its turn by `pai-act` (`act/turns`); before the choice went, `answered` said it.
-    asked = [m for m in on(messages, "act/request") if m.payload.get("cause") == picks[0].payload.get("id")
-             and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == HELLO_SKILL]
+    asked = [m for m in requests if m.payload.get("cause") == picks[0].payload.get("id")
+             and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == name]
     asks = {m.payload.get("id") for m in asked}
     # The ask goes out just before the step is told.
     alone = [m for m in skill if m.n < min(m.n for m in [*asked, picks[0]])]
     report.check(not alone, "not-by-itself", "nothing of the skill before it was asked for" if not alone else f"{ns(alone)}")
-    let = [m for m in on(messages, "act/turns") if m.payload.get("id") in asks and m.payload.get("turn") == "given"] \
+    let = [m for m in turns if m.payload.get("id") in asks and m.payload.get("turn") == "given"] \
         or [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
     report.check(len(let) == 1, "let-through", f"its run was let through: {len(let)} ({ns(let)})")
-    said = [m for m in on(messages, "robot/outcome")
+    said = [m for m in outcomes
             if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
     good = [m for m in said if m.payload.get("outcome") == "did" and m.payload.get("cause") == picks[0].payload.get("id")]
     report.check(len(said) == 1 and len(good) == 1, "said-once",
-                 f"one hello said, the step's own: {len(good)} of {len(said)} ({ns(said)})")
+                 f"one line said, the step's own: {len(good)} of {len(said)} ({ns(said)})")
 
 
 def scene_thought_note(messages, report, args, requests):

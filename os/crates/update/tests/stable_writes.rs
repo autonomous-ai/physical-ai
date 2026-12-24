@@ -404,11 +404,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `speak = true` are gone, so the stand is asked at once.
         // #12831: night-sleep is no product skill now, and faq's knowledge
         // doesn't name it. The mind says when the lamp sleeps, and its rest was
-        // refused already, so no lamp does anything else. Welcome back and music
-        // sway have no trigger, no wait and no hours: the mind picks them.
+        // refused already, so no lamp does anything else. Welcome back, music
+        // sway and sit back have no trigger, no wait and no hours: the mind picks
+        // them. Sit back's agent.toml and its brief go with its trigger, and faq's
+        // knowledge says which nudges are at most one an hour.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "3b4cf5112c6126c0db51a4e9170e06b7b35afe7686c91170566f03a4eea7dd65",
+            "79f9c1e089a86da9a9cea15723953fb3c81c8f67620ec4f90b4393097c16ac2c",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

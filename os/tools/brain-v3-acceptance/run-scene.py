@@ -91,6 +91,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
+THOUGHT_SIT_BACK = os.path.join(SCENE_FILES, "thought-sit-back.thought.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
@@ -205,6 +206,9 @@ SCENES = {
     # The hello on a return, picked by the stream; `--kit` for the skills.
     "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", THOUGHT_WELCOME)),
+    # The nudge to sit back, picked by the stream once it is told since when they lean in.
+    "thought-sit-back": dict(file="thought-sit-back.scene", at="10:00", speed=1,
+                             run=LOOP + ("--thought-script", THOUGHT_SIT_BACK)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),

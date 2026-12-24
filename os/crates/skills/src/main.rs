@@ -10318,7 +10318,7 @@ mod tests {
         }
     }
 
-    /// The 14 wellbeing lines of #9053's gap, and the air's lines of #9608's
+    /// The 13 wellbeing lines of #9053's gap, and the air's lines of #9608's
     /// (Stuffy air's among them), are let pass behind the slide; a skill in
     /// no `apart` group (Smoky air) is not, and with the slide open none is.
     #[test]
@@ -10330,7 +10330,6 @@ mod tests {
             "quiet-focus",
             "rest-your-eyes",
             "sip-of-water",
-            "sit-back",
             "stand-up",
             "stretch-break",
             "wind-down",

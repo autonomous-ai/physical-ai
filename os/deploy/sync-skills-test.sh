@@ -58,7 +58,7 @@ mkdir -p "$D"
 # Applied: every product skill's files, no tests, no parked skills, 0644 files.
 out=$(sync --apply)
 check "fresh sync matches install including every agent brief" 'matches_install HEAD'
-check "sit-back is the only installed agent brief" '[[ $(find "$D" -path "*/scripts/agent.py") == "$D/sit-back/scripts/agent.py" ]]'
+check "no product skill installs an agent brief" '[[ -z $(find "$D" -path "*/scripts/agent.py") ]]'
 check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/reminders/SKILL.md && -f $D/welcome-back/lights/warm_glow.toml ]]'
 check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/skills/reminders/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
