@@ -1,10 +1,10 @@
-//! A private, deadline-bound search for mind and voice. Only pai-cloud talks to the relay.
+//! A private, deadline-bound search for the mind, its thinking and the voice. Only pai-cloud talks to the relay.
 use http_body_util::{BodyExt, Empty, Limited};
-use hyper::{Request, body::Bytes, client::conn::http1};
+use hyper::{body::Bytes, client::conn::http1};
 use hyper_util::rt::TokioIo;
 use pai_bus::{
     Bus,
-    service::{Server, Writer},
+    service::{Request, Server, Writer},
 };
 use serde_json::{Value, json};
 use std::{
@@ -17,9 +17,12 @@ use tokio::net::TcpStream;
 
 const SERVICE: &str = "search/ask";
 const TYPE: &str = "pai_msgs/SearchAsk";
+/// The thinking, which asks for itself: nobody waits for its answer.
+const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-voice.service", "root"),
+    THOUGHT,
 ];
 // Keep 100 ms for the local reply within the 1.5 second service budget.
 const BUDGET: Duration = Duration::from_millis(1400);
@@ -43,7 +46,7 @@ impl Provider for Proxy {
             .append_pair("q", query)
             .append_pair("format", "json")
             .finish();
-        let request = Request::get(format!("/v1/search/search?{params}"))
+        let request = hyper::Request::get(format!("/v1/search/search?{params}"))
             .header("Host", address.to_string())
             .header("Authorization", format!("Bearer {}", self.token))
             .header("Connection", "close")
@@ -110,30 +113,54 @@ async fn answer(provider: &impl Provider, body: &Value, deadline: Instant) -> Va
     }
 }
 
-async fn serve_one(server: &mut Server, provider: &impl Provider) -> io::Result<()> {
-    let Some(request) = server.recv(Duration::from_secs(1))? else {
+/// Answers one question. The talk's come first: one that comes while the thinking's is looked up
+/// takes its place, and the thinking is told `busy`.
+async fn serve_one(
+    server: &mut Server,
+    provider: &impl Provider,
+    thinking: impl Fn(&Request) -> bool,
+) -> io::Result<()> {
+    let Some(mut request) = server.recv(Duration::from_secs(1))? else {
         return Ok(());
     };
-    let deadline = request.deadline.min(Instant::now() + BUDGET);
-    let result = {
-        let lookup = answer(provider, &request.body, deadline);
-        tokio::pin!(lookup);
-        // Never queue a second query behind a slow relay. The bus reader is synchronous.
-        let mut poll = tokio::time::interval(Duration::from_millis(10));
-        loop {
-            tokio::select! {
-                biased;
-                result = &mut lookup => break result,
-                _ = poll.tick() => {
-                    if let Some(other) = server.recv(Duration::ZERO)? {
-                        let _ = server.reply(other, Ok(json!({"why":"busy"})));
+    let result = loop {
+        let deadline = request.deadline.min(Instant::now() + BUDGET);
+        let own = thinking(&request);
+        let looked = {
+            let lookup = answer(provider, &request.body, deadline);
+            tokio::pin!(lookup);
+            // Never queue a second query behind a slow relay. The bus reader is synchronous.
+            let mut poll = tokio::time::interval(Duration::from_millis(10));
+            loop {
+                tokio::select! {
+                    biased;
+                    result = &mut lookup => break Ok(result),
+                    _ = poll.tick() => {
+                        if let Some(other) = server.recv(Duration::ZERO)? {
+                            if own && !thinking(&other) {
+                                break Err(other);
+                            }
+                            let _ = server.reply(other, Ok(json!({"why":"busy"})));
+                        }
                     }
                 }
+            }
+        };
+        match looked {
+            Ok(result) => break result,
+            Err(talks) => {
+                let own = std::mem::replace(&mut request, talks);
+                let _ = server.reply(own, Ok(json!({"why":"busy"})));
             }
         }
     };
     let _ = server.reply(request, Ok(result));
     Ok(())
+}
+
+/// Whether the thinking asked, for itself.
+fn thinking(request: &Request) -> bool {
+    request.caller.unit.as_deref() == Some(THOUGHT.unit)
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -164,7 +191,7 @@ async fn main() -> io::Result<()> {
     let mut server = Server::bind_private(&Bus::new(root)?, SERVICE, TYPE, "search", CALLERS)?;
     eprintln!("pai-search: serving search/ask");
     loop {
-        serve_one(&mut server, &proxy).await?;
+        serve_one(&mut server, &proxy, thinking).await?;
     }
 }
 

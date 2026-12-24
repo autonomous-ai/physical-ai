@@ -2,16 +2,17 @@
 
 ## What it owns
 
-One quick web lookup at a time, for `pai-mind` and `pai-voice`, on the private service `search/ask`.
+One quick web lookup at a time, for `pai-mind`, `pai-voice` and `pai-thought`, on the private service `search/ask`.
 
 - **The answer's shape:** at most three results, each a title, a link and a short text, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
 - **The deadline:** a lookup is cut at 1.4 s, or sooner if the asker's own time runs out. A second question during a lookup gets `busy`; it never waits in a queue.
+- **Whose comes first:** someone waits for the answer of `pai-mind` or `pai-voice`, and nobody for the thinking's own. A question of the first two takes the place of one of `pai-thought`'s, which gets `busy`.
 
 It keeps nothing between questions.
 
 ## What it never does
 
-- It does not decide when to search, or put the answer into words. That is the asker, `pai-mind` or `pai-voice`.
+- It does not decide when to search, or put the answer into words. That is the asker.
 - It does not reach the internet itself or hold the relay's key. It asks the proxy in `pai-cloud`, on the same computer.
 - It does not do long research. That is `pai-tasks`.
 - It does not look things up in the lamp's own memory. That is `pai-memory`.
@@ -30,7 +31,7 @@ No topic.
 
 | It answers | Asked by |
 |---|---|
-| `search/ask` | `pai-mind`, `pai-voice` |
+| `search/ask` | `pai-mind`, `pai-thought`, `pai-voice` |
 
 ## Its code and tests
 
@@ -62,7 +63,7 @@ It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl
 pai-bus --root BUS services                # `search/ask` is in the list
 ```
 
-That is all it can show alone. It answers only `pai-mind` and `pai-voice`, so `pai-bus call` from your shell is refused, and a real result needs the proxy in `pai-cloud` (port 7741) with the relay's key. To see whole lookups with no key, run its tests, which bring their own stand-in proxy. From `os/`:
+That is all it can show alone. It answers only those three, so `pai-bus call` from your shell is refused, and a real result needs the proxy in `pai-cloud` (port 7741) with the relay's key. To see whole lookups with no key, run its tests, which bring their own stand-in proxy. From `os/`:
 
 ```sh
 cargo test --locked -p pai-search

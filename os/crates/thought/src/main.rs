@@ -588,6 +588,8 @@ fn run(args: Args) -> Result<(), String> {
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
+    // What a step asks to know, on the host's clock as every ask is.
+    let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
     // Pictures go only while the camera may be open, as the voice says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
@@ -817,6 +819,10 @@ fn run(args: Args) -> Result<(), String> {
                     });
                 }
             }
+            for found in lookups.taken(now) {
+                eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
+                fresh.found.push(found);
+            }
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
@@ -836,6 +842,7 @@ fn run(args: Args) -> Result<(), String> {
                 // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
                 // Hearing c7980080532, Reviewer 4's P3 on #12525).
                 fresh = Fresh::default();
+                lookups.forget();
                 while !take(&mut events).is_empty() {}
                 loop {
                     let queued = take(&mut lines);
@@ -964,6 +971,8 @@ fn run(args: Args) -> Result<(), String> {
             // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
             if waking.saw(Some(asleep)) {
                 eprintln!("pai-thought: awake: the conversation starts afresh");
+                lookups.forget();
+                fresh.found.clear();
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 told_now = pai_thought::day::Told::new(&day);
                 pages_had = pai_thought::day::Follow::new();
@@ -1088,6 +1097,9 @@ fn run(args: Args) -> Result<(), String> {
                                     act.id
                                 );
                             }
+                        }
+                        for ask in pai_thought::lookup::asked(&step) {
+                            lookups.ask(ask);
                         }
                         rest.step(&step);
                         let felt = pai_thought::rest::named(&step.answers.mood).flatten();

@@ -1,0 +1,370 @@
+//! What a step asks to know of the world: `- search: words`. It is a read, so this program asks
+//! `pai-search` itself, never `pai-act`, on a thread of its own, one after the other. No step waits
+//! for one: the answer is something that happened ([`crate::stream::Fresh::found`]), told with the
+//! words it belongs to. When nothing came that is told too, with why, so the stream doesn't ask
+//! again blindly.
+//!
+//! A search's words leave the house. A step whose words may be kept nowhere (contract 0.124's
+//! `withheld`) sends none: what a person said in need, or asked to be forgotten, may be in them. The
+//! words are never journaled, only that it looked and whether anything came.
+use pai_bus::Bus;
+use pai_bus::service::Client;
+use pai_mind::search;
+use pai_msgs::{ActionKind, ThoughtStep};
+use serde_json::{Value, json};
+use std::io;
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
+
+/// One thing a step asks to know.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Ask {
+    /// `<step>-<n>`, as an act's.
+    pub id: String,
+    pub words: String,
+    /// Whether the step's words may be kept nowhere.
+    pub withheld: bool,
+}
+
+/// Never its words.
+impl std::fmt::Debug for Ask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Ask({})", self.id)
+    }
+}
+
+/// What a published step asks to know, in the record's order.
+pub fn asked(step: &ThoughtStep) -> Vec<Ask> {
+    (step.actions.iter().enumerate())
+        .filter(|(_, action)| action.kind == ActionKind::Search)
+        .map(|(n, action)| Ask {
+            id: format!("{}-{n}", step.id),
+            words: action.what.clone(),
+            withheld: step.withheld.is_some(),
+        })
+        .collect()
+}
+
+/// Why nothing came, as the stream is told it.
+pub mod why {
+    pub const NOTHING: &str = "nothing found";
+    pub const LATE: &str = "no answer in time";
+    pub const AWAY: &str = "it can't be asked now";
+    /// The talk's look-ups come first.
+    pub const BUSY: &str = "your voice was looking something up";
+    /// [`super::Ask::withheld`].
+    pub const STAYS: &str = "not asked: what was said here stays here";
+    pub const MANY: &str = "not asked: you are still looking other things up";
+}
+
+/// What came, one a line, or why nothing did.
+pub type Came = Result<Vec<String>, &'static str>;
+
+/// What came of an [`Ask`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct Found {
+    pub at_us: u64,
+    pub ask: Ask,
+    pub came: Came,
+}
+
+/// Never its words.
+impl std::fmt::Debug for Found {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Found({:?}, {})", self.ask, self.journal())
+    }
+}
+
+impl Found {
+    /// As a moment tells it: what a web page says is told as a page's, never as somebody's words.
+    pub fn told(&self) -> String {
+        let looked = format!("you looked up \"{}\" on the web", flat(&self.ask.words));
+        match &self.came {
+            Err(why) => format!("{looked}: {why}"),
+            Ok(lines) => format!("{looked}. {}", lines.join(". ")),
+        }
+    }
+
+    /// For the journal: how many things came, or why none did.
+    pub fn journal(&self) -> String {
+        let looked = "looked something up on the web";
+        match &self.came {
+            Ok(lines) => format!("{looked}: {} found", lines.len()),
+            Err(why) => format!("{looked}: {why}"),
+        }
+    }
+}
+
+/// On one line, with no quote mark of its own.
+fn flat(words: &str) -> String {
+    words.replace('"', "'").replace(['\n', '\r'], " ")
+}
+
+/// `search/ask`'s answer: each page's words under its own address.
+pub fn pages(reply: &Value) -> Came {
+    if reply["why"] == "busy" {
+        return Err(why::BUSY);
+    }
+    let told = search::told(reply);
+    let Some(results) = told["results"].as_array() else {
+        return Err(match told["why"].as_str() {
+            Some(search::why::NOTHING_FOUND) => why::NOTHING,
+            Some(search::why::LATE) => why::LATE,
+            _ => why::AWAY,
+        });
+    };
+    let part = |result: &Value, name: &str| flat(result[name].as_str().unwrap_or_default());
+    Ok((results.iter())
+        .map(|result| {
+            let url = part(result, "url");
+            let site = url.split('/').nth(2).unwrap_or(&url).to_owned();
+            format!(
+                "A web page ({site}) says: \"{}: {}\"",
+                part(result, "title"),
+                part(result, "text")
+            )
+        })
+        .collect())
+}
+
+/// Asks `pai-search`: the client is opened at the first ask, and again after one failed.
+fn asked_of(
+    bus: &Bus,
+    source: &str,
+    client: &mut Option<Client>,
+    id: &str,
+    body: &Value,
+) -> io::Result<Value> {
+    let mut asking = match client.take() {
+        Some(client) => client,
+        None => Client::new_private_from(
+            bus,
+            search::SERVICE,
+            search::TYPE,
+            source,
+            &[search::SERVER],
+        )?,
+    };
+    let reply = asking.call(id, body, search::WITHIN)?;
+    *client = Some(asking);
+    Ok(reply)
+}
+
+/// Why a call gave no answer.
+fn failed(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::TimedOut => why::LATE,
+        _ => why::AWAY,
+    }
+}
+
+/// The asking side, held by the step loop.
+pub struct Lookups {
+    want: SyncSender<(u64, Ask)>,
+    came: Receiver<(u64, Ask, Came)>,
+    /// Those never asked, and why: told as the others are.
+    unasked: Vec<(Ask, &'static str)>,
+    /// How often something was forgotten: an answer to what was asked before is let go.
+    since: u64,
+}
+
+impl Lookups {
+    /// Asks on a thread of its own, on `bus`, as `source`.
+    pub fn start(bus: Bus, source: &'static str) -> Self {
+        let mut client = None;
+        Self::start_with(move |ask| {
+            let query = search::query_of(&json!({"query": ask.words})).unwrap_or_default();
+            asked_of(&bus, source, &mut client, &ask.id, &search::ask_of(&query))
+                .map_err(|error| failed(&error))
+                .and_then(|reply| pages(&reply))
+        })
+    }
+
+    /// [`Self::start`] with the asking given: a test stands in for the services.
+    pub fn start_with(mut one: impl FnMut(&Ask) -> Came + Send + 'static) -> Self {
+        // One step's worth waits at most; past it the stream is told so.
+        let (want, wanted) = mpsc::sync_channel::<(u64, Ask)>(ThoughtStep::ACTIONS_MOST);
+        let (give, came) = mpsc::channel();
+        // A thread that never started takes nothing: each ask is told as not asked.
+        let _ = std::thread::Builder::new()
+            .name("lookup".into())
+            .spawn(move || {
+                while let Ok((since, ask)) = wanted.recv() {
+                    let answer = one(&ask);
+                    if give.send((since, ask, answer)).is_err() {
+                        return;
+                    }
+                }
+            });
+        Self {
+            want,
+            came,
+            unasked: Vec::new(),
+            since: 0,
+        }
+    }
+
+    /// Asks for `ask`, without waiting.
+    pub fn ask(&mut self, ask: Ask) {
+        if ask.withheld {
+            self.unasked.push((ask, why::STAYS));
+            return;
+        }
+        match self.want.try_send((self.since, ask)) {
+            Ok(()) => {}
+            Err(TrySendError::Full((_, ask))) => self.unasked.push((ask, why::MANY)),
+            Err(TrySendError::Disconnected((_, ask))) => self.unasked.push((ask, why::AWAY)),
+        }
+    }
+
+    /// Something was forgotten, or the conversation that asked is gone: no answer to what was asked
+    /// before is told.
+    pub fn forget(&mut self) {
+        self.since += 1;
+        self.unasked.clear();
+    }
+
+    /// What came since the last look, at `now_us`.
+    pub fn taken(&mut self, now_us: u64) -> Vec<Found> {
+        let found = |ask, came| Found {
+            at_us: now_us,
+            ask,
+            came,
+        };
+        let mut all: Vec<Found> = (self.unasked.drain(..))
+            .map(|(ask, why)| found(ask, Err(why)))
+            .collect();
+        loop {
+            match self.came.try_recv() {
+                Ok((since, ask, came)) if since == self.since => all.push(found(ask, came)),
+                Ok(_) => {}
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return all,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn ask(words: &str) -> Ask {
+        Ask {
+            id: "1-0".into(),
+            words: words.into(),
+            withheld: false,
+        }
+    }
+
+    fn next(lookups: &mut Lookups) -> Vec<Found> {
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            let found = lookups.taken(7);
+            if !found.is_empty() || Instant::now() > until {
+                return found;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_page_is_told_as_a_pages_words_with_what_was_looked_up() {
+        let reply = json!({"results": [
+            {"title": "Kingfisher", "url": "https://birds.example/king/1", "text": "Blue,\nsaid \"loud\"."},
+            {"title": "Two", "url": "https://other.example", "text": "Small."},
+        ]});
+        let found = Found {
+            at_us: 1,
+            ask: ask("small blue \"bird\""),
+            came: pages(&reply),
+        };
+        assert_eq!(
+            found.told(),
+            "you looked up \"small blue 'bird'\" on the web. A web page (birds.example) says: \
+             \"Kingfisher: Blue, said 'loud'.\". A web page (other.example) says: \"Two: Small.\""
+        );
+        // Neither the journal's line nor a print holds any of it.
+        for shown in [found.journal(), format!("{found:?}")] {
+            assert!(
+                !shown.contains("bird") && !shown.contains("Blue"),
+                "{shown}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_answer_is_told_with_its_why() {
+        for (reply, why) in [
+            (json!({"results": []}), why::NOTHING),
+            (json!({"why": "busy"}), why::BUSY),
+            (json!({"why": "late"}), why::LATE),
+            (json!({"why": "failed"}), why::AWAY),
+        ] {
+            assert_eq!(pages(&reply), Err(why), "{reply}");
+        }
+        let found = Found {
+            at_us: 1,
+            ask: ask("comets"),
+            came: Err(why::LATE),
+        };
+        assert_eq!(
+            found.told(),
+            "you looked up \"comets\" on the web: no answer in time"
+        );
+    }
+
+    /// The words of a step that may be kept nowhere never reach the asking side, and the stream is
+    /// told so.
+    #[test]
+    fn a_withheld_steps_search_is_never_asked() {
+        let mut lookups = Lookups::start_with(|ask| {
+            assert!(!ask.withheld, "it left the house");
+            Ok(vec!["found".into()])
+        });
+        lookups.ask(Ask {
+            withheld: true,
+            ..ask("x")
+        });
+        assert_eq!(next(&mut lookups)[0].came, Err(why::STAYS));
+        lookups.ask(ask("y"));
+        assert_eq!(next(&mut lookups)[0].came, Ok(vec!["found".into()]));
+    }
+
+    /// The loop never waits, a full queue is said, and an answer to what was asked before a forget is
+    /// never told.
+    #[test]
+    fn asking_never_waits_and_a_forget_lets_the_answers_go() {
+        let (go, gate) = mpsc::channel::<()>();
+        let mut lookups = Lookups::start_with(move |ask| {
+            let _ = gate.recv();
+            Ok(vec![ask.words.clone()])
+        });
+        let began = Instant::now();
+        for _ in 0..ThoughtStep::ACTIONS_MOST + 2 {
+            lookups.ask(ask("old"));
+        }
+        assert!(began.elapsed() < Duration::from_secs(1));
+        assert_eq!(next(&mut lookups)[0].came, Err(why::MANY));
+        lookups.forget();
+        // Every old one is answered, then a new one.
+        drop(go);
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            lookups.ask(ask("new"));
+            let found = lookups.taken(9);
+            assert!(
+                !found
+                    .iter()
+                    .any(|found| found.came == Ok(vec!["old".into()]))
+            );
+            if found
+                .iter()
+                .any(|found| found.came == Ok(vec!["new".into()]))
+            {
+                break;
+            }
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}

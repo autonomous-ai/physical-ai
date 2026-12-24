@@ -7763,6 +7763,7 @@ What kind of act an action is, and so which actor `pai-choice` asks.
 | `call` | A setting, or another act of `pai-actions`' own (stage 1, seam 1): `actions/call`. |
 | `withdraw` | Its asker no longer wants an act it asked (stage 1, seam 1): `what` is that act's own id. |
 | `stop` | A person's stop (contract 0.151): `what` is how it was asked, `said` or `touch`, and `ActRequest::said_us` when. |
+| `search` | Something to look up on the web (0.180): `search/ask`. |
 
 <a id="type-actionreason"></a>
 

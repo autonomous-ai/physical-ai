@@ -6,6 +6,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
+- **What it wants to know:** a `search` on the web, which it asks for itself. What came is told to a later step.
 - **Whether a line it heard was meant for the lamp,** as the model reads it, on `thought/listening`.
 - **The feeling held, and awake or asleep,** on `mood/state`. Sleep is parked in the code today: the lamp is always awake, though [brain-v3.md](../brain-v3.md) still describes the sleep rule.
 - **Its own notes of what it saw today,** in words, kept for one day.
@@ -60,6 +61,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-eyes` |
 | `memory/page` | `pai-memory` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
+| `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
 
 ## Its code and tests

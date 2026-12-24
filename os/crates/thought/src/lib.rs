@@ -9,6 +9,7 @@ pub mod describe;
 pub mod door;
 pub mod find;
 pub mod glimpse;
+pub mod lookup;
 pub mod moment;
 pub mod record;
 pub mod rest;
