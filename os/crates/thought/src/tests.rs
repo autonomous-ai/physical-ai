@@ -136,6 +136,9 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .collect();
     assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
     assert_eq!(sad.actions[2].kind, Kind::Talk);
+    // Beside them the moment is kept for good: without an example the model hardly ever kept one.
+    assert_eq!(sad.actions[3].kind, Kind::Note);
+    assert_eq!(sad.actions[3].args["keep"], true);
     // A step where a curious kid would do nothing takes no action.
     let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
