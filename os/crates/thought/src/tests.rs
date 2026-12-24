@@ -1808,14 +1808,41 @@ fn a_record_says_what_it_attends_to() {
         "Thing: the mug by his hand.",
         "thing the mug by his hand",
     ] {
-        assert_eq!(read(line), Some(On(Thing, mug.clone())), "{line}");
+        assert_eq!(read(line), Some(On(Thing, mug.clone(), None)), "{line}");
     }
-    assert_eq!(read("person"), Some(On(Person, None)));
-    let him = On(Person, Some("him, typing".into()));
+    assert_eq!(read("person"), Some(On(Person, None, None)));
+    let him = On(Person, Some("him, typing".into()), None);
     assert_eq!(read("person, him, typing"), Some(him));
-    assert_eq!(read("nothing."), Some(On(Nothing, None)));
+    assert_eq!(read("nothing."), Some(On(Nothing, None, None)));
     assert_eq!(read("still, the mug"), Some(Still));
-    for line in ["", "thing", "things on the desk", "(what you look at)"] {
+    for line in [
+        "",
+        "none",
+        "thing",
+        "things on the desk",
+        "(what you look at)",
+    ] {
+        assert_eq!(read(line), None, "{line}");
+    }
+    // Where the thing is, in thousandths of the picture; the word `thing` may be left out then.
+    let placed = |name: &str, x, y| {
+        let at = pai_msgs::Place { x, y };
+        Some(On(Thing, Some(name.to_owned()), Some(at)))
+    };
+    let mug = placed("the mug by his hand", 0.463, 0.804);
+    assert_eq!(read("thing, the mug by his hand, 463 804"), mug);
+    assert_eq!(read("the mug by his hand, 463, 804."), mug);
+    assert_eq!(read("the plant 0 1000"), placed("the plant", 0.0, 1.0));
+    // A person has their face, and no place; one named without the word `person` is no thing.
+    let him = Some(On(Person, Some("him".to_owned()), None));
+    assert_eq!(read("person, him, 500 300"), him);
+    for line in [
+        "him, typing",
+        "the mug, 463 1804",
+        "the mug, 463",
+        "463 804",
+        "thing, 463 804",
+    ] {
         assert_eq!(read(line), None, "{line}");
     }
     // It is no answer of the ten, and a record without it reads as before.
@@ -1843,7 +1870,7 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
         lines.map(|line| RECORD.replace("actions:", &format!("attending: {line}\nactions:")));
     let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let mut said = Vec::new();
+    let (mut said, mut again) = (Vec::new(), Vec::new());
     for at in 1..=8 {
         let out = stream.poll(at * 1_000_000, &awake(), Fresh::default());
         for out in &out {
@@ -1852,6 +1879,7 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
             said.push(step.attends.clone().map(|on| (on.to, on.what, on.since_us)));
             // The topic says the same, without the words.
             let held = stream.attends().map(|held| (held.to, held.since_us));
+            again.push(stream.attends().and_then(|held| held.said_at_us));
             let step = step.attends.as_ref().map(|on| (on.to, on.since_us));
             assert_eq!(held, step);
         }
@@ -1871,6 +1899,10 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
             Some((Nothing, None, 7_000_000)),
         ]
     );
+    // When it was last said moves on with `still` and with the same one named again, and a step
+    // without the line leaves it.
+    let s = |at: u64| Some(at * 1_000_000);
+    assert_eq!(again, [None, None, s(3), s(4), s(4), None, None]);
     stream.afresh("opening".into());
     assert_eq!(stream.attends(), None);
     // The model isn't told of it yet.

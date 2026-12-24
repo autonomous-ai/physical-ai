@@ -594,10 +594,12 @@ still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for
 What the lamp attends to when nothing asks for its head (`attends.rs`, `pai_msgs::ThoughtAttends`,
 contract 0.143): `person`, `thing` or `nothing`, from a step's `attending` line (`record.rs`). It is
 held from the step that named it until a step names another; `still`, or the same one in the same
-words, goes on with its first time. A step without the line changes nothing, and neither does a line
+words, goes on with its first time, and `said_at_us` says when the newest step that did began. A line
+that ends in a place in thousandths of the newest picture (`the mug, 463 804`) is a thing with or without the
+word `thing`, and `at` carries the place (0.134). A step without the line changes nothing, and neither does a line
 that can't be read. A wake and a forget end it, and it isn't said while the stream can't think. Which
 thing it is, in the model's words, is on `thought/step` (`attends.what`) alone. **The opening doesn't
-teach the line yet,** and no program reads the topic yet.
+teach the line yet,** and `pai-attention` reads the topic.
 
 ## `thought/step`
 

@@ -2731,6 +2731,14 @@ fn a_thought_attends_is_kept_and_has_no_words() {
         };
         assert!(wrong.check().is_err(), "{wrong:?}");
     }
+    // Said again by a later step, never by an earlier one.
+    for (said_at_us, right) in [(Some(9), true), (Some(4), false)] {
+        let again = ThoughtAttends {
+            said_at_us,
+            ..read.clone()
+        };
+        assert_eq!(again.check().is_ok(), right, "{again:?}");
+    }
     // Where the thing is, in that picture alone (0.134).
     let at = |x: f32, y: f32| Some(pai_msgs::Place { x, y });
     let placed = ThoughtAttends {

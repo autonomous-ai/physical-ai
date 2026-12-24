@@ -269,10 +269,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Ok(said) if said.check().is_ok() => {
                     // Both on the stream's own clock, so the age is right on
                     // any other.
-                    let age = said
-                        .seen_at_us
-                        .map(|seen| message.header.at_us.saturating_sub(seen));
-                    attention.attends_aged(&said, age, now());
+                    let ago = |at: u64| message.header.at_us.saturating_sub(at);
+                    let chosen = ago(said.said_at_us.unwrap_or(said.since_us));
+                    attention.attends_aged(&said, said.seen_at_us.map(ago), Some(chosen), now());
                     true
                 }
                 _ => false,

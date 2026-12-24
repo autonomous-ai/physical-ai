@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{AttendsTo, MindTalk, ThoughtStep};
+use pai_msgs::{AttendsTo, MindTalk, Place, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -29,19 +29,43 @@ pub struct Record {
 }
 
 /// What a step's `attending` line says.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Attending {
     /// The same as before.
     Still,
-    /// This, and which one: always named for a thing, never for nothing.
-    On(AttendsTo, Option<String>),
+    /// This, and which one: always named for a thing, never for nothing. And where a thing is in
+    /// the newest picture, if the line says.
+    On(AttendsTo, Option<String>, Option<Place>),
+}
+
+/// A line that ends in a place, `the mug, 463 804`: how far from the picture's left and from its
+/// top, in thousandths of it. What stands before it, and the place.
+fn placed(text: &str) -> Option<(&str, Place)> {
+    let number = |text: &str| -> Option<(usize, f32)> {
+        let before = text.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let thousandths: u16 = text[before..].parse().ok()?;
+        (thousandths <= 1_000).then(|| (before, f32::from(thousandths) / 1_000.0))
+    };
+    let apart = |text: &str| text.trim_end_matches([' ', ',']).len();
+    let text = text.trim_end_matches(['.', ' ']);
+    let (before, y) = number(text)?;
+    let between = apart(&text[..before]);
+    let (name, x) = number(&text[..between])?;
+    let end = apart(&text[..name]);
+    (between < before && end < name).then(|| (&text[..end], Place { x, y }))
 }
 
 /// The `attending` line: its first word is `person`, `thing`, `nothing` or `still`, and the rest says
-/// which one. `None` for any other word and for a thing without its name: that changes nothing, as a
-/// mood that names no feeling does.
+/// which one. A line with any other first word that ends in a place is a thing too, by its name: only
+/// a thing is given a place, and the model leaves the word out (Builder 4's count on #12872).
+/// `None` for any other line and for a thing without its name: that changes nothing, as a mood that
+/// names no feeling does.
 fn attending(text: &str) -> Option<Attending> {
-    let text = cut(text);
+    let whole = cut(text);
+    let (text, at) = match placed(&whole) {
+        Some((text, at)) => (text, Some(at)),
+        None => (whole.as_str(), None),
+    };
     let word = (text.find(|c: char| !c.is_ascii_alphabetic())).unwrap_or(text.len());
     let (word, which) = text.split_at(word);
     let which = which
@@ -53,9 +77,13 @@ fn attending(text: &str) -> Option<Attending> {
     let which = (!which.is_empty()).then(|| which.to_owned());
     match word.to_ascii_lowercase().as_str() {
         "still" => Some(Attending::Still),
-        "person" => Some(Attending::On(AttendsTo::Person, which)),
-        "thing" if which.is_some() => Some(Attending::On(AttendsTo::Thing, which)),
-        "nothing" => Some(Attending::On(AttendsTo::Nothing, None)),
+        "person" => Some(Attending::On(AttendsTo::Person, which, None)),
+        "thing" if which.is_some() => Some(Attending::On(AttendsTo::Thing, which, at)),
+        "nothing" => Some(Attending::On(AttendsTo::Nothing, None, None)),
+        "" | "thing" => None,
+        _ if at.is_some() && !text.chars().any(char::is_control) => {
+            Some(Attending::On(AttendsTo::Thing, Some(text.to_owned()), at))
+        }
         _ => None,
     }
 }

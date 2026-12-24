@@ -41,6 +41,7 @@ mod tests {
             step: "r1-1".into(),
             to: AttendsTo::Thing,
             since_us: 5,
+            said_at_us: None,
             seen_at_us: Some(4),
             at: None,
         };
