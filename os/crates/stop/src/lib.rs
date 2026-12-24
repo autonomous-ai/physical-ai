@@ -35,6 +35,10 @@ pub const ITS_VOICE_LASTS_US: u64 = 1_500_000;
 /// A word's score counts from here in the journal, though it is not said:
 /// one played run then shows what every bar would have heard.
 pub const NEAR: f32 = 0.5;
+/// The same while the lamp speaks. Its voice hides a word: two real "stop"s
+/// over a story left no trace from [`NEAR`] (24 Dec, #12464), so the journal
+/// couldn't say whether they were faint or not listened to.
+pub const NEAR_OVER_ITS_VOICE: f32 = 0.3;
 /// Two grids of 80 ms steps, 40 ms apart: over 20 of the Mac's voices a
 /// bare "Wait." reached the bar for 12, and for 4 with one grid.
 pub const STEP_MS: usize = 40;
@@ -80,8 +84,8 @@ fn bar(spoke_us: Option<u64>, acts: bool, now_us: u64) -> f32 {
     }
 }
 
-/// The best score of each run that stays from [`NEAR`] to under the bar, for
-/// the journal alone.
+/// The best score of each run that stays from [`NEAR`], or over its voice
+/// from [`NEAR_OVER_ITS_VOICE`], to under the bar, for the journal alone.
 #[derive(Default)]
 pub struct Nears {
     best: f32,
@@ -92,13 +96,18 @@ impl Nears {
     /// A step's score, and the bar at that step: a run's best, once it is
     /// over and never reached the bar.
     pub fn score(&mut self, score: f32, least: f32) -> Option<f32> {
-        if score >= NEAR {
+        let from = if least <= LEAST_OVER_ITS_VOICE {
+            NEAR_OVER_ITS_VOICE
+        } else {
+            NEAR
+        };
+        if score >= from {
             self.best = self.best.max(score);
             self.reached |= score >= least;
             return None;
         }
         let run = std::mem::take(self);
-        (run.best >= NEAR && !run.reached).then_some(run.best)
+        (run.best > 0.0 && !run.reached).then_some(run.best)
     }
 }
 
@@ -243,6 +252,17 @@ mod tests {
         assert_eq!(nears.score(0.8, LEAST_OVER_ITS_VOICE), None);
         assert_eq!(nears.score(0.8, LEAST), None);
         assert_eq!(nears.score(0.1, LEAST), None);
+    }
+
+    #[test]
+    fn a_faint_word_is_near_only_over_the_lamps_voice() {
+        for (least, near) in [(LEAST_OVER_ITS_VOICE, Some(0.35)), (LEAST, None)] {
+            let mut nears = Nears::default();
+            let said = [0.1, 0.35, 0.32, 0.1]
+                .iter()
+                .find_map(|&s| nears.score(s, least));
+            assert_eq!(said, near);
+        }
     }
 
     #[test]

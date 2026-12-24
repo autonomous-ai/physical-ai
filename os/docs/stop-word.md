@@ -714,7 +714,8 @@ stop model; the offline replay example below still does.
   (3 an hour of a clean generated voice at 0.9, above), and its own word
   when the voice gives a reply's text only after its sound.
 - **The journal** has each hearing's score, each of its own words', and the
-  best of each run from 0.5 that never reached the bar, never a word of what was
+  best of each run from 0.5 (0.3 while the lamp speaks) that never reached the
+  bar with what the lamp was doing, never a word of what was
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.
