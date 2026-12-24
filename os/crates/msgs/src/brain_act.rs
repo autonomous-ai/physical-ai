@@ -4,7 +4,7 @@
 //! 23 Dec 2026). `act/request` itself is beside the stream's step, in
 //! `brain_thought.rs`.
 use crate::brain_v3::check_id;
-use crate::{ActFrom, ActionKind, Invalid, invalid};
+use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -126,6 +126,12 @@ pub struct ActNow {
     pub head: ActQueue,
     pub voice: ActQueue,
     pub skills: ActQueue,
+    /// The last `stand` or `fold` that was done, with who asked it and since when it has stood
+    /// (contract 0.119), so that the lamp's next thought knows a person chose it. None when it
+    /// isn't known: none yet since `pai-act` started. The body may have folded for its own safety
+    /// since, so a reader tells it only while `body/posture` agrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture: Option<ActHeld>,
 }
 
 /// One device's turn, and those waiting behind it, the next first.
@@ -154,6 +160,19 @@ pub struct ActHeld {
 }
 
 impl ActNow {
+    /// The move that is why the body stands as it does, `stand` (`standing` or `folded`):
+    /// [`Self::posture`], which `pai-act` forgets once the body is the other way.
+    pub fn why_so(&self, stand: &str) -> Option<&ActHeld> {
+        let so = match stand {
+            "standing" => BodyMoveRequest::STAND,
+            "folded" => BodyMoveRequest::FOLD,
+            _ => return None,
+        };
+        self.posture
+            .as_ref()
+            .filter(|last| last.what.as_deref() == Some(so))
+    }
+
     pub const TYPE: &str = "pai_msgs/ActNow";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/now";
@@ -174,6 +193,17 @@ impl ActNow {
         for queue in [&self.head, &self.voice, &self.skills] {
             for act in queue.now.iter().chain(&queue.waiting) {
                 act.check()?;
+            }
+        }
+        if let Some(posture) = &self.posture {
+            posture.check()?;
+            let named = [BodyMoveRequest::STAND, BodyMoveRequest::FOLD];
+            if !posture
+                .what
+                .as_deref()
+                .is_some_and(|what| named.contains(&what))
+            {
+                return invalid("posture is a stand or a fold".into());
             }
         }
         Ok(())

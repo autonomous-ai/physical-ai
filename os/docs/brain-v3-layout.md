@@ -80,15 +80,17 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.116 | facts reach the model with their age | stage 1, seam 4 | core-loop-m2, Mood | #12830 | yes |
 | 0.117 | a request whose words come back after a newer sound has begun is still asked, as itself: `earlier` on `mind/hear`, `also` on `mind/decision` | stage 1, seam 2 | Hearing | #12835 | yes |
 | 0.118 | the skills' list says what each skill takes, and which values | I | Quiet | #12832 | no |
-| 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet | the lines are read; not built | no |
+| 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet, Builder #2 | both halves built and joined; group 19 | no |
 | 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | both halves built; the group after #12830 | yes |
 | 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
 | 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
-| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | Builder 2b's half built; the group after #12830 | in part |
-| 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | the lines are being read | no |
-| 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | the lines are being written | no |
+| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | both halves built; groups 18 and 19 | yes |
+| 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | the keeper, the talker's and `pai-act`'s rows in group 19; the stream's to come | in part |
+| 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | built: the eyes, the aim and the body; group 19 | yes |
+| 0.128 | a "stop" takes what somebody or something set going, never the lamp's own breath: `pai-call` reads `body/now` and `body/lease` in place of `moving` | stage 1, seam 2 | first-hey | built; group 19 | no |
+| 0.131 | `cut.unheard` on `mind/hear`: nobody heard the answer to the line before, so the model is told what that line was and what was already asked for it | stage 1, seam 2 | Hearing | built; group 20 | no |
 
-The next free number is 0.126: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.133 (0.126, 0.127, 0.129, 0.130 and 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 

@@ -279,8 +279,9 @@ pub const CALLED: Clip = Clip {
 /// degrees of the base, 9 of the head down; a glance's five read as nothing
 /// in the PM's film, #12464 24 Dec), and held over a second, so its eyes get
 /// a picture of it. The base's farthest is under `face_look`'s 240, at its
-/// pace. Up has no such look: a standing head has no room above it.
-pub(crate) static LOOKS_AT: [Clip; 3] = [
+/// pace. A standing head has no room above it, so the arm makes the look up
+/// ([`up`]).
+pub(crate) static LOOKS_AT: [Clip; 4] = [
     Clip {
         name: "look_left",
         step_ms: 100,
@@ -295,6 +296,11 @@ pub(crate) static LOOKS_AT: [Clip; 3] = [
         name: "look_down",
         step_ms: 100,
         frames: &look_at(0, 100),
+    },
+    Clip {
+        name: "look_up",
+        step_ms: 100,
+        frames: &up(),
     },
 ];
 
@@ -345,6 +351,29 @@ pub(crate) static LEAN: Clip = Clip {
     frames: &lean(),
 };
 
+/// `body/move`'s `stand` and `fold` (contract 0.119): not clips to play, but the arm's own way up
+/// or down, asked as any move is and over once the lamp is there ([`is_posture`]).
+pub(crate) static STAND: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::STAND,
+    step_ms: 100,
+    frames: &[[0; 5]; 2],
+};
+/// See [`STAND`].
+pub(crate) static FOLD: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::FOLD,
+    ..STAND
+};
+
+/// The one of [`STAND`] and [`FOLD`] with this name.
+pub(crate) fn posture(name: &str) -> Option<&'static Clip> {
+    [&STAND, &FOLD].into_iter().find(|clip| clip.name == name)
+}
+
+/// Whether it is [`STAND`] or [`FOLD`] itself, not a sent move of that name.
+pub(crate) fn is_posture(clip: &'static Clip) -> bool {
+    std::ptr::eq(clip, &STAND) || std::ptr::eq(clip, &FOLD)
+}
+
 /// The lean's frame from which a newer move may take over
 /// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
 /// lean played at another pace hands over at the same share of it.
@@ -391,6 +420,31 @@ const fn look_at(axis: usize, reach: i16) -> [[i16; 5]; 25] {
     while i < ease.len() {
         frames[i][axis] = reach * ease[i] / 10;
         frames[24 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// A look up: the elbow opens, which tilts the camera up and lifts the head,
+/// while the shoulder comes forward under it, so the lamp stretches up and
+/// does not lean back. By the lamp's own geometry (`aim::camera`) that is
+/// about 8 degrees from the stand with no help from the head, and the head
+/// adds what little it has. Out over 0.8 s, there for 1.2, back over 0.8:
+/// the arm carries the head, so it takes a little longer than a turn.
+const fn up() -> [[i16; 5]; 29] {
+    const EASE: [i16; 9] = [0, 4, 15, 32, 50, 68, 85, 96, 100];
+    let mut frames = [[0i16; 5]; 29];
+    let mut i = 0;
+    while i < 15 {
+        let ease = if i < EASE.len() { EASE[i] } else { 100 };
+        frames[i] = [
+            -40 * ease / 100,
+            0,
+            0,
+            45 * ease / 100,
+            (140 * ease as i32 / 100) as i16,
+        ];
+        frames[28 - i] = frames[i];
         i += 1;
     }
     frames

@@ -2298,6 +2298,8 @@ fn stand_in_voice(
     if real_voice {
         return None;
     }
+    // What it says is taken from the voice's own unit alone, on Linux by this process's row.
+    pai_sim::units::standing_in("pai-voice.service", "root");
     let (say, bus) = (say.to_owned(), bus.clone());
     Some(spawn_named("say socket", move || {
         if let Err(error) = voice::serve_say_in(&say, &bus, for_expression, scene) {
