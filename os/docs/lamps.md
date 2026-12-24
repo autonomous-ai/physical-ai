@@ -39,6 +39,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 4. A second before the start the one who invited closes it and tells each lamp who is in. From then on each has the plan on `lamps/plan`.
 5. At the start time each lamp's `pai-act` begins its own acts, by its own clock.
 
+- **A lost end.** A plan's acts begin at its start or not at all, and no claim lasts more than 30 s. A plan still agreed 30 s after its start (a lost `robot/outcome`, `pai-act` gone) is closed by `pai-lamps` itself: `off`, why `no_outcome`, since what happened isn't known.
 - **Stopping.** Any lamp that is in can stop it, and the others are told. A person's stop ends this lamp's part at once and never waits on the network. From agreed until off or over, `pai-call` takes a "stop" for the plan, though nothing moves yet.
 - **Two invite at once:** the lower code stays, and the other lamp may join it.
 - **At most eight lamps** are in one plan.
