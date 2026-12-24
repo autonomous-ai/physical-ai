@@ -190,15 +190,6 @@ pub fn for_instruction() -> Option<String> {
     from_environment()
 }
 
-/// The name to tell lines with, with [`owner_only`]; none without it, when
-/// the instruction has it.
-pub fn for_lines() -> Option<String> {
-    if !owner_only() {
-        return None;
-    }
-    from_environment()
-}
-
 /// Who a line is with as it is told, for whether the typed name is theirs.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InView<'a> {
@@ -269,18 +260,6 @@ pub fn told_from_bus(
 /// Said each time a line is told the typed name ([`told_from_bus`]).
 pub const TOLD_TO_OWNER_LINE: &str = "pai-voice: the typed setup name is told to this line: the owner's own known face, alone in view, is its person (PAI_PERSON_NAME_OWNER_ONLY)";
 
-/// Whether a line that begins now, with `person`, may be told the typed
-/// name: [`told_from_bus`]'s judgement, counted nowhere.
-pub fn may_tell_now(name: &str, bus: Option<&pai_bus::Bus>, person: Option<&str>) -> bool {
-    may_tell(
-        name,
-        InView {
-            person,
-            faces: bus.and_then(crate::known_faces::faces_in_view),
-        },
-    )
-}
-
 static OTHER_KNOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// A lone known face whose name isn't the typed one (the reviewer-lead's
@@ -302,156 +281,6 @@ fn other_known_face(
             "pai-voice: a lone known face not kept under the typed setup name was judged ({count} so far): it is not told the typed name; if it is the owner's, their face is kept under another name"
         )
     })
-}
-
-/// Where the typed name stands in the Live route's conversation (#2602,
-/// the reviewer's two P2s on #3050). A note is only kept by its open turn
-/// and written as the turn is committed; a turn given up before its End
-/// never writes it. So the name counts as told only once the service
-/// answers the line it went with, and until then the next eligible line is
-/// told it again. And whatever reached the conversation stays there, in
-/// it and in any connection resumed from it, until a fresh one: the
-/// session counts as holding the name from the moment it is offered, until
-/// that line is known to be given up before its End.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct LiveName {
-    /// The session and request of the newest line offered the name, its
-    /// input still open.
-    open: Option<(u64, u64)>,
-    /// The newest such line whose End was handed on: committed unless
-    /// given up while its End waited, so the name may be in the session.
-    ended: Option<(u64, u64)>,
-    /// The session the service answered such a line in.
-    told: Option<u64>,
-    /// The session whose conversation may hold the name.
-    held: Option<u64>,
-}
-
-thread_local! {
-    static LIVE: std::cell::Cell<LiveName> = const {
-        std::cell::Cell::new(LiveName { open: None, ended: None, told: None, held: None })
-    };
-    static FRESH_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-fn live(change: impl FnOnce(&mut LiveName)) {
-    LIVE.with(|cell| {
-        let mut now = cell.get();
-        change(&mut now);
-        cell.set(now);
-    });
-}
-
-/// Whether the open line `request` of Live session `session` is to be
-/// offered the name: not once an answer showed it told in this session,
-/// nor twice to the same line.
-pub fn live_may_offer(session: u64, request: u64) -> bool {
-    let now = LIVE.with(std::cell::Cell::get);
-    now.told != Some(session) && now.open != Some((session, request))
-}
-
-/// The name was given to the open line `request` as a note.
-pub fn live_offered(session: u64, request: u64) {
-    live(|now| {
-        now.open = Some((session, request));
-        now.held = Some(session);
-    });
-}
-
-/// The request of the line offered the name whose input is still open.
-pub fn live_open_offer() -> Option<u64> {
-    LIVE.with(std::cell::Cell::get)
-        .open
-        .map(|(_, request)| request)
-}
-
-/// The open line offered the name had its End handed on (`ended`), or was
-/// given up before it (not `ended`): its note was then never written, and
-/// the session holds the name only if an earlier line put it there.
-pub fn live_line_closed(request: u64, ended: bool) {
-    live(|now| {
-        let Some(open) = now.open.filter(|(_, open)| *open == request) else {
-            return;
-        };
-        now.open = None;
-        if ended {
-            now.ended = Some(open);
-        } else if now.told != Some(open.0) && now.ended.is_none_or(|(session, _)| session != open.0)
-        {
-            now.held = None;
-        }
-    });
-}
-
-/// The service answered `request` of `session`: a line it answers was
-/// committed, its note with it.
-pub fn live_answered(session: u64, request: u64) {
-    live(|now| {
-        if now.open == Some((session, request)) || now.ended == Some((session, request)) {
-            now.open = None;
-            now.ended = None;
-            now.told = Some(session);
-            now.held = Some(session);
-        }
-    });
-}
-
-/// A Live connection made: one resumed goes on with the conversation it
-/// resumed, the name in it included, under its new number; a fresh one
-/// holds nothing of it.
-pub fn live_connected(session: u64, resumed: bool) {
-    live(|now| {
-        *now = if resumed {
-            let held = now.held.is_some() || now.open.is_some() || now.ended.is_some();
-            LiveName {
-                open: None,
-                ended: None,
-                told: now.told.map(|_| session),
-                held: held.then_some(session),
-            }
-        } else {
-            LiveName::default()
-        };
-    });
-}
-
-/// Whether Live session `session`'s conversation may hold the name.
-pub fn live_holds(session: u64) -> bool {
-    LIVE.with(std::cell::Cell::get).held == Some(session)
-}
-
-/// Ask for the next Live connection to be opened fresh: the one now holds
-/// the name and a line it may not have is coming.
-pub fn open_fresh_live() {
-    FRESH_LIVE.with(|cell| cell.set(true));
-}
-
-/// Whether the connection being opened is to be fresh for the name; asked
-/// once.
-pub fn take_fresh_live() -> bool {
-    FRESH_LIVE.with(|cell| cell.replace(false))
-}
-
-/// The bus the Live route reads the faces and the room from for the name:
-/// the lamp's (`product`), or a test's own.
-pub fn bus_root(product: Option<&Path>) -> Option<std::path::PathBuf> {
-    #[cfg(test)]
-    if let Some(root) = BUS_FOR_TEST.with(|cell| cell.borrow().clone()) {
-        return Some(root);
-    }
-    product.map(Path::to_path_buf)
-}
-
-#[cfg(test)]
-thread_local! {
-    static BUS_FOR_TEST: std::cell::RefCell<Option<std::path::PathBuf>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// This thread's bus for [`bus_root`], for a test.
-#[cfg(test)]
-pub(crate) fn set_bus_for_test(root: Option<std::path::PathBuf>) {
-    BUS_FOR_TEST.with(|cell| *cell.borrow_mut() = root);
 }
 
 /// This thread's `PAI_PERSON_NAME`, for a test, so parallel tests never
@@ -1427,9 +1256,7 @@ mod tests {
             told,
             "owner's face"
         );
-        assert!(may_tell_now("Example Name", Some(&bus), Some(&owner)));
         assert_eq!(told_from_bus(name, Some(&bus), None), "", "unknown face");
-        assert!(!may_tell_now("Example Name", Some(&bus), None));
         assert_eq!(
             told_from_bus(name, Some(&bus), Some(&other)),
             "",
@@ -1450,71 +1277,22 @@ mod tests {
             told,
             "owner held through a gap"
         );
-        // Switch off ([`for_lines`] gives no name) or no bus: nothing.
+        // No name or no bus: nothing.
         assert_eq!(told_from_bus(None, Some(&bus), Some(&owner)), "");
         assert_eq!(told_from_bus(name, None, Some(&owner)), "");
-        assert!(!may_tell_now("Example Name", None, Some(&owner)));
         fs::remove_dir_all(root).unwrap();
-    }
-
-    /// The reviewer's first P2 on #3050: the name counts as told only once
-    /// the line it went with is answered; a line given up before its End
-    /// leaves it to the next line, and the session as it was.
-    #[test]
-    fn the_live_name_is_told_once_answered_and_offered_again_after_a_line_given_up() {
-        live_connected(5, false);
-        assert!(live_may_offer(5, 1) && !live_holds(5));
-        live_offered(5, 1);
-        assert!(!live_may_offer(5, 1), "the same line twice");
-        assert!(live_holds(5), "held from the offer");
-        // Given up before its End: never written.
-        live_line_closed(1, false);
-        assert!(!live_holds(5));
-        assert!(live_may_offer(5, 2));
-        // Offered, its End handed on, then answered: told.
-        live_offered(5, 2);
-        live_line_closed(2, true);
-        assert!(live_holds(5) && live_may_offer(5, 3), "not yet answered");
-        live_answered(5, 2);
-        assert!(live_holds(5) && !live_may_offer(5, 3), "answered: told");
-        // An answer to another line changes nothing.
-        live_connected(6, false);
-        live_offered(6, 4);
-        live_answered(6, 3);
-        assert!(live_may_offer(6, 5));
-        // Ended, then given up while its End waited: may be in the session.
-        live_line_closed(4, true);
-        live_offered(6, 5);
-        live_line_closed(5, false);
-        assert!(live_holds(6), "an earlier ended line may have put it there");
-        // A resumed connection keeps what the conversation holds; a fresh
-        // one nothing.
-        live_connected(7, true);
-        assert!(live_holds(7) && live_may_offer(7, 6));
-        live_answered(7, 6);
-        live_offered(7, 6);
-        live_answered(7, 6);
-        live_connected(8, true);
-        assert!(live_holds(8) && !live_may_offer(8, 7), "told, resumed");
-        live_connected(9, false);
-        assert!(!live_holds(9) && live_may_offer(9, 7), "fresh");
-        // The fresh flag is taken once.
-        open_fresh_live();
-        assert!(take_fresh_live() && !take_fresh_live());
     }
 
     /// #2602: with the switch, the name leaves the instruction for the
     /// lines; off, it stays in the instruction and no line is told it.
     #[test]
-    fn the_switch_moves_the_name_from_the_instruction_to_the_lines() {
+    fn the_switch_takes_the_name_out_of_the_instruction() {
         let path = file("owner-only", "Example Name\n".as_bytes());
         set_for_test(Some(path.clone()));
         set_owner_only_for_test(Some(false));
         assert_eq!(for_instruction().as_deref(), Some("Example Name"));
-        assert_eq!(for_lines(), None);
         set_owner_only_for_test(Some(true));
         assert_eq!(for_instruction(), None);
-        assert_eq!(for_lines().as_deref(), Some("Example Name"));
         set_owner_only_for_test(None);
         set_for_test(None);
         fs::remove_file(path).unwrap();

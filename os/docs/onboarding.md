@@ -2121,7 +2121,7 @@ window, its End goes on, so the words come back, and its answer is held: the
 turn ends `onboarding_sentence` as its finished words arrive, or as the first
 of an answer shows, its words or its audio. The second route
 (`PAI_VOICE_ROUTE=second`) never asks its model for a count-only line, so
-there is no answer; Gemini Live may begin one first. Nothing of it is played. It is done only on the voice's own
+there is no answer. It is done only on the voice's own
 evidence (`near.rs`, `sentence_judge`):
 
 - **heard with words**: its finished transcript has at least one word that

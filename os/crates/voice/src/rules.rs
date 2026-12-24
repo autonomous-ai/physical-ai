@@ -936,23 +936,15 @@ fn wait_handled(seen: u64) {
 mod tests {
     use super::*;
 
-    /// Both voice routes say the rules' fact on the bus (#5409): the second
-    /// route, the product's, started the memory but never `bus_on`, so
-    /// `memory/rules` stayed empty and pai-policy's `--rules` held nothing.
+    /// The voice's route says the rules' fact on the bus (#5409): it
+    /// started the memory but never `bus_on`, so `memory/rules` stayed empty
+    /// and pai-policy's `--rules` held nothing.
     #[test]
-    fn both_routes_say_the_rules_on_the_bus() {
-        for (route, source) in [
-            ("provider_worker", include_str!("provider_worker.rs")),
-            (
-                "second_provider/worker",
-                include_str!("second_provider/worker.rs"),
-            ),
-        ] {
-            assert!(
-                source.contains("crate::rules::bus_on(root, socket)"),
-                "{route}"
-            );
-        }
+    fn the_second_route_says_the_rules_on_the_bus() {
+        assert!(
+            include_str!("second_provider/worker.rs")
+                .contains("crate::rules::bus_on(root, socket)")
+        );
     }
 
     fn call(name: &str, args: Value) -> ToolCall {

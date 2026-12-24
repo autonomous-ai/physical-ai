@@ -209,12 +209,11 @@ fn the_endpoint_trial_config_adds_only_the_endpoint_flag() {
     );
 }
 
-/// The owner, 19 Oct 19:3x: a run is on the second route unless it names
-/// live. One without the second route's configuration is refused on the Mac,
-/// before anything starts on the lamp; one that names live (a comparison the
-/// first builder names on #1712) runs, and its record says live.
+/// A run is on the second route, the voice's only one. One without its
+/// configuration is refused on the Mac, before anything starts on the lamp,
+/// and so is one that names live, the route that was removed.
 #[test]
-fn a_run_is_on_the_second_route_unless_it_names_live() {
+fn a_run_is_on_the_second_route_and_one_that_names_live_is_refused() {
     let dir = common::Private::new("cfg");
     let mut config: Value =
         serde_json::from_str(&std::fs::read_to_string(sample()).unwrap()).unwrap();
@@ -233,14 +232,9 @@ fn a_run_is_on_the_second_route_unless_it_names_live() {
     config["voice_route"] = "live".into();
     std::fs::write(&path, config.to_string()).unwrap();
     let output = dry_run(&dir, &path);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let flags = report["backend"]["runtime_flags"].as_array().unwrap();
-    assert_eq!(flags[flags.len() - 2..], ["--voice-route", "live"]);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("--voice-route is second"), "{error}");
 }
 
 #[test]

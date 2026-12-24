@@ -25,7 +25,7 @@ pai-turn-end-wire = { path = "../turn-end-wire" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-robot-file = { path = "../robot-file" }
-# The real light functions for `provider-check --tool-turns` (#6456).
+# The actions part's functions, as the voice tells and reads them.
 pai-actions = { path = "../actions" }
 # A made skill's read (#5288): the services it may read and how it is
 # said, from pai-services' own catalogue (`pai_services::spoken`).

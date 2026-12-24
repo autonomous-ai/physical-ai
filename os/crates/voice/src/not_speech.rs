@@ -718,38 +718,6 @@ impl CallsLeftOut {
     }
 }
 
-/// The provider worker's flag for it, followed by the language tag.
-pub const TRANSCRIPTION_FLAG: &str = "--transcription-language";
-
-/// Take a leading [`TRANSCRIPTION_FLAG`] and its tag off a worker's flags.
-pub fn take_transcription(flags: &[String]) -> (Option<String>, &[String]) {
-    match flags {
-        [flag, tag, rest @ ..] if flag == TRANSCRIPTION_FLAG => (Some(tag.clone()), rest),
-        _ => (None, flags),
-    }
-}
-
-/// The session with the transcript's language hint, when there is one.
-pub fn with_transcription(
-    session: pai_gemini::SessionConfig,
-    language: Option<&str>,
-) -> pai_gemini::SessionConfig {
-    let Some(language) = language else {
-        return session;
-    };
-    // A hint the session refuses is said and dropped: the voice starts
-    // without it rather than not at all.
-    match session.clone().transcription_language(language) {
-        Ok(hinted) => hinted,
-        Err(error) => {
-            eprintln!(
-                "pai-voice provider: transcript language {language:?} refused ({error:?}); no hint"
-            );
-            session
-        }
-    }
-}
-
 /// A letter of the Latin script, as English and the languages written like
 /// it use: plain ASCII and the Latin supplements and extensions.
 fn latin(c: char) -> bool {
@@ -885,43 +853,6 @@ mod tests {
         ] {
             assert_eq!(opens_not_for_me(ended, true), Some(true), "{ended:?}");
         }
-    }
-
-    /// The worker flag affects only the session transcript.
-    #[test]
-    fn a_transcription_language_reaches_only_the_sessions_transcript() {
-        let flags: Vec<String> = [TRANSCRIPTION_FLAG, "vi-VN", "--next"]
-            .map(str::to_owned)
-            .to_vec();
-        assert_eq!(
-            take_transcription(&flags),
-            (Some("vi-VN".to_owned()), &flags[2..])
-        );
-        assert_eq!(take_transcription(&flags[2..]), (None, &flags[2..]));
-        let session = || {
-            pai_gemini::SessionConfig::new(
-                "wss://proxy.example/live",
-                pai_gemini::Credential::api_key("TEST-ONLY-NOT-A-SECRET").unwrap(),
-            )
-            .unwrap()
-        };
-        let setup = |config: &pai_gemini::SessionConfig| -> serde_json::Value {
-            serde_json::from_str(&pai_gemini::wire::encode_setup(config).unwrap()).unwrap()
-        };
-        let hinted = setup(&with_transcription(session(), Some("en-US")));
-        assert_eq!(
-            hinted["setup"]["inputAudioTranscription"],
-            serde_json::json!({"languageCodes": ["en-US"]})
-        );
-        assert!(
-            hinted["setup"]["generationConfig"]["speechConfig"]
-                .get("languageCode")
-                .is_none()
-        );
-        let plain = setup(&with_transcription(session(), None));
-        assert_eq!(plain, setup(&session()));
-        // A tag the session refuses is dropped, never the worker.
-        assert_eq!(setup(&with_transcription(session(), Some("en-U"))), plain);
     }
 
     /// The first builder on #1148: a Stop, then the tap's thump taken as a

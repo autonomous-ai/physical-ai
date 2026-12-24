@@ -1630,25 +1630,13 @@ mod tests {
     }
 
     #[test]
-    fn provider_continuation_is_explicit_and_reaches_only_the_provider_worker() {
+    fn provider_continuation_is_still_taken() {
         let default = SessionOptions::default().directed;
         assert_eq!(default.provider_continuation, Continuation::Off);
-        // Off adds nothing to the worker's command line.
-        assert!(default.provider_continuation.arguments().is_empty());
         let chosen = DirectedOptions::parse(&args(&["--provider-continuation", "kept-start"]))
             .unwrap()
             .provider_continuation;
         assert_eq!(chosen, Continuation::KeptStart);
-        let worker = chosen.arguments();
-        assert_eq!(worker, ["--provider-continuation", "kept-start"]);
-        // The worker takes exactly that off the front of its flags and
-        // leaves the rest, such as the camera context, as they were.
-        let mut flags = worker.clone();
-        flags.push("--camera-context".to_owned());
-        let (taken, rest) = Continuation::take(&flags).unwrap();
-        assert_eq!((taken, rest.len()), (Continuation::KeptStart, 1));
-        let (taken, rest) = Continuation::take(&flags[2..]).unwrap();
-        assert_eq!((taken, rest.len()), (Continuation::Off, 1));
         assert_eq!(
             DirectedOptions::parse(&args(&["--provider-continuation", "off"]))
                 .unwrap()
@@ -1668,12 +1656,10 @@ mod tests {
         ] {
             assert!(DirectedOptions::parse(&args(&bad)).is_err(), "{bad:?}");
         }
-        assert!(Continuation::take(&args(&["--provider-continuation"])).is_err());
-        assert!(Continuation::take(&args(&["--provider-continuation", "on"])).is_err());
     }
 
     #[test]
-    fn a_reply_fixture_refuses_the_kept_start_and_gemini_chat_accepts_it() {
+    fn a_reply_fixture_refuses_the_kept_start_and_a_directed_session_accepts_it() {
         use crate::fixture_provider::FixtureOptions;
         // The fixture's provider worker takes exactly its WAV and digest:
         // an extra argument would be read as something else. So the kept
@@ -1686,23 +1672,15 @@ mod tests {
             ]))
             .is_err()
         );
-        // Off, said or unsaid, is the fixture as it always was, and adds
-        // nothing to its worker's arguments.
+        // Off, said or unsaid, is the fixture as it always was.
         for flags in [
             vec!["--diagnostics"],
             vec!["--diagnostics", "--provider-continuation", "off"],
         ] {
             let fixture = FixtureOptions::parse(&args(&flags)).unwrap();
             assert_eq!(fixture.directed.provider_continuation, Continuation::Off);
-            assert!(
-                fixture
-                    .directed
-                    .provider_continuation
-                    .arguments()
-                    .is_empty()
-            );
         }
-        // Directed Gemini chat takes it, and is off by default.
+        // A directed session takes it, and is off by default.
         let chat =
             SessionOptions::parse(&args(&["--provider-continuation", "kept-start"])).unwrap();
         assert_eq!(chat.directed.provider_continuation, Continuation::KeptStart);
