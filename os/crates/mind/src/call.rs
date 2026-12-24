@@ -360,6 +360,9 @@ impl Call {
             return;
         }
         line.heard = true;
+        // Its words are whole, so it is over, also when its turn's end hasn't been read yet: what the
+        // lamp does from here on was not done as it was said.
+        line.ended_us.get_or_insert(now_us);
         // A voice before 0.114 says a typed line so.
         let typed = heard.called.why == Some(CalledWhy::Typed);
         line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));

@@ -1122,6 +1122,28 @@ fn a_request_beside_a_moving_lamp_is_still_called_after_a_wrong_hearing() {
     assert_eq!(said(&mut call, 102 * S), [("l-1".into(), true, start)]);
 }
 
+/// The words can be read before their turn's end (`hearing/line` and `hearing/turn` are two topics).
+/// The line is over by then: a move the lamp makes while the model is asked wasn't made as it was
+/// said, and what the talk beside the question was told is what the settled verdict says.
+#[test]
+fn a_line_is_over_with_its_words_though_its_turns_end_is_read_later() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    take(&mut call, 100 * S);
+    words(&mut call, "l-1", "Where are my keys?", 101 * S);
+    take(&mut call, 101 * S);
+    let told = call.if_for_me("l-1", 101 * S).unwrap();
+    call.turn("l-1", TurnState::Ended, 101 * S + 20 * MS);
+    call.acting(101 * S + 200 * MS);
+    answer(&mut call, "l-1", Answer::ForTheLamp);
+    let settled = settled_of(&mut call, 101 * S + 400 * MS);
+    assert_eq!(settled.over, []);
+    assert_eq!(
+        (settled.over, settled.ended_us, settled.stop_sound),
+        (told.over, told.ended_us, told.stop_sound)
+    );
+}
+
 /// A pause of its words long ago doesn't keep a stop from its body.
 #[test]
 fn a_moving_lamp_whose_words_were_paused_still_takes_a_stop() {
