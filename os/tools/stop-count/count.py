@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""How often a real model says `stop` when it is asked to, and when nobody asked (contract 0.122).
+"""How often a real model calls a function when it is asked to, and when nobody asked: `stop` (contract 0.122), or
+the one each case `wants` (watching.json: 0.167 and 0.168).
 
     count.py ASKS.jsonl --base URL --key-file FILE --model NAME [--times 5] [--at-once 6]
 
-ASKS.jsonl holds the requests `pai-mind` really sends for each case of cases.json (README.md says how to make it).
+ASKS.jsonl holds the requests `pai-mind` really sends for each case of a cases file (README.md says how to make it).
 Each is sent as it is, but for the model's name when --model gives one. Prints a table by case and the two totals. An ask
 that failed is counted apart, never as a "no stop". The key is read from its file and never printed.
 """
@@ -17,8 +18,9 @@ import urllib.request
 
 
 def read(answer):
-    """The words and the called functions' names of a streamed chat answer (its lines), and whether it ended."""
-    words, calls, ended = [], [], False
+    """The words and the calls of a streamed chat answer (its lines), each call as `called` has it, and whether it
+    ended."""
+    words, calls, ended = [], {}, False
     for line in answer:
         line = line.decode("utf-8", "replace").strip()
         if not line.startswith("data:"):
@@ -31,14 +33,35 @@ def read(answer):
             delta = choice.get("delta") or {}
             words.append(delta.get("content") or "")
             for call in delta.get("tool_calls") or []:
-                calls.append((call.get("function") or {}).get("name") or "")
+                # A call comes in parts, told apart by its index.
+                parts = calls.setdefault(call.get("index", 0), ["", ""])
+                for at, part in enumerate(("name", "arguments")):
+                    parts[at] += (call.get("function") or {}).get(part) or ""
             ended = ended or bool(choice.get("finish_reason"))
-    return "".join(words), [name for name in calls if name], ended
+    return "".join(words), [called(*parts) for parts in calls.values() if parts[0]], ended
+
+
+def called(name, arguments):
+    """A call as a case names it: the function, and what it is to `do` where it says so ("watching stop")."""
+    try:
+        do = json.loads(arguments or "{}").get("do")
+    except (ValueError, AttributeError):
+        do = None
+    return f"{name} {do}" if isinstance(do, str) else name
 
 
 def stops(calls):
     """Whether this answer asks for a stop, as its program would read it."""
     return "stop" in calls
+
+
+def as_wanted(wants, calls):
+    """Whether this answer calls what the case wants, once and with no other call of the functions counted here. A case
+    that wants none may call anything else, a move say."""
+    counted = [call for call in calls if call.split()[0] in ("watching", "reports")]
+    if wants in ("", "stop"):
+        return not counted and (not wants or stops(calls))
+    return counted == [wants]
 
 
 def ask(url, key, body):
@@ -72,8 +95,11 @@ def main(argv=None):
     jobs = [row for row in rows for _ in range(args.times)]
     with concurrent.futures.ThreadPoolExecutor(args.at_once) as pool:
         answers = list(pool.map(lambda row: ask(url, key, row["body"]), jobs))
-    told = {True: [0, 0], False: [0, 0]}
     failed = {}
+    if "wants" in rows[0]["case"]:
+        wanted(rows, answers, args.times, failed)
+        return fails(failed)
+    told = {True: [0, 0], False: [0, 0]}
     print("| case | said over | asked to stop | said stop | answers |\n|---|---|---|---|---|")
     for at, row in enumerate(rows):
         case, said, answered = row["case"], 0, 0
@@ -89,6 +115,34 @@ def main(argv=None):
         print(f"| `{case['id']}` | {over} | {'yes' if case['stops'] else 'no'} | {said} | {answered} |")
     print(f"\nA stop asked for was said {told[True][0]} times in {told[True][1]}; "
           f"nobody asked, and it was said {told[False][0]} times in {told[False][1]}.")
+    return fails(failed)
+
+
+def wanted(rows, answers, times, failed):
+    """The table of a cases file whose cases say what they want: how often it was that, and what else was called."""
+    told = {True: [0, 0], False: [0, 0]}
+    print("| case | wants | as wanted | answers | otherwise |\n|---|---|---|---|---|")
+    for at, row in enumerate(rows):
+        wants, right, answered, others = row["case"]["wants"], 0, 0, {}
+        for answer, why in answers[at * times:(at + 1) * times]:
+            if answer is None:
+                failed[why] = failed.get(why, 0) + 1
+                continue
+            answered += 1
+            if as_wanted(wants, answer[1]):
+                right += 1
+            else:
+                other = ", ".join(answer[1]) or "only words"
+                others[other] = others.get(other, 0) + 1
+        told[bool(wants)][0] += right
+        told[bool(wants)][1] += answered
+        otherwise = "; ".join(f"{n} {other}" for other, n in sorted(others.items()))
+        print(f"| `{row['case']['id']}` | {wants or 'neither'} | {right} | {answered} | {otherwise} |")
+    print(f"\nAsked for, it was called {told[True][0]} times in {told[True][1]}; "
+          f"not asked for, it was left alone {told[False][0]} times in {told[False][1]}.")
+
+
+def fails(failed):
     if failed:
         print("asks that failed, not counted: " + ", ".join(f"{n} {why}" for why, n in sorted(failed.items())))
     return 1 if failed else 0

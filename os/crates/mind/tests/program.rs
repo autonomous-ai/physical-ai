@@ -324,13 +324,17 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
 
 /// Not a check: writes the first request the running `pai-mind` sends its model for each case of
 /// `os/tools/stop-count/cases.json` to `$STOP_ASKS`, one line of JSON each, for `count.py` to send
-/// to a real model. Each case has a program of its own, so none is told of another.
+/// to a real model; or for each case of the file `$STOP_CASES` names. Each case has a program of
+/// its own, so none is told of another.
 #[test]
 #[ignore = "writes the requests os/tools/stop-count sends"]
 fn the_requests_for_the_stop_count() {
     use std::os::unix::fs::OpenOptionsExt;
-    let cases: Vec<serde_json::Value> =
-        serde_json::from_str(include_str!("../../../tools/stop-count/cases.json")).unwrap();
+    let cases = std::env::var_os("STOP_CASES").map_or_else(
+        || include_str!("../../../tools/stop-count/cases.json").to_owned(),
+        |file| std::fs::read_to_string(file).unwrap(),
+    );
+    let cases: Vec<serde_json::Value> = serde_json::from_str(&cases).unwrap();
     let mut out = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

@@ -15,6 +15,8 @@ is in it.
 
    On a Mac: the talker takes a line from the voice alone on Linux.
 
+   For `watching.json` below, also `export STOP_CASES="$PWD/tools/stop-count/watching.json"`.
+
 2. **Send them,** with the model and base the lamp's door names:
 
        python3 -I os/tools/stop-count/count.py "$STOP_ASKS" --base URL --key-file FILE --model NAME
@@ -25,3 +27,10 @@ the lamp still until someone speaks to it or touches it.
 
 **What it leaves out:** each request is the first after a start, so the model isn't told what the story was, and the line
 is written, not heard. The lamp decides those.
+
+## `watching` and `reports` (contracts 0.167 and 0.168)
+
+`watching.json` has 27 invented lines, and each says what it `wants`: that the lamp looks no more or looks again, that
+its reports are told of or stopped, a plain `stop`, or none of these, as "look away", "can you see me?" and "I have to
+send the report to my boss". The same two steps count them. An answer is as wanted only when it calls that and no other
+of the two; a case that wants neither may still move. The table names what was called instead.

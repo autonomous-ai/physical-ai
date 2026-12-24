@@ -65,6 +65,42 @@ class Count(unittest.TestCase):
         self.assertNotIn("k-1", told)
         self.assertEqual(set(Model.seen), {("/v1/chat/completions", "real", "Bearer k-1")})
 
+    def test_a_call_in_parts_is_read_whole(self):
+        parts = [{"index": 0, "function": {"name": "watching", "arguments": ""}},
+                 {"index": 0, "function": {"arguments": "{\"do\": "}},
+                 {"index": 0, "function": {"arguments": "\"stop\"}"}},
+                 {"index": 1, "function": {"name": "move", "arguments": "not json"}}]
+        lines = [f"data: {json.dumps({'choices': [{'delta': {'tool_calls': [part]}}]})}".encode() for part in parts]
+        self.assertEqual(count.read(lines + [b"data: [DONE]"]), ("", ["watching stop", "move"], True))
+
+    def test_only_what_a_case_wants_is_as_wanted(self):
+        for wants, calls, right in (
+                ("watching stop", ["watching stop"], True), ("watching stop", ["watching start"], False),
+                ("watching stop", [], False), ("watching stop", ["watching stop", "reports stop"], False),
+                ("watching stop", ["watching stop", "move"], True), ("", ["move"], True), ("", ["watching stop"], False),
+                ("stop", ["stop"], True), ("stop", ["stop", "watching stop"], False), ("stop", [], False)):
+            self.assertEqual(count.as_wanted(wants, calls), right, (wants, calls))
+
+    def test_a_wanted_table_names_what_was_called_instead(self):
+        rows = [{"case": {"id": "a", "wants": "watching stop"}}, {"case": {"id": "b", "wants": ""}}]
+        answers = [(("", ["watching stop"]), None), (("Sure.", []), None),
+                   (("", ["reports tell"]), None), (None, "cut")]
+        told, failed = io.StringIO(), {}
+        with contextlib.redirect_stdout(told):
+            count.wanted(rows, answers, 2, failed)
+        self.assertIn("| `a` | watching stop | 1 | 2 | 1 only words |", told.getvalue())
+        self.assertIn("| `b` | neither | 0 | 1 | 1 reports tell |", told.getvalue())
+        self.assertIn("called 1 times in 2; not asked for, it was left alone 0 times in 1.", told.getvalue())
+        self.assertEqual(failed, {"cut": 1})
+
+    def test_the_watching_cases_are_whole(self):
+        cases = json.loads((HERE / "watching.json").read_text())
+        self.assertEqual(len({case["id"] for case in cases}), len(cases))
+        for case in cases:
+            self.assertEqual(set(case), {"id", "words", "wants", "over", "stop_sound"})
+            self.assertIn(case["wants"],
+                          {"watching stop", "watching start", "reports stop", "reports tell", "stop", ""})
+
     def test_the_cases_are_whole(self):
         cases = json.loads((HERE / "cases.json").read_text())
         self.assertEqual(len({case["id"] for case in cases}), len(cases))
