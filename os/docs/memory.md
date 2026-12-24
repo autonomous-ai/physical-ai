@@ -436,6 +436,11 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   and how often each page was written since, a forget and the day's turn
   included. No word, and no name: `person` counts any person's page. A reader
   asks `memory/page` when a count moved, never on a clock.
+- **A program that was down during a forget** learns of it from `forgot` on
+  the same topic: a mark that is another one after each forget of any kind
+  (one thing by the app's socket too), kept in `pages/forgot`, so a restart
+  keeps it. The program stores it beside what it keeps of a person, and lets
+  that go when the mark differs. It says nothing of who or what.
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.

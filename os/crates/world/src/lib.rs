@@ -244,6 +244,10 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.outcomes.line(line, at_us);
+        // It only says that the care line followed the answer before it.
+        if line.own == Some(pai_msgs::OwnLine::Care) {
+            return;
+        }
         let kind = if line.by == LineBy::Lamp
             && line.source == LineSource::Reply
             && line.request.is_some()
