@@ -25,6 +25,7 @@ HOLD_S = 5.0                           # lampOS's reset: held 5 s and let go
 DEBOUNCE_S = 0.03
 POLL_S = 0.01
 SET_UP = "/var/lib/lampos-setup/done"
+RENAMED = "/etc/systemd/system/pai.target"    # a unit file: the renamed lampOS (the updater's own test)
 PLAN = "/etc/lampOS/setup/reset-plan.json"
 SETUP_BIN = "/opt/lampOS/setup/current/lamp-setup"
 
@@ -53,6 +54,10 @@ def reset(dry_run):
     if dry_run:
         log("held 5 s and let go: a factory reset would start now (--dry-run: nothing done)")
         return
+    if os.path.isfile(RENAMED) and not os.path.islink(RENAMED):
+        # the renamed lampOS reads BT_3 itself, and lamp-setup is gone: stopping the lamp here would only leave it off
+        log("held 5 s and let go: this lamp runs the renamed lampOS, whose own Controls resets it: nothing done here")
+        return
     log("held 5 s and let go: factory reset, the lamp stopped first")
     parts = subprocess.run(["systemctl", "show", "-p", "ConsistsOf", "--value", "lampos.target"],
                            capture_output=True, text=True).stdout.split()
@@ -64,6 +69,11 @@ def reset(dry_run):
     started = subprocess.run(["systemd-run", "--no-block", "--collect", "--unit=lamp-setup-wipe",
                               "--property=Type=oneshot", SETUP_BIN, "reset-now", "--plan", PLAN,
                               "--enable"]).returncode == 0
+    # Only a boot starts this path unit again, and the reset does not reboot: a lamp set up again without being unplugged
+    # had no voice, body or app (23 Dec). Started once the wipe is over, it waits for the next set-up's marker; after a
+    # wipe that did not start, it brings the lamp back.
+    subprocess.run(["systemd-run", "--collect", "--on-active=180", "--unit=lamp-hatv2-path-again",
+                    "/usr/bin/systemctl", "start", "lampos-setup-done.path"])
     log("lamp-setup reset-now started (lamp-setup-wipe)" if started else "lamp-setup reset-now could not start")
 
 

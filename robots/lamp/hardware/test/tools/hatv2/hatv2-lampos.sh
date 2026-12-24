@@ -48,7 +48,8 @@ put_dev_way_back() {
 }
 
 [ "$(id -u)" = 0 ] || fail "not root"
-[ -e $UPD/journal.json ] && fail "a lampOS update is mid-round: run it again after"
+for f in journal self migration-active; do [ -e $UPD/$f.json ] && fail "a lampOS update is under way ($f.json): run it again after"; done
+[ -f $SD/pai.target ] && [ ! -L $SD/pai.target ] && fail "this lamp runs the renamed lampOS: nothing to move here"
 systemctl is-active -q factory-run && fail "a factory run is going"
 if [ ! -f "$DEV_DROPIN" ]; then
   new_enough || fail "no dev way here ($DEV_DROPIN) and lampOS $(build) is before $V2_PRIVACY_FROM_BUILD: nothing to move"

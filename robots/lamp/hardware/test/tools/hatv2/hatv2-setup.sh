@@ -53,7 +53,9 @@ V2_PRIVACY='{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}'
 DEV_DROPIN=$SD/lamp-controls.service.d/zz-hatv2-dev.conf
 fail() { echo "RECORD HATV2_SETUP=FAIL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "not root"
-[ -e /var/lib/lampos-update/journal.json ] && fail "a lampOS update is mid-round: run it again after"
+# an update, lamp-update's own switch, or the rename (which has a record of its own, 24 Dec) under way
+for f in journal self migration-active; do [ -e /var/lib/lampos-update/$f.json ] && fail "a lampOS update is under way ($f.json): run it again after"; done
+systemctl is-active -q lamp-product-migration.service && fail "the rename is under way (lamp-product-migration): run it again after"
 # The audio variant: the ReSpeaker Lite, or basic (a USB DAC, found and named lamp_dac by dac.sh).
 if [ -d /proc/asound/Lite ]; then
   VARIANT=respeaker; ASOUND=asound.conf; AMP_CARDS=Lite
@@ -131,6 +133,8 @@ for u in $([ $WAY = pai ] && echo lamp-amp-auto || echo lamp-amp-auto lamp-hatv2
     if [ -d "$PYLIB" ]; then echo "Environment=PYTHONPATH=$PYLIB"; fi
     if [ $u = lamp-amp-auto ]; then echo "Environment=LAMP_AMP_CARDS=$AMP_CARDS"; fi
   } > $SD/$u.service.d/zz-hatv2.conf || fail "$u's drop-in"
+  # the rename's parked copy: lampOS's way back refuses when both names are there
+  rm -f $SD/$u.service.d/zz-hatv2.conf.before-pai
 done
 rm -f "$CTL_HOLD"
 for u in $OWN; do rm -f /run/systemd/system/$u.service.d/zz-factory-hat-v2.conf; done

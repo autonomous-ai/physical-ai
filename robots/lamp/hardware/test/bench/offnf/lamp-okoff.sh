@@ -11,6 +11,7 @@ for id in $U; do lsusb | grep -q $id || bad="$bad missing-$id"; done
 [ -z "$V2" ] || { grep -q '^HATV2_SETUP=PASS' /var/lib/lamp-test/factory.env || bad="$bad hatv2-setup-not-passed"
   arecord -l 2>/dev/null | grep -q sndi2s4 || bad="$bad no-room-mic-sndi2s4"; }
 test -e /var/lib/lampos-setup/done && bad="$bad still-set-up"
+test -e /var/lib/lamp-test/updates-held && bad="$bad updates-held"   # tools/lamp-updates.sh: it would never update
 [ "$V2" ] || grep -qs "sset Speaker" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-speaker-level"
 [ "$V2" ] || grep -qs "device_cmedia ] && exit 0" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-boot-wait"
 if [ -z "$bad" ]; then echo "VERDICT: all ok, powering off"; systemctl poweroff; else echo "VERDICT: NOT powered off:$bad"; fi

@@ -115,19 +115,22 @@ EOF
 }
 # The kit: steps.sh (as steps.sh, checked by hash there), the tools, the prompts.
 kit() {
-  local stage want key=(); stage=$(mktemp -d); cp "$STEPS" "$stage/steps.sh"
+  local stage want key=()
+  # a run reads its own script as it goes: the kit is never replaced under one
+  lamp "systemctl is-active -q factory-run && echo RUN-ON || true" | grep -q RUN-ON && { say "a factory run is on: the kit is not replaced"; return 1; }
+  stage=$(mktemp -d); cp "$STEPS" "$stage/steps.sh"
   # The Device Tests API key, from the Mac only, to the lamp's /run (gone at boot).
   [[ -s $STATE/device-tests.key ]] && { cp "$STATE/device-tests.key" "$stage/device-tests.key"; chmod 0600 "$stage/device-tests.key"; key=("$stage/device-tests.key"); }
   want=$(shasum -a 256 "$STEPS" | cut -c1-64)
   # HAT v2's lampOS setup (hatv2/), as one archive: scp copies files only.
   COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$HERE" -czf "$stage/hatv2.tgz" hatv2 2>/dev/null || { rm -rf "$stage"; return 1; }
-  put "$stage/steps.sh" "$HERE/factory-run.sh" "$HERE/factory-voice.py" "$HERE/head-nudge.py" \
+  put "$stage/steps.sh" "$HERE/factory-run.sh" "$HERE/lamp-updates.sh" "$HERE/factory-voice.py" "$HERE/head-nudge.py" \
       "$HERE/input-check.py" "$HERE/ring-check.py" "$HERE/servo-calibrate.py" "$HERE/servo-stress.py" "$HERE/device-tests.sh" "$PROMPTS"/factory_*.wav \
       "$stage/hatv2.tgz" ${key[@]+"${key[@]}"} >/dev/null || { rm -rf "$stage"; return 1; }
   rm -rf "$stage"
   lamp "mkdir -p /var/lib/lamp-test/prompts && mv /tmp/factory_*.wav /var/lib/lamp-test/prompts/ &&
         rm -rf /home/orangepi/hatv2 && tar --no-same-owner -xzf /tmp/hatv2.tgz -C /home/orangepi 2>/dev/null && rm -f /tmp/hatv2.tgz &&
-        mv /tmp/steps.sh /tmp/factory-run.sh /tmp/factory-voice.py /tmp/head-nudge.py /tmp/input-check.py /tmp/ring-check.py /tmp/servo-calibrate.py /tmp/servo-stress.py /tmp/device-tests.sh /home/orangepi/ &&
+        mv /tmp/steps.sh /tmp/factory-run.sh /tmp/lamp-updates.sh /tmp/factory-voice.py /tmp/head-nudge.py /tmp/input-check.py /tmp/ring-check.py /tmp/servo-calibrate.py /tmp/servo-stress.py /tmp/device-tests.sh /home/orangepi/ &&
         chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh &&
         { [ ! -e /tmp/device-tests.key ] || { mkdir -p -m 0700 /run/lamp-test && mv /tmp/device-tests.key /run/lamp-test/ && chown root:root /run/lamp-test/device-tests.key && chmod 0600 /run/lamp-test/device-tests.key; }; } &&
         sha256sum /home/orangepi/steps.sh | grep -q ^$want" >/dev/null

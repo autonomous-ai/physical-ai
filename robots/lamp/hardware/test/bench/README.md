@@ -20,7 +20,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `rec-off.sh ID IP VERDICT PEAK` — a burn-in recorded by hand, then `rst.sh`
 - `env50off.sh ID IP` — factory env at acceleration 50 (`frun50.sh`, `steps-acc50.sh`), then `rst.sh`. Kept only
   because nothing replaces it yet: lamp-body runs at 50 by default now, and `frun50.sh` leaves
-  `lamp-body.service.d/zz-acceleration-50.conf` in /etc, which makes lampOS refuse updates on that lamp
+  `lamp-body.service.d/zz-acceleration-50.conf` in /etc (updaters 12 and older refuse every build with it; from 13 on it is moved aside)
 - `holdsim-run.sh ID IP` — waits for the factory result, then `hold-sim.py ID` with lamp-body held off
 
 ## Resets and power-off

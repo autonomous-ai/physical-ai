@@ -22,7 +22,7 @@ well() {   # lamp-body active for 20 s with no restart
 back() { rm -f "$CONF"; systemctl daemon-reload; systemctl reset-failed lamp-body 2>/dev/null; systemctl restart lamp-body; }
 case $DO in
 on)
-  [ -e /var/lib/lampos-update/journal.json ] && fail "an update is under way: wait for it"
+  for f in journal self migration-active; do [ -e /var/lib/lampos-update/$f.json ] && fail "an update is under way ($f.json): wait for it"; done
   systemctl -q is-active factory-run && fail "a factory run is on: wait for it"
   [ -f "$ENV_FILE" ] || fail "no $ENV_FILE: the factory run (calibration, stand) comes first"
   runs=$(jq -r .installed.commit /var/lib/lampos-update/state.json) built=$(cat "$HERE/lamp-body.commit" 2>/dev/null)

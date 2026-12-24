@@ -192,6 +192,27 @@ keep_run() {
 }
 trap report EXIT
 
+# lampOS's own updates (24 Dec): from 25181 on stable, a lamp set up from the app renames itself to pai-* about 10 min
+# after its set-up, in the middle of a run as well. tools/lamp-updates.sh lets what is under way finish, then holds
+# lamp-update until the run ends (cleanup below). This kit writes the old names only, so a renamed lamp is refused here,
+# before anything on it is stopped or written: the run would check files nobody reads, and a real file left at an old
+# name stops that lamp's next factory reset for good.
+updates_held=no; keep_updates_hold=no
+RENAMED="this lamp runs the renamed lampOS (pai-*), which this kit cannot test yet: nothing on it was stopped or changed. Flash it again and hold its updates before factory env (README, The lamp's own updates)"
+[[ -f $HOME_DIR/lamp-updates.sh ]] || fail "no $HOME_DIR/lamp-updates.sh: copy the kit again"
+if [[ $MODE == unset ]]; then
+  status "RUNNING hold lampOS's updates (up to 15 min when one is under way)"
+  out=$(bash "$HOME_DIR/lamp-updates.sh" hold 2>&1); rc=$?; echo "$out"
+  [[ $rc == 2 ]] && fail "$RENAMED"
+  [[ $rc == 0 ]] || fail "lampOS's updates could not be held for the run: $(tail -1 <<<"$out")"
+  updates_held=yes
+  # an update that was let finish may have moved the build on
+  rec "UPDATES=held for the run; lamp-update starts again with the next boot or reset" \
+      "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
+      "BUILD_COMMIT=$(jq -r .installed.commit /var/lib/lampos-update/state.json)"
+elif [[ $(bash "$HOME_DIR/lamp-updates.sh" state) == renamed ]]; then fail "$RENAMED"
+fi
+
 if [[ $MODE == selftest ]]; then
   status "RUNNING 4c4 self-test"
   [[ -e /var/lib/lampos-setup/done ]] || fail "not set up from the app: step 4 runs on a set-up lamp"
@@ -283,6 +304,8 @@ release_servos() {
   say "$out"
 }
 cleanup() {
+  # the hold on lampOS's updates; kept over the run's own reboot for the fan's overlay (frun.sh starts the run again)
+  [[ $updates_held == yes && $keep_updates_hold != yes ]] && bash "$HOME_DIR/lamp-updates.sh" free
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
@@ -388,6 +411,7 @@ if [[ $HAT == v2 ]]; then
     rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after the reboot" "PWM5_REBOOT=$(date '+%F %T %z')"
     sync; systemd-run --on-active=10 --unit=factory-pwm5-reboot /bin/systemctl reboot >/dev/null 2>&1 \
       || fail "the fan's pwm5 overlay was written, but the reboot could not be started: reboot the lamp, then factory env again"
+    keep_updates_hold=yes
     fail "REBOOTING for the fan's pwm5 overlay (written now, read only at boot); factory env again after the boot (nothing else was tested)"
   fi
 fi
@@ -652,6 +676,25 @@ else
     touch_args=(--touch-from "$DIR/cal-touch.json")
 fi
 
+# Which arm the lamp has (24 Dec). Lamp body v2 is another arm, not only another pose: the kit calibrates every rest pose
+# to the same counts, so on a v2 arm the v1 stand (head pitch 1772) looks at the table, and a v1 arm cannot reach the
+# lower stand. What tells them apart is how far the head pitch servo can go: 738-892 to 2099-2466 on every v2 arm
+# measured, 1172-1441 to 2861-3090 on every v1 arm (99 calibrations of 75 lamps), nothing between. So the arm decides
+# which stands are stressed, not the word given at the start.
+lim=$(sed -n 's/^RECORD SERVO_CAL=.* 5:-\{0,1\}[0-9]*\/\([0-9]*-[0-9]*\).*/\1/p; s/^servo-calibrate: limits .*head pitch \([0-9]*-[0-9]*\).*/\1/p' <<<"$out" | tail -1)
+ARM=unknown
+if [[ $lim =~ ^([0-9]+)-([0-9]+)$ ]]; then
+  lo=${BASH_REMATCH[1]} hi=${BASH_REMATCH[2]}
+  if (( lo >= 600 && lo < 1000 && hi < 2650 )); then ARM=v2; elif (( lo > 1100 && hi > 2650 && hi < 3300 )); then ARM=v1; fi
+fi
+rec "ARM=$ARM (head pitch servo ${lim:-not read})"
+[[ $ARM != unknown ]] || fail "the arm is neither v1 nor v2: the head pitch servo goes ${lim:-?} (v2: 738-892 to 2099-2466, v1: 1172-1441 to 2861-3090). Calibrate again (CALIBRATE=yes)"
+if [[ $ARM == v2 && ${BODY_V2:-no} != yes ]]; then
+  say "a v2 arm: BODY_V2=yes from here on"; BODY_V2=yes; rec "BODY_V2_FROM=the arm (the run was started without BODY_V2=yes)"
+elif [[ $ARM == v1 && ${BODY_V2:-no} == yes ]]; then
+  fail "BODY_V2=yes on a v1 arm (head pitch servo $lim): it cannot reach the v2 stands. Start again without it"
+fi
+
 # 4c2 beside 4c1 (kyle-aus 4 Nov, ~70 s a lamp): the inputs are read while
 # the arm stands, so the person touches the pads and presses the buttons
 # during the stand. input-check.py's touch window opens at the first touch
@@ -749,7 +792,11 @@ rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 # writes the lower stand the stress holds (BODY_V2_LOWER, offsets from rest: the head pitched up) and --body v2
 # (the servos let go when folded), when this lampOS's body takes them: its --help names --body v2, and a stand
 # pitched under the 1670 floor takes the floor down with it there. lamp-body is restarted on it further on.
+# 18890, 20540 and 21233 have no such option: their body does not start with it, and stops half way up on the lower
+# stand without it. A v2 arm then keeps the v1 stand and looks at the table, which is not a lamp to ship: the run ends
+# PARTLY TESTED and says so (until 24 Dec it ended PASS).
 if [[ ${BODY_V2:-no} == yes ]]; then
+  [[ -L $ENV_FILE ]] && ENV_FILE=$(readlink -f "$ENV_FILE")   # sed -i would replace the link, not the file behind it
   bbin=$(systemctl show -p ExecStart --value lamp-body | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2)
   if [[ -x $bbin ]] && "$bbin" --help 2>&1 | grep -q -- '--body v2'; then
     v2s=$(python3 - "$ENV_FILE" "${BODY_V2_LOWER:-431,1,-994}" <<'PY'
@@ -770,6 +817,11 @@ PY
     rec "BODY_V2_STAND=$v2s (the lower stand, head pitched up; --body v2)"
   else
     rec "BODY_V2_STAND=not written: this lampOS's lamp-body has no --body v2, the v1 stand stays"
+    if [[ -f /etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf ]]; then
+      rec "BODY_V2_STAND=the kit's own lamp-body (tools/body-v2) holds the lower stand"
+    else
+      not_tested+=("the lower stand in lampOS: build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold it, so this v2 arm stands on the v1 stand, its head to the table")
+    fi
   fi
 fi
 
