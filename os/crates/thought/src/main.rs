@@ -600,6 +600,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
     let mut lines_known = std::collections::VecDeque::new();
+    // The lines heard before the last forget: a reply to one may name what was forgotten, so it goes
+    // with its line (contract 0.108).
+    let mut lines_forgotten = std::collections::VecDeque::<String>::new();
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
@@ -767,6 +770,7 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
+                    && !line.answers.is_some_and(|of| lines_forgotten.contains(&of))
                 {
                     fresh.said.push(stream::Said {
                         at_us: now,
@@ -787,7 +791,16 @@ fn run(args: Args) -> Result<(), String> {
                 // Hearing c7980080532, Reviewer 4's P3 on #12525).
                 fresh = Fresh::default();
                 while !take(&mut events).is_empty() {}
-                while !take(&mut lines).is_empty() {}
+                loop {
+                    let queued = take(&mut lines);
+                    if queued.is_empty() {
+                        break;
+                    }
+                    for line in queued.iter().filter_map(|line| line_told(line, now)) {
+                        first_told(&mut lines_known, &line.id);
+                    }
+                }
+                lines_forgotten.clone_from(&lines_known);
                 while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 told_now = pai_thought::day::Told::new(&day);

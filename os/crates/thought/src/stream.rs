@@ -963,8 +963,8 @@ pub struct Stream {
     answers: Vec<ThoughtListening>,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
-    /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and times and no words, and each says so on
-    /// `thought/step` ([`Stream::free_words`]).
+    /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and
+    /// times and no words, and each says so on `thought/step` ([`Stream::free_words`]).
     withheld: Option<Withheld>,
     /// The conversation is a fresh one since then: lines, notes and kept moments from before it are
     /// still told.

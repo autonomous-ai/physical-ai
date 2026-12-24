@@ -80,7 +80,8 @@ asks the pages again, which now finds none of what was forgotten, and starts the
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
 and the history, the day so far, the lamp's own lines and what waited for the next moment all
 go. What is queued when the forget comes is let go first, before memory is asked again (up to a
-second); what arrives during that ask came after the forget, and is told.
+second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
+line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
