@@ -192,21 +192,21 @@ async fn a_line_after_the_lamps_name_alone_is_said_by_it() {
     );
 }
 
-/// "Lamp." alone, or "Hey Lamp", and nothing after: answered as a call,
-/// told so ([`crate::provider_worker::CALLED_NOTE`]), no sooner than 2.5 s
-/// after its end, and never held as the short sound its end marks. So is a
-/// line the coordinator heard as the name (`Called`): a name misheard as a
-/// short word, or none, is asked as the name; more words as they are.
+/// "Lamp." alone, or "Hey Lamp", and nothing after: answered as a call, no
+/// sooner than 2.5 s after its end, and never held as the short sound its
+/// end marks. So is a line the coordinator heard as the name (`Called`).
+/// The mind is asked the words as they were heard, a misheard name's too;
+/// with none, it is asked nothing.
 #[tokio::test(start_paused = true)]
 async fn the_lamps_name_alone_is_answered_as_a_call_after_the_wait() {
     for (name, coordinator_called, asked_as) in [
-        ("Lamp.", false, "Lamp."),
-        ("hey, LAMP!", false, "hey, LAMP!"),
-        ("Lamp", true, "Lamp"),
-        ("Life.", true, super::super::CALLED_WORDS),
-        ("Month.", true, super::super::CALLED_WORDS),
-        ("", true, super::super::CALLED_WORDS),
-        ("Lamp. So", true, "Lamp. So"),
+        ("Lamp.", false, Some("Lamp.")),
+        ("hey, LAMP!", false, Some("hey, LAMP!")),
+        ("Lamp", true, Some("Lamp")),
+        ("Life.", true, Some("Life.")),
+        ("Month.", true, Some("Month.")),
+        ("", true, None),
+        ("Lamp. So", true, Some("Lamp. So")),
     ] {
         let alone = script(&[name]);
         let judged = Judged::default();
@@ -216,8 +216,17 @@ async fn the_lamps_name_alone_is_answered_as_a_call_after_the_wait() {
         assert!(asked(&alone).is_empty(), "{name:?}: still waiting at 2.4 s");
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
         let asked = asked(&alone);
-        assert_eq!(asked.len(), 1, "{name:?}");
-        assert_eq!(last_words(&asked[0]), Some(&Message::user(asked_as)));
+        assert_eq!(
+            asked
+                .iter()
+                .map(|one| last_words(one).cloned())
+                .collect::<Vec<_>>(),
+            asked_as
+                .map(|words| Some(Message::user(words)))
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "{name:?}"
+        );
     }
 }
 
@@ -379,30 +388,28 @@ async fn a_name_is_never_carried_across_sessions_or_a_stop() {
 /// Not without a sign of one speaker (El's P1s): two faces, two voices,
 /// a busy or unknown room with nothing else, or no rule to tell it. The
 /// line after the name is judged as its own, with its own words and
-/// window, and held as it would be; the name, dropped by it, is answered
-/// in its held place as words cut short are, as the name ("Lamp." for a
-/// name misheard).
+/// window, and held as it would be; the mind is asked neither.
 #[tokio::test(start_paused = true)]
 async fn a_name_carries_only_on_a_sign_of_one_speaker() {
-    for (name, called, said, asked_as) in [
+    for (name, called, said, held) in [
         (
             "Lamp.",
             false,
             Some(Joined::Not("two faces were seen speaking them".to_owned())),
-            Some("Lamp."),
+            true,
         ),
         (
             "Life.",
             true,
             Some(Joined::Not("two voices (cosine 0.12)".to_owned())),
-            Some("Lamp."),
+            true,
         ),
-        ("Lamp. So", false, None, Some("Lamp. So")),
+        ("Lamp. So", false, None, true),
         (
             "Lamp.",
             false,
             Some(Joined::NoSecond("no sign of a second person".to_owned())),
-            None,
+            false,
         ),
     ] {
         let played = script(&[name, "I need a gift for my sister."]);
@@ -413,8 +420,8 @@ async fn a_name_carries_only_on_a_sign_of_one_speaker() {
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
         let judged = judged.lock().unwrap().clone();
         let asked = asked(&played);
-        match asked_as {
-            Some(asked_as) => {
+        match held {
+            true => {
                 assert_eq!(
                     judged.last().map(|(request, (began, _), words)| (
                         *request,
@@ -424,22 +431,12 @@ async fn a_name_carries_only_on_a_sign_of_one_speaker() {
                     Some((2, NAME_READ_US + 2_000_000, "I need a gift for my sister.")),
                     "{name} {said:?}: judged as its own"
                 );
-                assert_eq!(asked.len(), 1, "{name} {said:?}");
-                assert_eq!(
-                    last_words(&asked[0]),
-                    Some(&Message::user(asked_as)),
-                    "{name} {said:?}: the name in the held line's place"
-                );
-                // It is told words came after it, never which, and asks.
-
                 assert!(
-                    !asked[0]
-                        .iter()
-                        .any(|message| format!("{message:?}").contains("gift for my sister")),
-                    "{name} {said:?}: the held words are never told"
+                    asked.is_empty(),
+                    "{name} {said:?}: nothing asked: {asked:?}"
                 );
             }
-            None => {
+            false => {
                 assert_eq!(
                     last_words(&asked[0]),
                     Some(&Message::user("Lamp. I need a gift for my sister.")),
@@ -478,19 +475,8 @@ async fn a_separate_name_uses_its_original_call_mark_without_a_second_window() {
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
         let asked = asked(&played);
         let said = said.lock().unwrap().clone();
-        if !heard_the_name {
-            assert!(asked.is_empty(), "nothing answered: {asked:?}");
-            assert!(said.is_empty(), "no words told, no window: {said:?}");
-        }
-        if heard_the_name {
-            assert_eq!(asked.len(), 1, "a call: {asked:?}");
-            assert_eq!(
-                last_words(&asked[0]),
-                Some(&Message::user("Lamp.")),
-                "the name in the held line's place"
-            );
-            assert!(!said.is_empty(), "its answer is the lamp's words");
-        }
+        assert!(asked.is_empty(), "nothing answered: {asked:?}");
+        assert!(said.is_empty(), "no words told, no window: {said:?}");
     }
 }
 
@@ -1577,7 +1563,7 @@ async fn a_calls_words_past_the_name_are_judged_by_their_words() {
         ("Lamp, yes.", true, true, "Lamp, yes."),
         ("Lamp, stop.", true, false, "Lamp, stop."),
         ("Lamp.", true, true, "Lamp."),
-        ("Life.", true, true, super::super::CALLED_WORDS),
+        ("Life.", true, true, "Life."),
         ("Lamp, thanks.", false, true, "Lamp, thanks."),
         ("Lamp, yes.", false, true, "Lamp, yes."),
     ] {

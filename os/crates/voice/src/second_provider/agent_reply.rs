@@ -340,7 +340,7 @@ async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
     said: String,
-    tx: mpsc::Sender<(String, Packets, bool)>,
+    tx: mpsc::Sender<(String, Packets)>,
     spoke: Arc<AtomicBool>,
 ) -> Result<(), Stop> {
     let Playback {
@@ -442,9 +442,7 @@ async fn stream_reply(
                 piece.clone(),
                 net::Turn { request, heard_at },
             );
-            tx.send((piece, packets, false))
-                .await
-                .map_err(|_| Stop::Gone)?;
+            tx.send((piece, packets)).await.map_err(|_| Stop::Gone)?;
         }
         if text.is_none() {
             break;

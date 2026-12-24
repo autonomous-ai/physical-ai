@@ -34865,15 +34865,6 @@ mod tests {
     }
 
     #[test]
-    fn the_told_ids_line_is_said_on_the_second_route() {
-        assert_calls(
-            include_str!("second_provider/worker.rs"),
-            "serve",
-            r#"eprintln!("pai-voice second: {}", crate::remember::told_ids_text(request, &ids));"#,
-        );
-    }
-
-    #[test]
     fn the_note_ids_line_is_said_from_both_opens() {
         let source = include_str!("remember.rs");
         assert_calls(

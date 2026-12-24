@@ -595,7 +595,6 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::OwnWordsSaid { request } => (format!("own_words:{request}"), false),
             ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
-            ProviderOutput::MakeWaiting { request } => (format!("make_waiting:{request}"), false),
             ProviderOutput::StayedQuiet { request } => (format!("stayed_quiet:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
             // A look asked by its call, dropped or not (`LookAsked`).
@@ -6036,8 +6035,8 @@ async fn a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write() {
         let mut pending = crate::services::pending_for_test_take();
         crate::services::gate(&mut pending, &send, 2, &yes, now)
     };
-    // The acknowledgment neither discloses the pending write to the
-    // model nor replaces a real answer. A subsequent yes can still send.
+    // The call neither discloses the pending write to the mind nor
+    // replaces a real answer. A subsequent yes can still send.
     crate::services::pending_for_test(Some(waiting(0)));
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(String::new())].into()),
@@ -6051,18 +6050,10 @@ async fn a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write() {
         privacy_generation: 1,
     });
     engine.submit(end(1));
-    let events = turn(&mut engine).await;
+    turn(&mut engine).await;
     assert!(script.asked.lock().unwrap().is_empty());
-    assert_eq!(*script.spoken.lock().unwrap(), [super::CALL_ACK]);
-    assert!(
-        events.iter().any(|event| event.starts_with("audio:")),
-        "{events:?}"
-    );
     assert!(crate::services::awaits_an_answer());
-    assert!(
-        sends(super::CALL_ACK).is_ok(),
-        "the yes after the acknowledgment sends"
-    );
+    assert!(sends("").is_ok(), "the yes after the call sends");
     // Two lines since, so no answer awaited: still the yes after it sends.
     crate::services::pending_for_test(Some(waiting(2)));
     let asked = asked_with("", |engine| engine, start(1), true, false).await;

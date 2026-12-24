@@ -1293,9 +1293,8 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
 }
 
 /// A turn the provider failed (a 503, #4332) once what it played has
-/// drained: `played` audio of its own (an answer cut off, or the down line),
-/// and the second route's `DownLineSaid` first when `down_line`.
-fn failed_after(played: bool, down_line: bool) -> Option<Reply> {
+/// drained: `played` audio of its own (an answer cut off).
+fn failed_after(played: bool) -> Option<Reply> {
     let (mut owner, mut current, _) = active_reply();
     owner
         .playback_ended(now(), current.playback.take().unwrap())
@@ -1306,14 +1305,6 @@ fn failed_after(played: bool, down_line: bool) -> Option<Reply> {
     let request = current.owner.turn();
     let mut reply = Some(current);
     let mut cloud = CloudAvailability::default();
-    if down_line {
-        observe_provider_output(
-            &mut cloud,
-            &mut reply,
-            &ProviderOutput::DownLineSaid { request },
-        )
-        .unwrap();
-    }
     observe_provider_output(
         &mut cloud,
         &mut reply,
@@ -1331,27 +1322,11 @@ fn failed_after(played: bool, down_line: bool) -> Option<Reply> {
     reply
 }
 
-/// lamp-e82d (#4332): a 503 said "my thoughts are slow" and then, once that
-/// had drained, `turn_lost` too, two lines for one failed turn. The down
-/// line told the person it broke: no `turn_lost` over it.
-#[test]
-fn a_failed_turn_that_said_its_thoughts_are_slow_says_no_turn_lost_over_it() {
-    let mut trace = SessionState::default();
-    let mut down = failed_after(true, true);
-    select_failure_notice(&FailureNotices::synthetic(), &mut down, &None, &mut trace).unwrap();
-    assert!(
-        matches!(down.as_ref().unwrap().notice, NoticeDelivery::Unselected),
-        "the down line was the turn's one failure line"
-    );
-    assert!(down.as_ref().unwrap().notice.settled());
-    assert!(!trace.iter().any(|e| e["kind"] == "failure_notice_selected"));
-}
-
 /// The key is the down line, never `had_audio` (#4332): part of an answer
 /// played, then it broke, and nothing told the person so.
 #[test]
 fn a_failed_turn_cut_off_mid_answer_still_says_turn_lost() {
-    let mut cut = failed_after(true, false);
+    let mut cut = failed_after(true);
     select_failure_notice(
         &FailureNotices::synthetic(),
         &mut cut,
@@ -1365,7 +1340,7 @@ fn a_failed_turn_cut_off_mid_answer_still_says_turn_lost() {
 /// A failed turn with nothing played says `turn_lost`, as before (#4332).
 #[test]
 fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
-    let mut silent = failed_after(false, false);
+    let mut silent = failed_after(false);
     select_failure_notice(
         &FailureNotices::synthetic(),
         &mut silent,
@@ -1531,7 +1506,7 @@ fn a_lost_provider_turn_says_turn_lost_from_the_speech_cache_with_the_switch() {
         .keeping_outage_lines(true)
     };
     let lost = |catalog: &FailureNotices| {
-        let mut reply = failed_after(false, false);
+        let mut reply = failed_after(false);
         let mut trace = SessionState::default();
         select_failure_notice(catalog, &mut reply, &None, &mut trace).unwrap();
         (reply, trace)

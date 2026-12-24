@@ -784,14 +784,6 @@ pub enum ProviderOutput {
     OwnWordsSaid {
         request: u64,
     },
-    /// The second route said its down line ([`crate::second_provider::DOWN_LINE`]
-    /// or the shorter one) for `request`, a spoken turn whose chat refused it
-    /// before any word (#4332): the person was told it broke, so its failure
-    /// says no `turn_lost` over it. Sent after the line's audio, before its
-    /// `TurnFailed`; nothing is asked or answered.
-    DownLineSaid {
-        request: u64,
-    },
     /// A phrase of `request`'s answer is marked, told under `of`
     /// (`voice/phrase`). The route reads the marks and the coordinator, a
     /// process of its own, times them at the speaker
@@ -819,14 +811,6 @@ pub enum ProviderOutput {
     /// phrase near its end has its time before the next piece comes. Only
     /// for an answer with a marked phrase.
     PieceOver {
-        request: u64,
-    },
-    /// With the make's one run path (always on, #7371),
-    /// the make's waiting line, or its long-wait line, was said whole for
-    /// `request`: sent just after that line's `GenerationComplete`, which
-    /// follows its last audio. The turn stays open for the make's answer;
-    /// the coordinator shows thinking until audio comes again.
-    MakeWaiting {
         request: u64,
     },
     /// A moment's turn `request` (`say::moment_turn`, #10683) ended with the

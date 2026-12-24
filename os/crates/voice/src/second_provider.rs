@@ -2893,8 +2893,6 @@ fn called_words() -> String {
         CALLED_WORDS.to_owned()
     }
 }
-/// Acknowledge a call without repeating a private offer or saying yes.
-pub(crate) const CALL_ACK: &str = "I'm here.";
 
 /// A line's words past a "hey" or "ok" before them, any case and
 /// punctuation aside, an apostrophe kept in its word ("what's", "Lamp's")
@@ -6173,7 +6171,34 @@ impl Engine {
 
     fn current_output(&self, event: &ProviderOutput) -> bool {
         output_request(event).is_none_or(|r| r > self.retired_through)
+            && match event {
+                ProviderOutput::RequestedAudio {
+                    request,
+                    session,
+                    offer,
+                } => {
+                    self.begun_last == Some((*request, *session))
+                        && self
+                            .turn
+                            .as_ref()
+                            .and_then(|turn| turn.memory_scope.as_ref())
+                            .is_some_and(|scope| {
+                                audio_scope_current(&scope.lease(), &offer.context)
+                            })
+                }
+                _ => true,
+            }
     }
+}
+
+fn audio_scope_current(
+    scope: &crate::memory_scope::ScopeLease,
+    context: &pai_msgs::RequestedAudioContext,
+) -> bool {
+    scope.is_current()
+        && scope.key().request == context.request
+        && scope.key().session == context.provider_session
+        && crate::process::boot_text(scope.key().worker) == context.worker_boot
 }
 
 /// The request an output belongs to, as the fixture has it: failures and
@@ -6215,12 +6240,10 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::StepCallHeard { request }
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
-        | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
         | ProviderOutput::Answering { request, .. }
         | ProviderOutput::OwnLine { request, .. }
         | ProviderOutput::PieceOver { request }
-        | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::StayedQuiet { request } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
     }
@@ -8087,12 +8110,12 @@ async fn spoken(
     let called =
         called || (shared.name_alone_greeted && greeted_name_alone(&text)) || name_heard_as(&text);
     let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
-    // A detector-only call between a service read-back and its answer
-    // deserves a prompt acknowledgment. Never turn it into consent.
-    let acknowledge_call =
+    // A detector-only call between a service read-back and its answer is
+    // never joined with the answer. Never turn it into consent.
+    let before_an_answer =
         called && heard_none && name_of.is_none() && crate::services::awaits_an_answer();
     let name_waits = shared.name_carries
-        && !acknowledge_call
+        && !before_an_answer
         && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
@@ -9075,14 +9098,6 @@ async fn spoken(
                 })
                 .await;
         }
-        return;
-    }
-    // Past ordinary admission, echo, rest and stop handling. A bare
-    // call is answered in place above. No model, service note or tool
-    // gets the pending details. Real carried words keep their own path.
-    if acknowledge_call && carried.is_none() {
-        let line = (pai_msgs::OwnLine::CallAnswered, CALL_ACK);
-        say_fixed(&shared, request, line, "#10573").await;
         return;
     }
     // `PAI_SHORT_LINE_TEXT` (#9784): only a line that is answered, past
@@ -10240,10 +10255,7 @@ struct Playback<'a> {
 }
 
 impl Playback<'_> {
-    async fn say(
-        &self,
-        mut queued: mpsc::Receiver<(String, Packets, bool)>,
-    ) -> Result<String, Stop> {
+    async fn say(&self, mut queued: mpsc::Receiver<(String, Packets)>) -> Result<String, Stop> {
         let Self {
             shared,
             request,
@@ -10264,7 +10276,7 @@ impl Playback<'_> {
         let mut carried: Option<String> = None;
         // The answer's pieces handed to the speaker, for their journal line.
         let mut pieces_said = 0;
-        while let Some((text, packets, ends)) = queued.recv().await {
+        while let Some((text, packets)) = queued.recv().await {
             if let Ok(mut unstarted) = shared.unstarted.lock()
                 && unstarted.0 == request
             {
@@ -10403,19 +10415,6 @@ impl Playback<'_> {
             if played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));
-            }
-            // A make's waiting line on the one run path (#7371), played
-            // whole: its generation is over, after its last audio, so the
-            // lamp's playback ends and it thinks until the make's answer.
-            // One carried unsaid ends nothing: it is said with the next.
-            if ends
-                && played
-                && (!shared
-                    .emit(ProviderOutput::GenerationComplete { request })
-                    .await
-                    || !shared.emit(ProviderOutput::MakeWaiting { request }).await)
-            {
-                return Err(Stop::Gone);
             }
         }
         // The answer's last piece could not be started: nothing came

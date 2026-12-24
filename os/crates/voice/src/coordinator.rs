@@ -709,17 +709,6 @@ struct Reply {
     /// (#5198), a task's news none of which played is offered once more
     /// (#11410).
     news_not_heard: Option<crate::task_news::NotHeard>,
-    /// The second route said its down line for this turn
-    /// (`ProviderOutput::DownLineSaid`, #4332): a failure then says no
-    /// `turn_lost`. Not `had_audio`: an answer cut off mid-sentence still
-    /// owes it.
-    down_line_said: bool,
-    /// With the make's one run path (`ProviderOutput::MakeWaiting`, #7371):
-    /// the make's waiting line was said whole and the turn waits on the
-    /// make. The body then shows speaking only while audio is queued or
-    /// playing, so it thinks between that line and the make's answer.
-    /// Never set with the switch off.
-    make_waiting: bool,
     /// The model called `stay_quiet` on this moment's turn with none of its
     /// words out (`ProviderOutput::StayedQuiet`, #10683): its say is
     /// answered `unsaid`, not `dropped`.
@@ -3877,20 +3866,6 @@ fn observe_provider_output(
                 ),
             }
         }
-        // The second route told the person it broke (#4332): its failure
-        // owes no `turn_lost` on top.
-        ProviderOutput::DownLineSaid { request } => {
-            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
-                current.down_line_said = true;
-            }
-        }
-        // The make's waiting line was said whole (#7371): thinking until
-        // audio comes again.
-        ProviderOutput::MakeWaiting { request } => {
-            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
-                current.make_waiting = true;
-            }
-        }
         // The model left the moment unsaid by its own call (#10683); a
         // reminder's is offered again, uncounted, at a later moment.
         ProviderOutput::StayedQuiet { request } => {
@@ -4122,16 +4097,9 @@ fn body_phase(
 }
 
 /// The answer has arrived and is about to be spoken: the body's head comes
-/// back to the person before the first word, not during it. While a make
-/// waits on the one run path (`Reply::make_waiting`, #7371), its waiting
-/// line played out, that is only once audio is queued again: the body
-/// thinks meanwhile, as the ring does. Without it, as before.
+/// back to the person before the first word, not during it.
 fn about_to_speak(reply: Option<&Reply>) -> bool {
-    reply.is_some_and(|current| {
-        current.had_audio
-            && current.local_input_ended
-            && (!current.make_waiting || !current.pcm.is_empty())
-    })
+    reply.is_some_and(|current| current.had_audio && current.local_input_ended)
 }
 
 /// Sending is bounded independently of answer delivery. No queued Audio/End
@@ -5574,23 +5542,6 @@ fn near_call_words_back(onboarding: Option<&mut crate::onboarding::Onboarding>, 
     }
     if let Some(walk) = onboarding {
         walk.near_call_words_back(began_us);
-    }
-}
-
-/// A call's line begun at `began_us` was answered by the second route's
-/// down line (#5563): its try, refused, is given back.
-fn near_provider_slow(onboarding: Option<&mut crate::onboarding::Onboarding>, began_us: u64) {
-    #[cfg(test)]
-    if TEST_NEAR.with(|near| {
-        near.borrow_mut()
-            .as_mut()
-            .map(|flow| flow.provider_slow(began_us))
-            .is_some()
-    }) {
-        return;
-    }
-    if let Some(walk) = onboarding {
-        walk.near_provider_slow(began_us);
     }
 }
 
@@ -8234,7 +8185,6 @@ fn conversation_with_gate_inner(
                 | ProviderOutput::Marked { .. }
                 | ProviderOutput::PieceOver { .. }
                 | ProviderOutput::Cases { .. }
-                | ProviderOutput::MakeWaiting { .. }
                 | ProviderOutput::StayedQuiet { .. } => {}
                 // `Phrases::observe` takes it too, for `voice/now`.
                 ProviderOutput::Answering { request, of } => {
@@ -8245,16 +8195,6 @@ fn conversation_with_gate_inner(
                 ProviderOutput::OwnLine { request, own } => {
                     if let Some(bus) = bus_out.as_mut() {
                         bus.own_line(request, own);
-                    }
-                }
-                // Put on its turn by `observe_provider_output` too. A call's
-                // line the slow chat answered with its down line (#5563):
-                // its try is the provider's, never the person's miss.
-                ProviderOutput::DownLineSaid { request } => {
-                    if let Some(&(_, Some((began, _)))) =
-                        step_call_lines.iter().find(|(turn, _)| *turn == request)
-                    {
-                        near_provider_slow(onboarding.as_mut(), began);
                     }
                 }
                 // The person's stop for a ring their line cut: held, not
@@ -16478,8 +16418,6 @@ fn commit_written_turn(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
-        down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -16757,8 +16695,6 @@ fn commit_admitted_input(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
-        down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -16873,8 +16809,6 @@ fn commit_offline_input(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
-        down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -17025,8 +16959,6 @@ fn commit_own_line(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
-        down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -17140,8 +17072,6 @@ fn continue_after_early_end(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
-        down_line_said: false,
-        make_waiting: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -20006,8 +19936,6 @@ mod tests {
                 say: None,
                 news: Vec::new(),
                 news_not_heard: None,
-                down_line_said: false,
-                make_waiting: false,
                 stayed_quiet: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
@@ -20170,159 +20098,6 @@ mod tests {
         (ring, told["mood"].as_str().unwrap().to_owned())
     }
 
-    /// lamp-c0a4, 16 Nov (#7371): with the make's one run path its waiting
-    /// line ("This takes about a minute. I'm on it.") was followed by about
-    /// 80 s of an open turn, and ring and body showed speaking throughout:
-    /// the line's generation never completed, so its playback never
-    /// retired, and the body took audio once heard for audio to come. With
-    /// the one path's `GenerationComplete` and `MakeWaiting` after the
-    /// line's audio, its last block retires, and ring and body think
-    /// through the quiet until the answer's audio comes; with neither (the
-    /// switch off), all of it shows speaking, as before.
-    #[test]
-    fn a_one_path_makes_wait_shows_thinking_between_its_waiting_line_and_the_answer() {
-        use crate::ring_wire::RingPhase::{Speaking, Waiting};
-        let run = |one_path: bool| {
-            let dir = SessionDirectory::create().unwrap();
-            let at = dir.path.join("body.sock");
-            let socket = std::os::unix::net::UnixDatagram::bind(&at).unwrap();
-            let mut body = crate::body_link::BodyLink::to(at).unwrap();
-            let (mut owner, current, _) = active_reply();
-            let turn = current.owner;
-            let mut reply = Some(current);
-            let mut cloud = CloudAvailability::default();
-            cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-            let mut seen = Vec::new();
-            // The waiting line's audio, in play.
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut MakeHeld::default(),
-                (&mut body, &socket),
-                1_000_000,
-            ));
-            if one_path {
-                for event in [
-                    ProviderOutput::GenerationComplete {
-                        request: turn.turn(),
-                    },
-                    ProviderOutput::MakeWaiting {
-                        request: turn.turn(),
-                    },
-                ] {
-                    observe_provider_output(&mut cloud, &mut reply, &event).unwrap();
-                }
-            }
-            // The speaker takes what it is given; a final block retires.
-            let current = reply.as_mut().unwrap();
-            let mut sequence = 40;
-            let mut waiting_token = None;
-            while let Some((_, last)) = current.next_speaker_chunk() {
-                sequence += 1;
-                if last {
-                    current.final_chunk = Some(sequence);
-                    let token = current.retire_playback(sequence, 240).unwrap();
-                    owner.playback_ended(now(), token).unwrap();
-                    waiting_token = Some(token);
-                }
-            }
-            // The quiet while the make goes on.
-            for second in 2..=3 {
-                seen.push(shown(
-                    &mut owner,
-                    &reply,
-                    &mut MakeHeld::default(),
-                    (&mut body, &socket),
-                    second * 1_000_000,
-                ));
-            }
-            // The make's answer comes.
-            reply
-                .as_mut()
-                .unwrap()
-                .append_provider_packet(vec![22; 480], monotonic_us(), true);
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut MakeHeld::default(),
-                (&mut body, &socket),
-                4_000_000,
-            ));
-            // The answer is its own generation: it plays to its end under a
-            // new playback, and then the turn settles (Thirteen on #7395).
-            for event in [
-                ProviderOutput::GenerationComplete {
-                    request: turn.turn(),
-                },
-                ProviderOutput::TurnComplete {
-                    request: turn.turn(),
-                    idle: true,
-                },
-            ] {
-                observe_provider_output(&mut cloud, &mut reply, &event).unwrap();
-            }
-            let current = reply.as_mut().unwrap();
-            // Off the one path the waiting line never retired: the answer
-            // continues its playback.
-            let answer_token = match current.playback {
-                Some(token) => token,
-                None => {
-                    let permit = owner.issue_output(now(), current.plan, 100_000).unwrap();
-                    owner.playback_started(now(), permit).unwrap()
-                }
-            };
-            current.playback = Some(answer_token);
-            assert_eq!(waiting_token.is_some(), one_path);
-            assert_ne!(Some(answer_token), waiting_token);
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut MakeHeld::default(),
-                (&mut body, &socket),
-                5_000_000,
-            ));
-            let current = reply.as_mut().unwrap();
-            let mut played = 0;
-            while let Some((samples, last)) = current.next_speaker_chunk() {
-                played += samples.len();
-                sequence += 1;
-                if last {
-                    current.final_chunk = Some(sequence);
-                    let token = current.retire_playback(sequence, 240).unwrap();
-                    assert_eq!(token, answer_token);
-                    owner.playback_ended(now(), token).unwrap();
-                }
-            }
-            assert!(played >= 480, "the whole answer was handed to the speaker");
-            assert!(
-                reply.as_ref().unwrap().settled(&None),
-                "the turn settles after its answer"
-            );
-            seen
-        };
-        let phases = |seen: Vec<(Option<crate::ring_wire::RingPhase>, String)>| {
-            seen.into_iter()
-                .map(|(ring, mood)| (ring.unwrap(), mood))
-                .collect::<Vec<_>>()
-        };
-        let speaking = || (Speaking, "speaking".to_owned());
-        let thinking = || (Waiting, "thinking".to_owned());
-        assert_eq!(
-            phases(run(true)),
-            [
-                speaking(),
-                thinking(),
-                thinking(),
-                (Waiting, "speaking".into()),
-                speaking()
-            ]
-        );
-        assert_eq!(
-            phases(run(false)),
-            [speaking(), speaking(), speaking(), speaking(), speaking()]
-        );
-    }
-
     /// #7418, extending the test above: on lamp-c0a4 a microphone stall
     /// during a make's wait cut its turn, and the lamp slumped to rest
     /// until the make's line came back through the say service. With the
@@ -20333,7 +20108,7 @@ mod tests {
     /// (`second_route.rs`).
     #[test]
     fn a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line() {
-        use crate::ring_wire::RingPhase::{Listening, Speaking, Waiting};
+        use crate::ring_wire::RingPhase::{Listening, Speaking};
         #[derive(Clone, Copy, Debug)]
         enum Then {
             GapThenSay,
@@ -20366,9 +20141,6 @@ mod tests {
                 ProviderOutput::GenerationComplete {
                     request: turn.turn(),
                 },
-                ProviderOutput::MakeWaiting {
-                    request: turn.turn(),
-                },
                 ProviderOutput::MakesUnderWay {
                     count: 1,
                     within_ms: within / 1_000,
@@ -20386,14 +20158,6 @@ mod tests {
                     owner.playback_ended(now(), token).unwrap();
                 }
             }
-            // Thinking within its turn.
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut held,
-                (&mut body, &socket),
-                2_000_000,
-            ));
             // The microphone stalls: a gap cuts the turn, and the make is
             // still thought on.
             assert!(!held.cut(true));
@@ -20483,29 +20247,23 @@ mod tests {
             seen
         };
         let speaking = || (Some(Speaking), "speaking".to_owned());
-        let thinking = || (Some(Waiting), "thinking".to_owned());
         let cut_thinking = || (None, "thinking".to_owned());
         let resting = || (None, "resting".to_owned());
         assert_eq!(
             run(Then::GapThenSay),
             [
                 speaking(),
-                thinking(),
                 cut_thinking(),
                 cut_thinking(),
                 speaking(),
                 resting()
             ]
         );
-        assert_eq!(
-            run(Then::Bound),
-            [speaking(), thinking(), cut_thinking(), resting()]
-        );
+        assert_eq!(run(Then::Bound), [speaking(), cut_thinking(), resting()]);
         assert_eq!(
             run(Then::Spoken),
             [
                 speaking(),
-                thinking(),
                 cut_thinking(),
                 (Some(Listening), "listening".to_owned())
             ]
@@ -21819,8 +21577,6 @@ mod tests {
             say: None,
             news: Vec::new(),
             news_not_heard: None,
-            down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
@@ -22174,8 +21930,6 @@ mod tests {
             say: None,
             news: Vec::new(),
             news_not_heard: None,
-            down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
