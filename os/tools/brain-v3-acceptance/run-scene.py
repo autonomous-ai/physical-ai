@@ -251,10 +251,10 @@ SCENES = {
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-")))
-# A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 62 to the folder's: a caller's reply
-# socket, `/bus/camera/glimpse/reply/subs/rpc.PID.<16 hex>.sock`. Past that, `pai-thought` gets no picture and
-# says no more than "0 given" (24 Dec).
-LONGEST_FOLDER = 41
+# A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
+# caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
+# ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
+LONGEST_FOLDER = 39
 
 
 class Failed(Exception):
