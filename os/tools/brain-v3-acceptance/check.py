@@ -2704,7 +2704,11 @@ def scene_seam_asks_end(messages, report, args, requests):
             return
         p = ends[0].payload
         ok = p.get("outcome") == want and (says is None or bool(p.get(says)))
+        # The talker's own reason, which its reply to `pai-act` leaves out: `late`, `voice`, `unsaid`, ... all end `not_said`.
+        quiet = next((m.payload["quiet"] for m in on(messages, "mind/decision") if m.payload.get("quiet")
+                      and ask.payload.get("id") in (m.payload.get("id"), m.payload.get("cause_id"))), None)
         report.check(ok, "ends-" + name, f"ended `{p.get('outcome')}`, why {p.get('why')}, by {p.get('by')}"
+                     + (f" (the talker: `{quiet}`)" if quiet else "")
                      + ("" if ok else f"; it was to end `{want}`" + (f" with its `{says}`" if says else "")))
         if want == "dropped" and turn is not None and turn.payload.get("turn") == "passed":
             report.check(p.get("why") == turn.payload.get("why"), "same-why-" + name,
