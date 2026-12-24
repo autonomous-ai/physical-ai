@@ -91,6 +91,7 @@ pub mod same_caller;
 mod services;
 pub mod speech_tags;
 mod stage_clocks;
+mod talks;
 mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
@@ -103,7 +104,12 @@ pub enum ChatTold {
     Without(&'static [&'static str]),
 }
 pub use mind_ask::AgentLine;
+#[cfg(test)]
+pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Routable, Services};
+#[cfg(test)]
+pub(crate) use talks::Talks;
+pub(crate) use talks::{Hand, Handed};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
 /// so the journal can name the one that failed.

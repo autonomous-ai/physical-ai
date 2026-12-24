@@ -2439,6 +2439,7 @@ impl Says {
             open: open.clone(),
             recordings: recordings.clone(),
             folders: sounds.clone(),
+            phrases: crate::phrases::shared(),
         };
         thread::Builder::new()
             .name("pai-voice-say".into())

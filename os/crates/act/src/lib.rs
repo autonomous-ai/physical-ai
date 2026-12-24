@@ -223,6 +223,7 @@ impl Ended {
             at_us: now_us,
             took_ms: 0,
             undone: Vec::new(),
+            heard: None,
         }
     }
 }
@@ -2645,6 +2646,7 @@ mod tests {
             at_us: 5,
             took_ms: 2_400,
             undone: Vec::new(),
+            heard: None,
         };
         let mut next = || {
             heard
