@@ -2283,7 +2283,7 @@ impl Mind {
                 target: "yourself".to_owned(),
                 skill: Some((skill, task)),
             };
-            let generation = self.let_go(answer);
+            let generation = self.let_offer_go(answer);
             answer.fresh = Some(Offer {
                 line: line.line.clone(),
                 who: line.who,
@@ -2301,7 +2301,7 @@ impl Mind {
             else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
-            let generation = self.let_go(answer);
+            let generation = self.let_offer_go(answer);
             let prepared = blocking(move || tasks.prepare(&ask, &task)).await;
             if let Ok(prepared) = &prepared {
                 answer.fresh = Some(Offer {
@@ -2375,7 +2375,7 @@ impl Mind {
     }
 
     /// Any offer before a new one is let go. The revocation counter right after.
-    fn let_go(&self, answer: &mut Answer) -> u64 {
+    fn let_offer_go(&self, answer: &mut Answer) -> u64 {
         let mut generation = 0;
         if let Ok(mut offer) = self.offer.lock() {
             generation = self.revoked.fetch_add(1, Ordering::SeqCst) + 1;
