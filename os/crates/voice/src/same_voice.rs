@@ -1297,10 +1297,6 @@ mod tests {
     }
 
     impl FixtureWorker {
-        fn start(program: PathBuf, journal: Journal) -> Self {
-            Self::new(Prints::journaled(program, "model".into(), QUICK, journal))
-        }
-
         fn new(mut prints: Prints) -> Self {
             let worker = prints.test_worker.take();
             let done = prints.test_done.take().unwrap();

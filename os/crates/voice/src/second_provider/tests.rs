@@ -9,7 +9,6 @@ mod name_near;
 mod settled_verdicts;
 mod wake_not_name;
 use futures_util::stream::{self, BoxStream};
-use net::ToolCall;
 use pai_msgs::CalledWhy;
 use serde_json::json;
 use settled_verdicts::{afterwards, judged_as};
@@ -467,15 +466,6 @@ impl Services for Script {
 
 fn text(piece: &str) -> net::Result<ChatEvent> {
     Ok(ChatEvent::Text(piece.to_owned()))
-}
-
-fn call(id: &str, name: &str, args: Value) -> ToolCall {
-    ToolCall {
-        extra: None,
-        id: id.into(),
-        name: name.into(),
-        args,
-    }
 }
 
 /// An engine on `script`, with a clock the test moves.

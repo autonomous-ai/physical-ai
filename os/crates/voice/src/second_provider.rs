@@ -886,9 +886,6 @@ struct Shared {
     simple_call: bool,
     /// [`DOWN_LINE_LIMIT`] is said (always on a lamp).
     says_the_limit: bool,
-    /// The language given in place of the owner's now
-    /// ([`Shared::language`]): a test's.
-    language_given: Option<Option<crate::language::Language>>,
     /// A stop said over the lamp's answer, or just after it, is answered
     /// with [`crate::spoken_stop::LINE`], not asked of the model
     /// (`PAI_SPOKEN_STOP_ENDS`, #3985).
@@ -971,95 +968,6 @@ struct Shared {
 /// At most this many lines are heard to their end for their words alone
 /// ([`Engine::hear_out`]): each holds one speech-to-text stream.
 const HEARD_OUT_MOST: usize = 3;
-
-/// Words the speech to text wrote for "Lamp" at a line's start on
-/// lamp-4ace in 22 Oct's played rounds that the shape in
-/// [`sounds_like_the_name`] misses.
-pub(crate) const HEARD_FOR_THE_NAME: [&str; 5] = ["louvre", "month", "life", "light", "length"];
-
-/// People's names of the name's shape, that a colleague may call at a desk
-/// ("Lynn, pass me that"), English and Vietnamese: never the lamp's
-/// (the first builder's P3 on 3d0b34d50).
-const NAMES_OF_ITS_SHAPE: [&str; 15] = [
-    "lynn", "lyn", "lin", "linn", "lane", "lan", "len", "lam", "lim", "liam", "loan", "luan",
-    "lien", "leanne", "lorne",
-];
-
-/// How a word sounds beside the lamp's name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LikeTheName {
-    /// One of [`HEARD_FOR_THE_NAME`]: the name as the speech to text wrote
-    /// it on lamp-4ace, no word a colleague is called by.
-    AsHeard,
-    /// Only its shape: one syllable from an L to an M, P or N ("Lump",
-    /// "Loom", "Leon"), a shape people's names can have too.
-    Shape,
-    Not,
-}
-
-/// How `word` sounds beside the lamp's name: as it was heard for it
-/// ([`HEARD_FOR_THE_NAME`]), or by its shape, one syllable from an L to an
-/// M, P or N ("-mb" as "Lamb" is an M), never a person's name of that
-/// shape on [`NAMES_OF_ITS_SHAPE`], compared after a silent "e" is let go
-/// ("Lynne", "Lane"). Never a word with an apostrophe.
-fn like_the_name(word: &str) -> LikeTheName {
-    if let Some(robot) = crate::call_name::robot() {
-        return if robot.alone(word) {
-            LikeTheName::AsHeard
-        } else {
-            LikeTheName::Not
-        };
-    }
-    let word = word.to_ascii_lowercase();
-    if !word.chars().all(|c| c.is_ascii_alphabetic()) || word.is_empty() {
-        return LikeTheName::Not;
-    }
-    if HEARD_FOR_THE_NAME.contains(&word.as_str()) {
-        return LikeTheName::AsHeard;
-    }
-    let spoken = spoken_form(&word);
-    // Each name as it is spoken too, so "Leanne" is "leann" on both sides
-    // (reviewer-three's P3 on 1600b0a69).
-    if NAMES_OF_ITS_SHAPE
-        .iter()
-        .any(|name| spoken_form(name) == spoken)
-    {
-        return LikeTheName::Not;
-    }
-    let vowel = |c: char| "aeiouy".contains(c);
-    let syllables = spoken
-        .chars()
-        .zip(std::iter::once(' ').chain(spoken.chars()))
-        .filter(|(c, before)| vowel(*c) && !vowel(*before))
-        .count();
-    if spoken.starts_with('l') && syllables == 1 && spoken.ends_with(['m', 'p', 'n']) {
-        LikeTheName::Shape
-    } else {
-        LikeTheName::Not
-    }
-}
-
-/// A lower-case word as it is spoken, for its shape: a silent "e" after a
-/// consonant let go ("line", "lane": it ends no syllable), and "-mb" as
-/// an M ("Lamb").
-fn spoken_form(word: &str) -> String {
-    let vowel = |c: char| "aeiouy".contains(c);
-    let spoken = match word.strip_suffix('e') {
-        Some(stem) if stem.chars().last().is_some_and(|c| !vowel(c)) => stem,
-        _ => word,
-    };
-    spoken
-        .strip_suffix("mb")
-        .map_or(spoken.to_owned(), |stem| format!("{stem}m"))
-}
-
-/// Whether a word sounds like the lamp's name at all ([`like_the_name`]):
-/// with `PAI_NAME_SIGN_TIED`, a one-word line whose word doesn't is never
-/// taken as the name with no look (`attention::Attention::weigh_the_name`,
-/// #8092).
-pub(crate) fn sounds_like_the_name(word: &str) -> bool {
-    like_the_name(word) != LikeTheName::Not
-}
 
 /// Where a line's first word lies, when it is set off as a name is: past
 /// a greeting at most ("Hey"), followed by a comma or a stop, or the whole
@@ -1713,9 +1621,6 @@ struct Turn {
     memory_scope: Option<crate::memory_scope::RequestScope>,
 }
 
-#[cfg(test)]
-const TEST_PENDING_VERDICT: &str = "test pending verdict";
-
 /// What a spoken line is told beside its words from the coordinator's
 /// marks, as the Live route tells them (#1712, item 4 of the first
 /// builder's 20:15: the second worker dropped `Called`, and told none of
@@ -1772,7 +1677,7 @@ impl Shared {
     /// The owner's language now (`None`: English): every fixed line this
     /// route says itself is said in it ([`Self::fixed`], #4473).
     fn language(&self) -> Option<crate::language::Language> {
-        self.language_given.unwrap_or_else(crate::language::now)
+        crate::language::now()
     }
 
     /// `english`'s clip, if it is kept as the lamp speaks now.
@@ -1879,7 +1784,6 @@ impl Engine {
                 asked: None,
                 simple_call: false,
                 says_the_limit: false,
-                language_given: None,
                 spoken_stop_ends: false,
                 private_now: AtomicBool::new(true),
                 fixed_clips: Arc::default(),
@@ -2389,18 +2293,6 @@ impl Engine {
         debug_assert!(shared.is_some(), "the limit's line is set before any turn");
         if let Some(shared) = shared {
             shared.says_the_limit = true;
-        }
-        self
-    }
-
-    /// The owner's language in place of the one kept now (`None`:
-    /// English), for its fixed lines: a test's.
-    #[cfg(test)]
-    pub(crate) fn in_language(mut self, language: Option<crate::language::Language>) -> Self {
-        let shared = Arc::get_mut(&mut self.shared);
-        debug_assert!(shared.is_some(), "the language is set before any turn");
-        if let Some(shared) = shared {
-            shared.language_given = Some(language);
         }
         self
     }
