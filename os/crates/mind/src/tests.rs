@@ -3235,14 +3235,17 @@ async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
 }
 
 #[test]
-fn the_settings_are_pai_actions_own_catalog() {
+fn the_settings_are_what_each_part_offers() {
     let names: Vec<String> = acts::settings()
         .iter()
         .map(|setting| setting["name"].as_str().unwrap().to_owned())
         .collect();
-    for name in ["volume_up", "volume_down", "light_on", "light_colour"] {
+    for name in ["volume_up", "volume_down", "light", "set_timer"] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
     }
+    // The light is one tool, not a function for each thing it does.
+    let lights = names.iter().filter(|name| name.starts_with("light"));
+    assert_eq!(lights.count(), 1, "{names:?}");
 }
 
 // The mind's side of the twelve rules that stay in code (`rules.rs`,
@@ -3349,8 +3352,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
     // model through it, and is refused if the model names it anyway.
     let send = json!({"name": "send_message", "description": "Send a message.",
                       "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
-    let light = json!({"name": "light_off", "description": "Switch your light off.",
-                       "parameters": {"type": "object", "properties": {}}});
+    let light = json!({"name": "light", "description": "Change your own light.",
+                       "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
     let stage = Stage {
         settings: vec![volume_down(), send, light, json!({"name": "set_timer"})],
         ..Stage::default()
@@ -3373,7 +3376,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "remember",
             "forget",
             "volume_down",
-            "light_off",
+            "light",
             "set_timer",
             search::NAME,
             status::NAME
@@ -3389,7 +3392,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
 
 #[test]
 fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
-    for own in ["volume_up", "light_colour", "set_timer", "snooze_reminder"] {
+    for own in ["volume_up", "light", "set_timer", "snooze_reminder"] {
         assert!(rules::lamps_own(own), "{own}");
     }
     for not_own in [
@@ -3409,7 +3412,7 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
     assert_eq!(hold.scopes, ["move", "light", "all"]);
     assert_eq!(hold.why.as_deref(), Some("hand"));
     assert!(hold.check().is_ok());
-    for function in ["move", "light_off", "volume_down", "run_skill"] {
+    for function in ["move", "light", "volume_down", "run_skill"] {
         assert!(!rules::is_held(function, &hold), "{function}");
     }
     // The same hold does hold the lamp's own acts on those outputs: the gate's rule, not the mind's.
@@ -4577,7 +4580,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
         "repeat_reminder",
         "move_reminder",
         "volume_down",
-        "light_on",
+        "light",
     ] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
     }

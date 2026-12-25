@@ -594,7 +594,11 @@ pub fn act(
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
-            let act = Act::new("actions", name, closed(&call.args));
+            let part = match pai_msgs::ActionServer::of_setting(name) {
+                Some(pai_msgs::ActionServer::Light) => "light",
+                _ => "actions",
+            };
+            let act = Act::new(part, name, closed(&call.args));
             (Some(act), by_act(ActionKind::Call, name, args))
         }
         _ => refused("unknown_function"),
@@ -892,13 +896,15 @@ fn skills_file(folder: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// `pai-actions`' whole catalog in its `tools.json` shape: the volume's and the light's functions.
+/// Every setting the model may ask for, in the `tools.json` shape: the volume's (`pai-actions`), the
+/// light's (`pai-light`), then the timers' and reminders'.
 pub fn settings() -> Vec<Value> {
     // The volume's and the light's, then the timers' and reminders', as a lamp's pai-actions
     // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
     // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
     // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
-    let mut functions = pai_actions::catalog(true, true);
+    let mut functions = pai_actions::catalog(true, false);
+    functions.extend(pai_light::jobs::catalog());
     functions.extend(pai_actions::schedule::catalog());
     let catalog = pai_actions::catalog_file(&functions);
     serde_json::from_str::<Value>(&catalog)

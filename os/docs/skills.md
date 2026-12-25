@@ -249,8 +249,9 @@ chance, as a snooze does). Tests
 `a_just_drank_rest_keeps_its_chance_across_a_restart`
 (`crates/skills/tests/it/holds.rs`).
 
-Services: the actions part (light and volume, and the schedule tools; on
-its private bus service `actions/call` where pai-actions can name
+Services: the action layer (`act/ask`, for a light the person keeps: the step
+names its run, so it ranks as whoever asked for it), the actions part (volume,
+and the schedule tools; on its private bus service `actions/call` where pai-actions can name
 pai-skills as its caller, `pai-skills.service` as `pai` on a lamp, else on
 `/run/pai-actions/call.sock`; #10709), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
@@ -3670,8 +3671,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   not additional reads made available to a skill. Private limit definitions
   are validated before replacing the accepted batch. Revocation stops new
   caps while allowing cleanup of the service's already-owned exact tokens. The
-  actions part is called for the light's own functions (`light_colour`,
-  `light_brighter`, `light_dimmer`, `light_off`) only with `light`, and for
+  `light` tool, and the actions part's own light functions (`light_colour`,
+  `light_brighter`, `light_dimmer`, `light_off`), are called only with
+  `light`, and the actions part for
   any other only when `actions` names it: a `remind` step's `set_reminder`
   or `set_timer` (#6066), or a `run.py`'s. A
   skill that loaded makes only what it declared; this check holds that
