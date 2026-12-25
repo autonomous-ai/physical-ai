@@ -18,5 +18,10 @@
   "result": "{\"ok\":true,\"state\":\"started\",\"now\":\"Your agent is doing it now, with your own body and light, as you. Until it is over, your body and light are busy with it, and a move you mark in your words plays over it. You are told when it is over, with what you have to say then.\"}",
   "note_done": "(Nobody has spoken. You have just finished what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)",
   "note_failed": "(Nobody has spoken. You didn't get to the end of what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)"
+ },
+ "true": {
+  "result": "{\"ok\":true,\"state\":\"started\",\"body_and_light\":\"busy with it until it is over: a move of yours now is lost, and a light of yours hides its own\",\"voice\":\"yours\",\"now\":\"Your agent is doing it now, as you. You are told when it is over, with what you have to say then.\"}",
+  "note_done": "(Nobody has spoken. You have just finished what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)",
+  "note_failed": "(Nobody has spoken. You didn't get to the end of what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)"
  }
 }
