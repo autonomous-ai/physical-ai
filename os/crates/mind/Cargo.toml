@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# Brain v3's mind (docs/brain-v3.md, piece 6; docs/brain-v3-contract.md, `mind/hear`): a line
+# Brain v3's mind (docs/brain-v3.md, piece 6; docs/brain-v3-contract.md): a line
 # in, the world view and memory read, one fast-model call, the answer out clause by clause, its
 # decision published. The model is asked as the voice's second route asks it, from the same settings
 # file, by a small streamed chat client of its own (no dependency on pai-voice).

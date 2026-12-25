@@ -161,9 +161,7 @@ impl SharedMetadata {
                             "lamp_tells_news",
                             "continued_after_early_end",
                             "back_online",
-                            "lamp_looks",
                             "asked_again",
-                            "lamp_looks_again",
                             "onboarding_privacy_invitation",
                             "onboarding_near_call_prompt",
                             "onboarding_giving_way_invitation",
@@ -174,7 +172,6 @@ impl SharedMetadata {
                             "long_make_told",
                             "fixture_at_ms",
                             "head_wake_cue",
-                            "look_note",
                             "update_give_way",
                         ],
                     )

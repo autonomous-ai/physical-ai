@@ -7,11 +7,7 @@
 //! conversation thread as a Live session is, with the same tools, and each
 //! turn kept in that thread and the memory's journal as the Live route
 //! keeps its own.
-use super::{
-    Engine, Joined, Net, SameSpeaker, Told, ToolRunner,
-    net::{Message, search::Search},
-    output_request,
-};
+use super::{Engine, Joined, Net, SameSpeaker, Told, ToolRunner, output_request};
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
 use crate::{
@@ -32,11 +28,7 @@ use std::{
 };
 
 #[cfg(test)]
-mod made_line;
-#[cfg(test)]
 mod make_queue_runs;
-#[cfg(test)]
-mod memory_note_retries;
 
 /// The coordinator renews authority at least this often.
 const CONTROL_LEASE_US: u64 = 250_000;
@@ -295,16 +287,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::LookHeld {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::LookLetGo {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -360,13 +342,7 @@ impl Gate {
     }
 
     /// Output of a request goes only to its owner while input is retained.
-    /// A carried look's end (`LookCarried`) goes for a line just retired too:
-    /// it says only that the look ended, so the coordinator never sends it
-    /// on after the line (the independent re-review's P3 on #9756).
     fn may_send(&self, now_us: u64, event: &ProviderOutput) -> io::Result<()> {
-        if super::look_settled(event) {
-            return Ok(());
-        }
         let Some(request) = output_request(event) else {
             return Ok(());
         };
@@ -430,9 +406,6 @@ impl Gate {
                     self.install(monotonic_us(), snapshot, engine)?
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
-                // The Stuffy air skill's line said (#8773): the air's note
-                // counts as told then.
-                Some(Control::AirSaid { at_us }) => engine.air_said(at_us),
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
@@ -544,41 +517,15 @@ pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
     )
 }
 
-/// The worker's flag for a slow first round making a sound (sixth-P3,
-/// [`super::CUE_AFTER`]), right after the second route's configuration:
-/// always given by the coordinator.
-pub const WAIT_CUE_FLAG: &str = "--wait-cue";
-
-/// The worker's flag for a turn the chat never began saying
-/// [`super::DOWN_LINE`]: always given by the coordinator.
-pub const DOWN_LINE_FLAG: &str = "--down-line";
-
 /// The worker's flag when this route is the lamp's only voice
-/// (`PAI_VOICE_ROUTE=second`): it says no [`super::ANNOUNCEMENT`], as there
-/// is no other voice to differ from, says due reminders, and takes its
-/// input late as the Live worker does.
+/// (`PAI_VOICE_ROUTE=second`): it says due reminders, and takes its input
+/// late as the Live worker does.
 pub const ONLY_VOICE_FLAG: &str = "--only-voice";
 
-/// Where the coordinator reads which text model this route asks in place of
-/// the configured chat: `deepseek` (DeepSeek's own API, or the relay's) or
-/// `agent` (the mind on the bus, or a local adapter). Off unset or empty; any
-/// other value is refused at start.
-pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 pub const GEMINI_SPEECH_FLAG: &str = "--gemini-speech";
-/// Where the coordinator reads which web search the model may use:
-/// `deepseek` (DeepSeek's Search & Fetch, as functions) or
-/// `exa` (`second.json`'s `search_url`). As [`CHAT_ENVIRONMENT`].
-pub const SEARCH_ENVIRONMENT: &str = "PAI_SECOND_SEARCH";
-
-/// The text model in place of the configured chat (`PAI_SECOND_CHAT`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChatRoute {
-    DeepSeek,
-    Agent,
-}
 
 /// The lamp's one voice (`PAI_SECOND_SPEECH`): every sentence it says, its
-/// wait's sounds, its reminders and the skills' say, and never another's
+/// reminders and the skills' say, and never another's
 /// (the owner, 19 Oct: "it should be one voice per lamp").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpeechRoute {
@@ -587,83 +534,22 @@ pub enum SpeechRoute {
     OpenAi,
 }
 
-/// The web search the model may use (`PAI_SECOND_SEARCH`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchRoute {
-    DeepSeek,
-    Exa,
-}
-
 /// The second route's own flags, given right after its configuration, each
 /// only when on, in the order of the fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RouteFlags {
-    /// A slow first round makes a sound: always on a lamp.
-    pub wait_cue: bool,
-    /// A turn the chat never began says the down line: always on a lamp.
-    pub down_line: bool,
     /// `PAI_VOICE_ROUTE=second`, set by the coordinator's routes.
     pub only_voice: bool,
-    /// `PAI_SECOND_CHAT`.
-    pub chat: Option<ChatRoute>,
     /// `PAI_SECOND_SPEECH`: the lamp's one voice; `None`, the configured
     /// voice (`second.json`'s `tts_provider`).
     pub speech: Option<SpeechRoute>,
-    /// `PAI_SECOND_SEARCH`.
-    pub search: Option<SearchRoute>,
 }
 
-#[test]
-fn agent_chat_round_trips_through_worker_flags() {
-    let route =
-        RouteFlags::from_values(|key| (key == CHAT_ENVIRONMENT).then(|| "agent".into())).unwrap();
-    assert_eq!(route.chat, Some(ChatRoute::Agent));
-    let flags = route
-        .flags()
-        .into_iter()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let (read, rest) = RouteFlags::take(&flags);
-    assert_eq!(read.chat, route.chat);
-    assert!(rest.is_empty());
-}
-
-/// Each choice's word in the environment, and its worker flag.
-const CHATS: [(ChatRoute, &str, &str); 2] = [
-    (ChatRoute::DeepSeek, "deepseek", "--deepseek-chat"),
-    (ChatRoute::Agent, "agent", "--agent-chat"),
-];
 const SPEECHES: [(SpeechRoute, &str, &str); 3] = [
     (SpeechRoute::Gemini, "gemini", GEMINI_SPEECH_FLAG),
     (SpeechRoute::ElevenLabs, "elevenlabs", "--elevenlabs-speech"),
     (SpeechRoute::OpenAi, "openai", "--openai-speech"),
 ];
-const SEARCHES: [(SearchRoute, &str, &str); 2] = [
-    (SearchRoute::DeepSeek, "deepseek", "--deepseek-search"),
-    (SearchRoute::Exa, "exa", "--exa-search"),
-];
-
-/// One of `table`'s words for `value`; nothing unset or empty; why not.
-fn choice<T: Copy>(
-    name: &str,
-    value: Option<std::ffi::OsString>,
-    table: &[(T, &str, &str)],
-) -> Result<Option<T>, String> {
-    let Some(value) = value.filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-    table
-        .iter()
-        .find(|(_, word, _)| value == *word)
-        .map(|(route, ..)| Some(*route))
-        .ok_or_else(|| {
-            let words: Vec<&str> = table.iter().map(|(_, word, _)| *word).collect();
-            format!(
-                "{name} is {} or nothing, not {value:?}: the voice does not start",
-                words.join(", ")
-            )
-        })
-}
 
 impl RouteFlags {
     /// Whether the lamp's one voice is Gemini's.
@@ -686,49 +572,16 @@ impl RouteFlags {
         }
     }
 
-    /// The switches (all but `only_voice`) as `var` gives them from the
-    /// service's environment (`coordinator::second`): the wait's sound and
-    /// the down line always on; the others with one of their words, off
-    /// unset or empty, and refused with anything else.
-    pub fn from_values(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Result<Self, String> {
-        Ok(Self {
-            wait_cue: true,
-            down_line: true,
-            only_voice: false,
-            chat: choice(CHAT_ENVIRONMENT, var(CHAT_ENVIRONMENT), &CHATS)?,
-            speech: None,
-            search: choice(SEARCH_ENVIRONMENT, var(SEARCH_ENVIRONMENT), &SEARCHES)?,
-        })
-    }
-
     /// The worker's flags for these switches, in order.
     pub fn flags(&self) -> Vec<&'static str> {
         let mut flags = Vec::new();
-        for (on, flag) in [
-            (self.wait_cue, WAIT_CUE_FLAG),
-            (self.down_line, DOWN_LINE_FLAG),
-            (self.only_voice, ONLY_VOICE_FLAG),
-        ] {
-            if on {
-                flags.push(flag);
-            }
+        if self.only_voice {
+            flags.push(ONLY_VOICE_FLAG);
         }
-        flags.extend(
-            CHATS
-                .iter()
-                .filter(|(route, ..)| self.chat == Some(*route))
-                .map(|(.., flag)| *flag),
-        );
         flags.extend(
             SPEECHES
                 .iter()
                 .filter(|(route, ..)| self.speech == Some(*route))
-                .map(|(.., flag)| *flag),
-        );
-        flags.extend(
-            SEARCHES
-                .iter()
-                .filter(|(route, ..)| self.search == Some(*route))
                 .map(|(.., flag)| *flag),
         );
         flags
@@ -743,32 +596,12 @@ impl RouteFlags {
             }
             _ => false,
         };
-        let wait_cue = next(WAIT_CUE_FLAG);
-        let down_line = next(DOWN_LINE_FLAG);
         let only_voice = next(ONLY_VOICE_FLAG);
-        let chat = CHATS
-            .iter()
-            .find(|(.., flag)| next(flag))
-            .map(|(chat, ..)| *chat);
         let speech = SPEECHES
             .iter()
             .find(|(.., flag)| next(flag))
             .map(|(speech, ..)| *speech);
-        let search = SEARCHES
-            .iter()
-            .find(|(.., flag)| next(flag))
-            .map(|(search, ..)| *search);
-        (
-            Self {
-                wait_cue,
-                down_line,
-                only_voice,
-                chat,
-                speech,
-                search,
-            },
-            flags,
-        )
+        (Self { only_voice, speech }, flags)
     }
 }
 
@@ -824,181 +657,6 @@ pub fn gemini_key(
     }
 }
 
-/// DeepSeek's key for its chat and search: the person's own when the
-/// route has it (`PAI_OWN_KEYS`, #2094), else the relay's credential
-/// (`llm_credential_file`) when they go through the relay
-/// (`deepseek_base_url`, #1934), else the voice unit's `deepseek.key`.
-pub fn deepseek_key(
-    config: &crate::second_config::SecondConfig,
-    credentials: Option<&std::ffi::OsStr>,
-) -> io::Result<crate::second_config::Key> {
-    use crate::second_config::{DEEPSEEK_CREDENTIAL, unit_credential};
-    if let Some(own) = &config.hosted.own_deepseek {
-        return Ok(own.clone());
-    }
-    match config.hosted.deepseek_base_url {
-        Some(_) => Ok(config.llm_key.clone()),
-        // Another relay than the company's gives no address of its own
-        // (#2978): say what else would do (El's P3).
-        None => unit_credential(credentials, DEEPSEEK_CREDENTIAL).map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("{error}; or, on a relay, its DeepSeek address as second.json's deepseek_base_url"),
-            )
-        }),
-    }
-}
-
-/// The memory's observation pass (#1693 (2), `PAI_MEMORY_OBSERVE`): this
-/// route's DeepSeek model, thinking off, on the relay or DeepSeek's own API
-/// as the route has it, so a person's conversations go to one outside model
-/// (the first builder on #1693). Asked once per conversation, on the
-/// memory's observation thread with a runtime of its own, within
-/// [`crate::remember::OBSERVE_DEADLINE`]; never on a turn's path.
-pub(crate) fn memory_observer(
-    config: &crate::second_config::SecondConfig,
-    credentials: Option<&std::ffi::OsStr>,
-) -> io::Result<crate::remember::Observer> {
-    // The lamp's own model, with the person's OpenAI-compatible one (#8362).
-    let config = &*config.lamps_own();
-    let key = deepseek_key(config, credentials)?;
-    let base = config
-        .hosted
-        .deepseek_base_url
-        .clone()
-        .unwrap_or_else(|| crate::second_config::DEEPSEEK_BASE_URL.to_owned());
-    observer_at(&base, &config.hosted.deepseek_model, key.expose())
-}
-
-/// [`memory_observer`]'s model at `base` (DeepSeek's API, or the relay's),
-/// for the pass and for its dry run (`pai-voice-eval observe-dry`, #1693
-/// (4)), so the dry run asks exactly as the lamp will.
-pub fn observer_at(base: &str, model: &str, key: &str) -> io::Result<crate::remember::Observer> {
-    let chat =
-        crate::second_provider::net::Chat::deepseek_at(base, model, key, Arc::new(Vec::new), false)
-            .map_err(|error| io::Error::other(error.to_string()))?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    Ok(Box::new(move |input| {
-        runtime.block_on(async {
-            tokio::time::timeout(
-                crate::remember::OBSERVE_DEADLINE,
-                ask_observations(&chat, input),
-            )
-            .await
-            .ok()
-            .flatten()
-        })
-    }))
-}
-
-/// One observation pass: the prompt, the job as quoted data, and the
-/// model's whole answer read as [`crate::remember::observe_output`]. A job
-/// given its day (`"today"`, `PAI_MEMORY_EVENTS`) is asked for an event's
-/// day too ([`crate::remember::observe_prompt`]); any other as before.
-/// The observation pass's system prompt for `input`: the day's line with
-/// `"today"`, the summary's with `"summary"`, and [`OBSERVE_KEPT`] with
-/// `"kept"` (C40).
-///
-/// [`OBSERVE_KEPT`]: crate::remember::OBSERVE_KEPT
-fn observe_system_prompt(input: &serde_json::Value) -> String {
-    let mut prompt = crate::remember::observe_prompt(input.get("today").is_some()).into_owned();
-    if input.get("summary").is_some() {
-        prompt.push_str(crate::remember::OBSERVE_SUMMARY);
-    }
-    if input.get("kept").is_some() {
-        prompt.push_str(crate::remember::OBSERVE_KEPT);
-    }
-    prompt
-}
-
-async fn ask_observations(
-    chat: &crate::second_provider::net::Chat,
-    input: &serde_json::Value,
-) -> Option<serde_json::Value> {
-    let prompt = observe_system_prompt(input);
-    let mut stream = chat
-        .send(&[Message::system(prompt), Message::user(input.to_string())])
-        .await
-        .ok()?;
-    let mut text = String::new();
-    while let Some(event) = stream.next().await.ok()? {
-        match event {
-            crate::second_provider::net::ChatEvent::Text(piece) => text.push_str(&piece),
-            crate::second_provider::net::ChatEvent::Done => break,
-            _ => {}
-        }
-    }
-    crate::remember::observe_output(&text)
-}
-
-/// The conversation's running summary (`PAI_CONVERSATION_SUMMARY`,
-/// [`crate::conversation_summary`]): the same DeepSeek model and key as the
-/// chat and the observation pass, thinking off, on the summary's own thread
-/// with a runtime of its own, within
-/// [`crate::conversation_summary::DEADLINE`]; never on a turn's path.
-fn conversation_summarizer(
-    config: &crate::second_config::SecondConfig,
-    credentials: Option<&std::ffi::OsStr>,
-) -> io::Result<crate::conversation_summary::Summarizer> {
-    // The lamp's own model, with the person's OpenAI-compatible one (#8362).
-    let config = &*config.lamps_own();
-    let key = deepseek_key(config, credentials)?;
-    let base = config
-        .hosted
-        .deepseek_base_url
-        .clone()
-        .unwrap_or_else(|| crate::second_config::DEEPSEEK_BASE_URL.to_owned());
-    summarizer_at(&base, &config.hosted.deepseek_model, key.expose())
-}
-
-/// [`conversation_summarizer`]'s model at `base`.
-pub fn summarizer_at(
-    base: &str,
-    model: &str,
-    key: &str,
-) -> io::Result<crate::conversation_summary::Summarizer> {
-    let chat =
-        crate::second_provider::net::Chat::deepseek_at(base, model, key, Arc::new(Vec::new), false)
-            .map_err(|error| io::Error::other(error.to_string()))?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    Ok(Box::new(move |input| {
-        runtime.block_on(async {
-            tokio::time::timeout(
-                crate::conversation_summary::DEADLINE,
-                ask_summary(&chat, input),
-            )
-            .await
-            .ok()
-            .flatten()
-        })
-    }))
-}
-
-/// One summary: the prompt, the job as quoted data, and the model's whole
-/// answer as text; nothing when the call or its stream failed.
-async fn ask_summary(chat: &crate::second_provider::net::Chat, input: &str) -> Option<String> {
-    let mut stream = chat
-        .send(&[
-            Message::system(crate::conversation_summary::PROMPT.to_owned()),
-            Message::user(input.to_owned()),
-        ])
-        .await
-        .ok()?;
-    let mut text = String::new();
-    while let Some(event) = stream.next().await.ok()? {
-        match event {
-            crate::second_provider::net::ChatEvent::Text(piece) => text.push_str(&piece),
-            crate::second_provider::net::ChatEvent::Done => break,
-            _ => {}
-        }
-    }
-    Some(text)
-}
-
 /// The status the person's own DeepSeek key was last refused with, 0 while
 /// it never was in this run (#2094): what `voice-keys` tells pai-health.
 static OWN_KEY_REFUSED: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
@@ -1016,33 +674,6 @@ pub const OWN_KEY_REFUSED_WORDS: &str = "your DeepSeek key was refused, using th
 /// but a refused key (a 5xx, 402, 404, 429, another 400, or no answer:
 /// `services::gives_way`, #8362): the lamp's own model answers.
 pub const OWN_MODEL_DOWN_WORDS: &str = "your own model couldn't answer, using the lamp's own";
-
-/// A request the person's own key was refused for, or their model couldn't
-/// answer for any reason (#8362, `services::gives_way`): one journal line,
-/// and the health warning from then on. Never the key.
-fn own_key_refused(status: u16) {
-    OWN_KEY_REFUSED.store(status, std::sync::atomic::Ordering::Relaxed);
-    if matches!(status, 401 | 403) {
-        eprintln!(
-            "pai-voice second: DeepSeek: the person's own key was refused (HTTP {status}); this request goes through the relay (PAI_OWN_KEYS)"
-        );
-    } else if status == crate::second_provider::services::NO_HTTP_ANSWER {
-        eprintln!(
-            "pai-voice second: the person's own model gave no answer; this request goes to the lamp's own (PAI_OWN_KEYS)"
-        );
-    } else {
-        eprintln!(
-            "pai-voice second: the person's own model couldn't answer (HTTP {status}); this request goes to the lamp's own (PAI_OWN_KEYS)"
-        );
-    }
-}
-
-/// The person's own model answered a request to its first word: an earlier
-/// failure's health warning clears (Fifth's P2 on #8543: one brief 503 kept
-/// it until the voice restarted).
-fn own_model_answered() {
-    OWN_KEY_REFUSED.store(0, std::sync::atomic::Ordering::Relaxed);
-}
 
 /// `voice-keys`' report: well, with whose DeepSeek key it uses (`uses`:
 /// `own` or `lamp`), or the warning once the person's own key (`own`) was
@@ -1320,53 +951,80 @@ pub(crate) fn deepseek_where(hosted: &crate::second_config::Hosted) -> String {
     }
 }
 
-/// The text model `chat` answers with, as a person hears it (#8729): its
-/// name, and whose key or relay it goes through, never a key or a URL.
-pub(crate) fn text_model_said(
-    chat: Option<ChatRoute>,
-    config: &crate::second_config::SecondConfig,
-) -> String {
-    use crate::second_config::OwnChat;
-    let hosted = &config.hosted;
-    match chat {
-        None => config.llm_model.clone(),
-        Some(ChatRoute::Agent) => "lamp-mind".to_owned(),
-        Some(ChatRoute::DeepSeek) => match hosted.own_chat {
-            Some(chat) => format!(
-                "{}, with the owner's own key{}",
-                hosted.deepseek_model,
-                match chat {
-                    OwnChat::OpenAiCompatible => "",
-                    OwnChat::OpenRouter => ", through OpenRouter",
-                    OwnChat::Gemini => ", through Google's Gemini",
-                    OwnChat::Anthropic => ", through Anthropic",
-                }
-            ),
-            None if hosted.own_deepseek.is_some() => {
-                format!(
-                    "DeepSeek's {}, with the owner's own key",
-                    hosted.deepseek_model
-                )
-            }
-            None if hosted.deepseek_base_url.is_some() => format!(
-                "DeepSeek's {}, through Autonomous's relay",
-                hosted.deepseek_model
-            ),
-            None => format!("DeepSeek's {}", hosted.deepseek_model),
-        },
-    }
+/// The memory's observation pass (#1693 (2)) at `base` (DeepSeek's API, or
+/// the relay's), thinking off, for its dry run (`pai-voice-eval observe-dry`,
+/// #1693 (4)).
+pub fn observer_at(base: &str, model: &str, key: &str) -> io::Result<crate::remember::Observer> {
+    let chat =
+        crate::second_provider::net::Chat::deepseek_at(base, model, key, Arc::new(Vec::new), false)
+            .map_err(|error| io::Error::other(error.to_string()))?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    Ok(Box::new(move |input| {
+        runtime.block_on(async {
+            tokio::time::timeout(
+                crate::remember::OBSERVE_DEADLINE,
+                ask_observations(&chat, input),
+            )
+            .await
+            .ok()
+            .flatten()
+        })
+    }))
 }
 
-/// The real services as `route` sets them: the configured chat and voice,
-/// or DeepSeek's or the agent's chat and Gemini's voice in their place, each
-/// saying so in the journal once. DeepSeek's key is the voice unit's
-/// credential, in `credentials` (its `CREDENTIALS_DIRECTORY`).
+/// One observation pass: the prompt, the job as quoted data, and the
+/// model's whole answer read as [`crate::remember::observe_output`]. A job
+/// given its day (`"today"`, `PAI_MEMORY_EVENTS`) is asked for an event's
+/// day too ([`crate::remember::observe_prompt`]); any other as before.
+/// The observation pass's system prompt for `input`: the day's line with
+/// `"today"`, the summary's with `"summary"`, and [`OBSERVE_KEPT`] with
+/// `"kept"` (C40).
+///
+/// [`OBSERVE_KEPT`]: crate::remember::OBSERVE_KEPT
+fn observe_system_prompt(input: &serde_json::Value) -> String {
+    let mut prompt = crate::remember::observe_prompt(input.get("today").is_some()).into_owned();
+    if input.get("summary").is_some() {
+        prompt.push_str(crate::remember::OBSERVE_SUMMARY);
+    }
+    if input.get("kept").is_some() {
+        prompt.push_str(crate::remember::OBSERVE_KEPT);
+    }
+    prompt
+}
+
+async fn ask_observations(
+    chat: &crate::second_provider::net::Chat,
+    input: &serde_json::Value,
+) -> Option<serde_json::Value> {
+    let prompt = observe_system_prompt(input);
+    let mut stream = chat
+        .send(&[
+            crate::second_provider::net::Message::system(prompt),
+            crate::second_provider::net::Message::user(input.to_string()),
+        ])
+        .await
+        .ok()?;
+    let mut text = String::new();
+    while let Some(event) = stream.next().await.ok()? {
+        match event {
+            crate::second_provider::net::ChatEvent::Text(piece) => text.push_str(&piece),
+            crate::second_provider::net::ChatEvent::Done => break,
+            _ => {}
+        }
+    }
+    crate::remember::observe_output(&text)
+}
+
+/// The real services as `route` sets them: the mind, which alone answers, and
+/// the configured voice, or Gemini's in its place, saying so in the journal
+/// once. Refused with no mind configured ([`crate::second_config::no_mind`]).
 pub fn services(
     config: crate::second_config::SecondConfig,
     provider: &crate::config::ProviderConfig,
     route: RouteFlags,
     credentials: Option<&std::ffi::OsStr>,
-    declare: super::net::Declare,
 ) -> io::Result<Net> {
     let own_keys =
         pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
@@ -1375,7 +1033,6 @@ pub fn services(
         provider,
         route,
         credentials,
-        declare,
         (own_keys, std::path::Path::new(pai_msgs::phonon::SOCKET)),
     )
 }
@@ -1388,13 +1045,12 @@ pub(crate) fn services_on_the_lamp(
     provider: &crate::config::ProviderConfig,
     route: RouteFlags,
     credentials: Option<&std::ffi::OsStr>,
-    declare: super::net::Declare,
     (own_keys, phonon_at): (bool, &std::path::Path),
 ) -> io::Result<Net> {
     let gemini = config.gemini.clone();
-    let deepseek = (route.chat == Some(ChatRoute::DeepSeek))
-        .then(|| deepseek_key(&config, credentials))
-        .transpose()?;
+    if config.agent_url.is_none() {
+        return Err(crate::second_config::no_mind());
+    }
     let hosted = config.hosted.clone();
     // The lamp's one voice (#1712). A provider chosen over the configured
     // one takes its own default voice: a configured voice's name is that
@@ -1418,13 +1074,13 @@ pub(crate) fn services_on_the_lamp(
         .transpose()?;
     let routable = relay_routable(&config, route, key.as_ref());
     // The text model as the FAQ tells it (#8729, `crate::faq_now`).
-    crate::faq_now::keep_text_model(text_model_said(route.chat, &config));
-    let mut net = if route.chat == Some(ChatRoute::Agent) {
-        Net::with_agent(config)
-    } else {
-        Net::new(config, declare)
+    crate::faq_now::keep_text_model("lamp-mind".to_owned());
+    if hosted.own_chat.is_some() || hosted.own_deepseek.is_some() {
+        eprintln!(
+            "pai-voice: the mind answers every line: the person's own model key is left unused"
+        );
     }
-    .map_err(io::Error::other)?;
+    let mut net = Net::new(config).map_err(io::Error::other)?;
     let call = |model| {
         key.as_ref().map(|key| super::services::GeminiCall {
             base_url: &gemini.base_url,
@@ -1432,49 +1088,7 @@ pub(crate) fn services_on_the_lamp(
             model,
         })
     };
-    match route.chat {
-        None => {}
-        Some(ChatRoute::Agent) => {
-            eprintln!("pai-voice second: local agent answers (PAI_SECOND_CHAT=agent)");
-        }
-        Some(ChatRoute::DeepSeek) => {
-            if let Some(key) = &deepseek {
-                net = net
-                    .chatting_with_deepseek(key.expose())
-                    .map_err(io::Error::other)?;
-            }
-            // The person's own key refused later (a rotation, #2094): that
-            // request goes through the relay it went over, never a failed
-            // answer, said in the journal and to pai-health.
-            if hosted.own_deepseek.is_some()
-                && let Some(relay) = &hosted.relay_deepseek_base_url
-            {
-                net = net
-                    .falling_back_to_the_relay(relay, Arc::new(own_key_refused))
-                    .map_err(io::Error::other)?
-                    .telling_the_own_answered(Arc::new(own_model_answered));
-            }
-            if let Some(chat) = hosted.own_chat {
-                eprintln!(
-                    "pai-voice second: the text model is the person's own {} {}, {} (PAI_SECOND_CHAT=deepseek)",
-                    hosted.deepseek_model,
-                    deepseek_where(&hosted),
-                    match chat {
-                        crate::second_config::OwnChat::OpenAiCompatible => "OpenAI-compatible",
-                        crate::second_config::OwnChat::OpenRouter => "through OpenRouter",
-                        crate::second_config::OwnChat::Gemini => "through Gemini",
-                        crate::second_config::OwnChat::Anthropic => "through Anthropic",
-                    }
-                );
-            } else {
-                eprintln!(
-                    "pai-voice second: the text model is DeepSeek's {} {}, thinking off (PAI_SECOND_CHAT=deepseek)",
-                    hosted.deepseek_model,
-                    deepseek_where(&hosted)
-                );
-            }
-        }
-    }
+    eprintln!("pai-voice second: pai-mind answers");
     if !route.gemini_speech() {
         eprintln!(
             "pai-voice second: the voice is {fallback}, model {configured_model}, the lamp's one voice"
@@ -1536,21 +1150,6 @@ pub(crate) fn services_on_the_lamp(
         ),
         PhononChoice::Not => {}
     }
-    // The chat's connection opened as a line begins (#1712): always on a
-    // lamp; a test asks for it on the services it is given, so the requests
-    // its fixture counts are its own.
-    let warm = cfg!(not(test)) && route.chat != Some(ChatRoute::Agent);
-    if warm {
-        eprintln!("pai-voice second: the chat's connection is opened as a line begins");
-    }
-    if route.chat != Some(ChatRoute::Agent) {
-        // The chat's idle connections kept briefly (the first builder's 02:14
-        // on #2602).
-        eprintln!(
-            "pai-voice second: the chat keeps an idle connection {} s at most",
-            super::net::CHAT_POOL_IDLE.as_secs()
-        );
-    }
     // The configured voice's connection opened as a line begins (#1712).
     eprintln!("pai-voice second: the configured voice's connection is opened as a line begins");
     // The relay's near addresses, asked in the background (#2882): always
@@ -1564,8 +1163,7 @@ pub(crate) fn services_on_the_lamp(
             }
         };
         eprintln!(
-            "pai-voice second: the relay is asked for near addresses, never on a turn's way: chat {}, speech {}, listening {}",
-            may(routable.chat),
+            "pai-voice second: the relay is asked for near addresses, never on a turn's way: speech {}, listening {}",
             may(routable.speech),
             may(routable.listening)
         );
@@ -1588,15 +1186,12 @@ pub(crate) fn services_on_the_lamp(
     }
     Ok(net
         .asking_for_the_stop_words(stop_terms)
-        .warming_the_chat(warm)
         .warming_the_speech(true)
         .speaking_on_a_socket(false))
 }
 
 /// What the relay's near addresses may take (#2882):
-/// the chat when it is DeepSeek through the relay (a `deepseek_base_url`,
-/// not DeepSeek's own API) with its key, speech when
-/// the configured voice speaks, listening when it is the relay's; speech and
+/// speech when the configured voice speaks, listening when it is the relay's; speech and
 /// listening only with the relay's key, so a key of another service's in
 /// `second.json` never goes to the relay's near address; the route's own
 /// Gemini voice only when it already goes through the relay with
@@ -1608,10 +1203,6 @@ pub(crate) fn relay_routable(
     gemini_key: Option<&crate::second_config::Key>,
 ) -> super::services::Routable {
     super::services::Routable {
-        chat: route.chat == Some(ChatRoute::DeepSeek)
-            && config.hosted.own_deepseek.is_none()
-            && config.hosted.deepseek_base_url.is_some()
-            && !config.pinned.chat,
         // Never the person's own voice (#8367): their key goes to
         // ElevenLabs' own API alone, never to the relay's near address.
         speech: !route.gemini_speech()
@@ -1629,98 +1220,20 @@ pub(crate) fn relay_routable(
     }
 }
 
-/// The web search the model may call as its own functions, as `route` sets
-/// it: DeepSeek's Search & Fetch (its key the unit's `deepseek.key`), or the
-/// search service `second.json` names.
-pub fn search_for(
-    config: &crate::second_config::SecondConfig,
-    route: RouteFlags,
-    credentials: Option<&std::ffi::OsStr>,
-) -> io::Result<Option<Search>> {
-    // The adapter owns search. A legacy search setting must not open
-    // another client or require its credential for this route.
-    if route.chat == Some(ChatRoute::Agent) {
-        return Ok(None);
-    }
-    let search = match route.search {
-        None => return Ok(None),
-        Some(SearchRoute::DeepSeek) => {
-            // DeepSeek's search is the lamp's own with the person's
-            // OpenAI-compatible model (#8362), which has none.
-            let config = &*config.lamps_own();
-            let key = deepseek_key(config, credentials)?;
-            let base = config
-                .hosted
-                .deepseek_base_url
-                .as_deref()
-                .unwrap_or(crate::second_config::DEEPSEEK_BASE_URL);
-            eprintln!(
-                "pai-voice second: DeepSeek's search {}",
-                deepseek_where(&config.hosted)
-            );
-            Search::deepseek_at(base, key.expose())
-        }
-        Some(SearchRoute::Exa) => {
-            let service = config.search.as_ref().ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "PAI_SECOND_SEARCH=exa needs search_url and search_credential_file in the second route's configuration",
-                )
-            })?;
-            Search::exa(&service.url, service.key.expose(), service.extra.clone())
-        }
-    }
-    .map_err(io::Error::other)?;
-    let names: Vec<String> = search
-        .declarations()
-        .into_iter()
-        .map(|tool| tool.name)
-        .collect();
-    eprintln!(
-        "pai-voice second: the model may search the web ({}; PAI_SECOND_SEARCH)",
-        names.join(", ")
-    );
-    Ok(Some(search))
-}
-
-/// The functions each chat request of this route is given, before a spoken
-/// turn's name signal: the lamp's ([`crate::tools::uncut_within`] this route's
-/// bounds, so none of the lamp's own actions is left out for Live's, and a
-/// description grows within [`crate::second_provider::MOST_DESCRIPTION_BYTES`]),
+/// The functions a text's chat is given: the lamp's
+/// ([`crate::tools::uncut_within`] this route's bounds), and
 /// [`crate::tools::THE_TIME`] only for elsewhere (the time here is told in
-/// every request), then the search's, and with `look` (a spoken turn with a
-/// full look) the look's ([`look_tool`]), within this route's own bound of
-/// [`crate::second_provider::MAX_TOOLS`] ([`crate::tools::fit_within`]): cut by
-/// [`chat_cut`], never a core skill's function nor the look, which is one
-/// of the core (the first builder on #2602, 22 Oct 12:3x: added after the
-/// bound, a list already at it left the look out, and nothing said so).
-pub fn chat_tools(
-    tools: &crate::tools::Settings,
-    search: &[pai_gemini::Tool],
-    look: bool,
-) -> Vec<pai_gemini::Tool> {
+/// every request), within [`crate::second_provider::MAX_TOOLS`]
+/// ([`crate::tools::fit_within`]): cut by [`chat_cut`], never a core skill's
+/// function.
+pub fn chat_tools(tools: &crate::tools::Settings) -> Vec<pai_gemini::Tool> {
     let places = tools.clock && tools.places;
-    let (lamp, skills, mut core) = crate::tools::uncut_within(
+    let (lamp, skills, core) = crate::tools::uncut_within(
         tools,
         crate::second_provider::MAX_TOOLS,
         crate::second_provider::MOST_DESCRIPTION_BYTES,
     );
-    let mut told = time_elsewhere(lamp, places);
-    told.extend(search.iter().cloned());
-    // A standing ask is make_skill's, never a search alone
-    // (`PAI_MAKE_STANDING_TOLD`, #10046), while make_skill is declared.
-    if tools.make_skill && crate::skill_recurring::standing_on() {
-        crate::skill_recurring::tell(
-            &mut told,
-            super::net::search::NAME,
-            crate::skill_recurring::SEARCH_TOLD,
-            crate::second_provider::MOST_DESCRIPTION_BYTES,
-        );
-    }
-    if look {
-        told.push(look_beside(&told));
-        core.insert(crate::second_provider::LOOK_CALL.to_owned());
-    }
+    let told = time_elsewhere(lamp, places);
     crate::tools::fit_within(
         told,
         &chat_cut(skills),
@@ -1729,19 +1242,14 @@ pub fn chat_tools(
     )
 }
 
-/// The order the bound cuts this route's functions in (the first builder
-/// on #2614 and #2644): the search's fetch, then the time elsewhere, then
-/// `skills` ([`crate::tools::uncut`]'s cut: `reports_state` with
-/// `PAI_REPORTS=on`, then those not a core skill's), then the weather,
-/// then the search. A core skill's function,
-/// `reports_stop` and the lamp's own actions are never in it.
+/// The order the bound cuts these functions in (the first builder on #2614
+/// and #2644): the time elsewhere, then `skills` ([`crate::tools::uncut`]'s
+/// cut: `reports_state` with `PAI_REPORTS=on`, then those not a core
+/// skill's). A core skill's function, `reports_stop` and the lamp's own
+/// actions are never in it.
 pub fn chat_cut(skills: Vec<String>) -> Vec<String> {
-    let first = [super::net::search::FETCH, crate::tools::THE_TIME];
-    first
-        .into_iter()
-        .map(str::to_owned)
+    std::iter::once(crate::tools::THE_TIME.to_owned())
         .chain(skills)
-        .chain([super::net::weather::NAME, super::net::search::NAME].map(str::to_owned))
         .collect()
 }
 
@@ -1779,13 +1287,6 @@ pub(crate) fn time_elsewhere(
     tools
 }
 
-/// Told after the character in spoken turns on this route, whose model reads
-/// what was heard as words (#1712, the first builder's scoring of 19 Oct:
-/// "what is the weather like in Hanoi" heard as "Hannover" or answered with
-/// "You asking what the weather's like here?"; "Night!" at 1 pm, the
-/// character's example; a poem of two lines).
-pub(crate) const SPOKEN_NOTE: &str = "\n\nYou read what people say as words, and your ears turn some words into others, names and places most of all. When a question is plainly about the weather, a price, a time or a place, answer it for the likeliest meaning, here first, and search if you need to; ask back only when you cannot guess at all. A question of fact you cannot answer surely from what you know (who wrote, made or sang something) is searched even if a word may be misheard, since the search often finds the title; say you would rather not guess only after a search found nothing, and when they correct a word, search again with the corrected words. Greet and say goodbye for the time of day it is now. A poem you are asked for has at least four lines. Call someone by a name only when you were given it: as the person you know by face, the name given at setup, or a name they tell you as their own (\"I'm Tom\"); never by a word heard at the start of what they said, which is often your own name misheard.";
-
 /// Why a line of a word or two is held ([`lone_words`]).
 pub(crate) const LONE_WORDS: &str = "a word or two in a conversation, no question and no short word said to the lamp, and nothing shows it was said to the lamp: no name, nobody turned to it";
 
@@ -1814,87 +1315,6 @@ fn lone_words_held(short_replies_carry: bool, alone: bool, heard: &str, stop: bo
     !short_replies_carry && alone && lone_words(heard) && !stop
 }
 
-/// Told after [`SPOKEN_NOTE`] when the model looks by a call (#1712). The
-/// look is a still picture where the head already points: no head motion
-/// goes with it, so the model must not say it turned (#5694).
-pub(crate) const LOOK_CALL_NOTE: &str = " When you would look, call take_a_look: it is how you look, and you will then be shown what you see. It never moves your head, so never say you turned or looked to a side.";
-
-/// Told after [`SPOKEN_NOTE`] when the voice has a memory (#1712, the first
-/// builder at 00:34 on #1722: on lamp-4ace, "remember my violet umbrella is
-/// in the car" and "forget that" were answered in words, nothing kept or
-/// forgotten; the memory note names only recall). Live called both.
-/// "Forget it" about the talk itself is not a forget: it would delete what
-/// they asked the lamp to keep (the reviewer and the first builder on
-/// #2007, 01:17 and 01:18). But "please forget that" about something kept
-/// is: worded only against "forget it", it was answered in words on
-/// lamp-4ace, nothing forgotten (the first builder at 02:05 on #2007). So
-/// both, as examples, in one line.
-pub(crate) const MEMORY_CALLS_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For something from an earlier conversation, call recall.";
-
-/// [`MEMORY_CALLS_NOTE`] with `PAI_MEMORY_HITS_TOLD`
-/// ([`crate::remember::HITS_TOLD_ENVIRONMENT`], #9390): recall for the
-/// person's own life and anything they told, not only "an earlier
-/// conversation" (recall was called on 50% of asks; 70% of the answers
-/// with no call were don't-knows, plain questions about their life not
-/// taken for an earlier conversation).
-pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For anything about the person's own life or anything they told you, call recall before you say you don't know.";
-
-/// Told after [`MEMORY_CALLS_NOTE`] (#4339's third long run on lamp-06c1,
-/// 30 Oct: 3 recalls in 96 turns; "I don't have anything" four times about
-/// the person's own life while it was kept, observed or in a talk note, and
-/// "what did we talk about earlier?" never recalled). Only for their own
-/// life, so a joke, a fact or the time asks nothing first; and what recall
-/// finds answers the question, never more (rule 8).
-///
-/// And before telling how something from earlier turned out (#10672: in
-/// the OpenClaw agent-task ROW on Jade, 24 Dec, 7 of 11 misses told a past
-/// task's outcome with no call, guessed, while memory held the right one;
-/// #10672 comment 8005727667; memory-builder kit-agenttasks-pai/out-at2-261224-002304-361f): the rule asked for recall only
-/// before a don't-know, so a guess passed it. Not measured on a lamp yet.
-pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Before you tell how something from an earlier conversation turned out, such as work handed over, call recall too, unless a line you were given states it: never guess it. Use what it finds only to answer what they asked.";
-
-/// Whether a light, volume or timer turn is answered at once with the
-/// acting part's own words (#2135): with no owner's language chosen. Those words are English
-/// ("Warmer.", "Timer set. It rings at 7:52 pm."), and a turn in the
-/// owner's language must not begin in English (Thirteen's P2 on #4700).
-pub(crate) fn says_at_once(language: Option<crate::language::Language>) -> bool {
-    language.is_none()
-}
-
-/// Told after the character's notes when such turns are answered at once
-/// ([`says_at_once`]): the model says nothing beside the call, since words
-/// in that reply come before its result. On lamp-4ace on 31 Oct "Warmest it
-/// is." went with the call and the result was no change, so the next round
-/// said so ("I'm already as warm as I go", the first builder on #4710,
-/// 15:34). The acting part says what was done instead.
-pub(crate) const QUIET_WITH_CALL_NOTE: &str = " When you call a function that changes your light or how loud you are, or sets a timer, say nothing in that same reply: the lamp says what was done itself.";
-
-/// The spoken character with [`QUIET_WITH_CALL_NOTE`] after it when `on`.
-pub(crate) fn quiet_with_calls(character: String, on: bool) -> String {
-    if on {
-        format!("{character}{QUIET_WITH_CALL_NOTE}")
-    } else {
-        character
-    }
-}
-
-/// Told beside a spoken line that its words or the lamp's name heard in its
-/// sound called the lamp for: answer it (the first builder on #1712, 18:09:
-/// at 17:56 DeepSeek declined "Lamp, what time is it?" and "Hey Lamp, tell
-/// me a short joke").
-pub(crate) const BY_NAME_NOTE: &str =
-    "(For you to know, not to answer: this was said to you by name: answer it.)";
-/// Told beside every other spoken line: it may not be for the lamp, and
-/// then it is left alone (17:26: DeepSeek answered what the rule let out,
-/// where Gemini declined).
-pub(crate) const DECLINE_NOTE: &str = "(For you to know, not to answer: much of what reaches you is not said to you. When this line is plainly people talking to each other, a remark to the room, someone on a call, a video or a noise, call not_for_me and say nothing; leaving it alone is right, not rude, and a person who wants you says so.)";
-
-/// With `PAI_SIMPLE_CALL` ([`Heeding::taking_simple_calls`]), told beside
-/// every line let out: it was said to the lamp, and the model may not
-/// decline it.
-pub(crate) const SIMPLE_NOTE: &str =
-    "(For you to know, not to answer: this was said to you: answer it.)";
-
 /// Why a line is let out with `PAI_SIMPLE_CALL`: it called the lamp.
 pub(crate) const SIMPLE_CALLED: &str =
     "a detector wake, direct greeting, tap or computer turn called the lamp";
@@ -1908,641 +1328,6 @@ pub(crate) const SIMPLE_GOING_ON: &str =
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
     "begun within 15 s of \"Hey Lamp\" (PAI_SIMPLE_CALL)";
-
-/// The note for a spoken line: [`BY_NAME_NOTE`] when it called the lamp by
-/// name, else [`DECLINE_NOTE`].
-pub(crate) fn call_note(by_name: bool) -> &'static str {
-    if by_name { BY_NAME_NOTE } else { DECLINE_NOTE }
-}
-
-/// The character with [`SPOKEN_NOTE`] after it, and [`LOOK_CALL_NOTE`]
-/// when the model looks by a call.
-pub(crate) fn spoken_character(character: &str, look_by_call: bool, memory: bool) -> String {
-    let look = if look_by_call { LOOK_CALL_NOTE } else { "" };
-    let (memory, before) = if memory {
-        let calls = if crate::remember::hits_told_on() {
-            MEMORY_CALLS_TOLD_NOTE
-        } else {
-            MEMORY_CALLS_NOTE
-        };
-        (calls, RECALL_BEFORE_NOT_KNOWING)
-    } else {
-        ("", "")
-    };
-    format!("{character}{SPOKEN_NOTE}{look}{memory}{before}")
-}
-
-/// The look's function (#1712): a spoken turn with a full look looks by it.
-/// With `PAI_LOOK_TOLD=on` it takes `question` and `told`, both optional
-/// ([`crate::look_told`]).
-pub(crate) fn look_tool() -> pai_gemini::Tool {
-    look_tool_with(crate::look_told::told_on())
-}
-
-/// [`look_tool`], with its arguments when `told`; its description names
-/// questions about a thing in view with `PAI_LOOK_ASKED_ABOUT`
-/// ([`look_description`]), and garbled ones with `PAI_LOOK_ODD_WORDS`
-/// beside it ([`look_description_with`]).
-pub(crate) fn look_tool_with(told: bool) -> pai_gemini::Tool {
-    pai_gemini::Tool {
-        name: crate::second_provider::LOOK_CALL.into(),
-        description: look_description_with(
-            crate::look_told::about_on(),
-            crate::look_told::odd_words_on(),
-        ),
-        parameters: told.then(crate::look_told::parameters),
-        silent: false,
-    }
-}
-
-/// The look's description as it was: what they see, something shown, how
-/// something looks.
-pub(crate) const LOOK_DESCRIPTION: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
-
-/// With `PAI_LOOK_ASKED_ABOUT` (`about`), the look's description also names
-/// a question about a thing in view that only seeing it answers. On
-/// lamp-6baf (7 Dec, the look set's run) 2 of 11 colour and count questions
-/// looked, against 11 of 12 on 4 Dec: "I can't tell the colour of something
-/// I haven't looked at". Run offline on the set's 100 questions through the
-/// route's model, 3 times each: looks for colour and count questions went
-/// from 73 % to 98 %, reading from 76 % to 89 %, all 87 look questions from
-/// 90 % to 98 %, and the 13 that need no look stayed at 0 %.
-pub(crate) const LOOK_DESCRIPTION_ASKED_ABOUT: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, asks how they or something looks, or asks about something in front of you that only seeing it can answer, such as what it is, what colour it is, how many there are, what it says or what it costs. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
-
-/// The look's description, [`LOOK_DESCRIPTION_ASKED_ABOUT`] when `about`.
-pub(crate) fn look_description(about: bool) -> &'static str {
-    if about {
-        LOOK_DESCRIPTION_ASKED_ABOUT
-    } else {
-        LOOK_DESCRIPTION
-    }
-}
-
-/// Told after [`LOOK_DESCRIPTION_ASKED_ABOUT`] with `PAI_LOOK_ODD_WORDS`.
-/// On lamp-6baf's look runs (11 Dec) the model answered look questions the
-/// ears had garbled without a look: "Can you re this for me?", "Can you
-/// count? These for me?", "Can we read this link for me?", "how many are
-/// there?", "what's the Wi-Fi password?". Replayed offline, text only, 5
-/// runs a line through the route's model
-/// (`docs/verification/look-odd-words-replay-20261211`): those garbled
-/// misses looked 25 of 35 against 12, should-look scenes 94.9 % against
-/// 93.5 % (n=1055), false looks on no-look scenes 1.9 % against 1.3 %
-/// (n=155) and on 7 Dec's room lines 10.9 % against 8.7 % (n=275).
-pub(crate) const LOOK_ODD_WORDS_NOTE: &str = " Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
-
-/// The look's description: [`look_description`], with
-/// [`LOOK_ODD_WORDS_NOTE`] after it when `odd_words` and `about` are both
-/// on; otherwise [`look_description`] byte for byte.
-pub(crate) fn look_description_with(about: bool, odd_words: bool) -> String {
-    let description = look_description(about);
-    if about && odd_words {
-        format!("{description}{LOOK_ODD_WORDS_NOTE}")
-    } else {
-        description.to_owned()
-    }
-}
-
-/// Point the light's function (`skills/point-light`, #5744).
-pub(crate) const POINT_LIGHT: &str = "point_light";
-
-/// Told after the look's description when point-light is offered (#8175,
-/// #7069's row P on lamp-52e6, 15 Nov: "Lamp, point the light at my book"
-/// took `take_a_look`, with point-light offered beside it). The model
-/// tells the two apart by their lines; code knows only that the skill is
-/// offered (installed and on), never what a line means.
-pub(crate) const POINT_LIGHT_NOTE: &str = " Never to put your light on a thing they name, as in \"point the light at my book\": that is point_light's.";
-
-/// Whether `tools` offer point-light: its own function, or `use_skill`
-/// naming it ([`crate::use_skill::offered`]).
-fn points_light(tools: &[pai_gemini::Tool]) -> bool {
-    tools.iter().any(|tool| {
-        tool.name == POINT_LIGHT
-            || (tool.name == crate::use_skill::NAME
-                && tool
-                    .parameters
-                    .as_ref()
-                    .and_then(|parameters| parameters["properties"]["skill"]["enum"].as_array())
-                    .is_some_and(|names| names.iter().any(|name| name == POINT_LIGHT)))
-    })
-}
-
-/// The look's function beside `tools`: with [`POINT_LIGHT_NOTE`] when they
-/// offer point-light, else [`look_tool`] as it is, byte for byte.
-fn look_beside(tools: &[pai_gemini::Tool]) -> pai_gemini::Tool {
-    let mut look = look_tool();
-    if points_light(tools) {
-        look.description.push_str(POINT_LIGHT_NOTE);
-    }
-    look
-}
-
-/// `tools`, already fitted, with the look's after them (the probe's list):
-/// within this route's bound of [`crate::second_provider::MAX_TOOLS`], the last that isn't
-/// the lamp's own leaves for it, never the look, and it is said.
-pub(crate) fn with_look(tools: Vec<pai_gemini::Tool>) -> Vec<pai_gemini::Tool> {
-    let mut tools = tools;
-    tools.push(look_beside(&tools));
-    let core = [crate::second_provider::LOOK_CALL.to_owned()].into();
-    crate::tools::fit_within(tools, &[], &core, crate::second_provider::MAX_TOOLS)
-}
-
-/// A search begun from a request's words before the model asks (#1712):
-/// the last request's, until its first `web_search` takes it, if that asks
-/// nothing the words did not ([`early_covers`]).
-#[derive(Default)]
-pub(crate) struct Early {
-    begun: Mutex<Option<EarlySearch>>,
-}
-
-/// One search begun early: its request, its query, when, and its answer to
-/// come.
-type EarlySearch = (
-    u64,
-    String,
-    Instant,
-    futures_util::future::Shared<futures_util::future::BoxFuture<'static, serde_json::Value>>,
-);
-
-impl Early {
-    /// Begin `search` for `request`, in place of any earlier one. Driven on
-    /// its own task, so it runs while the model's first round does.
-    pub(crate) fn begin(
-        &self,
-        request: u64,
-        query: String,
-        search: futures_util::future::BoxFuture<'static, serde_json::Value>,
-    ) {
-        use futures_util::FutureExt;
-        let shared = search.shared();
-        tokio::spawn(shared.clone());
-        if let Ok(mut begun) = self.begun.lock() {
-            *begun = Some((request, query, Instant::now(), shared));
-        }
-    }
-
-    /// The search begun for `request`, once: when it began, and its answer,
-    /// when the model's `asked` query adds nothing to it. One asking more
-    /// takes it too, and is told `Err` with the words it added, so its own
-    /// query is searched: a "what's the weather this weekend" searched as
-    /// heard found the forecasts of American towns, while the model had
-    /// asked for the lamp's own city (lamp-4ace, 20 Oct).
-    pub(crate) fn take(&self, request: u64, asked: &str) -> Option<Result<EarlyAnswer, usize>> {
-        let mut begun = self.begun.lock().ok()?;
-        match begun.take() {
-            Some((of, query, at, answer)) if of == request => {
-                Some(match early_adds(&query, asked) {
-                    0 => Ok((at, answer)),
-                    added => Err(added),
-                })
-            }
-            other => {
-                *begun = other;
-                None
-            }
-        }
-    }
-}
-
-/// A search begun early, as its request takes it: when it began, and its
-/// answer.
-pub(crate) type EarlyAnswer = (
-    Instant,
-    futures_util::future::Shared<futures_util::future::BoxFuture<'static, serde_json::Value>>,
-);
-
-/// How many words the model's `asked` query has that the `early` query
-/// begun from the words heard has not, small words aside: 0 when the
-/// early search answers what the model asked, in any order and with words
-/// left out.
-pub(crate) fn early_adds(early: &str, asked: &str) -> usize {
-    const SMALL: [&str; 24] = [
-        "a", "an", "the", "in", "at", "on", "of", "for", "to", "and", "is", "are", "what",
-        "what's", "whats", "how", "me", "please", "tell", "check", "look", "up", "find", "out",
-    ];
-    let words = |text: &str| -> Vec<String> {
-        text.to_lowercase()
-            .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-            .filter(|word| !word.is_empty() && !SMALL.contains(word))
-            .map(str::to_owned)
-            .collect()
-    };
-    let had = words(early);
-    words(asked)
-        .iter()
-        .filter(|word| !had.contains(word))
-        .count()
-}
-
-/// The words of a plain ask for something new (news, a score or result, a
-/// price or rate, opening hours, the weather) as a search's query, with the
-/// lamp's name left off and the month and year after them; `None` for
-/// anything else. A question, or a request to tell, check or look up.
-pub(crate) fn early_query(heard: &str, month_and_year: Option<String>) -> Option<String> {
-    let heard = crate::call_name::without_call(heard);
-    let lower = heard.to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .filter(|word| !word.is_empty())
-        .collect();
-    let has = |word: &str| words.contains(&word);
-    let phrase = |phrase: &str| lower.contains(phrase);
-    let new = [
-        "news",
-        "headline",
-        "headlines",
-        "score",
-        "scores",
-        "result",
-        "results",
-        "price",
-        "prices",
-        "weather",
-        "forecast",
-        "temperature",
-        "bitcoin",
-        "stock",
-        "stocks",
-    ]
-    .iter()
-    .any(|word| has(word))
-        || [
-            "who won",
-            "how much is",
-            "exchange rate",
-            "opening hours",
-            "open today",
-            "is it open",
-            "latest",
-            "newest",
-        ]
-        .iter()
-        .any(|said| phrase(said));
-    let asks = heard.contains('?')
-        || ["tell me", "check", "look up", "find out", "search"]
-            .iter()
-            .any(|said| {
-                lower
-                    .trim_start_matches(|c: char| !c.is_alphanumeric())
-                    .starts_with(said)
-                    || (crate::call_name::robot().is_none() && phrase(&format!("lamp, {said}")))
-            });
-    if !(new && asks) {
-        return None;
-    }
-    // The name the person called it by is no part of the query.
-    let mut rest = heard.trim();
-    if crate::call_name::robot().is_none() {
-        for name in ["hey lamp", "hi lamp", "ok lamp", "okay lamp", "lamp"] {
-            if rest.to_lowercase().starts_with(name) {
-                rest = rest[name.len()..].trim_start_matches(|c: char| !c.is_alphanumeric());
-                break;
-            }
-        }
-    }
-    let query = match month_and_year {
-        Some(when) => format!("{} {when}", rest.trim_end_matches(['?', '.', '!'])),
-        None => rest.to_owned(),
-    };
-    (!query.is_empty() && query.chars().count() <= 128).then_some(query)
-}
-
-/// The weather the model may ask for (the owner on 22 Oct): looked up with
-/// `fetch` only when a call asks, for the place and the day asked, the
-/// lamp's own place (`here`) for a call that names none, a name found in
-/// the lamp's `country` first (#7593), its days told from that place's own
-/// date by `clock`. Nothing is fetched here and no task is started. With
-/// `PAI_OWNER_PLACE=on`, the owner's place from the app goes over `here`
-/// while one is kept (#4333). The native weather skill can fall back to
-/// MET Norway when the primary forecast is unavailable.
-fn weather_asked(
-    (here, country): (Option<String>, Option<String>),
-    fetch: crate::second_provider::net::weather::Fetch,
-    clock: crate::second_provider::net::weather::Clock,
-) -> Arc<crate::second_provider::net::weather::Weather> {
-    use crate::second_provider::net::weather;
-    // A place's name is found in the lamp's own country first (#7593).
-    let weather = weather::Weather::new(here, fetch, clock)
-        .with_country(country)
-        .with_backup(weather::met::met_norway(), weather::met::lamp_offset());
-    Arc::new(if crate::owner_place::on_from_environment() {
-        weather.with_owner_place(pai_msgs::owner_place::FILE.into())
-    } else {
-        weather
-    })
-}
-
-/// The search's functions, then the weather's when it is on: what a spoken
-/// turn's chat is given beside the lamp's ([`chat_tools`]).
-fn with_weather_tool(searched: &[pai_gemini::Tool], weather: bool) -> Vec<pai_gemini::Tool> {
-    let mut tools = searched.to_vec();
-    if weather {
-        tools.push(crate::second_provider::net::weather::declaration());
-    }
-    tools
-}
-
-/// One call of the weather's, answered as the search's are: within its
-/// bound ([`crate::second_provider::net::weather::WITHIN`]), and journalled
-/// with what it asked and its time, never a word the person said.
-async fn weather_answer(
-    weather: &crate::second_provider::net::weather::Weather,
-    request: u64,
-    args: &serde_json::Value,
-) -> serde_json::Value {
-    let began = Instant::now();
-    let answered = weather.answer(args).await;
-    eprintln!(
-        "pai-voice second: request {request} asked for weather {}; answered in {} ms, {}",
-        answered.asked,
-        began.elapsed().as_millis(),
-        answered.how
-    );
-    answered.told
-}
-
-/// `runner` with the weather's call answered here first, by `weather`,
-/// when there is one; every other call goes to `runner` as before.
-pub(crate) fn answering_weather(
-    runner: ToolRunner,
-    weather: Option<Arc<crate::second_provider::net::weather::Weather>>,
-) -> ToolRunner {
-    let Some(weather) = weather else {
-        return runner;
-    };
-    Arc::new(move |request, heard, name, args| {
-        if name != crate::second_provider::net::weather::NAME {
-            return runner(request, heard, name, args);
-        }
-        let weather = weather.clone();
-        Box::pin(async move { weather_answer(&weather, request, &args).await })
-    })
-}
-
-/// [`answering_weather`] for the runner with the admitted request's memory
-/// authority: the weather's call needs none.
-pub(crate) fn scoped_answering_weather(
-    runner: crate::second_provider::ScopedToolRunner,
-    weather: Option<Arc<crate::second_provider::net::weather::Weather>>,
-) -> crate::second_provider::ScopedToolRunner {
-    let Some(weather) = weather else {
-        return runner;
-    };
-    Arc::new(move |request, heard, name, args, scope| {
-        if name != crate::second_provider::net::weather::NAME {
-            return runner(request, heard, name, args, scope);
-        }
-        let weather = weather.clone();
-        Box::pin(async move { weather_answer(&weather, request, &args).await })
-    })
-}
-
-/// [`answering_weather`] for a spoken request's private audio runner: the
-/// weather's call offers no audio.
-pub(crate) fn audio_answering_weather(
-    runner: super::RequestedAudioRunner,
-    weather: Option<Arc<crate::second_provider::net::weather::Weather>>,
-) -> super::RequestedAudioRunner {
-    let Some(weather) = weather else {
-        return runner;
-    };
-    Arc::new(move |context, call, scope| {
-        if call.name != crate::second_provider::net::weather::NAME {
-            return runner(context, call, scope);
-        }
-        let weather = weather.clone();
-        Box::pin(async move {
-            crate::tools::ToolAnswer::plain(
-                weather_answer(&weather, context.request, &call.args).await,
-            )
-        })
-    })
-}
-
-/// The model's `start_app` (#7415): told to the app the manifest's own
-/// trigger belongs to, and answered whether it took it. Blocking up to the
-/// hold, so off the runtime's thread.
-async fn app_start_answer(
-    start: &crate::app_triggers::AppStart,
-    request: u64,
-    args: &serde_json::Value,
-) -> serde_json::Value {
-    let (apps, args) = (start.0.clone(), args.clone());
-    tokio::task::spawn_blocking(move || {
-        crate::app_triggers::start_app_answer(&*apps, request, &args)
-    })
-    .await
-    .unwrap_or_else(|_| crate::tools::unavailable())
-}
-
-/// [`answering_weather`], for `start_app`, with the apps' bus on.
-pub(crate) fn answering_app_start(
-    runner: ToolRunner,
-    start: Option<crate::app_triggers::AppStart>,
-) -> ToolRunner {
-    let Some(start) = start else {
-        return runner;
-    };
-    Arc::new(move |request, heard, name, args| {
-        if name != crate::app_triggers::START_APP {
-            return runner(request, heard, name, args);
-        }
-        let start = start.clone();
-        Box::pin(async move { app_start_answer(&start, request, &args).await })
-    })
-}
-
-/// [`answering_app_start`] for the runner with the admitted request's memory
-/// authority: the call needs none.
-pub(crate) fn scoped_answering_app_start(
-    runner: crate::second_provider::ScopedToolRunner,
-    start: Option<crate::app_triggers::AppStart>,
-) -> crate::second_provider::ScopedToolRunner {
-    let Some(start) = start else {
-        return runner;
-    };
-    Arc::new(move |request, heard, name, args, scope| {
-        if name != crate::app_triggers::START_APP {
-            return runner(request, heard, name, args, scope);
-        }
-        let start = start.clone();
-        Box::pin(async move { app_start_answer(&start, request, &args).await })
-    })
-}
-
-/// [`answering_app_start`] for a spoken request's private audio runner: the
-/// call offers no audio.
-pub(crate) fn audio_answering_app_start(
-    runner: super::RequestedAudioRunner,
-    start: Option<crate::app_triggers::AppStart>,
-) -> super::RequestedAudioRunner {
-    let Some(start) = start else {
-        return runner;
-    };
-    Arc::new(move |context, call, scope| {
-        if call.name != crate::app_triggers::START_APP {
-            return runner(context, call, scope);
-        }
-        let start = start.clone();
-        Box::pin(async move {
-            crate::tools::ToolAnswer::plain(
-                app_start_answer(&start, context.request, &call.args).await,
-            )
-        })
-    })
-}
-
-/// Spoken turns are offered `start_app` with the apps running now: asked at
-/// each chat request, so an app that stops is never offered, and none is
-/// offered with no app running (#7415). With `only_on_a_start`
-/// (`app_help` offered too) it says to start one only when asked to.
-fn with_app_start(
-    declare: crate::second_provider::net::Declare,
-    apps: Arc<dyn crate::app_triggers::Apps>,
-    only_on_a_start: bool,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || {
-        let mut tools = declare();
-        if let Some(start) =
-            crate::app_triggers::start_app_tool_with(&apps.running(), only_on_a_start)
-        {
-            tools.push(start);
-        }
-        tools
-    })
-}
-
-/// Spoken turns are offered the running apps' tools, on a turn whose notes
-/// offered them (`app_tools::notes_for`), asked at each chat request so an
-/// app that stops is never offered (#8406).
-fn with_app_tools(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || {
-        crate::app_tools::declared(
-            declare(),
-            crate::second_provider::MAX_TOOLS,
-            crate::app_tools::now_ms(),
-        )
-    })
-}
-
-/// The model's `app_help` (#7415): read-only, answered
-/// here from `apps/help`; nothing is started or sent.
-async fn app_help_answer(
-    book: &crate::app_help::AppHelpBook,
-    args: &serde_json::Value,
-) -> serde_json::Value {
-    let (book, args) = (book.clone(), args.clone());
-    tokio::task::spawn_blocking(move || book.answer(&args))
-        .await
-        .unwrap_or_else(|_| crate::tools::unavailable())
-}
-
-/// [`answering_app_start`], for `app_help`, when the bus is available.
-pub(crate) fn answering_app_help(
-    runner: ToolRunner,
-    help: Option<crate::app_help::AppHelpBook>,
-) -> ToolRunner {
-    let Some(help) = help else {
-        return runner;
-    };
-    Arc::new(move |request, heard, name, args| {
-        if name != crate::app_help::APP_HELP {
-            return runner(request, heard, name, args);
-        }
-        let help = help.clone();
-        Box::pin(async move { app_help_answer(&help, &args).await })
-    })
-}
-
-/// [`answering_app_help`] for the runner with the admitted request's memory
-/// authority: the call needs none.
-pub(crate) fn scoped_answering_app_help(
-    runner: crate::second_provider::ScopedToolRunner,
-    help: Option<crate::app_help::AppHelpBook>,
-) -> crate::second_provider::ScopedToolRunner {
-    let Some(help) = help else {
-        return runner;
-    };
-    Arc::new(move |request, heard, name, args, scope| {
-        if name != crate::app_help::APP_HELP {
-            return runner(request, heard, name, args, scope);
-        }
-        let help = help.clone();
-        Box::pin(async move { app_help_answer(&help, &args).await })
-    })
-}
-
-/// [`answering_app_help`] for a spoken request's private audio runner: the
-/// call offers no audio.
-pub(crate) fn audio_answering_app_help(
-    runner: super::RequestedAudioRunner,
-    help: Option<crate::app_help::AppHelpBook>,
-) -> super::RequestedAudioRunner {
-    let Some(help) = help else {
-        return runner;
-    };
-    Arc::new(move |context, call, scope| {
-        if call.name != crate::app_help::APP_HELP {
-            return runner(context, call, scope);
-        }
-        let help = help.clone();
-        Box::pin(async move {
-            crate::tools::ToolAnswer::plain(app_help_answer(&help, &call.args).await)
-        })
-    })
-}
-
-/// Spoken turns are offered `app_help` while an installed app has help:
-/// asked at each chat request, so an app removed is never offered (#7415).
-fn with_app_help(
-    declare: crate::second_provider::net::Declare,
-    help: crate::app_help::AppHelpBook,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || {
-        let mut tools = declare();
-        if let Some(tool) = help.tool() {
-            tools.push(tool);
-        }
-        tools
-    })
-}
-
-/// The air as `air/state` says it, read every five seconds while the
-/// voice runs (`PAI_AIR_FACTS=on`): a fresh reading feeling stuffy or very
-/// stuffy keeps the count going, anything else starts it again, as the Live
-/// worker reads it. The reading and the lamp's health are kept for the line
-/// of how the air is now (#9608), so a request never reads the bus.
-async fn air_task(bus: pai_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>) {
-    let mut every = tokio::time::interval(Duration::from_secs(5));
-    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    loop {
-        every.tick().await;
-        let fresh_ms = crate::air_told::FRESH_FOR.as_millis() as u64;
-        let now_ms = SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
-        let read = crate::air_told::read_now(&bus);
-        let reading = read
-            .0
-            .filter(|(_, at)| now_ms.saturating_sub(*at) < fresh_ms)
-            .map(|(reading, _)| reading);
-        let stuffy = reading.is_some_and(|reading| {
-            matches!(
-                reading.feel,
-                pai_msgs::AirFeel::Stuffy | pai_msgs::AirFeel::VeryStuffy
-            )
-        });
-        if let Ok(mut air) = air.lock() {
-            air.seen(
-                stuffy,
-                reading.and_then(|reading| reading.co2_ppm),
-                monotonic_us(),
-            );
-            air.now_read(read);
-        }
-    }
-}
 
 /// The forget is drained and applied inline on
 /// the reactor, the thread and notes with the summary on, the waiting write
@@ -2690,120 +1475,6 @@ mod forget_fanout_tests {
     }
 }
 
-/// The most requests remembered as given the air's note and not yet heard.
-const AIR_GIVEN_MOST: usize = 4;
-
-/// The air's note for a spoken request: due (stuffy ten minutes, not told
-/// in three hours) and the room not `busy` at that moment. It is counted as
-/// told only once that request's answer begins to be heard (the second
-/// part), so a line cut short or retired before any word keeps it for the
-/// next (the reviewer's P3 on #1960). In a busy room it is neither said nor
-/// counted. `clock` is the monotonic clock in µs: [`monotonic_us`], or a
-/// test's, which can't place ten minutes before a runner up for less (#1569
-/// row 64).
-fn air_noting(
-    air: Arc<Mutex<crate::air_told::AirTold>>,
-    busy: impl Fn(u64) -> bool + Send + Sync + 'static,
-    clock: fn() -> u64,
-) -> (
-    crate::second_provider::TaskNote,
-    crate::second_provider::AirHeard,
-) {
-    let spent = air.clone();
-    noting_once(
-        move |now| air.lock().ok()?.due(now),
-        move |request, now| {
-            if let Ok(mut air) = spent.lock() {
-                air.told(now);
-                eprintln!("pai-voice second: request {request} is told the air is stuffy");
-            }
-        },
-        busy,
-        clock,
-    )
-}
-
-/// `note`, the air's once-in-three-hours note ([`air_noting`]), with the
-/// line of how the air is now after it, beside every request whatever the
-/// room (#9608): asked about the air, the model answers from the reading
-/// [`air_task`] holds, never a guess. Only the note's own part is spent
-/// when heard. `wall_ms` is the wall clock in ms.
-fn with_air_now(
-    note: crate::second_provider::TaskNote,
-    air: Arc<Mutex<crate::air_told::AirTold>>,
-    wall_ms: fn() -> u64,
-) -> crate::second_provider::TaskNote {
-    Arc::new(move |request| {
-        let once = note(request);
-        let now = air.lock().ok().map(|air| air.now_line(wall_ms()));
-        match (once, now) {
-            (Some(once), Some(now)) => Some(format!("{once} {now}")),
-            (once, now) => once.or(now),
-        }
-    })
-}
-
-/// A note `due` says, given to a request unless the room is `busy`, and
-/// `told` (request, now) once any request given it begins to be heard.
-fn noting_once(
-    due: impl Fn(u64) -> Option<String> + Send + Sync + 'static,
-    told: impl Fn(u64, u64) + Send + Sync + 'static,
-    busy: impl Fn(u64) -> bool + Send + Sync + 'static,
-    clock: fn() -> u64,
-) -> (
-    crate::second_provider::TaskNote,
-    crate::second_provider::AirHeard,
-) {
-    // The requests given the note and not yet heard, the newest last: any of
-    // their answers spends it (two can be given it before the first's answer
-    // plays; the reviewer's P3 on #2083). A few at most.
-    let given: Arc<Mutex<std::collections::VecDeque<u64>>> = Arc::default();
-    let giving = given.clone();
-    let note: crate::second_provider::TaskNote = Arc::new(move |request| {
-        let now = clock();
-        if busy(now) {
-            return None;
-        }
-        let note = due(now)?;
-        let mut giving = giving.lock().ok()?;
-        if giving.len() == AIR_GIVEN_MOST {
-            giving.pop_front();
-        }
-        giving.push_back(request);
-        Some(note)
-    });
-    let heard: crate::second_provider::AirHeard = Arc::new(move |request| {
-        let Ok(mut given) = given.lock() else { return };
-        if !given.contains(&request) {
-            return;
-        }
-        given.clear();
-        told(request, clock());
-    });
-    (note, heard)
-}
-
-/// What the model is told of where the lamp is, beside its time: with the
-/// owner's place kept (`owner_kept`, #4333), that it is told beside a
-/// request that needs it ([`crate::local_time::place_told_owner_kept`]).
-fn place_line(owner_kept: bool) -> String {
-    if owner_kept {
-        crate::local_time::place_told_owner_kept()
-    } else {
-        crate::local_time::place_told()
-    }
-}
-
-/// What the model is told of the time, with the lamp's place after it
-/// ([`crate::local_time::place_told`]); the place alone when the time is not
-/// known.
-fn with_place(time: Option<String>, place: Option<String>) -> Option<String> {
-    match (time, place) {
-        (Some(time), Some(place)) => Some(time + &place),
-        (time, place) => time.or_else(|| place.map(|place| place.trim_start().to_owned())),
-    }
-}
-
 /// Who work can go to, read from the tasks part as the Live route reads
 /// them (`provider_worker`, `agent_tasks::start`; #1722). Without it, on
 /// lamp-4ace on 20 Oct with two targets (claude and codex) and
@@ -2831,22 +1502,6 @@ fn start_tasks(tools: &crate::tools::Settings) {
 pub struct WorkerBoots {
     pub coordinator: BootId,
     pub own: BootId,
-}
-
-/// The second route's worker process until Stop. `files` are the Live
-/// provider worker's flags; this route uses the thread's file and the
-/// tools (the memory among them), and has no use yet for the rest. With
-/// `route.only_voice` (`--only-voice`) it is the lamp's only voice.
-/// When a turn's memory searches end ([`crate::remember::turn_hits_told`],
-/// #10529): `set`, the instant its turn set on its one clock from the words
-/// (`CUE_AFTER`, [`crate::tools::recall_wait_set`]), even one already
-/// passed when the search's work began (a busy blocking pool: let go at
-/// once, told as memory slow, Reviewer 4 on #11323; a chat's early words
-/// set their own, `second_provider::EARLY_HITS_WITHIN`); with none set (a
-/// look's turn), `within` (`CUE_AFTER`) from `started`, as a turn's
-/// searches have (RL's P2-1 on #12152).
-fn turn_searches_until(set: Option<Instant>, started: Instant, within: Duration) -> Instant {
-    set.unwrap_or(started + within)
 }
 
 pub fn serve(
@@ -2880,10 +1535,6 @@ pub fn serve(
         if let Some(place) = &files.tools.tasks {
             crate::make_skill_agent::set_tasks_dir(place.directory.clone());
         }
-        // With `PAI_MAKE_QUEUE` (#7679): makes left waiting when the voice
-        // last stopped told as not made, and the queue's own thread.
-        crate::make_queue::told_after_restart(say_made_line, say_service_answers);
-        crate::make_queue::start(run_queued, say_made_line);
         // A long make cut by this restart is told as not finished (#6811).
         if crate::long_make::on()
             && let Some(keeping) = crate::made_skill::Keeping::from_environment()
@@ -2927,9 +1578,6 @@ pub fn serve(
     crate::day_tally::start_from_environment();
     let checked = checks_sounds(&files);
     let tools = files.tools;
-    // Read before `tools` moves (#7767): whether the desk noticing's
-    // functions are declared.
-    let seen_activity = tools.seen_activity;
     start_tasks(&tools);
     if let Some(socket) = &tools.memory {
         // Each turn the memory keeps, sent to the account's history with
@@ -2964,77 +1612,8 @@ pub fn serve(
     // The voice unit's credentials (`LoadCredential=`), passed to this
     // worker alone (`process.rs`).
     let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
-    let agent = route.chat == Some(ChatRoute::Agent);
-    // The memory's observation pass (#1693 (2)), with this route's model.
-    if !agent && crate::remember::observe_on() && tools.memory.is_some() {
-        match memory_observer(&config, credentials.as_deref()) {
-            Ok(observer) => {
-                crate::remember::observe_with(observer);
-                eprintln!(
-                    "pai-voice second: at each conversation's end the memory's observation pass asks {} {} (PAI_MEMORY_OBSERVE)",
-                    config.lamps_own().hosted.deepseek_model,
-                    deepseek_where(&config.lamps_own().hosted)
-                );
-            }
-            Err(error) => eprintln!(
-                "pai-voice second: no observation pass, the memory keeps only what it is asked to: {error}"
-            ),
-        }
-    }
-    // The conversation's running summary (#1693's long-conversation plan,
-    // step 3), with this route's model.
-    if !agent && crate::conversation_summary::on() {
-        match conversation_summarizer(&config, credentials.as_deref()) {
-            Ok(summarizer) => {
-                crate::conversation_summary::summarize_with(summarizer);
-                eprintln!(
-                    "pai-voice second: the exchanges leaving a conversation's view are summarised by {} {}, off the turn's path (PAI_CONVERSATION_SUMMARY)",
-                    config.lamps_own().hosted.deepseek_model,
-                    deepseek_where(&config.lamps_own().hosted)
-                );
-            }
-            Err(error) => eprintln!(
-                "pai-voice second: no conversation summary, a turn is told only the thread: {error}"
-            ),
-        }
-    }
-    // A web search as functions of its own, with PAI_SECOND_SEARCH:
-    // declared beside the lamp's tools and answered here.
-    let search = search_for(&config, route, credentials.as_deref())?.map(Arc::new);
-    let searched = search
-        .as_ref()
-        .map(|search| search.declarations())
-        .unwrap_or_default();
-    // The weather for any place and day, as requested by the
-    // owner on 22 Oct: a function of its own, looked up only when it is
-    // called, for the place asked or else the place its zone names.
-    let weather = weather_asked(
-        (
-            crate::local_time::zone_place_here(),
-            crate::local_time::country_here(),
-        ),
-        crate::second_provider::net::weather::open_meteo(),
-        crate::second_provider::net::weather::wall_clock(),
-    );
-    eprintln!(
-        "pai-voice second: the model may ask for the weather of any place and day, looked up at Open-Meteo only when it asks and kept {} minutes a place; here is {}",
-        crate::second_provider::net::weather::KEPT_FOR.as_secs() / 60,
-        weather
-            .here()
-            .unwrap_or("not known, so a call must name its place"),
-    );
-    let weather = Some(weather);
     let declared = tools.clone();
-    // The time here is told in every request; the_time is for elsewhere.
-    let clock = tools.clock;
-    let places = clock && tools.places;
-    // With `use_skill` the skills' lines are told after the character, as
-    // the Live route tells them (#1668).
-    let skills_told = tools.clone();
-    let declare: crate::second_provider::net::Declare = Arc::new({
-        let (declared, searched) = (declared.clone(), searched.clone());
-        move || chat_tools(&declared, &searched, false)
-    });
+    let declare: crate::second_provider::net::Declare = Arc::new(move || chat_tools(&declared));
     // Seen activity's offer is never made during setup's walk (#6543).
     let declare = without_desk_offer_in_walk(declare);
     // Texts from the Autonomous app (#1673): a client of their own, on the
@@ -3047,29 +1626,8 @@ pub fn serve(
         )),
         _ => None,
     };
-    // With a full look, spoken turns look by a call of their own (#1712);
-    // texts, which see nothing, are not offered it.
-    let look_by_call = files.look.is_some() && files.look_full;
-    // Spoken turns alone are given the weather's function: a text was never
-    // told the weather (#1712), and its runner answers none.
-    let spoken_searched = with_weather_tool(&searched, weather.is_some());
-    let spoken_declare: crate::second_provider::net::Declare =
-        Arc::new(move || chat_tools(&declared, &spoken_searched, look_by_call));
-    // With `PAI_NAME_SIGNAL=on`, spoken turns are offered `heard_my_name`
-    // as the Live route's sessions are, and the journal says how long
-    // before a line's first sound the model said it heard its name. Texts,
-    // which nobody said, are not offered it.
-    let spoken_declare = if files.name_signal {
-        with_name_signal(spoken_declare)
-    } else {
-        spoken_declare
-    };
-    // A forget called unasked is held for their yes (`PAI_FORGET_ASKED`):
-    // the forget functions say so to spoken turns.
-    let spoken_declare = with_held_forgets(spoken_declare);
-    // The apps running offer their triggers to the model as one function
-    // (`PAI_APP_TRIGGERS`, #7415): the model judges whether a line means
-    // one, in any language, even for an exact trigger.
+    // A running app's trigger, said word for word, starts it
+    // (`PAI_APP_TRIGGERS`, #7415).
     let app_taker = crate::app_triggers::on()
         .then(|| {
             files
@@ -3078,221 +1636,9 @@ pub fn serve(
                 .and_then(crate::app_triggers::AppTaker::start)
         })
         .flatten();
-    // The installed apps' help, read-only (#7415): the
-    // model is offered `app_help` while an installed app has help, and
-    // `start_app` then says to start one only when asked to.
-    let app_help = files
-        .bus_root
-        .as_deref()
-        .and_then(crate::app_help::HelpReader::start)
-        .map(|reader| crate::app_help::AppHelpBook {
-            helps: reader,
-            language: crate::language::at_start().map_or("en", crate::language::Language::code),
-        });
-    let spoken_declare = match &app_taker {
-        Some(taker) => with_app_start(spoken_declare, taker.clone(), app_help.is_some()),
-        None => spoken_declare,
-    };
-    let spoken_declare = match &app_help {
-        Some(book) => with_app_help(spoken_declare, book.clone()),
-        None => spoken_declare,
-    };
-    let spoken_declare = without_desk_offer_in_walk(spoken_declare);
-    // An installed app's tools (#8406), outermost: on the
-    // turn after an app's result only that app's are declared.
-    let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
-        Some(_) => with_app_tools(spoken_declare),
-        None => spoken_declare,
-    };
-    // A few emotion tags, given to the voice only when it reads them
-    // (ElevenLabs, with a model that reads them, the speech socket's too)
-    // (#2901).
-    let speech_tags = {
-        let provider = crate::second_config::TtsProvider::ElevenLabs;
-        route.voice_provider(config.tts_provider) == Some(provider)
-            && crate::second_provider::speech_tags::read_by(
-                config
-                    .tts_model
-                    .as_deref()
-                    .unwrap_or(super::net::default_model(provider)),
-                None,
-            )
-    };
-    // A moment's `stay_quiet` (#10683), outermost: every turn but a
-    // moment's leaves it out (`withheld`).
-    let spoken_declare = with_stay_quiet(spoken_declare);
-    let net = services(
-        config,
-        &provider,
-        route,
-        credentials.as_deref(),
-        spoken_declare,
-    )?
-    .asking_the_mind_on(files.bus_root.as_deref())?;
-    // Read here, before `tools` is handed on: a face rename held for its
-    // yes needs names checked and the eyes (`PAI_NAMES_RENAME_YES`).
-    let renames_checked = tools.names_checked && tools.who.is_some();
-    // A known face, alone at the lamp, giving another name must call
-    // remember_my_face, so the lamp asks before renaming them (#5485).
-    let rename = (crate::known_faces::rename_asked_on() && tools.names_checked)
-        .then(|| tools.who.as_deref().map(crate::known_faces::known_of))
-        .flatten()
-        .zip(
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| pai_bus::Bus::new(root).ok()),
-        )
-        .map(|(known, bus)| {
-            eprintln!(
-                "pai-voice second: a known face alone at the lamp giving another name must call {} in its first round, which asks before renaming ({})",
-                crate::known_faces::REMEMBER,
-                crate::known_faces::RENAME_ASKED_ENVIRONMENT
-            );
-            rename_asks(known, bus)
-        });
-    // A line that plainly asks the lamp to keep something must call
-    // remember, so the lamp never says it kept what it didn't
-    // (`PAI_MEMORY_KEEP_ASKED`).
-    let keep = crate::remember::asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks the lamp to keep something must call {} in its first round ({})",
-            crate::remember::REMEMBER,
-            crate::remember::asked::ENVIRONMENT
-        );
-        crate::remember::asked::force()
-    });
-    // A line that plainly asks for a timer or a reminder must call the
-    // function that sets it (`PAI_SCHEDULE_ASKED`).
-    let set = crate::tools::schedule_asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks for a timer or a reminder must call {} or {} in its first round ({})",
-            crate::tools::schedule_asked::TIMER,
-            crate::tools::schedule_asked::REMINDER,
-            crate::tools::schedule_asked::ENVIRONMENT
-        );
-        crate::tools::schedule_asked::force()
-    });
-    // A line that is only a plain question about the person's reminders must
-    // call list_reminders (`PAI_REMINDERS_ASKED`).
-    let list = crate::tools::reminders_asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that is only a plain question about the person's reminders must call {} in its first round ({})",
-            crate::tools::reminders_asked::LIST,
-            crate::tools::reminders_asked::ENVIRONMENT
-        );
-        crate::tools::reminders_asked::force()
-    });
-    let set = first_force(set, list);
-    // A line that is only a plain ask for a light scene or a light show, or
-    // only a plain question about the lamp itself, must call its skill
-    // (`PAI_SKILL_ASKED`, #5744, #5745).
-    let skill = crate::tools::skill_asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks for a light scene or a light show, or plainly asks about the lamp itself, must call {}, {} or {} in its first round ({})",
-            crate::tools::skill_asked::SCENE,
-            crate::tools::skill_asked::SHOW,
-            crate::tools::skill_asked::HELP,
-            crate::tools::skill_asked::ENVIRONMENT
-        );
-        let offered: Option<crate::tools::skill_asked::Offered> = tools
-            .use_skill
-            .then(|| Arc::new(crate::tools::skill_asked::offered_now(tools.clone())) as _);
-        crate::tools::skill_asked::force(offered)
-    });
-    let set = first_force(set, skill);
-    // A line that plainly asks about something in front of the lamp must
-    // call take_a_look, whatever picture the conversation holds already
-    // (`PAI_LOOK_ASKED_FORCED`): only where the model looks by its call.
-    // Whether the request asked now is a person's spoken line: the look's
-    // force reads only those (the review's P3 on #9903).
-    let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let look = look_force(crate::look_asked::on(), look_by_call, look_spoken.clone());
-    let set = first_force(set, look);
-    // A line that plainly asks the lamp to make a skill must call
-    // make_skill, so a script skill is never refused in the model's own
-    // words (`PAI_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
-    let make = (crate::tools::make_skill_asked::on() && tools.make_skill).then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks the lamp to make a skill must call {} in its first round ({})",
-            crate::made_skill::MAKE,
-            crate::tools::make_skill_asked::ENVIRONMENT
-        );
-        // A phrase trigger ask is read as one too (#10046).
-        if crate::tools::make_skill_asked::trigger_on() {
-            eprintln!(
-                "pai-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
-                crate::made_skill::MAKE,
-                crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
-            );
-        }
-        crate::tools::make_skill_asked::force()
-    });
-    // The person's line right after a skill's task said back, or a made
-    // skill's remove asked (#6960), must call make_skill, the call that
-    // takes its approve_id and their answer (#6835 gap 2): code decides
-    // when, the model what. First of all. A remove is part of make_skill
-    // (`PAI_MAKE_SKILL`), so the force is on wherever make_skill is; with
-    // a skill's tasks off it forces only a remove's answer.
-    let task_yes = tools.make_skill.then(|| {
-        eprintln!(
-            "pai-voice second: the line right after a skill's task said back whole, or a made skill's remove asked, must call {} in its first round",
-            crate::made_skill::MAKE
-        );
-        crate::skill_write_yes::approve_force()
-    });
-    // A line that takes a voice make under way back ("Stop. Don't make
-    // it.") must call make_skill, the call that drops it (#7912). Wherever
-    // make_skill is, as a make's note is.
-    let task_yes = first_force(
-        tools.make_skill.then(|| {
-            eprintln!(
-                "pai-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
-                crate::made_skill::MAKE
-            );
-            crate::make_skill_local::making_force()
-        }),
-        task_yes,
-    );
-    // The round after a live figure was held must call the lookup its note
-    // names (`PAI_LIVE_FACT_CHECKED`, #7605).
-    let task_yes = first_force(
-        crate::live_fact::force_when(crate::live_fact::on()),
-        task_yes,
-    );
-    // The walk's bounded blue try must call the light even when the
-    // transcription is imperfect (lamp-9adf run 17).
-    let task_yes = first_force(
-        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
-        task_yes,
-    );
-    // The first line after the lamp's own news that asks for new
-    // agent-shaped work is handed over: its first round must call
-    // start_agent_task (#8701). Last of all: a plainer force wins.
-    let after_news = tools
-        .tasks
-        .as_ref()
-        .filter(|_| crate::agent_tasks::after_news_on())
-        .map(|_| {
-            eprintln!(
-                "pai-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
-                crate::agent_tasks::START,
-                crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
-            );
-            after_news_asks()
-        });
-    let net = match first_force(
-        first_force(
-            task_yes,
-            first_force(rename, first_force(make, first_force(keep, set))),
-        ),
-        after_news,
-    ) {
-        Some(force) if !agent => net.forcing(force),
-        _ => net,
-    };
+    let net = services(config, &provider, route, credentials.as_deref())?
+        .asking_the_mind_on(files.bus_root.as_deref())?;
     let thread = files.thread;
-    let file = thread.clone();
     // Each turn is one person's, as a Live session is (#764): whose it is,
     // counted from the eyes' known answer as the Live worker counts it, opens
     // the thread for them and asks for their kept things. A Days note is
@@ -3339,175 +1685,11 @@ pub fn serve(
     // Cold from the voice's start (#2807): a room's line looks later for
     // its keeper until a face is named or `COLD_FOR` passes.
     face_cache.went_cold(Instant::now());
-    let scoped_settings = tools.clone();
-    let skill_settings = tools.clone();
-    // Which calls start a said start, for their hold (#7448).
-    let said_settings = tools.clone();
     let days = crate::remember::days_from_environment();
-    // A recall's weekly chapters (`PAI_MEMORY_WEEKLY_CHAPTERS`): the
-    // recall runs here, so this worker reads the switch itself.
-    crate::nightly::chapters_from_environment();
-    // For what memory holds that fits a turn's words (#2176 row 5c).
-    let (hits_socket, hits_who) = (socket.clone(), who.clone());
-    // For a reply's don't-know, the person's own kept things
-    // (`PAI_MEMORY_DONT_KNOW_RECALLS`).
-    let (dont_know_socket, dont_know_who) = (socket.clone(), who.clone());
-    // Told after the character with `PAI_TASKS_ASKED=on`, as the Live route is (#854).
-    let tasks = tools.tasks.clone();
-    // What a Live session is told of the moment, with `--session-fact` and
-    // `--room-facts`: the room as Gemini's worker publishes it.
-    let session_fact = files.session_fact;
-    let room_bus = files
-        .bus_root
-        .as_deref()
-        .filter(|_| files.room_facts)
-        .and_then(|root| pai_bus::Bus::new(root).ok());
-    // With `--health-facts`, an unwell part, kept up from the bus by a
-    // thread of its own; a turn reads only what it keeps (#1681).
-    let health = files
-        .bus_root
-        .as_deref()
-        .filter(|_| files.health_facts)
-        .and_then(|root| pai_bus::Bus::new(root).ok())
-        .map(|bus| crate::health_told::watch(bus, crate::health_told::READ_EVERY));
-    // With `PAI_LIGHT_TOLD=on`, the light as the ring says it shows it on
-    // `light/state`, read from the bus's kept latest value as each turn's
-    // message is made, never waited on (lamp-52e6 at 9928, 4 Nov: "what
-    // colour is the light?" guessed "White" while it was warm).
-    let light_bus = crate::light_told::on_from_environment()
-        .then(|| {
-            let bus = files
-                .bus_root
-                .as_deref()
-                .and_then(|root| pai_bus::Bus::new(root).ok());
-            eprintln!(
-                "pai-voice second: {} ({})",
-                if bus.is_some() {
-                    "each turn is told the light as light/state says it now"
-                } else {
-                    "there is no bus to read the light from, so it is never told"
-                },
-                crate::light_told::ENVIRONMENT
-            );
-            bus
-        })
-        .flatten();
-    // What the lamp knows of the room now (#9152 step 2), from `pai-world`'s
-    // kept `world/state`, read as each turn's message is made, never waited
-    // on: counts and states only.
-    let world_bus = files
-        .bus_root
-        .as_deref()
-        .and_then(|root| pai_bus::Bus::new(root).ok());
-    if world_bus.is_none() {
-        eprintln!("pai-voice second: there is no bus to read the room from, so it is never told");
-    }
-    // What the texts' task is built from, kept before the spoken turns take
-    // their own (`texts_task`).
-    let texts_from = (character.clone(), tools.clone());
-    // Spoken turns only: a text is typed, not heard (#1712).
-    let forget_character = provider.instruction_without_person(false)?;
-    let [character, forget_character] = [character, forget_character].map(|character| {
-        let character = spoken_character(&character, look_by_call, tools.memory.is_some());
-        // Nothing said beside a call the acting part answers at once
-        // (`PAI_SECOND_SAY_WITH_CALL`, #2135).
-        let character = quiet_with_calls(character, says_at_once(crate::language::at_start()));
-        if speech_tags {
-            format!("{character}{}", crate::second_provider::speech_tags::NOTE)
-        } else {
-            character
-        }
-    });
-    let reopen_quiet = days;
-    if reopen_quiet {
-        eprintln!(
-            "pai-voice second: after ten quiet minutes the next turn asks the memory's note again"
-        );
-    }
-    // One for the turn's notes and memory's hits alike, so both see the
-    // session the turn is opened for (the reviewer's P2 on #2268).
-    let sessions = Arc::new(Mutex::new(Sessions::reopening_after_quiet(reopen_quiet)));
-    let hits_sessions = sessions.clone();
-    let dont_know_sessions = sessions.clone();
-    // Whose a greeting turn is, for a dated follow-up's line (#2805).
-    let (event_sessions, event_who) = (sessions.clone(), who.clone());
-    // The Days note asked as each spoken line begins, off the loop (lamp-4ace,
-    // 22 Oct 17:45).
-    let note_ahead = socket
-        .clone()
-        .filter(|_| days)
-        .map(|socket| Ahead::reading(sessions.clone(), who.clone(), socket));
-    // The known person's name is told as the Live route tells it (#2539),
-    // and with the eyes' faces in view, a turn with a face at the lamp and
-    // nobody known is told so (#5750, "who is this?").
-    let nobody_known_bus = files
-        .bus_root
-        .as_deref()
-        .and_then(|root| pai_bus::Bus::new(root).ok());
-    // The typed name, told only to the owner's line, with
-    // PAI_PERSON_NAME_OWNER_ONLY=on (#2602): out of the character, and
-    // judged each turn on its own person and the faces in view. Keyed on
-    // the switch and the file's path, not on a name there at start: the
-    // name is read for each reply, so one typed again in the app after a
-    // forget holds from the next (Reviewer-three's P3 on #4476).
-    let setup_named = crate::person::owner_only() && crate::person::named_in_environment();
-    if setup_named {
-        // Said once, at start, whether a name is used.
-        let _ = crate::person::from_environment();
-    }
-    let setup_bus = files
-        .bus_root
-        .as_deref()
-        .filter(|_| setup_named)
-        .and_then(|root| pai_bus::Bus::new(root).ok());
-    match (setup_named, &setup_bus) {
-        (true, Some(_)) => eprintln!(
-            "pai-voice second: the typed name is told only to the owner's own known face (PAI_PERSON_NAME_OWNER_ONLY)"
-        ),
-        (true, None) => eprintln!(
-            "pai-voice second: PAI_PERSON_NAME_OWNER_ONLY is on but there is no bus to read the faces from, so the typed name is never told"
-        ),
-        _ => {}
-    }
-    // The owner named by default in a reply (`PAI_PERSON_NAME_BY_DEFAULT`,
-    // #3884): unless the faces in view, the eyes' known answer or another
-    // voice in the conversation (the rule's own sign, below) say someone
-    // else is there now.
-    // The owner's name is the typed one; a lamp set up by voice has none,
-    // and keeps the name who_you_are saved with their face as the owner in
-    // the onboarding file (lamp-29e7, 29 Oct): named only while the eyes
-    // still know them, found off the reply's path
-    // (`known_faces::keep_owner_fresh`); a forget clears it at once. With
-    // both, a face known under either is the owner's
-    // (`person::by_default_owner`): a typed "A B" and a spoken "A" are one
-    // person (the onboarding forgets report, 30 Oct).
+    // What the texts' task is built from (`texts_task`).
+    let texts_from = (character, tools.clone());
     let owner_faces = tools.who.clone();
     let owner_file = tools.onboarding.clone();
-    let by_default = crate::person::by_default_from_environment()
-        .then(|| {
-            let bus = files
-                .bus_root
-                .as_deref()
-                .and_then(|root| pai_bus::Bus::new(root).ok());
-            let typed = crate::person::from_environment();
-            // The faces counted over the last seconds, not one look.
-            if let Some(bus) = bus.clone() {
-                crate::known_faces::keep_faces_counted(bus);
-            }
-            eprintln!(
-                "pai-voice second: a reply is told the person speaking is most likely the one who set the lamp up, unless someone else is seen or heard now; nothing personal is kept on it (PAI_PERSON_NAME_BY_DEFAULT; their name {})",
-                if typed.is_some() {
-                    "typed at setup; a face kept under it, or under the name who_you_are saved with it, is theirs"
-                } else {
-                    "kept as the owner when who_you_are saved their face"
-                }
-            );
-            // The owner as the eyes still know them, refreshed in the
-            // background, never waited on by a reply; with a typed name
-            // too, as a second name their face may be kept under.
-            crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
-            bus
-        });
     // The connected services are the owner's only, and read in full only
     // with them alone in view (`crate::services`): the owner and the faces
     // counted, whatever the by-default name's switch.
@@ -3515,11 +1697,6 @@ pub fn serve(
     // never by `PAI_SERVICES`, which isn't in its environment.
     let services_on = tools.services.is_some();
     let services_folder = tools.services.clone();
-    // A made skill's sends told at the next heard line (#6066), with
-    // `PAI_SKILL_WRITES=on` and the services' folder.
-    if let Some(folder) = services_folder.clone() {
-        crate::skill_writes_told::start(folder, std::path::Path::new(crate::made_skill::DIRECTORY));
-    }
     if services_on {
         if let Some(bus) = files
             .bus_root
@@ -3560,583 +1737,37 @@ pub fn serve(
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
     }
     let another_voice = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let another_voice_told = another_voice.clone();
     // Whether anything tracks it: set where the one-face rule takes the flag.
     let another_voice_tracked = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let no_owner = NoOwnerTold::default();
-    let told_for = memory_context_carried(
-        sessions,
-        socket,
-        who.clone(),
-        days,
-        move |now,
-              person,
-              line: Option<Option<String>>,
-              memory,
-              carried: Option<String>,
-              named: Option<String>| {
-            let going_on = crate::thread::current(file.as_deref(), |thread| thread.going_on(now))
-                .unwrap_or_default();
-            let room = room_bus.as_ref().map(crate::bus_out::room_now);
-            // The skills' catalogs read once for the turn: for `use_skill`'s
-            // lines, and whether `prepare_to_unplug` is offered; without it,
-            // or without `go_to_sleep`, how instead (#4595).
-            let offered = crate::tools::skill_tools(&skills_told);
-            let mut skills = if skills_told.use_skill {
-                crate::use_skill::section_told(
-                    crate::use_skill::offered(&offered),
-                    &crate::tools::core_skills(&skills_told),
-                    &crate::tools::skill_whens(&skills_told),
-                )
-            } else {
-                String::new()
-            };
-            skills.push_str(&crate::without_a_tool::for_turn(&skills_told, &offered));
-            // A kept place is told only beside a request that needs it (#4333).
-            let time = with_place(
-                crate::local_time::told_asked_here(clock, places),
-                Some(place_line(crate::owner_place::kept_now().is_some())),
-            );
-            let time = crate::agent_tasks::noted(time, tasks.as_ref());
-            // The owner's name held back while someone else may be speaking:
-            // taken out of the conversation's earlier lines too
-            // (`person::without_name`).
-            let mut withheld: Option<String> = None;
-            let named_by_default = by_default
-                .as_ref()
-                .and_then(|bus| {
-                    // The typed name is read again for each reply: one the
-                    // owner's "forget everything" cleared (#4461) names no
-                    // one from the next reply, and one typed again in the
-                    // app is named from the next (Reviewer-three's P3 on
-                    // #4476). The owner who_you_are kept is the other name
-                    // they may go by, and a forget clears it at once.
-                    let typed = crate::person::now();
-                    let from_setup = typed.is_some();
-                    let owner = crate::person::by_default_snapshot(typed);
-                    if let Some(line) = no_owner.line(owner.is_some()) {
-                        eprintln!("{line}");
-                    }
-                    let (name, owners) = owner?;
-                    Some((name, owners, bus, from_setup))
-                })
-                .map(|(name, owners, bus, from_setup)| {
-                    let name = name.as_str();
-                    let faces = bus
-                        .as_ref()
-                        // With PAI_FACE_STICKY, near faces only: a tiny
-                        // face far behind is no one at the lamp.
-                        .and_then(|_| {
-                            crate::known_faces::faces_for_name(crate::known_faces::sticky_on())
-                        });
-                    // A name the eyes hold, not match, is never the owner
-                    // present (`PAI_FACE_STICKY`, the sticky plan's rule).
-                    let known_now = who
-                        .as_deref()
-                        .filter(|path| {
-                            !(crate::known_faces::sticky_on()
-                                && crate::known_faces::held_mark(path))
-                        })
-                        .and_then(crate::known_faces::known_lately);
-                    let another = another_voice_told.load(std::sync::atomic::Ordering::Acquire);
-                    // A face not at the desk seen speaking: a far guest who
-                    // is the only voice (`PAI_FACES_AT_DESK_ONLY`).
-                    let speaking_not_at_desk = bus.is_some()
-                        && crate::known_faces::spoke_not_at_desk_lately();
-                    match crate::person::someone_else_by_ids(
-                        &owners,
-                        faces,
-                        known_now.as_deref(),
-                        another,
-                        speaking_not_at_desk,
-                        carried.as_deref(),
-                    )
-                    {
-                        Some(why) => {
-                            // The faces' sizes of the look that counted
-                            // (`PAI_FACES_AT_DESK_ONLY`): sizes only.
-                            // Only with the switch on or a face dropped:
-                            // off, the line reads as before.
-                            let sizes = crate::known_faces::most_faces_lately_told();
-                            let sizes = if crate::known_faces::faces_worth_telling(
-                                &sizes,
-                                crate::known_faces::at_desk_only(),
-                            ) {
-                                format!(" [faces {sizes}]")
-                            } else {
-                                String::new()
-                            };
-                            eprintln!(
-                                "pai-voice second: the owner is not named by default: {why}{sizes}; their name is taken out of the conversation's earlier lines (PAI_PERSON_NAME_BY_DEFAULT)"
-                            );
-                            withheld = Some(name.to_owned());
-                            format!("\n\n{}", crate::person::HELD_BACK_NOTE)
-                        }
-                        None => {
-                            // Said without the name, so a miss shows whether
-                            // the reply was told it (lamp-29e7, 29 Oct, #4118),
-                            // and where it came from and why (B5186).
-                            eprintln!(
-                                "pai-voice second: the owner is named by default to this reply: {}, their name {} (PAI_PERSON_NAME_BY_DEFAULT)",
-                                crate::person::named_by_default_because_ids(
-                                    &owners,
-                                    known_now.as_deref()
-                                ),
-                                if from_setup {
-                                    "typed at setup"
-                                } else {
-                                    "kept with their face at who_you_are"
-                                }
-                            );
-                            format!("\n\n{}", crate::person::by_default(name))
-                        }
-                    }
-                })
-                .unwrap_or_default();
-            let facts = facts(session_fact && !going_on, room)
-                + &named_by_default
-                + &health_fact(health.as_deref())
-                + &crate::light_told::fact(light_bus.as_ref())
-                + &crate::world_told::fact(world_bus.as_ref())
-                // Only the line's own person, the face seen speaking it under
-                // PAI_PERSON_SCOPE_SEEN ([`known_person_for`]): never
-                // `line`'s alone-in-view name (`ScopeLease::named_for_reply`),
-                // which #4090 and #4132 give the owner alone, through the
-                // typed name (the readers' HOLDs on #4158: a silent known
-                // guest's nod would name an off-camera caller's answer).
-                + &known_name_told(who.as_deref(), named.as_deref())
-                + &nobody_known_told(
-                    who.as_deref(),
-                    nobody_known_bus.as_ref().and_then(crate::known_faces::faces_in_view),
-                );
-            // Beside the character, where the instruction had it: told after
-            // the exchanges, the model used it for the owner a third as
-            // often (EN, the #2602 probe).
-            // The typed name follows this line's own lease only, never the
-            // person the session is counted for (the reviewer's P2 on #3050:
-            // the owner's sticky presence for 30 s after they go), and no
-            // lease is no name.
-            // Read again for each reply, as above (#4461).
-            let setup_name_now = setup_named.then(crate::person::now).flatten();
-            // A role asked by the line's own placed seen speaker, or for any
-            // other turn the role names of the known faces in view now,
-            // never whose, and nothing while a name is held back above
-            // (Jarvis's P1-1 on #5545), right after the self-description
-            // (`PAI_MEMORY_ROLE`): from what their session's open read, no
-            // request here. Off, nothing.
-            let role = if crate::remember::role::on() {
-                let in_view: Vec<String> = who
-                    .as_deref()
-                    .and_then(crate::known_faces::known_lately)
-                    .into_iter()
-                    .collect();
-                crate::remember::role::told(true, named.as_deref(), &in_view, withheld.is_some())
-            } else {
-                String::new()
-            };
-            let told = |character: String| {
-                with_typed_name(
-                    character,
-                    setup_name_now.as_deref(),
-                    setup_bus.as_ref(),
-                    line.as_ref().map(Option::as_deref),
-                )
-            };
-            // Keep the session note with the time and room facts after the exchanges.
-            steady_first_message_withheld(
-                told(format!("{character}{role}{skills}")),
-                &format!("{memory}{}{facts}", time.as_deref().unwrap_or_default()),
-                file.as_deref(),
-                person.as_deref(),
-                withheld.as_deref(),
-            )
-        },
-    );
-    let told_for = Arc::new(told_for);
-    // Each turn told and kept for its admitted memory scope (#1675): its
-    // recall, history, Days note and answer that person's or the room's,
-    // never the sticky session owner's.
-    let scoped_system = Some({
-        let told_for = told_for.clone();
-        Arc::new(move |lease: &crate::memory_scope::ScopeLease| {
-            told_for(Some(lease), Chosen::ByLease)
-        }) as crate::second_provider::ScopedSystem
-    });
-    let system = move || told_for(None, Chosen::ByPresence);
-    let staff = tools
-        .tasks
-        .clone()
-        .filter(|_| files.staff_note)
-        .map(staff_noting);
-    // The owner's place from the app, told only beside words that need a
-    // place, with PAI_OWNER_PLACE=on (#4333).
-    let owner_place = crate::owner_place::on_from_environment().then(|| {
-        eprintln!(
-            "pai-voice second: a spoken line that needs a place is told the owner's place from the app, when one is kept; no other line is (PAI_OWNER_PLACE)"
-        );
-        place_noting(std::path::PathBuf::from(pai_msgs::owner_place::FILE))
-    });
-    // What the owner linked in the app's Connectors, told beside the
-    // owner's own line, with PAI_SERVICES_TOLD=on and the services' folder
-    // (#5523): known from `pai-services` as each line begins, never waited.
-    let linked_told = services_folder
-        .clone()
-        .filter(|_| crate::services_told::on_from_environment())
-        .map(|folder| {
-            eprintln!(
-                "pai-voice second: the owner's spoken line is told what is linked in the app's Connectors, when anything is; no other line is (PAI_SERVICES_TOLD)"
-            );
-            crate::services::Linked::new(folder)
-        });
-    // Whether work can be handed over: the after-news note's wiring reads it (#8701).
+    // Whether work can be handed over: a spoken stop naming the agent's work is the model's then,
+    // which has `stop_task` (0.185).
     let has_tasks = tools.tasks.is_some();
-    let waiting_place = tools.tasks.clone();
-    // The tasks part, for a heard plain no to a task read back (#6582), and
-    // a heard plain yes to it (#7027).
-    let tasks_declined = tools.tasks.clone();
-    // The agent a line's words name for the work, with the tasks part: a
-    // round 1 that hands nothing over is asked again once (#6547 (1b)).
-    let named_agent = tools.tasks.clone();
     let declines = tools.decline;
-    // A skill the heard words ask what it uses, by name, read back in code
-    // with the voice's own `make_skill` (V2 on #6413).
-    let reads_back_by_words = tools.make_skill;
-    // A skill the heard words plainly ask for by its name, called in code
-    // as round 1 with the skills as they are offered now (#6772): with a
-    // skills' folder and `PAI_SKILL_NAMED=on`. The start says it once.
-    let tools_for_asks = tools.clone();
-    let skills_named = (crate::skill_named::on()
-        && !crate::tools::every_skills_folder(&tools).is_empty())
-    .then(|| {
-        eprintln!(
-            "pai-voice second: a spoken line that plainly asks for an installed skill by its name calls it in round 1, in code ({})",
-            crate::skill_named::ENVIRONMENT
-        );
-        tools.clone()
-    });
-    // A plain ask for news, a score, a price, hours or the weather starts
-    // its search from the words heard, while the model's first round runs
-    // (#1712).
-    let early = search.as_ref().map(|_| Arc::new(Early::default()));
-    // A held line's `reports_stop` is done, its answer kept held, as on the
-    // Live route (`crate::attention::DONE_THOUGH_HELD`), with PAI_REPORTS=on.
-    let though_held = tools.reports_stop;
     let remember_speaker = tools.remember_speaker;
-    // The weather's call is answered before any of these, as the search's
-    // is inside them.
-    let app_start = app_taker
-        .clone()
-        .map(|taker| crate::app_triggers::AppStart(taker));
-    let audio_runner = tools.requested_audio.then(|| {
-        audio_answering_app_help(
-            audio_answering_app_start(
-                audio_answering_weather(
-                    requested_audio_runner(tools.clone(), search.clone(), early.clone()),
-                    weather.clone(),
-                ),
-                app_start.clone(),
-            ),
-            app_help.clone(),
-        )
-    });
-    let runner = answering_app_help(
-        answering_app_start(
-            answering_weather(
-                tool_runner(tools, search.clone(), early.clone()),
-                weather.clone(),
-            ),
-            app_start.clone(),
-        ),
-        app_help.clone(),
-    );
-    // The same calls with the admitted request's memory authority (#1794).
-    let scoped_runner = scoped_answering_app_help(
-        scoped_answering_app_start(
-            scoped_answering_weather(
-                scoped_tool_runner(scoped_settings, search.clone(), early.clone()),
-                weather,
-            ),
-            app_start.clone(),
-        ),
-        app_help.clone(),
-    );
-    let system: crate::second_provider::System = Arc::new(system);
+    let app_start = app_taker.map(|taker| crate::app_triggers::AppStart(taker));
     // The relay's routes, asked on the runtime below (#2882).
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
-    let mut engine = Engine::new(
-        Arc::new(net),
-        {
-            let system = system.clone();
-            move || system()
-        },
-        runner.clone(),
-    )
-    .with_after_forget_instruction(forget_character)
-    .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
-    .checking_sounds(checked)
-    .ending_spoken_stops(files.spoken_stop_ends)
-    .offering_task_stops(has_tasks)
-    .holding_hand_on(files.said_as_heard)
-    .waiting_with_a_sound(route.wait_cue)
-    .saying_when_down(route.down_line)
-    .doing_though_held(though_held)
-    .announcing(!route.only_voice)
-    // Words cut short in talk between people are never answered in a held
-    // line's place (#3945).
-    .letting_go_cut_words_said_to_a_person(true);
+    let mut engine = Engine::new(Arc::new(net))
+        .with_memory_scope(boots.own, face_cache.clone())
+        .checking_sounds(checked)
+        .ending_spoken_stops(files.spoken_stop_ends)
+        .offering_task_stops(has_tasks)
+        .holding_hand_on(files.said_as_heard)
+        .saying_the_limit()
+        // Words cut short in talk between people are never answered in a held
+        // line's place (#3945).
+        .letting_go_cut_words_said_to_a_person(true);
     // Every line's words by its own number, for `hearing/line`.
     if files.bus_root.is_some() {
         engine = engine
             .telling_every_line(Arc::new(crate::hearing::words))
             .telling_each_start(Arc::new(crate::hearing::begun));
     }
-    if let Some(ahead) = note_ahead {
-        engine = engine.asking_the_note_ahead(ahead.told_as());
-    }
-    // The air, with `PAI_AIR_FACTS=on` and the bus (#1712's map, item 6).
-    let air = files
-        .air_facts
-        .then(|| {
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| pai_bus::Bus::new(root).ok())
-        })
-        .flatten()
-        .map(|bus| {
-            (
-                bus,
-                Arc::new(Mutex::new(crate::air_told::AirTold::default())),
-            )
-        });
-    if let Some((_, told)) = &air {
-        // The room this process keeps, as the Live worker reads its own.
-        let busy = |now| {
-            crate::room_told::room()
-                .lock()
-                .is_ok_and(|mut room| room.at(now) == crate::room_told::Room::Busy)
-        };
-        let (note, heard) = air_noting(told.clone(), busy, monotonic_us);
-        let note = with_air_now(note, told.clone(), crate::privacy_bus::wall_ms);
-        engine = engine.noting_the_air(note, heard);
-        // The Stuffy air skill's own line said whole counts as the note
-        // told (`Control::AirSaid`, #8773), as the Live worker counts it.
-        let said = told.clone();
-        engine = engine.marking_the_air_said(Arc::new(move |at_us| {
-            if let Ok(mut air) = said.lock() {
-                air.told(at_us);
-                eprintln!(
-                    "pai-voice second: the Stuffy air skill's line was said: the air's note counts as told"
-                );
-            }
-        }));
-    }
-    if let Some(runner) = audio_runner {
-        engine = engine.requesting_audio(boots.own, runner);
-    }
-    if let Some(staff) = staff {
-        engine = engine.noting_staff(staff);
-    }
-    if let Some(place) = owner_place {
-        engine = engine.noting_the_place(place);
-    }
-    if let Some(linked) = linked_told.clone() {
-        engine = engine.telling_what_is_linked(linked_noting(linked));
-    }
-    // The owner's recent service records, told beside the owner's own line
-    // (`PAI_SERVICE_RECORDS_TOLD=on`, with `PAI_SERVICE_RECORDS=on`).
-    if crate::service_records::told::on() {
-        eprintln!(
-            "pai-voice second: the owner's spoken line is told their recent service records, the status only when someone else may be here; no other line is (PAI_SERVICE_RECORDS_TOLD)"
-        );
-        engine = engine.telling_service_records(records_noting());
-        // After a start the voice holds none: the owner's are asked of the
-        // memory now, beside the turns, so the first turn is told them.
-        for owner in crate::person::owner_ids() {
-            if let Some(person) = crate::service_records::told::person_for(&owner) {
-                crate::service_records::told::load_ahead(&person);
-            }
-        }
-    }
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
-    // A lamp the backend places in mainland China waits longer for a first
-    // round (#6414); read once at the worker's start.
-    let in_china =
-        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
-    // A turn's memory searches and a don't-know's end on the memory's answer
-    // or at the instant the turn set on its one clock from the words,
-    // whichever comes first (#10529, the Lead's ruling (b) as corrected,
-    // `tools::recall_wait`): `CUE_AFTER` for the searches, round 1's own end
-    // for a don't-know in it. One let go there is told as memory slow, so the
-    // model calls `recall`. A don't-know with no such instant (after a
-    // tool's round, whose round has no begin bound) ends by the first-round
-    // bound from its start; a turn's hits with none (a look's turn) by
-    // `CUE_AFTER` from theirs, and a chat's early words set their own
-    // (`second_provider::EARLY_HITS_WITHIN`), `turn_searches_until`.
-    let first_round = crate::second_provider::begin_limits(in_china).0;
-    let until = move |request: u64, started: Instant| {
-        crate::tools::recall_wait(request).unwrap_or(started + first_round)
-    };
-    // What memory holds that may fit a spoken turn's words (#2176 row 5c,
-    // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
-    // memory owner's call of 4 Nov): searched by `until`, and told
-    // as notes, never as sources. With each turn's own scope, the
-    // face seen speaking it first, else the known face in view with no face
-    // seen speaking it, else the room's (`hits_whose_by`): never the sticky
-    // session's person.
-    match (crate::remember::hits_on(), hits_socket) {
-        (true, Some(socket)) if days => {
-            eprintln!(
-                "pai-voice second: each spoken turn is told what memory holds that may fit its words ({})",
-                crate::remember::HITS_ENVIRONMENT
-            );
-            if crate::remember::hits_told_on() {
-                eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell lines of what was told on any day the memory keeps, theirs and then the room's, after the kept things ({})",
-                    crate::remember::HITS_TOLD_ENVIRONMENT
-                );
-            }
-            if crate::remember::about_me_told_on() {
-                eprintln!(
-                    "pai-voice second: recall with whole tells a placed asker their own summary, kept things, preferences and profile lines, a page at a time ({})",
-                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
-                );
-            }
-            let who = hits_who;
-            engine = engine.remembering(Arc::new(move |request, heard, lease| {
-                let started = Instant::now();
-                let (person, path) =
-                    hits_whose_by(request, lease, &hits_sessions, who.as_deref(), started)?;
-                // An unplaced asker in a sole enrolled owner's room is told
-                // the owner's kept things (`PAI_MEMORY_UNPLACED_SOLE_OWNER`).
-                let person =
-                    person.or_else(|| crate::remember::sole_owner::asker(None, Some(request)));
-                let now_unix_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| since.as_millis() as u64);
-                // The lamp's own zone, as memory's other notes read the day
-                // (#820): each moment at its own offset. With
-                // `PAI_MEMORY_HITS_TOLD` (#9390), the lines said after the
-                // kept things.
-                let (note, journal, ids) = crate::remember::turn_hits_told(
-                    &socket,
-                    person.as_deref(),
-                    heard,
-                    now_unix_ms,
-                    crate::local_time::system(),
-                    turn_searches_until(
-                        crate::tools::recall_wait_set(request),
-                        started,
-                        crate::second_provider::CUE_AFTER,
-                    ),
-                );
-                // What was told, counted, never said (#2510 take 1 c).
-                eprintln!(
-                    "pai-voice second: {}{}",
-                    crate::remember::hits_journal_line(
-                        request,
-                        note.as_ref().map(|(_, count)| *count),
-                        started.elapsed().as_millis(),
-                        path,
-                        person.as_deref(),
-                        now_unix_ms,
-                        crate::local_time::system(),
-                    ),
-                    crate::remember::hits_journal_counts(journal),
-                );
-                // The entry ids told, never text (kit strict scoring).
-                eprintln!(
-                    "pai-voice second: {}",
-                    crate::remember::told_ids_text(request, &ids)
-                );
-                note.map(|(note, _)| note)
-            }));
-        }
-        (true, _) => eprintln!(
-            "pai-voice second: memory isn't told on each turn: {} needs the Days memory",
-            crate::remember::HITS_ENVIRONMENT
-        ),
-        (false, _) => {}
-    }
-    // A reply that opens with a don't-know on a line about the person
-    // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
-    // things that share the line's words, read as memory's hits read them
-    // and by the same instant (`until`, the turn's one clock, #10529;
-    // with `PAI_MEMORY_HITS_TOLD`, the kept list and their own search, no
-    // room's, #9390), only when the request's own scope names a
-    // person ([`dont_know_whose`]). Never the room's, and never by the face
-    // in view alone.
-    match (crate::dont_know::on(), dont_know_socket) {
-        (true, Some(socket)) if days => {
-            eprintln!(
-                "pai-voice second: a reply that opens with a don't-know about the person recalls their kept things first ({})",
-                crate::dont_know::ENVIRONMENT
-            );
-            let who = dont_know_who;
-            engine = engine.recalling_before_a_dont_know(Arc::new(move |request, heard, lease| {
-                let started = Instant::now();
-                let person =
-                    dont_know_whose(request, lease, &dont_know_sessions, who.as_deref(), started)?;
-                let now_unix_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| since.as_millis() as u64);
-                // With `PAI_MEMORY_HITS_TOLD` (#9390), what they told
-                // too, their own scope only.
-                let (note, told) = crate::remember::dont_know_note(
-                    &socket,
-                    &person,
-                    heard,
-                    now_unix_ms,
-                    crate::local_time::system(),
-                    until(request, started),
-                );
-                // Counts only, never the words, and not added to the hits'
-                // per-path turn counts (#2510 take 1 c).
-                let count = note.as_ref().map(|(_, count)| *count).unwrap_or_default();
-                eprintln!(
-                    "pai-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
-                    started.elapsed().as_millis(),
-                    count.told,
-                    count.bytes,
-                    crate::remember::hits_journal_counts(told),
-                    crate::dont_know::ENVIRONMENT
-                );
-                note.map(|(note, _)| note)
-            }));
-        }
-        (true, _) => eprintln!(
-            "pai-voice second: a don't-know recalls nothing: {} needs the Days memory",
-            crate::dont_know::ENVIRONMENT
-        ),
-        (false, _) => {}
-    }
-    // A dated follow-up the session was offered, asked about in its first
-    // turn's own instructions when that line only greets
-    // (`PAI_MEMORY_EVENTS`, the first builder on #2805, 22 Oct 20:28, and
-    // on #2602, 22 Oct 22:17): whose the turn is, as memory's hits read it.
-    if crate::remember::events_on() {
-        eprintln!(
-            "pai-voice second: a session that opens with only a greeting from someone offered a dated follow-up is told to ask about it now; one that opens with a request takes the offer back ({})",
-            crate::remember::EVENTS_ENVIRONMENT
-        );
-        engine = engine.asking_after_events(
-            Arc::new(move |request, heard, lease| {
-                let person = hits_whose(
-                    request,
-                    lease,
-                    &event_sessions,
-                    event_who.as_deref(),
-                    Instant::now(),
-                )?;
-                crate::remember::event_turn_note(person.as_deref(), heard)
-            }),
-            Arc::new(crate::remember::event_withheld),
-        );
-    }
     // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
     // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
     // own thread, say whose a line is when another face spoke it. Only with
@@ -4159,9 +1790,6 @@ pub fn serve(
     // A services write is the owner's only with their face seen saying its
     // line (`crate::services`): that reading is kept for it.
     engine = engine.keeping_sight_for_services(services_on);
-    // An earlier turn's calls are told before its words, so an action is
-    // not learned as words alone (lamp build 9699).
-    engine = engine.keeping_calls();
     {
         // A known person's line no face was seen speaking, in their
         // conversation going on with no other face in view, is told from
@@ -4277,144 +1905,13 @@ pub fn serve(
     } else {
         None
     };
-    engine = engine.asking_wordless_only_seen_speaking(wordless_eyes);
     engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
-    if let (Some(early), Some(search)) = (early, search) {
-        engine = engine.hearing_words(Arc::new(move |request, heard| {
-            let Some(query) = early_query(heard, crate::local_time::month_and_year_here()) else {
-                return;
-            };
-            eprintln!(
-                "pai-voice second: request {request}: a search begins from the words heard ({} characters)",
-                query.chars().count()
-            );
-            let search = search.clone();
-            early.begin(
-                request,
-                query.clone(),
-                Box::pin(async move {
-                    search
-                        .answer(
-                            crate::second_provider::net::search::NAME,
-                            &serde_json::json!({ "query": query }),
-                        )
-                        .await
-                }),
-            );
-        }));
-    }
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).
     engine = engine.cutting_first_words(crate::second_provider::first_words_for(
         route.gemini_speech(),
     ));
-    if !agent && look_by_call {
-        engine = engine.looking_by_call();
-        // The look's force reads only a person's spoken line
-        // (`PAI_LOOK_ASKED_FORCED`).
-        if crate::look_asked::on() {
-            engine = engine.telling_spoken_turns(look_spoken.clone());
-        }
-        // What the person asked and told it goes beside the look's picture
-        // (`PAI_LOOK_TOLD`), and the look is kept with its question in the
-        // asker's scope (`PAI_LOOK_KEPT_WITH_ASK`).
-        if crate::look_told::told_on() {
-            eprintln!(
-                "pai-voice second: a look is told beside its picture what they asked and told about it, with memory's hits for it (PAI_LOOK_TOLD)"
-            );
-            engine = engine.telling_looks_what_was_said(true);
-        }
-        if crate::look_told::kept_on() {
-            eprintln!(
-                "pai-voice second: a look goes on from the turn that asked it, kept with its question in the asker's scope (PAI_LOOK_KEPT_WITH_ASK)"
-            );
-            engine = engine.keeping_looks_with_their_ask(true);
-        }
-        // Nothing the model writes after its "Let me look." is said before
-        // the picture (`PAI_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
-        // 4 Dec: 12 of 76 described a picture not yet taken).
-        if crate::look_first::on(pai_env::var(crate::look_first::ENVIRONMENT).ok().as_deref()) {
-            eprintln!(
-                "pai-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (PAI_LOOK_BEFORE_WORDS)"
-            );
-            engine = engine.looking_before_words(true);
-        }
-        // The look's phrase said as the round the look's force makes call
-        // it is asked, not after the call (`PAI_LOOK_SAYS_AT_ONCE`,
-        // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
-        // question, the phrase waiting 1.6 s on the model's round).
-        let says_at_once = crate::look_at_once::on(
-            pai_env::var(crate::look_at_once::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        );
-        if crate::look_at_once::wanted(says_at_once, crate::look_asked::on(), look_by_call) {
-            eprintln!(
-                "pai-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
-                crate::second_provider::LOOK_CALL,
-                crate::second_provider::LOOKING,
-                crate::look_at_once::ENVIRONMENT
-            );
-            engine = engine.saying_looks_at_once(true);
-        } else if says_at_once {
-            eprintln!(
-                "pai-voice second: {} does nothing without {}",
-                crate::look_at_once::ENVIRONMENT,
-                crate::look_asked::ENVIRONMENT
-            );
-        }
-        if crate::sight::look_outlasts_wordless_on() {
-            eprintln!(
-                "pai-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (PAI_LOOK_OUTLASTS_WORDLESS)"
-            );
-            engine = engine.parking_looks_for_wordless_lines(true);
-            if crate::sight::look_answer_outlasts_on() {
-                eprintln!(
-                    "pai-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (PAI_LOOK_ANSWER_OUTLASTS)"
-                );
-                engine = engine.parking_cut_look_answers(true);
-            }
-        } else if crate::sight::look_answer_outlasts_on() {
-            eprintln!(
-                "pai-voice second: PAI_LOOK_ANSWER_OUTLASTS does nothing without PAI_LOOK_OUTLASTS_WORDLESS"
-            );
-        }
-        if crate::look_told::cant_tell_on() {
-            eprintln!(
-                "pai-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (PAI_LOOK_SAYS_CANT_TELL)"
-            );
-            engine = engine.saying_cant_tell_on_looks(true);
-        }
-    }
-    // A skill's answer that asks for a look takes the turn's full look, as
-    // on the Live route (`PAI_SECOND_SKILL_LOOK=on`, #941): only where the
-    // model can look at all.
-    let skill_look = pai_env::var(crate::second_provider::SKILL_LOOK_ENVIRONMENT).ok();
-    let skill_look = skill_look.as_deref();
-    // A push on the body ends a skill's search here too, as pai-skills
-    // ends it (`body/hand`, #2904): only with the bus (`PAI_BUS=on`), read
-    // while this worker runs.
-    let hand_reader = takes_skill_looks(skill_look, look_by_call)
-        .then_some(files.bus_root.as_deref())
-        .flatten()
-        .and_then(|root| {
-            let pushed = Arc::new(Mutex::new(crate::search_pushed::SearchPushed::default()));
-            crate::search_pushed::read_from(pushed.clone(), root).map(|reader| (pushed, reader))
-        });
-    if !agent && takes_skill_looks(skill_look, look_by_call) {
-        eprintln!(
-            "pai-voice second: a skill's answer that asks for a look takes the turn's full look (PAI_SECOND_SKILL_LOOK)"
-        );
-        engine = engine.looking_for_skills(skill_call(skill_settings));
-        if let Some((pushed, _)) = &hand_reader {
-            engine = engine.stopping_searches_by_hand(pushed.clone());
-        }
-    } else if skill_look == Some("on") {
-        eprintln!(
-            "pai-voice second: PAI_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): a skill's look is not taken"
-        );
-    }
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135); not with Parakeet ([`keeps_a_listener`]).
     engine = engine.keeping_a_listener_ready(keep_listener);
@@ -4504,392 +2001,10 @@ pub fn serve(
         );
         engine = engine.telling_unfinished_words(true);
     }
-    // Each turn's tools in the journal, names and counts only (#2510).
-    if crate::remember::days_from_environment()
-        && pai_env::var(crate::remember::REPLACES_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-    {
-        engine = engine.noting_turn_tools(true);
-    }
-    // A face rename's yes is judged by its guards, and a rename the lamp
-    // asked about is held for that yes and run by the voice
-    // (`PAI_NAMES_RENAME_YES`, #5485): only with names checked.
-    if crate::known_faces::rename_yes_on() {
-        if renames_checked {
-            eprintln!(
-                "pai-voice second: a face rename's yes is judged by its guards, and a rename asked about is held for it ({})",
-                crate::known_faces::RENAME_YES_ENVIRONMENT
-            );
-            engine = engine.holding_renames_for_yes(true);
-            // A rename question cut before its name was heard is asked
-            // again, once (`PAI_NAME_LEARN_FIX`, #7331).
-            if crate::known_faces::name_learn_fix_on() {
-                eprintln!(
-                    "pai-voice second: a face rename whose question was cut before its name was heard is asked again ({})",
-                    crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
-                );
-                engine = engine.learning_names(true);
-            }
-        } else {
-            eprintln!(
-                "pai-voice second: {} is on but names are not checked or the voice is given no eyes: renames are as before",
-                crate::known_faces::RENAME_YES_ENVIRONMENT
-            );
-        }
-    }
-    // With `PAI_FACE_NO_ASK` and names checked, a yes at setup runs no
-    // face save and asks no face question: the setup face is kept only on
-    // the speaker's own proof (the first builder's ruling on #7810).
-    if crate::known_faces::face_no_ask_on() && renames_checked {
-        engine = engine.keeping_faces_unasked(true);
-    }
-    // A reply that says it saved their face with no remember_my_face call
-    // is judged as a keep claim with no keep (`PAI_MEMORY_KEEP_ASKED`,
-    // #5141 row 8).
-    if crate::remember::asked::on() {
-        engine = engine.claiming_faces(true);
-    }
-    // A keep the round right after it doubts is taken back and held for
-    // their yes (`PAI_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
-    // needs the Days memory.
-    if crate::remember::doubted::undoes_on() {
-        let by_id = crate::remember::days_from_environment();
-        if by_id {
-            eprintln!(
-                "pai-voice second: a keep the round after it doubts is taken back, kept again on their yes ({})",
-                crate::remember::doubted::UNDOES_ENVIRONMENT
-            );
-        } else {
-            eprintln!(
-                "pai-voice second: a doubted keep is not taken back: {} needs the Days memory",
-                crate::remember::doubted::UNDOES_ENVIRONMENT
-            );
-        }
-        engine = engine.undoing_doubted_keeps(by_id);
-    }
-    // An unsure line is simply not kept, and nothing is asked
-    // (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739).
-    if crate::remember::doubted::unsure_not_kept_on() {
-        eprintln!(
-            "pai-voice second: {} is on: a doubted keep is not kept, and nothing is asked",
-            crate::remember::doubted::UNSURE_ENVIRONMENT
-        );
-        engine = engine.not_keeping_unsure(true);
-    }
-    if reads_back_by_words {
-        engine = engine.reading_back_by_words(Arc::new(crate::make_skill_local::read_back_heard));
-    }
-    // A called skill's recording plays for a line holding its own ask to
-    // play (#5749), the skills' files read only for such a refusal.
-    if !crate::tools::every_skills_folder(&tools_for_asks).is_empty() {
-        engine = engine.playing_for_skill_asks(Arc::new(move |function: &str| {
-            crate::tools::skill_asks(&tools_for_asks)
-                .remove(function)
-                .unwrap_or_default()
-        }));
-    }
     // A running app's trigger, said word for word, starts it in code.
     if let Some(start) = app_start {
         engine = engine.starting_apps_by_words(start);
     }
-    if let Some(settings) = skills_named {
-        let named = Arc::new(crate::skill_named::Heard::new(settings));
-        let made = named.clone();
-        let read = named.clone();
-        engine = engine
-            .calling_skills_named(Arc::new(move |heard: &str| named.heard(heard)))
-            .knowing_made_names(Arc::new(move |said: &str| made.names_made(said)))
-            .knowing_made_read(Arc::new(move |made: &str| read.reads_made(made)));
-    }
-    // With the setup walk: a line that spells the person's name while "who
-    // you are" is open is told the read-back to say, the name as a word
-    // (#5580 row 2). The walk's file is read only for such a line.
-    if crate::onboarding::file_from_environment().is_some() {
-        engine = engine.noting_a_spelled_name(Arc::new(crate::onboarding::spelled_name_note_now));
-    }
-    // A hand-over waiting for its yes, with the tasks part (#1712). A made
-    // skill waits for nothing: it goes on as soon as it is kept (the owner,
-    // 10 Nov), so it is never noted.
-    if let Some(place) = waiting_place {
-        // A task whose yes window is over is let go there, and said once
-        // (#8462).
-        engine = engine.noting_a_task_waiting(Arc::new(move |request, words: &str| {
-            crate::agent_tasks::waiting_note(&place, request, words)
-        }));
-    }
-    // A heard plain no to a task read back drops it, in the tasks part too
-    // (#6582).
-    if let Some(place) = tasks_declined {
-        // And a heard whole plain yes to it starts it in code, before the
-        // chat round (#7027).
-        let yes_place = place.clone();
-        let work_place = place.clone();
-        engine = engine.declining_a_task_waiting(Arc::new(move |request, words: &str| {
-            crate::agent_tasks::declined(&place, request, words)
-        }));
-        engine = engine.taking_a_task_yes(Arc::new(
-            move |request, words: &str, person: Option<&str>| {
-                crate::agent_tasks::yes_taken(&yes_place, request, words, person)
-            },
-        ));
-        // And while work it handed over is open, each turn is told so in
-        // one line (#7930).
-        engine = engine.noting_open_work(Arc::new(move |request| {
-            crate::agent_tasks::open_work_note(
-                &work_place,
-                &crate::task_news::told_file(),
-                crate::agent_tasks::OPEN_WORK_DEADLINE,
-                request,
-            )
-        }));
-    }
-    if let Some(place) = named_agent {
-        engine = engine.catching_named_agents(Arc::new(move |words: &str| {
-            crate::agent_tasks::named_for_work(&place, words)
-        }));
-    }
-    // A look reads the eyes' look file with the Live route's bounds: a full
-    // look's still may be older and larger (#836, #941).
-    if !agent && let Some(path) = files.look.clone() {
-        let (within, most) = if files.look_full {
-            (crate::sight::FULL_FRESH, pai_gemini::MAX_LOOK_IMAGE_BYTES)
-        } else {
-            (Duration::from_secs(1), pai_gemini::MAX_IMAGE_BYTES)
-        };
-        // A look parked by a spoken line with words goes with that line, its
-        // still read with the same bounds and its age, to tell it is the
-        // look's own (`PAI_LOOK_CARRIES_STILL`, only with
-        // `PAI_LOOK_OUTLASTS_WORDLESS`).
-        if crate::sight::look_carries_still_on() {
-            if !crate::sight::look_outlasts_wordless_on() {
-                eprintln!(
-                    "pai-voice second: PAI_LOOK_CARRIES_STILL is on, but PAI_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
-                );
-            } else if !files.look_full {
-                // Without a full look there is no look's still: nothing is
-                // carried (the review's P3 on #9756).
-                eprintln!(
-                    "pai-voice second: PAI_LOOK_CARRIES_STILL is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): no still is carried"
-                );
-            } else {
-                eprintln!(
-                    "pai-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (PAI_LOOK_CARRIES_STILL)"
-                );
-                let path = path.clone();
-                engine = engine.carrying_parked_looks(Arc::new(move || {
-                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
-                        .map(|(jpeg, _)| jpeg)
-                }));
-            }
-        }
-        // A look's turn sent on for its cut answer takes the still that
-        // look took, older by as long as since its turn first read it
-        // (`PAI_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
-        if files.look_full
-            && crate::sight::look_outlasts_wordless_on()
-            && crate::sight::look_answer_outlasts_on()
-        {
-            let path = path.clone();
-            engine = engine.looking_again(Arc::new(move |within| {
-                crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
-                    .map(|(jpeg, _)| jpeg)
-            }));
-        }
-        engine = engine.looking(Arc::new(move || {
-            crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
-        }));
-    }
-    // A holding-only answer is asked to go on, as on Live
-    // (`PAI_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
-    engine = engine.holding_answers(!agent && files.holding_answer);
-    // Words said before a call are not said again after it (the first
-    // builder at 06:56 on #1722).
-    engine = engine.saying_once(true);
-    // "Not for me" written as words on a line let out only as the
-    // conversation going on is the decline itself
-    // (`PAI_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
-    let declines_in_words = !crate::second_provider::simple_call_on()
-        && pai_env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on");
-    if declines_in_words {
-        eprintln!(
-            "pai-voice second: a reply opening with \"not for me\" to a line let out only as the conversation going on is taken as not_for_me, its first piece held until its opening is known (PAI_NOT_FOR_ME_WORDS)"
-        );
-    }
-    engine = engine.declining_in_words(declines_in_words);
-    eprintln!(
-        "pai-voice second: the chat is told a few speech tags; the voice is given {}",
-        if speech_tags {
-            "one listed tag a reply at most"
-        } else {
-            "none, it reads none"
-        }
-    );
-    engine = engine.speaking_tags(Some(speech_tags));
-    // A spoken turn whose round 1 only recalls, reads the desk time or lists
-    // reminders says a short line if nothing is said 1.5 s after the person's
-    // words (#9784).
-    engine = engine.saying_while_recalling(true);
-    // A light, volume or timer turn answered at once by the part that acted,
-    // with the next round no longer waited for (#2135).
-    let language = crate::language::at_start();
-    let say_at_once = says_at_once(language);
-    if say_at_once {
-        eprintln!(
-            "pai-voice second: a turn whose calls all changed a light or the volume, or set one timer, is answered at once with the acting part's own words"
-        );
-    } else {
-        eprintln!(
-            "pai-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words"
-        );
-    }
-    engine = engine.saying_at_once(say_at_once);
-    // Only English has a complete local vocabulary and rendered clips.
-    engine = engine.for_limit_language(language);
-    // A voice make offered: its opening for a bare make_skill call rendered
-    // ahead in the owner's language (#7554).
-    engine = engine.rendering_make_opening(
-        pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on"),
-    );
-    // A reply that claims a light, volume or Schedule action in the acting
-    // part's own words, with no call of that kind, is never said as it is
-    // (`PAI_ACTION_CLAIM_CHECKED=on`, #5215).
-    let action_claims = crate::action_claim::on();
-    if action_claims {
-        eprintln!(
-            "pai-voice second: a reply claiming a light, volume or timer action no call made is asked again once, then said not done (PAI_ACTION_CLAIM_CHECKED)"
-        );
-    }
-    engine = engine.checking_action_claims(action_claims);
-    // The same for a claim in other words ("I've set a timer for one
-    // minute.", "I've kept the light on until ten.";
-    // `PAI_ACTION_CLAIM_WORDED=on`, #5215), only beside the check above.
-    let worded_claims = crate::action_claim::worded_on();
-    if worded_claims {
-        eprintln!(
-            "{}",
-            if action_claims {
-                "pai-voice second: a reply claiming a timer, light or volume action in other words, with no call or with a limit no call carried, is held the same way (PAI_ACTION_CLAIM_WORDED)"
-            } else {
-                "pai-voice second: PAI_ACTION_CLAIM_WORDED does nothing without PAI_ACTION_CLAIM_CHECKED"
-            }
-        );
-    }
-    engine = engine.checking_worded_claims(action_claims && worded_claims);
-    // A made skill with code not on after its say-back is never said to be
-    // on (`PAI_MADE_NOT_ON_TOLD=on`, #7270).
-    let made_not_on = crate::made_not_on::on();
-    if made_not_on {
-        eprintln!(
-            "pai-voice second: while a made skill with code is not on after its say-back, the model is told so and a reply saying it is on is said not on yet (PAI_MADE_NOT_ON_TOLD)"
-        );
-    }
-    engine = engine.telling_made_not_on(made_not_on);
-    // The desk noticing's state told beside a line naming the looking, with
-    // it on by default and its functions declared (#7767).
-    let desk_noticing = seen_activity && pai_msgs::consent::noticing_by_default();
-    if desk_noticing {
-        eprintln!(
-            "pai-voice second: a line naming the looking is told the desk noticing's state, read then (PAI_NOTICING_BY_DEFAULT)"
-        );
-    }
-    engine = engine.telling_desk_noticing(desk_noticing.then(crate::seen_yes::path));
-    // The same for a light act told as under way ("Warming that up.";
-    // `PAI_ACTION_CLAIM_DOING=on`, #7285), only beside the check above.
-    let doing_claims = crate::action_claim::doing_on();
-    if doing_claims {
-        eprintln!(
-            "{}",
-            if action_claims {
-                "pai-voice second: a reply telling a light act as under way with no call is held the same way (PAI_ACTION_CLAIM_DOING)"
-            } else {
-                "pai-voice second: PAI_ACTION_CLAIM_DOING does nothing without PAI_ACTION_CLAIM_CHECKED"
-            }
-        );
-    }
-    engine = engine.checking_doing_claims(action_claims && doing_claims);
-    // A keep claimed anywhere in a reply to a line about the person, read
-    // whole (`PAI_KEEP_CLAIM_WHOLE=on`, #7878).
-    let keep_whole = crate::remember::whole_on();
-    if keep_whole {
-        eprintln!(
-            "pai-voice second: a reply to a line about the person is held whole until a remember runs, and a keep or replace said in any sentence with none is asked again, then said not kept (PAI_KEEP_CLAIM_WHOLE)"
-        );
-    }
-    engine = engine.checking_keep_claims_whole(keep_whole);
-    // A wellbeing nudge said stopped, snoozed or turned off with no
-    // `wellbeing_nudges` that ran (`PAI_NUDGE_CLAIM_CHECKED=on`, #7878),
-    // only beside the check above.
-    let nudge_claims = crate::action_claim::nudge_on();
-    if nudge_claims {
-        eprintln!(
-            "{}",
-            if action_claims {
-                "pai-voice second: a reply saying a wellbeing nudge was stopped, snoozed or turned off with no wellbeing_nudges that ran is held the same way (PAI_NUDGE_CLAIM_CHECKED)"
-            } else {
-                "pai-voice second: PAI_NUDGE_CLAIM_CHECKED does nothing without PAI_ACTION_CLAIM_CHECKED"
-            }
-        );
-    }
-    engine = engine.checking_nudge_claims(action_claims && nudge_claims);
-    // A made skill said removed, turned off or on in the lamp's own result
-    // words, untrue and with no `make_skill` that did it, is held the same
-    // way (`PAI_SKILL_CLAIM_CHECKED=on`, #7683), with a voice make offered:
-    // the skills read from `made.json` and pai-skills' `off` file as each
-    // turn begins.
-    let skill_claims = action_claims
-        && crate::action_claim::skill_on()
-        && pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
-    if skill_claims {
-        eprintln!(
-            "pai-voice second: a reply saying a made skill was removed, turned off or on, untrue and with no make_skill that did it, is held the same way (PAI_SKILL_CLAIM_CHECKED)"
-        );
-    } else if crate::action_claim::skill_on() {
-        eprintln!(
-            "pai-voice second: PAI_SKILL_CLAIM_CHECKED does nothing without PAI_ACTION_CLAIM_CHECKED and PAI_MAKE_SKILL"
-        );
-    }
-    engine = engine.reading_made_names(skill_claims.then(|| {
-        let read: crate::second_provider::MadeNames = Arc::new(|| {
-            crate::action_claim::made_skills(
-                std::path::Path::new(crate::made_skill::DIRECTORY),
-                std::path::Path::new(crate::skill_about::STATE_DIR),
-            )
-        });
-        read
-    }));
-    // A live figure said with no lookup behind it ("around $4,050 an
-    // ounce" to "the gold price today?"; `PAI_LIVE_FACT_CHECKED=on`,
-    // #7605): held, and asked again with the lookup required.
-    let live_facts = crate::live_fact::on();
-    if live_facts {
-        eprintln!(
-            "pai-voice second: a live figure (a price, rate, score or the weather) said with no lookup in its turn is not said; asked again with the lookup required (PAI_LIVE_FACT_CHECKED)"
-        );
-    }
-    engine = engine.checking_live_facts(live_facts);
-    // A look's held figure that needs no lookup is asked again from the
-    // picture alone (`PAI_LOOK_FIGURES_SEEN`): only where live figures are
-    // checked.
-    if crate::live_fact::seen_on() {
-        if live_facts {
-            eprintln!(
-                "pai-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (PAI_LOOK_FIGURES_SEEN)"
-            );
-            engine = engine.asking_figures_off_the_picture(true);
-        } else {
-            eprintln!(
-                "pai-voice second: PAI_LOOK_FIGURES_SEEN does nothing without PAI_LIVE_FACT_CHECKED"
-            );
-        }
-    }
-    engine = engine.waiting_on_one_path(
-        crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
-    );
     // The makes under way told to the coordinator as they change, so a
     // make whose turn a stall cut keeps the lamp thinking (#7418).
     engine = engine.telling_makes_under_way(crate::make_skill_agent::one_path_on());
@@ -4899,70 +2014,6 @@ pub fn serve(
     if run_on {
         eprintln!(
             "pai-voice second: an agent make with no answer a minute after its waiting line runs on up to 10 minutes; its person is told when it's ready, the skill off until then (PAI_MAKE_MAY_RUN_ON)"
-        );
-    }
-    engine = engine.running_on_after(run_on.then_some(crate::long_make::RUN_ON_AFTER));
-    // A cut-in that ended the lamp's answer with no words is asked "Did
-    // someone say something?" (`PAI_CUT_IN_WORDLESS_ASKS=on`).
-    let wordless_asks = crate::cut_in_wordless::on();
-    if wordless_asks {
-        eprintln!(
-            "pai-voice second: a cut-in that ended the lamp's answer with no words, in a quiet room, is answered with one short question, the model not asked (PAI_CUT_IN_WORDLESS_ASKS)"
-        );
-    }
-    engine = engine.asking_after_wordless_cut_ins(wordless_asks);
-    // Each chat request of a cut-in's turn journals its prompt, the words
-    // people said among it: a debug switch for test lamps, never while
-    // private or muted (`PAI_CUT_IN_PROMPT_LOG=on`, #6218).
-    let prompt_log = crate::cut_in_prompt_log::on();
-    if prompt_log {
-        eprintln!(
-            "pai-voice second: each chat request of a turn begun over the lamp's answer journals each message's role and first 80 characters, the words people said among them; a debug switch for test lamps only, silent while private or muted (PAI_CUT_IN_PROMPT_LOG)"
-        );
-    }
-    engine = engine.logging_cut_in_prompts(prompt_log);
-    // An ask cut short by a line let out whose answer only declines is
-    // answered in its place, never let go silently
-    // (`PAI_CUT_ASK_ANSWERED=on`, #5961).
-    let cut_ask_answered = !crate::second_provider::simple_call_on()
-        && pai_env::var(crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on");
-    if cut_ask_answered {
-        eprintln!(
-            "pai-voice second: words cut short by a line let out are answered in its place when its answer only declines (PAI_CUT_ASK_ANSWERED)"
-        );
-    }
-    engine = engine.answering_cut_words_a_decline_leaves(cut_ask_answered);
-    // A first round that carries a picture says it is still looking at 5 s
-    // and waits to 12 s before it says it could not look
-    // (`PAI_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
-    let look_waits_longer = pai_env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if look_waits_longer {
-        eprintln!(
-            "pai-voice second: a look's round with its own still not begun in {} ms says it is still looking, once, and may begin as late as {} ms (PAI_LOOK_WAITS_LONGER)",
-            crate::second_provider::LOOK_BEGIN_WITHIN.as_millis(),
-            crate::second_provider::LOOK_WAITS_WITHIN.as_millis()
-        );
-    }
-    engine = engine.waiting_longer_for_looks(look_waits_longer);
-    if in_china {
-        let (spoken, after_cue) = crate::second_provider::begin_limits(true);
-        eprintln!(
-            "pai-voice second: region CN: a first round may begin as late as {} ms, {} ms after the wait's sound",
-            spoken.as_millis(),
-            after_cue.as_millis()
-        );
-    }
-    engine = engine.in_china(in_china);
-    if route.wait_cue {
-        eprintln!(
-            "pai-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound",
-            crate::second_provider::BEGIN_WITHIN_AFTER_CUE.as_millis()
         );
     }
     // As the lamp's only voice this route keeps the room itself (#1712).
@@ -5088,18 +2139,9 @@ pub fn serve(
         {
             services_prints_while(
                 &mut heeding,
-                linked_told
-                    .clone()
-                    .unwrap_or_else(|| crate::services::Linked::new(folder)),
+                crate::services::Linked::new(folder),
                 prints_every_line(join_by_voice, gate),
             );
-        }
-        // What is linked, told to the owner's line, asked again as each line
-        // begins (#5523), with or without the services' prints.
-        if let Some(linked) = linked_told
-            && let Ok(mut heeding) = heeding.lock()
-        {
-            heeding.asking_what_is_linked(linked);
         }
         // Only prints for every rule are the voice heard; the services'
         // alone are heard by none of them.
@@ -5128,12 +2170,6 @@ pub fn serve(
                 }
                 engine = engine.settling(settled);
             }
-            let unasked = heeding.clone();
-            engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
-                unasked
-                    .lock()
-                    .is_ok_and(|heeding| heeding.unasked_follow_up(request))
-            }));
         }
         // The words beside the hearing at a line's start, as counts
         // (`PAI_NAME_WORDS_SHADOW=on`, only with `PAI_SIMPLE_CALL`, #9697).
@@ -5189,64 +2225,15 @@ pub fn serve(
         ) {
             engine = engine.hearing(hook);
         }
-        if files.name_note {
-            let heeding = heeding.clone();
-            engine = engine.noting_the_name(Arc::new(move |request| {
-                heeding.lock().ok()?.name_note_for(request)
-            }));
-        }
-        // Whether pai-name heard the name in a line (#3504 finding N4).
+        // Whether pai-name heard the name as a line began: a leading word
+        // heard as another is passed over in an app's trigger, and the mind
+        // is told the line was called by name.
         {
-            let heeding = heeding.clone();
-            engine = engine.knowing_the_name_fired(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.name_fired_for(request))
-            }));
-        }
-        // And as it began, for the look's force alone
-        // (`PAI_LOOK_ASKED_FORCED`).
-        if crate::look_asked::on() {
             let heeding = heeding.clone();
             engine = engine.knowing_the_name_led(Arc::new(move |request| {
                 heeding
                     .lock()
                     .is_ok_and(|heeding| heeding.name_led_for(request))
-            }));
-        }
-        // Said by name, or perhaps not for the lamp: its note (#1712).
-        {
-            let heeding = heeding.clone();
-            engine = engine.noting_whether_called(Arc::new(move |request, _| {
-                heeding
-                    .lock()
-                    .ok()
-                    .map(|heeding| heeding.call_note_for(request))
-            }));
-        }
-        // In such a line, nothing set to come from people's talk (#1712).
-        {
-            let heeding = heeding.clone();
-            engine = engine.holding_calls(Arc::new(move |request, name| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.holds_call(request, name))
-            }));
-        }
-        // A made skill's said start, in a line let out only as the
-        // conversation going on, needs a face seen speaking it or one in
-        // view (`PAI_MADE_SKILL_SAID`, #7448). The catalogs are read only
-        // for such a line.
-        if crate::made_skill::said_on() {
-            eprintln!(
-                "pai-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (PAI_MADE_SKILL_SAID, #7448)"
-            );
-            let heeding = heeding.clone();
-            engine = engine.holding_said_starts(Arc::new(move |request, name, args| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.holds_said_start(request))
-                    && crate::tools::starts_said(&said_settings, name, args)
             }));
         }
         // A camera close or a mute: no face id outlives it.
@@ -5265,14 +2252,6 @@ pub fn serve(
                 noting.lock().ok()?.conversation_note_for(request)
             }));
         }
-        // The first line after the lamp's own news may be new work, not a
-        // reply to it: told so, where work can be handed over (#8701).
-        if has_tasks {
-            let noting = heeding.clone();
-            engine = engine.noting_after_news(Arc::new(move |request| {
-                noting.lock().ok()?.after_news_note_for(request)
-            }));
-        }
         // A line that may follow on from the lamp is not told so in a busy
         // room, as the rule judged it (#1712).
         {
@@ -5283,7 +2262,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.judged_busy(request))
             }));
         }
-        engine = heeding_switches(engine, &heeding);
         // A line is answered when it was said to the lamp: named, in a live
         // conversation, or facing it and seen speaking it, not a short
         // remark (`PAI_SAID_TO_ME=on`, `crate::said_to_me`).
@@ -5568,12 +2546,6 @@ pub fn serve(
     // judge, which knows none, so a write is refused for an unknown voice
     // and a read is brief (`crate::services::judging_voices`, set once).
     crate::services::judging_voices(Arc::new(|_| None));
-    // Without the rule, a line's own words say whether it called the lamp.
-    if !files.attention {
-        engine = engine.noting_whether_called(Arc::new(|_, words| {
-            Some(call_note(crate::attention::called_by_name_on(words, true)))
-        }));
-    }
     // Each judged turn's verdict on the bus, for the Policy's hello (#1155),
     // and a line held as a remark about the lamp for Expression's glance
     // (`voice/remarked`, #4175, with `PAI_REMARK_ABOUT_IT=on` only).
@@ -5676,12 +2648,6 @@ pub fn serve(
     {
         runtime.spawn(body_task(bus));
     }
-    if let Some((bus, told)) = air {
-        eprintln!(
-            "pai-voice second: a stuffy room is told beside what a person says (PAI_AIR_FACTS)"
-        );
-        runtime.spawn(air_task(bus, told));
-    }
     let summaries = crate::conversation_summary::on();
     // Pending writes must forget even when summaries are off.
     if let Some(forgot) = files
@@ -5745,15 +2711,7 @@ pub fn serve(
         // The first turn after a start finds the chat's connection open
         // (#3754).
         engine.warm_ahead();
-        let result = run_routed(
-            channels,
-            boots.coordinator,
-            engine,
-            thread,
-            probe_targets,
-            route,
-        )
-        .await;
+        let result = run(channels, boots.coordinator, engine, thread, probe_targets).await;
         if let Some(refresh) = refresh {
             refresh.abort();
         }
@@ -5773,472 +2731,6 @@ pub(crate) fn finish(runtime: tokio::runtime::Runtime) {
     runtime.shutdown_background();
 }
 
-/// The second route's tool calls: a web search's functions answered by the
-/// search, every other call run as the Live route runs it
-/// (`crate::tools::answer`: the lamp's light and volume, its memory, the
-/// schedule, the tasks part's `start_agent_task` and the rest), whose
-/// journal line for each run is worded as the Live route's.
-pub(crate) fn tool_runner(
-    tools: crate::tools::Settings,
-    search: Option<Arc<Search>>,
-    early: Option<Arc<Early>>,
-) -> ToolRunner {
-    Arc::new(move |request, heard, name, args| {
-        let answer = run_call(
-            tools.clone(),
-            search.clone(),
-            early.clone(),
-            (request, heard),
-            pai_gemini::ToolCall {
-                id: String::new(),
-                name,
-                args,
-            },
-            None,
-            None,
-        );
-        Box::pin(async move { answer.await.told })
-    })
-}
-
-/// [`tool_runner`] with the admitted request's memory authority (#1794):
-/// the same search and journal lines, and the lamp's own call answered
-/// within that request's person or room (`crate::tools::answer_scoped`).
-pub(crate) fn scoped_tool_runner(
-    tools: crate::tools::Settings,
-    search: Option<Arc<Search>>,
-    early: Option<Arc<Early>>,
-) -> crate::second_provider::ScopedToolRunner {
-    Arc::new(move |request, heard, name, args, scope| {
-        let answer = run_call(
-            tools.clone(),
-            search.clone(),
-            early.clone(),
-            (request, heard),
-            pai_gemini::ToolCall {
-                id: String::new(),
-                name,
-                args,
-            },
-            Some(scope),
-            None,
-        );
-        Box::pin(async move { answer.await.told })
-    })
-}
-
-/// The same dispatcher with a spoken request's private audio capability.
-/// Its complete call ID and immutable scope survive every local tool hop.
-pub(crate) fn requested_audio_runner(
-    tools: crate::tools::Settings,
-    search: Option<Arc<Search>>,
-    early: Option<Arc<Early>>,
-) -> super::RequestedAudioRunner {
-    Arc::new(move |context, call, scope| {
-        Box::pin(run_call(
-            tools.clone(),
-            search.clone(),
-            early.clone(),
-            (context.request, true),
-            call,
-            Some(scope),
-            Some(context),
-        ))
-    })
-}
-
-/// The function the `few` probe arm offers to request the remaining tools ([`few_tools`]).
-pub(crate) const MORE: &str = "more_functions";
-
-/// What a call of [`MORE`] is answered: the next round has them all.
-pub(crate) const MORE_GIVEN: &str =
-    "Every function is given to you now. Call the one this needs, as you would have.";
-
-/// Whether the `few` probe arm includes `name` at once (#1712, the first builder at 18:56: "light,
-/// volume, timer, search, look, tasks"): the light's and the volume's, the
-/// timer's and the reminders', the tasks', the web search's and its fetch,
-/// the weather's, the look's, and the decline, the skills' one function and
-/// setup's walk, which a busy room, the skills' lines and a setup talk need
-/// at every turn.
-pub(crate) fn given_at_once(name: &str) -> bool {
-    name.starts_with("light_")
-        || name.starts_with("volume_")
-        || crate::tools::is_schedule_tool(name)
-        || crate::agent_tasks::is_tool(name)
-        || [
-            crate::tools::NOT_FOR_ME,
-            crate::attention::HEARD_MY_NAME,
-            crate::use_skill::NAME,
-            crate::onboarding::STEP,
-            crate::onboarding::REDO,
-            crate::second_provider::net::search::NAME,
-            crate::second_provider::net::search::FETCH,
-            crate::second_provider::net::weather::NAME,
-            crate::second_provider::LOOK_CALL,
-            // Asked of a lamp all day; behind `more_functions` DeepSeek
-            // answered "remember …" and "forget that" in words (#1712, the
-            // first builder at 00:34 on #1722).
-            crate::remember::REMEMBER,
-            crate::remember::RECALL,
-            crate::remember::FORGET,
-        ]
-        .contains(&name)
-}
-
-/// The functions included in the `few` probe arm ([`crate::second_provider::net::Narrow`]):
-/// those [`given_at_once`], and [`MORE`], which names the rest; once the
-/// model has called [`MORE`] in the turn, every one. The first request is
-/// then smaller, and the same from turn to turn for a prompt cache; what
-/// it costs is a round for the rest (the memory's, the faces', the time
-/// elsewhere, a mark, a stop of reports).
-pub(crate) fn few_tools(
-    declared: Vec<pai_gemini::Tool>,
-    messages: &[Message],
-) -> Vec<pai_gemini::Tool> {
-    let asked = messages.iter().any(|message| {
-        message.tool_calls.iter().any(|call| {
-            call.pointer("/function/name")
-                .and_then(|name| name.as_str())
-                == Some(MORE)
-        })
-    });
-    if asked {
-        return declared;
-    }
-    let (mut given, rest): (Vec<_>, Vec<_>) = declared
-        .into_iter()
-        .partition(|tool| given_at_once(&tool.name) || a_note_names(messages, &tool.name));
-    if !rest.is_empty() {
-        let names: Vec<&str> = rest.iter().map(|tool| tool.name.as_str()).collect();
-        given.push(pai_gemini::Tool {
-            name: MORE.into(),
-            description: format!(
-                "Your other functions, not given to you yet: {}. Call this first when what someone asks needs one of them, such as remembering or forgetting something; you are then given every function, and call the one it needs. Never for what the functions you have do.",
-                names.join(", ")
-            ),
-            parameters: None,
-            silent: false,
-        });
-    }
-    given
-}
-
-/// What makes a spoken turn's first round call `start_agent_task`, with
-/// `PAI_TASKS_AFTER_NEWS=on` (#8701): the last message is the person's,
-/// told [`AFTER_NEWS_NOTE`] since the lamp last spoke or called (code puts
-/// it there only on the first line after the lamp's own news,
-/// [`Heeding::after_news_note_for`]), and its words ask for new
-/// agent-shaped work ([`crate::agent_tasks::new_work_after_news`]). With
-/// the note alone, on lamp-ee17 on 27 Nov, such asks were answered by the
-/// model 2 times in 5, once with its own `web_search`. A reply or a
-/// follow-up about the news, a plain question and a round after a call are
-/// asked as before; the same words on any other line are not forced.
-pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
-    Arc::new(|messages: &[Message]| {
-        let (last, before) = messages.split_last()?;
-        if last.role != "user" {
-            return None;
-        }
-        let noted = before
-            .iter()
-            .rev()
-            .take_while(|message| !matches!(message.role, "assistant" | "tool"))
-            .any(|message| message.role == "system" && message.words() == Some(AFTER_NEWS_NOTE));
-        (noted && crate::agent_tasks::new_work_after_news(last.words()?)).then_some(
-            crate::second_provider::net::Forced {
-                name: crate::agent_tasks::START,
-                only: None,
-                fields: None,
-            },
-        )
-    })
-}
-
-/// What makes a spoken turn's first round call `remember_my_face` when a
-/// known face gives another name, with `PAI_NAMES_RENAME_ASKED=on` and
-/// names checked (#5485): the last message is the person's, and
-/// [`crate::known_faces::gives_another_name`] holds for the eyes' known
-/// file (`known`) and their newest fresh look on `bus`, both read when the
-/// round is asked. The eyes
-/// answer such a call with `known_as`, the model asks them first, and their
-/// yes (`PAI_NAMES_RENAME_YES`) or a later call with `replace` renames.
-pub(crate) fn rename_asks(
-    known: std::path::PathBuf,
-    bus: pai_bus::Bus,
-) -> crate::second_provider::net::Force {
-    Arc::new(move |messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        crate::known_faces::gives_another_name(
-            last.words()?,
-            crate::known_faces::known_now(&known).as_deref(),
-            crate::known_faces::faces_in_view(&bus),
-        )
-        .then_some(crate::second_provider::net::Forced {
-            name: crate::known_faces::REMEMBER,
-            only: None,
-            fields: None,
-        })
-    })
-}
-
-/// The look's force for spoken turns' chat (`PAI_LOOK_ASKED_FORCED`,
-/// `on`): a line that plainly asks about something in front of the lamp
-/// must call take_a_look, whatever picture the conversation holds already
-/// ([`crate::look_asked::force`]), read only while `spoken` says the route
-/// asks a person's line. Only where the model looks by its call
-/// (`look_by_call`); without it the journal says so and nothing is forced.
-pub(crate) fn look_force(
-    on: bool,
-    look_by_call: bool,
-    spoken: Arc<std::sync::atomic::AtomicBool>,
-) -> Option<crate::second_provider::net::Force> {
-    if on && !look_by_call {
-        eprintln!(
-            "pai-voice second: {} does nothing without the full look the model calls",
-            crate::look_asked::ENVIRONMENT
-        );
-    }
-    (on && look_by_call).then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
-            crate::second_provider::LOOK_CALL,
-            crate::look_asked::ENVIRONMENT
-        );
-        crate::look_asked::force(spoken)
-    })
-}
-
-/// One force of two, the first that names a function for the messages: a
-/// chat takes only one ([`crate::second_provider::net::Chat::forcing`]).
-pub(crate) fn first_force(
-    first: Option<crate::second_provider::net::Force>,
-    second: Option<crate::second_provider::net::Force>,
-) -> Option<crate::second_provider::net::Force> {
-    match (first, second) {
-        (Some(first), Some(second)) => Some(Arc::new(move |messages: &[Message]| {
-            first(messages).or_else(|| second(messages))
-        })),
-        (first, second) => first.or(second),
-    }
-}
-
-/// Whether a system or user message the turn carries names the function
-/// `name` as a whole word: a note that says "call remember_my_face" is
-/// given it at once, not behind [`MORE`], where DeepSeek reached for a
-/// plain `remember` instead and never closed the step (row 10 on
-/// lamp-52e6).
-fn a_note_names(messages: &[Message], name: &str) -> bool {
-    let word = |c: char| c.is_alphanumeric() || c == '_';
-    let names = |text: &str| {
-        text.match_indices(name).any(|(at, _)| {
-            !text[..at].chars().next_back().is_some_and(word)
-                && !text[at + name.len()..].chars().next().is_some_and(word)
-        })
-    };
-    messages
-        .iter()
-        .filter(|message| matches!(message.role, "system" | "user"))
-        .filter_map(|message| message.content.as_ref())
-        .any(|content| match content {
-            serde_json::Value::String(text) => names(text.as_str()),
-            serde_json::Value::Array(parts) => parts
-                .iter()
-                .filter_map(|part| part.get("text").and_then(|text| text.as_str()))
-                .any(names),
-            _ => false,
-        })
-}
-
-/// Whether a skill's look is taken on this route: `PAI_SECOND_SKILL_LOOK`
-/// exactly `on`, and a full look to take it with.
-fn takes_skill_looks(switch: Option<&str>, look_by_call: bool) -> bool {
-    switch == Some("on") && look_by_call
-}
-
-/// Whether a call of a name goes to the skills, in either of their folders
-/// or through `use_skill`, as the Live worker decides which answers may ask
-/// for a look (#941, #1668, #1656).
-pub(crate) fn skill_call(settings: crate::tools::Settings) -> crate::second_provider::SkillCall {
-    Arc::new(move |name| {
-        let route = crate::tools::route(&settings, name);
-        matches!(route, crate::tools::Route::UseSkill(_))
-            || crate::tools::is_skills(&settings, &route)
-    })
-}
-
-/// One call of the model's, as all spoken runners run it.
-async fn run_call(
-    settings: crate::tools::Settings,
-    search: Option<Arc<Search>>,
-    early: Option<Arc<Early>>,
-    (request, heard): (u64, bool),
-    call: pai_gemini::ToolCall,
-    scope: Option<crate::memory_scope::ScopeLease>,
-    context: Option<pai_msgs::RequestedAudioContext>,
-) -> crate::tools::ToolAnswer {
-    use crate::tools::ToolAnswer;
-    if context.as_ref().is_some_and(|context| {
-        context.check().is_err()
-            || context.call_id != call.id
-            || !scope
-                .as_ref()
-                .is_some_and(|scope| super::audio_scope_current(scope, context))
-    }) {
-        return ToolAnswer::plain(crate::tools::unavailable());
-    }
-    if call.name == crate::attention::HEARD_MY_NAME {
-        named(request);
-        return ToolAnswer::plain(crate::tools::declined());
-    }
-    if call.name == MORE {
-        eprintln!(
-            "pai-voice second: request {request} called {MORE}: its next round is given every function"
-        );
-        return ToolAnswer::plain(serde_json::json!({"ok": true, "result": MORE_GIVEN}));
-    }
-    if let Some(search) = search.filter(|search| search.answers(&call.name)) {
-        // The request's first search takes the one begun from its
-        // words, if any (#1712).
-        if call.name == crate::second_provider::net::search::NAME
-            && let Some(taken) = early.and_then(|early| {
-                early.take(request, call.args["query"].as_str().unwrap_or_default())
-            })
-        {
-            match taken {
-                Ok((begun, answer)) => {
-                    eprintln!(
-                        "pai-voice second: request {request} web_search answered by the search begun {} ms before the call",
-                        begun.elapsed().as_millis()
-                    );
-                    return ToolAnswer::plain(answer.await);
-                }
-                Err(added) => eprintln!(
-                    "pai-voice second: request {request} web_search asks {added} words the search begun from its words did not: searched as asked"
-                ),
-            }
-        }
-        return ToolAnswer::plain(search.answer(&call.name, &call.args).await);
-    }
-    let made = call.name == crate::made_skill::MAKE;
-    // `PAI_MAKE_QUEUE` (#7679): a new make while another is made waits its
-    // turn, told at once; a drop of a waiting one is answered here. Off, or
-    // any other use of the function, as before.
-    let queue_slot = made && heard && crate::make_queue::on();
-    if queue_slot && let Some(id) = crate::make_queue::cancel_of(&call.args) {
-        // Never a line theirs only by their face alone in view: the same
-        // read as a make's change (`services::acting_person`).
-        return ToolAnswer::plain(crate::make_queue::cancel(
-            id,
-            crate::services::acting_person(scope.as_ref()).as_deref(),
-            crate::services::owner_of(scope.as_ref()).is_some(),
-        ));
-    }
-    let queue_slot = queue_slot && crate::make_queue::is_new_make(&call.args);
-    if queue_slot {
-        let began = Instant::now();
-        // Its turn and scope are over by the time it runs: made as a cut
-        // make is, with no turn and no lease ([`run_queued`]).
-        let later = queued_work(settings.clone(), call.clone(), request);
-        // Who asked, kept at the ask, only when it would wait: by then its
-        // scope is over and its line may be gone from the thread's twelve
-        // exchanges. One lock and a short memory read; the owner's ids may
-        // read the setup name's small file. An idle make reads none of it.
-        let asker = if crate::make_queue::busy() {
-            crate::make_queue::Asker {
-                speaker: speaker_of(scope.as_ref()),
-                owner: crate::services::owner_of(scope.as_ref()),
-                heard: crate::thread::THREAD.lock().ok().and_then(|thread| {
-                    thread
-                        .heard_in_own_line(request)
-                        .or_else(|| thread.heard_for(request, began))
-                }),
-            }
-        } else {
-            crate::make_queue::Asker::default()
-        };
-        match crate::make_queue::admit(
-            request,
-            asker,
-            crate::make_queue::label_of(&call.args),
-            began,
-            later,
-        ) {
-            crate::make_queue::Admitted::Run => {}
-            crate::make_queue::Admitted::Queued { place, id } => {
-                eprintln!(
-                    "pai-voice second: request {request}: make queued at place {place} in {:.2} ms (target 10 ms)",
-                    began.elapsed().as_secs_f64() * 1000.0
-                );
-                return ToolAnswer::plain(crate::make_queue::queued_told(
-                    place,
-                    &id,
-                    &crate::make_queue::label_of(&call.args),
-                ));
-            }
-            crate::make_queue::Admitted::Full => {
-                eprintln!(
-                    "pai-voice second: request {request}: a make wasn't queued: {} already wait",
-                    crate::make_queue::MOST_WAITING
-                );
-                return ToolAnswer::plain(crate::make_queue::full_told());
-            }
-        }
-    }
-    let running = move || {
-        use crate::tools::Route;
-        let route = crate::tools::route(&settings, &call.name);
-        // Something done is the lamp answering, words or none, as the
-        // Live worker counts it for the room (#829): not a lookup, and
-        // only for a line heard in the room, never a text from the
-        // app or the lamp's own turn.
-        if heard
-            && matches!(
-                route,
-                Route::Executive(_)
-                    | Route::UseSkill(_)
-                    | Route::Schedule(_)
-                    | Route::Tasks(_)
-                    | Route::Faces(..)
-                    | Route::Mark(_)
-            )
-            && let Ok(mut room) = crate::room_told::room().lock()
-        {
-            room.answered_by_a_call(request, monotonic_us());
-        }
-        // A news key stays in the answer: the turn takes it out before
-        // its model reads it, and tells the coordinator (#1390).
-        match (context.as_ref(), scope.as_ref()) {
-            (Some(context), Some(scope)) => {
-                crate::tools::answer_spoken_scoped_keeping_news(&settings, &call, context, scope)
-            }
-            _ => ToolAnswer::plain(crate::tools::answer_keeping_news(
-                &settings,
-                &call,
-                request,
-                heard,
-                scope.as_ref(),
-            )),
-        }
-    };
-    if made {
-        return made_running(
-            request,
-            running,
-            say_cut_made_line,
-            crate::make_skill_local::cut_only_by_wordless_lines,
-            move || {
-                if queue_slot {
-                    crate::make_queue::said(request);
-                }
-            },
-        )
-        .await;
-    }
-    tokio::task::spawn_blocking(running)
-        .await
-        .unwrap_or_else(|_| ToolAnswer::plain(crate::tools::unavailable()))
-}
-
 /// A voice make's line said through the say service, at the product's
 /// socket: a worker is given no `PAI_SAY_SOCKET`.
 fn say_made_line(line: String) {
@@ -6249,96 +2741,25 @@ fn say_made_line(line: String) {
     );
 }
 
-/// [`say_made_line`] for a make whose own turn was cut only by lines with
-/// no words ([`made_running`]): asked urgent
-/// ([`crate::app_make::LINE_PRIORITY`]), so it does not wait out the talk
-/// it was asked in.
-fn say_cut_made_line(line: String) {
-    crate::app_make::say_line_at(
-        Path::new(crate::say::DEFAULT_SOCKET),
-        &line,
-        crate::app_make::LINE_PRIORITY,
-    );
-}
-
-/// A waiting make's work: `call` of `request` answered as a heard make with
-/// no lease, its turn and scope over by the time it runs ([`run_queued`]).
-pub(crate) fn queued_work(
-    settings: crate::tools::Settings,
-    call: pai_gemini::ToolCall,
-    request: u64,
-) -> crate::make_queue::Work {
-    Box::new(move || {
-        crate::tools::ToolAnswer::plain(crate::tools::answer_keeping_news(
-            &settings, &call, request, true, None,
-        ))
-    })
-}
-
-/// The person whose line `scope` is, as the memory scope holds it: none for
-/// the room's, a held line, or no scope. Atomics only, no I/O: who asked
-/// for a waiting make, and who may drop it (`PAI_MAKE_QUEUE`).
-fn speaker_of(scope: Option<&crate::memory_scope::ScopeLease>) -> Option<String> {
-    scope?
-        .scope()
-        .filter(|scope| !scope.held())?
-        .person()
-        .map(str::to_owned)
-}
-
-/// Whether the say service answers at the product's socket: a connection
-/// taken, as `say::bind` tells a socket still served from one left behind
-/// (`RuntimeDirectoryPreserve=yes` keeps the old file). Closed at once,
-/// nothing asked.
-fn say_service_answers() -> bool {
-    std::os::unix::net::UnixStream::connect(crate::say::DEFAULT_SOCKET).is_ok()
-}
-
-/// A make that waited its turn (`PAI_MAKE_QUEUE`, #7679), run now by the
-/// queue's thread on a thread of its own: no turn waits on it, so it says
-/// no waiting line, and its line goes through the say service, as a make
-/// whose turn was cut only by lines with no words says its line
-/// ([`made_running`], 23 Dec, #10680, Lead), its say-back's yes forced as
-/// usual. It is held to the line
-/// heard at its ask (`make_queue::Entry::run`). The queue is told once that
-/// line is said.
-pub(crate) fn run_queued(entry: crate::make_queue::Entry) {
-    let request = entry.request;
-    run_queued_with(
-        request,
-        Box::new(move || entry.run()),
-        say_made_line,
-        move || {
-            crate::make_queue::said(request);
-        },
-    );
-}
-
 /// A voice make changed as its say-back waited for a yes (#7912), made
 /// again for the line `request` that changed it, off that line's turn
 /// (Heron's HOLD 3 on #7936: the turn is told the change at once), as a
-/// make that waited its turn is: its line said through the say service,
-/// and with `PAI_MAKE_QUEUE` the slot it took
-/// (`make_queue::retake`) told once that line is said.
+/// make whose turn was cut says its line ([`made_running`]): through the
+/// say service, its say-back's yes forced as usual.
 pub(crate) fn run_remade(request: u64, work: crate::make_queue::Work) {
-    run_remade_with(request, work, say_made_line, move || {
-        crate::make_queue::said(request);
-    });
+    run_remade_with(request, work, say_made_line);
 }
 
-/// [`run_remade`] with its `say` and what is done once the line is said,
-/// `ended`. A remake that failed with no line of its own (the part not
+/// [`run_remade`] with its `say`. A remake that failed with no line of its own (the part not
 /// running, a brief refused, the judge's unclear ask with
-/// `PAI_MAKE_NO_ASKS`, the same ask refused) says why, as a make that
-/// waited its turn does (`make_queue::Entry::run`, Twelve's and Heron's
-/// HOLD on #7936): the person was told they'll hear when it's ready, so,
-/// as for a queued make, it is said whatever they said since. One dropped
+/// `PAI_MAKE_NO_ASKS`, the same ask refused) says why (Twelve's and Heron's
+/// HOLD on #7936): the person was told they'll hear when it's ready, so it
+/// is said whatever they said since. One dropped
 /// by their later no has no error and says nothing.
 fn run_remade_with(
     request: u64,
     work: crate::make_queue::Work,
     say: impl FnOnce(String) + Send + 'static,
-    ended: impl FnOnce() + Send + 'static,
 ) {
     let work: crate::make_queue::Work = Box::new(move || {
         let answer = work();
@@ -6347,28 +2768,25 @@ fn run_remade_with(
         });
         answer
     });
-    run_queued_with(request, work, say, ended);
+    run_off_turn(request, work, say);
 }
 
 /// What a remake's failed line calls it ([`run_remade_with`]): "I couldn't
 /// make it with your change: …".
 const REMADE_LABEL: &str = "it with your change";
 
-/// [`run_queued`] with its `say` and what is done once the line is said,
-/// `ended`.
-fn run_queued_with(
+/// A make run with no turn waiting on it, on a thread of its own, its line
+/// given to `say`.
+fn run_off_turn(
     request: u64,
     work: crate::make_queue::Work,
     say: impl FnOnce(String) + Send + 'static,
-    ended: impl FnOnce() + Send + 'static,
 ) {
     let pending = crate::make_skill_local::Pending::begin();
-    let ended = OnEnd(Some(ended));
     let running = std::thread::Builder::new()
-        .name("pai-voice-queued-make".into())
+        .name("pai-voice-made-again".into())
         .spawn(move || {
             let (answer, made) = make_on_this_thread(request, work, std::sync::Weak::new());
-            // Only explicitly queued work has no live turn to answer.
             let line = made
                 .map(|(line, _)| line)
                 .or_else(|| crate::make_queue::line_to_say(&answer.told));
@@ -6378,82 +2796,9 @@ fn run_queued_with(
                 say(line);
             }
             drop(pending);
-            drop(ended);
         });
     if running.is_err() {
-        // The closure, and its `ended`, dropped: the queue goes on.
-        eprintln!("pai-voice second: request {request}: a waiting make couldn't run: no thread");
-    }
-}
-
-/// `f`, run once when this is dropped: wherever a make ends, a panic too.
-struct OnEnd<F: FnOnce()>(Option<F>);
-
-impl<F: FnOnce()> Drop for OnEnd<F> {
-    fn drop(&mut self) {
-        if let Some(f) = self.0.take() {
-            f();
-        }
-    }
-}
-
-/// A voice make can finish after its turn is cut. The waiting turn
-/// receives the answer. Its turn cut by a line with words, it says nothing,
-/// as 584f22a3a6 made it: the person went on. Cut only by lines with no
-/// words (`wordless_cut`, [`crate::make_skill_local::cut_only_by_wordless_lines`]),
-/// room noise and not a person cutting in, its kept line is given whole to
-/// `say`, its say-back's yes forced as a queued make's is (23 Dec, #10680,
-/// Lead: on Finn, request 1's 108 s make was cut by request 2's 0 words, and
-/// the skill was made and put on with nothing said). Release the queue slot
-/// on every path or panic, after the line is said.
-fn made_running(
-    request: u64,
-    work: impl FnOnce() -> crate::tools::ToolAnswer + Send + 'static,
-    say: impl FnOnce(String) + Send + 'static,
-    wordless_cut: impl FnOnce(u64) -> bool + Send + 'static,
-    ended: impl FnOnce() + Send + 'static,
-) -> impl std::future::Future<Output = crate::tools::ToolAnswer> {
-    let pending = crate::make_skill_local::Pending::begin();
-    let (given, answered) = tokio::sync::oneshot::channel();
-    // Held by the turn while it waits: gone once the turn is cut, so the
-    // make says no waiting line to nobody (`PAI_MAKE_SKILL_AGENT`).
-    let turn = std::sync::Arc::new(());
-    let watched = std::sync::Arc::downgrade(&turn);
-    let ended = OnEnd(Some(ended));
-    tokio::task::spawn_blocking(move || {
-        let (answer, made) = make_on_this_thread(request, work, watched);
-        if given.send(answer).is_err() {
-            match made.filter(|_| wordless_cut(request)) {
-                Some((line, _)) => {
-                    eprintln!(
-                        "pai-voice second: request {request}: its turn was cut only by lines with no words while make_skill ran: its line is said through the say service (#10680)"
-                    );
-                    let line = crate::skill_write_yes::said_by_the_say_service(request, &line)
-                        .unwrap_or(line);
-                    say(line);
-                }
-                None => {
-                    eprintln!(
-                        "pai-voice second: request {request}: its turn was cut while make_skill ran, by a line with words or nothing made to say: nothing is said"
-                    );
-                    // No read-back was delivered. Never force the next line to answer it.
-                    crate::skill_write_yes::drop_unheard_make(request);
-                }
-            }
-        }
-        drop(pending);
-        drop(ended);
-    });
-    async move {
-        let _turn = turn;
-        // Cut before the make answers: a long make's `making` mark is
-        // written now, not only when it ends (`PAI_MAKE_MAY_RUN_ON`).
-        let cut = crate::long_make::CutAtDrop::new(request);
-        let answer = answered
-            .await
-            .unwrap_or_else(|_| crate::tools::ToolAnswer::plain(crate::tools::unavailable()));
-        cut.answered();
-        answer
+        eprintln!("pai-voice second: request {request}: a make again couldn't run: no thread");
     }
 }
 
@@ -6485,19 +2830,6 @@ static NAME_SIGNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// The request whose model said last that it heard its name, and when, by
 /// this process's clock.
 static NAMED: Mutex<Option<(u64, u64)>> = Mutex::new(None);
-
-/// `declare`'s functions and `heard_my_name` (`PAI_NAME_SIGNAL=on`), whose
-/// calls are journaled from now on.
-fn with_name_signal(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    NAME_SIGNAL.store(true, std::sync::atomic::Ordering::Relaxed);
-    Arc::new(move || {
-        let mut declared = declare();
-        declared.push(crate::attention::name_tool());
-        declared
-    })
-}
 
 /// `declare` without seen activity's offer (`seen_yes::OFFER`) while
 /// setup's walk is under way ([`crate::onboarding::under_way_now`], told to
@@ -6554,36 +2886,6 @@ mod desk_offer_tests {
         crate::onboarding::set_under_way(false);
         assert_eq!(names(&plain()), all, "after the walk");
     }
-}
-
-/// Spoken turns' forget functions say that one called unasked is held for
-/// the person's yes (`crate::remember::held_forgets_described`).
-/// `declare` with [`crate::say::stay_quiet_tool`], which only a moment's
-/// turn is told (#10683).
-fn with_stay_quiet(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || {
-        let mut declared = declare();
-        declared.push(crate::say::stay_quiet_tool());
-        declared
-    })
-}
-
-fn with_held_forgets(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || crate::remember::held_forgets_described(declare()))
-}
-
-/// The model said it heard its name in `request`: answered, nothing done,
-/// and journaled as the Live route journals it. On this route the call
-/// comes in a chat round before the answer's, so before its first sound.
-fn named(request: u64) {
-    if let Ok(mut named) = NAMED.lock() {
-        *named = Some((request, monotonic_us()));
-    }
-    eprintln!("pai-voice second: request {request}: the model said it heard its name");
 }
 
 /// The first sound of `request`'s answer, with `PAI_NAME_SIGNAL=on`: how
@@ -6684,199 +2986,12 @@ pub(crate) fn keeping_room(
     })
 }
 
-/// With `PAI_STAFF_NOTE=on` (`--staff-note`) and the tasks part: the note
-/// the Live route gives beside a request whose words name one of the staff
-/// (`crate::staff_note`), for this route to give beside the words. Here the
-/// words are whole before the chat is asked, so it is never late. On
-/// lamp-4ace on 16 Oct the Live route's model did the work itself until
-/// that note named who the work was for.
-pub(crate) fn staff_noting(place: crate::agent_tasks::Place) -> super::StaffNote {
-    Arc::new(move |request, words| {
-        let who = crate::agent_tasks::named_in_words(&place, words);
-        if who.is_empty() {
-            return None;
-        }
-        eprintln!(
-            "pai-voice second: request {request}: named {}; the model is told",
-            who.join(" and ")
-        );
-        Some(crate::staff_note::note(&who))
-    })
-}
-
-/// The note for the owner's spoken line naming what is linked in the app's
-/// Connectors (`PAI_SERVICES_TOLD=on`, `crate::services_told`, #5523): read
-/// from what `pai-services` last said, journalled by count, never by name.
-pub(crate) fn linked_noting(
-    linked: Arc<crate::services::Linked>,
-) -> crate::second_provider::Remembered {
-    Arc::new(move |request, _words, lease| {
-        // Asked again for the next line too: without the attention rule's
-        // line-begin ask (`Heeding::asking_what_is_linked`), a link made
-        // since is told one line later. Never waits.
-        linked.check();
-        let owner = crate::services::owner_of(lease)?;
-        let names = linked.names();
-        let note = crate::services_told::note_for(Some(owner.as_str()), &names)?;
-        eprintln!(
-            "pai-voice second: request {request}: the owner's line is told {} service(s) linked in the app",
-            names.len()
-        );
-        Some(note)
-    })
-}
-
-/// The note for the owner's spoken line with their recent service records
-/// (`PAI_SERVICE_RECORDS_TOLD=on`, `crate::service_records::told`): the
-/// services' owner check (`services::owner_of`), in full only as a read
-/// is (`services::records_in_full`) or in the private room;
-/// journalled by count, never by content.
-pub(crate) fn records_noting() -> crate::second_provider::Remembered {
-    Arc::new(move |request, _words, lease| {
-        let owner = crate::services::owner_of(lease)?;
-        let in_full = crate::services::records_in_full(lease?.key().request, &owner);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
-        let offset = crate::local_time::system().map_or(0, |zone| zone.offset_minutes_at(now));
-        let note = crate::service_records::told::note_now(Some(&owner), in_full, now, offset)?;
-        eprintln!(
-            "pai-voice second: request {request}: the owner's line is told {} service record(s), {}, {} bytes (PAI_SERVICE_RECORDS_TOLD)",
-            note.lines().filter(|line| line.starts_with("- ")).count(),
-            if in_full {
-                "in full"
-            } else {
-                "the status only"
-            },
-            note.len()
-        );
-        Some(note)
-    })
-}
-
-/// The note for a spoken request's words that need a place, with the
-/// owner's place kept at `file` (`PAI_OWNER_PLACE=on`,
-/// `crate::owner_place`, #4333): read for each such line, and journalled
-/// without the place or the words.
-pub(crate) fn place_noting(file: std::path::PathBuf) -> super::StaffNote {
-    Arc::new(move |request, words| {
-        let note = crate::owner_place::note_for(&file, words)?;
-        eprintln!(
-            "pai-voice second: request {request}: its words need a place; the model is told the owner's place"
-        );
-        Some(note)
-    })
-}
-
 /// Whether a checked sound heard for `request` may be the person's answer
 /// to the lamp: a conversation is going on and the lamp's own last line
 /// before it was a question, as the Live route's rule reads the same thread
 /// (`crate::attention`, 17 October).
 pub(crate) fn lamp_just_asked(thread: &crate::thread::Thread, request: u64, now: Instant) -> bool {
     thread.going_on(now) && thread.lamp_asked(request)
-}
-
-/// Whose name a second-route turn may be told (#2539,
-/// `PAI_SECOND_FACE_NAME`): only a turn told by its own lease
-/// (`Chosen::ByLease`, as every turn is on a lamp), and only that lease's
-/// own person, which with `PAI_PERSON_SCOPE_SEEN` is the face seen speaking
-/// it. Nobody for a turn with no lease or told by presence (an add-on's say,
-/// Thirteen's P3 on #5325), a line narrowed to the room (its alone-in-view
-/// `ScopeLease::named_for_reply` included: the owner alone is named there,
-/// through the typed name, #4090, #4132), a line `carried` in a person's
-/// conversation (`PAI_CONVERSATION_CARRIES`, #4339: no face was seen
-/// speaking it, the readers' HOLDs on #4158), one held by a face's gap, or
-/// a revoked one.
-///
-/// But with `PAI_SECOND_NAME_ONE_FACE`, a line narrowed to the room for want
-/// of a face seen speaking it is named for its admitted person when it was
-/// named by the one-face count, the mouth not read
-/// (`ScopeLease::named_by_one_face_for_reply`: no face seen speaking it, not
-/// carried, their own known face the one face in view, no other voice
-/// heard; any later narrow takes it back). The memory owner's call of 5 Nov:
-/// "the 'talking' detection is not trustable" (lamp-06c1, request 6: the
-/// test face alone in 11 of 11 looks, read still in 6, had no name). A line
-/// named only by the mouth rule (`speaking_faces::named_alone`) still is not.
-pub(crate) fn known_person_for(
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    chosen: Chosen,
-) -> Option<String> {
-    let lease = lease.filter(|_| chosen == Chosen::ByLease)?;
-    if lease.carried_for().is_some() {
-        return None;
-    }
-    if let Some(person) = lease.named_by_one_face_for_reply() {
-        return Some(person.to_owned());
-    }
-    let scope = lease.scope().filter(|scope| !scope.held())?;
-    scope.person().map(str::to_owned)
-}
-
-/// The known person's name for a turn (#2539),
-/// as the Live route tells it (`known_faces::note`): when the face the eyes
-/// know now, in `who`, is `person`, the turn's own ([`known_person_for`]).
-/// A face gone has none.
-pub(crate) fn known_name_told(who: Option<&Path>, person: Option<&str>) -> String {
-    let Some(name) = who.and_then(crate::known_faces::known_now) else {
-        return String::new();
-    };
-    if person != Some(crate::known_faces::memory_person(&name).as_str()) {
-        return String::new();
-    }
-    // Where a told name came from, never the name (B5186).
-    eprintln!("pai-voice second: the seen speaker's known face's name is told to this reply");
-    format!("\n\n{}", crate::known_faces::note(&name))
-}
-
-/// What a turn is told when the eyes see a face at the lamp (`in_view`) and
-/// know nobody (#5750): no known answer and no unsure hold of one, so "who is
-/// this?" is answered "I don't know them" with no call, and a face from a
-/// photo still waiting for its yes stays unnamed. Never a name, a count or
-/// anything of who anyone else is.
-// ponytail: a known face in its first second, before the eyes decide, reads
-// as nobody known; a hold on the eyes' own first decision if that shows.
-pub(crate) fn nobody_known_told(who: Option<&Path>, in_view: Option<usize>) -> String {
-    let Some(who) = who.filter(|_| in_view.unwrap_or(0) > 0) else {
-        return String::new();
-    };
-    if crate::known_faces::known_now(who).is_some() || crate::speaking_faces::known_unsure(who) {
-        return String::new();
-    }
-    format!("\n\n{NOBODY_KNOWN}")
-}
-
-/// [`nobody_known_told`]'s line.
-pub(crate) const NOBODY_KNOWN: &str = "(The face at the lamp is not anyone the lamp knows.)";
-
-/// What a Live session is told of the moment beside what it hears, told
-/// here in each turn's system message, since each chat starts with nothing:
-/// the session fact ([`crate::session_fact::FACT`]) when `session` (no
-/// conversation going on), and how the room is when it is known
-/// ([`crate::room_told::BUSY`], [`crate::room_told::QUIET`]).
-pub(crate) fn facts(session: bool, room: Option<crate::room_told::Room>) -> String {
-    let room = match room {
-        Some(crate::room_told::Room::Busy) => Some(crate::room_told::BUSY),
-        Some(crate::room_told::Room::Quiet) => Some(crate::room_told::QUIET),
-        _ => None,
-    };
-    session
-        .then_some(crate::session_fact::FACT)
-        .into_iter()
-        .chain(room)
-        .map(|fact| format!("\n\n{fact}"))
-        .collect()
-}
-
-/// Which parts are unwell, with `--health-facts`, for this turn's system
-/// message (`crate::health_told`): from what the watch keeps, every turn
-/// while it lasts, since each chat starts with nothing; empty when all is
-/// well, nothing fresh is known, or the switch is off.
-pub(crate) fn health_fact(
-    health: Option<&std::sync::Mutex<crate::health_told::HealthTold>>,
-) -> String {
-    health
-        .and_then(|health| health.lock().ok()?.now())
-        .map_or(String::new(), |line| format!("\n\n{line}"))
 }
 
 /// The Live route's rule for whom it answers (`crate::attention`, given
@@ -7233,7 +3348,6 @@ const SAID_BY_KEPT: usize = 8;
 
 struct BeforeLetOut {
     request: u64,
-    called_at: Option<Instant>,
     caller_faces: crate::speaking_faces::Speakers,
     chain: Vec<u64>,
     said_until_us: Option<u64>,
@@ -7632,21 +3746,6 @@ pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
     }
 }
 
-/// Answer a line named to a face even in a busy room (#2191).
-fn heeding_switches(mut engine: Engine, heeding: &Arc<Mutex<Heeding>>) -> Engine {
-    // A line that begins with the lamp's name, said to a face turned to the
-    // lamp, is answered in a busy room (#2191).
-    {
-        let heeding = heeding.clone();
-        engine = engine.answering_named_to_a_face(Arc::new(move |request| {
-            heeding
-                .lock()
-                .is_ok_and(|heeding| heeding.named_to_a_face(request))
-        }));
-    }
-    engine
-}
-
 /// A line counts as begun with the lamp's name if a hearing of it began no
 /// later than this into the line (#2191): "Lamp, …" or "Hey Lamp, …".
 pub(crate) const NAME_STARTS_WITHIN_US: u64 = 1_000_000;
@@ -7956,15 +4055,6 @@ type Levels = Arc<Mutex<std::collections::VecDeque<(u64, f32)>>>;
 /// The eyes' looks of the last 30 s ([`crate::addressed::Looks`]).
 type Looked = Arc<Mutex<crate::addressed::Looks>>;
 
-/// Told beside the lamp's name when it is answered in the place of the line
-/// after it, held because nothing showed the one who said the name said it
-/// (`PAI_SECOND_NAME_CARRIES`, `one_speaker`): that line's words are never
-/// told, as they may be someone else's, only that words came. On lamp-4ace on
-/// 26 Oct, the first line after a start, "Lamp." and then "Remember that the
-/// plant by the window needs water on Fridays." in a room not yet known to be
-/// quiet, got "Mm? I'm here.", and the request was lost with nothing asked.
-pub(crate) const NAME_THEN_HELD: &str = "(For you to know, not to answer: right after your name someone went on talking, but you could not tell it was the one who called you, so you did not take in what they said. Say, briefly, that you didn't catch it, and ask them to say it again.)";
-
 /// Told beside a line the rule let out only as the conversation going on
 /// (`attention::Attention::played_on_the_conversation_alone`), with
 /// `not_for_me` offered. Gemini Live hears who is talking to whom; this
@@ -7978,15 +4068,6 @@ pub(crate) const CONVERSATION_ALONE: &str = "(For you to know, not to answer: no
 /// going on and spoken by the one the lamp was talking with (#7332): told
 /// the other note, the owner's follow-ups on lamp-74ff got `not_for_me`.
 pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody said your name this time, but this is the person you were just talking with, speaking again. Take it as a follow-up to your conversation and answer it. Only if it is plainly said to someone else, call not_for_me and say nothing.)";
-
-/// Told beside the first line said after the lamp's own news
-/// (`attention::AFTER_NEWS`, [`Heeding::after_news_note_for`]): the news's
-/// words, still in the model's context, made a new request right after them
-/// read as a follow-up to that result. On #8701 "Hey Lamp, plan a simple
-/// three-day trip to Hoi An and write it up as a short list." was answered by
-/// the lamp itself, nothing handed over, 2 times in 5. A reply to the news is
-/// answered as before; the model, not code, tells the two apart.
-pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for new work, to plan, research, write or make something, it is a new request: hand it over with start_agent_task as you would any other.)";
 
 /// How the rule saw the line at judgment.
 struct Seen {
@@ -8047,7 +4128,7 @@ pub(super) fn see_who_speaks(
     // read (the memory owner's call of 5 Nov), beside the scoping by sight.
     engine = engine.naming_by_one_face(seen);
     match (known, root) {
-        (Some(known), Some(root)) if speaking && engine.scopes_context() => {
+        (Some(known), Some(root)) if speaking => {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let reader = crate::speaking_faces::read_from(eyes.clone(), root);
             if reader.is_some() {
@@ -8056,14 +4137,7 @@ pub(super) fn see_who_speaks(
             }
             (engine, None, None)
         }
-        _ => {
-            if speaking && !engine.scopes_context() {
-                eprintln!(
-                    "pai-voice second: seeing who speaks is not on: it needs each turn told by its own scope"
-                );
-            }
-            (engine, None, None)
-        }
+        _ => (engine, None, None),
     }
 }
 
@@ -9292,12 +5366,6 @@ impl Heeding {
         ))
     }
 
-    /// Whether `request` was judged as begun with the lamp's name said to
-    /// a face turned to the lamp, with the switch.
-    pub(crate) fn named_to_a_face(&self, request: u64) -> bool {
-        self.named_faced == Some(request)
-    }
-
     /// A line in another voice than the conversation's is no part of it
     /// (#829), judged by `printer` as the Live worker judges it: with
     /// `PAI_SAME_VOICE_MODEL` when a rule reads the prints
@@ -9483,10 +5551,6 @@ impl Heeding {
             }
             self.tell_a_waiting_write(request, over_the_lamps_voice);
         }
-        if matches!(heard, Heard::BeganOverTheWaitSound) {
-            self.began_over = None;
-            self.began_just_after = None;
-        }
         self.printing(request, heard);
     }
 
@@ -9505,8 +5569,6 @@ impl Heeding {
             Heard::Began {
                 over_the_lamps_voice,
             } => voices.began(request, !over_the_lamps_voice),
-            // The wait sound is in its first samples: no print.
-            Heard::BeganOverTheWaitSound => voices.began(request, false),
             Heard::Samples(samples) => voices.heard(request, samples),
             Heard::Ended => voices.ended(request),
         }
@@ -9768,7 +5830,6 @@ impl Heeding {
     /// a reply to it (#1712).
     pub(crate) fn lamp_did(&mut self, did: crate::second_provider::Did) {
         match did {
-            crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
             crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
             crate::second_provider::Did::Said(request, until_us) => {
                 match self.said_by.back_mut() {
@@ -9800,27 +5861,6 @@ impl Heeding {
                     if !before.chain.contains(&request) {
                         before.said_until_free_us = before.said_until_free_us.max(Some(until_us));
                     }
-                }
-            }
-            // `PAI_DECLINE_SILENT`: the line let out last, declined, is no
-            // conversation with the lamp (#3945). An older one, with a newer
-            // let out since, is left as it stands.
-            crate::second_provider::Did::Declined(request) => {
-                if let Some(before) = self
-                    .before_let_out
-                    .take_if(|before| self.decline_silent && before.request == request)
-                {
-                    eprintln!(
-                        "pai-voice second: request {request}: declined by the model: no conversation going on from it (PAI_DECLINE_SILENT)"
-                    );
-                    // The caller's renewed call (`call_renewed_at`,
-                    // `PAI_BUSY_FOLLOW_UP_RENEWS`) is not rolled back: their
-                    // own follow-up, declined, still renews it (#7332).
-                    self.called_at = before.called_at;
-                    self.caller_faces = before.caller_faces;
-                    self.chain = before.chain;
-                    self.said_until_us = before.said_until_us;
-                    self.said_until_free_us = before.said_until_free_us;
                 }
             }
             // `PAI_SIMPLE_CALL`: quiet by `at_us`, the authority holding no
@@ -9893,34 +5933,18 @@ impl Heeding {
         self.called_at = self.called_at.map(|at| at.checked_sub(by).unwrap_or(at));
     }
 
+    /// Whether pai-name heard the name in `request`'s line as it began
+    /// ([`NAME_STARTS_WITHIN_US`] into it at most): the last request judged
+    /// only.
+    pub(crate) fn name_led_for(&self, request: u64) -> bool {
+        self.led == Some(request)
+    }
+
     /// How long ago the lamp's words sent were played to their end
     /// ([`crate::second_provider::Did::Said`]), zero while they still play.
     #[cfg(test)]
     pub(crate) fn said_ended_ago(&self, now_us: u64) -> Option<Duration> {
         ended_ago(self.said_until_us, now_us)
-    }
-
-    /// Whether pai-name heard the name in `request`'s line, as the name
-    /// note counts a hearing ([`crate::called::LEAST_SCORE`] or more, from
-    /// [`crate::called::BEFORE_US`] before its start to its end), with or
-    /// without the note: the last request judged only.
-    pub(crate) fn name_fired_for(&self, request: u64) -> bool {
-        self.fired == Some(request)
-    }
-
-    /// Whether pai-name heard the name in `request`'s line as it began
-    /// ([`NAME_STARTS_WITHIN_US`] into it at most), with or without a note:
-    /// the look's force passes over a leading word heard as another
-    /// (`PAI_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
-    pub(crate) fn name_led_for(&self, request: u64) -> bool {
-        self.led == Some(request)
-    }
-
-    /// The note `request` earned when it was judged, if any.
-    pub(crate) fn name_note_for(&self, request: u64) -> Option<&'static str> {
-        self.noted
-            .filter(|(judged, _)| *judged == request)
-            .and_then(|(_, note)| note)
     }
 
     /// Whether the name was heard as the line began (or since, until it
@@ -11433,7 +7457,6 @@ impl Heeding {
         if self.decline_silent && played {
             self.before_let_out = Some(BeforeLetOut {
                 request,
-                called_at: self.called_at,
                 caller_faces: self.caller_faces.clone(),
                 chain: self.chain.clone(),
                 said_until_us: self.said_until_us,
@@ -11615,67 +7638,6 @@ impl Heeding {
         }
     }
 
-    /// Whether a made skill's said start called in `request` is held
-    /// (#7448, `PAI_MADE_SKILL_SAID`; the first builder at 20:55 on 17 Nov:
-    /// "a made skill's said start needs one of three things: the lamp's name
-    /// in the line; a face in view seen speaking it; a conversation going on
-    /// with that face in view"). A line let out by its name, its words
-    /// calling the lamp, a face turned to it, or as a reply to its news has
-    /// its own sign; one let out only as the conversation going on (an
-    /// answer to its question too: lamp-9adf, 18 Nov, request 10), or as a
-    /// short word, a short sound said close
-    /// to it, or a question about its work ([`unseen_line`]; the first
-    /// builder at 00:53 on 18 Nov), starts one only when a face was seen
-    /// speaking it, or one is in the eyes' newest look as the call comes.
-    /// With no eyes, or the camera closed, no face is in view. On lamp-9adf
-    /// (17 Nov, #7448's row, request 18) "Ugh, I am so busy today, nothing
-    /// but meetings.", said with nobody in view about 35 s after a said
-    /// line, turned the busy light on. The model may still answer it in words.
-    pub(crate) fn holds_said_start(&self, request: u64) -> bool {
-        self.going_on_unseen == Some(request)
-            && self
-                .bus
-                .as_ref()
-                .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
-                .is_none_or(|faces| faces == 0)
-    }
-
-    /// Whether a call is held in `request`: one that sets something to come
-    /// or takes it away (`schedule_holds::SCHEDULE_HELD`) in a request let out
-    /// only as the conversation going on, as the Live route's busy-room rule
-    /// holds the schedule's (#1522, #1712).
-    ///
-    /// Not when its words name a timer, a reminder or the lamp, as Live's
-    /// busy-room rule lets those set it (#1522, the first builder at 19:04):
-    /// on lamp-4ace on 20 Oct "Remind me in two minutes to stretch." was
-    /// held on this route, the person told to say it again, and set on Live
-    /// (the first builder at 04:54 and their yes at 05:01). A line answering
-    /// the lamp's own question is never let out only as the conversation
-    /// going on, so it sets what it asks for, as on Live.
-    ///
-    /// Only what sets something to come: a cancel or a move said back to the
-    /// lamp runs (#8840, the first builder's ruling of 28 Nov 08:18: every
-    /// line in the 20 s after the lamp's words is answered). On lamp-52e6 on
-    /// 28 Nov at 14:22 (#8945's ROW) "Actually, cancel that.", said right after
-    /// the lamp set a reminder, was held here, and the reminder stayed.
-    ///
-    /// This judges each call alone; the engine keeps the request's change
-    /// whole across its rounds (`schedule_holds::Change`, Fifth's gate on
-    /// lamp-52e6 at 16714, where "Actually, make it ten." cancelled the
-    /// five-minute timer and its set was held here a round later): a set
-    /// held here runs once a cancel or a move of the same request took its
-    /// one away, still put to the Policy's gate, and a cancel or a move
-    /// after a set of it held here is held. A schedule call held here ends
-    /// its request, the model asked nothing more (#9003). Under
-    /// `PAI_SIMPLE_CALL` no line is let out only as the conversation going
-    /// on (`alone` stays empty), so nothing is held here.
-    pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
-        self.alone == Some(request)
-            && crate::schedule_holds::SCHEDULE_HELD.contains(&name)
-            && !matches!(name, "cancel_reminder" | pai_actions::schedule::MOVE)
-            && !self.names_the_schedule(request)
-    }
-
     /// Whether `request`'s words name a timer, a reminder or the lamp
     /// (`going_on_asks::names_the_schedule`): the whole chain's, for a
     /// request going on from one cut short.
@@ -11696,15 +7658,6 @@ impl Heeding {
                         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
                         .any(|word| MEMORY_WORDS.contains(&word.to_lowercase().as_str()))
             })
-    }
-
-    /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
-    /// lamp's name called the lamp, else [`DECLINE_NOTE`].
-    pub(crate) fn call_note_for(&self, request: u64) -> &'static str {
-        if self.simple_call {
-            return SIMPLE_NOTE;
-        }
-        call_note(self.by_name == Some(request))
     }
 
     /// The note for `request` if the rule let it out only as the
@@ -11729,20 +7682,6 @@ impl Heeding {
         } else {
             CONVERSATION_ALONE
         })
-    }
-
-    /// [`AFTER_NEWS_NOTE`] for `request` when it was let out as the first
-    /// thing said after the lamp's own news and is still played (#8701).
-    pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
-        (self.after_news == Some(request)).then_some(AFTER_NEWS_NOTE)
-    }
-
-    /// Whether `request` was let out with `PAI_SIMPLE_CALL` only as begun
-    /// within 20 s of the lamp's words, with no "Hey Lamp", while the lamp's
-    /// newest words before it asked nothing (`thread::lamp_asked`, or by its
-    /// end): it is offered no app's tools (`app_tools::notes_for`).
-    pub(crate) fn unasked_follow_up(&self, request: u64) -> bool {
-        self.unasked == Some(request)
     }
 
     /// Whether `request` was judged in a busy room: a line that may follow
@@ -11770,114 +7709,6 @@ impl Heeding {
 fn unix_ms(at: SystemTime) -> u64 {
     at.duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis().try_into().unwrap_or(u64::MAX))
-}
-
-/// Whose kept things a turn's words are matched against (memory's hits,
-/// `crate::remember::hits_scope`): the person's only when the eyes' face
-/// and the turn's session agree, the room's when neither names anyone, and
-/// otherwise none. The session is opened here for the turn, before its
-/// notes are, so a person's first turn is theirs and not the last
-/// session's (the reviewer's P2 on #2268).
-fn hits_person(
-    sessions: &Mutex<Sessions>,
-    who: Option<&Path>,
-    now: Instant,
-) -> Option<Option<String>> {
-    let (known, session) = sessions
-        .lock()
-        .map(|mut sessions| sessions.open_ahead(who, now))
-        .unwrap_or_default();
-    crate::remember::hits_scope(known.as_deref(), session.as_deref())
-}
-
-/// Whose kept things a spoken turn's hits are asked in: `Some(None)` the
-/// room's, `Some(Some(person))` that person's, `None` nothing. With a
-/// request's lease (as every turn has on a lamp), its own admitted scope,
-/// narrowed to the room when another face spoke it, and nothing for a revoked
-/// one. Without, the sticky session's person, and nothing when the face and
-/// the session's person differ.
-fn hits_whose(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    sessions: &Mutex<Sessions>,
-    who: Option<&Path>,
-    now: Instant,
-) -> Option<Option<String>> {
-    if let Some(lease) = lease {
-        return Some(lease.scope()?.person().map(str::to_owned));
-    }
-    let person = hits_person(sessions, who, now);
-    if person.is_none() {
-        eprintln!(
-            "pai-voice second: request {request}: memory isn't told: the face and the session's person differ"
-        );
-    }
-    person
-}
-
-/// Whose kept things a spoken turn's memory hits are asked in, and by which
-/// rule (the memory owner's order of 4 Nov, `PAI_SECOND_MEMORY_HITS` on in
-/// the product): with a request's lease, (a) the person whose own face was
-/// seen speaking it (the lease kept as theirs, `PAI_PERSON_SCOPE_SEEN`);
-/// else (b) the admitted person when no face at all was seen speaking it and
-/// their known face was in view, the face and the person the turn was
-/// admitted for agreeing (`ScopeLease::hits_by_face`, the off-camera risk of
-/// #3371 the owner accepted); else (c) the room's, a line someone else was
-/// seen speaking included, never the silent face's; nothing for a revoked
-/// lease. Without a lease, [`hits_whose`]'s face-and-session rule, its
-/// person's by the face.
-fn hits_whose_by(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    sessions: &Mutex<Sessions>,
-    who: Option<&Path>,
-    now: Instant,
-) -> Option<(Option<String>, crate::remember::HitsPath)> {
-    use crate::remember::HitsPath;
-    if let Some(lease) = lease {
-        return hits_of_lease(lease);
-    }
-    let person = hits_whose(request, None, sessions, who, now)?;
-    let path = if person.is_some() {
-        HitsPath::Face
-    } else {
-        HitsPath::Room
-    };
-    Some((person, path))
-}
-
-/// [`hits_whose_by`] for a request's lease: (a), (b), (c) in that order, and
-/// nothing for a revoked one.
-pub(super) fn hits_of_lease(
-    lease: &crate::memory_scope::ScopeLease,
-) -> Option<(Option<String>, crate::remember::HitsPath)> {
-    use crate::remember::HitsPath;
-    let scope = lease.scope()?;
-    Some(if let Some(person) = scope.person() {
-        (Some(person.to_owned()), HitsPath::Speaking)
-    } else if let Some(person) = lease.hits_by_face() {
-        (Some(person.to_owned()), HitsPath::Face)
-    } else {
-        (None, HitsPath::Room)
-    })
-}
-
-/// Whose kept things a reply's don't-know is recalled from
-/// (`PAI_MEMORY_DONT_KNOW_RECALLS`): the person [`hits_whose`] names for the
-/// request, and nobody for the room's or a revoked one. Never the face in
-/// view alone, the hits' accepted fallback: a don't-know is only ever
-/// answered with the asker's own kept things.
-/// With `PAI_MEMORY_UNPLACED_SOLE_OWNER`, an unplaced asker in a sole
-/// enrolled owner's room is the owner ([`crate::remember::sole_owner`]).
-fn dont_know_whose(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    sessions: &Mutex<Sessions>,
-    who: Option<&Path>,
-    now: Instant,
-) -> Option<String> {
-    hits_whose(request, lease, sessions, who, now)?
-        .or_else(|| crate::remember::sole_owner::asker(None, Some(request)))
 }
 
 /// Whether a line was judged where talk not for the lamp may be
@@ -11946,1284 +7777,6 @@ fn spoken_by_the_caller_alone(
     matches!((speakers.as_slice(), caller_faces.as_slice()), ([face], [caller]) if face == caller)
 }
 
-/// The worker's memory-bearing context callback, shared with its integration
-/// tests. Selection and composition run inside the same post-wait/post-read
-/// scope guard as the production callback; retries keep the parent's policy.
-#[cfg(test)]
-fn memory_context(
-    sessions: Arc<Mutex<Sessions>>,
-    socket: Option<PathBuf>,
-    who: Option<PathBuf>,
-    days: bool,
-    tell: impl Fn(Instant, Option<String>, Option<Option<String>>, String) -> Told + Send + Sync,
-) -> impl Fn(Option<&crate::memory_scope::ScopeLease>, Chosen) -> Told + Send + Sync {
-    memory_context_carried(
-        sessions,
-        socket,
-        who,
-        days,
-        move |now, person, line, memory, _, _| tell(now, person, line, memory),
-    )
-}
-
-/// The by-default name's missing owner, told once (#5139): a lamp whose
-/// setup kept no face, and no typed name, has nobody to name, and every
-/// reply skipped the name with no word in the journal (a tester's lamp-0c4e,
-/// 3 Nov). Said at the first reply with no owner, and again only after one
-/// came back and went (a forget).
-const NO_OWNER: &str =
-    "pai-voice second: no owner: nobody to name by default (PAI_PERSON_NAME_BY_DEFAULT)";
-
-/// Whether [`NO_OWNER`] was said for the owner's absence now.
-#[derive(Default)]
-struct NoOwnerTold(std::sync::atomic::AtomicBool);
-
-impl NoOwnerTold {
-    /// The line to log for a reply with an owner (`owner`) or none:
-    /// [`NO_OWNER`] at the first reply of an absence, else nothing.
-    fn line(&self, owner: bool) -> Option<&'static str> {
-        let told = self.0.swap(!owner, std::sync::atomic::Ordering::AcqRel);
-        (!owner && !told).then_some(NO_OWNER)
-    }
-}
-
-/// [`memory_context`] with `tell` also given the person the line is
-/// carried for as their conversation going on (`ScopeLease::carried_for`,
-/// #4339), for the by-default name alone (`person::someone_else_now`).
-fn memory_context_carried(
-    sessions: Arc<Mutex<Sessions>>,
-    socket: Option<PathBuf>,
-    who: Option<PathBuf>,
-    days: bool,
-    tell: impl Fn(
-        Instant,
-        Option<String>,
-        Option<Option<String>>,
-        String,
-        Option<String>,
-        Option<String>,
-    ) -> Told
-    + Send
-    + Sync,
-) -> impl Fn(Option<&crate::memory_scope::ScopeLease>, Chosen) -> Told + Send + Sync {
-    let compose = move |sessions: &mut Sessions,
-                        scope: Option<&crate::memory_scope::ScopeSnapshot>,
-                        line: Option<Option<String>>,
-                        carried: Option<String>,
-                        named: Option<String>| {
-        let now = Instant::now();
-        // Counted at every ask, before anything can return early: a turn's
-        // second ask (its prepared chat, then its rounds) is never quiet.
-        let quiet = sessions.quiet_long_enough(now);
-        let (opened, person) = sessions.open(who.as_deref(), now);
-        // The note is the turn's own scope's, the room's for a name the eyes
-        // hold with `PAI_PRIVATE_ROOM` off (`ScopeSnapshot::note_person`,
-        // S5); its exchanges stay its person's.
-        let (changed, person, whose) = match scope {
-            None => (opened, person.clone(), person),
-            Some(scope) => {
-                let whose = scope.note_person().map(str::to_owned);
-                (
-                    sessions.told_for(&whose),
-                    scope.person().map(str::to_owned),
-                    whose,
-                )
-            }
-        };
-        // A line held only by a known face's gap is told no one's memory
-        // note: it may not be theirs (the reviewer's P2 on #2449). Its
-        // exchanges, the conversation as it stood, are told as before.
-        let held = scope.is_some_and(crate::memory_scope::ScopeSnapshot::held);
-        let memory = match &socket {
-            _ if held => String::new(),
-            // Every request here is built afresh from the thread and the
-            // session's snapshot: a new session is a fresh context (#2176
-            // row 1b).
-            // After a stop, the next turn opens one, so journalling can go on
-            // (Friday's P1 on #2226). After a quiet, or a person change, the
-            // note is asked again (`remember::told_for_fresh_session`). After
-            // something kept, the same ask, so it's in the run's next turns
-            // (#2540). Never read here, on the worker's loop: asked as the
-            // line began, or as the turn is told, on a thread of its own
-            // ([`Ahead`]), and only taken here.
-            Some(_) if days => {
-                let kept = crate::remember::kept_since_note_peek();
-                let fresh = crate::remember::wants_fresh_session();
-                sessions.taken(changed || quiet || kept, fresh, whose.as_deref())
-            }
-            Some(socket) => crate::remember::told_for_session(socket, 0, whose.as_deref()),
-            None => crate::remember::told_for(whose.as_deref()),
-        };
-        tell(now, person, line, memory, carried, named)
-    };
-    move |lease, chosen| match chosen {
-        Chosen::ByLease => told_while_scope_holds(&sessions, lease, |sessions, scope| {
-            let line = scope.map(|scope| {
-                scope
-                    .person()
-                    .or(lease.and_then(crate::memory_scope::ScopeLease::named_for_reply))
-                    .map(str::to_owned)
-            });
-            let carried = lease
-                .and_then(crate::memory_scope::ScopeLease::carried_for)
-                .map(str::to_owned);
-            let named = known_person_for(lease, Chosen::ByLease);
-            compose(sessions, scope, line, carried, named)
-        }),
-        // Whose the turn is as before; the line's own person, read once
-        // here, only for the typed name.
-        Chosen::ByPresence => {
-            let line = lease
-                .and_then(crate::memory_scope::ScopeLease::scope)
-                .map(|scope| scope.person().map(str::to_owned));
-            let carried = lease
-                .and_then(crate::memory_scope::ScopeLease::carried_for)
-                .map(str::to_owned);
-            told_while_scope_holds(&sessions, None, |sessions, _| {
-                compose(sessions, None, line, carried, None)
-            })
-        }
-    }
-}
-
-/// How a second-route turn's context is chosen: by its line's own lease
-/// (always on a lamp), or by the person counted at the lamp (a test's),
-/// the line's lease then read only for the typed name (#2602). Either way,
-/// the line's own person alone decides the typed name, and no lease is no
-/// name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Chosen {
-    ByLease,
-    ByPresence,
-}
-
-/// Do not hand a context to a prepared or ordinary chat if its authority
-/// changed during the note read. A revoked lease is never the room.
-fn told_while_scope_holds(
-    sessions: &Mutex<Sessions>,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    tell: impl FnOnce(&mut Sessions, Option<&crate::memory_scope::ScopeSnapshot>) -> Told,
-) -> Told {
-    let Ok(mut sessions) = sessions.lock() else {
-        return Told::default();
-    };
-    // A prior context's slow read may have held the lock through this
-    // request's cancellation. Check only after that wait, before any I/O.
-    let scope = lease
-        .and_then(crate::memory_scope::ScopeLease::scope)
-        .cloned();
-    if lease.is_some() && scope.is_none() {
-        return Told::default();
-    }
-    let told = tell(&mut sessions, scope.as_ref());
-    if lease.is_some_and(|lease| lease.scope() != scope.as_ref()) {
-        Told::default()
-    } else {
-        told
-    }
-}
-
-/// Whose the second route's turns are, and the Days note of that person's
-/// run of turns.
-#[derive(Default)]
-struct Sessions {
-    presence: crate::known_faces::Presence,
-    /// Runs of turns opened so far: the Days session number.
-    opened: u64,
-    note: Option<String>,
-    /// When an incomplete note may be asked again: on a line begun after
-    /// it failed, at once after one failure, and after two or more back to
-    /// back no sooner than [`crate::remember::FRESH_RETRY`] from the last
-    /// attempt's start ([`Sessions::retry_due`]).
-    note_retry_at: Option<Instant>,
-    /// Notes failed back to back since the last complete one.
-    failures: u32,
-    /// Spoken lines begun so far ([`Ahead::begin`]), and how many had begun
-    /// when the note last failed: it is asked again only on a later line.
-    lines: u64,
-    failed_on: u64,
-    /// The note's one read, asked ahead as a line began or as a turn is
-    /// told; its answer stands for its scope until a turn takes it, or a
-    /// turn answered for someone else lets it go.
-    asked: Option<NoteAsk>,
-    /// What the cached note was read under ([`crate::remember::NoteStamp`]):
-    /// once the store may have changed since (a forget), it is never told
-    /// again, and the note is asked anew whatever the pacing.
-    note_stamp: Option<crate::remember::NoteStamp>,
-    /// The scope the last answered turn was told in ([`Ahead::ready_now`]):
-    /// a line begun is asked ahead only for it, since a line that is not
-    /// answered must open and close no Days session.
-    answered: Option<Option<String>>,
-    /// The admitted scope the Days note was last asked for.
-    scoped: Option<Option<String>>,
-    /// A change of person seen by [`Sessions::open_ahead`] that the turn's
-    /// notes haven't been opened for yet.
-    unsaid: bool,
-    /// A run of turns ends after
-    /// [`crate::thread::REMEMBERED_FOR`] with none told.
-    reopen_quiet: bool,
-    /// When a turn was last told, for that quiet.
-    last_told: Option<Instant>,
-}
-impl Sessions {
-    fn reopening_after_quiet(reopen_quiet: bool) -> Self {
-        Self {
-            reopen_quiet,
-            ..Self::default()
-        }
-    }
-
-    /// Whether the conversation was quiet long enough before this ask, `now`,
-    /// that it is over and the note is asked again: with the switch, ten
-    /// minutes since the last turn was told. Each ask is counted, so a
-    /// long conversation's turns, and one turn's several asks, are never
-    /// quiet.
-    fn quiet_long_enough(&mut self, now: Instant) -> bool {
-        let last = self.last_told.replace(now);
-        self.reopen_quiet
-            && last.is_some_and(|at| {
-                now.saturating_duration_since(at) >= crate::thread::REMEMBERED_FOR
-            })
-    }
-
-    /// Open the thread for whoever is at the lamp now ([`Thread::opening`]):
-    /// whether that is someone other than the last turn's notes were for,
-    /// and whom.
-    ///
-    /// [`Thread::opening`]: crate::thread::Thread::opening
-    fn open(&mut self, who: Option<&Path>, now: Instant) -> (bool, Option<String>) {
-        let (changed, _, person) = self.opening(who, now);
-        (changed || std::mem::take(&mut self.unsaid), person)
-    }
-
-    /// As [`Sessions::open`], for what is worked out before the turn's
-    /// notes (memory's hits): the face known now, and whose the session is.
-    /// A change it sees is kept for the notes' own `open`, so their Days
-    /// note is still asked anew.
-    fn open_ahead(&mut self, who: Option<&Path>, now: Instant) -> (Option<String>, Option<String>) {
-        let (changed, known, person) = self.opening(who, now);
-        self.unsaid |= changed;
-        (known, person)
-    }
-
-    /// Whether the session changed person, the face known now, and whose
-    /// the session is.
-    fn opening(
-        &mut self,
-        who: Option<&Path>,
-        now: Instant,
-    ) -> (bool, Option<String>, Option<String>) {
-        let known = who
-            .and_then(crate::known_faces::known_now)
-            .map(|name| crate::known_faces::memory_person(&name));
-        let whose = who.and(self.presence.seen(known.clone(), now).map(str::to_owned));
-        let Ok(mut thread) = crate::thread::THREAD.lock() else {
-            return (false, known, None);
-        };
-        if who.is_some() {
-            thread.at_lamp(whose);
-            thread.seen_now(known.clone());
-        }
-        let changed = thread.opening(now);
-        (changed, known, thread.opened_for().map(str::to_owned))
-    }
-
-    /// Whether `person`'s admitted scope differs from the last turn's.
-    fn told_for(&mut self, person: &Option<String>) -> bool {
-        let changed = self.scoped.as_ref() != Some(person);
-        self.scoped = Some(person.clone());
-        if changed {
-            // A held-scope turn can skip the read below. Discard the old
-            // person's cache now so the next admitted turn cannot use it.
-            self.note = None;
-            self.note_stamp = None;
-            self.note_retry_at = None;
-            self.failures = 0;
-        }
-        changed
-    }
-
-    /// Before any note is chosen: a voided read that has ended is let go,
-    /// so it gives back the keep it took (one reader still, while it is
-    /// read); and a cached note the store may have changed under since it
-    /// was read (a forget) is dropped, so the next ask is due whatever the
-    /// retry pacing or a journal resume's backoff say (reviewer-two's P2s on
-    /// #3016).
-    fn tidy(&mut self) {
-        if self
-            .asked
-            .as_ref()
-            .is_some_and(|asked| asked.void && !asked.reading())
-        {
-            self.asked = None;
-        }
-        if self
-            .note_stamp
-            .as_ref()
-            .is_some_and(|stamp| !stamp.current())
-        {
-            eprintln!(
-                "pai-voice second: the memory changed since the note was read: it is asked again"
-            );
-            self.note = None;
-            self.note_stamp = None;
-        }
-    }
-
-    /// A whole turn with its note asked in place, for the tests of when the
-    /// note is asked: its line begun, then the Days note for this run of
-    /// turns, asked anew when the person changes, something is kept, or a
-    /// failed read may be asked again ([`Self::note_due`]), by the rules the
-    /// worker's note asked ahead keeps ([`Ahead`]). Successful empty
-    /// snapshots are cached exactly like populated ones.
-    #[cfg(test)]
-    fn frozen(
-        &mut self,
-        changed: bool,
-        now: Instant,
-        ask: impl FnOnce(u64) -> crate::remember::SessionNote,
-    ) -> String {
-        self.lines += 1;
-        if self.note_due(changed, now) {
-            self.opened += 1;
-            let note = ask(self.opened);
-            self.settle(note, (now, self.lines), false);
-        }
-        self.note.clone().unwrap_or_default()
-    }
-
-    /// Whether the run's note is to be asked now: `changed` (the person or
-    /// the run changed, it was quiet, or something was kept), there is
-    /// none, or a failed one may be asked again.
-    fn note_due(&self, changed: bool, now: Instant) -> bool {
-        changed || self.note.is_none() || self.retry_due(now)
-    }
-
-    /// Whether a failed note may be asked again now: on a line begun after
-    /// it failed, and, once two have failed back to back, no sooner than
-    /// [`crate::remember::FRESH_RETRY`] after the last attempt began. So a
-    /// memory slow once costs one turn its note, and one that is down is
-    /// asked twice a minute, not on every turn.
-    fn retry_due(&self, now: Instant) -> bool {
-        self.lines > self.failed_on && self.note_retry_at.is_some_and(|at| now >= at)
-    }
-
-    /// An attempt at the note begun at `at`, on line `line`, failed:
-    /// incomplete, or `late` (not in by what was left of its 300 ms as the
-    /// line ended), for `cause`, which the journal names by its code only
-    /// (#1693).
-    fn failed(
-        &mut self,
-        (at, line): (Instant, u64),
-        late: bool,
-        cause: crate::remember::NoteCause,
-    ) {
-        self.failures = self.failures.saturating_add(1);
-        self.failed_on = line;
-        let what = if late { "late" } else { "incomplete" };
-        let cause = cause.code();
-        if self.failures == 1 {
-            self.note_retry_at = Some(at);
-            eprintln!(
-                "pai-voice second: memory note {what}; retry on the next turn; cause={cause}"
-            );
-        } else {
-            self.note_retry_at = Some(at + crate::remember::FRESH_RETRY);
-            eprintln!(
-                "pai-voice second: memory note {what} again; retry after {} ms; cause={cause}",
-                crate::remember::FRESH_RETRY.as_millis()
-            );
-        }
-    }
-
-    /// What an attempt begun at `at` gave, kept for the run. An incomplete
-    /// one replaces the note too, so a failed refresh never brings back a
-    /// forgotten fact or another person's note; `counted` when its
-    /// lateness was already counted as a failure.
-    fn settle(&mut self, note: crate::remember::SessionNote, begun: (Instant, u64), counted: bool) {
-        if note.complete {
-            if self.failures > 0 {
-                eprintln!("pai-voice second: memory note retry complete");
-            }
-            self.failures = 0;
-            self.note_retry_at = None;
-        } else if !counted {
-            // A note made incomplete with no cause is one no store gave.
-            let cause = note.cause.unwrap_or(crate::remember::NoteCause::Invalid);
-            self.failed(begun, false, cause);
-        }
-        self.note = Some(note.text);
-        self.note_stamp = None;
-    }
-
-    /// Whose note a turn told in `lease` (its admitted scope; without one,
-    /// the session's, as memory's hits find it, [`Self::open_ahead`]) would
-    /// be, and whether that is someone other than the last turn's: nothing
-    /// for a revoked scope or a line held by a gap, which is told no note.
-    fn whose_note(
-        &mut self,
-        lease: Option<&crate::memory_scope::ScopeLease>,
-        who: Option<&Path>,
-        now: Instant,
-    ) -> Option<(Option<String>, bool)> {
-        match lease {
-            Some(lease) => {
-                let scope = lease.scope().filter(|scope| !scope.held())?;
-                let person = scope.note_person().map(str::to_owned);
-                let changed = self.scoped.as_ref() != Some(&person);
-                Some((person, changed))
-            }
-            None => {
-                let (_, person) = self.open_ahead(who, now);
-                Some((person, self.unsaid))
-            }
-        }
-    }
-
-    /// Ask `person`'s note on a thread of its own when it is due and no
-    /// read is going on: at most one at a time, so a slow memory is never
-    /// asked twice at once. A complete answer already in for them stands,
-    /// however late it came, for [`RETAINED_FOR`], unless something was kept
-    /// since or the store may have changed under it (a forget); an
-    /// incomplete one counts once as a failed attempt and is asked again
-    /// when that may be. `ahead` when a line begins.
-    fn ask_if_due(
-        &mut self,
-        (person, changed): (Option<String>, bool),
-        now: Instant,
-        ask: &AskNote,
-        ahead: bool,
-    ) {
-        self.tidy();
-        if self.asked.as_ref().is_some_and(NoteAsk::reading) {
-            return;
-        }
-        let kept = crate::remember::kept_since_note_peek();
-        let theirs = self
-            .asked
-            .as_ref()
-            .filter(|asked| !asked.void && asked.person == person)
-            .map(|asked| {
-                (
-                    asked.standing(now),
-                    asked.complete(),
-                    asked.current(),
-                    asked.late,
-                    (asked.at, asked.line),
-                )
-            });
-        match theirs {
-            Some((true, _, _, _, _)) if !kept => return,
-            // Read under a generation since passed (a forget): never told,
-            // and the cached note, read before it too, goes with it.
-            Some((_, _, false, _, _)) => {
-                self.asked = None;
-                self.note = None;
-                self.note_stamp = None;
-            }
-            Some((_, false, _, late, begun)) => {
-                let cause = self.asked.take().map(|asked| asked.cause());
-                if !late {
-                    let cause = cause.unwrap_or(crate::remember::NoteCause::Busy);
-                    self.failed(begun, false, cause);
-                }
-            }
-            Some(_) => self.asked = None,
-            None => {}
-        }
-        let quiet = self.reopen_quiet
-            && self.last_told.is_some_and(|at| {
-                now.saturating_duration_since(at) >= crate::thread::REMEMBERED_FOR
-            });
-        if !self.note_due(opens_anew(changed) || quiet || kept, now) {
-            return;
-        }
-        // The read takes the kept mark as it begins, and gives it back if
-        // it is never told (`remember::NoteRead`).
-        self.opened += 1;
-        let begun = (now, self.lines);
-        self.asked = Some(NoteAsk::start(self.opened, person, begun, ask, ahead));
-    }
-
-    /// The Days note a turn is told, taken from what was asked for `person`
-    /// ([`Ahead`]), never read here: the worker's loop builds it. Only an
-    /// answered line's turn, one [`Ahead::ready`] waited for, takes a read
-    /// into the memory's context ([`crate::remember::NoteRead::adopt`]);
-    /// one the store may have changed under since it began (a forget) is let
-    /// go. `due` is the turn's own reason the run's note may not stand: the
-    /// person or the run changed, it was quiet, or something was kept that
-    /// no read has covered; `fresh` when journalling waits for a fresh
-    /// context.
-    fn taken(&mut self, due: bool, fresh: bool, person: Option<&str>) -> String {
-        self.tidy();
-        let unavailable = || crate::remember::SessionNote::unavailable().text;
-        let theirs = self
-            .asked
-            .as_mut()
-            .filter(|asked| !asked.void && asked.person.as_deref() == person);
-        if let Some(asked) = theirs {
-            let begun = (asked.at, asked.line);
-            if asked.waited
-                && let Some(read) = asked.take()
-            {
-                let late = asked.late;
-                self.asked = None;
-                let stamp = read.stamp();
-                let Some(note) = read.adopt() else {
-                    // Counts only: what it held is never told.
-                    eprintln!(
-                        "pai-voice second: memory note let go: the memory changed while it was read; asked again"
-                    );
-                    self.note = None;
-                    self.note_stamp = None;
-                    return unavailable();
-                };
-                self.settle(note, begun, late);
-                self.note_stamp = stamp;
-                return self.note.clone().unwrap_or_default();
-            }
-            if asked.waited {
-                // Not in by what was left of its 300 ms: this turn is told
-                // the note it may (none, when the run's may not stand). The
-                // read goes on: a complete answer is the next turn's, and an
-                // incomplete one is asked again on the next line.
-                if !std::mem::replace(&mut asked.late, true) {
-                    self.failed(begun, true, crate::remember::NoteCause::Timeout);
-                }
-                if due || self.note.is_none() {
-                    self.note = Some(unavailable());
-                    self.note_stamp = None;
-                }
-                return self.note.clone().unwrap_or_default();
-            }
-            // Not taken before the line's end (a chat begun on its early
-            // words, for a line that may not be answered): the turn's own
-            // ask takes it later.
-            if due {
-                self.note = None;
-            }
-            return self.note.clone().unwrap_or_else(unavailable);
-        }
-        if due || fresh || self.note.is_none() {
-            // Nothing asked for them, or what was may hold what was
-            // forgotten: told none, and the next ask is theirs.
-            self.note = None;
-            return unavailable();
-        }
-        // The run's note, or a failed one until it may be asked again.
-        self.note.clone().unwrap_or_default()
-    }
-}
-
-/// How long a note asked ahead may take to read ([`Ahead`]): a turn waits
-/// for no more than what is left of the note's 300 ms from the ask
-/// (`remember::FIRST_READ`), but an answer that comes later, before the line
-/// ends, is still the line's. Two seconds, as the memory gives a client.
-const NOTE_AHEAD_WITHIN: Duration = Duration::from_secs(2);
-
-/// How long a turn waits for a note asked as it is told, not ahead: a run's
-/// first line, or the first after the person changed, has no line's time
-/// to read in. On lamp-4ace (48 h to 25 Oct 16:2x) all 56 such notes came
-/// late against the note's 300 ms, in a median 443 ms and at most 610 ms,
-/// so the first thing asked of a fresh session ("when does the plant need
-/// water?") was answered without what the lamp keeps. A note asked ahead
-/// still waits its 300 ms from the ask, long past by the line's end.
-const NOTE_TOLD_WITHIN: Duration = Duration::from_millis(900);
-
-/// How a Days note is read: its session number, whose (a person's memory
-/// id, or none for the room's), within how long, and whether its follow-up
-/// is read with it, for a turn already answered
-/// ([`crate::remember::DaysClient::read_note_within`]).
-type AskNote =
-    Arc<dyn Fn(u64, Option<&str>, Duration, bool) -> crate::remember::NoteRead + Send + Sync>;
-
-/// An ask's read, held by the ask and, while it reads, by its thread.
-type AskedRead = Arc<Mutex<Option<crate::remember::NoteRead>>>;
-
-/// How long an answered turn waits for its note's follow-up, read only once
-/// the turn is answered ([`Ahead::ready`]): the note's own 300 ms.
-const FOLLOW_UP_WITHIN: Duration = crate::remember::FIRST_READ;
-/// What the wait for it allows beyond that, for its thread to start and
-/// hand the read back.
-const FOLLOW_UP_SLACK: Duration = Duration::from_millis(100);
-
-/// How long a complete answer stands for its person, though no turn has
-/// taken it yet ([`Sessions::ask_if_due`]): the ten quiet minutes after
-/// which a run of turns is over (`thread::REMEMBERED_FOR`).
-const RETAINED_FOR: Duration = crate::thread::REMEMBERED_FOR;
-
-/// One read of the memory's note, on a thread of its own, never the
-/// worker's loop.
-struct NoteAsk {
-    /// Whose note it is: a person's memory id, or none for the room's.
-    person: Option<String>,
-    /// When it was asked: a turn waits from here, at most `FIRST_READ`.
-    at: Instant,
-    /// The line count when it was asked ([`Sessions::lines`]).
-    line: u64,
-    /// The read, once done, not yet told ([`crate::remember::NoteRead`]).
-    /// The thread holds the other reference while it reads.
-    answer: AskedRead,
-    /// Told when the read is done.
-    done: tokio::sync::watch::Receiver<bool>,
-    /// A turn waited for it ([`Ahead::ready`]): not in then, it is late.
-    waited: bool,
-    /// Its lateness was counted as a failed note, once.
-    late: bool,
-    /// Let go when the camera or the microphone closed or opened: never
-    /// told, though while it is still read no other is asked.
-    void: bool,
-    /// Asked as a line began, not as its turn is told.
-    ahead: bool,
-}
-
-impl NoteAsk {
-    fn start(
-        session: u64,
-        person: Option<String>,
-        (now, line): (Instant, u64),
-        ask: &AskNote,
-        ahead: bool,
-    ) -> Self {
-        let answer = Arc::new(Mutex::new(None));
-        let (said, done) = tokio::sync::watch::channel(false);
-        let read = {
-            let (ask, answer, person) = (ask.clone(), answer.clone(), person.clone());
-            move || {
-                let began = Instant::now();
-                let read = ask(session, person.as_deref(), NOTE_AHEAD_WITHIN, !ahead);
-                // Counts and times only, never the note.
-                eprintln!(
-                    "pai-voice second: memory note asked {}; {} in {} ms",
-                    if ahead {
-                        "ahead as the line began"
-                    } else {
-                        "as the turn is told"
-                    },
-                    if read.complete() {
-                        "ready"
-                    } else {
-                        "incomplete"
-                    },
-                    began.elapsed().as_millis()
-                );
-                if let Ok(mut answer) = answer.lock() {
-                    *answer = Some(read);
-                }
-                // Its hold let go before it says it is done: once done, the
-                // read is the ask's alone, so one let go then is dropped at
-                // once and gives back the keep it took before any note is
-                // chosen.
-                drop(answer);
-                let _ = said.send(true);
-            }
-        };
-        // A thread that cannot be started leaves no reader: the note is
-        // then incomplete ([`Self::take`]).
-        if let Err(error) = std::thread::Builder::new()
-            .name("pai-voice-note".into())
-            .spawn(read)
-        {
-            eprintln!("pai-voice second: the memory note could not be asked: {error}");
-        }
-        Self {
-            person,
-            at: now,
-            line,
-            answer,
-            done,
-            waited: false,
-            late: false,
-            void: false,
-            ahead,
-        }
-    }
-
-    /// How long from the ask a turn waits for it: `first` (the note's 300
-    /// ms on the lamp) for one asked ahead, at least [`NOTE_TOLD_WITHIN`]
-    /// for one asked as the turn is told.
-    fn within(&self, first: Duration) -> Duration {
-        if self.ahead {
-            first
-        } else {
-            first.max(NOTE_TOLD_WITHIN)
-        }
-    }
-
-    /// Whether its read is still going on.
-    fn reading(&self) -> bool {
-        Arc::strong_count(&self.answer) > 1 && self.answer.lock().is_ok_and(|note| note.is_none())
-    }
-
-    /// Whether its read is done with a complete note; still being read is
-    /// not.
-    fn complete(&self) -> bool {
-        !self.reading()
-            && self
-                .answer
-                .lock()
-                .is_ok_and(|read| read.as_ref().is_some_and(|read| read.complete()))
-    }
-
-    /// Whether its answer stands for its person at `now`: complete, younger
-    /// than [`RETAINED_FOR`], and with nothing the store keeps changed
-    /// since it began.
-    fn standing(&self, now: Instant) -> bool {
-        self.complete()
-            && now.saturating_duration_since(self.at) < RETAINED_FOR
-            && self
-                .answer
-                .lock()
-                .is_ok_and(|read| read.as_ref().is_some_and(|read| read.current()))
-    }
-
-    /// Whether its read, once done, was read under the store's generation
-    /// now; still being read counts as current.
-    fn current(&self) -> bool {
-        self.answer
-            .lock()
-            .is_ok_and(|read| read.as_ref().is_none_or(|read| read.current()))
-    }
-
-    /// Its read, once done: incomplete when the read ended without one.
-    fn take(&mut self) -> Option<crate::remember::NoteRead> {
-        if self.reading() {
-            return None;
-        }
-        Some(
-            self.answer
-                .lock()
-                .ok()
-                .and_then(|mut read| read.take())
-                .unwrap_or_else(|| crate::remember::NoteRead::failed(Self::NO_READER)),
-        )
-    }
-
-    /// Why a read with no answer is incomplete: no reader had it (its
-    /// thread could not be started).
-    const NO_READER: crate::remember::NoteCause = crate::remember::NoteCause::Busy;
-
-    /// Why its read, once done, is incomplete.
-    fn cause(&self) -> crate::remember::NoteCause {
-        self.answer
-            .lock()
-            .ok()
-            .and_then(|read| read.as_ref().map(crate::remember::NoteRead::cause))
-            .flatten()
-            .unwrap_or(Self::NO_READER)
-    }
-}
-
-/// The second route's memory note asked ahead (lamp-4ace, 22 Oct 17:45: asked
-/// as the line ended, the note held the worker's one thread 300 ms, came
-/// 60 ms after the voice gave up, and wasn't asked again for 30 s). As a
-/// spoken line begins its run's note is asked, when due, on a thread of its
-/// own, but only for the scope the last answered turn was told in: a line
-/// begins before the lamp knows it is for it, and one that is not answered
-/// (someone else's talk in the room) must open and close no Days session.
-/// An answered turn asks for its own scope if that differs. The turn waits
-/// for it off the loop, no longer than what is left of the note's 300 ms
-/// from that ask, and its context only takes it ([`Sessions::taken`]).
-#[derive(Clone)]
-struct Ahead {
-    sessions: Arc<Mutex<Sessions>>,
-    who: Option<PathBuf>,
-    ask: AskNote,
-    /// How long a turn waits for its note from the ask, then for its
-    /// follow-up: the note's 300 ms each on the lamp (`remember::FIRST_READ`,
-    /// [`FOLLOW_UP_WITHIN`]).
-    within: (Duration, Duration),
-}
-
-impl Ahead {
-    /// Asked with the voice's Days client on `socket`.
-    fn reading(sessions: Arc<Mutex<Sessions>>, who: Option<PathBuf>, socket: PathBuf) -> Self {
-        Self::asking(
-            sessions,
-            who,
-            Arc::new(move |session, person, within, follow_up| {
-                crate::remember::fresh_note_read(&socket, session, person, within, follow_up)
-            }),
-        )
-    }
-
-    /// Asked with `ask`, a turn waiting as the lamp's do.
-    fn asking(sessions: Arc<Mutex<Sessions>>, who: Option<PathBuf>, ask: AskNote) -> Self {
-        Self {
-            sessions,
-            who,
-            ask,
-            within: (crate::remember::FIRST_READ, FOLLOW_UP_WITHIN),
-        }
-    }
-
-    /// A turn waits up to `within` for its note from the ask, and as long
-    /// again for its follow-up: for a test on a loaded machine, whose turns
-    /// then wait on the read's own done mark, not on the lamp's 300 ms.
-    #[cfg(test)]
-    fn waiting_up_to(mut self, within: Duration) -> Self {
-        self.within = (within, within);
-        self
-    }
-
-    /// A spoken line begins, its turn told in `lease`: the note asked now
-    /// if it is due and the line is in the scope the last answered turn was
-    /// told in (without a lease, taken to be). Nothing is let go here, and
-    /// nothing is read of who is at the lamp.
-    fn begin(&self, lease: Option<&crate::memory_scope::ScopeLease>, now: Instant) {
-        let Ok(mut sessions) = self.sessions.lock() else {
-            return;
-        };
-        sessions.lines += 1;
-        sessions.tidy();
-        // A read kept from an earlier line waits to be taken by this one's
-        // turn, once it is answered ([`Self::ready_now`]).
-        if let Some(asked) = sessions.asked.as_mut() {
-            asked.waited = false;
-        }
-        let Some(answered) = sessions.answered.clone() else {
-            return;
-        };
-        if let Some(lease) = lease {
-            let Some(scope) = lease.scope().filter(|scope| !scope.held()) else {
-                return;
-            };
-            if scope.note_person() != answered.as_deref() {
-                return;
-            }
-        }
-        sessions.ask_if_due((answered, false), now, &self.ask, true);
-    }
-
-    /// Just before a turn told in `lease` is built, which only an answered
-    /// line is: its scope is the answered one now, the note asked for it if
-    /// it is due and none is (someone else's answer let go), and what to
-    /// wait on, until `FIRST_READ` after that ask began (`within`), or
-    /// [`NOTE_TOLD_WITHIN`] for one asked now ([`NoteAsk::within`]). Reads
-    /// nothing itself.
-    fn ready_now(
-        &self,
-        lease: Option<&crate::memory_scope::ScopeLease>,
-        now: Instant,
-    ) -> Option<(tokio::sync::watch::Receiver<bool>, Instant, AskedRead)> {
-        let mut sessions = self.sessions.lock().ok()?;
-        sessions.tidy();
-        let whose = sessions.whose_note(lease, self.who.as_deref(), now)?;
-        sessions.answered = Some(whose.0.clone());
-        if sessions
-            .asked
-            .as_ref()
-            .is_some_and(|asked| asked.person != whose.0 && !asked.reading())
-        {
-            sessions.asked = None;
-        }
-        let person = whose.0.clone();
-        sessions.ask_if_due(whose, now, &self.ask, false);
-        let asked = sessions
-            .asked
-            .as_mut()
-            .filter(|asked| !asked.void && asked.person == person)?;
-        asked.waited = true;
-        Some((
-            asked.done.clone(),
-            asked.at + asked.within(self.within.0),
-            Arc::clone(&asked.answer),
-        ))
-    }
-
-    /// [`Self::ready_now`], then the wait, on the runtime's timer. A read
-    /// asked as the line began has no follow-up yet: the memory counts an
-    /// offer when it gives one, so it is read only now that the turn is
-    /// answered, off the loop, within [`FOLLOW_UP_WITHIN`] more (reviewer-
-    /// two's P2 on #3016). While it is read the ask counts as being read.
-    async fn ready(self, lease: Option<crate::memory_scope::ScopeLease>) {
-        let Some((mut done, until, answer)) = self.ready_now(lease.as_ref(), Instant::now()) else {
-            return;
-        };
-        let until = tokio::time::Instant::from_std(until);
-        let _ = tokio::time::timeout_at(until, done.wait_for(|done| *done)).await;
-        // Still this turn's to take: not voided by a privacy change, nor its
-        // scope revoked or held, meanwhile. Only then is an offer spent.
-        let scoped = lease
-            .as_ref()
-            .is_none_or(|lease| lease.scope().is_some_and(|scope| !scope.held()));
-        let ours = scoped
-            && self.sessions.lock().is_ok_and(|sessions| {
-                sessions
-                    .asked
-                    .as_ref()
-                    .is_some_and(|asked| !asked.void && Arc::ptr_eq(&asked.answer, &answer))
-            });
-        if !ours {
-            return;
-        }
-        let wanted = answer.lock().ok().and_then(|mut read| {
-            read.as_ref()
-                .is_some_and(crate::remember::NoteRead::wants_follow_up)
-                .then(|| read.take())
-                .flatten()
-        });
-        let Some(mut read) = wanted else {
-            return;
-        };
-        let within = self.within.1;
-        let reading = tokio::task::spawn_blocking(move || {
-            read.follow_up(within);
-            if let Ok(mut slot) = answer.lock() {
-                *slot = Some(read);
-            }
-        });
-        let _ = tokio::time::timeout(within + FOLLOW_UP_SLACK, reading).await;
-    }
-
-    /// The camera or the microphone closed or opened: what was asked
-    /// before is never told.
-    fn forget(&self) {
-        if let Ok(mut sessions) = self.sessions.lock()
-            && let Some(asked) = sessions.asked.as_mut()
-        {
-            if asked.reading() {
-                asked.void = true;
-            } else {
-                sessions.asked = None;
-            }
-        }
-    }
-
-    /// As the engine is given it.
-    fn told_as(self) -> crate::second_provider::NoteAhead {
-        let (begin, ready, forget) = (self.clone(), self.clone(), self);
-        crate::second_provider::NoteAhead {
-            begin: Arc::new(move |lease| begin.begin(lease, Instant::now())),
-            ready: Arc::new(move |lease| Box::pin(ready.clone().ready(lease))),
-            forget: Arc::new(move || forget.forget()),
-        }
-    }
-}
-
-/// The note asked ahead ([`Ahead`]) and the scoped context callback
-/// ([`memory_context`]) as [`serve`] wires them with the Days client and
-/// each turn's own scope, read through `client`, a turn waiting up to
-/// `within` for its note and its follow-up: for the engine's tests of the
-/// note read ahead with `PAI_MEMORY_EVENTS` (#3016 with #3059).
-#[cfg(test)]
-pub(super) fn reading_ahead(
-    client: Arc<crate::remember::DaysClient>,
-    within: Duration,
-) -> (
-    crate::second_provider::NoteAhead,
-    crate::second_provider::ScopedSystem,
-) {
-    let sessions = Arc::new(Mutex::new(Sessions::default()));
-    let ahead = Ahead::asking(
-        sessions.clone(),
-        None,
-        Arc::new(move |session, person, _, follow_up| {
-            client.read_note_within(session, person, false, within, (true, follow_up))
-        }),
-    )
-    .waiting_up_to(within);
-    let socket = Some(PathBuf::from("/unused/the note is asked ahead"));
-    let told = memory_context(sessions, socket, None, true, |_, person, _, note| {
-        system_message(
-            "Synthetic character.\n",
-            None,
-            &note,
-            None,
-            person.as_deref(),
-        )
-    });
-    (
-        ahead.told_as(),
-        Arc::new(move |lease: &crate::memory_scope::ScopeLease| told(Some(lease), Chosen::ByLease)),
-    )
-}
-
-/// Whether this turn's session is opened anew: the person changed, or the
-/// memory wants a fresh context after journalling stopped or a write was
-/// lost (`PAI_MEMORY_JOURNAL_RESUMES`, Friday's P1 on #2226).
-pub(crate) fn opens_anew(changed: bool) -> bool {
-    changed || crate::remember::wants_fresh_session()
-}
-
-/// The system message for a turn begun now, as a Live session opened now
-/// is told its instruction (`crate::thread::Recalling`): the character,
-/// the time and place, the memory note, and the thread in the room the
-/// rest leave it, taken first from `file` if the Live route wrote it since.
-///
-/// With it, the person's last exchanges as messages: up to
-/// [`HISTORY_EXCHANGES`] of the last [`HISTORY_WITHIN`]. A Live session keeps
-/// its own, and "and how many live there?" needs the one before. Taken
-/// from the thread under the same lock as the recall, after the thread's
-/// forgetting and reload, so a forgotten exchange is never given back.
-/// Only `whose` exchanges are given: a person's memory id, or none for the room.
-/// The character and, right after it, the typed name when this turn's
-/// line may be told it (#2602, `crate::person::told_from_bus`): judged on
-/// the line's own person (`line`, from its lease), and nothing when the
-/// line has no lease.
-fn with_typed_name(
-    character: String,
-    name: Option<&str>,
-    bus: Option<&pai_bus::Bus>,
-    line: Option<Option<&str>>,
-) -> String {
-    match line {
-        Some(person) => character + &crate::person::told_from_bus(name, bus, person),
-        None => character,
-    }
-}
-
-pub(crate) fn system_message(
-    character: &str,
-    time: Option<&str>,
-    memory: &str,
-    file: Option<&Path>,
-    whose: Option<&str>,
-) -> Told {
-    system_message_withheld(character, time, memory, file, whose, None)
-}
-
-/// [`system_message`] with the owner's name `withheld` from the
-/// conversation's earlier lines ([`crate::person::without_name`]).
-pub(crate) fn system_message_withheld(
-    character: &str,
-    time: Option<&str>,
-    memory: &str,
-    file: Option<&Path>,
-    whose: Option<&str>,
-    withheld: Option<&str>,
-) -> Told {
-    let told = format!("{character}{}{memory}", time.unwrap_or_default());
-    let (thread, history) = thread_and_history(told.len(), file, whose, withheld);
-    Told {
-        text: told + &thread,
-        after: None,
-        history,
-    }
-}
-
-/// [`system_message`] with what stays told first, as
-/// `PAI_SECOND_STEADY_FIRST=on` asks (#1712, the first builder at 18:56):
-/// `steady`, the character and the skills, as the system message, and
-/// `changing`, the memory note, the time and the room's facts, with the
-/// thread, after the exchanges ([`Told::after`]). A service's prompt cache
-/// then holds the character, the tools and the exchanges from one request
-/// to the next; the time alone changes every minute.
-#[cfg(test)]
-pub(crate) fn steady_first_message(
-    steady: String,
-    changing: &str,
-    file: Option<&Path>,
-    whose: Option<&str>,
-) -> Told {
-    steady_first_message_withheld(steady, changing, file, whose, None)
-}
-
-/// [`steady_first_message`] with the owner's name `withheld` from the
-/// conversation's earlier lines ([`crate::person::without_name`]).
-pub(crate) fn steady_first_message_withheld(
-    steady: String,
-    changing: &str,
-    file: Option<&Path>,
-    whose: Option<&str>,
-    withheld: Option<&str>,
-) -> Told {
-    let (thread, history) =
-        thread_and_history(steady.len() + changing.len(), file, whose, withheld);
-    let after = format!("{changing}{thread}").trim_start().to_owned();
-    Told {
-        text: steady,
-        after: (!after.is_empty()).then_some(after),
-        history,
-    }
-}
-
-/// The thread in the room `used` bytes of the system message leave it,
-/// and the exchanges as messages, both `whose` alone (a person's memory id,
-/// or none for the room), under the thread's one lock; with a name
-/// `withheld`, said in neither.
-pub(crate) fn thread_and_history(
-    used: usize,
-    file: Option<&Path>,
-    whose: Option<&str>,
-    withheld: Option<&str>,
-) -> (String, Vec<Message>) {
-    thread_and_history_told(
-        used,
-        file,
-        whose,
-        withheld,
-        // A person's turn is also told the room's lines of the same
-        // conversation (#4339) and the lines the lamp began itself (#9364),
-        // marked as the room's; never another person's.
-        crate::thread::RoomTold {
-            lines: true,
-            lamps: true,
-        },
-    )
-}
-
-/// What marks a room's exchange given to a person's turn (#4339): what was said in the room, not known to be
-/// theirs.
-pub(crate) const SAID_IN_THE_ROOM: &str = "(said in the room)";
-
-/// [`thread_and_history`] with `room_lines` as given: a
-/// person's history (`whose` some) then takes the room's exchanges of the
-/// same conversation too, marked; the thread's text and the running
-/// summary stay the scope's own, and a turn of the room's is told only
-/// the room's, as ever. The history tells its whole window word for word
-/// whatever the running note holds (#11506); the exchanges the note told
-/// here holds (`crate::thread::Thread::folded`, #6218) are left out of the
-/// thread's text, which also leaves out the exchanges the history tells
-/// ([`crate::thread::Thread::recall_for_leaving_out`]), so each recent
-/// exchange reaches the model once. In memory, under the thread's one
-/// lock: no new read on the reply's path.
-fn thread_and_history_told(
-    used: usize,
-    file: Option<&Path>,
-    whose: Option<&str>,
-    withheld: Option<&str>,
-    room_lines: impl Into<crate::thread::RoomTold>,
-) -> (String, Vec<Message>) {
-    // The lineage of the note told: none when none is, so nothing is left
-    // out for it.
-    thread_and_history_summed(
-        used,
-        file,
-        whose,
-        withheld,
-        room_lines,
-        crate::conversation_summary::told_with_lineage,
-    )
-}
-
-/// With a rich session note (`PAI_MEMORY_NOTE_RICH`, #9389), the most the
-/// second route tells in its system message (the memory note, the running
-/// summary and the thread; the chat history goes as messages outside it,
-/// bounded by its 12 exchanges' caps): its own budget, not
-/// Gemini's instruction cap, so a person's 16 KB note still leaves the
-/// thread room. DeepSeek's context is far larger.
-pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;
-
-/// The second route's budget for what it tells ([`thread_and_history`]):
-/// [`SECOND_TOLD_BYTES`] with a rich note, else, as before,
-/// `pai_gemini::MAX_INSTRUCTION_BYTES`.
-pub(crate) fn told_budget() -> usize {
-    told_budget_for(crate::remember::note_rich_on())
-}
-
-fn told_budget_for(rich: bool) -> usize {
-    if rich {
-        SECOND_TOLD_BYTES
-    } else {
-        pai_gemini::MAX_INSTRUCTION_BYTES
-    }
-}
-
-/// [`thread_and_history_told`] with the scope's running summary and the
-/// lineage of its note from `summary` (as
-/// `crate::conversation_summary::told_with_lineage`, or a test's).
-fn thread_and_history_summed(
-    used: usize,
-    file: Option<&Path>,
-    whose: Option<&str>,
-    withheld: Option<&str>,
-    room_lines: impl Into<crate::thread::RoomTold>,
-    summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
-) -> (String, Vec<Message>) {
-    thread_and_history_in(
-        told_budget().saturating_sub(used),
-        file,
-        whose,
-        withheld,
-        room_lines,
-        summary,
-    )
-}
-
-/// [`thread_and_history_summed`] in `room` bytes, what the budget leaves.
-fn thread_and_history_in(
-    room: usize,
-    file: Option<&Path>,
-    whose: Option<&str>,
-    withheld: Option<&str>,
-    room_lines: impl Into<crate::thread::RoomTold>,
-    summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
-) -> (String, Vec<Message>) {
-    let room_lines: crate::thread::RoomTold = room_lines.into();
-    let now = Instant::now();
-    // The scope's own running summary first, within the room, never
-    // another scope's (`PAI_CONVERSATION_SUMMARY`); a name withheld is
-    // taken out of it as out of the thread.
-    let (summary, note) = summary(whose, now, room);
-    let summary = match withheld {
-        Some(name) if !summary.is_empty() => crate::person::without_name(&summary, name),
-        _ => summary,
-    };
-    let room = room.saturating_sub(summary.len());
-    let (thread, recent) = crate::thread::current(file, |thread| {
-        // The window's exchanges word for word, whatever the note holds
-        // (#11506): the note never takes one out of the history.
-        let recent =
-            thread.recent_for_chat(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, room_lines);
-        // The exchanges the history tells, picked as it picks them, left
-        // out of the thread's text (#6218); the note's left out of it too.
-        let told = match whose {
-            Some(person) if room_lines.lines || room_lines.lamps => {
-                thread.recent_picks_told(person, now, HISTORY_WITHIN, HISTORY_EXCHANGES, room_lines)
-            }
-            _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES),
-        };
-        (
-            thread.recall_for_leaving_out(whose, now, room, note, &told),
-            recent,
-        )
-    })
-    .unwrap_or_default();
-    // The lamp's own lines only (`person::without_name`): its "You: "
-    // lines in the thread, up to the next "Person: ", and its side of each
-    // exchange.
-    let thread = thread.unwrap_or_default();
-    let (thread, recent) = match withheld {
-        None => (thread, recent),
-        Some(name) => (
-            {
-                let mut lamps = false;
-                thread
-                    .split_inclusive('\n')
-                    .map(|line| {
-                        if let Some(lamp) = line.strip_prefix("You: ") {
-                            lamps = true;
-                            format!("You: {}", crate::person::without_name(lamp, name))
-                        } else {
-                            lamps &= !line.starts_with("Person: ");
-                            if lamps {
-                                crate::person::without_name(line, name)
-                            } else {
-                                line.to_owned()
-                            }
-                        }
-                    })
-                    .collect()
-            },
-            recent
-                .into_iter()
-                .map(|exchange| crate::thread::Recent {
-                    lamp: crate::person::without_name(&exchange.lamp, name),
-                    ..exchange
-                })
-                .collect(),
-        ),
-    };
-    (
-        summary + &thread,
-        history_told(
-            recent,
-            BODY_MOVES.load(std::sync::atomic::Ordering::Acquire),
-        ),
-    )
-}
-
 /// Whether the body can move now, as pai-skills judges it before a move
 /// (`pai_skills::body_down`, #6834): `robot/health` said within 15 s with
 /// the body neither missing nor at error or stale, and `body/limits`, if
@@ -13277,52 +7830,6 @@ async fn body_task(bus: pai_bus::Bus) {
             std::sync::atomic::Ordering::Release,
         );
     }
-}
-
-/// `recent` (oldest first) as messages ([`messages_told`]). A down spell
-/// starts at an exchange with a move kept as could not move then
-/// (`second_provider::COULD_NOT_MOVE_THEN`) and lasts until an exchange
-/// with a call that ran; an exchange of the spell answered in words alone
-/// ("I can't dance just now", no call) is told
-/// `second_provider::MOVE_THEN_NOTE` after its words too, as the refused
-/// one is. #8640's row on lamp 16345: after a few such refusals the model
-/// copied the words-only answers and never called `dance` again once the
-/// body was up (0 of 20 dances). With such a refusal kept and the body
-/// able to move now (`moves_now`, [`BODY_MOVES`]), the history ends with
-/// `second_provider::MOVES_AGAIN_NOTE`, on each request while it is kept,
-/// as the move-then notes are: the row's next run still got 0 of 10, the
-/// model answering "my arm and head are stuck" with nothing telling it the
-/// body was back.
-fn history_told(recent: Vec<crate::thread::Recent>, moves_now: bool) -> Vec<Message> {
-    use crate::second_provider::{
-        COULD_NOT_MOVE_THEN, FAILED_THEN, MOVE_THEN_NOTE, MOVES_AGAIN_NOTE,
-    };
-    let mut down = false;
-    let mut was_down = false;
-    let mut told: Vec<Message> = recent
-        .into_iter()
-        .flat_map(|exchange| {
-            let words_only = exchange.calls.is_empty();
-            let refused = exchange
-                .calls
-                .iter()
-                .any(|call| call.result == Some(COULD_NOT_MOVE_THEN));
-            let ran = exchange.calls.iter().any(|call| {
-                call.result != Some(FAILED_THEN) && call.result != Some(COULD_NOT_MOVE_THEN)
-            });
-            let mut told = messages_told(exchange);
-            if down && words_only {
-                told.push(Message::system(MOVE_THEN_NOTE.to_owned()));
-            }
-            down = refused || (down && !ran);
-            was_down |= refused;
-            told
-        })
-        .collect();
-    if was_down && moves_now {
-        told.push(Message::system(MOVES_AGAIN_NOTE.to_owned()));
-    }
-    told
 }
 
 /// What a text's answer (#1673) is told, and how its functions run. It is
@@ -13472,114 +7979,6 @@ pub(super) fn keep_heard(
     );
 }
 
-/// One exchange as chat messages. A request the lamp was given in writing
-/// goes as a system note, never as words a person said; nothing is sent
-/// for a person who said nothing.
-/// A room's exchange given to a person's turn (`PAI_CONVERSATION_ROOM_LINES_TOLD`)
-/// has its words marked [`SAID_IN_THE_ROOM`], or with none, a note before
-/// the lamp's.
-#[cfg(test)]
-fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
-    messages_told(exchange)
-}
-
-/// [`messages`], with the functions its turn ran told before the lamp's
-/// words ([`messages_marked`]).
-pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
-    messages_marked(exchange, None)
-}
-
-/// What a kept call is answered in the history: its result was not kept,
-/// and nothing in it is made up.
-pub(crate) const KEPT_CALL_RESULT: &str = "(done earlier; its result was not kept)";
-
-/// [`messages`], with `cut` told right after the lamp's words when given.
-/// An exchange whose turn ran functions is told as it went, its calls and
-/// then its words, not as words alone (lamp build 9699: "Lamp, you're a
-/// bit loud." answered "Turning myself down a step." with no `volume_down`
-/// call, 4 of 14 action lines, the history the model copied showing every
-/// earlier action as an ask answered in words only). Its calls come before
-/// the lamp's words: an assistant message with the calls (each with the
-/// arguments it was kept with, `second_provider::kept_args`; no words),
-/// each call's result as [`KEPT_CALL_RESULT`], or a service write's status
-/// ([`crate::thread::KeptCall::result`]), as a chat round with calls
-/// goes. The person's words, or the note, stay first. A call kept as
-/// failed then (`second_provider::FAILED_THEN`) is not told as a call: a
-/// note after the lamp's words says it failed that one try
-/// (`second_provider::failed_then_note`).
-fn messages_marked(mut exchange: crate::thread::Recent, cut: Option<&str>) -> Vec<Message> {
-    let mut messages = Vec::with_capacity(3);
-    if let Some(written) = exchange.written {
-        messages.push(Message::system(format!(
-            "(A note you were given in writing, not words anyone said: {written})"
-        )));
-    }
-    if !exchange.person.is_empty() {
-        messages.push(Message::user(if exchange.room {
-            format!("{SAID_IN_THE_ROOM} {}", exchange.person)
-        } else {
-            exchange.person
-        }));
-    } else if exchange.room {
-        messages.push(Message::system(SAID_IN_THE_ROOM.to_owned()));
-    }
-    // Calls kept as failed then are told only as a note after the words
-    // (`second_provider::failed_then_note`), never as calls.
-    let (failed, calls): (Vec<_>, Vec<_>) = std::mem::take(&mut exchange.calls)
-        .into_iter()
-        .partition(|call| {
-            call.result == Some(crate::second_provider::FAILED_THEN)
-                || call.result == Some(crate::second_provider::COULD_NOT_MOVE_THEN)
-        });
-    // A move the body was down for is told as that moment only (#8640).
-    let (moved, failed): (Vec<_>, Vec<_>) = failed
-        .into_iter()
-        .partition(|call| call.result == Some(crate::second_provider::COULD_NOT_MOVE_THEN));
-    let failed_note = (!failed.is_empty()).then(|| {
-        let names: Vec<&str> = failed.iter().map(|call| call.name.as_str()).collect();
-        crate::second_provider::failed_then_note(&names)
-    });
-    let moved_note = (!moved.is_empty()).then(|| crate::second_provider::MOVE_THEN_NOTE.to_owned());
-    exchange.calls = calls;
-    if !exchange.calls.is_empty() {
-        let results: Vec<&str> = exchange
-            .calls
-            .iter()
-            .map(|call| call.result.unwrap_or(KEPT_CALL_RESULT))
-            .collect();
-        let calls: Vec<crate::second_provider::net::ToolCall> = exchange
-            .calls
-            .into_iter()
-            .map(|call| crate::second_provider::net::ToolCall {
-                id: call.id,
-                name: call.name,
-                args: call.args,
-                extra: None,
-            })
-            .collect();
-        messages.push(Message::assistant_calls(None, &calls));
-        messages.extend(
-            calls
-                .into_iter()
-                .zip(results)
-                .map(|(call, result)| Message::tool(call.id, result)),
-        );
-    }
-    messages.push(Message::assistant(exchange.lamp));
-    // A cut answer kept as heard, marked where it stopped, so "go on" picks
-    // up from there (`PAI_CUT_IN_TOLD`).
-    messages.extend(cut.map(Message::system));
-    messages.extend(failed_note.map(Message::system));
-    messages.extend(moved_note.map(Message::system));
-    messages
-}
-
-/// Exchanges given to the chat as messages, and for how long since each.
-/// Twelve and ten minutes (#1693, a long talk's quiz rules left the old six
-/// and 300 s); the thread keeps that many ([`crate::thread`]).
-pub const HISTORY_EXCHANGES: usize = 12;
-pub const HISTORY_WITHIN: Duration = Duration::from_secs(600);
-
 /// A piece of the lamp's words of `request` that skips the thread
 /// (`guard`), journalled while a skill's yes waits (#6715): such words
 /// never count toward its say-back. The empty last piece says nothing.
@@ -13640,22 +8039,11 @@ pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
 /// [`keep`] for a request's admitted scope (`lease`). With `held`
 /// (`PAI_SAID_AS_HEARD`), an answer's hand-on to memory at its turn's end is
 /// held until it is known how much of it was heard.
-#[cfg(test)]
 fn keep_scoped(
     event: &ProviderOutput,
     file: Option<&Path>,
     lease: Option<&crate::memory_scope::ScopeLease>,
     held: Option<&mut crate::said_as_heard::HeldHandOn>,
-) {
-    keep_routed(event, file, lease, held, RouteFlags::default());
-}
-
-fn keep_routed(
-    event: &ProviderOutput,
-    file: Option<&Path>,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    held: Option<&mut crate::said_as_heard::HeldHandOn>,
-    route: RouteFlags,
 ) {
     if lease.is_some_and(|lease| !lease.is_current()) {
         return;
@@ -13704,16 +8092,6 @@ fn keep_routed(
                 skipped(*request, "a forget's answer", text);
                 return;
             }
-            // The make's opening, the lamp's own or the model's same words,
-            // is said but never the thread's: the model copied it from
-            // there and claimed makes done with no call (lamp-9adf, 18 Nov,
-            // #7554; [`crate::make_skill_agent::is_opening`]).
-            // An agent can say the same words as part of its actual answer.
-            let agent = route.chat == Some(ChatRoute::Agent);
-            if !agent && crate::make_skill_agent::is_opening(text) {
-                skipped(*request, "the make's opening", text);
-                return;
-            }
             // Sentences come trimmed, those after the first with a space
             // before; the thread joins its pieces as given. The empty last
             // piece says the words are over and adds none.
@@ -13742,7 +8120,7 @@ fn keep_routed(
                             now,
                             scope.person(),
                             lease.named_for_conversation(),
-                            agent,
+                            true,
                         );
                         // A held or carried line is told in the thread,
                         // never folded into a summary or talk note.
@@ -13750,7 +8128,7 @@ fn keep_routed(
                             thread.held_for(*request);
                         }
                     }
-                    None => thread.lamp_reply(*request, &text, now, agent),
+                    None => thread.lamp_reply(*request, &text, now, true),
                 }
                 // A care turn's exchange too (`PAI_CARE_LINE`, the safety
                 // read's P1 on #7752): kept for the talk going on, never
@@ -13943,38 +8321,12 @@ fn next_output(engine: &mut Engine) -> Option<ProviderOutput> {
     event
 }
 
-/// Run the engine as a provider worker until Stop. Readiness is the
-/// fixture's: `Ready`, then one `ProviderLink` Ready on the control plane.
-/// The services are not probed first: a service that cannot be reached
-/// fails that turn. With `probe_targets` (the lamp's only voice, #1844) a
-/// turn failed on the network checks whether any of them answers, and none
-/// answering is the link Unavailable until a check every 30 s finds one
-/// (`link.rs`); without, the link stays Ready, as a standby's always has.
-pub async fn run(
-    channels: WorkerChannels,
-    boot: BootId,
-    engine: Engine,
-    thread: Option<PathBuf>,
-    probe_targets: Option<Vec<String>>,
-) -> io::Result<()> {
-    run_routed(
-        channels,
-        boot,
-        engine,
-        thread,
-        probe_targets,
-        RouteFlags::default(),
-    )
-    .await
-}
-
-async fn run_routed(
+pub(crate) async fn run(
     mut channels: WorkerChannels,
     boot: BootId,
     mut engine: Engine,
     thread: Option<PathBuf>,
     probe_targets: Option<Vec<String>>,
-    route: RouteFlags,
 ) -> io::Result<()> {
     let started_us = monotonic_us();
     channels.control.send(WorkerEvent::Ready)?;
@@ -14076,12 +8428,7 @@ async fn run_routed(
                 // first read to `submit` if that is ever seen.
                 let lamp_line = engine.lamp_line_owner(&command);
                 if let Ok(mut thread) = crate::thread::THREAD.lock() {
-                    keep_written(
-                        &mut thread,
-                        &command,
-                        engine.scopes_context(),
-                        lamp_line.as_deref(),
-                    );
+                    keep_written(&mut thread, &command, true, lamp_line.as_deref());
                 }
                 // What was played of an answer this line, or the Stop
                 // before it, cut is the lamp's words of it, before the
@@ -14120,16 +8467,12 @@ async fn run_routed(
         if pending.is_none() {
             pending = next_output(&mut engine);
             if let Some(event) = &pending {
-                let lease = engine
-                    .scopes_context()
-                    .then(|| engine.memory_lease())
-                    .flatten();
-                keep_routed(
+                let lease = engine.memory_lease();
+                keep_scoped(
                     event,
                     thread.as_deref(),
                     lease.as_ref(),
                     holding.then_some(&mut held),
-                    route,
                 );
                 // Whom the lamp answered, for a known face's held gap: as
                 // its answer ends playing, not as its turn completes, which
@@ -14178,13 +8521,9 @@ async fn run_routed(
 
 /// Whether the output the worker holds waiting for credit (`pending`) still
 /// goes once requests up to `retired_through` are retired: one of a retired
-/// request is dropped, except a carried look's end (`LookCarried`), which
-/// must reach the coordinator so it never sends that look on after the line
-/// (the independent re-review's P3 on #9756). Held, it blocks later output,
-/// so it reaches the coordinator before the newer line's end.
+/// request is dropped.
 fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
-    super::look_settled(event)
-        || output_request(event).is_none_or(|request| request > retired_through)
+    output_request(event).is_none_or(|request| request > retired_through)
 }
 
 #[cfg(test)]
@@ -14192,34 +8531,37 @@ mod route_checks;
 
 #[cfg(test)]
 mod tests {
-    /// Reviewer 4 on #11323: a turn's memory search whose work begins only
-    /// after the turn's instant has passed (the blocking pool busy) ends at
-    /// that instant, so it is let go at once, never given a fresh first
-    /// round from its late start; with no instant set (a look's turn),
-    /// `CUE_AFTER` from its start.
-    #[test]
-    fn a_turns_search_begun_late_keeps_the_turns_end() {
-        use std::time::{Duration, Instant};
-        let within = crate::second_provider::CUE_AFTER;
-        let passed = Instant::now()
-            .checked_sub(Duration::from_millis(50))
-            .unwrap();
-        let started = Instant::now();
-        assert_eq!(
-            super::turn_searches_until(Some(passed), started, within),
-            passed
-        );
-        assert_eq!(
-            super::turn_searches_until(None, started, within),
-            started + within
-        );
-    }
 
     /// #8772 (lamp-74ff, 26 Nov, a doubling game): after "Twenty-four. Your
     /// turn." the owner's "Sixty four." was held as stray words. With
     /// `PAI_SHORT_REPLIES_CARRY` it carries; off, as before; a stop over the
     /// lamp's answer is never held; a line with a sign of its own is not
     /// `alone` and was never held.
+    /// pai-name's hearing of the name as a line began is kept for that
+    /// request, and a hearing later in the line is not.
+    #[test]
+    fn a_name_heard_as_the_line_began_is_known() {
+        use crate::room_told::Room;
+        let signs = |names: Vec<(u64, f32)>| super::Signs {
+            room: Room::Quiet,
+            going_on: false,
+            lamp_asked: false,
+            turned: None,
+            names,
+            near: false,
+            continues_from: None,
+            soft_lead_us: 0,
+        };
+        let line = (10_000_000, 12_000_000);
+        let heard = crate::called::LEAST_SCORE;
+        let mut heeding = super::Heeding::new(false, false, None, None);
+        heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
+        assert!(heeding.name_led_for(4), "heard as it began");
+        heeding.note_the_name(5, line, &signs(vec![(11_500_000, heard)]));
+        assert!(!heeding.name_led_for(5), "not as it began");
+        assert!(!heeding.name_led_for(4), "the last request judged only");
+    }
+
     #[test]
     fn with_short_replies_carry_a_word_or_two_in_the_conversation_is_not_held() {
         assert!(!super::lone_words_held(true, true, "Sixty four.", false));
@@ -14247,329 +8589,10 @@ mod tests {
         assert!(kept.ends_with(crate::remember::OBSERVE_KEPT));
     }
 
-    /// #5139 (a tester's lamp-0c4e, 3 Nov): with no owner the by-default
-    /// name was skipped with no word. Told once, at the first reply with no
-    /// owner; not on the next, nor with an owner; once more after an owner
-    /// came back and went.
-    #[test]
-    fn no_owner_is_logged_once_per_absence() {
-        let told = super::NoOwnerTold::default();
-        assert_eq!(told.line(false), Some(super::NO_OWNER));
-        assert!(super::NO_OWNER.contains("no owner: nobody to name by default"));
-        assert_eq!(told.line(false), None);
-        assert_eq!(told.line(true), None);
-        assert_eq!(told.line(true), None);
-        assert_eq!(told.line(false), Some(super::NO_OWNER));
-        assert_eq!(told.line(false), None);
-        let owned = super::NoOwnerTold::default();
-        assert_eq!(owned.line(true), None);
-    }
-
     /// These synchronous fixtures backdate events by up to 400 seconds.
     /// Heeding and its inputs share this epoch, independent of host uptime.
     fn clock_with_history() -> crate::scenario_clock::Scope {
         crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 600_000_000).unwrap()
-    }
-
-    /// The reviewer's P2 on #3050: with scoped context off, the owner's
-    /// turn, then the known answer gone and one unknown face in view. The
-    /// session is still counted for the owner (their sticky presence, 30 s),
-    /// but the typed name follows the visitor's own lease, the room's, so
-    /// the visitor's request carries none; with scoped context on, the
-    /// same. The owner's own lease is told it either way, and a turn with
-    /// no lease is told none.
-    #[test]
-    fn reviewer_second_owner_name_does_not_follow_sticky_person_to_unknown_face() {
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        use std::sync::{Arc, Mutex};
-        let _one = crate::provider_worker::tests::one_thread();
-        let root = std::path::PathBuf::from(format!("/tmp/lpk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                pai_msgs::Faces::TOPIC,
-                &pai_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let mut one_face = || {
-            eyes.publish_json(
-                crate::scenario_clock::monotonic_us(),
-                &pai_msgs::Faces {
-                    faces: vec![pai_msgs::Face {
-                        pitch: None,
-                        looking: None,
-                        id: "f".into(),
-                        xmin: 0.4,
-                        ymin: 0.0,
-                        xmax: 0.7,
-                        ymax: 0.3,
-                        confidence: 0.9,
-                        yaw: None,
-                        facing: None,
-                        speaking: None,
-                        follows: None,
-                    }],
-                },
-            )
-            .unwrap();
-        };
-        let name = "Example Name";
-        let who = root.join("who.sock");
-        let known = crate::known_faces::known_of(&who);
-        let told_for = super::memory_context(
-            Arc::new(Mutex::new(super::Sessions::default())),
-            None,
-            Some(who),
-            false,
-            move |_, person, line, memory| {
-                super::system_message(
-                    &super::with_typed_name(
-                        "You are a lamp.".into(),
-                        Some(name),
-                        Some(&bus),
-                        line.as_ref().map(Option::as_deref),
-                    ),
-                    None,
-                    &memory,
-                    None,
-                    person.as_deref(),
-                )
-            },
-        );
-        let scope = |request: u64, snapshot: ScopeSnapshot| {
-            RequestScope::new(
-                RequestKey {
-                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
-                    session: 1,
-                    request,
-                },
-                snapshot,
-            )
-        };
-        let modes = [super::Chosen::ByPresence, super::Chosen::ByLease];
-        // The owner's turn: their known face, alone in view.
-        crate::eyes_known::text(&known, name);
-        one_face();
-        let owner = scope(1, ScopeSnapshot::of(name));
-        for mode in modes {
-            let told = told_for(Some(&owner.lease()), mode).text;
-            assert!(told.contains(name), "the owner, {mode:?}: {told}");
-        }
-        // They go; a face the lamp doesn't know is in view, within 30 s.
-        crate::eyes_known::nobody(&known);
-        one_face();
-        let visitor = scope(2, ScopeSnapshot::room());
-        for mode in modes {
-            let told = told_for(Some(&visitor.lease()), mode).text;
-            assert!(!told.contains(name), "the visitor, {mode:?}: {told}");
-        }
-        // No lease at all: no name.
-        let told = told_for(None, super::Chosen::ByPresence).text;
-        assert!(!told.contains(name), "no lease: {told}");
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// El's P2 on #3050, the second route's counterpart of the Live one:
-    /// an empty quiet room's turn, then an unknown face's on the same room
-    /// thread. Neither request carries the typed name, so no reply in the
-    /// room's thread can carry it either; the owner's own face, alone in
-    /// view, is told it (the control).
-    #[test]
-    fn an_empty_rooms_turn_then_an_unknown_faces_carry_no_typed_name() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let root = std::path::PathBuf::from(format!("/tmp/lps-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                pai_msgs::Faces::TOPIC,
-                &pai_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let mut room = crate::bus_out::RoomOut::on(&root).unwrap();
-        room.tell(crate::room_told::Room::Quiet, 1_000_000);
-        let mut look = |faces: usize| {
-            eyes.publish_json(
-                crate::scenario_clock::monotonic_us(),
-                &pai_msgs::Faces {
-                    faces: (0..faces)
-                        .map(|_| pai_msgs::Face {
-                            pitch: None,
-                            looking: None,
-                            id: "f".into(),
-                            xmin: 0.4,
-                            ymin: 0.0,
-                            xmax: 0.7,
-                            ymax: 0.3,
-                            confidence: 0.9,
-                            yaw: None,
-                            facing: None,
-                            speaking: None,
-                            follows: None,
-                        })
-                        .collect(),
-                },
-            )
-            .unwrap();
-        };
-        let name = "Example Name";
-        let owner = crate::known_faces::memory_person(name);
-        let turn = |person: Option<&str>| {
-            let told = super::system_message(
-                &super::with_typed_name(
-                    "You are a lamp.".into(),
-                    Some(name),
-                    Some(&bus),
-                    Some(person),
-                ),
-                None,
-                "",
-                None,
-                person,
-            );
-            let steady = super::steady_first_message(
-                super::with_typed_name(
-                    "You are a lamp.".into(),
-                    Some(name),
-                    Some(&bus),
-                    Some(person),
-                ),
-                "",
-                None,
-                person,
-            );
-            format!(
-                "{}{:?}{}{:?}",
-                told.text, told.history, steady.text, steady.after
-            )
-        };
-        // Nobody in view, the room quiet: the room's turn.
-        look(0);
-        let empty = turn(None);
-        assert!(!empty.contains(name), "{empty}");
-        // Then a face the lamp doesn't know, still the room's.
-        look(1);
-        let visitor = turn(None);
-        assert!(!visitor.contains(name), "{visitor}");
-        // The owner's own face: told.
-        let owners = turn(Some(&owner));
-        assert!(owners.contains(name), "{owners}");
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// The reviewer on #2218 (P3 2): a skill's look is taken only with the
-    /// switch exactly `on` and a full look; nothing else turns it on.
-    #[test]
-    fn a_skills_look_needs_the_switch_on_and_a_full_look() {
-        assert!(super::takes_skill_looks(Some("on"), true));
-        for switch in [None, Some(""), Some("On"), Some("1"), Some("off")] {
-            assert!(!super::takes_skill_looks(switch, true), "{switch:?}");
-        }
-        assert!(!super::takes_skill_looks(Some("on"), false));
-    }
-
-    /// #1712's map, item 6: the air's note is due after ten minutes of a
-    /// stuffy room, never in a busy one, spent only once its request's
-    /// answer is heard (a line cut short before any word keeps it; the
-    /// reviewer's P3 on #1960), and not again within three hours.
-    #[test]
-    fn the_airs_note_is_given_once_when_due() {
-        // An hour ahead of the monotonic clock, so eleven minutes before now
-        // is a time on it even on a runner up for less: from the clock itself,
-        // the note was never due there (probe run 39538962883, #1569 row 64).
-        fn clock() -> u64 {
-            monotonic_us() + 3_600_000_000
-        }
-        let air = Arc::new(Mutex::new(crate::air_told::AirTold::default()));
-        let busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let room_busy = busy.clone();
-        let (note, heard) = super::air_noting(
-            air.clone(),
-            move |_| room_busy.load(std::sync::atomic::Ordering::Relaxed),
-            clock,
-        );
-        let now = clock();
-        air.lock()
-            .unwrap()
-            .seen(true, Some(1180), now.saturating_sub(5 * 60_000_000));
-        assert_eq!(note(1), None, "stuffy five minutes: not yet");
-        air.lock().unwrap().seen(false, None, now);
-        air.lock()
-            .unwrap()
-            .seen(true, Some(1180), now.saturating_sub(11 * 60_000_000));
-        // Due, but the room is busy: not said, and not counted as told
-        // (Fourth's case, from #1978).
-        busy.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(note(2), None, "never in a busy room");
-        busy.store(false, std::sync::atomic::Ordering::Relaxed);
-        let said = note(3).expect("due once the room is not busy");
-        assert!(said.contains("1200"), "{said}");
-        // Request 3 cut short before any word: its note isn't spent.
-        heard(99);
-        assert!(note(4).is_some(), "not heard: still due for the next");
-        heard(4);
-        assert_eq!(note(5), None, "heard once: told");
-        heard(4);
-        assert_eq!(note(6), None, "and not again");
-        // Two given it before the first's answer plays (the reviewer's P3 on
-        // #2083): the earlier one's answer heard still spends it.
-        let air = Arc::new(Mutex::new(crate::air_told::AirTold::default()));
-        let (note, heard) = super::air_noting(air.clone(), |_| false, clock);
-        air.lock()
-            .unwrap()
-            .seen(true, Some(1180), now.saturating_sub(11 * 60_000_000));
-        assert!(note(7).is_some() && note(8).is_some(), "due for both");
-        heard(7);
-        assert_eq!(note(9), None, "the earlier one's answer spent it");
-    }
-
-    /// #9608: beside every request, busy room or not, the line of how the
-    /// air is now follows the once-in-three-hours note, and hearing an
-    /// answer spends only that note.
-    #[test]
-    fn the_air_now_is_told_beside_every_request_after_the_note() {
-        fn clock() -> u64 {
-            monotonic_us() + 3_600_000_000
-        }
-        fn wall() -> u64 {
-            1_800_000_000_000
-        }
-        let air = Arc::new(Mutex::new(crate::air_told::AirTold::default()));
-        let (note, heard) = super::air_noting(air.clone(), |_| false, clock);
-        let note = super::with_air_now(note, air.clone(), wall);
-        let cant = note(1).unwrap();
-        assert!(cant.contains("can't feel the air"), "{cant}");
-        let mut stuffy = air.lock().unwrap();
-        stuffy.seen(true, Some(1_400), clock().saturating_sub(11 * 60_000_000));
-        let reading = pai_msgs::AirState {
-            pm1_0: Some(3.0),
-            pm2_5: Some(4.0),
-            pm4_0: Some(4.0),
-            pm10: Some(5.0),
-            humidity: Some(40.0),
-            temperature: Some(36.0),
-            co2_ppm: Some(1_400),
-            feel: pai_msgs::AirFeel::Stuffy,
-        };
-        stuffy.now_read((Some((reading, wall() - 5_000)), None));
-        drop(stuffy);
-        let both = note(2).unwrap();
-        assert!(
-            both.contains("stuffy for about 11 minutes")
-                && both.ends_with("is a bit stuffy now. If asked how the air is, say so in one short, casual sentence, with no numbers, units or sensor names.)"),
-            "{both}"
-        );
-        heard(2);
-        let after = note(3).unwrap();
-        assert!(
-            !after.contains("minutes") && after.contains("a bit stuffy now"),
-            "{after}"
-        );
     }
 
     #[test]
@@ -17301,27 +11324,6 @@ mod tests {
         assert!(!super::lamp_just_asked(&thread, 2, now));
     }
 
-    /// Each fact as a Live session is told it; the session fact only with
-    /// no conversation going on, the room only when known.
-    #[test]
-    fn the_facts_are_the_live_routes_own() {
-        use crate::room_told::Room;
-        assert_eq!(super::facts(false, None), "");
-        assert_eq!(super::facts(false, Some(Room::Unknown)), "");
-        assert_eq!(
-            super::facts(true, Some(Room::Busy)),
-            format!(
-                "\n\n{}\n\n{}",
-                crate::session_fact::FACT,
-                crate::room_told::BUSY
-            )
-        );
-        assert_eq!(
-            super::facts(false, Some(Room::Quiet)),
-            format!("\n\n{}", crate::room_told::QUIET)
-        );
-    }
-
     /// A request going on from the one begun just before it, the same
     /// utterance after the lamp ended it early (`continues`), keeps what the
     /// rule knew of it when the rule judged that one: "Hey Lamp, what" then
@@ -17494,17 +11496,6 @@ mod tests {
 
     use super::*;
 
-    /// #10683: the route's real declare offers `stay_quiet` beside what it
-    /// wraps; only `withheld` keeps it from every turn but a moment's.
-    #[test]
-    fn the_spoken_declare_offers_stay_quiet() {
-        let declare = with_stay_quiet(Arc::new(Vec::new));
-        let names: Vec<String> = declare().into_iter().map(|tool| tool.name).collect();
-        assert_eq!(names, [crate::say::STAY_QUIET]);
-        assert!(!super::super::withheld(None, true).contains(&crate::say::STAY_QUIET));
-        assert!(super::super::withheld(None, false).contains(&crate::say::STAY_QUIET));
-    }
-
     /// lamp-c0a4 on #2449 (17:31): the held gap's window is measured from
     /// when the lamp's answer ends playing, not from its turn completing,
     /// which comes about as its first sound goes out.
@@ -17533,418 +11524,6 @@ mod tests {
     }
     use crate::second_provider::{Listener, Services, net};
 
-    /// #1712, the first builder at 18:56: in the `few` probe arm a
-    /// spoken turn's request is given its few functions and one that names
-    /// the rest; once the model has called it, every function. The memory's
-    /// remember, recall and forget are among the few (the first builder at
-    /// 00:34 on #1722); forgetting everything stays behind it.
-    #[test]
-    fn a_spoken_turn_is_given_its_few_functions_and_the_rest_behind_one() {
-        let tool = |name: &str| pai_gemini::Tool {
-            name: name.into(),
-            description: "A function.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let declared: Vec<_> = [
-            "not_for_me",
-            "the_time",
-            "remember",
-            "recall",
-            "forget",
-            "forget_everything",
-            "light_on",
-            "volume_up",
-            "set_timer",
-            "start_agent_task",
-            "remember_my_face",
-            "use_skill",
-            "web_search",
-            "take_a_look",
-        ]
-        .map(tool)
-        .into();
-        let names = |tools: &[pai_gemini::Tool]| -> Vec<String> {
-            tools.iter().map(|tool| tool.name.clone()).collect()
-        };
-        let asked = [
-            Message::system("You are a lamp."),
-            Message::user("Lights on."),
-        ];
-        let given = few_tools(declared.clone(), &asked);
-        assert_eq!(
-            names(&given),
-            [
-                "not_for_me",
-                "remember",
-                "recall",
-                "forget",
-                "light_on",
-                "volume_up",
-                "set_timer",
-                "start_agent_task",
-                "use_skill",
-                "web_search",
-                "take_a_look",
-                MORE
-            ]
-        );
-        assert!(
-            given[11].description.starts_with(
-                "Your other functions, not given to you yet: the_time, forget_everything, remember_my_face. "
-            ),
-            "{}",
-            given[11].description
-        );
-        // Called: the next round has every one, as declared.
-        let mut after = asked.to_vec();
-        after.push(Message::assistant_calls(
-            None,
-            &[net::ToolCall {
-                id: "c1".into(),
-                name: MORE.into(),
-                args: serde_json::json!({}),
-                extra: None,
-            }],
-        ));
-        after.push(Message::tool("c1", MORE_GIVEN));
-        assert_eq!(few_tools(declared.clone(), &after), declared);
-        // Nothing to put behind it: no such function.
-        let few: Vec<_> = declared
-            .iter()
-            .filter(|tool| given_at_once(&tool.name))
-            .cloned()
-            .collect();
-        assert_eq!(few_tools(few.clone(), &asked), few);
-        // A note that names a function behind it is given that one at
-        // once, setup's step still among them; the rest stay behind it.
-        let noted = [
-            Message::system("You are a lamp."),
-            Message::system(crate::onboarding::WHO_NOTE),
-            Message::user("I'm Ana."),
-        ];
-        let given = names(&few_tools(declared.clone(), &noted));
-        assert!(
-            given.iter().any(|name| name == "remember_my_face"),
-            "{given:?}"
-        );
-        assert!(given.iter().any(|name| name == MORE), "{given:?}");
-        assert!(!given.iter().any(|name| name == "the_time"), "{given:?}");
-        let with_step: Vec<_> = declared
-            .iter()
-            .cloned()
-            .chain([tool(crate::onboarding::STEP)])
-            .collect();
-        let given = names(&few_tools(with_step.clone(), &noted));
-        assert!(
-            given.iter().any(|name| name == crate::onboarding::STEP),
-            "{given:?}"
-        );
-        // A plain turn still keeps it behind, and so does a word that only
-        // holds the name.
-        let given = names(&few_tools(with_step, &asked));
-        assert!(
-            given.iter().any(|name| name == crate::onboarding::STEP),
-            "{given:?}"
-        );
-        assert!(
-            !given.iter().any(|name| name == "remember_my_face"),
-            "{given:?}"
-        );
-        let inside = [Message::user("Say xremember_my_face.")];
-        let given = names(&few_tools(declared, &inside));
-        assert!(
-            !given.iter().any(|name| name == "remember_my_face"),
-            "{given:?}"
-        );
-    }
-
-    /// Its call is answered by the route itself, with nothing run.
-    #[tokio::test]
-    async fn the_call_for_the_rest_is_answered_by_the_route() {
-        let runner = tool_runner(crate::tools::Settings::default(), None, None);
-        assert_eq!(
-            runner(1, true, MORE.into(), serde_json::json!({})).await,
-            serde_json::json!({"ok": true, "result": MORE_GIVEN})
-        );
-    }
-
-    fn audio_runner_scope() -> (
-        crate::memory_scope::RequestScope,
-        pai_msgs::RequestedAudioContext,
-    ) {
-        let worker = BootId::new([0xaa; 16]).unwrap();
-        let context = pai_msgs::RequestedAudioContext {
-            worker_boot: crate::process::boot_text(worker),
-            provider_session: 4,
-            request: 5,
-            privacy_generation: 1,
-            call_id: "original-music-call".into(),
-            issued_us: monotonic_us(),
-        };
-        let owner = crate::memory_scope::RequestScope::new(
-            crate::memory_scope::RequestKey {
-                worker,
-                session: context.provider_session,
-                request: context.request,
-            },
-            crate::memory_scope::ScopeSnapshot::room(),
-        );
-        (owner, context)
-    }
-
-    /// One exchange has one absolute budget, including a held test reply.
-    fn audio_runner_exchange(
-        listener: std::os::unix::net::UnixListener,
-        reply: impl FnOnce(&serde_json::Value, Duration) -> serde_json::Value,
-    ) -> serde_json::Value {
-        use rustix::event::{PollFd, PollFlags, Timespec, poll};
-        use std::io::{BufRead, BufReader, Read, Write};
-        listener.set_nonblocking(true).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let left = || {
-            deadline
-                .checked_duration_since(Instant::now())
-                .filter(|left| !left.is_zero())
-                .expect("the runner did not finish its local RPC within three seconds")
-        };
-        let mut stream = loop {
-            let timeout = Timespec::try_from(left()).unwrap();
-            let mut waiting = [PollFd::new(&listener, PollFlags::IN)];
-            match poll(&mut waiting, Some(&timeout)) {
-                Ok(0) => continue,
-                Ok(_) => match listener.accept() {
-                    Ok((stream, _)) => break stream,
-                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
-                    Err(error) => panic!("the runner peer could not accept: {error}"),
-                },
-                Err(error) if error == rustix::io::Errno::INTR => continue,
-                Err(error) => panic!("the runner peer could not wait: {error}"),
-            }
-        };
-        // macOS accepted sockets inherit nonblocking mode.
-        stream.set_nonblocking(false).unwrap();
-        stream.set_read_timeout(Some(left())).unwrap();
-        let mut line = String::new();
-        BufReader::new((&stream).take(8192))
-            .read_line(&mut line)
-            .unwrap();
-        assert!(line.ends_with('\n'), "one complete bounded request");
-        let asked = serde_json::from_str(&line).unwrap();
-        let reply = reply(&asked, left());
-        stream.set_write_timeout(Some(left())).unwrap();
-        writeln!(stream, "{reply}").unwrap();
-        asked
-    }
-
-    /// A local Skills/executive peer; even a missing dispatch cannot leave
-    /// its accept, request read, reply write or terminal await unbounded.
-    fn audio_runner_peer(
-        directory: &Path,
-        reply: serde_json::Value,
-    ) -> tokio::task::JoinHandle<serde_json::Value> {
-        let listener =
-            std::os::unix::net::UnixListener::bind(directory.join(crate::tools::CALL_SOCKET))
-                .unwrap();
-        tokio::task::spawn_blocking(move || audio_runner_exchange(listener, |_, _| reply))
-    }
-
-    #[tokio::test]
-    async fn the_production_audio_runner_keeps_skills_identity_and_private_offers() {
-        for mode in ["direct", "wrapped", "off", "executive"] {
-            let directory = crate::process::SessionDirectory::create().unwrap();
-            std::fs::write(
-                directory.path.join(crate::tools::CATALOG_FILE),
-                r#"{"tools":[{"name":"play_relaxing_music","description":"An explicitly requested recording."}]}"#,
-            )
-            .unwrap();
-            let settings = crate::tools::Settings {
-                skills: (mode != "executive").then(|| directory.path.clone()),
-                exec: (mode == "executive").then(|| directory.path.clone()),
-                use_skill: mode == "wrapped",
-                requested_audio: mode != "off",
-                ..Default::default()
-            };
-            let (owner, context) = audio_runner_scope();
-            let offer = pai_msgs::RequestedAudioOffer {
-                skills_boot: "skills-test".into(),
-                definition_generation: 1,
-                offer_id: 1,
-                context: context.clone(),
-                skill: "relaxing-music".into(),
-                asset: "/local/relaxing.wav".into(),
-                sha256: "a".repeat(64),
-                frames: 24_000,
-                issued_us: context.issued_us,
-                start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
-                finish_before_us: context.issued_us
-                    + pai_msgs::REQUESTED_AUDIO_START_US
-                    + 1_000_000,
-            };
-            let told = serde_json::json!({"next":"Say one short confirmation."});
-            let peer = audio_runner_peer(
-                &directory.path,
-                serde_json::json!({"ok":true,"result":{
-                    "next":"Say one short confirmation.","requested_audio":&offer,
-                }}),
-            );
-            let runner = requested_audio_runner(settings, None, None);
-            let answer = tokio::time::timeout(
-                Duration::from_secs(3),
-                runner(
-                    context.clone(),
-                    pai_gemini::ToolCall {
-                        id: context.call_id.clone(),
-                        name: if mode == "wrapped" {
-                            crate::use_skill::NAME
-                        } else {
-                            "play_relaxing_music"
-                        }
-                        .into(),
-                        args: if mode == "wrapped" {
-                            serde_json::json!({"skill":"play_relaxing_music"})
-                        } else {
-                            serde_json::json!({})
-                        },
-                    },
-                    owner.lease(),
-                ),
-            )
-            .await
-            .expect("the production runner did not answer the local call");
-            let asked = tokio::time::timeout(Duration::from_secs(3), peer)
-                .await
-                .expect("the local peer did not finish its bounded exchange")
-                .unwrap();
-            let authorized = matches!(mode, "direct" | "wrapped");
-            let expected_told = if authorized {
-                crate::use_skill::told_through(
-                    mode == "wrapped",
-                    "play_relaxing_music",
-                    serde_json::json!({"next":"Say one short confirmation. The recording has only been offered for preparation; playback has not started and may still be refused. Confirm only that you will try to play it. Do not say it is playing, has started, or is ready."}),
-                )
-            } else {
-                told
-            };
-            assert_eq!(answer.told, expected_told, "{mode}");
-            assert_eq!(
-                answer.requested_audio,
-                authorized.then_some(offer),
-                "{mode}"
-            );
-            let mut expected = serde_json::json!({
-                "op":"call","spoken_ask":false,"name":"play_relaxing_music","args":{},
-            });
-            if authorized {
-                expected["requested_audio_context"] = serde_json::json!(context);
-            }
-            assert_eq!(asked, expected, "{mode}");
-        }
-    }
-
-    #[tokio::test]
-    async fn the_audio_runner_keeps_more_and_the_requests_early_search() {
-        let search = Arc::new(Search::deepseek_at("http://127.0.0.1:9", "k").unwrap());
-        let early = Arc::new(Early::default());
-        let runner = requested_audio_runner(
-            crate::tools::Settings {
-                requested_audio: true,
-                ..Default::default()
-            },
-            Some(search),
-            Some(early.clone()),
-        );
-        let (owner, context) = audio_runner_scope();
-        let call = |name: &str, args| pai_gemini::ToolCall {
-            id: context.call_id.clone(),
-            name: name.into(),
-            args,
-        };
-        let answer = tokio::time::timeout(
-            Duration::from_secs(3),
-            runner(
-                context.clone(),
-                call(MORE, serde_json::json!({})),
-                owner.lease(),
-            ),
-        )
-        .await
-        .expect("the audio runner did not answer MORE");
-        assert_eq!(
-            answer.told,
-            serde_json::json!({"ok":true,"result":MORE_GIVEN})
-        );
-        assert!(answer.requested_audio.is_none());
-        early.begin(
-            context.request,
-            "who won the race".into(),
-            Box::pin(async { serde_json::json!({"results":["early"]}) }),
-        );
-        assert!(
-            early
-                .take(context.request + 1, "who won the race")
-                .is_none()
-        );
-        let args = serde_json::json!({"query":"who won the race"});
-        let answer = tokio::time::timeout(
-            Duration::from_secs(3),
-            runner(
-                context.clone(),
-                call("web_search", args.clone()),
-                owner.lease(),
-            ),
-        )
-        .await
-        .expect("the audio runner did not take its early search");
-        assert_eq!(answer.told, serde_json::json!({"results":["early"]}));
-        assert!(answer.requested_audio.is_none());
-        assert!(
-            early.take(context.request, "who won the race").is_none(),
-            "taken once"
-        );
-        let again = tokio::time::timeout(
-            Duration::from_secs(3),
-            runner(context.clone(), call("web_search", args), owner.lease()),
-        )
-        .await
-        .expect("the audio runner's later search did not finish at the closed port");
-        assert!(again.told.get("error").is_some(), "{}", again.told);
-        assert!(again.requested_audio.is_none());
-    }
-
-    #[tokio::test]
-    async fn the_audio_runner_refuses_a_changed_or_retired_capability_before_dispatch() {
-        for change in ["call", "worker", "session", "request", "retired"] {
-            let (owner, mut context) = audio_runner_scope();
-            let call = pai_gemini::ToolCall {
-                id: context.call_id.clone(),
-                name: MORE.into(),
-                args: serde_json::json!({}),
-            };
-            match change {
-                "call" => context.call_id = "another-call".into(),
-                "worker" => context.worker_boot = "bb".repeat(16),
-                "session" => context.provider_session += 1,
-                "request" => context.request += 1,
-                "retired" => owner.revoke(),
-                _ => unreachable!(),
-            }
-            let runner = requested_audio_runner(
-                crate::tools::Settings {
-                    requested_audio: true,
-                    ..Default::default()
-                },
-                None,
-                None,
-            );
-            let answer =
-                tokio::time::timeout(Duration::from_secs(3), runner(context, call, owner.lease()))
-                    .await
-                    .expect("the audio runner did not refuse the invalid capability");
-            assert_eq!(answer.told, crate::tools::unavailable(), "{change}");
-            assert!(answer.requested_audio.is_none(), "{change}");
-        }
-    }
     use futures_util::{
         future::BoxFuture,
         stream::{self, BoxStream},
@@ -17958,286 +11537,14 @@ mod tests {
         fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
             Box::pin(std::future::pending())
         }
-        fn chat(&self, _: Vec<net::Message>) -> BoxStream<'static, net::Result<net::ChatEvent>> {
+        fn agent_chat(
+            &self,
+            _: super::super::AgentLine,
+        ) -> BoxStream<'static, net::Result<net::ChatEvent>> {
             Box::pin(stream::pending())
         }
         fn speak(&self, _: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
             Box::pin(stream::pending())
-        }
-    }
-
-    /// Stop must return while the real Music RPC is still in the blocking
-    /// pool. Its valid late reply cannot revive the revoked owner or chat.
-    #[test]
-    fn stop_during_music_rpc_revokes_scope_and_finishes_without_waiting_for_the_reply() {
-        check_stop_during_music_rpc(false);
-    }
-
-    /// The next STT connection can still be opening when Music waits for
-    /// Skills. Stop and runtime teardown cancel it without waiting for
-    /// either connection, and the late Music reply still has no authority.
-    #[test]
-    fn stop_during_music_rpc_and_warm_stt_opening_finishes_without_waiting() {
-        check_stop_during_music_rpc(true);
-    }
-
-    fn check_stop_during_music_rpc(warm_stt: bool) {
-        // The real worker reads and writes the process's conversation too.
-        // Hold its fixture guard until the runtime stops and THREAD is restored.
-        let _one = crate::provider_worker::tests::one_thread();
-        use crate::second_provider::requested_audio_tests::{RecordingScript, offered};
-        use serde_json::json;
-        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-
-        struct Opening(Arc<AtomicBool>);
-        impl Drop for Opening {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::SeqCst);
-            }
-        }
-        struct WithSpare {
-            script: Arc<RecordingScript>,
-            listens: AtomicUsize,
-            opened: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
-            cancelled: Arc<AtomicBool>,
-        }
-        impl Services for WithSpare {
-            fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-                let connection = self.listens.fetch_add(1, Ordering::SeqCst);
-                if connection == 0 {
-                    return self.script.listen();
-                }
-                assert_eq!(connection, 1, "only one spare may be opening");
-                let opened = self.opened.lock().unwrap().take().unwrap();
-                let cancelled = self.cancelled.clone();
-                Box::pin(async move {
-                    let _opening = Opening(cancelled);
-                    opened.send(()).unwrap();
-                    std::future::pending().await
-                })
-            }
-            fn chat(
-                &self,
-                messages: Vec<net::Message>,
-            ) -> BoxStream<'static, net::Result<net::ChatEvent>> {
-                self.script.chat(messages)
-            }
-            fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
-                self.script.speak(text)
-            }
-        }
-
-        let directory = crate::process::SessionDirectory::create().unwrap();
-        let skills = directory.path.join("skills");
-        std::fs::create_dir(&skills).unwrap();
-        std::fs::write(
-            skills.join(crate::tools::CATALOG_FILE),
-            r#"{"tools":[{"name":"play_relaxing_music","description":"A requested recording."}]}"#,
-        )
-        .unwrap();
-        let listener =
-            std::os::unix::net::UnixListener::bind(skills.join(crate::tools::CALL_SOCKET)).unwrap();
-        let (taken, mut received) = tokio::sync::oneshot::channel();
-        let (release, held) = std::sync::mpsc::channel();
-        let peer = std::thread::spawn(move || {
-            audio_runner_exchange(listener, |asked, left| {
-                let context: pai_msgs::RequestedAudioContext =
-                    serde_json::from_value(asked["requested_audio_context"].clone()).unwrap();
-                taken.send(context.clone()).unwrap();
-                held.recv_timeout(left)
-                    .expect("the stopped worker must release the test peer");
-                json!({"ok":true,"result":{
-                    "next":"Confirm.","requested_audio":offered(context),
-                }})
-            })
-        });
-        let boot = BootId::new([37; 16]).unwrap();
-        let worker_boot = BootId::new([38; 16]).unwrap();
-        let mut parent =
-            WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
-        let mut worker =
-            WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
-        parent.connect(&directory.path, "second", false).unwrap();
-        worker.connect(&directory.path, "second", true).unwrap();
-        let script = Arc::new(RecordingScript {
-            chats: Mutex::new(
-                [
-                    vec![
-                        Ok(net::ChatEvent::ToolCalls(vec![net::ToolCall {
-                            id: "stop-music".into(),
-                            name: "play_relaxing_music".into(),
-                            args: json!({}),
-                            extra: None,
-                        }])),
-                        Ok(net::ChatEvent::Done),
-                    ],
-                    vec![Ok(net::ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            messages: Mutex::default(),
-        });
-        let (opened, mut opening) = tokio::sync::oneshot::channel();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let services = Arc::new(WithSpare {
-            script: script.clone(),
-            listens: AtomicUsize::new(0),
-            opened: Mutex::new(Some(opened)),
-            cancelled: cancelled.clone(),
-        });
-        let settings = crate::tools::Settings {
-            skills: Some(skills),
-            requested_audio: true,
-            ..Default::default()
-        };
-        let runner = requested_audio_runner(settings, None, None);
-        let lease: Arc<Mutex<Option<crate::memory_scope::ScopeLease>>> = Arc::default();
-        let kept_lease = lease.clone();
-        let engine = Engine::new(
-            services.clone(),
-            Told::default,
-            Arc::new(|_, _, _, _| panic!("the admitted Music runner owns dispatch")),
-        )
-        .with_memory_scope(
-            boot,
-            Arc::default(),
-            Arc::new(|_, _, _, _, _| panic!("the admitted Music runner owns dispatch")),
-            Some(Arc::new(|scope: &crate::memory_scope::ScopeLease| {
-                Told::from(format!("context {:?}", scope.scope().unwrap().person()))
-            })),
-        )
-        .requesting_audio(
-            boot,
-            Arc::new(move |context, call, scope| {
-                *kept_lease.lock().unwrap() = Some(scope.clone());
-                runner(context, call, scope)
-            }),
-        )
-        .keeping_a_listener_ready(warm_stt)
-        .announcing(false);
-        struct RestoreThread(Option<crate::thread::Thread>);
-        impl Drop for RestoreThread {
-            fn drop(&mut self) {
-                if let Some(saved) = self.0.take() {
-                    *crate::thread::THREAD
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = saved;
-                }
-            }
-        }
-        // Declared before the runtime so its tasks stop before restoration,
-        // including when a later assertion unwinds.
-        let _restore_thread = RestoreThread(Some(std::mem::take(
-            &mut *crate::thread::THREAD.lock().unwrap(),
-        )));
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let stopped = runtime.block_on(async {
-            let at_us = monotonic_us();
-            let at = MonoTime::from_micros(at_us);
-            let mut owner = Controller::new(boot, at);
-            owner.set_microphone_permission(at, Permission::Allowed).unwrap();
-            let renew = |owner: &mut Controller| {
-                let now = MonoTime::from_micros(monotonic_us());
-                let until = MonoTime::from_micros(now.as_micros() + 100_000);
-                owner.set_capture(now, CaptureState::RetainingUntil(until)).unwrap();
-                owner.set_admission(now, AdmissionState::OpenUntil(until)).unwrap();
-                owner.snapshot(now).unwrap()
-            };
-            renew(&mut owner);
-            let request = owner.admit(
-                MonoTime::from_micros(monotonic_us()), AdmittedInput::NewTurn,
-            ).unwrap().turn();
-            let snapshot = renew(&mut owner);
-            let privacy_generation = snapshot.microphone_generation();
-            parent.control.send(Control::Authority { snapshot }).unwrap();
-            for input in [
-                ProviderInput::Start {
-                    request, session:1, privacy_generation, continues:false,
-                    continues_cut_off:false, over_the_lamp:false, after_stop:false,
-                    follows_on:false, over_the_lamps_voice:false,
-                    heard_of_cut: None,
-                    soft_lead_us: 0,
-                },
-                ProviderInput::Audio {
-                    request, privacy_generation, sequence:1,
-                    read_completed_at_us:monotonic_us(), samples:vec![1;160],
-                },
-                ProviderInput::End { request, privacy_generation, sound:false, cut_in:false },
-            ] { parent.data.send(input).unwrap(); }
-            let running = tokio::spawn(run(worker, boot, engine, None, None));
-            let mut heartbeat = tokio::time::interval(Duration::from_millis(20));
-            let context = tokio::time::timeout(Duration::from_secs(2), async {
-                let mut context = None;
-                let mut spare_pending = !warm_stt;
-                loop {
-                    if spare_pending && let Some(context) = context.take() {
-                        break context;
-                    }
-                    tokio::select! {
-                        received = &mut received, if context.is_none() => {
-                            context = Some(received.unwrap());
-                        }
-                        opened = &mut opening, if !spare_pending => {
-                            opened.expect("the warm STT spare must begin opening");
-                            spare_pending = true;
-                        }
-                        _ = heartbeat.tick() => {
-                            parent.control.send(Control::Authority { snapshot:renew(&mut owner) }).unwrap();
-                            while let Some(event) = parent.data.receive::<ProviderOutput>().unwrap() {
-                                assert!(!matches!(event, ProviderOutput::RequestedAudio { .. } | ProviderOutput::Audio { .. }));
-                            }
-                        }
-                    }
-                }
-            }).await.expect("the Music RPC and enabled warm STT opening must both be pending");
-            assert_eq!(services.listens.load(Ordering::SeqCst), 1 + usize::from(warm_stt));
-            assert!(!cancelled.load(Ordering::SeqCst), "the spare is still opening before Stop");
-            assert_eq!((context.request, context.provider_session, context.privacy_generation), (request,1,privacy_generation));
-            assert_eq!(context.worker_boot, crate::process::boot_text(boot));
-            assert_eq!(context.call_id, "stop-music");
-            assert!(lease.lock().unwrap().as_ref().unwrap().is_current());
-            let stopped = Instant::now();
-            parent.control.send(Control::Stop).unwrap();
-            tokio::time::timeout(Duration::from_millis(300), running).await
-                .expect("Stop must end worker::run while the Music reply is held")
-                .unwrap().unwrap();
-            assert!(!lease.lock().unwrap().as_ref().unwrap().is_current());
-            stopped
-        });
-        finish(runtime);
-        let elapsed = stopped.elapsed();
-        assert_eq!(
-            cancelled.load(Ordering::SeqCst),
-            warm_stt,
-            "runtime teardown cancels the pending spare connection"
-        );
-        release.send(()).unwrap();
-        let asked = peer.join().unwrap();
-        assert_eq!(asked["name"], "play_relaxing_music");
-        assert!(
-            elapsed < Duration::from_millis(300),
-            "Music shutdown waited {elapsed:?} for its RPC"
-        );
-        assert_eq!(
-            script.messages.lock().unwrap().len(),
-            1,
-            "no chat round follows a late reply"
-        );
-        loop {
-            match parent.data.receive::<ProviderOutput>() {
-                Ok(Some(event)) => assert!(!matches!(
-                    event,
-                    ProviderOutput::RequestedAudio { .. } | ProviderOutput::Audio { .. }
-                )),
-                Ok(None) => break,
-                // As in reference_link's terminal-notice test, Darwin reports
-                // peer closure after its queued datagrams have been drained.
-                Err(error) if error.kind() == io::ErrorKind::ConnectionReset => break,
-                Err(error) => panic!("unexpected post-Stop receive failure: {error}"),
-            }
         }
     }
 
@@ -18264,11 +11571,7 @@ mod tests {
                 .unwrap();
             owner.snapshot(at(now_us)).unwrap()
         };
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        );
+        let mut engine = Engine::new(Arc::new(Silent));
         let mut gate = Gate::new(boot, start_us);
         let first = renew(&mut owner, start_us);
         gate.install(start_us, first, &mut engine).unwrap();
@@ -18342,53 +11645,10 @@ mod tests {
             };
             parent.control.send_with(message, || stamp).unwrap();
         }
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        );
+        let mut engine = Engine::new(Arc::new(Silent));
         let mut gate = Gate::new(boot, ready_us);
         let drained = gate.drain(&mut worker.control, &mut engine);
         (drained, gate.guard.state(), sent)
-    }
-
-    /// #8773 (`PAI_AIR_FACTS`): the Stuffy air skill's line said whole
-    /// (`Control::AirSaid`) reaches the air's note through the drain, with
-    /// its time, so the model is not told again that it may suggest a window.
-    #[tokio::test]
-    async fn the_stuffy_air_skills_line_said_reaches_the_airs_note() {
-        let directory = crate::process::SessionDirectory::create().unwrap();
-        let boot = BootId::new([7; 16]).unwrap();
-        let worker_boot = BootId::new([8; 16]).unwrap();
-        let mut parent =
-            WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
-        let mut worker =
-            WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
-        parent.connect(&directory.path, "second", false).unwrap();
-        worker.connect(&directory.path, "second", true).unwrap();
-        let now_us = monotonic_us();
-        worker
-            .control
-            .send_with(WorkerEvent::Ready, || now_us)
-            .unwrap();
-        parent
-            .control
-            .send_with(Control::AirSaid { at_us: now_us - 9 }, || now_us)
-            .unwrap();
-        let said = Arc::new(Mutex::new(Vec::new()));
-        let marks = said.clone();
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        )
-        .marking_the_air_said(Arc::new(move |at_us| marks.lock().unwrap().push(at_us)));
-        let mut gate = Gate::new(boot, now_us);
-        assert!(matches!(
-            gate.drain(&mut worker.control, &mut engine),
-            Ok(Drain::Empty)
-        ));
-        assert_eq!(*said.lock().unwrap(), [now_us - 9]);
     }
 
     /// The error a drain ended on.
@@ -18487,11 +11747,7 @@ mod tests {
             .admit(at(installed_us), AdmittedInput::NewTurn)
             .unwrap()
             .turn();
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        );
+        let mut engine = Engine::new(Arc::new(Silent));
         let mut gate = Gate::new(boot, installed_us);
         gate.rides_stall = on;
         let state = owner.snapshot(at(installed_us)).unwrap();
@@ -18753,138 +12009,6 @@ mod tests {
         assert!(turn <= gate.retired_through);
     }
 
-    /// The independent re-review's P3 on #9756, through the worker's own loop
-    /// (`run`): a carried look's end (`LookCarried`) waiting for output
-    /// credit (`pending`, both packets spent) when its line is retired, by a
-    /// newer line's owner or by no owner (a stop), is kept ([`keeps_pending`])
-    /// and sent on to the coordinator once credit comes. On logical time
-    /// (`scenario_clock`, frozen: no lease or authority lapses however loaded
-    /// the host is) and Tokio's paused clock, which paces the loop; each wait
-    /// is for what the coordinator's end has received, never a real sleep.
-    #[tokio::test(start_paused = true)]
-    async fn a_carried_looks_end_waiting_for_credit_goes_out_through_the_loop_though_its_line_is_retired()
-     {
-        let scope = crate::scenario_clock::Scope::enter(Duration::from_secs(60)).unwrap();
-        scope.set_pump(|_| Ok(())).unwrap();
-        for newer_owner in [true, false] {
-            let directory = crate::process::SessionDirectory::create().unwrap();
-            let boot = BootId::new([7; 16]).unwrap();
-            let worker_boot = BootId::new([8; 16]).unwrap();
-            let mut parent =
-                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
-            let mut worker =
-                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
-            parent.connect(&directory.path, "second", false).unwrap();
-            worker.connect(&directory.path, "second", true).unwrap();
-            let at = MonoTime::from_micros;
-            let now = monotonic_us();
-            let mut owner = Controller::new(boot, at(now));
-            owner
-                .set_microphone_permission(at(now), Permission::Allowed)
-                .unwrap();
-            let until = at(now + 900_000);
-            owner
-                .set_capture(at(now), CaptureState::RetainingUntil(until))
-                .unwrap();
-            owner
-                .set_admission(at(now), AdmissionState::OpenUntil(until))
-                .unwrap();
-            let line = owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
-            let request = line.turn();
-            parent
-                .control
-                .send(Control::Authority {
-                    snapshot: owner.snapshot(at(now)).unwrap(),
-                })
-                .unwrap();
-            let engine = Engine::new(
-                Arc::new(Silent),
-                Told::default,
-                Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-            );
-            // Two outputs spend both credits; the look's end then waits.
-            for event in [
-                ProviderOutput::GenerationComplete { request },
-                ProviderOutput::GenerationComplete { request },
-                ProviderOutput::LookCarried {
-                    request,
-                    session: 1,
-                    look: 1,
-                },
-            ] {
-                engine.shared.out.try_send(event).unwrap();
-            }
-            let task = tokio::spawn(run(worker, boot, engine, None, None));
-            // What the coordinator's end has received, without waiting.
-            let drain = |parent: &mut WorkerChannels, got: &mut Vec<ProviderOutput>| {
-                while let Some(event) = parent.data.receive::<ProviderOutput>().unwrap() {
-                    got.push(event);
-                }
-            };
-            let ends = |got: &[ProviderOutput]| {
-                got.iter()
-                    .filter(|event| matches!(event, ProviderOutput::GenerationComplete { .. }))
-                    .count()
-            };
-            let carried = |got: &[ProviderOutput]| {
-                got.iter()
-                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. }))
-            };
-            // Until both answers' ends are in, then ten more of the loop's
-            // ticks, in which the look's end, with no credit, stays held.
-            let mut first = Vec::new();
-            for _ in 0..1_000 {
-                tokio::time::sleep(Duration::from_millis(2)).await;
-                drain(&mut parent, &mut first);
-                if ends(&first) == 2 {
-                    break;
-                }
-            }
-            assert_eq!(ends(&first), 2, "{first:?}");
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            drain(&mut parent, &mut first);
-            assert!(
-                !carried(&first),
-                "no credit: the look's end waits, {first:?}"
-            );
-            // Its line retired before credit comes: a newer line's owner, or
-            // no owner (a stop).
-            if newer_owner {
-                owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
-            } else {
-                owner.cancel_turn(at(now), line).unwrap();
-            }
-            parent
-                .control
-                .send(Control::Authority {
-                    snapshot: owner.snapshot(at(now)).unwrap(),
-                })
-                .unwrap();
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            parent
-                .control
-                .send(Control::ProviderOutputCapacity { through: 3 })
-                .unwrap();
-            let mut after = Vec::new();
-            for _ in 0..1_000 {
-                tokio::time::sleep(Duration::from_millis(2)).await;
-                drain(&mut parent, &mut after);
-                if carried(&after) {
-                    break;
-                }
-            }
-            assert!(
-                after.iter().any(|event| matches!(
-                    event,
-                    ProviderOutput::LookCarried { request: of, look: 1, .. } if *of == request
-                )),
-                "newer owner {newer_owner}: {after:?}"
-            );
-            parent.control.send(Control::Stop).unwrap();
-            assert!(task.await.unwrap().is_ok());
-        }
-    }
-
     /// The same 600 ms stall of the whole board (#7224): the second worker
     /// stalled with the controller, so when it wakes the coordinator's gap
     /// snapshot is already queued and the line sent just before the stall
@@ -18987,12 +12111,7 @@ mod tests {
             .unwrap();
         let told = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let counted = told.clone();
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        )
-        .forgetting_on_privacy(Box::new(move || {
+        let mut engine = Engine::new(Arc::new(Silent)).forgetting_on_privacy(Box::new(move || {
             counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }));
         let mut gate = Gate::new(boot, 10_000);
@@ -19047,21 +12166,7 @@ mod tests {
             let request = owner.admit(at, AdmittedInput::NewTurn).unwrap().turn();
             let before = owner.snapshot(at).unwrap();
             let cache = Arc::new(crate::memory_scope::FaceCache::default());
-            let mut engine = Engine::new(
-                Arc::new(Silent),
-                Told::default,
-                Arc::new(|_, _, _, _| panic!("the fixture runs no tools")),
-            )
-            .with_memory_scope(
-                boot,
-                cache.clone(),
-                Arc::new(|_, _, _, _, _| panic!("the fixture runs no tools")),
-                None,
-            )
-            .requesting_audio(
-                boot,
-                Arc::new(|_, _, _| panic!("the fixture runs no tools")),
-            );
+            let mut engine = Engine::new(Arc::new(Silent)).with_memory_scope(boot, cache.clone());
             let mut gate = Gate::new(boot, NOW);
             gate.install(NOW, before, &mut engine).unwrap();
             let face = directory.path.join("face");
@@ -19271,11 +12376,7 @@ mod tests {
         owner
             .set_admission(at, AdmissionState::OpenUntil(until))
             .unwrap();
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        );
+        let mut engine = Engine::new(Arc::new(Silent));
         let mut gate = Gate::new(boot, now_us);
         let first = owner.admit(at, AdmittedInput::NewTurn).unwrap();
         let state = owner.snapshot(at).unwrap();
@@ -19374,57 +12475,6 @@ mod tests {
         *crate::thread::THREAD.lock().unwrap() = before;
     }
 
-    /// lamp-9adf, 18 Nov (#7554): the make's opening, in English or the
-    /// owner's language, is said but never kept in the thread as the lamp's
-    /// words, so the model never sees it as its own reply to copy; the rest
-    /// of the answer is kept.
-    #[test]
-    fn the_make_opening_never_enters_the_history() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let request = u64::MAX - 7_554;
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        let before = std::mem::take(&mut *thread);
-        drop(thread);
-        let japanese = crate::language::fixed_in(
-            Some(crate::language::Language::Japanese),
-            crate::make_skill_agent::MAKE_OPENING,
-        );
-        for text in [
-            crate::make_skill_agent::MAKE_OPENING.to_owned(),
-            format!(" {japanese}"),
-            " Made cat joke.".to_owned(),
-        ] {
-            super::keep_scoped(
-                &ProviderOutput::Transcript {
-                    request: Some(request),
-                    text,
-                    finished: false,
-                },
-                None,
-                None,
-                None,
-            );
-        }
-        let recent = crate::thread::THREAD.lock().unwrap().recent_for(
-            None,
-            Instant::now(),
-            Duration::from_secs(60),
-            8,
-        );
-        let lamp: Vec<String> = recent.iter().map(|recent| recent.lamp.clone()).collect();
-        assert!(
-            lamp.iter().any(|lamp| lamp.contains("Made cat joke.")),
-            "{lamp:?}"
-        );
-        assert!(
-            !lamp
-                .iter()
-                .any(|lamp| lamp.contains("make it now") || lamp.contains(japanese)),
-            "{lamp:?}"
-        );
-        *crate::thread::THREAD.lock().unwrap() = before;
-    }
-
     #[test]
     fn agent_history_keeps_literal_replies_only_in_the_admitted_scope() {
         use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
@@ -19442,7 +12492,7 @@ mod tests {
         );
         let lease = owner.lease();
         let record = |id, text: &str, lease| {
-            super::keep_routed(
+            super::keep_scoped(
                 &ProviderOutput::Transcript {
                     request: Some(id),
                     text: text.to_owned(),
@@ -19451,10 +12501,6 @@ mod tests {
                 None,
                 lease,
                 None,
-                super::RouteFlags {
-                    chat: Some(super::ChatRoute::Agent),
-                    ..Default::default()
-                },
             );
         };
         record(request, "snake_case is a naming convention.", Some(&lease));
@@ -19530,14 +12576,7 @@ mod tests {
     /// with the bound `MAKE_WITHIN`; with it off, never.
     #[test]
     fn the_second_worker_tells_the_makes_under_way_only_on_the_one_path() {
-        let engine = |on: bool| {
-            Engine::new(
-                Arc::new(Silent),
-                Told::default,
-                Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-            )
-            .telling_makes_under_way(on)
-        };
+        let engine = |on: bool| Engine::new(Arc::new(Silent)).telling_makes_under_way(on);
         let mut off = engine(false);
         let mut on = engine(true);
         let making = crate::make_skill_local::MakeUnderWay::begin(7_418_002);
@@ -19581,13 +12620,10 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
-            look: false,
-            search: false,
             quoted: false,
-            look_of: None,
             news: true,
             moment: false,
-            typed: false,
+            typed: None,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -19615,23 +12651,16 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         crate::sign_in::forget();
-        let mut engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        );
+        let mut engine = Engine::new(Arc::new(Silent));
         let written = |request: u64, text: String| ProviderInput::Written {
             moment: false,
             request,
             session: 1,
             privacy_generation: 1,
             text,
-            look: false,
-            search: false,
             quoted: false,
             news: false,
-            look_of: None,
-            typed: false,
+            typed: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -19661,734 +12690,6 @@ mod tests {
 
     fn strings(flags: &[&str]) -> Vec<String> {
         flags.iter().map(|flag| (*flag).to_owned()).collect()
-    }
-
-    #[test]
-    fn a_written_request_goes_to_the_chat_as_a_note_and_silence_as_nothing() {
-        let written = messages(crate::thread::Recent {
-            written: Some("Say ORCHID.".into()),
-            person: String::new(),
-            lamp: "ORCHID.".into(),
-            room: false,
-            cut: false,
-            calls: Vec::new(),
-        });
-        assert_eq!(
-            written,
-            [
-                Message::system(
-                    "(A note you were given in writing, not words anyone said: Say ORCHID.)"
-                ),
-                Message::assistant("ORCHID."),
-            ]
-        );
-        let spoken = messages(crate::thread::Recent {
-            written: None,
-            person: "Hi.".into(),
-            lamp: "Hello.".into(),
-            room: false,
-            cut: false,
-            calls: Vec::new(),
-        });
-        assert_eq!(spoken, [Message::user("Hi."), Message::assistant("Hello.")]);
-    }
-
-    /// #4339 (`PAI_CONVERSATION_ROOM_LINES_TOLD`): a room's exchange told to
-    /// a person's turn is marked as said in the room, words or none.
-    #[test]
-    fn a_rooms_exchange_told_to_a_person_is_marked_as_said_in_the_room() {
-        let said = messages(crate::thread::Recent {
-            person: "Look it up.".into(),
-            lamp: "Found it.".into(),
-            room: true,
-            ..crate::thread::Recent::default()
-        });
-        assert_eq!(
-            said,
-            [
-                Message::user(format!("{SAID_IN_THE_ROOM} Look it up.")),
-                Message::assistant("Found it.")
-            ]
-        );
-        let unheard = messages(crate::thread::Recent {
-            lamp: "Found it.".into(),
-            room: true,
-            ..crate::thread::Recent::default()
-        });
-        assert_eq!(
-            unheard,
-            [
-                Message::system(SAID_IN_THE_ROOM),
-                Message::assistant("Found it.")
-            ]
-        );
-    }
-
-    /// #4339, lamp-3e83 on 30 Oct (`PAI_CONVERSATION_ROOM_LINES_TOLD`): a
-    /// search answered in the room's thread, then A's own question about
-    /// it. A's turn is told the room's exchange among A's, marked; the
-    /// room's turn is told only the room's, never A's; B's turn neither.
-    /// The running summary and thread text stay each scope's own. After a
-    /// forget, nothing.
-    #[test]
-    fn a_persons_turn_is_told_the_rooms_lines_of_their_conversation_never_the_reverse() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        let b = crate::remember::person_id("B");
-        let now = Instant::now();
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            thread.person("Is the lamp sold anywhere?", true, now);
-            thread.lamp_for(1, "Is it the desk lamp?", now, Some(&a));
-            thread.person("Can you look it up?", true, now);
-            thread.lamp_for(2, "Found it: about 699.", now, None);
-            thread.person("Are you that one?", true, now);
-            thread.lamp_for(3, "That could be me.", now, Some(&a));
-        }
-        let users = |history: &[Message]| -> Vec<Message> {
-            history
-                .iter()
-                .filter(|message| message.role == "user" || message.role == "system")
-                .cloned()
-                .collect()
-        };
-        let (_, theirs) = thread_and_history_told(0, None, Some(&a), None, true);
-        assert_eq!(
-            users(&theirs),
-            [
-                Message::user("Is the lamp sold anywhere?"),
-                Message::user(format!("{SAID_IN_THE_ROOM} Can you look it up?")),
-                Message::user("Are you that one?"),
-            ],
-            "A's turn: the room's line among A's, marked"
-        );
-        let (_, rooms) = thread_and_history_told(0, None, None, None, true);
-        assert_eq!(
-            users(&rooms),
-            [Message::user("Can you look it up?")],
-            "the room's turn: never A's"
-        );
-        let (_, others) = thread_and_history_told(0, None, Some(&b), None, true);
-        assert!(
-            others.is_empty(),
-            "B's turn: neither A's nor A's conversation's"
-        );
-        crate::thread::THREAD.lock().unwrap().forget();
-        let (_, forgotten) = thread_and_history_told(0, None, Some(&a), None, true);
-        assert!(forgotten.is_empty(), "a forget drops the room's lines too");
-    }
-
-    /// #9364 (`PAI_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
-    /// 2 Dec: a wellbeing nudge said, then the owner's own "What did you just
-    /// say?". Each line the lamp began itself is kept as the room's
-    /// ([`keep_written`] with the scoped context): a skill's say, a reminder
-    /// and task news (3 min before). The owner's turn is told each as the
-    /// room's mark, then the lamp's words: what was said aloud, never the
-    /// note (the fifth reader's HOLD on #9392); another person's own line
-    /// never. A turn of the room's is told them too.
-    #[test]
-    fn a_persons_turn_is_told_what_the_lamp_said_itself() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let owner = crate::remember::person_id("Owner Dee");
-        let other = crate::remember::person_id("Other Ann");
-        let t0 = Instant::now() - Duration::from_secs(200);
-        let written = |request: u64, text: &str| ProviderInput::Written {
-            moment: false,
-            request,
-            session: 1,
-            privacy_generation: 0,
-            text: text.to_owned(),
-            look: false,
-            search: false,
-            quoted: false,
-            news: false,
-            look_of: None,
-            typed: false,
-        };
-        let said = [
-            (
-                1,
-                "Tell them the report Hermes wrote is done.",
-                "Your report is ready.",
-                0,
-            ),
-            (
-                3,
-                "Remind them to water the plants.",
-                "Time to water the plants.",
-                150,
-            ),
-            (
-                4,
-                "The posture skill asks: sit up straight.",
-                "Sit up straight.",
-                190,
-            ),
-        ];
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            for (request, note, words, seconds) in said {
-                keep_written(&mut thread, &written(request, note), true, None);
-                thread.lamp_for(request, words, t0 + Duration::from_secs(seconds), None);
-            }
-            thread.lamp_for(
-                2,
-                "Ann's private answer.",
-                t0 + Duration::from_secs(100),
-                Some(&other),
-            );
-        }
-        let both = crate::thread::RoomTold {
-            lines: true,
-            lamps: true,
-        };
-        let (_, told) = thread_and_history_told(0, None, Some(&owner), None, both);
-        for (_, note, words, _) in said {
-            let at = told
-                .iter()
-                .position(|message| *message == Message::assistant(words))
-                .unwrap_or_else(|| panic!("{words:?} not told: {told:?}"));
-            assert_eq!(told[at - 1], Message::system(SAID_IN_THE_ROOM));
-            assert!(
-                !serde_json::to_string(&told).unwrap().contains(note),
-                "{note:?} is a note, not words said: {told:?}"
-            );
-        }
-        assert!(
-            !serde_json::to_string(&told)
-                .unwrap()
-                .contains("Ann's private answer."),
-            "another person's own line is never told"
-        );
-        let (_, rooms) = thread_and_history_told(0, None, None, None, true);
-        assert!(
-            rooms
-                .iter()
-                .any(|message| *message == Message::assistant("Sit up straight.")),
-            "the room's turn: as before"
-        );
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// #6218, #11506: a person's conversation of twelve exchanges, the
-    /// oldest seven given to the running summary. With the note kept, those
-    /// seven are left out of the thread's lines but never out of the
-    /// history: all twelve told word for word, the note told beside them.
-    /// With the room's lines told, a room's line among the folded ones
-    /// stays, marked: the room's note is never told here.
-    #[test]
-    fn a_stored_note_never_takes_a_turn_out_of_the_history_window() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let tom = crate::remember::person_id("Fold Tom");
-        let note = |_: &str| Some("Current activity: none\nKey facts:\n- NOTE-HOLDS".to_owned());
-        let sized = |told: &(String, Vec<Message>)| {
-            told.0.len() + serde_json::to_string(&told.1).unwrap().len()
-        };
-        // Tom's exchanges, the room's one among them at `room_at`, the
-        // first batch given to the summary and, with `fold`, its note kept
-        // and folded; then the rest. Each told as `told` gives it.
-        let told_with = |room_at: Option<u64>,
-                         fold: bool,
-                         told: &dyn Fn() -> (String, Vec<Message>)|
-         -> (String, Vec<Message>) {
-            // A forget elsewhere in the run may clear the notes in between:
-            // made again, a few times at most.
-            for _ in 0..5 {
-                let now = Instant::now();
-                let mut thread = crate::thread::THREAD.lock().unwrap();
-                thread.forget();
-                let add = |thread: &mut crate::thread::Thread, request: u64| {
-                    let whose = (room_at != Some(request)).then_some(tom.as_str());
-                    thread.person(&format!("Tom asks question {request:02}?"), true, now);
-                    thread.lamp_for(
-                        request,
-                        &format!("The lamp answers question {request:02} at some length."),
-                        now,
-                        whose,
-                    );
-                };
-                // Eleven of Tom's: the oldest seven are due.
-                let first = 11 + u64::from(room_at.is_some());
-                for request in 1..=first {
-                    add(&mut thread, request);
-                }
-                let due = thread.summary_due(crate::conversation_summary::KEEP_VERBATIM, now);
-                drop(thread);
-                for due in due {
-                    if fold {
-                        crate::conversation_summary::summarize_now_here(
-                            due.whose,
-                            due.exchanges,
-                            &note,
-                            now,
-                        );
-                    } else {
-                        // The note kept, but not from this job (it was
-                        // dropped or failed): nothing folded.
-                        crate::conversation_summary::summarize_now_here(
-                            due.whose,
-                            vec![(0, "other".into(), "other".into())],
-                            &note,
-                            now,
-                        );
-                    }
-                }
-                let mut thread = crate::thread::THREAD.lock().unwrap();
-                add(&mut thread, first + 1);
-                drop(thread);
-                let told = told();
-                if told.0.contains("NOTE-HOLDS") {
-                    return told;
-                }
-            }
-            panic!("the note was never kept");
-        };
-        // The exchanges a kept note holds leave the thread's text, which
-        // also leaves out those the history tells; the history keeps all
-        // twelve whatever the note holds (#11506).
-        let told = || thread_and_history_told(0, None, Some(&tom), None, false);
-        let unfolded = told_with(None, false, &told);
-        let folded = told_with(None, true, &told);
-        let (text, history) = &folded;
-        let history_text = serde_json::to_string(history).unwrap();
-        assert!(text.contains("NOTE-HOLDS"), "{text}");
-        assert!(!text.contains("question"), "{text}");
-        for request in 1..=12 {
-            let line = format!("Tom asks question {request:02}?");
-            assert!(history_text.contains(&line), "{line} not in {history_text}");
-        }
-        assert_eq!(history.len(), 24, "twelve exchanges, two messages each");
-        assert_eq!(history, &unfolded.1, "the history as with nothing folded");
-        println!(
-            "#11506: 12 exchanges, 7 folded: {} bytes told, {} with nothing folded",
-            sized(&folded),
-            sized(&unfolded)
-        );
-        // The room's lines told: the room's line at 3, among Tom's folded
-        // ones, stays, marked; Tom's folded ones stay too. Thirteen in all:
-        // the newest twelve told.
-        let rooms = || thread_and_history_told(0, None, Some(&tom), None, true);
-        let (rooms_text_told, rooms) = told_with(Some(3), true, &rooms);
-        let rooms_text = serde_json::to_string(&rooms).unwrap();
-        assert!(
-            rooms_text.contains(&format!("{SAID_IN_THE_ROOM} Tom asks question 03?")),
-            "{rooms_text}"
-        );
-        assert!(!rooms_text.contains("question 01"), "{rooms_text}");
-        for request in 2..=13 {
-            let line = format!("question {request:02}");
-            assert!(rooms_text.contains(&line), "{line} not in {rooms_text}");
-        }
-        assert_eq!(rooms.len(), 24, "{rooms_text}");
-        assert!(!rooms_text_told.contains("question"), "{rooms_text_told}");
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// #6218's thread for `PAI_HISTORY_SAID_ONCE`: A's eight exchanges,
-    /// then six of the room's in the same conversation, the lamp's words
-    /// naming the owner, Minh.
-    fn said_once_thread(a: &str) {
-        let now = Instant::now();
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        thread.forget();
-        for n in 1..=8u64 {
-            thread.person(&format!("Question {n} from A?"), true, now);
-            thread.lamp_for(n, &format!("Answer {n} for you, Minh."), now, Some(a));
-        }
-        for n in 9..=14u64 {
-            thread.person(&format!("Room question {n}?"), true, now);
-            thread.lamp_for(n, &format!("Room answer {n}."), now, None);
-        }
-    }
-
-    /// The history's messages as one text, for what it says.
-    fn history_text(history: &[Message]) -> String {
-        serde_json::to_string(history).unwrap()
-    }
-
-    /// No running summary, no note: for [`thread_and_history_summed`].
-    fn no_summary(
-        _: Option<&str>,
-        _: Instant,
-        _: usize,
-    ) -> (String, Option<crate::thread::NoteVersion>) {
-        (String::new(), None)
-    }
-
-    /// c0a4 ROW c0a4-6 (#7930), rebuilt on the Mac: the ask, its read-back
-    /// with `start_agent_task` (kept with its `who` and `where` only,
-    /// `second_provider::kept_start`; left out here), the model's own
-    /// `confirm_agent_task` on "Yes, please.", then
-    /// "Hey Lamp, how far is it?". The history the second route sends for
-    /// that last line (`PAI_HISTORY_KEEPS_CALLS`, `PAI_HISTORY_SAID_ONCE`
-    /// on, as in the product) carries the hand-over as a kept confirm told
-    /// [`crate::second_provider::TASK_HANDED_OVER`], right before the
-    /// lamp's words.
-    #[test]
-    fn the_history_after_a_hand_over_carries_the_kept_confirm() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let now = Instant::now();
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            thread.person(
-                "ask the agent on the lamp to research the best houseplants for a dark bedroom.",
-                true,
-                now,
-            );
-            thread.lamp(
-                4,
-                "OpenClaw here on the lamp will research the best houseplants for a dark bedroom. Shall I start it?",
-                now,
-            );
-            thread.person("Yes, please.", true, now);
-            thread.called_told(
-                6,
-                crate::agent_tasks::CONFIRM,
-                &serde_json::json!({}),
-                crate::second_provider::kept_result(
-                    crate::agent_tasks::CONFIRM,
-                    &serde_json::json!({"handing_over": true, "work_id": "70", "label": "Research the best houseplants for a dark bedroom"}),
-                ),
-            );
-            thread.lamp(
-                6,
-                "Handing it to OpenClaw now. I'll tell you when it's done.",
-                now,
-            );
-        }
-        let _ = thread_and_history_summed(0, None, None, None, false, no_summary);
-        let history: Vec<Message> = crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .recent_for(None, Instant::now(), HISTORY_WITHIN, HISTORY_EXCHANGES)
-            .into_iter()
-            .flat_map(messages_told)
-            .collect();
-        let told = history_text(&history);
-        assert!(told.contains(crate::agent_tasks::CONFIRM), "{told}");
-        assert!(told.contains("handed over then"), "{told}");
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// #9389: off, the second route's budget is Gemini's instruction cap,
-    /// as before; with a rich note, its own 64 KB, so a person's 16 KB note
-    /// still leaves the thread room, where today it leaves none.
-    #[test]
-    fn with_a_rich_note_a_16_kb_note_still_leaves_the_thread_room() {
-        assert_eq!(told_budget(), pai_gemini::MAX_INSTRUCTION_BYTES);
-        assert_eq!(told_budget_for(false), pai_gemini::MAX_INSTRUCTION_BYTES);
-        assert_eq!(told_budget_for(true), SECOND_TOLD_BYTES);
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        said_once_thread(&a);
-        let note = 16_384 + 2_000;
-        let told = |rich: bool| {
-            thread_and_history_in(
-                told_budget_for(rich).saturating_sub(note),
-                None,
-                Some(&a),
-                None,
-                true,
-                no_summary,
-            )
-            .0
-        };
-        assert_eq!(told(false), "");
-        // The room's lines take six of the history's twelve, so A's two
-        // oldest exchanges are told in the thread's text.
-        let told = told(true);
-        assert!(told.contains("Person: Question 1 from A?\n"), "{told}");
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// Each exchange told once (#6218): with the room's lines taking
-    /// six of the history's twelve, A's two oldest exchanges are told only
-    /// in the thread's text, and the six newest only as messages.
-    #[test]
-    fn history_said_once_tells_each_exchange_once() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        said_once_thread(&a);
-        let (thread, history) =
-            thread_and_history_summed(0, None, Some(&a), None, true, no_summary);
-        let history = history_text(&history);
-        for n in 1..=2 {
-            let question = format!("Question {n} from A?");
-            assert!(thread.contains(&format!("Person: {question}\n")), "{n}");
-            assert!(!history.contains(&question), "{n}");
-        }
-        for n in 3..=8 {
-            let question = format!("Question {n} from A?");
-            assert!(!thread.contains(&question), "{n}");
-            assert!(history.contains(&question), "{n}");
-        }
-        assert!(
-            !thread.contains("Room question"),
-            "the room's stay the history's"
-        );
-        assert!(history.contains("Room question 14?"));
-        // The note stays the one for the newest exchange: the talk is going on.
-        assert!(thread.starts_with("\n\nA moment ago\n"));
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// Each exchange told once (#6218): every exchange of the scope is
-    /// told as a message, so no thread text is told; the running summary
-    /// still is. Twelve exchanges of a long talk's length.
-    #[test]
-    fn history_said_once_with_only_recent_exchanges_keeps_the_summary_alone() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        let now = Instant::now();
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            for n in 1..=HISTORY_EXCHANGES as u64 {
-                thread.person(
-                    &format!("Question {n}: what do you make of the third chapter, and why does the ending land the way it does?"),
-                    true,
-                    now,
-                );
-                thread.lamp_for(
-                    n,
-                    &format!("Answer {n}: the third chapter turns on a quiet choice, and the ending lands because it pays that choice back without saying so. It trusts you to notice the echo, which is why it stays with you after the last page."),
-                    now,
-                    Some(&a),
-                );
-            }
-        }
-        let summary = "\n\nEarlier in this conversation\nThey are reading a novel.\n";
-        let (on, on_history) =
-            thread_and_history_summed(0, None, Some(&a), None, false, |_, _, _| {
-                (summary.to_owned(), None)
-            });
-        assert_eq!(on, summary, "no thread text, the summary kept");
-        assert_eq!(on_history.len(), HISTORY_EXCHANGES * 2);
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// Each exchange told once (#6218): the owner's name withheld is taken
-    /// out of the lamp's words in what is left of the thread's text, and of
-    /// the history's.
-    #[test]
-    fn history_said_once_still_withholds_the_name() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        said_once_thread(&a);
-        let (thread, history) =
-            thread_and_history_summed(0, None, Some(&a), Some("Minh"), true, no_summary);
-        let (unwithheld, _) = thread_and_history_summed(0, None, Some(&a), None, true, no_summary);
-        assert!(unwithheld.contains("Minh"));
-        assert!(thread.contains("You: Answer 1 for you"));
-        assert!(!thread.contains("Minh"), "{thread}");
-        let history = history_text(&history);
-        assert!(history.contains("Answer 8 for you"));
-        assert!(!history.contains("Minh"), "{history}");
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// #3997's cut-in proposal: an answer cut while it played and kept as
-    /// heard is followed by where it stopped, so "go on" picks up there.
-    #[test]
-    fn a_cut_answer_is_told_where_it_stopped_and_a_whole_one_is_not() {
-        let story = |cut: bool| crate::thread::Recent {
-            written: None,
-            person: "Tell me a story.".into(),
-            lamp: format!(
-                "The keeper climbed the stairs and{}",
-                crate::said_as_heard::CUT
-            ),
-            room: false,
-            cut,
-            calls: Vec::new(),
-        };
-        let here = crate::cut_in_told::CUT_HERE;
-        assert_eq!(
-            messages_marked(story(true), Some(here)),
-            [
-                Message::user("Tell me a story."),
-                Message::assistant(format!(
-                    "The keeper climbed the stairs and{}",
-                    crate::said_as_heard::CUT
-                )),
-                Message::system(here),
-            ]
-        );
-        assert_eq!(messages_marked(story(true), None).len(), 2);
-    }
-
-    /// Lamp build 9699 ("Lamp, you're a bit
-    /// loud." answered "Turning myself down a step." with no call, 4 of 14
-    /// action lines): an earlier turn that called a function is told as it
-    /// went, the call, its result as not kept, then the lamp's words, so
-    /// the next turn does not learn to answer an action in words alone. A
-    /// turn that called nothing is told its words alone.
-    #[test]
-    fn an_earlier_turns_calls_are_told_before_its_words() {
-        let quieter = || crate::thread::Recent {
-            person: "Lamp, you're a bit loud.".into(),
-            lamp: "Turning myself down a step.".into(),
-            calls: vec![crate::thread::KeptCall {
-                id: "kept-7-0".into(),
-                name: "volume_down".into(),
-                args: serde_json::json!({}),
-                result: None,
-            }],
-            ..crate::thread::Recent::default()
-        };
-        assert_eq!(
-            messages_marked(quieter(), None),
-            [
-                Message::user("Lamp, you're a bit loud."),
-                Message::assistant_calls(
-                    None,
-                    &[crate::second_provider::net::ToolCall {
-                        id: "kept-7-0".into(),
-                        name: "volume_down".into(),
-                        args: serde_json::json!({}),
-                        extra: None,
-                    }]
-                ),
-                Message::tool("kept-7-0", KEPT_CALL_RESULT),
-                Message::assistant("Turning myself down a step."),
-            ]
-        );
-        let plain = || crate::thread::Recent {
-            person: "Hi.".into(),
-            lamp: "Hello.".into(),
-            ..crate::thread::Recent::default()
-        };
-        assert_eq!(
-            messages_marked(plain(), None),
-            [Message::user("Hi."), Message::assistant("Hello.")]
-        );
-    }
-
-    /// #8640 (lamp-52e6, 26 Nov 07:51): ten "dance" asks refused while the
-    /// body was down, then pai-body back, and seven asks in a row got
-    /// `calls=none`: the history told only "I can't move right now". A call
-    /// kept as could not move then is told as a note after the words that
-    /// it was that moment only, to call it again; never as a call, and not as
-    /// the failed-then note.
-    #[test]
-    fn a_move_refused_while_the_body_was_down_is_told_as_that_moment_only() {
-        let refused = crate::thread::Recent {
-            person: "Hey Lamp, dance.".into(),
-            lamp: "I can't move right now.".into(),
-            calls: vec![crate::thread::KeptCall {
-                id: "kept-5-0".into(),
-                name: crate::use_skill::NAME.into(),
-                args: serde_json::json!({}),
-                result: Some(crate::second_provider::COULD_NOT_MOVE_THEN),
-            }],
-            ..crate::thread::Recent::default()
-        };
-        let note = crate::second_provider::MOVE_THEN_NOTE;
-        assert!(note.contains("call it again") && note.contains("at that moment only"));
-        assert_eq!(
-            messages_marked(refused, None),
-            [
-                Message::user("Hey Lamp, dance."),
-                Message::assistant("I can't move right now."),
-                Message::system(note.to_owned()),
-            ]
-        );
-    }
-
-    /// #8640's row on lamp 16345: after a dance refused while the body was
-    /// down, the next asks were answered in words alone, and once the body
-    /// was up the model copied them (0 of 20 dances). Those words-only
-    /// exchanges of the down spell are told the move-then note too; one
-    /// after a call that ran is not, and without kept calls nothing is.
-    #[test]
-    fn words_only_answers_of_a_down_spell_are_told_as_that_moment_only() {
-        let exchange = |person: &str, lamp: &str, result: Option<Option<&'static str>>| {
-            crate::thread::Recent {
-                person: person.into(),
-                lamp: lamp.into(),
-                calls: result
-                    .map(|result| crate::thread::KeptCall {
-                        id: "kept-1-0".into(),
-                        name: crate::use_skill::NAME.into(),
-                        args: serde_json::json!({}),
-                        result,
-                    })
-                    .into_iter()
-                    .collect(),
-                ..crate::thread::Recent::default()
-            }
-        };
-        let note = Message::system(crate::second_provider::MOVE_THEN_NOTE.to_owned());
-        let spell = || {
-            vec![
-                exchange(
-                    "Hey Lamp, dance.",
-                    "I can't move right now.",
-                    Some(Some(crate::second_provider::COULD_NOT_MOVE_THEN)),
-                ),
-                exchange("Dance, please.", "I can't dance just now.", None),
-                exchange("Lamp, dance!", "Sorry, I still can't dance.", None),
-                exchange("Turn it down.", "Done.", Some(None)),
-                exchange("How are you?", "I'm well.", None),
-            ]
-        };
-        // Each exchange as it is told alone, the note after the words of
-        // the spell's two words-only answers too (the refused one has its
-        // own); none after the call that ran, or the chat after it.
-        let mut expected = Vec::new();
-        for (at, exchange) in spell().into_iter().enumerate() {
-            expected.extend(messages_told(exchange));
-            if at == 1 || at == 2 {
-                expected.push(note.clone());
-            }
-        }
-        let told = history_told(spell(), false);
-        assert_eq!(told, expected);
-        assert_eq!(told.iter().filter(|message| **message == note).count(), 3);
-    }
-
-    /// #8640's second row on lamp 16345: with the body back up the model
-    /// still said its arm and head were stuck (0 of 10 dances). A history
-    /// that kept a move refused while the body was down ends with the
-    /// moves-again note when the body moves now; with the body still down,
-    /// or with no refusal kept, it does not.
-    #[test]
-    fn a_kept_down_spell_with_the_body_up_now_is_told_it_moves_again() {
-        let exchange = |lamp: &str, result: Option<&'static str>| crate::thread::Recent {
-            person: "Lamp, dance.".into(),
-            lamp: lamp.into(),
-            calls: vec![crate::thread::KeptCall {
-                id: "kept-1-0".into(),
-                name: crate::use_skill::NAME.into(),
-                args: serde_json::json!({}),
-                result,
-            }],
-            ..crate::thread::Recent::default()
-        };
-        let again = Message::system(crate::second_provider::MOVES_AGAIN_NOTE.to_owned());
-        let spell = || {
-            vec![
-                exchange(
-                    "I can't move right now.",
-                    Some(crate::second_provider::COULD_NOT_MOVE_THEN),
-                ),
-                crate::thread::Recent {
-                    person: "Dance, please.".into(),
-                    lamp: "My arm and head are stuck.".into(),
-                    ..crate::thread::Recent::default()
-                },
-            ]
-        };
-        let up = history_told(spell(), true);
-        assert_eq!(up.last(), Some(&again));
-        assert_eq!(up[..up.len() - 1], history_told(spell(), false)[..]);
-        assert!(!history_told(spell(), false).contains(&again));
-        let danced = || vec![exchange("Here I go!", None)];
-        assert!(!history_told(danced(), true).contains(&again));
-        assert!(!history_told(Vec::new(), true).contains(&again));
     }
 
     /// The body moves as pai-skills' `body_down` judges it: a health read,
@@ -20422,338 +12723,29 @@ mod tests {
         assert!(!body_moves(Some(&health(Level::Ok, false)), Some(false)));
     }
 
-    /// lamp-9adf at 13929 (17 Nov 23:20): a lookup that failed earlier was
-    /// carried as words alone, "I couldn't reach … just now", and three
-    /// later asks got `calls=none` and the same words. A call kept as
-    /// failed then is never told as a call: the lamp's words are followed
-    /// by a note that the failure was that one try, and a call beside it
-    /// that ran is told as before. Off, words only.
-    #[test]
-    fn a_failed_call_is_told_after_the_words_as_that_one_try() {
-        let failed = |id: &str, name: &str| crate::thread::KeptCall {
-            id: id.into(),
-            name: name.into(),
-            args: serde_json::json!({}),
-            result: Some(crate::second_provider::FAILED_THEN),
-        };
-        let sunrise = || crate::thread::Recent {
-            person: "Lamp, when is sunrise in Hanoi?".into(),
-            lamp: "I couldn't reach the weather just now.".into(),
-            calls: vec![failed("kept-4-0", "weather")],
-            ..crate::thread::Recent::default()
-        };
-        let note = crate::second_provider::failed_then_note(&["weather"]);
-        assert!(note.contains("weather") && note.contains("that one try"));
-        assert_eq!(
-            messages_marked(sunrise(), None),
-            [
-                Message::user("Lamp, when is sunrise in Hanoi?"),
-                Message::assistant("I couldn't reach the weather just now."),
-                Message::system(note.clone()),
-            ]
-        );
-        let both = crate::thread::Recent {
-            person: "Quieter, and the news?".into(),
-            lamp: "Quieter. I couldn't find the news.".into(),
-            calls: vec![
-                crate::thread::KeptCall {
-                    id: "kept-5-0".into(),
-                    name: "volume_down".into(),
-                    args: serde_json::json!({}),
-                    result: None,
-                },
-                failed("kept-5-1", "web_search"),
-                failed("kept-5-2", "fetch_page"),
-            ],
-            ..crate::thread::Recent::default()
-        };
-        assert_eq!(
-            messages_marked(both, None),
-            [
-                Message::user("Quieter, and the news?"),
-                Message::assistant_calls(
-                    None,
-                    &[crate::second_provider::net::ToolCall {
-                        id: "kept-5-0".into(),
-                        name: "volume_down".into(),
-                        args: serde_json::json!({}),
-                        extra: None,
-                    }]
-                ),
-                Message::tool("kept-5-0", KEPT_CALL_RESULT),
-                Message::assistant("Quieter. I couldn't find the news."),
-                Message::system(crate::second_provider::failed_then_note(&[
-                    "web_search",
-                    "fetch_page"
-                ])),
-            ]
-        );
-    }
-
-    /// #5045(a): a kept light call is told with the arguments it ran with,
-    /// as the chat's own call went, never bare: a colour turn kept as
-    /// `light_colour {"colour":"red"}`, so a later colour ask is answered
-    /// with a call, not "Done." alone.
-    #[test]
-    fn a_kept_call_is_told_with_its_arguments() {
-        let red = || crate::thread::Recent {
-            person: "Make the light red.".into(),
-            lamp: "Done.".into(),
-            calls: vec![crate::thread::KeptCall {
-                id: "kept-3-0".into(),
-                name: "light_colour".into(),
-                args: serde_json::json!({"colour": "red"}),
-                result: None,
-            }],
-            ..crate::thread::Recent::default()
-        };
-        let told = messages_marked(red(), None);
-        assert_eq!(
-            told,
-            [
-                Message::user("Make the light red."),
-                Message::assistant_calls(
-                    None,
-                    &[crate::second_provider::net::ToolCall {
-                        id: "kept-3-0".into(),
-                        name: "light_colour".into(),
-                        args: serde_json::json!({"colour": "red"}),
-                        extra: None,
-                    }]
-                ),
-                Message::tool("kept-3-0", KEPT_CALL_RESULT),
-                Message::assistant("Done."),
-            ]
-        );
-        assert_ne!(
-            told[1],
-            Message::assistant_calls(
-                None,
-                &[crate::second_provider::net::ToolCall {
-                    id: "kept-3-0".into(),
-                    name: "light_colour".into(),
-                    args: serde_json::json!({}),
-                    extra: None,
-                }]
-            ),
-            "never bare"
-        );
-    }
-
-    /// The same through the thread and the worker's history: a turn that
-    /// ran `volume_down` is told with its call to the next turn of its own
-    /// scope, never another's.
-    #[test]
-    fn a_kept_call_reaches_the_next_turns_history_in_its_own_scope_only() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        let now = Instant::now();
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            thread.person("Lamp, you're a bit loud.", true, now);
-            thread.called(1, "volume_down", &serde_json::json!({}));
-            thread.lamp_for(1, "Turning myself down a step.", now, Some(&a));
-        }
-        let history = |whose: Option<&str>| -> Vec<Message> {
-            let recent = crate::thread::THREAD.lock().unwrap().recent_for(
-                whose,
-                now,
-                HISTORY_WITHIN,
-                HISTORY_EXCHANGES,
-            );
-            recent.into_iter().flat_map(messages_told).collect()
-        };
-        let theirs = history(Some(&a));
-        assert_eq!(theirs.len(), 4, "{theirs:?}");
-        assert_eq!(
-            theirs[1].tool_calls[0]["function"]["name"],
-            serde_json::json!("volume_down")
-        );
-        assert_eq!(theirs[2].role, "tool");
-        assert_eq!(theirs[2].tool_call_id.as_deref(), Some("kept-1-0"));
-        assert!(history(None).is_empty(), "never the room's");
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// lamp-52e6 at 9928 (4 Nov): a later "set a timer to one minute" was
-    /// answered "Timer set." with no call, the earlier timer turn told in
-    /// words alone. A thread with an earlier `set_timer` kept (as
-    /// `second_provider::kept_args` keeps it) tells the model that call
-    /// with its own arguments, before the lamp's words.
-    #[test]
-    fn a_kept_timer_reaches_the_next_turns_history_with_its_arguments() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let now = Instant::now();
-        let asked = serde_json::json!({"text": "Timer", "seconds": 60});
-        let kept =
-            crate::second_provider::kept_args("set_timer", &asked).expect("a timer's call is kept");
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            thread.person("set a timer for one minute", true, now);
-            thread.called(7, "set_timer", &kept);
-            thread.lamp_for(7, "Timer set. It rings at 9:34 am.", now, None);
-        }
-        let recent = crate::thread::THREAD.lock().unwrap().recent_for(
-            None,
-            now,
-            HISTORY_WITHIN,
-            HISTORY_EXCHANGES,
-        );
-        let told: Vec<Message> = recent.into_iter().flat_map(messages_told).collect();
-        crate::thread::THREAD.lock().unwrap().forget();
-        assert_eq!(
-            told,
-            [
-                Message::user("set a timer for one minute"),
-                Message::assistant_calls(
-                    None,
-                    &[crate::second_provider::net::ToolCall {
-                        id: "kept-7-0".into(),
-                        name: "set_timer".into(),
-                        args: asked,
-                        extra: None,
-                    }]
-                ),
-                Message::tool("kept-7-0", KEPT_CALL_RESULT),
-                Message::assistant("Timer set. It rings at 9:34 am."),
-            ]
-        );
-    }
-
-    /// lamp-06c1 at 11913 (11 Nov): the second write of a kind in a
-    /// conversation was read back by the model itself, no call, copying
-    /// the earlier read-backs told as words alone. A thread with a write
-    /// prepared and then sent tells each as a `service_write` call with no
-    /// one's words in it and its status as its result, before the lamp's
-    /// words.
-    #[test]
-    fn a_kept_service_write_reaches_the_next_turns_history_as_a_call() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let now = Instant::now();
-        let asked = serde_json::json!({"service": "google_calendar", "action": "create_event",
-            "title": "lamp night test", "start": "2026-11-12T21:00:00+07:00"});
-        let yes =
-            serde_json::json!({"service": "google_calendar", "send_id": "v1-1", "said": "yes"});
-        let read_back = "Add an event to your Google Calendar (primary): \"lamp night test\". Shall I go ahead?";
-        let keep = |request: u64, args: &serde_json::Value, told: serde_json::Value| {
-            let kept = crate::second_provider::kept_args(crate::services::WRITE, args)
-                .expect("a write's call is kept");
-            let result = crate::second_provider::kept_result(crate::services::WRITE, &told);
-            crate::thread::THREAD.lock().unwrap().called_told(
-                request,
-                crate::services::WRITE,
-                &kept,
-                result,
-            );
-        };
-        {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.forget();
-            thread.person("Add lamp night test tomorrow at 9 PM.", true, now);
-        }
-        keep(
-            7,
-            &asked,
-            serde_json::json!({"read_back": read_back, "send_id": "v1-1", "sent": false}),
-        );
-        crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .lamp_for(7, read_back, now, None);
-        crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .person("Yes.", true, now);
-        keep(8, &yes, serde_json::json!({"sent": true}));
-        crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .lamp_for(8, "Added.", now, None);
-        let recent = crate::thread::THREAD.lock().unwrap().recent_for(
-            None,
-            now,
-            HISTORY_WITHIN,
-            HISTORY_EXCHANGES,
-        );
-        let told: Vec<Message> = recent.into_iter().flat_map(messages_told).collect();
-        crate::thread::THREAD.lock().unwrap().forget();
-        let call = |id: &str, args: serde_json::Value| crate::second_provider::net::ToolCall {
-            id: id.into(),
-            name: crate::services::WRITE.into(),
-            args,
-            extra: None,
-        };
-        assert_eq!(
-            told,
-            [
-                Message::user("Add lamp night test tomorrow at 9 PM."),
-                Message::assistant_calls(
-                    None,
-                    &[call(
-                        "kept-7-0",
-                        serde_json::json!({"service": "google_calendar", "action": "create_event"})
-                    )]
-                ),
-                Message::tool("kept-7-0", crate::second_provider::WRITE_PREPARED),
-                Message::assistant(read_back),
-                Message::user("Yes."),
-                Message::assistant_calls(
-                    None,
-                    &[call(
-                        "kept-8-0",
-                        serde_json::json!({"service": "google_calendar", "send_id": "v1-1"})
-                    )]
-                ),
-                Message::tool("kept-8-0", crate::second_provider::WRITE_DONE),
-                Message::assistant("Added."),
-            ]
-        );
-    }
-
     /// #9364: an agent's answer said as an add-on's quoted line is the lamp's
     /// own words said aloud too: kept as one of the lamp's lines, and every
     /// person's turn is told the words said, never a note.
     #[test]
     fn an_agents_quoted_answer_is_the_lamps_line() {
         let now = std::time::Instant::now();
-        let owner = crate::remember::person_id("Owner Dee");
         let quoted = ProviderInput::Written {
             moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
             text: "Hermes: the report is done.".to_owned(),
-            look: false,
-            search: false,
             quoted: true,
             news: false,
-            look_of: None,
-            typed: false,
+            typed: None,
         };
         let mut thread = crate::thread::Thread::new();
         keep_written(&mut thread, &quoted, true, None);
         thread.lamp_for(2, "Hermes says the report is done.", now, None);
-        let told = thread.recent_told(
-            &owner,
-            now,
-            std::time::Duration::from_secs(600),
-            12,
-            crate::thread::RoomTold {
-                lines: true,
-                lamps: true,
-            },
-        );
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0].lamp, "Hermes says the report is done.");
-        assert_eq!(told[0].written, None, "the agent's answer: its words only");
-        // The quoted line is the room's too.
-        let rooms = format!(
-            "{:?}",
-            thread.recent_for(None, now, std::time::Duration::from_secs(600), 12)
-        );
-        assert!(rooms.contains("Hermes says"), "{rooms}");
+        // The quoted line is the room's.
+        let rooms = thread.recent_for(None, now, std::time::Duration::from_secs(600), 12);
+        assert_eq!(rooms.len(), 1, "{rooms:?}");
+        assert_eq!(rooms[0].lamp, "Hermes says the report is done.");
     }
 
     /// #9373: with `PAI_LAMP_LINES_OWNER`, the lamp's own written line is
@@ -20769,12 +12761,9 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: "(Sip of water: suggest a glass of water.)".into(),
-            look: false,
-            search: false,
             quoted: false,
             news: false,
-            look_of: None,
-            typed: false,
+            typed: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -20819,12 +12808,9 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             text: text.to_owned(),
-            look: false,
-            search: false,
             quoted,
             news: false,
-            look_of: None,
-            typed: false,
+            typed: None,
         };
         let said = [
             (
@@ -20846,33 +12832,27 @@ mod tests {
         crate::known_faces::owner_for_test(None);
         crate::lamp_lines_owner::set_on_for_test(false);
         crate::at_desk::set_on_for_test(false);
-        let both = crate::thread::RoomTold {
-            lines: true,
-            lamps: true,
-        };
         let window = std::time::Duration::from_secs(600);
-        let told = thread.recent_told(&owner, now, window, 12, both);
-        let at = |words: &str| {
-            let found: Vec<_> = told.iter().filter(|said| said.lamp == words).collect();
-            assert_eq!(found.len(), 1, "{words:?} told once: {told:?}");
-            found[0]
-        };
-        let nudge = at("Time for some water.");
-        assert!(!nudge.room, "the owner's own, not the room's");
+        let told = thread.recent_for(Some(&owner), now, window, 12);
+        assert_eq!(told.len(), 1, "the owner's own lines only: {told:?}");
+        assert_eq!(told[0].lamp, "Time for some water.");
         assert_eq!(
-            nudge.written.as_deref(),
+            told[0].written.as_deref(),
             Some("(Sip of water: suggest a glass of water.)")
         );
-        let quoted = at("Hermes says the report is done.");
-        assert!(quoted.room, "an agent's answer stays the room's");
-        assert_eq!(quoted.written, None);
         assert_eq!(thread.kept_for_of(2), None, "nothing marked");
-        let others = thread.recent_told(&other, now, window, 12, both);
-        let others = format!("{others:?}");
-        assert!(others.contains("Hermes says"), "{others}");
-        assert!(!others.contains("Time for some water."), "{others}");
+        // An agent's answer is the room's.
+        let rooms: Vec<_> = thread
+            .recent_for(None, now, window, 12)
+            .into_iter()
+            .map(|said| said.lamp)
+            .collect();
+        assert_eq!(rooms, ["Hermes says the report is done."]);
+        assert!(
+            thread.recent_for(Some(&other), now, window, 12).is_empty(),
+            "the owner's lines are never told as another's"
+        );
     }
-
     /// #1722: this route reads who work can go to as the Live route does,
     /// so `start_agent_task` offers `who` for the tasks part's targets and
     /// "ask Codex" goes to Codex. Before they are read, the work goes to
@@ -21032,103 +13012,6 @@ mod tests {
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(!files.same_voice_for_services);
         assert!(files.addressed);
-    }
-
-    /// Tests' map on #1712 (20:11), (2): `PAI_MEMORY_DAYS` on the second
-    /// route. The voice hands it to this worker (`process.rs`, the table of
-    /// worker environments: `provider` and `second`). With it, the memory's
-    /// note is asked once a session, by that session's number, and kept for
-    /// the session's turns (`Sessions::frozen`), as a Live session is told
-    /// it once; a new session, or someone else at the lamp, asks again with
-    /// the next number. Without it every turn asks, as session 0, and
-    /// `frozen` is not used.
-    #[test]
-    fn with_memory_days_the_note_is_asked_once_a_session_and_kept_for_its_turns() {
-        let mut sessions = Sessions::default();
-        let now = Instant::now();
-        let mut asked = Vec::new();
-        let mut note = |changed: bool| {
-            sessions.frozen(changed, now, |session| {
-                asked.push(session);
-                crate::remember::SessionNote {
-                    text: format!("note {session}"),
-                    complete: true,
-                    cause: None,
-                }
-            })
-        };
-        assert_eq!(note(false), "note 1", "the first turn asks");
-        assert_eq!(note(false), "note 1", "the same session keeps it");
-        assert_eq!(note(true), "note 2", "a new session asks again");
-        assert_eq!(note(false), "note 2");
-        assert_eq!(asked, [1, 2]);
-    }
-
-    /// A note asked as its turn is told (a run's first line) is waited for
-    /// [`NOTE_TOLD_WITHIN`] from the ask, past the note's 300 ms: on
-    /// lamp-4ace all 56 such notes in two days came late (a median 443 ms,
-    /// at most 610), so a fresh session's first question went without what
-    /// the lamp keeps. One asked ahead, as a line begins, keeps its 300 ms;
-    /// a longer wait given for a loaded test machine stands for both.
-    #[test]
-    fn a_note_asked_as_the_turn_is_told_is_waited_for_longer_than_one_asked_ahead() {
-        let ask: AskNote = Arc::new(|_, _, _, _| crate::remember::NoteRead::unavailable());
-        let ahead = Ahead::asking(Arc::new(Mutex::new(Sessions::default())), None, ask.clone());
-        let now = Instant::now();
-        let (_, until, _) = ahead
-            .ready_now(None, now)
-            .expect("a run's first turn asks its note");
-        assert_eq!(until.duration_since(now), NOTE_TOLD_WITHIN);
-        let first = crate::remember::FIRST_READ;
-        let asked = |ahead: bool| NoteAsk::start(1, None, (now, 1), &ask, ahead);
-        assert_eq!(asked(true).within(first), first);
-        assert_eq!(asked(false).within(first), NOTE_TOLD_WITHIN);
-        let loaded = Duration::from_secs(2);
-        assert_eq!(asked(true).within(loaded), loaded);
-        assert_eq!(asked(false).within(loaded), loaded);
-    }
-
-    /// #1693 (1): the same person back after ten
-    /// quiet minutes (`thread::REMEMBERED_FOR`) is asked their note again,
-    /// as a new session, so an open thread due by then can be told; under
-    /// ten minutes, or not reopening (no Days note), the run keeps its note.
-    /// Quiet is counted from the last turn told, so the turns of one long
-    /// conversation, and a turn's own second ask (its prepared chat, then
-    /// its rounds), never reopen it. On a test clock: `Instant`s set ahead.
-    #[test]
-    fn after_ten_quiet_minutes_the_same_persons_next_turn_asks_the_note_again() {
-        let start = Instant::now();
-        let at = |seconds: u64| start + Duration::from_secs(seconds);
-        let quiet = crate::thread::REMEMBERED_FOR.as_secs();
-        let asked_at = |reopen: bool, turns: &[u64]| {
-            let mut sessions = Sessions::reopening_after_quiet(reopen);
-            let mut asked = Vec::new();
-            for &turn in turns {
-                let changed = sessions.quiet_long_enough(at(turn));
-                sessions.frozen(changed, at(turn), |session| {
-                    asked.push(session);
-                    crate::remember::SessionNote {
-                        text: format!("note {session}"),
-                        complete: true,
-                        cause: None,
-                    }
-                });
-            }
-            asked
-        };
-        // Back after ten quiet minutes: asked again, once, and the turns
-        // after it, and the same turn's second ask, keep that note.
-        assert_eq!(asked_at(true, &[0, quiet, quiet + 1, quiet + 30]), [1, 2]);
-        // Just under ten minutes: the same run of turns.
-        assert_eq!(asked_at(true, &[0, quiet - 1]), [1]);
-        // A long conversation, a turn every two minutes for half an hour.
-        let long: Vec<u64> = (0..=15).map(|turn| turn * 120).collect();
-        assert_eq!(asked_at(true, &long), [1]);
-        // Two quiet gaps, two reopens.
-        assert_eq!(asked_at(true, &[0, quiet, 2 * quiet + 5]), [1, 2, 3]);
-        // Not reopening: the one note, whatever the quiet.
-        assert_eq!(asked_at(false, &[0, quiet, 10 * quiet]), [1]);
-        assert!(!Sessions::default().reopen_quiet, "not unless asked");
     }
 
     /// Tests' map on #1712 (20:11), (2): `PAI_ROOM_FILE` on the second route
@@ -21340,65 +13223,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Tests' map on #1712 (20:11), (1): `PAI_NAME_SIGNAL` on the second
-    /// route. Spoken turns are offered `heard_my_name` beside the lamp's
-    /// functions. Its call is
-    /// answered as declined with nothing run, and kept for the line that
-    /// says the answer's first sound.
-    #[tokio::test]
-    async fn with_the_name_signal_a_spoken_turn_is_offered_heard_my_name_and_its_call_does_nothing()
-    {
-        let name = crate::attention::HEARD_MY_NAME;
-        let settings = crate::tools::Settings {
-            decline: true,
-            ..Default::default()
-        };
-        let declared = crate::tools::declared(&settings);
-        let lamps: Vec<String> = declared.iter().map(|tool| tool.name.clone()).collect();
-        let declare = super::with_name_signal(Arc::new(move || declared.clone()));
-        let offered: Vec<String> = declare().into_iter().map(|tool| tool.name).collect();
-        assert_eq!(offered, [lamps, vec![name.to_owned()]].concat());
-        assert!(super::given_at_once(name), "given with the few tools too");
-        let answered = super::run_call(
-            crate::tools::Settings::default(),
-            None,
-            None,
-            (41, true),
-            pai_gemini::ToolCall {
-                id: String::new(),
-                name: name.to_owned(),
-                args: serde_json::json!({}),
-            },
-            None,
-            None,
-        )
-        .await;
-        assert_eq!(answered.told, crate::tools::declined());
-        assert!(answered.requested_audio.is_none());
-        assert_eq!(
-            super::NAMED.lock().unwrap().map(|(request, _)| request),
-            Some(41),
-            "kept for the first sound's line"
-        );
-    }
-
-    #[test]
-    fn the_health_fact_is_empty_with_the_switch_off_and_when_nothing_is_known() {
-        assert_eq!(health_fact(None), "");
-        let kept = std::sync::Mutex::new(crate::health_told::HealthTold::default());
-        assert_eq!(health_fact(Some(&kept)), "");
-    }
-
     #[test]
     fn the_second_worker_takes_the_coordinators_flags() {
         let dir = Path::new("/run/pai-voice");
         let flags = strings(&[
             "--thread-file",
             "/run/pai-voice/thread.json",
-            "--session-fact",
-            "--room-facts",
-            "--air-facts",
-            "--health-facts",
             "--tools",
             "--actions-dir",
             "/run/lamp-exec",
@@ -21432,351 +13262,6 @@ mod tests {
         ] {
             assert!(parse_flags(dir, &refused).is_err(), "{refused:?}");
         }
-    }
-
-    /// Thirteen's P2 on #5325: whose name a turn may be told is chosen from
-    /// its lease and mode in one place ([`super::known_person_for`]), the
-    /// one `serve` calls. A lease kept as the person's (their own face seen
-    /// speaking it) names them; one narrowed to the room, its reply told
-    /// their name (alone in view, none seen speaking it), names nobody; nor
-    /// does one carried in their conversation, a turn by presence, or no
-    /// lease (an add-on's say). Made-up names.
-    #[test]
-    fn only_a_lease_seen_speaking_its_own_line_is_named() {
-        use super::{Chosen, known_person_for};
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        let scope = |request: u64| {
-            RequestScope::new(
-                RequestKey {
-                    worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
-                    session: 1,
-                    request,
-                },
-                ScopeSnapshot::of("Pippa"),
-            )
-        };
-        let pippa = crate::known_faces::memory_person("Pippa");
-        // Seen speaking it: kept as theirs, named.
-        let seen = scope(1);
-        assert_eq!(
-            known_person_for(Some(&seen.lease()), Chosen::ByLease),
-            Some(pippa.clone())
-        );
-        // Narrowed to the room, its reply told their name: nobody here.
-        let narrowed = scope(2);
-        let lease = narrowed.lease();
-        lease.narrow_to_room();
-        lease.name_for_reply();
-        assert_eq!(lease.named_for_reply(), Some(pippa.as_str()));
-        assert_eq!(known_person_for(Some(&lease), Chosen::ByLease), None);
-        // Narrowed, then named by the one-face count, the mouth not read
-        // (`PAI_SECOND_NAME_ONE_FACE`, 5 Nov): named, by lease only; a
-        // later narrow (another voice heard as it was judged) takes it back.
-        let one_face = scope(4);
-        let lease = one_face.lease();
-        lease.narrow_to_room();
-        lease.name_for_reply_by_one_face();
-        assert_eq!(
-            known_person_for(Some(&lease), Chosen::ByLease),
-            Some(pippa.clone())
-        );
-        assert_eq!(known_person_for(Some(&lease), Chosen::ByPresence), None);
-        lease.narrow_to_room();
-        assert_eq!(known_person_for(Some(&lease), Chosen::ByLease), None);
-        // Carried in their conversation, no face seen speaking it.
-        let carried = scope(3);
-        let lease = carried.lease();
-        assert!(lease.carry_conversation(&pippa));
-        assert_eq!(lease.carried_for(), Some(pippa.as_str()));
-        assert_eq!(known_person_for(Some(&lease), Chosen::ByLease), None);
-        // By presence, with or without a lease: nobody.
-        assert_eq!(
-            known_person_for(Some(&seen.lease()), Chosen::ByPresence),
-            None
-        );
-        assert_eq!(known_person_for(None, Chosen::ByPresence), None);
-        assert_eq!(known_person_for(None, Chosen::ByLease), None);
-    }
-
-    /// #2539 (`PAI_SECOND_FACE_NAME`): a turn that is the known face's own
-    /// person is told their name, as the Live route tells it; the room's
-    /// turn (or a line narrowed to the room), another person's, a face gone,
-    /// no eyes, and the switch off are told none. Made-up names.
-    #[test]
-    fn a_turn_of_the_known_persons_own_is_told_their_name() {
-        let dir = std::env::temp_dir().join(format!("lv-known-name-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir(&dir).unwrap();
-        let known = dir.join("known");
-        crate::eyes_known::text(&known, "Pippa");
-        let pippa = crate::known_faces::memory_person("Pippa");
-        // The owner's own face is told the role too (Kai, 18 Dec).
-        crate::known_faces::owner_for_test(Some(Some("Pippa".into())));
-        let told = known_name_told(Some(&known), Some(&pippa));
-        crate::known_faces::owner_for_test(None);
-        assert_eq!(
-            told,
-            "\n\n(The person at the lamp now is Pippa, the lamp's owner: you know their face.)"
-        );
-        // After the memory in the turn's system message, so "what's my
-        // name?" is asked with it.
-        let message = system_message(
-            "You are a lamp.",
-            None,
-            &format!("\n\nYour memory\n- tea, no sugar{told}"),
-            None,
-            Some(&pippa),
-        );
-        assert!(
-            message
-                .text
-                .contains("- tea, no sugar\n\n(The person at the lamp now is Pippa"),
-            "{}",
-            message.text
-        );
-        let jim = crate::known_faces::memory_person("Jim");
-        for (who, person) in [
-            // The room's turn, or a line narrowed to the room.
-            (Some(known.as_path()), None),
-            // Someone else's turn.
-            (Some(known.as_path()), Some(jim.as_str())),
-            // No eyes.
-            (None, Some(pippa.as_str())),
-        ] {
-            assert_eq!(known_name_told(who, person), "", "{who:?} {person:?}");
-        }
-        // The face gone: no known answer.
-        crate::eyes_known::nobody(&known);
-        assert_eq!(known_name_told(Some(&known), Some(&pippa)), "");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// #5750 (row-5750b S2, a stranger at the lamp asked "who is this?"): a
-    /// face in view and nobody known is told so, after the memory; a known
-    /// face, an unsure hold of one, nobody in view, no look or no eyes are
-    /// told nothing. Made-up names.
-    #[test]
-    fn a_face_at_the_lamp_that_nobody_knows_is_told_so() {
-        let dir = std::env::temp_dir().join(format!("lv-nobody-known-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir(&dir).unwrap();
-        let known = dir.join("known");
-        let told = nobody_known_told(Some(&known), Some(1));
-        assert_eq!(told, format!("\n\n{NOBODY_KNOWN}"));
-        let message = system_message(
-            "You are a lamp.",
-            None,
-            &format!("\n\nYour memory\n- tea, no sugar{told}"),
-            None,
-            None,
-        );
-        assert!(
-            message
-                .text
-                .contains("- tea, no sugar\n\n(The face at the lamp is not anyone"),
-            "{}",
-            message.text
-        );
-        for (who, in_view) in [
-            (None, Some(1)),
-            (Some(known.as_path()), Some(0)),
-            (Some(known.as_path()), None),
-        ] {
-            assert_eq!(nobody_known_told(who, in_view), "", "{who:?} {in_view:?}");
-        }
-        // A known face: their name is told instead, never this.
-        crate::eyes_known::text(&known, "Pippa");
-        assert_eq!(nobody_known_told(Some(&known), Some(1)), "");
-        // An unsure hold of a known face is not nobody (#5738).
-        crate::eyes_known::nobody(&known);
-        crate::eyes_known::unsure(&known, Some(("Pippa", None)));
-        assert_eq!(nobody_known_told(Some(&known), Some(1)), "");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// A finished turn goes to the thread, its file and the journal, and
-    /// the next turn's system message carries the character, the memory's
-    /// note and that thread. In a child process: the thread and the
-    /// memory are this process's globals.
-    #[test]
-    fn a_turn_is_kept_and_told_to_the_next() {
-        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
-        let _one = crate::provider_worker::tests::one_thread();
-        use std::io::{BufRead, BufReader, Write};
-        const CHILD: &str = "PAI_SECOND_KEEP_TEST_CHILD";
-        if std::env::var(CHILD).ok().as_deref() != Some("1") {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "second_provider::worker::tests::a_turn_is_kept_and_told_to_the_next",
-                    "--nocapture",
-                ])
-                .env(CHILD, "1")
-                .env_remove(crate::remember::DAYS_ENVIRONMENT)
-                .output()
-                .unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            assert!(
-                output.status.success() && stdout.contains("1 passed"),
-                "{stdout}\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            return;
-        }
-        let dir = std::env::temp_dir().join(format!("lv-second-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir(&dir).unwrap();
-        let socket = dir.join("memory.sock");
-        let file = dir.join("thread.json");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        // The memory: the kept list, then the journal's first append.
-        let memory = std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
-                let answer = match request["op"].as_str() {
-                    Some("kept") => {
-                        serde_json::json!({"ok":true,"entries":[{"text":"coffee black"}]})
-                    }
-                    _ => serde_json::json!({"ok":true}),
-                };
-                writeln!(stream, "{answer}").unwrap();
-                if request["op"] == "append" {
-                    return request;
-                }
-            }
-            unreachable!()
-        });
-        crate::remember::start(socket.clone(), None);
-        let request = 7;
-        for event in [
-            ProviderOutput::Transcript {
-                request: None,
-                text: "What should I drink?".into(),
-                finished: true,
-            },
-            ProviderOutput::Transcript {
-                request: Some(request),
-                text: "Try some tea.".into(),
-                finished: false,
-            },
-            ProviderOutput::Transcript {
-                request: Some(request),
-                text: "It is calm.".into(),
-                finished: false,
-            },
-            ProviderOutput::TurnComplete {
-                request,
-                idle: true,
-            },
-        ] {
-            keep(&event, Some(&file));
-        }
-        let written = std::fs::read_to_string(&file).unwrap();
-        assert!(
-            written.contains("What should I drink?")
-                && written.contains("Try some tea. It is calm.")
-        );
-        let journalled = memory.join().unwrap();
-        assert_eq!(journalled["heard"], "What should I drink?");
-        assert_eq!(journalled["said"], "Try some tea. It is calm.");
-
-        let told = system_message(
-            "You are a lamp.",
-            Some(" It is noon."),
-            &crate::remember::told(),
-            Some(&file),
-            None,
-        );
-        assert!(
-            told.text
-                .starts_with("You are a lamp. It is noon.\n\nYour memory\n")
-        );
-        assert!(told.text.contains("- coffee black\n"));
-        // The exchange is told once, as history, not again in the thread's
-        // text (#6218).
-        assert!(!told.text.contains("What should I drink?"), "{}", told.text);
-        assert_eq!(
-            told.history,
-            [
-                Message::user("What should I drink?"),
-                Message::assistant("Try some tea. It is calm.")
-            ]
-        );
-        // With what stays first (#1712, the first builder at 18:56): the
-        // character alone first; the memory, the time and the thread after
-        // the exchanges, which are the same.
-        let steady = steady_first_message(
-            "You are a lamp.".into(),
-            &format!("{} It is noon.", crate::remember::told()),
-            Some(&file),
-            None,
-        );
-        assert_eq!(steady.text, "You are a lamp.");
-        let after = steady.after.clone().unwrap_or_default();
-        assert!(after.starts_with("Your memory\n"), "{after}");
-        assert!(after.contains("- coffee black\n") && after.contains(" It is noon."));
-        assert!(!after.contains("What should I drink?"), "{after}");
-        assert_eq!(steady.history, told.history);
-        // A name held back while someone else may be speaking (#3884's two
-        // faces) is said in neither the thread's lamp lines nor the lamp's
-        // side of the exchanges: here the lamp's own words stand in for a
-        // name it said earlier. The person's words are theirs, kept.
-        for held in [
-            system_message_withheld(
-                "You are a lamp.",
-                None,
-                "",
-                Some(&file),
-                None,
-                Some("Some Tea"),
-            ),
-            steady_first_message_withheld(
-                "You are a lamp.".into(),
-                "",
-                Some(&file),
-                None,
-                Some("Some Tea"),
-            ),
-        ] {
-            assert_eq!(
-                held.history,
-                [
-                    Message::user("What should I drink?"),
-                    Message::assistant("Try (their name). It is calm.")
-                ]
-            );
-            let thread = held.after.unwrap_or(held.text);
-            assert!(!thread.to_lowercase().contains("tea"), "{thread}");
-        }
-        let kept = system_message_withheld(
-            "You are a lamp.",
-            None,
-            "",
-            Some(&file),
-            None,
-            Some("Drink"),
-        );
-        assert_eq!(kept.history[0], Message::user("What should I drink?"));
-        // Forgotten, then another person's turn, then back: nothing of it
-        // is told or given again (first builder's reviewer on #778).
-        crate::thread::THREAD.lock().unwrap().forget();
-        for whose in [Some("sam"), None] {
-            let mut thread = crate::thread::THREAD.lock().unwrap();
-            thread.at_lamp(whose.map(str::to_owned));
-            thread.opening(Instant::now());
-        }
-        let told = system_message("You are a lamp.", None, "", Some(&file), None);
-        assert!(told.history.is_empty(), "{:?}", told.history);
-        assert!(!told.text.contains("Try some tea"), "{}", told.text);
-        // Nothing changing and no thread: no message after the exchanges.
-        assert_eq!(
-            steady_first_message("You are a lamp.".into(), "", Some(&file), None).after,
-            None
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Third on #2008: a line narrowed to the room (seeing someone speak)
@@ -21855,400 +13340,6 @@ mod tests {
         );
     }
 
-    /// Jarvis on #2031 (#1803): onboarding's sentence is count-only. Its
-    /// words, a planted marker among them, and the lamp's answer to it
-    /// reach neither the thread, its file, the memory's journal nor the
-    /// next turn's prompt; the next line is kept as ever, with none of it
-    /// attached. In a child process, as `a_turn_is_kept_and_told_to_the_next`.
-    #[test]
-    fn the_sentence_is_kept_nowhere_and_the_next_line_carries_none_of_it() {
-        use std::io::{BufRead, BufReader, Write};
-        const CHILD: &str = "PAI_SECOND_SENTENCE_TEST_CHILD";
-        const MARKER: &str = "zebrafinch";
-        if std::env::var(CHILD).ok().as_deref() != Some("1") {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "second_provider::worker::tests::the_sentence_is_kept_nowhere_and_the_next_line_carries_none_of_it",
-                    "--nocapture",
-                ])
-                .env(CHILD, "1")
-                .env_remove(crate::remember::DAYS_ENVIRONMENT)
-                .output()
-                .unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                output.status.success() && stdout.contains("1 passed"),
-                "{stdout}\n{stderr}"
-            );
-            // Nor in what the worker wrote to its journal.
-            assert!(!stdout.contains(MARKER) && !stderr.contains(MARKER));
-            return;
-        }
-        let dir = std::env::temp_dir().join(format!("lv-sentence-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir(&dir).unwrap();
-        let socket = dir.join("memory.sock");
-        let file = dir.join("thread.json");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        // The memory: every request until the journal's first append.
-        let memory = std::thread::spawn(move || {
-            let mut seen = Vec::new();
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                seen.push(line.clone());
-                writeln!(stream, "{}", serde_json::json!({"ok":true,"entries":[]})).unwrap();
-                if line.contains("\"append\"") {
-                    return seen;
-                }
-            }
-            unreachable!()
-        });
-        crate::remember::start(socket.clone(), None);
-        // The sentence, request 7: its Start, then `CountOnly`.
-        crate::thread::count_only(None);
-        crate::thread::count_only(Some(7));
-        for event in [
-            ProviderOutput::Transcript {
-                request: None,
-                text: format!("I sit by the {MARKER} window"),
-                finished: true,
-            },
-            ProviderOutput::Transcript {
-                request: Some(7),
-                text: format!("A {MARKER} window, lovely."),
-                finished: false,
-            },
-            ProviderOutput::TurnComplete {
-                request: 7,
-                idle: true,
-            },
-        ] {
-            keep(&event, Some(&file));
-        }
-        // The next line, request 8: a Start clears it.
-        crate::thread::count_only(None);
-        for event in [
-            ProviderOutput::Transcript {
-                request: None,
-                text: "What should I drink?".into(),
-                finished: true,
-            },
-            ProviderOutput::Transcript {
-                request: Some(8),
-                text: "Try some tea.".into(),
-                finished: false,
-            },
-            ProviderOutput::TurnComplete {
-                request: 8,
-                idle: true,
-            },
-        ] {
-            keep(&event, Some(&file));
-        }
-        let written = std::fs::read_to_string(&file).unwrap();
-        assert!(!written.contains(MARKER), "{written}");
-        assert!(written.contains("What should I drink?") && written.contains("Try some tea."));
-        let seen = memory.join().unwrap();
-        assert!(seen.iter().all(|line| !line.contains(MARKER)), "{seen:?}");
-        let journalled: serde_json::Value = serde_json::from_str(seen.last().unwrap()).unwrap();
-        assert_eq!(journalled["heard"], "What should I drink?");
-        assert_eq!(journalled["said"], "Try some tea.");
-        let told = system_message("You are a lamp.", None, "", Some(&file), None);
-        assert!(!told.text.contains(MARKER), "{}", told.text);
-        assert!(
-            told.history
-                .iter()
-                .all(|message| !format!("{message:?}").contains(MARKER)),
-            "{:?}",
-            told.history
-        );
-        assert_eq!(
-            told.history,
-            [
-                Message::user("What should I drink?"),
-                Message::assistant("Try some tea.")
-            ]
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The reviewer on #1713: a text's answer is never told what was said at
-    /// the lamp. With a spoken exchange in the thread, the spoken turn's
-    /// system message has it, and a text's has neither it nor any history.
-    #[test]
-    fn a_texts_system_message_never_has_the_rooms_spoken_conversation() {
-        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
-        let _one = crate::provider_worker::tests::one_thread();
-        let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
-        let request = 41;
-        for event in [
-            ProviderOutput::Transcript {
-                request: None,
-                text: "Where did I put the spare key?".into(),
-                finished: true,
-            },
-            ProviderOutput::Transcript {
-                request: Some(request),
-                text: "Under the blue mat.".into(),
-                finished: true,
-            },
-            ProviderOutput::TurnComplete {
-                request,
-                idle: true,
-            },
-        ] {
-            keep(&event, None);
-        }
-        let spoken = system_message("You are a lamp.", Some(" It is noon."), "", None, None);
-        // Told once, as the spoken turn's history (#6218).
-        assert!(
-            format!("{:?}", spoken.history).contains("Under the blue mat."),
-            "{:?}",
-            spoken.history
-        );
-        let typed =
-            texts_system_message("You are a lamp.", Some(" It is noon."), "\n\nYour memory\n");
-        assert_eq!(typed.text, "You are a lamp. It is noon.\n\nYour memory\n");
-        assert!(typed.history.is_empty());
-        // As the worker gives a text's answer its system message. Music
-        // does not change typed isolation or either clock setting (#1921).
-        for requested_audio in [false, true] {
-            for clock in [false, true] {
-                let (texts, _) = texts_ends(
-                    "You are a lamp.".into(),
-                    crate::tools::Settings {
-                        requested_audio,
-                        clock,
-                        ..Default::default()
-                    },
-                );
-                let told = texts();
-                assert!(!told.text.contains("Under the blue mat."), "{}", told.text);
-                assert!(!told.text.contains("spare key"), "{}", told.text);
-                assert!(told.text.starts_with("You are a lamp."), "{}", told.text);
-                assert!(told.history.is_empty());
-                // Told as a spoken turn is how to put the lamp to sleep or
-                // unplug it, with neither function (#4595).
-                assert!(
-                    told.text.ends_with(&crate::without_a_tool::told(
-                        false,
-                        false,
-                        false,
-                        crate::without_a_tool::Head::None
-                    )),
-                    "{}",
-                    told.text
-                );
-                // Told the time as it is asked with PAI_CLOCK, and as
-                // before without it, where this machine has a local time.
-                if crate::local_time::offset_here().is_some() {
-                    if clock {
-                        assert!(
-                            told.text.contains("Your clock read this as you were asked"),
-                            "{}",
-                            told.text
-                        );
-                    } else {
-                        assert!(told.text.contains("give it roughly"), "{}", told.text);
-                        assert!(!told.text.contains("as you were asked"), "{}", told.text);
-                    }
-                }
-            }
-        }
-        *crate::thread::THREAD.lock().unwrap() = kept;
-    }
-
-    /// What the texts' model was sent, round by round; it answers "Done."
-    #[derive(Clone, Default)]
-    struct Recording(Arc<std::sync::Mutex<Vec<Vec<net::Message>>>>);
-
-    impl crate::messages::Model for Recording {
-        fn round<'a>(
-            &'a self,
-            messages: &'a [net::Message],
-            text: &'a mut (dyn FnMut(&str) + Send),
-        ) -> futures_util::future::BoxFuture<'a, Result<Vec<net::ToolCall>, String>> {
-            Box::pin(async move {
-                self.0.lock().unwrap().push(messages.to_vec());
-                text("Done.");
-                Ok(Vec::new())
-            })
-        }
-    }
-
-    /// The reviewer on #1726: through a bus, as the worker runs its texts
-    /// ([`texts_task`]), the model a text reaches is never sent a line said
-    /// at the lamp, though the room's thread holds one.
-    #[tokio::test]
-    async fn the_worker_answers_a_text_without_the_rooms_spoken_conversation() {
-        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
-        let _one = crate::provider_worker::tests::one_thread();
-        use pai_msgs::{ChatIn, ChatOut, ChatPart};
-        let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
-        let request = 43;
-        for event in [
-            ProviderOutput::Transcript {
-                request: None,
-                text: "Where did I put the spare key?".into(),
-                finished: true,
-            },
-            ProviderOutput::Transcript {
-                request: Some(request),
-                text: "Under the blue mat.".into(),
-                finished: true,
-            },
-            ProviderOutput::TurnComplete {
-                request,
-                idle: true,
-            },
-        ] {
-            keep(&event, None);
-        }
-        // Not hand_controls' `/tmp/lvw-`: the crate's unit tests are one process.
-        let root = PathBuf::from(format!("/tmp/lvsp-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut replies = bus
-            .subscribe_typed(ChatOut::TOPIC, "test", ChatOut::TYPE)
-            .unwrap();
-        let model = Recording::default();
-        let worker = tokio::spawn(texts_task(
-            model.clone(),
-            "You are a lamp.".into(),
-            crate::tools::Settings::default(),
-            root.clone(),
-        ));
-        let mut sends = bus
-            .publisher_declared(ChatIn::TOPIC, &ChatIn::declaration(), "cloud")
-            .unwrap();
-        let text = ChatIn {
-            run_id: "run-1".into(),
-            session_id: Some("s1".into()),
-            text: "What did they just ask you?".into(),
-            speak: false,
-        };
-        let until = Instant::now() + Duration::from_secs(10);
-        while sends
-            .publish_json(pai_ipc::monotonic_us(), &text)
-            .unwrap()
-            .delivered
-            == 0
-        {
-            assert!(Instant::now() < until, "the worker never listened");
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        loop {
-            assert!(Instant::now() < until, "no answer");
-            match replies.recv(Duration::ZERO).unwrap() {
-                Some(message) if message.parse::<ChatOut>().unwrap().part == ChatPart::Final => {
-                    break;
-                }
-                Some(_) => {}
-                None => tokio::time::sleep(Duration::from_millis(10)).await,
-            }
-        }
-        worker.abort();
-        let _ = std::fs::remove_dir_all(&root);
-        *crate::thread::THREAD.lock().unwrap() = kept;
-        let sent = model.0.lock().unwrap();
-        let all = serde_json::to_string(&sent[0]).unwrap();
-        assert!(all.contains("You are a lamp."), "{all}");
-        assert!(all.contains("What did they just ask you?"), "{all}");
-        assert!(!all.contains("Under the blue mat."), "{all}");
-        assert!(!all.contains("spare key"), "{all}");
-    }
-
-    /// The reviewer on #1100: this route reads the eyes' file only as a
-    /// turn opens, so it never sees the 30 s a person is unseen between
-    /// turns. B's last turn at 30 s, then A's turns an hour later: they are
-    /// A's at once, never B's thread and kept things.
-    #[test]
-    fn a_known_person_long_after_another_has_their_own_turns_at_once() {
-        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
-        let _one = crate::provider_worker::tests::one_thread();
-        use std::time::{Duration, Instant};
-        let dir =
-            std::env::temp_dir().join(format!("lamp-voice-second-sessions-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("known");
-        // The process's one thread, set aside for the test and put back.
-        let kept = std::mem::take(
-            &mut *crate::thread::THREAD
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        );
-        let start = Instant::now();
-        let mut sessions = Sessions::default();
-        crate::eyes_known::text(&file, "B\n");
-        let (_, person) = sessions.open(Some(&file), start + Duration::from_secs(30));
-        assert_eq!(person, Some(crate::remember::person_id("B")));
-        crate::eyes_known::text(&file, "A\n");
-        let mut opened = Vec::new();
-        for at in [3_600, 3_605] {
-            opened.push(
-                sessions
-                    .open(Some(&file), start + Duration::from_secs(at))
-                    .1,
-            );
-        }
-        *crate::thread::THREAD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = kept;
-        std::fs::remove_dir_all(&dir).unwrap();
-        let a = Some(crate::remember::person_id("A"));
-        assert_eq!(opened, [a.clone(), a]);
-    }
-
-    /// The reviewer's P2 on #2268: with the session still the room's, a
-    /// known person's first turn is matched against their own kept things,
-    /// and the turn's notes still see the change (their Days note is asked
-    /// anew). Someone else sitting down within 10 s keeps the session the
-    /// first person's while the face is theirs, so nothing is matched.
-    #[test]
-    fn a_persons_first_turn_is_matched_against_their_own_kept_things() {
-        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
-        let _one = crate::provider_worker::tests::one_thread();
-        use std::time::{Duration, Instant};
-        let dir =
-            std::env::temp_dir().join(format!("lamp-voice-second-hits-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("known");
-        let kept = std::mem::take(
-            &mut *crate::thread::THREAD
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        );
-        let start = Instant::now();
-        let at = |seconds| start + Duration::from_secs(seconds);
-        let sessions = Mutex::new(Sessions::default());
-        let room = sessions.lock().unwrap().open(None, at(0));
-        crate::eyes_known::text(&file, "Ossa\n");
-        let first = hits_person(&sessions, Some(&file), at(1));
-        let notes = sessions.lock().unwrap().open(Some(&file), at(1));
-        let next = sessions.lock().unwrap().open(Some(&file), at(2));
-        crate::eyes_known::text(&file, "Kesh\n");
-        let other = hits_person(&sessions, Some(&file), at(3));
-        *crate::thread::THREAD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = kept;
-        std::fs::remove_dir_all(&dir).unwrap();
-        let ossa = Some(crate::remember::person_id("Ossa"));
-        assert_eq!(room, (false, None));
-        assert_eq!(first, Some(ossa.clone()), "their first turn is theirs");
-        assert_eq!(
-            notes,
-            (true, ossa.clone()),
-            "the notes still see the change"
-        );
-        assert_eq!(next, (false, ossa));
-        assert_eq!(other, None, "a face the session isn't for");
-    }
-
     /// The first builder on #2602 (21 Oct 21:19): a line is the caller's
     /// alone only with the caller's one face seen speaking it.
     #[test]
@@ -22276,149 +13367,6 @@ mod tests {
             !super::spoken_by_the_caller_alone(&ids(&["b/f1"]), &ids(&["b/f1", "b/f2"])),
             "a call seen spoken by two faces names no caller"
         );
-    }
-
-    /// The reviewer-lead's P3 on #2537: with a request's lease, its hits are
-    /// asked in the lease's own scope, whoever the sticky session holds; in
-    /// the room's once another face spoke the line; and not at all once it is
-    /// revoked. Without a lease, the session's person as before.
-    #[test]
-    fn a_turns_hits_are_asked_in_its_leases_scope() {
-        // One test at a time on the process's thread and room.
-        let _one = crate::provider_worker::tests::one_thread();
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-voice-second-hits-lease-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("known");
-        crate::eyes_known::text(&file, "Kesh\n");
-        let now = Instant::now();
-        let sessions = Mutex::new(Sessions::default());
-        let key = RequestKey {
-            worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
-            session: 1,
-            request: 3,
-        };
-        let scope = RequestScope::new(key, ScopeSnapshot::of("Ossa"));
-        let lease = scope.lease();
-        let ossa = Some(crate::remember::person_id("Ossa"));
-        let theirs = hits_whose(3, Some(&lease), &sessions, Some(&file), now);
-        lease.narrow_to_room();
-        let narrowed = hits_whose(3, Some(&lease), &sessions, Some(&file), now);
-        scope.revoke();
-        let revoked = hits_whose(3, Some(&lease), &sessions, Some(&file), now);
-        let unleased = hits_whose(3, None, &sessions, Some(&file), now);
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(theirs, Some(ossa), "the lease's person, not the session's");
-        assert_eq!(narrowed, Some(None), "another face spoke it: the room's");
-        assert_eq!(revoked, None, "a revoked lease asks nothing");
-        assert_eq!(
-            unleased,
-            Some(Some(crate::remember::person_id("Kesh"))),
-            "without a lease, the session's person"
-        );
-    }
-
-    /// The memory owner's order of 4 Nov for a turn's hits: the face seen
-    /// speaking it (the lease kept as theirs), else the admitted known face
-    /// in view with no face seen speaking it (the fallback whose off-camera
-    /// risk, #3371, the owner accepted), else the room's; a later sign of
-    /// someone else (any later narrow) takes the fallback back, and a revoked
-    /// lease asks nothing.
-    #[test]
-    fn a_turns_hits_go_to_the_face_seen_speaking_then_the_face_in_view_then_the_room() {
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        use crate::remember::HitsPath;
-        let sessions = Mutex::new(Sessions::default());
-        let now = Instant::now();
-        let key = RequestKey {
-            worker: pai_turn_owner::BootId::new([8; 16]).unwrap(),
-            session: 1,
-            request: 4,
-        };
-        let a = crate::remember::person_id("A");
-        let whose = |lease: &crate::memory_scope::ScopeLease| {
-            hits_whose_by(4, Some(lease), &sessions, None, now)
-        };
-        // (a) Seen speaking: the lease stays theirs.
-        let speaking = RequestScope::new(key, ScopeSnapshot::of("A"));
-        assert_eq!(
-            whose(&speaking.lease()),
-            Some((Some(a.clone()), HitsPath::Speaking))
-        );
-        // (b) No face seen speaking it, their face in view: narrowed, the
-        // hits alone fall back to their scope.
-        let silent = RequestScope::new(key, ScopeSnapshot::of("A"));
-        let lease = silent.lease();
-        assert!(!lease.fall_back_to_face_for_hits(), "only once narrowed");
-        lease.narrow_to_room();
-        assert!(lease.fall_back_to_face_for_hits());
-        assert_eq!(whose(&lease), Some((Some(a.clone()), HitsPath::Face)));
-        assert_eq!(
-            lease.scope().and_then(|scope| scope.person()),
-            None,
-            "everything else stays the room's"
-        );
-        // A later sign of someone else (another voice, another person's
-        // words) takes it back: the room's.
-        lease.narrow_to_room();
-        assert_eq!(whose(&lease), Some((None, HitsPath::Room)));
-        // (c) Someone else seen speaking it: narrowed, no fallback taken.
-        let other = RequestScope::new(key, ScopeSnapshot::of("A"));
-        other.lease().narrow_to_room();
-        assert_eq!(whose(&other.lease()), Some((None, HitsPath::Room)));
-        // Admitted as the room's: no face to fall back to.
-        let room = RequestScope::new(key, ScopeSnapshot::room());
-        room.lease().narrow_to_room();
-        assert!(!room.lease().fall_back_to_face_for_hits());
-        assert_eq!(whose(&room.lease()), Some((None, HitsPath::Room)));
-        // Revoked: nothing.
-        silent.revoke();
-        assert_eq!(whose(&lease), None);
-    }
-
-    /// `PAI_MEMORY_DONT_KNOW_RECALLS`: a don't-know is recalled only from the
-    /// request's own person: never the room's once another face spoke the
-    /// line, never anyone's for a revoked lease, and without a lease only
-    /// when the face and the session's person agree.
-    #[test]
-    fn a_dont_know_recalls_only_the_requests_own_persons_kept_things() {
-        let _one = crate::provider_worker::tests::one_thread();
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-voice-second-dont-know-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("known");
-        crate::eyes_known::text(&file, "Kesh\n");
-        let now = Instant::now();
-        let sessions = Mutex::new(Sessions::default());
-        let key = RequestKey {
-            worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
-            session: 1,
-            request: 3,
-        };
-        let scope = RequestScope::new(key, ScopeSnapshot::of("Ossa"));
-        let lease = scope.lease();
-        let theirs = dont_know_whose(3, Some(&lease), &sessions, Some(&file), now);
-        lease.narrow_to_room();
-        assert!(lease.fall_back_to_face_for_hits());
-        let narrowed = dont_know_whose(3, Some(&lease), &sessions, Some(&file), now);
-        scope.revoke();
-        let revoked = dont_know_whose(3, Some(&lease), &sessions, Some(&file), now);
-        let room = RequestScope::new(key, ScopeSnapshot::room());
-        let rooms = dont_know_whose(3, Some(&room.lease()), &sessions, Some(&file), now);
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(theirs, Some(crate::remember::person_id("Ossa")));
-        assert_eq!(
-            narrowed, None,
-            "the face in view alone, its hits fallback taken: nobody's"
-        );
-        assert_eq!(revoked, None, "a revoked lease: nobody's");
-        assert_eq!(rooms, None, "the room's line: nobody's");
     }
 
     /// #1712: as the lamp's only voice, the rule judges in the room this
@@ -23372,32 +14320,6 @@ mod tests {
         }
     }
 
-    /// The reviewer's P3 on #2313: with `PAI_NAME_NOTE=on`, a name the
-    /// switch drops is not told to the model either; without the switch,
-    /// or with a second sign, it is.
-    #[test]
-    fn a_name_the_second_sign_drops_earns_no_name_note() {
-        use crate::room_told::Room;
-        let noted = |on: bool, turned| {
-            let mut heeding = room_name_heeding(on);
-            heeding.telling_the_name(true, false);
-            heeding.heed_signs(
-                896,
-                (10_000_000, 11_500_000),
-                "What is on my calendar today?",
-                room_name_signs(Room::Quiet, false, turned, false, mid_line(0.95)),
-            );
-            heeding.name_note_for(896)
-        };
-        assert_eq!(noted(true, None), None, "dropped");
-        assert_eq!(noted(false, None), Some(crate::called::note(false)), "off");
-        assert_eq!(
-            noted(true, Some(true)),
-            Some(crate::called::note(false)),
-            "turned"
-        );
-    }
-
     /// `PAI_NAME_STAYS_IN_ITS_LINE=on`, the busy scene on lamp-4ace on
     /// 2026-10-26 at 06:21 (build 6919) with the product's second sign: a
     /// hearing at 0.92 that began at 11.0 s in "Can you pass me the
@@ -23820,48 +14742,6 @@ mod tests {
         assert_eq!(judged(false, 25_000_000, 0.97, true), None, "ruled, off");
     }
 
-    /// A regression from #8093, seen at gate 1111 (lamp-52e6, build 15164,
-    /// request 19, the clip "Hey Lamp, make the light blue."; the journal's
-    /// fixed lines, no words kept): 6 words in the window, 0 looks,
-    /// pai-name near at 1.00 by the line's start, its first word, set off,
-    /// written as one that doesn't sound like the name, so the former near-name rule
-    /// ruled the line not the name and `PAI_NAME_SIGN_TIED` dropped its
-    /// hearing; the line was played as "the text shows it was called", but
-    /// the model was not told the lamp's name was heard and called
-    /// `not_for_me`. Since #8136 the model is still told when the line's
-    /// words call the lamp; a hearing on words that don't call it is not
-    /// told, sure at the start or not (a sure start alone is #8119's, with
-    /// its room and face rule).
-    #[test]
-    fn a_line_its_words_call_is_told_the_name_whatever_name_near_ruled() {
-        use crate::room_told::Room;
-        let line = (10_000_000, 12_690_000);
-        let noted = |heard: &str, score: f32| {
-            let mut heeding = room_name_heeding(true);
-            heeding.telling_the_name(true, false);
-            heeding.attention.tie_the_second_sign(true);
-            heeding.attention.need_a_face_or_words(true);
-            // Ruled under `attention::SURE_SCORE`: a sure start alone is
-            // #8119's, with its room and face rule.
-            heeding.attention.near_not_the_name(19, 0.99);
-            let names = vec![(line.0 + 891_000, score)];
-            heeding.heed_signs(
-                19,
-                line,
-                heard,
-                room_name_signs(Room::Quiet, true, None, false, names),
-            );
-            heeding.name_note_for(19)
-        };
-        let told = Some(crate::called::note(false));
-        let call = "Hey Man, make the light blue.";
-        assert_eq!(noted(call, 1.0), told, "request 19");
-        assert_eq!(noted(call, 0.95), told, "its words, unsure");
-        let plain = "Yes, make the light blue.";
-        assert_eq!(noted(plain, 1.0), None, "sure at the start, no call");
-        assert_eq!(noted(plain, 0.95), None, "unsure, no call");
-    }
-
     /// #4226, `PAI_NAME_START_USUAL=on`: a line whose sound began 0.3 s
     /// before its usual start by the soft start's lead, the name heard
     /// 1.5 s into its sound (1.2 s from its usual start), is a call at its
@@ -24098,8 +14978,8 @@ mod tests {
     /// #2191, `PAI_NAMED_ALWAYS=on`: in a busy room a line that begins
     /// with the lamp's name (heard in its sound, as on the production floor
     /// at 0.976 to 0.978, or in its words, as on lamp-52e6 with no hearing
-    /// at all), said to a face turned to the lamp, is answered: not held,
-    /// and marked so the model's `not_for_me` is not taken. With no face
+    /// at all), said to a face turned to the lamp, is answered: not held.
+    /// With no face
     /// turned to the lamp (only one in view, or none), with the name heard
     /// late in the line, or with no name, it is judged as before; and
     /// without the switch, nothing changes.
@@ -24112,18 +14992,13 @@ mod tests {
         // Someone turned to the lamp, no question: the busy room's bar held
         // it before.
         assert_eq!(
-            judged(false, Some(true), at_start.clone(), plain).0,
+            judged(false, Some(true), at_start.clone(), plain),
             Some(super::BUSY_TURNED)
         );
-        assert_eq!(
-            judged(true, Some(true), at_start.clone(), plain),
-            (None, true)
-        );
-        // Its words open with the name, nothing heard in the sound: marked
-        // named, so a `not_for_me` is not taken.
+        assert_eq!(judged(true, Some(true), at_start.clone(), plain), None);
+        // Its words open with the name, nothing heard in the sound.
         let words = "Hey Lamp, turn the light on.";
-        assert_eq!(judged(true, Some(true), vec![], words), (None, true));
-        assert!(!judged(false, Some(true), vec![], words).1);
+        assert_eq!(judged(true, Some(true), vec![], words), None);
         // No face turned to the lamp (a face in view not judged turned, or
         // turned away, or none): as before.
         for turned in [None, Some(false)] {
@@ -24132,27 +15007,24 @@ mod tests {
                 judged(false, turned, at_start.clone(), plain),
                 "{turned:?}"
             );
-            assert!(!judged(true, turned, vec![], words).1, "{turned:?}");
         }
-        // The name heard two seconds into the line, or not at all.
         // The name heard two seconds into the line, or not at all: someone
         // turned to the lamp is held by the busy room's bar as before.
         assert_eq!(
             judged(true, Some(true), late, plain),
-            (Some(super::BUSY_TURNED), false)
+            Some(super::BUSY_TURNED)
         );
         assert_eq!(
             judged(true, Some(true), vec![], "Pass me the stapler."),
-            (Some(super::BUSY_TURNED), false)
+            Some(super::BUSY_TURNED)
         );
     }
 
     /// The reviewer's P2 on #2210: office talk that opens with a word like
     /// the name ("Man", "Plan" and "Mom" are no call, nor "Lamp" or "Lamb"
     /// not set off as one), said with nobody turned to the lamp or with
-    /// someone turned to it, is never marked named, so the switch neither
-    /// lifts a hold for it nor overrules the model's `not_for_me` on it: it
-    /// is judged as without the switch.
+    /// someone turned to it, is no call, so the switch never
+    /// lifts a hold for it: it is judged as without the switch.
     #[test]
     fn with_named_always_office_talk_that_opens_like_the_name_is_not_named() {
         for heard in [
@@ -24164,11 +15036,9 @@ mod tests {
         ] {
             assert!(!crate::attention::begins_with_the_name(heard), "{heard}");
             for turned in [None, Some(true)] {
-                let (held, named) = named_always_judged(true, turned, vec![], heard);
-                assert!(!named, "{heard} {turned:?}");
                 assert_eq!(
-                    held,
-                    named_always_judged(false, turned, vec![], heard).0,
+                    named_always_judged(true, turned, vec![], heard),
+                    named_always_judged(false, turned, vec![], heard),
                     "{heard} {turned:?}"
                 );
             }
@@ -24176,13 +15046,13 @@ mod tests {
     }
 
     /// One line judged in a busy room, with `PAI_NAMED_ALWAYS` when
-    /// `always`: (held, marked named to a face).
+    /// `always`: why it is held, if it is.
     fn named_always_judged(
         always: bool,
         turned: Option<bool>,
         names: Vec<(u64, f32)>,
         heard: &str,
-    ) -> (Option<&'static str>, bool) {
+    ) -> Option<&'static str> {
         let mut heeding = super::Heeding::new(true, false, None, None);
         if always {
             heeding.always_answering_named();
@@ -24197,8 +15067,7 @@ mod tests {
             continues_from: None,
             soft_lead_us: 0,
         };
-        let held = heeding.judge(9, (1_000_000_000, 1_003_000_000), heard, signs);
-        (held, heeding.named_to_a_face(9))
+        heeding.judge(9, (1_000_000_000, 1_003_000_000), heard, signs)
     }
 
     /// The eyes' looks of one face turned to the lamp, from `from_ms` after
@@ -26739,49 +17608,6 @@ mod tests {
         );
     }
 
-    /// A reviewer's P2 on the chain (22 Oct): a face two pieces apart is two
-    /// people as much as one beside it. One face in view at each of three
-    /// lines, a quiet room; X seen saying the first, nobody the short middle
-    /// one, Y the last: each link alone passes, but the first and the last
-    /// are two faces, and then only a piece Y was seen saying is kept
-    /// (reviewer-three's P2): the last line alone. Y seen saying the middle
-    /// one too, it goes with it. The same face at both ends, all three are
-    /// asked as one. Through the rule's own judgement.
-    #[tokio::test]
-    async fn a_chain_with_two_faces_seen_speaking_in_it_breaks_before_the_second() {
-        use crate::room_told::Room::Quiet;
-        use crate::second_provider::net::Message;
-        use crate::second_provider::tests::asked_after_pieces;
-        let pieces = ["I want the", "um, and", "weather in Saigon this weekend?"];
-        let rule =
-            |name: &str, middle: &[&str], last: &str| -> crate::second_provider::SameSpeaker {
-                let mut heeding = judged_lines(name, &[Some(1), Some(1), Some(1)], Quiet);
-                heeding.spoke.push_back((1, vec!["x".to_owned()]));
-                heeding
-                    .spoke
-                    .push_back((2, middle.iter().map(|face| (*face).to_owned()).collect()));
-                heeding.spoke.push_back((3, vec![last.to_owned()]));
-                let heeding = Arc::new(Mutex::new(heeding));
-                Arc::new(move |cut, request| heeding.lock().unwrap().same_speaker(cut, request))
-            };
-        let soon = Duration::from_millis(1_500);
-        assert_eq!(
-            asked_after_pieces(&pieces, soon, rule("f1", &[], "y"), |_, _| {}).await,
-            Message::user("weather in Saigon this weekend?"),
-            "X then nobody then Y"
-        );
-        assert_eq!(
-            asked_after_pieces(&pieces, soon, rule("f3", &["y"], "y"), |_, _| {}).await,
-            Message::user("um, and weather in Saigon this weekend?"),
-            "X then Y then Y"
-        );
-        assert_eq!(
-            asked_after_pieces(&pieces, soon, rule("f2", &[], "x"), |_, _| {}).await,
-            Message::user("I want the um, and weather in Saigon this weekend?"),
-            "X then nobody then X"
-        );
-    }
-
     /// The reviewer-lead's P3 on #3801: with `--addressed` and
     /// `PAI_FIRST_SECONDS_QUIET` both on, the levels' thread reads the eyes
     /// beside the levels, whichever started it first: the first seconds'
@@ -27367,74 +18193,6 @@ mod tests {
         );
     }
 
-    /// The same rule's verdicts as the engine asks them: the owner's request
-    /// with a pause, one face in view, is asked whole; two faces in view, or
-    /// no eyes in a busy room or one not known to be quiet, keep the second
-    /// line alone; a held second line, too long a pause, or the switch off,
-    /// as before.
-    #[tokio::test]
-    async fn a_request_with_a_pause_and_one_face_in_view_is_asked_whole() {
-        use crate::room_told::Room::{Busy, Quiet, Unknown};
-        use crate::second_provider::net::Message;
-        use crate::second_provider::tests::asked_after_a_cut;
-        let lines = ("What's the weather like", "in Saigon this weekend?");
-        let joined = Message::user("What's the weather like in Saigon this weekend?");
-        let alone = Message::user("in Saigon this weekend?");
-        let rule = |name: &str, in_view, room| -> Option<crate::second_provider::SameSpeaker> {
-            let heeding = Arc::new(Mutex::new(judged_in_rooms(name, in_view, room)));
-            Some(Arc::new(move |cut, request| {
-                heeding.lock().unwrap().same_speaker(cut, request)
-            }))
-        };
-        let soon = Duration::from_millis(1_500);
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("n", [Some(1), Some(1)], Busy), false).await,
-            joined,
-            "one face"
-        );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("o", [Some(1), Some(2)], Quiet), false).await,
-            alone,
-            "two faces"
-        );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("p", [None, None], Quiet), false).await,
-            joined,
-            "no eyes, a quiet room"
-        );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("q", [None, None], Busy), false).await,
-            alone,
-            "no eyes, a busy room"
-        );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("q2", [None, None], Unknown), false).await,
-            alone,
-            "no eyes, a room not known to be quiet"
-        );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("r", [Some(1), Some(1)], Quiet), true).await,
-            Message::user("What's the weather like"),
-            "held: the cut words alone, in its place"
-        );
-        assert_eq!(
-            asked_after_a_cut(
-                lines,
-                crate::second_provider::JOIN_WITHIN + Duration::from_millis(100),
-                rule("s", [Some(1), Some(1)], Quiet),
-                false
-            )
-            .await,
-            alone,
-            "too long a pause"
-        );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, None, false).await,
-            alone,
-            "the switch off"
-        );
-    }
-
     #[test]
     fn a_line_begins_with_the_name_only_when_it_is_set_off_as_a_call() {
         for heard in [
@@ -27456,123 +18214,6 @@ mod tests {
         ] {
             assert!(!crate::attention::begins_with_the_name(heard), "{heard}");
         }
-    }
-
-    /// #3504 finding N4: pai-name's hearing of the name in a line is kept
-    /// for that request, with the name note switched off too, and a line
-    /// it was not heard in is not "named"; the spoken note says to call
-    /// someone only by a name given, never by a word heard at the start.
-    #[test]
-    fn lamp_name_s_hearing_in_a_line_is_known_with_or_without_the_note() {
-        use crate::room_told::Room;
-        let signs = |names: Vec<(u64, f32)>| super::Signs {
-            room: Room::Quiet,
-            going_on: false,
-            lamp_asked: false,
-            turned: None,
-            names,
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let line = (10_000_000, 12_000_000);
-        let heard = crate::called::LEAST_SCORE;
-        let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.note_the_name(1, line, &signs(vec![(10_200_000, heard)]));
-        assert!(heeding.name_fired_for(1), "heard in its line, no note");
-        assert_eq!(heeding.name_note_for(1), None, "the note is not on");
-        heeding.note_the_name(2, line, &signs(vec![(1_000_000, heard)]));
-        assert!(!heeding.name_fired_for(2), "heard long before the line");
-        assert!(!heeding.name_fired_for(1), "the last request judged only");
-        heeding.note_the_name(3, line, &signs(Vec::new()));
-        assert!(!heeding.name_fired_for(3), "not heard");
-        // As the line began (`PAI_LOOK_ASKED_FORCED`'s skip): within a
-        // second of its start, not later in it.
-        heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
-        assert!(heeding.name_led_for(4), "heard as it began");
-        heeding.note_the_name(5, line, &signs(vec![(11_500_000, heard)]));
-        assert!(heeding.name_fired_for(5), "heard in its line");
-        assert!(!heeding.name_led_for(5), "not as it began");
-        let spoken = super::spoken_character("CHARACTER", false, true);
-        assert!(
-            spoken.contains("never by a word heard at the start of what they said"),
-            "{spoken}"
-        );
-    }
-
-    /// #1712: the name note, as the Live route gives it: the model is told
-    /// when the lamp's name was heard as the line began or during it, not
-    /// for a hearing long before; in a busy room, with `needs_face`, only
-    /// with someone turned to the lamp or a sure hearing.
-    #[test]
-    fn the_name_heard_as_a_line_began_earns_the_live_routes_note() {
-        use crate::room_told::Room;
-        let signs = |room: Room, names: Vec<(u64, f32)>, turned: Option<bool>| super::Signs {
-            room,
-            going_on: false,
-            lamp_asked: false,
-            turned,
-            names,
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let line = (10_000_000, 12_000_000);
-        let heard = crate::called::LEAST_SCORE;
-        let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.note_the_name(
-            1,
-            line,
-            &signs(Room::Quiet, vec![(10_200_000, heard)], None),
-        );
-        assert_eq!(heeding.name_note_for(1), None, "not switched on");
-        heeding.telling_the_name(true, false);
-        heeding.note_the_name(
-            2,
-            line,
-            &signs(Room::Quiet, vec![(10_200_000, heard)], None),
-        );
-        assert_eq!(heeding.name_note_for(2), Some(crate::called::note(false)));
-        assert_eq!(heeding.name_note_for(1), None, "only the request judged");
-        heeding.note_the_name(3, line, &signs(Room::Quiet, vec![(1_000_000, heard)], None));
-        assert_eq!(heeding.name_note_for(3), None, "heard long before the line");
-        heeding.note_the_name(
-            4,
-            line,
-            &signs(Room::Busy, vec![(10_200_000, heard)], Some(false)),
-        );
-        assert_eq!(heeding.name_note_for(4), None, "busy, nobody turned");
-        heeding.note_the_name(
-            5,
-            line,
-            &signs(Room::Busy, vec![(10_200_000, heard)], Some(true)),
-        );
-        assert!(heeding.name_note_for(5).is_some(), "busy, someone turned");
-        let sure = crate::attention::SURE_SCORE;
-        heeding.note_the_name(6, line, &signs(Room::Busy, vec![(10_200_000, sure)], None));
-        assert!(heeding.name_note_for(6).is_some(), "busy, a sure hearing");
-        heeding.telling_the_name(false, true);
-        heeding.note_the_name(
-            7,
-            line,
-            &signs(Room::Busy, vec![(10_200_000, heard)], Some(false)),
-        );
-        assert_eq!(heeding.name_note_for(7), Some(crate::called::note(true)));
-        // Both switches (Fourth on #1712): the heard-as line, and in a busy
-        // room only with someone turned to the lamp.
-        heeding.telling_the_name(true, true);
-        heeding.note_the_name(
-            8,
-            line,
-            &signs(Room::Busy, vec![(10_200_000, heard)], Some(true)),
-        );
-        assert_eq!(heeding.name_note_for(8), Some(crate::called::note(true)));
-        heeding.note_the_name(
-            9,
-            line,
-            &signs(Room::Busy, vec![(10_200_000, heard)], Some(false)),
-        );
-        assert_eq!(heeding.name_note_for(9), None, "busy, nobody turned");
     }
 
     /// Tests' map on #1712 (20:11), (2): the cut-in exclusion on the second
@@ -27731,7 +18372,6 @@ mod tests {
         };
         let line = (1_000_000_000, 1_001_500_000);
         let mut heeding = super::Heeding::new(true, false, None, None);
-        heeding.declining_silently();
         heeding.judge(9, line, "That lamp is cute.", signs(Room::Quiet));
         assert!(!heeding.holds_round_one(9), "a quiet room");
         heeding.judge(10, line, "That lamp is cute.", signs(Room::Busy));
@@ -27741,7 +18381,6 @@ mod tests {
         // voice not making it so (no `PAI_NAME_OR_FOLLOW_UP`), so each sign
         // is seen alone.
         let mut desk = CarryDesk::new_in(false);
-        desk.heeding.declining_silently();
         desk.heeding.name_or_follow_up = false;
         let judged = |desk: &mut CarryDesk, voice: i16, face: &str, faces: &[&str]| {
             desk.answered(2);
@@ -27785,7 +18424,6 @@ mod tests {
         };
         let line = (1_000_000_000, 1_001_500_000);
         let mut heeding = super::Heeding::new(true, false, None, None);
-        heeding.declining_silently();
         heeding.judge(11, line, "That lamp is cute.", signs(Room::Busy));
         heeding.judge(12, line, "That lamp is cute.", signs(Room::Quiet));
         assert!(
@@ -27843,7 +18481,7 @@ mod tests {
     /// work 105 s after a tool turn is for it, and so is a line 105 s after
     /// its own news, in a room not busy; with neither, it is held.
     #[test]
-    fn after_a_tool_turn_or_the_lamps_news_a_line_105_s_later_is_judged_as_live_judges_it() {
+    fn after_the_lamps_news_a_line_105_s_later_is_judged_as_live_judges_it() {
         let signs = || super::Signs {
             room: crate::room_told::Room::Quiet,
             going_on: false,
@@ -27865,356 +18503,11 @@ mod tests {
             heeding.judge(9, line(105), heard, signs())
         };
         use crate::second_provider::Did;
-        let held = judged(None, "How is that task going?");
-        assert_eq!(held, Some(crate::attention::NOT_SPOKEN_TO));
-        assert_eq!(
-            judged(Some(Did::Worked(at(0))), "How is that task going?"),
-            None
-        );
         assert_eq!(
             judged(None, "What time is it?"),
             Some(crate::attention::NOT_SPOKEN_TO)
         );
         assert_eq!(judged(Some(Did::Spoke(at(0))), "What time is it?"), None);
-    }
-
-    /// #7448 (the first builder at 20:55 on 17 Nov): a made skill's said
-    /// start needs the lamp's name in the line, a face seen speaking it, or a
-    /// conversation going on with a face in view. Request 18 of the row on
-    /// lamp-9adf, "Ugh, I am so busy today, nothing but meetings.", let out
-    /// only as the conversation going on with nobody in view, is held; the
-    /// named line, the line a face is seen speaking, and the line going on
-    /// with a face in view are not.
-    #[test]
-    fn a_said_start_is_held_on_a_line_only_going_on_with_no_face() {
-        use pai_msgs::{Face, Faces, Speaking, SpeakingState};
-        let signs = || super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on: true,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let face = |speaking: bool| Face {
-            pitch: None,
-            looking: None,
-            id: "f1".into(),
-            xmin: 0.3,
-            ymin: 0.2,
-            xmax: 0.6,
-            ymax: 0.7,
-            confidence: 1.0,
-            yaw: None,
-            facing: Some(false),
-            speaking: speaking.then_some(Speaking {
-                state: SpeakingState::Yes,
-                score: 0.9,
-                from: None,
-            }),
-            follows: None,
-        };
-        let busy = "Ugh, I am so busy today, nothing but meetings.";
-        let start = (Instant::now(), monotonic_us());
-        let line = (start.1 + 1_000_000, start.1 + 2_500_000);
-        let judged = |heeding: &mut Heeding, request: u64, heard: &str| {
-            heeding.as_the_only_voice(true, false);
-            heeding.judge(request, line, heard, signs())
-        };
-        // Request 18: let out, but its said start is held; another
-        // request's is not.
-        let mut heeding = Heeding::new(false, false, None, None);
-        assert_eq!(judged(&mut heeding, 18, busy), None, "let out");
-        assert_eq!(
-            heeding.conversation_note_for(18),
-            Some(super::CONVERSATION_ALONE),
-            "only as the conversation going on"
-        );
-        assert!(heeding.holds_said_start(18), "no name, no face");
-        assert!(!heeding.holds_said_start(17), "another request");
-        // The name in the line.
-        let mut heeding = Heeding::new(false, false, None, None);
-        assert_eq!(judged(&mut heeding, 19, "Lamp, I'm busy."), None);
-        assert!(!heeding.holds_said_start(19), "named");
-        // A face seen speaking it, not turned to the lamp.
-        let mut heeding = Heeding::new(false, false, None, None);
-        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-        heeding.seeing_speaking_faces(eyes.clone(), None);
-        let speaks = Faces {
-            faces: vec![face(true)],
-        };
-        for look in 0..4u64 {
-            eyes.look(
-                start.0 + Duration::from_millis(1_200 + look * 400),
-                Some((("b", look + 1), &speaks)),
-            );
-        }
-        assert_eq!(judged(&mut heeding, 20, busy), None);
-        assert!(!heeding.holds_said_start(20), "a face seen speaking it");
-        // Going on with a face in the eyes' newest look as the call comes.
-        let root = std::path::PathBuf::from(format!("/tmp/lss-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut faces = bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-            .unwrap();
-        let mut heeding = Heeding::new(false, false, Some(&root), None);
-        assert_eq!(judged(&mut heeding, 21, busy), None);
-        assert!(heeding.holds_said_start(21), "nobody in view yet");
-        faces
-            .publish_json(
-                monotonic_us(),
-                &Faces {
-                    faces: vec![face(false)],
-                },
-            )
-            .unwrap();
-        assert!(!heeding.holds_said_start(21), "a face in view");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// lamp-9adf (18 Nov 07:37, #7448's head), request 10: "Honestly, I'm so
-    /// busy this week, it never stops.", with nobody in view, 33 s after the
-    /// lamp answered "Lamp, I am busy." with a question, was let out as the
-    /// conversation going on and started `busy-red-light-2`. An answer to the
-    /// lamp's question is the conversation going on: with no face in view
-    /// its said start is held; with one in the eyes' newest look it starts.
-    #[test]
-    fn a_said_start_is_held_on_an_answer_to_the_lamps_question_with_no_face() {
-        use pai_msgs::{Face, Faces};
-        let line = "Honestly, I'm so busy this week, it never stops.";
-        let start = monotonic_us();
-        let said = (start + 1_000_000, start + 3_000_000);
-        for room in [
-            crate::room_told::Room::Quiet,
-            crate::room_told::Room::Unknown,
-        ] {
-            let signs = super::Signs {
-                room,
-                going_on: true,
-                lamp_asked: true,
-                turned: None,
-                names: Vec::new(),
-                near: false,
-                continues_from: None,
-                soft_lead_us: 0,
-            };
-            let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(true, false);
-            assert_eq!(heeding.judge(10, said, line, signs), None, "let out");
-            assert!(
-                !heeding.attention.played_only_as_going_on(),
-                "an answer to its question"
-            );
-            assert!(heeding.holds_said_start(10), "{room:?}: no name, no face");
-        }
-        // A face in the eyes' newest look as the call comes: it starts.
-        let root = std::path::PathBuf::from(format!("/tmp/lsq-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut faces = bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-            .unwrap();
-        let mut heeding = Heeding::new(false, false, Some(&root), None);
-        heeding.as_the_only_voice(true, false);
-        let signs = super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on: true,
-            lamp_asked: true,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        assert_eq!(heeding.judge(10, said, line, signs), None);
-        assert!(heeding.holds_said_start(10), "nobody in view yet");
-        faces
-            .publish_json(
-                monotonic_us(),
-                &Faces {
-                    faces: vec![Face {
-                        pitch: None,
-                        looking: None,
-                        id: "f1".into(),
-                        xmin: 0.3,
-                        ymin: 0.2,
-                        xmax: 0.6,
-                        ymax: 0.7,
-                        confidence: 1.0,
-                        yaw: None,
-                        facing: Some(false),
-                        speaking: None,
-                        follows: None,
-                    }],
-                },
-            )
-            .unwrap();
-        assert!(!heeding.holds_said_start(10), "a face in view");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// #7448 (the first builder at 00:53 on 18 Nov): a short skill name let
-    /// out as a short word, or as a short sound said close to the lamp, with
-    /// no name and no face seen speaking it, is talk only: its said start is
-    /// held as one going on unseen is. With the name in it, it starts.
-    #[test]
-    fn a_said_start_is_held_on_a_short_word_or_a_sound_said_close_with_no_name() {
-        use crate::attention::{Attention, SOUND_A_WORD, SOUND_NEAR, Verdict};
-        let sound = |heard: &str, near: bool| {
-            let mut attention = Attention::default();
-            attention.check_sounds(true);
-            attention.began_at(7, 1, 100_000_000);
-            attention.ended_as_sound(7);
-            attention.set_near(near);
-            attention.heard(heard);
-            let verdict =
-                attention.first_output_busy(7, crate::room_told::Room::Quiet, false, false, None);
-            (attention, verdict)
-        };
-        let held = |attention: &Attention, seen_speaking: bool| {
-            let mut heeding = Heeding::new(false, false, None, None);
-            heeding.going_on_unseen = unseen_line(attention, 7, true, seen_speaking);
-            heeding.holds_said_start(7)
-        };
-        let (word, verdict) = sound("Done.", false);
-        assert_eq!(verdict, Some(Verdict::Play(SOUND_A_WORD)));
-        assert!(held(&word, false), "a short word, no name, no face");
-        assert!(!held(&word, true), "a face seen speaking it");
-        let (near, verdict) = sound("Focus.", true);
-        assert_eq!(verdict, Some(Verdict::Play(SOUND_NEAR)));
-        assert!(held(&near, false), "said close, no name, no face");
-        let (named, verdict) = sound("Lamp, focus.", true);
-        assert!(matches!(verdict, Some(Verdict::Play(_))));
-        assert!(!held(&named, false), "named");
-    }
-
-    /// #7448 (the first builder at 00:53 on 18 Nov): of the lines a lamp's
-    /// own work lets out, a question about its work with no name and no face
-    /// seen speaking it holds a said start; the first line after its own
-    /// news answers it, and keeps its start.
-    #[test]
-    fn a_said_start_is_held_on_a_question_about_its_work_and_kept_after_its_news() {
-        use crate::second_provider::Did;
-        let signs = || super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on: false,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let at = |seconds: u64| 1_000_000_000 + seconds * 1_000_000;
-        let line = (at(105), at(105) + 1_500_000);
-        let judged = |did: Did, heard: &str| {
-            let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(true, false);
-            heeding.lamp_did(did);
-            assert_eq!(heeding.judge(9, line, heard, signs()), None, "let out");
-            heeding
-        };
-        let asked = judged(Did::Worked(at(0)), "How is that task going?");
-        assert!(asked.attention.played_on_no_call());
-        assert!(asked.holds_said_start(9), "a question about its work");
-        let answered = judged(Did::Spoke(at(0)), "I'm busy.");
-        assert!(!answered.attention.played_on_no_call());
-        assert!(!answered.holds_said_start(9), "after its own news");
-    }
-
-    /// #8701: the first line after the lamp's own news, let out as
-    /// `AFTER_NEWS`, earns [`super::AFTER_NEWS_NOTE`] whether it asks for new
-    /// work or replies to the news; the line after it, a line with no news
-    /// before it, and a held line do not.
-    #[test]
-    fn the_first_line_after_the_news_earns_the_after_news_note() {
-        use crate::second_provider::Did;
-        let signs = |going_on: bool| super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let at = |seconds: u64| 1_000_000_000 + seconds * 1_000_000;
-        let ask =
-            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.";
-        for first in [ask, "Thanks, that's great."] {
-            let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(true, false);
-            heeding.lamp_did(Did::Spoke(at(0)));
-            let line = (at(13), at(13) + 1_500_000);
-            assert_eq!(heeding.judge(9, line, first, signs(false)), None, "{first}");
-            assert_eq!(
-                heeding.after_news_note_for(9),
-                Some(super::AFTER_NEWS_NOTE),
-                "{first}"
-            );
-            assert_eq!(heeding.after_news_note_for(8), None, "{first}");
-            let next = (at(20), at(20) + 1_500_000);
-            heeding.judge(10, next, ask, signs(true));
-            assert_eq!(heeding.after_news_note_for(10), None, "{first}");
-        }
-        // No news before it: held as not spoken to, and no note.
-        let mut heeding = Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(true, false);
-        let line = (at(13), at(13) + 1_500_000);
-        assert_eq!(
-            heeding.judge(9, line, "What time is it?", signs(false)),
-            Some(crate::attention::NOT_SPOKEN_TO)
-        );
-        assert_eq!(heeding.after_news_note_for(9), None);
-        // After the news, a line `said_to_me` held is no reply to it
-        // (`PAI_NEWS_REPLY_HEEDS_HELD`): no note.
-        let mut heeding = Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(true, false);
-        heeding.attention.heed_held_in_news_reply(true);
-        heeding.lamp_did(Did::Spoke(at(0)));
-        heeding.attention.said_held(9);
-        heeding.judge(9, line, "Thanks, that's great.", signs(false));
-        assert_eq!(heeding.after_news_note_for(9), None);
-    }
-
-    /// First's hold on #8809: a line let out by another rule than the
-    /// news's own, here a turn a paired computer opened 5 s after the lamp's
-    /// news (let out as a call, `attention::OPENED`, before the news is
-    /// weighed), still earns [`super::AFTER_NEWS_NOTE`]; the next line does
-    /// not.
-    #[test]
-    fn a_line_a_computer_opened_right_after_the_news_earns_the_after_news_note() {
-        use crate::second_provider::Did;
-        let signs = |going_on: bool| super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let at = |seconds: u64| 1_000_000_000 + seconds * 1_000_000;
-        let ask = "Compare three robot vacuums under 300 dollars and tell me which to buy.";
-        let mut heeding = Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(true, false);
-        heeding.lamp_did(Did::Spoke(at(0)));
-        // As the route tells it: right after the Start, before its words.
-        heeding.attention.turn_opened(9);
-        let line = (at(5), at(5) + 1_500_000);
-        assert_eq!(heeding.judge(9, line, ask, signs(false)), None);
-        assert_eq!(heeding.after_news_note_for(9), Some(super::AFTER_NEWS_NOTE));
-        let next = (at(12), at(12) + 1_500_000);
-        heeding.attention.turn_opened(10);
-        heeding.judge(10, next, ask, signs(true));
-        assert_eq!(heeding.after_news_note_for(10), None);
     }
 
     /// #1712, lamp-4ace's busy room: colleagues' talk just after a named
@@ -28391,18 +18684,10 @@ mod tests {
             heeding.judge(9, line, "Yes, give me five minutes.", signs(true, false)),
             None
         );
-        assert!(heeding.holds_call(9, "set_timer"));
-        assert!(heeding.holds_call(9, "set_reminder"));
-        // #8840: a cancel or a move said back to the lamp runs.
-        assert!(!heeding.holds_call(9, "cancel_reminder"));
-        assert!(!heeding.holds_call(9, pai_actions::schedule::MOVE));
-        assert!(!heeding.holds_call(9, "the_time"));
-        assert!(!heeding.holds_call(8, "set_timer"), "another request");
         assert_eq!(
             heeding.judge(10, next, "Lamp, set a timer.", signs(true, false)),
             None
         );
-        assert!(!heeding.holds_call(10, "set_timer"), "called by name");
         // #1712 (the first builder at 04:54): a line that names the
         // schedule sets it, as Live's busy-room rule lets it, and isn't told
         // it may be people's talk; nor is one that asks to remember.
@@ -28417,7 +18702,6 @@ mod tests {
             ),
             None
         );
-        assert!(!heeding.holds_call(11, "set_reminder"));
         assert_eq!(heeding.conversation_note_for(11), None);
         let mut heeding = super::Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(true, false);
@@ -28445,17 +18729,12 @@ mod tests {
             heeding.judge(15, line, "Yes, give me five minutes.", signs(true, true)),
             None
         );
-        assert!(!heeding.holds_call(15, "set_timer"));
         // Eighth on #2054: a request going on from one cut short is judged
         // on the whole chain's words, so a first half naming the reminder,
         // or asking to remember, counts.
-        for (first, then, call) in [
-            (
-                "Remind me",
-                "in two minutes to stretch.",
-                Some("set_reminder"),
-            ),
-            ("Remember that", "my favourite colour is green.", None),
+        for (first, then) in [
+            ("Remind me", "in two minutes to stretch."),
+            ("Remember that", "my favourite colour is green."),
         ] {
             let mut heeding = super::Heeding::new(false, false, None, None);
             heeding.as_the_only_voice(true, false);
@@ -28469,9 +18748,6 @@ mod tests {
                 None,
                 "{first}"
             );
-            if let Some(call) = call {
-                assert!(!heeding.holds_call(17, call), "{first}");
-            }
             assert_eq!(heeding.conversation_note_for(17), None, "{first}");
         }
         // Talk going on from talk still gets the note.
@@ -28497,112 +18773,11 @@ mod tests {
         );
     }
 
-    /// #3945: a line let out as a call, which the model then declines,
-    /// leaves no conversation going on for the next line with
-    /// `PAI_DECLINE_SILENT`: its call carries nothing ([`super::CALL_CARRIES_FOR`]),
-    /// the chain it ended stands again, and any
-    /// words of its answer told before the decline keep nothing going,
-    /// while an earlier answer's words still told count. Off, as before.
-    #[test]
-    fn a_declined_line_leaves_no_conversation_going_on_for_the_next_line() {
-        use crate::second_provider::Did;
-        let signs = super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on: false,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let line = (1_000_000_000, 1_001_500_000);
-        for on in [false, true] {
-            let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(true, false);
-            if on {
-                heeding.declining_silently();
-            }
-            heeding.chain = vec![7];
-            heeding.lamp_did(Did::Said(6, 900_000_000));
-            assert_eq!(
-                heeding.judge(9, line, "Lamp, what time is it?", signs.clone()),
-                None,
-                "{on}"
-            );
-            assert!(heeding.called_at.is_some(), "{on}: a call let out");
-            assert!(
-                heeding.chain.is_empty(),
-                "{on}: an answer to a call ends it"
-            );
-            // The earlier answer's last packet, told after the let-out, and
-            // the declined line's own words.
-            heeding.lamp_did(Did::Said(6, 950_000_000));
-            heeding.lamp_did(Did::Said(9, 1_005_000_000));
-            heeding.lamp_did(Did::Declined(9));
-            assert_eq!(heeding.called_at.is_some(), !on, "{on}");
-            assert_eq!(
-                heeding.said_until_us,
-                Some(if on { 950_000_000 } else { 1_005_000_000 }),
-                "{on}"
-            );
-            assert_eq!(heeding.chain, if on { vec![7] } else { Vec::new() }, "{on}");
-            // A decline of an older line, after a newer one was let out,
-            // undoes nothing of the newer one's.
-            assert_eq!(
-                heeding.judge(10, line, "Lamp, and tomorrow?", signs.clone()),
-                None
-            );
-            heeding.lamp_did(Did::Declined(9));
-            assert!(heeding.called_at.is_some(), "{on}: request 10's call");
-        }
-    }
-
-    /// `PAI_DECLINE_SILENT` (#3945): a line let out, then declined, puts
-    /// back only what its own let-out changed. What changed after it is
-    /// kept, including a privacy change.
-    fn declining(going_on: bool) -> (super::Heeding, super::Signs, (u64, u64)) {
-        let signs = super::Signs {
-            room: crate::room_told::Room::Quiet,
-            going_on,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(true, false);
-        heeding.declining_silently();
-        (heeding, signs, (1_000_000_000, 1_001_500_000))
-    }
-
-    #[test]
-    fn a_decline_does_not_bring_back_the_callers_faces_after_a_privacy_change() {
-        use crate::second_provider::Did;
-        // Let out while a conversation is going on, so the caller's faces
-        // are still there as the snapshot is taken (Reviewer-three on
-        // #4417: a line not going on clears them before it).
-        let (mut heeding, signs, line) = declining(true);
-        heeding.lamp_did(Did::Said(5, 900_000_000));
-        heeding.caller_faces = vec!["face-1".to_owned()];
-        assert_eq!(
-            heeding.judge(9, line, "Lamp, what time is it?", signs),
-            None
-        );
-        let before = heeding.before_let_out.as_ref().unwrap();
-        assert_eq!(before.caller_faces, vec!["face-1".to_owned()]);
-        heeding.privacy_changed();
-        heeding.lamp_did(Did::Declined(9));
-        assert!(heeding.caller_faces.is_empty(), "no face outlives it");
-    }
-
     /// lamp-52e6, 24 Oct 15:33: over the lamp's story, "Sorry, can you say
     /// that last part again?" was let out only as the conversation going on,
     /// told it may be people's talk, and got `not_for_me`. A line begun over
     /// the lamp's own answer is said to it: no such note. Begun with the lamp
-    /// quiet, or over the wait sound, the same line still earns it.
+    /// quiet, the same line still earns it.
     #[test]
     fn a_line_begun_over_the_lamps_answer_is_not_told_it_may_be_peoples_talk() {
         use crate::second_provider::Heard;
@@ -28635,336 +18810,13 @@ mod tests {
             over_the_lamps_voice,
         };
         assert_eq!(noted(Some(over(true))), (None, None), "over the lamp");
-        for (heard, why) in [
-            (Some(over(false)), "the lamp quiet"),
-            (None, "not heard"),
-            (Some(Heard::BeganOverTheWaitSound), "over the wait sound"),
-        ] {
+        for (heard, why) in [(Some(over(false)), "the lamp quiet"), (None, "not heard")] {
             assert_eq!(
                 noted(heard),
                 (None, Some(super::CONVERSATION_ALONE)),
                 "{why}"
             );
         }
-    }
-
-    /// #1712: spoken turns are told how to take what they heard; the
-    /// character comes first, unchanged.
-    /// #2135: with `PAI_SECOND_SAY_WITH_CALL` (and `PAI_SECOND_SAID_ONCE`)
-    /// the character ends asking for a changing call's words in the same
-    /// reply; off, it is as it was, byte for byte.
-    /// The acting part's own words at once only in English (Thirteen's P2
-    /// on #4700): with an owner's language, the turn waits for the model's
-    /// words.
-    #[test]
-    fn the_parts_own_words_are_said_at_once_only_in_english() {
-        use crate::language::Language;
-        assert!(super::says_at_once(None));
-        for language in [
-            Language::Vietnamese,
-            Language::Japanese,
-            Language::Chinese,
-            Language::Korean,
-            Language::French,
-            Language::Danish,
-            Language::Spanish,
-        ] {
-            assert!(!super::says_at_once(Some(language)), "{language:?}");
-        }
-    }
-
-    /// With such turns answered at once, the model is told to say nothing
-    /// beside the call (the first builder's run of 31 Oct, 15:34: "Warmest
-    /// it is." before a result of no change); without, nothing is added.
-    #[test]
-    fn the_model_is_told_to_say_nothing_beside_a_call_answered_at_once() {
-        let spoken = super::spoken_character("CHARACTER", false, true);
-        assert_eq!(super::quiet_with_calls(spoken.clone(), false), spoken);
-        let told = super::quiet_with_calls(spoken.clone(), true);
-        assert_eq!(told, format!("{spoken}{}", super::QUIET_WITH_CALL_NOTE));
-        assert!(super::QUIET_WITH_CALL_NOTE.starts_with(' '));
-        assert!(super::QUIET_WITH_CALL_NOTE.contains("say nothing in that same reply"));
-        for word in ["remember", "keep", "forget"] {
-            assert!(!super::QUIET_WITH_CALL_NOTE.contains(word), "{word}");
-        }
-    }
-
-    /// #7415: `start_app` is asked for at each chat request from the apps
-    /// running then: none with no app, and an app that stops is never
-    /// offered again.
-    #[test]
-    fn start_app_is_offered_while_an_app_runs_and_never_after_it_stops() {
-        struct Running(Mutex<Vec<pai_msgs::AppsTriggers>>);
-        impl crate::app_triggers::Apps for Running {
-            fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
-                self.0.lock().unwrap().clone()
-            }
-            fn take(&self, _: u64, _: &str, _: &str) -> bool {
-                false
-            }
-        }
-        let apps = Arc::new(Running(Mutex::new(Vec::new())));
-        let declare = super::with_app_start(Arc::new(Vec::new), apps.clone(), false);
-        let names = |tools: Vec<pai_gemini::Tool>| -> Vec<String> {
-            tools.into_iter().map(|tool| tool.name).collect()
-        };
-        assert!(names(declare()).is_empty(), "no app, no function");
-        *apps.0.lock().unwrap() = vec![pai_msgs::AppsTriggers {
-            app: "english-practice".into(),
-            triggers: vec!["start english practice".into()],
-        }];
-        assert_eq!(names(declare()), [crate::app_triggers::START_APP]);
-        apps.0.lock().unwrap().clear();
-        assert!(names(declare()).is_empty(), "the app stopped");
-    }
-
-    /// #7415: `app_help` is offered while an installed
-    /// app has help, started or not, and `start_app` then carries the
-    /// "only when they ask to start it" clause; both answered here.
-    #[test]
-    fn app_help_is_offered_while_an_installed_app_has_help() {
-        struct Installed(Mutex<Vec<pai_msgs::AppsHelp>>);
-        impl crate::app_help::Helps for Installed {
-            fn installed(&self) -> Vec<pai_msgs::AppsHelp> {
-                self.0.lock().unwrap().clone()
-            }
-        }
-        struct Running;
-        impl crate::app_triggers::Apps for Running {
-            fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
-                vec![pai_msgs::AppsTriggers {
-                    app: "gym-coach".into(),
-                    triggers: vec!["start my workout".into()],
-                }]
-            }
-            fn take(&self, _: u64, _: &str, _: &str) -> bool {
-                false
-            }
-        }
-        let installed = Arc::new(Installed(Mutex::new(Vec::new())));
-        let book = crate::app_help::AppHelpBook {
-            helps: installed.clone(),
-            language: "en",
-        };
-        let declare = super::with_app_help(
-            super::with_app_start(Arc::new(Vec::new), Arc::new(Running), true),
-            book,
-        );
-        let tools = declare();
-        assert_eq!(tools.len(), 1, "no help, no app_help");
-        assert!(
-            tools[0]
-                .description
-                .contains(crate::app_triggers::ONLY_ON_A_START)
-        );
-        *installed.0.lock().unwrap() = vec![pai_msgs::AppsHelp {
-            app: "english-lessons".into(),
-            help: [("en".to_owned(), "Say start my english lesson.".to_owned())].into(),
-        }];
-        let names: Vec<String> = declare().into_iter().map(|tool| tool.name).collect();
-        assert_eq!(
-            names,
-            [crate::app_triggers::START_APP, crate::app_help::APP_HELP]
-        );
-        // A removal or an expired publication must withdraw the tool on
-        // the very next request without disturbing the start declaration.
-        installed.0.lock().unwrap().clear();
-        let remaining = declare();
-        assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0].name, crate::app_triggers::START_APP);
-    }
-
-    /// #9390 F1 (`PAI_MEMORY_HITS_TOLD`): the rules ask for recall about
-    /// the person's own life and anything they told, not only an earlier
-    /// conversation, and say nothing else new; off, as before.
-    #[test]
-    fn the_told_switch_asks_recall_before_a_dont_know_about_their_life() {
-        crate::remember::set_hits_told_for_test(true);
-        let on = super::spoken_character("CHARACTER", false, true);
-        crate::remember::set_hits_told_for_test(false);
-        let off = super::spoken_character("CHARACTER", false, true);
-        assert!(off.contains(super::MEMORY_CALLS_NOTE));
-        assert!(!on.contains(super::MEMORY_CALLS_NOTE));
-        assert!(on.ends_with(&format!(
-            "{}{}",
-            super::MEMORY_CALLS_TOLD_NOTE,
-            super::RECALL_BEFORE_NOT_KNOWING
-        )));
-        assert!(super::MEMORY_CALLS_TOLD_NOTE.contains(
-            "For anything about the person's own life or anything they told you, call recall before you say you don't know."
-        ));
-        assert_eq!(
-            on.replace(super::MEMORY_CALLS_TOLD_NOTE, super::MEMORY_CALLS_NOTE),
-            off
-        );
-        // Without a memory, no rule either way.
-        crate::remember::set_hits_told_for_test(true);
-        let none = super::spoken_character("CHARACTER", false, false);
-        crate::remember::set_hits_told_for_test(false);
-        assert!(!none.contains("call recall"));
-    }
-
-    #[test]
-    fn spoken_turns_are_told_to_answer_the_likeliest_meaning() {
-        let told = super::spoken_character("CHARACTER", false, false);
-        assert!(told.starts_with("CHARACTER\n\n"));
-        assert!(!told.contains("take_a_look"));
-        assert!(super::spoken_character("CHARACTER", true, false).ends_with(super::LOOK_CALL_NOTE));
-        // #1712 (the first builder at 00:34): with a memory, remember,
-        // forget and recall are named; without one, none is.
-        assert!(!told.contains("call remember"));
-        let remembers = super::spoken_character("CHARACTER", false, true);
-        assert!(remembers.ends_with(&format!(
-            "{}{}",
-            super::MEMORY_CALLS_NOTE,
-            super::RECALL_BEFORE_NOT_KNOWING
-        )));
-        // #4339: recall before "I don't know" about their own life, talk
-        // included, and what it finds is never told unasked.
-        for words in [
-            "call recall first",
-            "what you talked about earlier",
-            "only if it finds nothing",
-            "only to answer what they asked",
-            // #10672: an outcome from earlier is recalled, never guessed.
-            "how something from an earlier conversation turned out",
-            "never guess it",
-        ] {
-            assert!(super::RECALL_BEFORE_NOT_KNOWING.contains(words), "{words}");
-        }
-        for call in [
-            "call remember",
-            "call forget",
-            "call recall",
-            "\"please forget that\" or \"forget what I just told you\", call forget",
-            "\"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that",
-        ] {
-            assert!(remembers.contains(call), "{call}");
-        }
-        assert!(told.contains("answer it for the likeliest meaning, here first"));
-        assert!(
-            !told.contains("not_for_me"),
-            "the decline is the line's own note"
-        );
-        assert!(told.contains("ask back only when you cannot guess at all"));
-        assert!(told.contains("searched even if a word may be misheard"));
-        assert!(told.contains("say you would rather not guess only after a search found nothing"));
-        assert!(told.contains("search again with the corrected words"));
-        assert!(told.contains("for the time of day it is now"));
-        assert!(told.contains("at least four lines"));
-    }
-
-    /// #1712: a plain ask for something new is searched as heard, the name
-    /// left off and the month and year after it; anything else is not.
-    #[test]
-    fn a_plain_ask_for_something_new_is_searched_from_its_words() {
-        let when = || Some("October 2026".to_owned());
-        assert_eq!(
-            super::early_query("Hey Lamp, who won the last Formula One race?", when()).as_deref(),
-            Some("who won the last Formula One race October 2026")
-        );
-        assert_eq!(
-            super::early_query("What's the price of gold today?", None).as_deref(),
-            Some("What's the price of gold today?")
-        );
-        assert_eq!(
-            super::early_query("Lamp, check the weather in Da Nang.", when()).as_deref(),
-            Some("check the weather in Da Nang October 2026")
-        );
-        for heard in [
-            "What time is it?",
-            "Tell me a story about a fox.",
-            "I saw the news this morning.",
-            "Make your light a little warmer.",
-            "",
-        ] {
-            assert_eq!(super::early_query(heard, when()), None, "{heard}");
-        }
-    }
-
-    /// #1712: the request's first search takes the one begun early, once;
-    /// another request's search does not.
-    #[tokio::test]
-    async fn the_search_begun_early_is_taken_once_by_its_request() {
-        let early = super::Early::default();
-        early.begin(
-            7,
-            "who won the race October 2026".into(),
-            Box::pin(async { serde_json::json!({"results": ["early"]}) }),
-        );
-        assert!(early.take(8, "who won").is_none(), "another request's");
-        let (_, answer) = early.take(7, "Who won the race?").unwrap().unwrap();
-        assert_eq!(answer.await, serde_json::json!({"results": ["early"]}));
-        assert!(early.take(7, "who won").is_none(), "taken once");
-    }
-
-    /// lamp-4ace, 20 Oct: "what's the weather this weekend" was searched as
-    /// heard and the model, which had asked for the lamp's own city, was
-    /// given American towns' forecasts. A query that adds words the heard
-    /// ones lacked is searched as asked; one that only drops or reorders
-    /// them, or adds small words, takes the early answer.
-    #[tokio::test]
-    async fn the_models_query_adding_a_place_is_not_answered_by_the_early_search() {
-        let heard = "What's the weather this weekend October 2026";
-        assert_eq!(
-            super::early_adds(heard, "Ho Chi Minh City weather this weekend"),
-            4
-        );
-        assert_eq!(super::early_adds(heard, "weather in Saigon"), 1);
-        assert_eq!(super::early_adds(heard, "the weather for this weekend"), 0);
-        assert_eq!(super::early_adds(heard, "weekend weather October 2026"), 0);
-        assert_eq!(super::early_adds(heard, ""), 0);
-        let early = super::Early::default();
-        early.begin(
-            3,
-            heard.into(),
-            Box::pin(async { serde_json::json!({"results": ["early"]}) }),
-        );
-        assert!(matches!(
-            early.take(3, "weather in Saigon this weekend"),
-            Some(Err(1))
-        ));
-        assert!(
-            early.take(3, "weather this weekend").is_none(),
-            "taken once, either way"
-        );
-    }
-
-    /// #1712: the request's first `web_search` is answered by the search
-    /// begun early when it asks nothing more; a later one, or one asking
-    /// more, goes to the service (here a closed port, so it fails).
-    #[tokio::test]
-    async fn a_requests_first_search_takes_the_one_begun_early() {
-        let search = Arc::new(
-            crate::second_provider::net::search::Search::deepseek_at("http://127.0.0.1:9", "k")
-                .unwrap(),
-        );
-        let early = Arc::new(super::Early::default());
-        let runner = super::tool_runner(
-            crate::tools::Settings::default(),
-            Some(search),
-            Some(early.clone()),
-        );
-        early.begin(
-            5,
-            "who won the race".into(),
-            Box::pin(async { serde_json::json!({"results": ["early"]}) }),
-        );
-        let args = serde_json::json!({"query": "who won the race"});
-        assert_eq!(
-            runner(5, true, "web_search".into(), args.clone()).await,
-            serde_json::json!({"results": ["early"]})
-        );
-        let again = runner(5, true, "web_search".into(), args).await;
-        assert!(again.get("error").is_some(), "{again}");
-        early.begin(
-            6,
-            "what's the weather this weekend".into(),
-            Box::pin(async { serde_json::json!({"results": ["early"]}) }),
-        );
-        let asked = serde_json::json!({"query": "Saigon weather this weekend"});
-        let own = runner(6, true, "web_search".into(), asked).await;
-        assert!(own.get("error").is_some(), "searched as asked: {own}");
     }
 
     /// The first builder on #2602 (22 Oct 12:3x): the look is one of the
@@ -28982,186 +18834,6 @@ mod tests {
         let bound = crate::second_provider::MAX_TOOLS;
         assert!(bound > pai_gemini::MAX_TOOLS, "{bound}");
         assert!(bound <= DEEPSEEK_MOST_FUNCTIONS, "{bound}");
-    }
-
-    /// #10046: with `PAI_MAKE_STANDING_TOLD` on and `make_skill` declared,
-    /// a spoken turn's `web_search` is told a standing ask is
-    /// `make_skill`'s; with no make, or off, it is as the search declares it.
-    #[test]
-    fn a_standing_ask_is_told_make_skills_beside_the_search_with_its_switch() {
-        let search = crate::second_provider::net::search::Search::deepseek("k")
-            .unwrap()
-            .declarations();
-        let searched = |make_skill: bool| {
-            let settings = crate::tools::Settings {
-                make_skill,
-                ..crate::tools::Settings::default()
-            };
-            chat_tools(&settings, &search, false)
-                .into_iter()
-                .find(|tool| tool.name == crate::second_provider::net::search::NAME)
-                .unwrap()
-                .description
-        };
-        let declared = search
-            .iter()
-            .find(|tool| tool.name == crate::second_provider::net::search::NAME)
-            .unwrap()
-            .description
-            .clone();
-        crate::skill_recurring::set_standing_here(Some(false));
-        assert_eq!(searched(true), declared);
-        crate::skill_recurring::set_standing_here(Some(true));
-        let told = searched(true);
-        let unmade = searched(false);
-        crate::skill_recurring::set_standing_here(None);
-        assert_eq!(
-            told,
-            format!("{declared}{}", crate::skill_recurring::SEARCH_TOLD)
-        );
-        assert_eq!(unmade, declared);
-    }
-
-    #[test]
-    fn a_spoken_turns_look_is_never_the_one_the_bound_cuts() {
-        let tool = |name: &str| pai_gemini::Tool {
-            name: name.into(),
-            description: String::new(),
-            parameters: None,
-            silent: false,
-        };
-        let settings = crate::tools::Settings::default();
-        let lamp = crate::tools::declared(&settings).len();
-        // The search's two, and others of its, to exactly the bound.
-        let mut search = vec![
-            tool(crate::second_provider::net::search::NAME),
-            tool(crate::second_provider::net::search::FETCH),
-        ];
-        let fill = crate::second_provider::MAX_TOOLS - lamp - search.len();
-        search.extend((0..fill).map(|n| tool(&format!("search_{n}"))));
-        let names = |tools: &[pai_gemini::Tool]| -> Vec<String> {
-            tools.iter().map(|tool| tool.name.clone()).collect()
-        };
-        let plain = chat_tools(&settings, &search, false);
-        assert_eq!(
-            plain.len(),
-            crate::second_provider::MAX_TOOLS,
-            "exactly at the bound"
-        );
-        assert!(!names(&plain).contains(&crate::second_provider::LOOK_CALL.to_owned()));
-        let looked = names(&chat_tools(&settings, &search, true));
-        assert_eq!(looked.len(), crate::second_provider::MAX_TOOLS);
-        assert!(looked.contains(&crate::second_provider::LOOK_CALL.to_owned()));
-        assert!(!looked.contains(&crate::second_provider::net::search::FETCH.to_owned()));
-        assert!(looked.contains(&crate::second_provider::net::search::NAME.to_owned()));
-        // With nothing left in the cut's order to cut, the last that isn't
-        // core leaves, never the look.
-        let others: Vec<_> = (0..crate::second_provider::MAX_TOOLS - lamp)
-            .map(|n| tool(&format!("other_{n}")))
-            .collect();
-        let past = names(&chat_tools(&settings, &others, true));
-        assert_eq!(past.len(), crate::second_provider::MAX_TOOLS);
-        assert!(past.contains(&crate::second_provider::LOOK_CALL.to_owned()));
-        assert!(!past.contains(&format!(
-            "other_{}",
-            crate::second_provider::MAX_TOOLS - lamp - 1
-        )));
-        // Below the bound, nothing leaves for it.
-        let room = chat_tools(&settings, &search[..2], true);
-        assert_eq!(room.len(), lamp + 3);
-        // The route's own bound, not Live's: on lamp-4ace on 22 Oct the
-        // lamp's, the skills' and the search's came to five past Live's 32,
-        // and Live's bound left the search out. Here nothing leaves.
-        let past_live: Vec<_> = search[..2]
-            .iter()
-            .cloned()
-            .chain((0..pai_gemini::MAX_TOOLS + 5 - lamp - 2).map(|n| tool(&format!("skill_{n}"))))
-            .collect();
-        let kept = names(&chat_tools(&settings, &past_live, false));
-        assert_eq!(kept.len(), pai_gemini::MAX_TOOLS + 5);
-        assert!(kept.contains(&crate::second_provider::net::search::NAME.to_owned()));
-        assert!(kept.contains(&crate::second_provider::net::search::FETCH.to_owned()));
-        // The probe's list, fitted already: the look kept, the last leaves.
-        let full: Vec<_> = (0..crate::second_provider::MAX_TOOLS)
-            .map(|n| tool(&format!("f{n}")))
-            .collect();
-        let probed = names(&super::with_look(full));
-        assert_eq!(probed.len(), crate::second_provider::MAX_TOOLS);
-        assert_eq!(
-            probed.last().map(String::as_str),
-            Some(crate::second_provider::LOOK_CALL)
-        );
-        assert_eq!(
-            names(&super::with_look(vec![tool("light_on")])),
-            ["light_on", crate::second_provider::LOOK_CALL]
-        );
-    }
-
-    /// #8175 (#7069's row P on lamp-52e6, 15 Nov): "Lamp, point the light
-    /// at my book" took `take_a_look`, though `point_light` was offered in
-    /// round 1 through `use_skill`. Nothing in code picks between them: a
-    /// spoken turn's round 1 offers both, and their descriptions say which
-    /// is which. `take_a_look`'s says a lit thing is point_light's only
-    /// when point-light is offered (installed and on); point-light's says it
-    /// puts the light on a thing the person names, and never that it looks.
-    #[test]
-    fn round_one_offers_point_light_beside_the_look_and_their_lines_tell_them_apart() {
-        let shipped = include_str!("../../../../../skills/point-light/SKILL.md")
-            .lines()
-            .find_map(|line| line.strip_prefix("description: "))
-            .unwrap();
-        let dir = std::env::temp_dir().join(format!("second-point-light-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join(crate::tools::CATALOG_FILE),
-            serde_json::json!({"tools": [{"name": "point_light", "description": shipped}]})
-                .to_string(),
-        )
-        .unwrap();
-        let settings = crate::tools::Settings {
-            skills: Some(dir.clone()),
-            use_skill: true,
-            ..Default::default()
-        };
-        let told = chat_tools(&settings, &[], true);
-        let skill = told
-            .iter()
-            .find(|tool| tool.name == crate::use_skill::NAME)
-            .expect("use_skill in round 1");
-        assert_eq!(
-            skill.parameters.as_ref().unwrap()["properties"]["skill"]["enum"],
-            serde_json::json!(["point_light"])
-        );
-        // Point-light's line puts the light on a named thing, and never looks.
-        assert!(!shipped.contains("look"), "{shipped}");
-        assert!(shipped.contains("a thing they name"), "{shipped}");
-        let look = |told: &[pai_gemini::Tool]| {
-            told.iter()
-                .find(|tool| tool.name == crate::second_provider::LOOK_CALL)
-                .expect("take_a_look in round 1")
-                .description
-                .clone()
-        };
-        let pointed = look(&told);
-        assert!(pointed.starts_with(&look_tool().description), "{pointed}");
-        assert!(pointed.contains("point_light"), "{pointed}");
-        assert!(pointed.contains("a thing they name"), "{pointed}");
-        // Its own function, with use_skill off: the same.
-        let own = chat_tools(
-            &crate::tools::Settings {
-                use_skill: false,
-                ..settings.clone()
-            },
-            &[],
-            true,
-        );
-        assert!(own.iter().any(|tool| tool.name == "point_light"));
-        assert_eq!(look(&own), pointed);
-        std::fs::remove_dir_all(&dir).ok();
-        // Not installed, or off: the look's description as before.
-        let none = chat_tools(&crate::tools::Settings::default(), &[], true);
-        assert_eq!(look(&none), look_tool().description);
-        assert!(!look(&none).contains("point_light"));
     }
 
     /// #1712, lamp-4ace 19 Oct: "Hey Lamp, how are you today?" heard as
@@ -29192,276 +18864,6 @@ mod tests {
         assert!(judged("Daniel, are you coming to the meeting?").is_some());
     }
 
-    /// #1712, the first builder at 18:09: a line its words or the lamp's
-    /// name called the lamp for is told to answer, with no decline line; a
-    /// line let out by a face alone gets the decline line.
-    #[test]
-    fn a_line_said_by_name_is_told_to_answer_and_a_face_only_line_may_decline() {
-        let signs = |turned: Option<bool>, names: Vec<(u64, f32)>| super::Signs {
-            room: crate::room_told::Room::Busy,
-            going_on: false,
-            lamp_asked: false,
-            turned,
-            names,
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let line = (1_000_000_000, 1_002_000_000);
-        let note = |heard: &str, signs: super::Signs| {
-            let mut heeding = super::Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(true, false);
-            assert_eq!(heeding.judge(9, line, heard, signs), None, "{heard}");
-            heeding.call_note_for(9)
-        };
-        assert_eq!(
-            note("Lamp, what time is it?", signs(None, Vec::new())),
-            super::BY_NAME_NOTE
-        );
-        assert_eq!(
-            note("Hey Lamp, tell me a short joke.", signs(None, Vec::new())),
-            super::BY_NAME_NOTE
-        );
-        assert_eq!(
-            note(
-                "What time is it?",
-                signs(None, vec![(1_000_000_000, crate::attention::SURE_SCORE)])
-            ),
-            super::BY_NAME_NOTE,
-            "pai-name heard it"
-        );
-        assert_eq!(
-            note("What time is it?", signs(Some(true), Vec::new())),
-            super::DECLINE_NOTE
-        );
-        assert!(super::BY_NAME_NOTE.contains("answer it"));
-        assert!(!super::BY_NAME_NOTE.contains("not_for_me"));
-        assert!(super::DECLINE_NOTE.contains("call not_for_me and say nothing"));
-    }
-
-    /// A fetcher of Open-Meteo's answers with no network, counting each
-    /// fetch: every name found as Hanoi, and one forecast for it.
-    fn counted_weather_fetch() -> (
-        Arc<std::sync::atomic::AtomicUsize>,
-        crate::second_provider::net::weather::Fetch,
-    ) {
-        let fetched = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let count = fetched.clone();
-        let fetch: crate::second_provider::net::weather::Fetch = Arc::new(move |url: String, _| {
-            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            Box::pin(async move {
-                Ok(if url.contains("geocoding-api") {
-                    serde_json::json!({"results": [{"name": "Hanoi", "country": "Vietnam",
-                                                    "latitude": 21.0245, "longitude": 105.84117}]})
-                } else {
-                    serde_json::json!({
-                        "utc_offset_seconds": 25_200,
-                        "current": {"temperature_2m": 24.0, "weather_code": 61},
-                        "daily": {"time": ["2026-10-22", "2026-10-23"],
-                                  "weather_code": [61, 3],
-                                  "temperature_2m_max": [27, 29],
-                                  "temperature_2m_min": [22, 23],
-                                  "precipitation_probability_max": [80, 20]}
-                    })
-                })
-            })
-        });
-        (fetched, fetch)
-    }
-
-    /// A clock set at 10:00 on Thursday 22 Oct 2026 in Hanoi, seven hours
-    /// ahead of UTC: [`counted_weather_fetch`]'s today.
-    fn thursday_in_hanoi() -> crate::second_provider::net::weather::Clock {
-        // 03:00 UTC on 22 Oct 2026, 20,748 days after 1 January 1970.
-        Arc::new(|| 20_748 * 86_400 + 3 * 3_600)
-    }
-
-    /// The owner on 22 Oct: no weather is fetched every 15 minutes any
-    /// more. Nothing is fetched at start or as time passes, only when a call asks, and the call is answered by the
-    /// route's runners, each of them, before the lamp's own calls.
-    #[tokio::test(start_paused = true)]
-    async fn the_weather_is_fetched_only_when_a_call_asks() {
-        use std::sync::atomic::Ordering;
-        let (fetched, fetch) = counted_weather_fetch();
-        let weather = super::weather_asked(
-            (Some("Hanoi, Vietnam".into()), None),
-            fetch,
-            thursday_in_hanoi(),
-        );
-        tokio::time::advance(Duration::from_secs(60 * 60)).await;
-        assert_eq!(fetched.load(Ordering::Relaxed), 0, "nothing ahead");
-        let settings = crate::tools::Settings::default();
-        let runner = super::answering_weather(
-            super::tool_runner(settings.clone(), None, None),
-            Some(weather.clone()),
-        );
-        let asked = serde_json::json!({"place": "Hanoi", "day": "tomorrow"});
-        let told = runner(7, true, "weather".into(), asked.clone()).await;
-        assert_eq!(
-            told,
-            serde_json::json!({"place": "Hanoi, Vietnam",
-                               "weather": "In Hanoi, Vietnam: Tomorrow, Friday, 23 to 29°C, overcast, 20% chance of rain."})
-        );
-        assert_eq!(fetched.load(Ordering::Relaxed), 2);
-        let other = runner(7, true, "light_on".into(), serde_json::json!({})).await;
-        assert!(other.get("place").is_none(), "{other}");
-        let (owner, context) = audio_runner_scope();
-        let scoped = super::scoped_answering_weather(
-            super::scoped_tool_runner(settings.clone(), None, None),
-            Some(weather.clone()),
-        );
-        assert_eq!(
-            scoped(7, true, "weather".into(), asked.clone(), owner.lease()).await,
-            told
-        );
-        let audio = super::audio_answering_weather(
-            super::requested_audio_runner(settings, None, None),
-            Some(weather),
-        );
-        let call = pai_gemini::ToolCall {
-            id: context.call_id.clone(),
-            name: "weather".into(),
-            args: asked,
-        };
-        let answered = audio(context, call, owner.lease()).await;
-        assert_eq!(answered.told, told);
-        assert!(answered.requested_audio.is_none());
-        assert_eq!(
-            fetched.load(Ordering::Relaxed),
-            2,
-            "kept for the follow-ups"
-        );
-    }
-
-    /// Without a weather (a route given none) no function is declared,
-    /// nothing answered or fetched for one, and the Policy is told nothing
-    /// new. With it, spoken turns are given it after the search's, and the
-    /// Policy never holds it.
-    #[tokio::test]
-    async fn without_a_weather_nothing_is_declared_or_fetched() {
-        use std::sync::atomic::Ordering;
-        let (fetched, _) = counted_weather_fetch();
-        let settings = crate::tools::Settings::default();
-        let named = |tools: Vec<pai_gemini::Tool>| -> Vec<String> {
-            tools.into_iter().map(|tool| tool.name).collect()
-        };
-        let search = pai_gemini::Tool {
-            name: crate::second_provider::net::search::NAME.into(),
-            description: String::new(),
-            parameters: None,
-            silent: false,
-        };
-        let off = named(chat_tools(
-            &settings,
-            &super::with_weather_tool(std::slice::from_ref(&search), false),
-            false,
-        ));
-        assert!(!off.iter().any(|name| name == "weather"), "{off:?}");
-        let on = named(super::with_weather_tool(&[search], true));
-        assert_eq!(on, ["web_search", "weather"]);
-        let runner = super::answering_weather(super::tool_runner(settings, None, None), None);
-        let told = runner(
-            8,
-            true,
-            "weather".into(),
-            serde_json::json!({"place": "Hanoi"}),
-        )
-        .await;
-        assert!(told.get("place").is_none(), "not the weather's: {told}");
-        assert_eq!(fetched.load(Ordering::Relaxed), 0);
-        assert!(super::given_at_once("weather"));
-    }
-
-    /// The weather is cut at this route's bound with the search's group:
-    /// after the skills' that aren't a core skill's, before `web_search`.
-    #[test]
-    fn the_weather_is_cut_after_the_skills_and_before_the_search() {
-        let cut = super::chat_cut(vec!["installed".into()]);
-        let at = |name: &str| cut.iter().position(|cut| cut == name).unwrap();
-        assert!(at("installed") < at("weather") && at("weather") < at("web_search"));
-        let tool = |name: String| pai_gemini::Tool {
-            name,
-            description: "A function.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let told = |lamp: usize| -> Vec<pai_gemini::Tool> {
-            (0..lamp)
-                .map(|i| format!("tool_{i}"))
-                .chain(["dance", "installed", "weather", "web_search"].map(String::from))
-                .map(tool)
-                .collect()
-        };
-        let kept = |lamp: usize| -> Vec<String> {
-            crate::tools::within(told(lamp), &cut, crate::second_provider::MAX_TOOLS)
-                .unwrap()
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect()
-        };
-        let one_over = kept(crate::second_provider::MAX_TOOLS - 3);
-        assert!(
-            !one_over.iter().any(|name| name == "installed"),
-            "{one_over:?}"
-        );
-        assert!(
-            one_over.iter().any(|name| name == "weather"),
-            "{one_over:?}"
-        );
-        let two_over = kept(crate::second_provider::MAX_TOOLS - 2);
-        assert!(
-            !two_over.iter().any(|name| name == "weather"),
-            "{two_over:?}"
-        );
-        assert!(
-            two_over.iter().any(|name| name == "web_search"),
-            "{two_over:?}"
-        );
-        assert!(two_over.iter().any(|name| name == "dance"), "{two_over:?}");
-    }
-
-    /// #1712: the lamp's place follows its time, or stands alone.
-    #[test]
-    fn the_lamps_place_follows_its_time() {
-        assert_eq!(
-            super::with_place(Some("It is noon.".into()), None).as_deref(),
-            Some("It is noon.")
-        );
-        assert_eq!(super::with_place(None, None), None);
-        let unknown = Some(crate::local_time::place_told());
-        let told = super::with_place(Some("It is noon.".into()), unknown.clone()).unwrap();
-        assert!(
-            told.starts_with("It is noon. You don't know where you are beyond your time zone."),
-            "{told}"
-        );
-        assert!(told.ends_with(crate::local_time::AREA_ASKED), "{told}");
-        assert!(
-            super::with_place(None, unknown)
-                .unwrap()
-                .starts_with("You don't know where you are")
-        );
-    }
-
-    /// #4333 with #4337: while the owner's place is kept, the system message
-    /// the model gets the place only with a request that needs it.
-    #[test]
-    fn a_kept_owners_place_stands_for_the_lamps_place_beside_its_time() {
-        let kept =
-            super::with_place(Some("It is noon.".into()), Some(super::place_line(true))).unwrap();
-        assert!(
-            kept.starts_with("It is noon. Where they are is told beside a request that needs it."),
-            "{kept}"
-        );
-        assert!(
-            !kept.contains("ask which area they mean before you search"),
-            "{kept}"
-        );
-        assert!(!kept.contains("beyond your time zone"), "{kept}");
-        assert_eq!(super::place_line(false), crate::local_time::place_told());
-        // #4337's rule is what is left out, and it is still told without one.
-        assert!(super::place_line(false).contains("ask which area they mean before you search"));
-    }
-
     /// #1712: the room this route keeps is told on the bus (`room/state`)
     /// at the worker's tick, as the Live worker tells its own.
     #[test]
@@ -29478,6 +18880,13 @@ mod tests {
             .expect("the room is told");
         assert!(told.parse::<pai_msgs::RoomState>().is_ok());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The configuration in `file`, its answers the mind's.
+    fn with_the_mind(file: &std::path::Path) -> crate::second_config::SecondConfig {
+        let mut config = crate::second_config::load_from_path(file).unwrap();
+        config.agent_url = Some(crate::second_config::AgentUrl);
+        config
     }
 
     /// Gemini's key: the voice unit's credential `gemini.key`, as
@@ -29519,7 +18928,7 @@ mod tests {
             ),
             0o600,
         );
-        let second = || crate::second_config::load_from_path(&config).unwrap();
+        let second = || with_the_mind(&config);
         let provider = |endpoint: &str| -> crate::config::ProviderConfig {
             serde_json::from_str(&format!(
                 r#"{{"endpoint":"{endpoint}","model":"m","voice":"Kore","credential_file":"{}"}}"#,
@@ -29550,24 +18959,14 @@ mod tests {
         let refused = super::gemini_key(&relay, None).unwrap_err().to_string();
         assert!(refused.contains("gemini.key"), "{refused}");
         assert!(!refused.contains("relay-key") && !refused.contains("live-google-key"));
-        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
         let speech = super::RouteFlags {
             speech: Some(super::SpeechRoute::Gemini),
             ..super::RouteFlags::default()
         };
-        assert!(super::services(second(), &relay, speech, None, none.clone()).is_err());
-        assert!(super::services(second(), &relay, speech, unit, none.clone()).is_ok());
-        assert!(
-            super::services(
-                second(),
-                &relay,
-                super::RouteFlags::default(),
-                None,
-                none.clone()
-            )
-            .is_ok()
-        );
-        assert!(super::services(second(), &direct, speech, None, none).is_ok());
+        assert!(super::services(second(), &relay, speech, None).is_err());
+        assert!(super::services(second(), &relay, speech, unit).is_ok());
+        assert!(super::services(second(), &relay, super::RouteFlags::default(), None).is_ok());
+        assert!(super::services(second(), &direct, speech, None).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -29606,9 +19005,8 @@ mod tests {
             live.display()
         ))
         .unwrap();
-        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
         let with_voice = || {
-            let mut config = crate::second_config::load_from_path(&config).unwrap();
+            let mut config = with_the_mind(&config);
             config.hosted.own_gemini_voice = Some(crate::second_config::OwnGeminiVoice {
                 key: crate::second_config::Key::for_test("AIza-planted-8754"),
                 voice: "Puck".into(),
@@ -29625,14 +19023,14 @@ mod tests {
                 speech,
                 ..super::RouteFlags::default()
             };
-            let net = super::services(with_voice(), &provider, route, None, none.clone()).unwrap();
+            let net = super::services(with_voice(), &provider, route, None).unwrap();
             assert!(net.has_the_persons_gemini_voice(), "{speech:?}");
             assert!(
                 !super::relay_routable(&with_voice(), route, None).speech,
                 "{speech:?}"
             );
-            let lamps = crate::second_config::load_from_path(&config).unwrap();
-            let net = super::services(lamps, &provider, route, None, none.clone()).unwrap();
+            let lamps = with_the_mind(&config);
+            let net = super::services(lamps, &provider, route, None).unwrap();
             assert!(!net.has_the_persons_gemini_voice(), "{speech:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
@@ -29673,10 +19071,9 @@ mod tests {
             live.display()
         ))
         .unwrap();
-        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
         for provider_of in [PcmProvider::Gradium, PcmProvider::HeyGen] {
             let with_voice = || {
-                let mut config = crate::second_config::load_from_path(&config).unwrap();
+                let mut config = with_the_mind(&config);
                 config.hosted.own_pcm_voice = Some(OwnPcmVoice {
                     provider: provider_of,
                     key: crate::second_config::Key::for_test("planted-pcm-8800"),
@@ -29694,15 +19091,14 @@ mod tests {
                     speech,
                     ..super::RouteFlags::default()
                 };
-                let net =
-                    super::services(with_voice(), &provider, route, None, none.clone()).unwrap();
+                let net = super::services(with_voice(), &provider, route, None).unwrap();
                 assert!(net.has_the_persons_pcm_voice(), "{speech:?}");
                 assert!(
                     !super::relay_routable(&with_voice(), route, None).speech,
                     "{speech:?}"
                 );
-                let lamps = crate::second_config::load_from_path(&config).unwrap();
-                let net = super::services(lamps, &provider, route, None, none.clone()).unwrap();
+                let lamps = with_the_mind(&config);
+                let net = super::services(lamps, &provider, route, None).unwrap();
                 assert!(!net.has_the_persons_pcm_voice(), "{speech:?}");
             }
         }
@@ -29747,362 +19143,6 @@ mod tests {
             super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
             "your Gradium voice key was refused, using the lamp's own"
         );
-    }
-
-    /// OpenRouter's and DeepSeek's keys are the voice unit's credentials:
-    /// with them the chat starts, without them the worker does not, saying
-    /// which credential it lacks and nothing of a key; DeepSeek's search the
-    /// same; the Exa search needs its service named.
-    #[test]
-    fn the_hosted_chats_and_searches_take_the_units_credentials() {
-        use super::{ChatRoute, RouteFlags, SearchRoute};
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-second-hosted-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        let credentials = dir.join("credentials");
-        std::fs::create_dir_all(&credentials).unwrap();
-        let private = |path: std::path::PathBuf, text: &str| {
-            std::fs::write(&path, text).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-            path
-        };
-        let llm = private(dir.join("llm.key"), "relay-key");
-        let second = private(
-            dir.join("second.json"),
-            &format!(
-                r#"{{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"{}"}}"#,
-                llm.display()
-            ),
-        );
-        let config = || crate::second_config::load_from_path(&second).unwrap();
-        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
-            r#"{{"endpoint":"wss://relay.example.invalid/ws","model":"m","voice":"Kore","credential_file":"{}"}}"#,
-            llm.display()
-        ))
-        .unwrap();
-        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
-        let chat = |chat| RouteFlags {
-            chat: Some(chat),
-            ..RouteFlags::default()
-        };
-        let search = |search| RouteFlags {
-            search: Some(search),
-            ..RouteFlags::default()
-        };
-        let dirs = Some(credentials.as_os_str());
-        let route = chat(ChatRoute::DeepSeek);
-        let error = super::services(config(), &provider, route, dirs, none.clone())
-            .err()
-            .unwrap()
-            .to_string();
-        assert!(error.contains("deepseek.key"), "{error}");
-        let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
-            .err()
-            .unwrap()
-            .to_string();
-        assert!(error.contains("deepseek.key"), "{error}");
-        private(credentials.join("deepseek.key"), "ds-secret\n");
-        assert!(super::services(config(), &provider, route, dirs, none.clone()).is_ok());
-        // Without the unit's credentials at all.
-        let error = super::services(config(), &provider, route, None, none.clone())
-            .err()
-            .unwrap()
-            .to_string();
-        assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
-        assert!(!error.contains("secret"), "{error}");
-        let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
-            .unwrap()
-            .unwrap();
-        assert!(found.answers(super::super::net::search::FETCH));
-        assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs).is_err());
-        assert!(
-            super::search_for(&config(), RouteFlags::default(), dirs)
-                .unwrap()
-                .is_none()
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// #1934: with `deepseek_base_url`, DeepSeek's chat and search go to the
-    /// relay with the relay's credential (`llm_credential_file`), and a lamp
-    /// with no `deepseek.key`, nor any unit credential at all, runs. The
-    /// chat's request is DeepSeek's (`/chat/completions`, thinking off),
-    /// the search's DeepSeek's (`/v1/tools/search`), each with the relay
-    /// key as its bearer.
-    #[tokio::test]
-    async fn through_the_relay_deepseek_takes_the_relay_key_and_needs_no_deepseek_key() {
-        use super::super::services::Services;
-        use super::{ChatRoute, RouteFlags, SearchRoute};
-        use futures_util::StreamExt;
-        use std::os::unix::fs::PermissionsExt;
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-second-relay-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let private = |path: std::path::PathBuf, text: &str| {
-            std::fs::write(&path, text).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-            path
-        };
-        let llm = private(dir.join("llm.key"), "relay-key");
-        let second = private(
-            dir.join("second.json"),
-            &format!(
-                r#"{{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"{}","deepseek_base_url":"https://relay.example.invalid/deepseek"}}"#,
-                llm.display()
-            ),
-        );
-        let loaded = crate::second_config::load_from_path(&second).unwrap();
-        assert_eq!(
-            loaded.hosted.deepseek_base_url.as_deref(),
-            Some("https://relay.example.invalid/deepseek")
-        );
-        assert_eq!(
-            super::deepseek_key(&loaded, None).unwrap().expose(),
-            "relay-key"
-        );
-        // A local server stands in for the relay: each request's first line,
-        // its bearer and its body.
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let mut seen = Vec::new();
-            for answer in [
-                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi.\"}}]}\n\ndata: [DONE]\n\n",
-                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: 14\r\n\r\n{\"results\":[]}",
-            ] {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let mut request = Vec::new();
-                let mut buffer = [0; 65_536];
-                loop {
-                    let n = socket.read(&mut buffer).await.unwrap();
-                    request.extend_from_slice(&buffer[..n]);
-                    let text = String::from_utf8_lossy(&request).to_string();
-                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
-                        let length: usize = head
-                            .lines()
-                            .find_map(|line| {
-                                line.to_lowercase()
-                                    .strip_prefix("content-length: ")
-                                    .map(|n| n.trim().parse().unwrap())
-                            })
-                            .unwrap_or(0);
-                        if body.len() >= length {
-                            break;
-                        }
-                    }
-                }
-                seen.push(String::from_utf8(request).unwrap());
-                socket.write_all(answer.as_bytes()).await.unwrap();
-            }
-            seen
-        });
-        let mut config = loaded;
-        config.hosted.deepseek_base_url = Some(format!("http://{address}/deepseek"));
-        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
-            r#"{{"endpoint":"wss://relay.example.invalid/ws","model":"m","voice":"Kore","credential_file":"{}"}}"#,
-            llm.display()
-        ))
-        .unwrap();
-        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
-        let chat_route = RouteFlags {
-            chat: Some(ChatRoute::DeepSeek),
-            ..RouteFlags::default()
-        };
-        // No unit credentials at all: no deepseek.key is asked for.
-        let net = super::services(config.clone(), &provider, chat_route, None, none).unwrap();
-        let events: Vec<_> = net
-            .chat(vec![super::super::net::Message::user("hello")])
-            .collect()
-            .await;
-        assert!(events.iter().all(Result::is_ok), "{events:?}");
-        let search_route = RouteFlags {
-            search: Some(SearchRoute::DeepSeek),
-            ..RouteFlags::default()
-        };
-        let search = super::search_for(&config, search_route, None)
-            .unwrap()
-            .unwrap();
-        search
-            .answer(
-                super::super::net::search::NAME,
-                &serde_json::json!({"query": "rain in Hanoi"}),
-            )
-            .await;
-        let seen = server.await.unwrap();
-        let chat = seen[0].to_lowercase();
-        assert!(
-            chat.starts_with("post /deepseek/chat/completions http/1.1"),
-            "{chat}"
-        );
-        assert!(chat.contains("authorization: bearer relay-key"));
-        assert!(chat.contains(r#""thinking":{"type":"disabled"}"#));
-        let searched = seen[1].to_lowercase();
-        assert!(
-            searched.starts_with("post /deepseek/v1/tools/search http/1.1"),
-            "{searched}"
-        );
-        assert!(searched.contains("authorization: bearer relay-key"));
-        // #2094: the person's own key goes over the relay's, and the
-        // journal's words name it, never the key.
-        let mut theirs = config.clone();
-        theirs.hosted.own_deepseek = crate::second_config::credential(&private(
-            dir.join("own_deepseek.key"),
-            "sk-planted-2094",
-        ))
-        .ok();
-        assert_eq!(
-            super::deepseek_key(&theirs, None).unwrap().expose(),
-            "sk-planted-2094"
-        );
-        // Its host, not its path, at each start (Third's P3 on #2167).
-        let said = super::deepseek_where(&theirs.hosted);
-        let at = crate::second_config::host(theirs.hosted.deepseek_base_url.as_deref().unwrap());
-        assert!(!at.is_empty());
-        assert!(
-            said.contains("person's own key")
-                && said.contains(&format!("at {at} "))
-                && !said.contains("sk-")
-                && !said.contains("://"),
-            "{said}"
-        );
-        // Without a base URL, DeepSeek's own API still needs deepseek.key.
-        let mut own = config;
-        own.hosted.deepseek_base_url = None;
-        let error = super::deepseek_key(&own, None).err().unwrap().to_string();
-        assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// #2094: a request the person's own key is refused for (401, after a
-    /// rotation) goes through the relay with the relay's key, never a failed
-    /// answer, and `voice-keys` warns from then on; neither the journal's
-    /// words nor the warning hold the key.
-    #[tokio::test]
-    async fn a_refused_own_key_sends_that_request_through_the_relay() {
-        use super::super::services::Services;
-        use super::{ChatRoute, RouteFlags};
-        use futures_util::StreamExt;
-        use std::os::unix::fs::PermissionsExt;
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let dir = std::env::temp_dir().join(format!(
-            "lamp-second-own-refused-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let private = |path: std::path::PathBuf, text: &str| {
-            std::fs::write(&path, text).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-            path
-        };
-        let llm = private(dir.join("llm.key"), "relay-key");
-        let second = private(
-            dir.join("second.json"),
-            &format!(
-                r#"{{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"{}"}}"#,
-                llm.display()
-            ),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let mut seen = Vec::new();
-            for answer in [
-                "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
-                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi.\"}}]}\n\ndata: [DONE]\n\n",
-            ] {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let mut request = Vec::new();
-                let mut buffer = [0; 65_536];
-                let (head, body) = loop {
-                    let n = socket.read(&mut buffer).await.unwrap();
-                    assert_ne!(n, 0, "incomplete chat request");
-                    request.extend_from_slice(&buffer[..n]);
-                    if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
-                        let head = std::str::from_utf8(&request[..end]).unwrap().to_lowercase();
-                        let length = head
-                            .lines()
-                            .find_map(|line| line.strip_prefix("content-length:"))
-                            .unwrap()
-                            .trim()
-                            .parse::<usize>()
-                            .unwrap();
-                        let body = &request[end + 4..];
-                        if body.len() >= length {
-                            break (head, &body[..length]);
-                        }
-                    }
-                };
-                let mut text = String::new();
-                if head.contains("content-encoding: gzip") {
-                    std::io::Read::read_to_string(
-                        &mut flate2::read::GzDecoder::new(body),
-                        &mut text,
-                    )
-                    .unwrap();
-                } else {
-                    text.push_str(std::str::from_utf8(body).unwrap());
-                }
-                seen.push(format!("{head}\r\n\r\n{text}"));
-                socket.write_all(answer.as_bytes()).await.unwrap();
-            }
-            seen
-        });
-        let mut config = crate::second_config::load_from_path(&second).unwrap();
-        config.hosted.deepseek_base_url = Some(format!("http://{address}/own"));
-        config.hosted.relay_deepseek_base_url = Some(format!("http://{address}/relay"));
-        config.hosted.own_deepseek = crate::second_config::credential(&private(
-            dir.join("own_deepseek.key"),
-            "sk-planted-2094-own",
-        ))
-        .ok();
-        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
-            r#"{{"endpoint":"wss://relay.example.invalid/ws","model":"m","voice":"Kore","credential_file":"{}"}}"#,
-            llm.display()
-        ))
-        .unwrap();
-        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
-        let route = RouteFlags {
-            chat: Some(ChatRoute::DeepSeek),
-            ..RouteFlags::default()
-        };
-        let net = super::services(config, &provider, route, None, none).unwrap();
-        let events: Vec<_> = net
-            .chat(vec![super::super::net::Message::user("hello")])
-            .collect()
-            .await;
-        assert!(events.iter().all(Result::is_ok), "{events:?}");
-        let seen = server.await.unwrap();
-        let own = seen[0].to_lowercase();
-        assert!(!own.contains("content-encoding: gzip"));
-        assert!(own.starts_with("post /own/chat/completions"), "{own}");
-        assert!(own.contains("authorization: bearer sk-planted-2094-own"));
-        let relay = seen[1].to_lowercase();
-        assert!(relay.contains("content-encoding: gzip"));
-        assert!(relay.starts_with("post /relay/chat/completions"), "{relay}");
-        assert!(relay.contains("authorization: bearer relay-key"));
-        assert!(!relay.contains("sk-planted"));
-        assert_eq!(
-            super::OWN_KEY_REFUSED.load(std::sync::atomic::Ordering::Relaxed),
-            401
-        );
-        let warned = serde_json::to_string(&super::own_key_health(true, 401)).unwrap();
-        assert!(warned.contains(super::OWN_KEY_REFUSED_WORDS), "{warned}");
-        assert!(warned.contains("\"warn\""), "{warned}");
-        assert!(!warned.contains("sk-"), "{warned}");
-        let well = serde_json::to_string(&super::own_key_health(true, 0)).unwrap();
-        assert!(well.contains("\"ok\""), "{well}");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// #8754: once Google refused the person's own Gemini voice,
@@ -30249,71 +19289,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// The owner's rule at the bound (the first builder on #2614): the cut
-    /// takes the search's fetch first, then the time elsewhere, then the
-    /// skills' functions that are not a core skill's, then the search, and
-    /// never a core skill's; the lamp's own and core skills' alone past 32
-    /// are an error, and a session still opens with the core skill's.
-    #[test]
-    fn the_bound_cuts_the_fetch_then_the_time_and_never_a_core_skill() {
-        let tool = |name: String| pai_gemini::Tool {
-            name,
-            description: "A function.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let lamp = |count: usize| -> Vec<pai_gemini::Tool> {
-            (0..count).map(|i| tool(format!("tool_{i}"))).collect()
-        };
-        let names = |tools: &[pai_gemini::Tool]| -> Vec<String> {
-            tools.iter().map(|tool| tool.name.clone()).collect()
-        };
-        let cut = super::chat_cut(vec!["installed".into()]);
-        let has = |kept: &[String], name: &str| kept.iter().any(|told| told == name);
-        // 28 of the lamp's, the time, a core skill's `dance`, an
-        // installable one's, the search's two: 33, so the fetch goes.
-        let mut told = lamp(28);
-        for name in [
-            crate::tools::THE_TIME,
-            "dance",
-            "installed",
-            "web_search",
-            "fetch_page",
-        ] {
-            told.push(tool(name.into()));
-        }
-        let kept = names(&crate::tools::within_bound(told.clone(), &cut).unwrap());
-        assert_eq!(kept.len(), pai_gemini::MAX_TOOLS);
-        assert!(!has(&kept, "fetch_page"), "{kept:?}");
-        assert!(has(&kept, crate::tools::THE_TIME), "{kept:?}");
-        // Each one more of the lamp's: the time, the installable skill's,
-        // then the search, and `dance` stays.
-        for (more, gone) in [
-            (1, crate::tools::THE_TIME),
-            (2, "installed"),
-            (3, "web_search"),
-        ] {
-            let mut over = lamp(28 + more);
-            over.extend(told[28..].iter().cloned());
-            let kept = names(&crate::tools::within_bound(over, &cut).unwrap());
-            assert_eq!(kept.len(), pai_gemini::MAX_TOOLS);
-            assert!(!has(&kept, gone), "{gone}: {kept:?}");
-            assert!(has(&kept, "dance"), "{kept:?}");
-        }
-        // One more still: nothing left to cut but `dance`, an error; the
-        // session opens with `dance` and the lamp's last left out.
-        let mut over = lamp(32);
-        over.extend(told[28..].iter().cloned());
-        assert!(crate::tools::within_bound(over.clone(), &cut).is_err());
-        let core = std::collections::BTreeSet::from(["dance".to_owned()]);
-        let kept = names(&crate::tools::fit(over, &cut, &core));
-        assert_eq!(kept.len(), pai_gemini::MAX_TOOLS);
-        assert!(has(&kept, "dance"), "{kept:?}");
-        assert!(!has(&kept, "tool_31"), "{kept:?}");
-        // Within the bound, nothing is cut.
-        assert_eq!(crate::tools::within_bound(lamp(5), &cut).unwrap().len(), 5);
-    }
-
     /// #1712, the first builder at 19:43: on lamp-4ace "what time is it?"
     /// called the_time, a round whose first event came 2100 ms later. Every
     /// request is told the time here, so the_time is for another place's
@@ -30368,6 +19343,107 @@ mod tests {
             others(crate::tools::declared(&settings(false)))
         );
     }
+
+    /// What the texts' model was sent, round by round; it answers "Done."
+    #[derive(Clone, Default)]
+    struct Recording(Arc<std::sync::Mutex<Vec<Vec<net::Message>>>>);
+
+    impl crate::messages::Model for Recording {
+        fn round<'a>(
+            &'a self,
+            messages: &'a [net::Message],
+            text: &'a mut (dyn FnMut(&str) + Send),
+        ) -> futures_util::future::BoxFuture<'a, Result<Vec<net::ToolCall>, String>> {
+            Box::pin(async move {
+                self.0.lock().unwrap().push(messages.to_vec());
+                text("Done.");
+                Ok(Vec::new())
+            })
+        }
+    }
+
+    /// The reviewer on #1726: through a bus, as the worker runs its texts
+    /// ([`texts_task`]), the model a text reaches is never sent a line said
+    /// at the lamp, though the room's thread holds one.
+    #[tokio::test]
+    async fn the_worker_answers_a_text_without_the_rooms_spoken_conversation() {
+        // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
+        let _one = crate::provider_worker::tests::one_thread();
+        use pai_msgs::{ChatIn, ChatOut, ChatPart};
+        let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
+        let request = 43;
+        for event in [
+            ProviderOutput::Transcript {
+                request: None,
+                text: "Where did I put the spare key?".into(),
+                finished: true,
+            },
+            ProviderOutput::Transcript {
+                request: Some(request),
+                text: "Under the blue mat.".into(),
+                finished: true,
+            },
+            ProviderOutput::TurnComplete {
+                request,
+                idle: true,
+            },
+        ] {
+            keep(&event, None);
+        }
+        // Not hand_controls' `/tmp/lvw-`: the crate's unit tests are one process.
+        let root = PathBuf::from(format!("/tmp/lvsp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut replies = bus
+            .subscribe_typed(ChatOut::TOPIC, "test", ChatOut::TYPE)
+            .unwrap();
+        let model = Recording::default();
+        let worker = tokio::spawn(texts_task(
+            model.clone(),
+            "You are a lamp.".into(),
+            crate::tools::Settings::default(),
+            root.clone(),
+        ));
+        let mut sends = bus
+            .publisher_declared(ChatIn::TOPIC, &ChatIn::declaration(), "cloud")
+            .unwrap();
+        let text = ChatIn {
+            run_id: "run-1".into(),
+            session_id: Some("s1".into()),
+            text: "What did they just ask you?".into(),
+            speak: false,
+        };
+        let until = Instant::now() + Duration::from_secs(10);
+        while sends
+            .publish_json(pai_ipc::monotonic_us(), &text)
+            .unwrap()
+            .delivered
+            == 0
+        {
+            assert!(Instant::now() < until, "the worker never listened");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        loop {
+            assert!(Instant::now() < until, "no answer");
+            match replies.recv(Duration::ZERO).unwrap() {
+                Some(message) if message.parse::<ChatOut>().unwrap().part == ChatPart::Final => {
+                    break;
+                }
+                Some(_) => {}
+                None => tokio::time::sleep(Duration::from_millis(10)).await,
+            }
+        }
+        worker.abort();
+        let _ = std::fs::remove_dir_all(&root);
+        *crate::thread::THREAD.lock().unwrap() = kept;
+        let sent = model.0.lock().unwrap();
+        let all = serde_json::to_string(&sent[0]).unwrap();
+        assert!(all.contains("You are a lamp."), "{all}");
+        assert!(all.contains("What did they just ask you?"), "{all}");
+        assert!(!all.contains("Under the blue mat."), "{all}");
+        assert!(!all.contains("spare key"), "{all}");
+    }
 }
 
 /// twelve-P2 (#1693, the first builder at 21:14 on #1930): with the memory's
@@ -30378,226 +19454,7 @@ mod tests {
 /// as it opens a person's session. In a child process: the memory, its
 /// switches and the Days client are this process's globals.
 #[cfg(test)]
-mod memory_switches {
-    use crate::memory_scope::{FaceCache, RequestKey, RequestScope};
-    use pai_gemini::ToolCall;
-    use serde_json::{Value, json};
-    use std::{
-        io::{BufRead, BufReader, Write},
-        sync::{Arc, Mutex},
-        time::Instant,
-    };
-
-    const CHILD: &str = "PAI_SECOND_MEMORY_SWITCHES_TEST_CHILD";
-    const NAME: &str =
-        "with_the_memorys_switches_the_second_route_forgets_tells_a_thread_and_lists_rules";
-
-    fn call(name: &str) -> ToolCall {
-        ToolCall {
-            id: format!("c-{name}"),
-            name: name.into(),
-            args: json!({}),
-        }
-    }
-
-    /// The memory part, as much of it as these calls ask: every request
-    /// line kept, and each answered as `pai-memory` answers it.
-    fn memory(socket: &std::path::Path) -> Arc<Mutex<Vec<Value>>> {
-        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
-        let read = Arc::new(Mutex::new(Vec::new()));
-        let kept = read.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { return };
-                let kept = kept.clone();
-                std::thread::spawn(move || {
-                    let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
-                    while let Some(Ok(line)) = lines.next() {
-                        let request: Value = serde_json::from_str(&line).unwrap();
-                        let answer = match request["op"].as_str() {
-                            // Each snapshot carries its requested scope.
-                            Some("session_open") => json!({"ok":true,"snapshot":{
-                                "session":request["session"],"opened_unix_ms":1,"generation":1,
-                                "invalidated":false,"source_ids":[7],
-                                "note":json!({"scope":if request["person"].is_string() {
-                                    "caller-supplied person; identity not verified"
-                                } else { "said in this room; speaker unknown" },
-                                    "untrusted":true,"facts":[{"id":7,"kind":"preference","text":"tea"}]})
-                                    .to_string()}}),
-                            Some("follow_up") => json!({"ok":true,"follow_up":
-                                {"id":12,"category":"thread","text":"Sister's wedding is on Saturday"}}),
-                            Some("forget_all") => json!({"ok":true,"removed":5}),
-                            Some("forget_said") => json!({"ok":true,"removed":0}),
-                            Some("kept") => json!({"ok":true,"entries":[]}),
-                            _ => json!({"ok":true}),
-                        };
-                        kept.lock().unwrap().push(request);
-                        if writeln!(stream, "{answer}").is_err() {
-                            return;
-                        }
-                    }
-                });
-            }
-        });
-        read
-    }
-
-    #[test]
-    fn with_the_memorys_switches_the_second_route_forgets_tells_a_thread_and_lists_rules() {
-        if std::env::var(CHILD).ok().as_deref() != Some("1") {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    &format!("second_provider::worker::memory_switches::{NAME}"),
-                    "--nocapture",
-                ])
-                .env(CHILD, "1")
-                .env(crate::remember::DAYS_ENVIRONMENT, "on")
-                .env(crate::remember::THREADS_ENVIRONMENT, "on")
-                .env(crate::rules::ENVIRONMENT, "on")
-                .output()
-                .unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            assert!(
-                output.status.success() && stdout.contains("1 passed"),
-                "{stdout}\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            return;
-        }
-        let dir = std::env::temp_dir().join(format!("lv-second-memory-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir(&dir).unwrap();
-        let socket = dir.join("memory.sock");
-        let read = memory(&socket);
-        // As the second worker starts its memory, declares and answers.
-        crate::remember::start(socket.clone(), None);
-        let settings = crate::tools::Settings {
-            memory: Some(socket.clone()),
-            ..crate::tools::Settings::default()
-        };
-        let declared: Vec<String> = crate::tools::declared(&settings)
-            .into_iter()
-            .map(|tool| tool.name)
-            .collect();
-        for name in [
-            crate::remember::FORGET_EVERYTHING,
-            crate::rules::LIST_RULES,
-            crate::rules::KEEP_RULE,
-        ] {
-            assert!(declared.iter().any(|declared| declared == name), "{name}");
-        }
-        // Someone known at the lamp, bound to the turn as its engine binds it.
-        let known = dir.join("known");
-        crate::eyes_known::text(&known, "A");
-        let faces = FaceCache::default();
-        faces.replace(
-            faces.begin_refresh(),
-            crate::known_faces::FaceObservation::read(&known),
-        );
-        let request = 5;
-        let scope = RequestScope::new(
-            RequestKey {
-                worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
-                session: 1,
-                request,
-            },
-            faces.snapshot(Instant::now()),
-        );
-        let lease = scope.lease();
-        let person = crate::remember::person_id("A");
-        assert_eq!(lease.scope().unwrap().person(), Some(person.as_str()));
-
-        // "Forget everything about me" reaches the memory and is answered.
-        let told = crate::tools::answer_keeping_news(
-            &settings,
-            &call(crate::remember::FORGET_EVERYTHING),
-            request,
-            true,
-            Some(&lease),
-        );
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["everything"], true, "{told}");
-        assert!(
-            read.lock()
-                .unwrap()
-                .iter()
-                .any(|line| line["op"] == "forget_all" && line["person"] == person.as_str()),
-            "{:?}",
-            read.lock().unwrap()
-        );
-
-        // A session opened for them is told the one open thread.
-        let note = crate::remember::told_for_session(&socket, 2, Some(&person));
-        assert!(
-            note.contains("\"Sister's wedding is on Saturday\""),
-            "{note}"
-        );
-        assert!(
-            read.lock()
-                .unwrap()
-                .iter()
-                .any(|line| line["op"] == "follow_up" && line["person"] == person.as_str())
-        );
-
-        // Their rules are listed from the memory too.
-        let before = read.lock().unwrap().len();
-        let listed = crate::tools::answer_keeping_news(
-            &settings,
-            &call(crate::rules::LIST_RULES),
-            request,
-            true,
-            Some(&lease),
-        );
-        assert!(listed.get("error").is_none(), "{listed}");
-        assert!(
-            read.lock().unwrap()[before..]
-                .iter()
-                .any(|line| line["op"] == "kept"
-                    && line["person"]
-                        .as_str()
-                        .is_some_and(|scope| scope.starts_with("r-"))),
-            "{:?}",
-            read.lock().unwrap()
-        );
-
-        // #1693 (1): the same person's turn after
-        // ten quiet minutes opens a new Days session, told the open thread
-        // once; the turns of each run keep their note and ask nothing more.
-        let mut sessions = super::Sessions::reopening_after_quiet(true);
-        let start = Instant::now();
-        let count = |op: &str| {
-            read.lock()
-                .unwrap()
-                .iter()
-                .filter(|line| line["op"] == op)
-                .count()
-        };
-        let (opens, follow_ups) = (count("session_open"), count("follow_up"));
-        let quiet = crate::thread::REMEMBERED_FOR.as_secs();
-        let mut notes = Vec::new();
-        for seconds in [0, 60, 60 + quiet, 61 + quiet] {
-            let at = start + std::time::Duration::from_secs(seconds);
-            let changed = sessions.quiet_long_enough(at);
-            notes.push(sessions.frozen(changed, at, |session| {
-                crate::remember::fresh_session_note(&socket, session + 10, Some(&person), false)
-            }));
-            let runs = if seconds < 60 + quiet { 1 } else { 2 };
-            assert_eq!(count("follow_up"), follow_ups + runs, "at {seconds} s");
-            assert!(count("session_open") > opens, "at {seconds} s");
-        }
-        let after_first = notes[0].clone();
-        assert_eq!(notes[1], after_first, "the same run keeps its note");
-        assert!(
-            notes[2].contains("\"Sister's wedding is on Saturday\""),
-            "{}",
-            notes[2]
-        );
-        assert_eq!(notes[3], notes[2]);
-        drop(scope);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+mod memory_switches {}
 
 /// #1693 (2): one observation pass asks this route's DeepSeek model with
 /// thinking off, the prompt as the system message and the job as quoted
@@ -30658,262 +19515,7 @@ mod memory_observer {
         assert!(request.contains("\\\"job\\\":\\\"j7\\\""), "{request}");
         assert!(!request.contains("\"tools\""), "{request}");
     }
-
-    /// `PAI_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
-    /// chat with its functions declared as the worker declares them with
-    /// the full look ([`crate::second_provider::worker::chat_tools`]) and
-    /// the look's force built as the worker builds it
-    /// ([`crate::second_provider::worker::look_force`]) sends `take_a_look`
-    /// as the `tool_choice` of a person's plain visual question. A line that
-    /// asks nothing, a round after a call, a note the lamp wrote, and a
-    /// worker without the look by call or the switch send none.
-    #[test]
-    fn the_workers_spoken_chat_sends_the_look_forced_for_a_plain_visual_question() {
-        use super::super::net::{Chat, Declare, Message};
-        let settings = crate::tools::Settings::default();
-        let looked: Declare =
-            Arc::new(move || crate::second_provider::worker::chat_tools(&settings, &[], true));
-        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let chat = Chat::deepseek("deepseek-chat", "k", looked, false).unwrap();
-        chat.forcing(
-            crate::second_provider::worker::look_force(true, true, spoken.clone())
-                .expect("forced with the look by call"),
-        );
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        let asked = |said: &str| vec![Message::system("You are a lamp."), Message::user(said)];
-        let look = Some(serde_json::json!({
-            "type": "function",
-            "function": {"name": crate::second_provider::LOOK_CALL}
-        }));
-        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), look);
-        assert_eq!(choice(&chat, &asked("Hey Lamp, how much is this?")), look);
-        assert_eq!(choice(&chat, &asked("Hey Lamp, what time is it?")), None);
-        let mut after = asked("Hey Lamp, what is this?");
-        after.push(Message::tool("1", "{\"ok\": true}"));
-        assert_eq!(choice(&chat, &after), None);
-        spoken.store(false, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), None);
-        assert!(crate::second_provider::worker::look_force(true, false, spoken.clone()).is_none());
-        assert!(crate::second_provider::worker::look_force(false, true, spoken).is_none());
-    }
-
-    /// `PAI_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only
-    /// the note, two long asks said right after the lamp's news were
-    /// answered by the model, once with its own `web_search`. Forced, the
-    /// first round of such a line must call `start_agent_task`. The same
-    /// words with no note (any other line), a note from an earlier line, a
-    /// follow-up about the news, a plain question and a round after a call
-    /// are asked as before, with no `tool_choice`.
-    #[test]
-    fn new_work_said_right_after_the_news_makes_the_first_round_call_start_agent_task() {
-        use super::super::net::{Chat, Message};
-        let place = crate::agent_tasks::Place {
-            directory: "/run/t".into(),
-            target: crate::agent_tasks::DEFAULT_TARGET.into(),
-            who: false,
-            lead_in: false,
-            asked: false,
-            needs: None,
-            staff_note: false,
-            named_only: false,
-            correct: false,
-            questions: false,
-            now: false,
-            one_yes: false,
-            reply_named: false,
-            harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
-        };
-        let tools = crate::agent_tasks::tools(&place);
-        let declare: super::super::net::Declare = Arc::new(move || tools.clone());
-        let plain = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(super::after_news_asks());
-        let news = [
-            Message::system("You are a lamp."),
-            Message::user("(Nobody has spoken. News from work you handed over.)"),
-            Message::assistant("Claude Code says the report is done."),
-        ];
-        let after_news = |said: &str| {
-            let mut messages = news.to_vec();
-            messages.push(Message::system(super::AFTER_NEWS_NOTE));
-            messages.push(Message::system("(For you to know: the room is quiet.)"));
-            messages.push(Message::user(said));
-            messages
-        };
-        let other_line = |said: &str| {
-            let mut messages = news.to_vec();
-            messages.push(Message::user(said));
-            messages
-        };
-        let start = Some(serde_json::json!(
-            {"type": "function", "function": {"name": "start_agent_task"}}
-        ));
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        // The two asks lamp-ee17 answered itself, and the issue's trip.
-        let asks = [
-            "Hey Lamp, compare three robot vacuums under 300 dollars and tell me which to buy.",
-            "Hey Lamp, find this week's main AI news and summarise it in five points.",
-            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.",
-        ];
-        for ask in asks {
-            assert_eq!(choice(&forcing, &after_news(ask)), start, "{ask}");
-            // Not after the news: unchanged, word for word.
-            assert_eq!(choice(&forcing, &other_line(ask)), None, "{ask}");
-            assert_eq!(
-                plain.wire(&other_line(ask)).2,
-                forcing.wire(&other_line(ask)).2,
-                "{ask}"
-            );
-            // A note told an earlier line: this one is not after the news.
-            let mut later = after_news("Thanks.");
-            later.push(Message::assistant("You're welcome."));
-            later.push(Message::user(ask));
-            assert_eq!(choice(&forcing, &later), None, "{ask}");
-            // The round after the call is the model's.
-            let mut called = after_news(ask);
-            called.push(Message::tool("c1", "{\"ok\": true}"));
-            assert_eq!(choice(&forcing, &called), None, "{ask}");
-            // Off: never forced.
-            assert_eq!(choice(&plain, &after_news(ask)), None, "{ask}");
-        }
-        // A follow-up about the news and a short plain question after it.
-        for said in [
-            "What did it say about Spain?",
-            "Read me the rest.",
-            "What was the answer again?",
-            "What time is it?",
-            "Thanks, that's great.",
-        ] {
-            assert_eq!(choice(&forcing, &after_news(said)), None, "{said}");
-            assert_eq!(
-                plain.wire(&after_news(said)).2,
-                forcing.wire(&after_news(said)).2,
-                "{said}"
-            );
-        }
-    }
-
-    /// `PAI_NAMES_RENAME_ASKED` (#5485): "Call me Tove." from the one face
-    /// at the lamp, known as Kess, forces the first round to call
-    /// remember_my_face, which asks before renaming. Their own name, an
-    /// unknown face, two faces and a round after a call are asked as before.
-    #[test]
-    fn a_known_face_giving_another_name_makes_the_first_round_call_remember_my_face() {
-        use super::super::net::{Chat, Message};
-        let root = std::env::temp_dir().join(format!("lvr-rename-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                pai_msgs::Faces::TOPIC,
-                &pai_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let mut look = |count: usize| {
-            let face = |n: usize| pai_msgs::Face {
-                pitch: None,
-                looking: None,
-                id: format!("f{n}"),
-                xmin: 0.4,
-                ymin: 0.0,
-                xmax: 0.7,
-                ymax: 0.3,
-                confidence: 0.9,
-                yaw: None,
-                facing: None,
-                speaking: None,
-                follows: None,
-            };
-            eyes.publish_json(
-                crate::scenario_clock::monotonic_us(),
-                &pai_msgs::Faces {
-                    faces: (0..count).map(face).collect(),
-                },
-            )
-            .unwrap();
-        };
-        let known = crate::known_faces::known_of(&root.join("who.sock"));
-        let declared = crate::known_faces::tools_checked(true);
-        let declare: super::super::net::Declare = Arc::new(move || declared.clone());
-        let asks = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(crate::second_provider::worker::rename_asks(
-            known.clone(),
-            pai_bus::Bus::new(&root).unwrap(),
-        ));
-        let turn = |words: &str| vec![Message::system("You are a lamp."), Message::user(words)];
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        let remember =
-            Some(serde_json::json!({"type": "function", "function": {"name": "remember_my_face"}}));
-        let another = turn("Call me Tove.");
-        look(1);
-        crate::eyes_known::text(&known, "Kess\n");
-        assert_eq!(choice(&forcing, &another), remember);
-        // As before the switch: nothing forced.
-        assert_eq!(choice(&asks, &another), None);
-        assert_eq!(choice(&forcing, &turn("I'm Kess.")), None);
-        let mut after_a_call = another.clone();
-        after_a_call.push(Message::tool("1", "{\"error\": \"known_as\"}"));
-        assert_eq!(choice(&forcing, &after_a_call), None);
-        look(2);
-        assert_eq!(choice(&forcing, &another), None);
-        look(1);
-        crate::eyes_known::nobody(&known);
-        assert_eq!(choice(&forcing, &another), None);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// Both forces at once: each line is forced to its own function, the
-    /// first match winning as one chat takes only one force.
-    #[test]
-    fn the_first_force_that_names_a_function_is_the_one_kept() {
-        use super::super::net::{Force, Forced, Message};
-        let naming = |word: &'static str, name: &'static str| -> Force {
-            Arc::new(move |messages: &[Message]| {
-                messages
-                    .last()
-                    .and_then(Message::words)
-                    .is_some_and(|words| words.contains(word))
-                    .then_some(Forced {
-                        name,
-                        only: None,
-                        fields: None,
-                    })
-            })
-        };
-        let both = crate::second_provider::worker::first_force(
-            Some(naming("ask", "start_agent_task")),
-            Some(naming("face", "remember_my_face")),
-        )
-        .unwrap();
-        let named = |words: &str| both(&[Message::user(words)]).map(|forced| forced.name);
-        assert_eq!(named("ask Codex"), Some("start_agent_task"));
-        assert_eq!(named("my face"), Some("remember_my_face"));
-        assert_eq!(named("ask about my face"), Some("start_agent_task"));
-        assert_eq!(named("hello"), None);
-        assert!(crate::second_provider::worker::first_force(None, None).is_none());
-        let one = crate::second_provider::worker::first_force(
-            None,
-            Some(naming("face", "remember_my_face")),
-        )
-        .unwrap();
-        assert_eq!(
-            one(&[Message::user("my face")]).map(|forced| forced.name),
-            Some("remember_my_face")
-        );
-    }
 }
-
-#[cfg(test)]
-#[path = "worker/kept_name_callback_tests.rs"]
-mod kept_name_callback;
 
 #[cfg(test)]
 #[path = "worker/busy_follow_up_tests.rs"]
@@ -30930,6 +19532,3 @@ mod cut_in_said_to_me;
 #[cfg(test)]
 #[path = "worker/simple_call_tests.rs"]
 mod simple_call;
-
-#[cfg(test)]
-mod recent_turn_tests;

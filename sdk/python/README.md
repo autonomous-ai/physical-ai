@@ -166,6 +166,6 @@ shows; `light/state` is the person's own setting.
 
 ## Your own topics
 
-`pai.publish` queues and returns; `pai.flush()` waits until it has gone out (before a readback,
-or ending at once). `latest=True` keeps the newest value for whoever listens later, and the topic
+`pai.publish` queues and returns; `pai.flush()` waits until it has gone out (before a readback).
+What is still queued as your program ends goes out first. `latest=True` keeps the newest value for whoever listens later, and the topic
 stays after your program ends; an event topic leaves about 10 s after its last publisher.

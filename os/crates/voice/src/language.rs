@@ -414,46 +414,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Se cerró mi sesión. Configúrame de nuevo en la app, por favor.",
         ],
     ),
-    // The second route's own words before a look and a search (Thirteen's
-    // P2 on #4707): never English in a turn in the owner's language.
-    (
-        crate::second_provider::LOOKING,
-        [
-            "Để mình xem nào.",
-            "ちょっと見てみるね。",
-            "我看一下。",
-            "잠깐 볼게요.",
-            "Je regarde.",
-            "Lad mig kigge.",
-            "Déjame ver.",
-        ],
-    ),
-    (
-        crate::second_provider::CHECKING,
-        [
-            "Để mình kiểm tra nhé.",
-            "ちょっと調べてみるね。",
-            "我查一下。",
-            "잠깐 확인해 볼게요.",
-            "Je vérifie.",
-            "Lad mig tjekke.",
-            "Déjame revisar.",
-        ],
-    ),
-    // The other line said over a slow recall, desk time or reminder list
-    // (`PAI_RECALL_CHECKING_LINE`, #9784).
-    (
-        crate::second_provider::THINKING,
-        [
-            "Để mình nghĩ xem.",
-            "ちょっと考えてみるね。",
-            "我想一想。",
-            "잠깐 생각해 볼게요.",
-            "Laissez-moi réfléchir.",
-            "Lad mig tænke.",
-            "Déjame pensar.",
-        ],
-    ),
     // Its down lines (always on) and a look that never began
     // (`PAI_SECOND_LOOK`, on in the product): said in the owner's
     // language too, never English to an owner who chose another (#4473).
@@ -470,30 +430,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        crate::second_provider::DOWN_LINE_AGAIN,
-        [
-            "Vẫn còn chậm, xin lỗi nhé.",
-            "まだ遅いんだ、ごめんね。",
-            "还是有点慢，抱歉。",
-            "아직도 대답이 늦네요. 미안해요.",
-            "Toujours lente, désolée.",
-            "Stadig langsom, undskyld.",
-            "Todavía voy lento, perdón.",
-        ],
-    ),
-    (
-        crate::second_provider::DOWN_LINE_CANNOT,
-        [
-            "Xin lỗi, giờ mình chưa trả lời được.",
-            "ごめんね、今は答えられないんだ。",
-            "抱歉，我现在没法回答。",
-            "미안해요, 지금은 대답할 수 없어요.",
-            "Désolée, je ne peux pas répondre pour le moment.",
-            "Undskyld, jeg kan ikke svare lige nu.",
-            "Perdón, ahora no puedo responder.",
-        ],
-    ),
-    (
         crate::second_provider::DOWN_LINE_LIMIT,
         [
             "Mình hết hạn mức rồi.",
@@ -503,31 +439,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "J'ai atteint ma limite d'utilisation.",
             "Jeg har nået min forbrugsgrænse.",
             "Llegué a mi límite de uso.",
-        ],
-    ),
-    (
-        crate::second_provider::COULD_NOT_LOOK,
-        [
-            "Mình không nhìn rõ được.",
-            "よく見えなかったよ。",
-            "我没看清楚。",
-            "잘 안 보였어요.",
-            "Je n'ai pas bien vu.",
-            "Jeg kunne ikke se det ordentligt.",
-            "No pude verlo bien.",
-        ],
-    ),
-    // A picture round still on its way (`PAI_LOOK_WAITS_LONGER`).
-    (
-        crate::second_provider::STILL_LOOKING,
-        [
-            "Mình vẫn đang nhìn.",
-            "まだ見てるよ。",
-            "还在看。",
-            "아직 보고 있어요.",
-            "Je regarde toujours.",
-            "Jeg kigger stadig.",
-            "Todavía estoy mirando.",
         ],
     ),
     // Its answer to a decline said over it that dropped a make (#7912).
@@ -556,61 +467,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, lo dejo aquí.",
         ],
     ),
-    // Its question when a cut-in ended its answer with no words
-    // (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product): a polite opener,
-    // then the question.
-    (
-        crate::cut_in_wordless::LINE,
-        [
-            "Ừm, xin lỗi, có ai vừa nói gì không?",
-            "あの、すみません、誰か何か言いましたか？",
-            "嗯，不好意思，刚才有人说话吗？",
-            "음, 실례지만 누가 뭐라고 했어요?",
-            "Euh, pardon, quelqu'un a dit quelque chose ?",
-            "Øh, undskyld, sagde nogen noget?",
-            "Eh, perdón, ¿alguien dijo algo?",
-        ],
-    ),
-    // What it says when a line by name gets no words twice
-    // (`PAI_NO_WORDS_AGAIN`, off in the product; Tests' P3 on #4723).
-    (
-        crate::second_provider::NO_WORDS_LINE,
-        [
-            "Xin lỗi, mình bị mất lời rồi. Bạn hỏi lại mình được không?",
-            "ごめんね、言葉が出てこなかった。もう一度聞いてくれる？",
-            "抱歉，我刚才一下子说不出话了。你能再问我一次吗？",
-            "미안해요, 하려던 말을 놓쳤어요. 다시 한 번 물어봐 주세요.",
-            "Désolée, les mots m'ont échappé. Vous pouvez me redemander ?",
-            "Undskyld, ordene forsvandt for mig. Vil du spørge mig igen?",
-            "Perdón, se me escaparon las palabras. ¿Me lo preguntas otra vez?",
-        ],
-    ),
-    // What it says when the round asked past the round cap, with no
-    // function, has no words either (#5826).
-    (
-        crate::second_provider::UNFINISHED_LINE,
-        [
-            "Xin lỗi, mình chưa làm xong việc đó. Bạn hỏi lại mình được không?",
-            "ごめんね、最後までできなかった。もう一度聞いてくれる？",
-            "抱歉，我没能完成。你能再问我一次吗？",
-            "미안해요, 끝까지 하지 못했어요. 다시 한 번 물어봐 주세요.",
-            "Désolée, je n'ai pas pu aller jusqu'au bout. Vous pouvez me redemander ?",
-            "Undskyld, jeg nåede ikke at gøre det færdigt. Vil du spørge mig igen?",
-            "Perdón, no alcancé a terminarlo. ¿Me lo preguntas otra vez?",
-        ],
-    ),
-    (
-        crate::second_provider::CALL_ACK,
-        [
-            "Mình đây.",
-            "ここにいるよ。",
-            "我在。",
-            "여기 있어요.",
-            "Je suis là.",
-            "Jeg er her.",
-            "Aquí estoy.",
-        ],
-    ),
     (
         "Sorry, could you say that again?",
         [
@@ -621,74 +477,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Désolée, vous pouvez répéter ?",
             "Undskyld, vil du sige det igen?",
             "Perdón, ¿me lo repites?",
-        ],
-    ),
-    // What it says when a reply claims again an action no call made
-    // (`PAI_ACTION_CLAIM_CHECKED`, #5215).
-    (
-        crate::action_claim::NOT_DONE_LINE,
-        [
-            "Xin lỗi, mình chưa làm việc đó. Bạn nhờ lại mình được không?",
-            "ごめんね、それはまだやっていないんだ。もう一度頼んでくれる？",
-            "抱歉，我还没有做那件事。你能再跟我说一次吗？",
-            "미안해요, 그건 아직 안 했어요. 다시 한 번 부탁해 줄래요?",
-            "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
-            "Undskyld, det har jeg ikke gjort. Vil du bede mig om det igen?",
-            "Perdón, eso todavía no lo hice. ¿Me lo pides otra vez?",
-        ],
-    ),
-    // What it says when a live figure could not be looked up
-    // (`PAI_LIVE_FACT_CHECKED`, #7605).
-    (
-        crate::live_fact::COULD_NOT_LINE,
-        [
-            "Xin lỗi, giờ mình chưa tra được thông tin đó.",
-            "ごめんね、今それを調べられなかった。",
-            "抱歉，我现在没能查到这个。",
-            "미안해요, 지금은 그걸 찾아보지 못했어요.",
-            "Désolée, je n'ai pas pu trouver ça pour le moment.",
-            "Undskyld, det kunne jeg ikke slå op lige nu.",
-            "Perdón, ahora no pude buscar eso.",
-        ],
-    ),
-    // What it says when a look's figure asked again from the picture alone
-    // came to nothing (`PAI_LOOK_FIGURES_SEEN`, #9900).
-    (
-        crate::live_fact::CANT_READ_LINE,
-        [
-            "Xin lỗi, từ đây mình không đọc được.",
-            "ごめんね、ここからは読めないよ。",
-            "抱歉，我从这里看不清楚。",
-            "미안해요, 여기서는 읽을 수가 없어요.",
-            "Désolée, je n'arrive pas à le lire d'ici.",
-            "Undskyld, jeg kan ikke læse det herfra.",
-            "Perdón, desde aquí no alcanzo a leerlo.",
-        ],
-    ),
-    // What it says in place of a reply claiming a made skill not on is on
-    // (`crate::made_not_on`, #7270), its yes still taken, then too late.
-    (
-        crate::made_not_on::NOT_ON_YET,
-        [
-            "Kỹ năng đó chưa bật đâu: bạn ở cạnh đèn và nói đồng ý với mình, mình sẽ bật nó lên.",
-            "まだオンになっていないよ。ランプのそばで「はい」って言ってくれたら、オンにするね。",
-            "它还没有打开：你在台灯旁边对我说“好”，我就把它打开。",
-            "아직 켜지지 않았어요. 램프 앞에서 저에게 좋다고 말해 주시면 켤게요.",
-            "Ce n'est pas encore activé : dites-moi oui près de la lampe, et je l'activerai.",
-            "Den er ikke slået til endnu: sig ja til mig, mens du er ved lampen, så slår jeg den til.",
-            "Todavía no está activada: dime que sí cuando estés cerca de la lámpara, y la activo.",
-        ],
-    ),
-    (
-        crate::made_not_on::NOT_ON_LATE,
-        [
-            "Kỹ năng đó chưa bật đâu: lời đồng ý của bạn đến muộn quá, nên bạn nhờ mình làm lại nhé.",
-            "まだオンになっていないよ。返事が間に合わなかったから、もう一度作ってって頼んでね。",
-            "它还没有打开：你的回答来得太晚了，请再让我做一次。",
-            "아직 켜지지 않았어요. 대답이 너무 늦게 와서, 다시 만들어 달라고 해 주세요.",
-            "Ce n'est pas encore activé : votre oui est arrivé trop tard, alors redemandez-moi de le créer.",
-            "Den er ikke slået til endnu: dit ja kom for sent, så bed mig om at lave den igen.",
-            "Todavía no está activada: tu sí llegó demasiado tarde, así que pídeme que la haga otra vez.",
         ],
     ),
     // What the second route says when every sentence of a reply was an
@@ -1034,32 +822,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Je m'en occupe tout de suite.",
             "Jeg går i gang nu.",
             "Ya me pongo a hacerlo.",
-        ],
-    ),
-    // A make past the two waiting its turn (#7679, `PAI_MAKE_QUEUE`).
-    (
-        crate::make_queue::QUEUE_FULL_LINE,
-        [
-            "Mình đang có hai kỹ năng chờ làm rồi, nên chưa nhận thêm được. Xong rồi bạn nhờ lại mình nhé.",
-            "もう二つのスキルが作られるのを待っているから、今はもう一つは受けられないよ。終わったらもう一度頼んでね。",
-            "已经有两个技能在等我做了，现在还接不了新的。等做完了再跟我说一次吧。",
-            "벌써 두 개의 스킬이 만들어지길 기다리고 있어서, 지금은 하나 더 받을 수 없어요. 다 끝나면 다시 말해 주세요.",
-            "J'ai déjà deux compétences en attente, alors je ne peux pas en prendre une de plus. Redemandez-moi quand elles seront finies.",
-            "Der venter allerede to færdigheder på, at jeg laver dem, så jeg kan ikke tage en til endnu. Spørg mig igen, når de er færdige.",
-            "Ya tengo dos habilidades esperando a que las haga, así que todavía no puedo aceptar otra. Pídemelo de nuevo cuando estén listas.",
-        ],
-    ),
-    // A waiting make dropped (#7679): its labels follow the colon.
-    (
-        crate::make_queue::QUEUE_DROPPED_LINE,
-        [
-            "Lúc nãy mình bận nên chưa kịp làm cái bạn nhờ, nên nó chưa được làm. Nếu bạn vẫn muốn thì nhờ lại mình nhé:",
-            "さっきは手が離せなくて、頼まれたものを作れなかったよ。まだ欲しかったら、もう一度頼んでね：",
-            "刚才我在忙，没来得及做你要的那个，所以还没做。如果还想要，再跟我说一次吧：",
-            "아까 바빠서 부탁하신 걸 못 만들었어요. 아직 원하시면 다시 말해 주세요:",
-            "J'étais occupée tout à l'heure, alors ce que vous m'avez demandé n'a pas été fait. Si vous le voulez toujours, redemandez-moi :",
-            "Jeg nåede ikke at lave det, du bad om, mens jeg havde travlt, så det blev ikke lavet. Spørg mig igen, hvis du stadig vil have det:",
-            "Hace un rato estaba ocupada, así que no hice lo que me pediste. Si todavía lo quieres, pídemelo de nuevo:",
         ],
     ),
 ];
@@ -1569,15 +1331,6 @@ mod tests {
         assert_eq!(
             Language::Vietnamese.fixed(pai_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
-        );
-        // The second route's look and search lines (#4707's P2).
-        assert_eq!(
-            fixed_in(Some(Language::Japanese), crate::second_provider::CHECKING),
-            "ちょっと調べてみるね。"
-        );
-        assert_eq!(
-            fixed_in(None, crate::second_provider::LOOKING),
-            crate::second_provider::LOOKING
         );
         // The first stand's ask and "here I go" (#4710).
         assert_eq!(

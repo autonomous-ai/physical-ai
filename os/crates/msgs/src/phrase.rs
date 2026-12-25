@@ -84,8 +84,8 @@ impl VoicePhrase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceNow {
     /// The line, from when its answer is asked until that answer is over or
-    /// cut; none while the voice answers nobody. The id is the one
-    /// `mind/hear` had the line under.
+    /// cut; none while the voice answers nobody. The id is
+    /// `hearing/line`'s.
     pub answers: Option<String>,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,
@@ -97,6 +97,9 @@ impl VoiceNow {
     pub const TOPIC: &str = "voice/now";
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+    /// How long one is good for (contract 0.120): one older is of a voice that is gone.
+    pub const GOOD_FOR: std::time::Duration = std::time::Duration::from_secs(3);
 
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {

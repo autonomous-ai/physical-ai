@@ -1036,8 +1036,7 @@ fn the_minds_unit_loads_every_model_services_files() {
 fn the_minds_unit_takes_over_every_folder_a_root_mind_left() {
     let unit = include_str!("../../../../deploy/product/pai-mind.service");
     let names: Vec<&str> = [
-        "mind/hear",
-        pai_msgs::MindWordsRequest::SERVICE,
+        pai_msgs::MindHearRequest::SERVICE,
         pai_msgs::MindMomentRequest::SERVICE,
     ]
     .iter()

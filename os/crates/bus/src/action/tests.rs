@@ -255,6 +255,34 @@ fn cancel_checks_unit_and_uid_and_refusal_keeps_work_active() {
     s.finish(&id, Outcome::Succeeded, &Value::Null).unwrap();
 }
 
+/// A caller in no unit owns no goal on Linux. Off it, where nothing names one,
+/// a goal is its own process's to take back, and no other's.
+#[test]
+fn a_goal_of_no_unit_is_its_own_processs_only_off_linux() {
+    let caller = |pid: u32, uid: u32, unit: Option<&str>| Caller {
+        pid,
+        uid,
+        unit: unit.map(str::to_owned),
+    };
+    let goal = |owner: Caller| Active {
+        owner,
+        waiters: Vec::new(),
+    };
+    let nameless = goal(caller(7, 501, None));
+    let off_linux = cfg!(not(target_os = "linux"));
+    assert_eq!(nameless.owned_by(&caller(7, 501, None)), off_linux);
+    for other in [
+        caller(8, 501, None),
+        caller(7, 0, None),
+        caller(7, 501, Some("a.service")),
+    ] {
+        assert!(!nameless.owned_by(&other), "{other:?}");
+    }
+    let named = goal(caller(7, 0, Some("a.service")));
+    assert!(named.owned_by(&caller(9, 0, Some("a.service"))));
+    assert!(!named.owned_by(&caller(7, 0, None)));
+}
+
 #[test]
 fn a_replayed_goal_gets_the_original_id_without_new_work() {
     let f = Fixture::new();
