@@ -56,12 +56,11 @@ From the hardware: microphone 1.
 
 ## Rules to go
 
-The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 51 fixed rules here and marked 8 to go. The ones people notice most:
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 51 fixed rules here and marked 8 to go. One is gone since: a quiet moment was never put to the model and told as five zeros. The ones people notice most:
 
 | Rule | What replaces it |
 |---|---|
 | Of 521 kinds of sound, five are passed on: speech, music, laughter, footsteps, a door (`SPEECH`, `MUSIC`, `LAUGHTER`, `FOOTSTEPS`, `DOOR_GROUP`) | The top few by name, and the stream decides what matters |
-| A quiet moment is published as five scores of exactly 0 (`NEAR_FLOOR_DB`) | It says "not scored" |
 | After a sudden sound, none for 1 s (`rest_ms`) | Nothing: `pai-world` already merges them |
 
 ## Run it alone
