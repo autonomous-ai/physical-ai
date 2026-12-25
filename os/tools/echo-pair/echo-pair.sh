@@ -5,8 +5,9 @@
 #
 #   PAI_HOST=... ./echo-pair.sh LABEL        # settings as tools/played/lamp_ssh; take the lamp's lock first
 #
-# STORY=story-names.txt reads another one, in which the lamp's name, "stop" and "wait" come again and again: what is left
-# of them after the canceller must be nobody's call.
+# STORY=story-names.txt reads another one, 313 s long. For its first 149 s the lamp's name, "stop" and "wait" come again
+# and again, and what is left of them after the canceller must be nobody's call. Then the usual story, for a person's
+# "stop" over it: so let the other player begin 150 s after GO.
 #
 # Takes about 5 minutes. The lamp's voice is off meanwhile. Another player may speak over the story: it is 20 s alone at
 # first, and the line GO says when it begins. Only on a test lamp, with nobody else in the room: the raw sound is kept.
