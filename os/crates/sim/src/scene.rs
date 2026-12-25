@@ -634,7 +634,8 @@ struct RealBody {
     limits: Subscriber,
     newest_limits: Option<BodyLimits>,
     limits_said: Option<u64>,
-    /// The base's yaw as last said, in radians, and when the body read it, on the host's clock.
+    /// The base's yaw as last said, in radians, and when the body said it, by the wall clock: its other
+    /// stamp counts from its own start.
     yaw: Option<(f64, u64)>,
 }
 
@@ -670,7 +671,7 @@ impl RealBody {
                     newest = message
                         .parse::<T>()
                         .ok()
-                        .map(|said| (said, message.header.at_us));
+                        .map(|said| (said, message.header.at_unix_ms));
                 }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
@@ -689,7 +690,7 @@ impl RealBody {
             self.newest_limits = Some(newest);
             self.limits_said = None;
         }
-        let Some((pose, read_us)) = Self::newest::<JointState>(&mut self.joints) else {
+        let Some((pose, read_ms)) = Self::newest::<JointState>(&mut self.joints) else {
             return Ok(());
         };
         if let Some(said) = &self.newest_limits
@@ -704,7 +705,7 @@ impl RealBody {
             .name
             .iter()
             .position(|name| name == "base_yaw")
-            .and_then(|at| Some((pose.position.get(at).copied()?, read_us)));
+            .and_then(|at| Some((pose.position.get(at).copied()?, read_ms)));
         joints.publish_json(now_us, &pose)?;
         Ok(())
     }
@@ -1235,11 +1236,11 @@ pub fn play_with(
             .map_or(0.0, |_| person.came_in_at.side());
         let yaw = real_body.as_ref().and_then(|real| real.yaw);
         // Said with the look: a head that turns has gone on since the pose their place is from.
-        let mut posed_us = None;
+        let mut posed_ms = None;
         let side = match yaw {
-            Some((now, read_us)) if person.in_view && person.came_in_at.there() => {
+            Some((now, read_ms)) if person.in_view && person.came_in_at.there() => {
                 let came = *person.yaw_at_arrival.get_or_insert(now);
-                posed_us = Some(read_us);
+                posed_ms = Some(read_ms);
                 side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
             }
             _ => side,
@@ -1305,10 +1306,10 @@ pub fn play_with(
             });
         }
         // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
-        let age_us = posed_us.map_or(0, |at| pai_ipc::monotonic_us().saturating_sub(at));
+        let age_ms = posed_ms.map_or(0, |at| wall_ms().saturating_sub(at));
         let seen = FacesAged {
             faces: Faces { faces },
-            age_ms: Some(u32::try_from(age_us / 1_000).unwrap_or(u32::MAX)),
+            age_ms: Some(u32::try_from(age_ms).unwrap_or(u32::MAX)),
         };
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);
@@ -1447,10 +1448,14 @@ pub fn make_clock_at_last(
 /// The scene clock in `dir`, its wall time as `wall` puts it from the real one.
 fn make_clock_when(dir: &Path, wall: impl FnOnce(u64) -> u64) -> io::Result<Clock> {
     fs::create_dir_all(dir)?;
-    let now_ms = std::time::SystemTime::now()
+    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall(wall_ms()))
+}
+
+/// The host's wall clock, in milliseconds since 1970.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |now| now.as_millis() as u64);
-    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall(now_ms))
+        .map_or(0, |now| now.as_millis() as u64)
 }
 
 /// `HH:MM` as a minute of the day (0 to 1439), or `None`.
@@ -1963,9 +1968,14 @@ mod tests {
                     2..4 => 1.0,
                     _ => 1.5,
                 };
-            joints.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            // The body's own clock counts from its start, as on a lamp.
+            joints
+                .publish_json(1 + at.as_micros() as u64, &said)
+                .unwrap();
             if [1, 3, 5].contains(&at.as_secs()) && at.subsec_millis() == 600 {
                 let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let age = faces.parse::<FacesAged>().unwrap().age_ms;
+                assert!(age.is_some_and(|ms| ms < 5_000), "{age:?}");
                 let face = &faces.parse::<Faces>().unwrap().faces[0];
                 seen.push((face.xmin + face.xmax) / 2.0 - 0.5);
             }
