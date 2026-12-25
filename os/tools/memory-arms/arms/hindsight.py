@@ -34,10 +34,12 @@ def local(at_ms):
 
 class Hindsight:
     def __init__(self):
-        self.name, self.talks = f"bench-hindsight-{os.getpid()}", {}
+        self.name, self.talks, self.given_again = f"bench-hindsight-{os.getpid()}", {}, 0
         settings = {"HINDSIGHT_API_LLM_PROVIDER": "openai", "HINDSIGHT_API_LLM_BASE_URL": os.environ["BENCH_MODEL_URL"],
                     "HINDSIGHT_API_LLM_MODEL": os.environ.get("BENCH_MODEL", "stand-in"), "HINDSIGHT_API_LLM_API_KEY": "none",
-                    "HINDSIGHT_API_LLM_TRACE_DETAIL": "metadata", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+                    "HINDSIGHT_API_LLM_TRACE_DETAIL": "metadata",
+                    "HINDSIGHT_API_BANK_STATS_CACHE_TTL_SECONDS": "0",  # `settle` reads these counts; kept for 60 s, they made a forget look that slow
+                    "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
         subprocess.run(["docker", "run", "-d", "--rm", "--name", self.name, "--network", NETWORK, "-p", f"127.0.0.1:{PORT}:8888",
                         *(f"--env={key}={value}" for key, value in settings.items()), IMAGE], check=True, stdout=subprocess.DEVNULL)
         if subprocess.run(["docker", "exec", self.name, "python3", "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode == 0:
@@ -58,8 +60,14 @@ class Hindsight:
         lines = self.talks[name]
         if lines:
             rows = "\n".join(f"[{local(x['at_ms']):%Y-%m-%d %H:%M}] {x['who']}: {x['text']}" for x in lines)
-            call("POST", "/memories", {"items": [{"content": rows, "timestamp": local(lines[0]["at_ms"]).isoformat(),
-                                                  "context": CONTEXT, "document_id": name}]})
+            talk = {"items": [{"content": rows, "timestamp": local(lines[0]["at_ms"]).isoformat(), "context": CONTEXT, "document_id": name}]}
+            for left in (2, 1, 0):  # a talk it fails on is given again, as Graphiti's is; the same document takes its own place
+                try:
+                    return call("POST", "/memories", talk)
+                except urllib.error.HTTPError as error:
+                    if not left or error.code < 500:
+                        raise
+                    self.given_again += 1
 
     def load(self, lines):
         name = "talk-" + lines[0]["id"]
@@ -95,7 +103,8 @@ class Hindsight:
         while page := call("GET", f"/documents?limit=500&offset={at}")["items"]:
             talks, at = talks + page, at + len(page)
         held = subprocess.run(["docker", "exec", self.name, "grep", "-rliaF", words, "/home/hindsight/.pg0"], capture_output=True, text=True).stdout if words else ""
-        return {"places": places, "files": len(held.splitlines()), "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks)}
+        return {"places": places, "files": len(held.splitlines()), "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks),
+                "given_again": self.given_again}
 
     def stop(self):
         subprocess.run(["docker", "stop", "-t", "5", self.name], stdout=subprocess.DEVNULL)
