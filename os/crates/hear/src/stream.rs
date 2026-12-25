@@ -120,6 +120,11 @@ impl Stream {
         self.out.try_send(Out::Ask).is_ok()
     }
 
+    /// Whether the service is still there: one kept open while nobody spoke may have gone.
+    pub fn there(&self) -> bool {
+        !self.out.is_closed()
+    }
+
     /// Seconds of sound handed on: results tell their place in these.
     pub fn sent(&self) -> f64 {
         self.sent as f64 / RATE
@@ -262,7 +267,7 @@ mod tests {
             Some(Said::Gone("speech to text closed it".into()))
         );
         assert_eq!(stream.said().await, None);
-        assert!(!stream.hear(&[7; 320]));
+        assert!(!stream.hear(&[7; 320]) && !stream.there());
         let opened = got.lock().unwrap()[0].clone();
         assert!(opened.starts_with("/ws/listen?model=nova-3-general&encoding=linear16"));
         assert!(

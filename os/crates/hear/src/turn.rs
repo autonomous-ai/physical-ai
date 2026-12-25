@@ -114,7 +114,11 @@ impl Turn {
     /// The next block, heard from `at_us` on.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK]) -> Step {
         // The detector takes samples at their 16-bit size, not from -1 to 1.
+        #[cfg(not(test))]
         let score = self.vad.analyze(&block.map(f32::from));
+        // A test's tone is no speech to the detector: here loud is.
+        #[cfg(test)]
+        let score = f32::from(u8::from(block[0] != 0));
         self.scored(at_us, block, score)
     }
 
@@ -125,12 +129,13 @@ impl Turn {
         }
     }
 
-    /// The senses shut, or sound was lost: nothing heard before counts any more. Whether a line was open.
-    pub fn forget(&mut self) -> bool {
+    /// The senses shut, or sound was lost: nothing heard before counts any more. When the open line's last speech
+    /// ended, if one was open.
+    pub fn forget(&mut self) -> Option<u64> {
         self.judge.cancel();
         self.before.clear();
         self.vad = VoiceActivityDetectorWrapper::new(sonora_simd::detect_backend(), 16_000);
-        self.open.take().is_some()
+        self.open.take().map(|open| open.spoke_us)
     }
 
     fn scored(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
@@ -463,8 +468,8 @@ mod tests {
     fn a_shut_microphone_leaves_nothing_of_what_it_heard() {
         let mut heard = Heard::new(Some(0.95));
         heard.hears(100, 0.9);
-        assert!(heard.turn.forget());
-        assert!(!heard.turn.forget());
+        assert_eq!(heard.turn.forget(), Some(heard.at * BLOCK_US));
+        assert_eq!(heard.turn.forget(), None);
         assert!(heard.turn.sound().is_empty());
         let steps = heard.hears(6, 0.9);
         let [(6, Step::Began { sound, .. })] = &steps[..] else {

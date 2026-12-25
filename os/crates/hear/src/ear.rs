@@ -1,0 +1,396 @@
+//! The program's loop: sound off the bus into [`Turn`], each line to its own reading ([`crate::reading`]), and what is
+//! known of it back onto the bus ([`Lines`]).
+//!
+//! While `pai-voice` still hears for the lamp this says the same on topics of its own, which only the comparison
+//! reads.
+use crate::{
+    line::{Lines, Read},
+    reading::{self, Sound, Told},
+    stream::{Service, Stream},
+    turn::{BLOCK, BLOCK_US, Step, Turn},
+    whole::Whole,
+};
+use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
+use pai_msgs::{
+    ActLibrary, Audio, Diagnostic, GateSenses, HeardBy, HearingLine, HearingTurn, Level,
+};
+use std::{
+    io,
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
+use tokio::{
+    runtime::Handle,
+    sync::mpsc,
+    task::{AbortHandle, JoinHandle},
+};
+
+/// The name it publishes under and reports as.
+pub const NAME: &str = "hear";
+/// What it listens to: the microphone with the lamp's own voice taken out.
+pub const SOUND: &str = "mic2/audio";
+pub const TURN: &str = "hear2/turn";
+pub const LINE: &str = "hear2/line";
+const REPORT: Duration = Duration::from_millis(950);
+/// The words speech to text is told to listen for beside the lamp's name, at most: the service takes 100, and advises
+/// the 20 to 50 that matter.
+const TERMS: usize = 49;
+
+/// Where sound becomes words.
+pub struct Services {
+    pub live: Service,
+    pub by: HeardBy,
+    pub whole: Service,
+}
+
+fn log(line: &str) {
+    eprintln!("pai-hear: {line}");
+}
+
+/// Subscribes to what one writer alone may say. Off Linux no kernel names a writer, and a test is no service.
+fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Result<Subscriber> {
+    if cfg!(all(target_os = "linux", not(test))) {
+        bus.subscribe_from(topic, NAME, of, writers)
+    } else {
+        bus.subscribe_typed(topic, NAME, of)
+    }
+}
+
+/// A line being read.
+struct Reading {
+    line: String,
+    task: AbortHandle,
+}
+
+struct Ear {
+    runtime: Handle,
+    services: Services,
+    whole: Whole,
+    turn: Turn,
+    lines: Lines,
+    /// The connection the next line takes, opened before it begins.
+    next: Option<JoinHandle<Option<Stream>>>,
+    /// Where the open line's sound goes.
+    sound: Option<mpsc::UnboundedSender<Sound>>,
+    readings: Vec<Reading>,
+    tells: mpsc::UnboundedSender<(String, Told)>,
+    told: mpsc::UnboundedReceiver<(String, Told)>,
+    turns: Publisher,
+    says: Publisher,
+    turn_said: Instant,
+    counts: Counts,
+}
+
+#[derive(Default)]
+struct Counts {
+    lines: u64,
+    unread: u64,
+    lost: u64,
+}
+
+async fn open(service: Service) -> Option<Stream> {
+    let opened = Stream::open(&service).await;
+    opened
+        .inspect_err(|error| log(&format!("{error}: the next line is read whole")))
+        .ok()
+}
+
+impl Ear {
+    fn say_turn(&mut self, turn: &HearingTurn) {
+        self.turn_said = Instant::now();
+        if let Err(error) = self.turns.publish_json(monotonic_us(), turn) {
+            log(&format!("{TURN}: {error}"));
+        }
+    }
+
+    fn say_line(&mut self, line: &HearingLine) {
+        if let Err(error) = self.says.publish_json(monotonic_us(), line) {
+            log(&format!("{LINE}: {error}"));
+        }
+    }
+
+    /// A connection for the next line, unless there is one.
+    fn ready(&mut self) {
+        if self.next.is_none() {
+            let service = self.services.live.clone();
+            self.next = Some(self.runtime.spawn(open(service)));
+        }
+    }
+
+    fn give(&self, sound: Sound) {
+        if let Some(to) = &self.sound {
+            // Its reading ends only once the line is over.
+            let _ = to.send(sound);
+        }
+    }
+
+    fn hears(&mut self, at_us: u64, block: &[i16; BLOCK]) {
+        match self.turn.hear(at_us, block) {
+            Step::Quiet => {}
+            Step::Began {
+                spoke_us, sound, ..
+            } => self.began(spoke_us, sound),
+            Step::Goes => self.give(Sound::Heard(block.to_vec())),
+            Step::Pauses { since_us } => {
+                self.give(Sound::Heard(block.to_vec()));
+                self.give(Sound::Pause);
+                self.pauses(true, since_us);
+            }
+            Step::Resumed => {
+                self.give(Sound::Heard(block.to_vec()));
+                self.pauses(false, at_us);
+            }
+            Step::Ended { spoke_us } => {
+                self.give(Sound::Heard(block.to_vec()));
+                self.give(Sound::Over);
+                self.sound = None;
+                if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
+                    self.say_turn(&turn);
+                }
+            }
+        }
+    }
+
+    fn pauses(&mut self, pauses: bool, since_us: u64) {
+        if let Some(turn) = self.lines.pauses(pauses, since_us) {
+            self.say_turn(&turn);
+        }
+    }
+
+    fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
+        self.counts.lines += 1;
+        let (line, turn) = self.lines.began(spoke_us, self.services.by);
+        self.say_turn(&turn);
+        self.say_line(&line);
+        let (to, sounds) = mpsc::unbounded_channel();
+        self.sound = Some(to);
+        self.give(Sound::Heard(sound));
+        let id = line.line;
+        let (next, service) = (self.next.take(), self.services.live.clone());
+        let (whole, tells) = (self.whole.clone(), self.tells.clone());
+        let line = id.clone();
+        let task = self.runtime.spawn(async move {
+            let kept = match next {
+                Some(next) => next.await.ok().flatten(),
+                None => None,
+            };
+            // One kept open while nobody spoke may have gone meanwhile.
+            let live = match kept.filter(Stream::there) {
+                Some(live) => Some(live),
+                None => open(service).await,
+            };
+            let tell = |told| {
+                let _ = tells.send((line.clone(), told));
+            };
+            reading::read(live, &whole, sounds, tell).await;
+        });
+        self.readings.push(Reading {
+            line: id,
+            task: task.abort_handle(),
+        });
+        self.ready();
+    }
+
+    fn tells(&mut self) {
+        while let Ok((line, told)) = self.told.try_recv() {
+            match told {
+                Told::Grew(words) => {
+                    // Only the open line grows: one that is over has its words with its end.
+                    if self.lines.open() == Some(line.as_str())
+                        && let Some(line) = self.lines.grew(&words)
+                    {
+                        self.say_line(&line);
+                    }
+                }
+                Told::Broke(why) => log(&format!("line {line}: {why}")),
+                Told::Read(read) => {
+                    self.readings.retain(|reading| reading.line != line);
+                    self.counts.unread += u64::from(read == Read::Failed);
+                    if let Some((line, turn)) = self.lines.read(&line, read) {
+                        self.say_line(&line);
+                        self.say_turn(&turn);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The senses shut: no sound is kept, and none goes out any more.
+    fn shut(&mut self) {
+        self.sound = None;
+        if let Some(next) = self.next.take() {
+            next.abort();
+        }
+        for reading in self.readings.drain(..) {
+            reading.task.abort();
+        }
+        self.turn.forget();
+        for (line, turn) in self.lines.shut(monotonic_us()) {
+            self.say_line(&line);
+            self.say_turn(&turn);
+        }
+    }
+
+    /// Sound was lost, so what comes isn't what followed: the open line is over with what it has.
+    fn broken(&mut self) {
+        self.counts.lost += 1;
+        if let Some(spoke_us) = self.turn.forget() {
+            self.give(Sound::Over);
+            self.sound = None;
+            if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
+                self.say_turn(&turn);
+            }
+        }
+    }
+}
+
+/// The lamp's own name and its acts' names, as they are said: `music_chill` is "music chill". Counted, never cut by
+/// the alphabet: how many were left out.
+fn terms(library: &ActLibrary) -> (Vec<String>, usize) {
+    let own = ["Lamp".to_owned(), "Hey Lamp".to_owned()];
+    let acts = library.acts.iter().map(|act| act.name.replace('_', " "));
+    let left_out = library.acts.len().saturating_sub(TERMS);
+    (own.into_iter().chain(acts.take(TERMS)).collect(), left_out)
+}
+
+/// Hears until `stop`.
+pub fn serve(
+    bus: &Bus,
+    run: String,
+    services: Services,
+    turn: Turn,
+    runtime: &Handle,
+    stop: &AtomicBool,
+) -> io::Result<()> {
+    let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    let turns = bus.publisher_declared(TURN, &HearingTurn::declaration(), NAME)?;
+    let says = bus.publisher_declared(LINE, &HearingLine::declaration(), NAME)?;
+    let writers = GateSenses::WRITERS;
+    let mut senses = from(bus, GateSenses::TOPIC, GateSenses::TYPE, writers)?;
+    let writers = ActLibrary::WRITERS;
+    let mut library = from(bus, ActLibrary::TOPIC, ActLibrary::TYPE, writers)?;
+    let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
+    let whole = Whole::new(&services.whole)?;
+    let (tells, told) = mpsc::unbounded_channel();
+    let mut ear = Ear {
+        runtime: runtime.clone(),
+        services,
+        whole,
+        turn,
+        lines: Lines::new(run),
+        next: None,
+        sound: None,
+        readings: Vec::new(),
+        tells,
+        told,
+        turns,
+        says,
+        turn_said: Instant::now(),
+        counts: Counts::default(),
+    };
+    log(&format!("started, listening to {SOUND}"));
+    // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
+    let mut open_until: Option<Instant> = None;
+    let mut open = false;
+    let mut follows: Option<(String, u64)> = None;
+    let mut reported: Option<Instant> = None;
+    while !stop.load(Ordering::Relaxed) {
+        let message = sound.recv(Duration::from_millis(20))?;
+        while let Some(message) = senses.recv(Duration::ZERO)? {
+            if let Ok(says) = message.parse::<GateSenses>() {
+                let until = Instant::now() + GateSenses::LASTS;
+                open_until = (says.open && !message.expired).then_some(until);
+            }
+        }
+        let now = Instant::now();
+        let opens = open_until.is_some_and(|until| now < until);
+        if opens != open {
+            open = opens;
+            log(if open { "senses open" } else { "senses shut" });
+            follows = None;
+            if open {
+                ear.ready();
+            } else {
+                ear.shut();
+            }
+        }
+        while let Some(message) = library.recv(Duration::ZERO)? {
+            if let Ok(library) = message.parse::<ActLibrary>()
+                && library.check().is_ok()
+            {
+                let (terms, left_out) = terms(&library);
+                if terms != ear.services.live.terms {
+                    log(&format!(
+                        "speech to text listens for {} words, {left_out} left out",
+                        terms.len()
+                    ));
+                    ear.services.live.terms.clone_from(&terms);
+                    ear.services.whole.terms = terms;
+                    ear.whole = Whole::new(&ear.services.whole)?;
+                    // The next line's connection is told them; the open one keeps what it was told.
+                    if let Some(next) = ear.next.take() {
+                        next.abort();
+                    }
+                    if open {
+                        ear.ready();
+                    }
+                }
+            }
+        }
+        if let Some(message) = message.filter(|_| open) {
+            match Audio::split(&message.payload) {
+                Ok((header, samples))
+                    if header.sample_rate == 16_000
+                        && header.channels == 1
+                        && header.sample_format == Audio::S16LE =>
+                {
+                    let boot = &message.header.boot;
+                    let on = (follows.as_ref())
+                        .is_none_or(|(of, next)| of == boot && *next == header.sequence);
+                    if !on {
+                        log(&format!(
+                            "sound lost before block {} of {boot}, expected {follows:?}",
+                            header.sequence
+                        ));
+                        ear.broken();
+                    }
+                    follows = Some((boot.clone(), header.sequence + 1));
+                    let blocks = samples.chunks_exact(BLOCK * 2);
+                    let began_us =
+                        (message.header.at_us).saturating_sub(blocks.len() as u64 * BLOCK_US);
+                    for (n, bytes) in blocks.enumerate() {
+                        let mut block = [0; BLOCK];
+                        for (sample, pair) in block.iter_mut().zip(bytes.chunks_exact(2)) {
+                            *sample = i16::from_le_bytes([pair[0], pair[1]]);
+                        }
+                        ear.hears(began_us + n as u64 * BLOCK_US, &block);
+                    }
+                }
+                // Not sound of the kind this listens to.
+                _ => ear.counts.lost += 1,
+            }
+        }
+        ear.tells();
+        if ear.turn_said.elapsed() >= HearingTurn::EVERY
+            && let Some(turn) = ear.lines.turn()
+        {
+            ear.say_turn(&turn);
+        }
+        if reported.is_none_or(|at| at.elapsed() >= REPORT) {
+            reported = Some(Instant::now());
+            let how = Diagnostic::new(Level::Ok, NAME, "")
+                .with("senses", if open { "open" } else { "shut" })
+                .with("lines", ear.counts.lines)
+                .with("unread", ear.counts.unread)
+                .with("sound_lost", ear.counts.lost);
+            let _ = health.publish_json(monotonic_us(), &how);
+        }
+    }
+    ear.shut();
+    let _ = health.publish_json(monotonic_us(), &Diagnostic::stopping(NAME));
+    log("stopped on purpose");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

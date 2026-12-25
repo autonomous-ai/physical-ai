@@ -1,0 +1,98 @@
+//! `pai-hear`: sound into words (`docs/pai-hear.md`). It runs until SIGTERM or SIGINT, and then says that it stops on
+//! purpose.
+use pai_bus::Bus;
+use pai_hear::{
+    ear::{self, Services},
+    settings,
+    turn::Turn,
+};
+use pai_turn_end_wire::{
+    Limits, ProcessClassifier, SMART_TURN_MODEL_FILE, WORKER_EXECUTABLE, WorkerCommand,
+};
+use std::{
+    fs::File,
+    io::{self, Read as _},
+    path::PathBuf,
+    process::ExitCode,
+    sync::{Arc, atomic::AtomicBool},
+};
+
+const USAGE: &str = "usage: pai-hear --second-config FILE [--key-file FILE] --turn-end DIR [--bus-root ABSOLUTE_DIR]\n\
+  --second-config  the voice's settings: where speech to text is\n\
+  --key-file       its key, in place of the file the settings name\n\
+  --turn-end       the directory with pai-turn-end and its model\n\
+  --bus-root       the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+
+struct Args {
+    root: PathBuf,
+    settings: PathBuf,
+    key: Option<PathBuf>,
+    turn_end: PathBuf,
+}
+
+fn args() -> Option<Args> {
+    let mut root = pai_env::var_os("PAI_BUS_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut settings, mut key, mut turn_end) = (None, None, None);
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let value = PathBuf::from(args.next()?);
+        match arg.as_str() {
+            "--bus-root" => root = value,
+            "--second-config" => settings = Some(value),
+            "--key-file" => key = Some(value),
+            "--turn-end" => turn_end = Some(value),
+            _ => return None,
+        }
+    }
+    root.is_absolute().then_some(Args {
+        root,
+        settings: settings?,
+        key,
+        turn_end: turn_end?,
+    })
+}
+
+fn run(args: &Args) -> io::Result<()> {
+    let set = settings::read(&args.settings, args.key.as_deref())?;
+    let services = Services {
+        live: set.live,
+        by: set.by,
+        whole: set.whole,
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let command = WorkerCommand::smart_turn_fast(
+        args.turn_end.join(WORKER_EXECUTABLE),
+        args.turn_end.join(SMART_TURN_MODEL_FILE),
+    );
+    let judge = ProcessClassifier::spawn(command.without_spinning(), Limits::default());
+    // In each line's id, so that no two runs give one twice.
+    let mut run = [0; 8];
+    File::open("/dev/urandom")?.read_exact(&mut run)?;
+    let run = format!("{:016x}", u64::from_be_bytes(run));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_name("speech-to-text")
+        .enable_all()
+        .build()?;
+    let bus = Bus::new(args.root.clone())?;
+    let turn = Turn::new(Box::new(judge));
+    ear::serve(&bus, run, services, turn, runtime.handle(), &stop)
+}
+
+fn main() -> ExitCode {
+    let Some(args) = args() else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pai-hear: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
