@@ -26,10 +26,6 @@ const SUBSCRIBER: &str = "second_wordless";
 /// to stop.
 const READ_EVERY: Duration = Duration::from_millis(200);
 
-/// The best score pai-name heard the name at in a line's window (its first
-/// and last sound's read times, this process's clock), if it heard it.
-pub type BestHeard = Arc<dyn Fn((u64, u64)) -> Option<f32> + Send + Sync>;
-
 /// The hearings read from `name/heard`, when each began by this process's
 /// clock and its score: read all the time by a thread of their own, which
 /// stops when this is dropped.

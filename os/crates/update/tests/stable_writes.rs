@@ -216,6 +216,13 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
+    // #12964: the light lifts at a word so like the lamp's name that it may be it, as it is said
+    // (contract 0.259).
+    (
+        "product/pai-name.service",
+        " --near 0.5 ",
+        " --near 0.5 --nearing 0.85 ",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater
@@ -387,9 +394,15 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // of the kept level and the night's limits, pai-actions' until then.
         // The spoken setup is out, and so are the switches of a face kept or
         // renamed by the voice: no line of either is left.
+        // 0.235 takes out its own sign-in, `PAI_TASKS_SIGN_IN`: the talk has it.
+        // Its own functions for the settings are out (`pai-act` has `set_setting`),
+        // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
+        // The five switches of the rules that joined and held a line are out
+        // (contract 0.255), and the session person is the eyes' alone. So are the four
+        // of who a line was said to: `pai-call` says that.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "f54e72a5381b758d9c2a0a87ef61d2587183642c4cad8050bf5721c63f59a426",
+            "86b4bb63c9036f0ad68e3a7a4b545e028d48ac4956c9d287de87e9ee0f9e7c42",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -516,7 +529,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: the door of an agent at its work.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
+            "bcfae859223b264a0f0e5ab96d50be01439bd7d10a2c74d865a15f41e6136e0c",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",

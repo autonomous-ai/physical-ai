@@ -692,6 +692,9 @@ pub(crate) struct Life {
     /// come in, and a hold's request for sleep.
     hand: Option<u64>,
     hand_seen_us: Option<u64>,
+    /// The contact it last leaned into, there or not: a hand told apart as a pet is for a moment neither held nor
+    /// petting, and is the same hand when the next word names it.
+    leaned: Option<u64>,
     lean: f64,
     sleep_asked: bool,
     /// A tap on the head of a lamp awake (#711): until when it looks up,
@@ -797,6 +800,7 @@ impl Life {
             last_due: None,
             hand: None,
             hand_seen_us: None,
+            leaned: None,
             lean: 0.0,
             sleep_asked: false,
             looking_until_us: None,
@@ -1145,6 +1149,10 @@ impl Life {
         if !event.enabled || event.source != TouchSource::Head {
             return;
         }
+        if event.gesture == TouchGesture::Touch {
+            // Another hand, whatever its number: a Controls that began again counts them from the start.
+            (self.hand, self.leaned) = (None, None);
+        }
         match event.gesture {
             // Muted for privacy, a tap gets no look up: looking up says
             // "I'm listening", which a muted lamp must not seem to do
@@ -1179,12 +1187,13 @@ impl Life {
                 // The touch's look up gives way to the lean (#8635).
                 self.looking_until_us = None;
                 self.hand = Some(event.contact_id);
+                self.leaned = self.hand;
                 self.hand_seen_us = Some(stamp_us);
             }
             TouchGesture::Hold if !self.asleep() => {
                 self.supersede_routine();
                 self.sleep_asked = true;
-                self.hand = None;
+                (self.hand, self.leaned) = (None, None);
             }
             _ => {}
         }
@@ -1298,9 +1307,10 @@ impl Life {
         let there = held.iter().any(|hand| {
             hand.source == TouchSource::Head
                 && hand.contact_id.is_some()
-                && hand.contact_id == self.hand
+                && hand.contact_id == self.leaned
         });
         if there {
+            self.hand = self.leaned;
             self.hand_seen_us = Some(stamp_us);
         } else {
             self.hand = None;
@@ -2188,6 +2198,35 @@ mod routine_tests {
         life.head_touch(later, &stroke);
         assert!(life.step(later, &resting()).names.contains(&"waking"));
         assert!(!life.routine_owned());
+    }
+
+    /// A hand told apart as a pet is for a moment neither held nor petting: it is leaned into again as the next word
+    /// names it, and a new hand of the same number is not.
+    #[test]
+    fn a_hand_that_begins_to_pet_is_still_the_hand_it_leans_into() {
+        let mut life = life();
+        let now = START + SECOND;
+        let stroke = head(TouchGesture::Stroke, now);
+        let there = [HandHeld {
+            source: TouchSource::Head,
+            name: "head".into(),
+            contact_id: Some(stroke.contact_id),
+            began_us: Some(stroke.began_us),
+        }];
+        life.head_touch(now, &stroke);
+        let leans = |life: &Life| life.hand == Some(stroke.contact_id);
+        assert!(leans(&life));
+        life.held(now + 1_000, &[]);
+        assert!(!leans(&life));
+        life.held(now + 26_000, &there);
+        assert!(leans(&life));
+        life.held(now + 2 * SECOND, &[]);
+        life.head_touch(
+            now + 3 * SECOND,
+            &head(TouchGesture::Touch, now + 3 * SECOND),
+        );
+        life.held(now + 3 * SECOND, &there);
+        assert!(!leans(&life), "another hand, not yet a second there");
     }
 
     #[test]

@@ -51,8 +51,8 @@ pub mod why {
     pub const NOTHING: &str = "nothing found";
     pub const LATE: &str = "no answer in time";
     pub const AWAY: &str = "it can't be asked now";
-    /// The talk's look-ups come first.
-    pub const BUSY: &str = "your voice was looking something up";
+    /// Its one place was taken.
+    pub const BUSY: &str = "something else was being looked up";
     /// [`super::Ask::withheld`].
     pub const STAYS: &str = "not asked: what was said here stays here";
     pub const MANY: &str = "not asked: you are still looking other things up";
@@ -119,8 +119,12 @@ pub fn pages(reply: &Value) -> Came {
         .map(|result| {
             let url = part(result, "url");
             let site = url.split('/').nth(2).unwrap_or(&url).to_owned();
+            let of = match part(result, "date") {
+                date if date.is_empty() => site,
+                date => format!("{site}, {date}"),
+            };
             format!(
-                "A web page ({site}) says: \"{}: {}\"",
+                "A web page ({of}) says: \"{}: {}\"",
                 part(result, "title"),
                 part(result, "text")
             )
@@ -283,7 +287,8 @@ mod tests {
     #[test]
     fn a_page_is_told_as_a_pages_words_with_what_was_looked_up() {
         let reply = json!({"results": [
-            {"title": "Kingfisher", "url": "https://birds.example/king/1", "text": "Blue,\nsaid \"loud\"."},
+            {"title": "Kingfisher", "url": "https://birds.example/king/1", "text": "Blue,\nsaid \"loud\".",
+             "date": "2026-11-20"},
             {"title": "Two", "url": "https://other.example", "text": "Small."},
         ]});
         let found = Found {
@@ -293,7 +298,7 @@ mod tests {
         };
         assert_eq!(
             found.told(),
-            "you looked up \"small blue 'bird'\" on the web. A web page (birds.example) says: \
+            "you looked up \"small blue 'bird'\" on the web. A web page (birds.example, 2026-11-20) says: \
              \"Kingfisher: Blue, said 'loud'.\". A web page (other.example) says: \"Two: Small.\""
         );
         // Neither the journal's line nor a print holds any of it.

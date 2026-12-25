@@ -59,43 +59,20 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 35 (the
-/// voice asked out loud's `change_voice` beside it, #10737, with
-/// `PAI_CHOSEN_VOICE` on in the product; before it 34: the language asked out loud's `change_language`
-/// since #10737, declared wherever root's change helper's socket is, a
-/// set-up lamp; before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
-/// `make_skill`'s parameters stay within
-/// `pai_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`; before
-/// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk`,
-/// #6543, its
-/// `offer_desk_noticing` not, `PAI_SEEN_VOICE_OFFER` being off in the
-/// product, and before them 30: pai-services'
-/// `services_connected`, `service_read` and `service_write` since
-/// `PAI_SERVICES` is on in the product, and before them 27, with
-/// onboarding's two and memory's `forget_everything` since 25 Oct,
-/// reports' `reports_stop` and `reports_state` since #2862, a made
-/// skill's `make_skill` since fourteen-P15 (its `put_on_made_skill` gone
-/// since #5977: a made skill goes on as soon as it is kept), and
-/// the Harness sign-in's `sign_in_computer` and `sign_in_answer` since
-/// `PAI_TASKS_SIGN_IN` is on in the product, #5198, a person's role's
-/// `set_role` and `end_role` since `PAI_MEMORY_ROLE` is on in the
-/// product, the memory owner's call of 9 Nov, and a face from a photo's
-/// `photo_face_yes` and `photo_face_no` since `PAI_PHOTO_FACES` is on in
-/// the product, #5750, and Harness's `harness_status` since
-/// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
-/// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
-/// #6853), the
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 22 (among them
+/// `make_skill` and `change_skill`, seen activity's two, pai-services'
+/// three and a person's role's two), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`PAI_USE_SKILL=on` since #2826;
-/// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
-/// were 2 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 50, within the bound of 64,
-/// since the voice's four about a person's own face went (contract 0.202: `pai-act` does them); before that 54.
+/// skill's function (`PAI_USE_SKILL=on` since #2826): 41, within the bound
+/// of 64. The voice's five for its settings went last (the language, the
+/// voice, sleep and the two for reports: `pai-act` does them since contract
+/// 0.167), and before them its four about a person's own face (0.202);
+/// its two for the sign-in with contract 0.235, and the two for a photo's face with 0.268.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 50;
+const PRODUCT_FUNCTIONS: usize = 41;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -136,23 +113,6 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             .join(SERVICES)
             .to_string_lossy()
             .into_owned();
-    }
-    // The language asked out loud: declared on a set-up lamp, where the
-    // change helper's socket is, which no build machine has. Passed where
-    // `take` reads it, right after the sleep's flag.
-    if !flags
-        .iter()
-        .any(|flag| flag == pai_voice::language_asked::FLAG)
-    {
-        let at = flags
-            .iter()
-            .position(|flag| flag == pai_voice::sleep_asked::FLAG)
-            .expect("the product's sleep flag");
-        flags.insert(at + 1, pai_voice::language_asked::FLAG.to_owned());
-        // The voice's beside it, as the product's chosen-voice switch says.
-        if std::env::var(pai_msgs::chosen_voice::ENVIRONMENT).as_deref() == Ok("on") {
-            flags.insert(at + 2, pai_voice::language_asked::VOICE_FLAG.to_owned());
-        }
     }
     let (settings, rest) = pai_voice::tools::take(&flags).unwrap();
     assert!(rest.is_empty(), "{rest:?}");
@@ -424,14 +384,6 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     );
     assert!(chat.len() <= pai_voice::second_provider::MAX_TOOLS);
     assert_eq!(chat.len(), PRODUCT_FUNCTIONS, "{chat:?}");
-    // The product's voice has `PAI_REPORTS=on` (#2862): the person can stop
-    // reports and ask about them on the product's route.
-    for name in [
-        pai_voice::reports_stop::NAME,
-        pai_voice::reports_stop::STATE_NAME,
-    ] {
-        assert!(chat.iter().any(|told| told == name), "{name}: {chat:?}");
-    }
 }
 
 /// Every product skill's whole line is in `use_skill`'s section (#5790):
@@ -528,22 +480,16 @@ fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
     }
 }
 
-/// The reviewer's P3 on #1906: with `PAI_REPORTS=on` the product voice
-/// declares its two reports functions too, `reports_stop` and
-/// `reports_state`, before the actions part's and the skills'. Then the
-/// voice's own 15, the actions part's 17 and Pose's are 33. By the owner's rule (on #2614) Pose's, a
-/// core skill's function, is never the one cut, and by the first builder's
-/// on #2644 neither are the actions part's nor `reports_stop`: the chat
-/// request leaves out the time elsewhere and `reports_state`, a Live session `reports_state` alone, with no error
-/// line, and `set_pose` stays in both. Since the second route's own bound
-/// (22 Oct) its chat request leaves none of them out; a Live session still
-/// leaves out `reports_state`, and since the memory profile (#9933) its
-/// link refuses `recall` too, since `PAI_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
-/// `remember` as well, and since `PAI_MAKE_STANDING_TOLD` (#10046)
-/// `make_skill`, each with the product unit's whole environment. Since #2826 Pose's is reached through
+/// By the owner's rule (on #2614) a core skill's function is never the one
+/// cut at a route's bound, and by the first builder's on #2644 neither are
+/// the actions part's: the chat request leaves none of them out, and a Live
+/// session's link refuses `recall` (since the memory profile, #9933),
+/// `remember` (`PAI_NEXT_WEEKDAY_NEXT_WEEK`, #9674) and `make_skill`
+/// (`PAI_MAKE_STANDING_TOLD`, #10046) alone, each with the product unit's
+/// whole environment. Since #2826 the skills' are reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
-fn with_reports_on_a_core_skill_stays_at_the_bound() {
+fn a_core_skill_stays_at_the_bound() {
     let Product {
         executive,
         skill_tools,
@@ -553,7 +499,7 @@ fn with_reports_on_a_core_skill_stays_at_the_bound() {
         chat,
         reached,
         ..
-    } = product_with(&[(pai_voice::reports_stop::ENVIRONMENT, "on")]);
+    } = product_with(&[]);
     assert_eq!(
         skill_tools,
         [
@@ -574,13 +520,7 @@ fn with_reports_on_a_core_skill_stays_at_the_bound() {
         "{chat:?}"
     );
     assert!(reached.iter().any(|told| told == "set_pose"), "{reached:?}");
-    for name in [
-        pai_voice::reports_stop::STATE_NAME,
-        pai_voice::reports_stop::NAME,
-    ]
-    .into_iter()
-    .chain(executive.iter().map(|function| function.name))
-    {
+    for name in executive.iter().map(|function| function.name) {
         assert!(chat.iter().any(|told| told == name), "{name}: {chat:?}");
     }
 
@@ -616,23 +556,6 @@ fn with_reports_on_a_core_skill_stays_at_the_bound() {
         declared
             .iter()
             .any(|told| told == pai_voice::use_skill::NAME),
-        "{declared:?}"
-    );
-    assert!(
-        !declared
-            .iter()
-            .any(|told| told == pai_voice::reports_stop::STATE_NAME),
-        "{declared:?}"
-    );
-    // On Live, a per-lamp drop-in, `reports_stop` and Pose's are never the
-    // ones cut. Past 32 the actions part's last are taken out before the cut
-    // there, and the error line names only what the cut took (here
-    // `reports_state`): a Live limit, not the product's. The product's route
-    // offers every one of them (above, #3430).
-    assert!(
-        declared
-            .iter()
-            .any(|told| told == pai_voice::reports_stop::NAME),
         "{declared:?}"
     );
 }

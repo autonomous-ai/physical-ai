@@ -85,6 +85,17 @@ the lamp's own voice), left out until 5 s were heard, and begun again after
 needs its readers (`pai-world`, `pai-skills`) from the same build. The
 only publisher is Ears behind its switch, below.
 
+`kinds` was added to version 1 the same way (contract 0.251): the likeliest
+kinds of sound in the window of all 521 the model knows, by AudioSet's own
+names, at most five, surest first, each `{"name": "Dog", "score": 0.93}`. No
+bar is put on them, so a quiet room has some too, all with scores near 0; the
+reader weighs the score. A cough, a sneeze and laughter are among them while the
+lamp is being built (the PM, 25 Dec 2026, #12964); whether a customer's lamp may
+tell them is the product owner's to settle before any customer has this. Left
+out, whatever it scores: what the model says of the place and not of a sound
+(Silence, Inside, Outside, Echo; `named.rs`). The names are `named_kinds.txt`,
+the order of YAMNet's class map.
+
 There is no `safe_to_act` field. Consumer gates also require fresh voice state,
 no active conversation/input, no hand/pause fence, and the relevant skill's
 cooldown. Skills must recheck at the final output boundary and cancel when
@@ -344,13 +355,15 @@ inference run on their own thread (`ears-classes`), never on capture or the
 Bus pump. Scores are independent sigmoids of the logits for Speech (0),
 Music (132) and Laughter (13), and Walk, footsteps (48) and a door for
 guard mode (#2562).
-A patch none of whose 20 ms blocks rose 6 dB over the room's quiet (the
-level floor of `ears/level`, once it is known) is not run through the
-model: it is published as scored with every score 0, on time, as YAMNet
-scores silence. A silent room then costs the classifier nothing
-(lamp-52e6, #5770: 14.8 % of a core with classes on at rest, 6.5 % off);
-music sway's 5 s gap and its 5 minutes under 0.3 to rearm read those zeros
-as before. `door` is the highest of the door group: Door (348), Sliding door (351),
+The model hears every patch, however quiet. Until 26 December 2026 one that
+never rose 6 dB over the room's quiet got five zeros and was never put to the
+model, to save time: a quiet knock was not heard and a silent room was told as
+if it had been scored. What that saved: on lamp-52e6 (#5770) 14.8 % of a core
+with classes on at rest against 6.5 % off. A silent room scores
+under 0.02 in all five (20 made rooms of a minute), so music sway's 5 s gap and
+its 5 minutes under 0.3 to rearm read it as before.
+
+`door` is the highest of the door group: Door (348), Sliding door (351),
 Slam (352) and Knock (353), since a knock on a door is AudioSet's Knock, not
 Door. Tap (354) is left out: desk taps and typing raise it all day. The
 indices are `yamnet_class_map.csv`'s, the same in qai-hub-models v0.59.0's

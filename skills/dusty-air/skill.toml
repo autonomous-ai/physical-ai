@@ -48,4 +48,5 @@ for = "30m"
 policy = "nudge"
 
 [[do]]
-say = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from."
+# Held while a person talks with the lamp: good for the same ten minutes as `wait`.
+say = { note = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from.", expires = "10m" }

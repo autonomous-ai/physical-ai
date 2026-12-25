@@ -27,6 +27,7 @@ import argparse
 import datetime
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -40,6 +41,7 @@ SCENE_FILES = os.path.join(OS, "crates", "sim", "scenes")
 # crates/sim/scenes with the word.
 WAITING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "waiting")
 CHECK = os.path.join(HERE, "check.py")
+MADE = os.path.join(HERE, "made-scene.py")
 FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # The programs of the virtual lamp the scenes need: the bundle's own build
 # (`.github/workflows/lampos-sim-bundle.yml:118-121`), less the real voice (pai-phonon, pai-ears, pai-name,
@@ -61,6 +63,7 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
+ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
 TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
@@ -113,6 +116,9 @@ ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "bob", "tilt", "music_groove", "bob")
+# Moves first, so that the lamp's own "Here I go." is over; its work lasts as long as the ten acts.
+ACT_SOUNDS_MOVES = ("skill-moves.py", "bob", "bob", "bob", "bob", *("act.four_sounds",) * 10)
+ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 CUT_BY_SOUND = os.path.join(SCENE_FILES, "cut-by-sound.model.json")
@@ -149,6 +155,7 @@ SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
+MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
@@ -171,6 +178,8 @@ SCENES = {
                              run=LOOP + ("--mind-script", STALLED)),
     "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", REMINDER_ASKED)),
+    "asked-while-writing": dict(file="asked-while-writing.scene", at="10:00", speed=1,
+                                run=LOOP + ("--mind-script", ASKED_WHILE_WRITING)),
     "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
@@ -246,6 +255,27 @@ SCENES = {
     "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
+    # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
+    "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
+    "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
+    "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
+    "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
+    "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
+                                   run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
+    "made-gate": dict(made="gate", at="10:00", speed=1, run=LOOP),
+    "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
+    "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
+    "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
+    "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
+    "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
+    "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,
+                       run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "power-gone.model.json"))),
+    "setting-not-kept": dict(file="setting-not-kept.scene", at="10:00", speed=1,
+                             run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "setting-not-kept.model.json"))),
+    "model-gone": dict(file="model-gone.scene", at="10:00", speed=1,
+                       run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "model-gone.model.json"),
+                                   "--thought-script", os.path.join(SCENE_FILES, "model-gone.thought.json"))),
     "seam-wish-left": dict(file="seam-wish-left.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "seam-wish-left.model.json"),
                                        "--thought-script", os.path.join(SCENE_FILES, "seam-wish-left.thought.json"))),
@@ -253,6 +283,9 @@ SCENES = {
                           run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
     "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_FORGET_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
+    # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
+    "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
+                             run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
@@ -271,6 +304,8 @@ SCENES = {
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
     "act-asks-doing": dict(file="act-asks-doing.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_ASKS_DOING)),
     "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
+    **{name: dict(file=f"{name}.scene", at="10:00", speed=1, beside=ACT_SOUNDS_MOVES, run=ACT_SOUNDS)
+       for name in ("act-sounds", "act-sounds-talk", "act-sounds-stop")},
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-start": dict(file="skill-start.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
@@ -345,7 +380,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-")))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-")) or name.startswith("made-forgets"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -425,6 +460,12 @@ class Pids:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
+    def cut(self, name):
+        """As the power going: it and all it started end at once, with no word to any of them. Each was started in a session of its own."""
+        process = self.running.pop(name)
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
 
     def stop_all(self):
         for name in list(self.running):
@@ -516,11 +557,15 @@ def seed_yesterday(folder):
     for path in (os.path.join(folder, "memory"), os.path.join(folder, "memory", "Pages"), days):
         os.makedirs(path, mode=0o700, exist_ok=True)
         os.chmod(path, 0o700)
+    line, made = YESTERDAY_LINE, os.path.join(folder, "yesterday.txt")
+    if os.path.isfile(made):
+        with open(made) as words:
+            line = words.read()
     yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
     page = os.path.join(days, f"{yesterday}.md")
     descriptor = os.open(page, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "w") as out:
-        out.write(f"# {yesterday}\n\n{YESTERDAY_LINE}\n")
+        out.write(f"# {yesterday}\n\n{line}\n")
     return page
 
 
@@ -538,12 +583,20 @@ def run(arguments):
     for program in ("pai-sim", "pai-bus"):
         if not os.path.isfile(os.path.join(release_dir, program)):
             raise Failed(f"{os.path.join(release_dir, program)} is missing (run without --no-build)")
-    scene_file = os.path.join(SCENE_FILES, spec["file"])
-    if not os.path.exists(scene_file) and os.path.exists(os.path.join(WAITING, spec["file"])):
+    scene_file = os.path.join(SCENE_FILES, spec.get("file", "made"))
+    if not os.path.exists(scene_file) and os.path.exists(os.path.join(WAITING, spec.get("file", "made"))):
         scene_file = os.path.join(WAITING, spec["file"])
-    if not os.path.isfile(scene_file):
+    if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
     folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    script = []
+    if spec.get("made"):
+        made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
+        if made.returncode != 0:
+            raise Failed("the scene was not made: " + made.stderr.strip())
+        scene_file = os.path.join(folder, "made.scene")
+        script = ["--mind-script", os.path.join(folder, "made.model.json")]
+        say(f"{scene}: number {arguments.seed}")
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)
@@ -560,7 +613,10 @@ def run(arguments):
         if made.returncode != 0:
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
-        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port)
+        if spec.get("before"):
+            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port), pids, environment, folder)
+            kit_port, listen_port = free_ports(2)
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port) + script
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
@@ -603,6 +659,21 @@ def run(arguments):
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
 
 
+def play_and_cut(arguments, before, command, pids, environment, folder):
+    """The scene file `before` on a lamp of its own in this folder, which then loses its power: every program of it ends at once. What it
+    had written stays, and its bus goes, as a lamp's `/run` does. The scene's clock goes on from there."""
+    lamp = start(pids, "lamp-before", command, "sim-before.log", environment, folder)
+    wait_alive(lamp, arguments.settle, "the lamp before the cut (pai-sim run)", folder, "sim-before.log")
+    with open(os.path.join(folder, "scene-before.log"), "w") as log:
+        played = subprocess.run([command[0], "scene", os.path.join(SCENE_FILES, before), folder, "--speed", "1"], env=environment,
+                                stdout=log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
+    if played.returncode != 0:
+        raise Failed("the scene before the cut did not play: " + (read(folder, "scene-before.log").strip().splitlines() or ["no word of it"])[-1])
+    pids.cut("lamp-before")
+    os.rename(os.path.join(folder, "bus"), os.path.join(folder, "bus-before"))
+    say("the lamp lost its power, and starts again")
+
+
 def check(arguments, scene, folder, recording, speed, loaded=None):
     if not os.path.isfile(recording):
         raise Failed("the recorder wrote no file")
@@ -620,6 +691,8 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     said_asked = os.path.join(folder, "brain", "asked.asked.jsonl")
     if os.path.isfile(said_asked):
         command += ["--said-asked", said_asked]
+    if SCENES[scene].get("made"):
+        command += ["--cases", os.path.join(folder, "cases.json")]
     if SCENES[scene].get("pages"):
         command += ["--pages", os.path.join(folder, "memory", "Pages")]
     if SCENES[scene].get("record"):
@@ -669,12 +742,42 @@ def write_topics(recording, path):
             out.write(f"{topic}\t{counts[topic]}\t{','.join(sorted(sources[topic]))}\n")
 
 
+# The internet gone and the power gone, counted: a player of its own (gone-play.py), which cuts them while the lamp runs. `gone-mixed` is the one
+# or the other, by the number, `gone-each` one of the three. Not in SCENES: it brings its own answers and its own checks.
+GONE = {"gone-net": "net", "gone-net-long": "net-long", "gone-power": "power", "gone-mixed": ("net", "power"), "gone-each": ("net", "power", "net-long")}
+GONE_MINUTES = {"net": 10, "net-long": 15, "power": 9}
+
+
+def play_gone(argv):
+    """`run-scene.py gone-… --seed N --root DIR`, on the programs already built. None is begun that wouldn't be over by plays.json's `over_by_utc`."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("scene", choices=sorted(GONE))
+    parser.add_argument("--seed", default="1")
+    parser.add_argument("--root", default="~/.lampsim")
+    parser.add_argument("--bin", default=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(OS, "target"), "release"))
+    parser.add_argument("--no-build", action="store_true")
+    arguments = parser.parse_args(argv)
+    kind = GONE[arguments.scene]
+    if isinstance(kind, tuple):
+        kind = kind[int(arguments.seed) % len(kind)]
+    with open(os.path.join(HERE, "plays.json")) as handle:
+        over = json.load(handle).get("over_by_utc")
+    if over and time.time() + GONE_MINUTES[kind] * 60 > datetime.datetime.fromisoformat(over).replace(tzinfo=datetime.timezone.utc).timestamp():
+        say(f"{arguments.scene}, number {arguments.seed}: not begun, it would not be over by {over} UTC")
+        return 0
+    return subprocess.run([sys.executable, "-B", "-I", os.path.join(HERE, "gone-play.py"), kind, arguments.seed, "--root", arguments.root,
+                           "--bin", arguments.bin]).returncode
+
+
 def main(argv):
+    if argv and argv[0] in GONE:
+        return play_gone(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", choices=sorted(SCENES))
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
+    parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
     parser.add_argument("--film", action="store_true",
                         help="keep the ring as the lamp draws it (ring-film.jsonl), for os/tools/lamp-film")
     parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")

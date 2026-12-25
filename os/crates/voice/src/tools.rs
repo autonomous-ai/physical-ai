@@ -342,18 +342,12 @@ pub struct Settings {
     /// A name is kept only if the person said it, and a face keeps one
     /// name (`PAI_NAMES=checked`, [`crate::known_faces::said_by_them`]).
     pub names_checked: bool,
-    /// A face added from a photo is asked about, and its person's yes or
-    /// no told to the eyes (`PAI_PHOTO_FACES=on`, [`crate::photo_faces`]).
-    pub photo_faces: bool,
     /// The serving session's folder, for marking a bad moment
     /// ([`crate::marked`]).
     pub mark: Option<PathBuf>,
     /// The skills are reached through one function, `use_skill`
     /// ([`crate::use_skill`], `PAI_USE_SKILL=on`), not one each.
     pub use_skill: bool,
-    /// The person may stop health and crash reports by voice
-    /// ([`crate::reports_stop`], `PAI_REPORTS=on`, #1683).
-    pub reports_stop: bool,
     /// The owner's desk and Hydrate bottles read by voice
     /// ([`crate::devices_tools`], `PAI_DEVICES=on`, #7470).
     pub devices: bool,
@@ -361,17 +355,6 @@ pub struct Settings {
     pub watch: bool,
     /// Typed local recording offers for an explicitly spoken request.
     pub requested_audio: bool,
-    /// The person may put the lamp to sleep by voice
-    /// ([`crate::sleep_asked`], `PAI_SLEEP_ASKED=on`, #3748).
-    pub sleep_asked: bool,
-    /// The person at the lamp may change its language (and, with
-    /// [`Self::voice_asked`], its voice) by voice
-    /// ([`crate::language_asked`]): on a lamp with root's change helper.
-    pub language_asked: bool,
-    /// The person at the lamp may change its voice by voice too
-    /// ([`crate::language_asked::VOICE_NAME`]): with the helper and the
-    /// chosen voice's switch on (`PAI_CHOSEN_VOICE=on`).
-    pub voice_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
@@ -419,18 +402,10 @@ pub fn arguments_from_environment() -> Vec<String> {
                 .ok()
                 .as_deref(),
         ));
-        if crate::photo_faces::on() {
-            flags.push(crate::photo_faces::FLAG.to_owned());
-        }
     }
     flags.extend(crate::marked::arguments_from_environment());
     flags.extend(crate::use_skill::arguments(
         pai_env::var(crate::use_skill::ENVIRONMENT).ok().as_deref(),
-    ));
-    flags.extend(crate::reports_stop::arguments(
-        pai_env::var(crate::reports_stop::ENVIRONMENT)
-            .ok()
-            .as_deref(),
     ));
     flags.extend(crate::devices_tools::arguments(
         pai_env::var(crate::devices_tools::ENVIRONMENT)
@@ -438,17 +413,6 @@ pub fn arguments_from_environment() -> Vec<String> {
             .as_deref(),
     ));
     flags.extend(crate::requested_audio::arguments_from_environment());
-    flags.extend(crate::sleep_asked::arguments(
-        pai_env::var(crate::sleep_asked::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ));
-    flags.extend(crate::language_asked::arguments(
-        Path::new(crate::language_asked::SOCKET),
-        pai_env::var(pai_msgs::chosen_voice::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ));
     flags.extend(crate::without_a_tool::arguments(
         pai_env::var(pai_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
@@ -618,12 +582,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         {
             flags = rest;
         }
-        if let [flag, rest @ ..] = flags
-            && flag == crate::photo_faces::FLAG
-        {
-            settings.photo_faces = asked;
-            flags = rest;
-        }
     }
     if let [flag, rest @ ..] = flags
         && flag == crate::marked::FLAG
@@ -644,12 +602,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
-        && flag == crate::reports_stop::FLAG
-    {
-        settings.reports_stop = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
         && flag == crate::devices_tools::FLAG
     {
         settings.devices = true;
@@ -665,24 +617,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == crate::requested_audio::FLAG
     {
         settings.requested_audio = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::sleep_asked::FLAG
-    {
-        settings.sleep_asked = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::language_asked::FLAG
-    {
-        settings.language_asked = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == crate::language_asked::VOICE_FLAG
-    {
-        settings.voice_asked = true;
         flags = rest;
     }
     if let [flag, rest @ ..] = flags
@@ -834,8 +768,7 @@ pub fn declared(settings: &Settings) -> Vec<Tool> {
 
 /// [`declared`]'s functions before the bound, the order it cuts them in,
 /// and the core skills' functions, never cut (the owner's rule, on #2614):
-/// the cut is `reports_state` with `PAI_REPORTS=on` (reading reports'
-/// state is rare; `reports_stop` stays), then the skills' functions that
+/// the cut is the skills' functions that
 /// are not a core skill's ([`core_skills`]), the last first. With
 /// `PAI_USE_SKILL=on`, `use_skill` carries every core skill, so it is a
 /// core name (the first builder on #2644).
@@ -853,8 +786,7 @@ pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) 
 /// ([`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756).
 /// Taken up to Live's 32 there, each function more of the voice's own
 /// pushed one of the lamp's own actions out of every chat request, with
-/// room to spare (25 Oct: forget-all's `forget_everything`
-/// and `PAI_REPORTS`' two left `snooze_reminder` out).
+/// room to spare (25 Oct: `snooze_reminder` was left out so).
 pub fn uncut_within(
     settings: &Settings,
     bound: usize,
@@ -864,9 +796,6 @@ pub fn uncut_within(
     let skills = skills_after(settings, &tools);
     let mut core = core_skills(settings);
     let mut cut: Vec<String> = Vec::new();
-    if settings.reports_stop {
-        cut.push(crate::reports_stop::STATE_NAME.to_owned());
-    }
     if settings.use_skill {
         tools.extend(crate::use_skill::function(&skills));
         core.insert(crate::use_skill::NAME.to_owned());
@@ -1070,35 +999,14 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         // (#8008, [`crate::made_change::FUNCTION`]).
         tools.push(crate::made_change::tool());
     }
-    if settings.who.is_some() {
-        // A face added from a photo, asked about at the lamp (#1968).
-        if settings.photo_faces {
-            tools.extend(crate::photo_faces::tools());
-        }
-    }
     if settings.mark.is_some() {
         tools.push(crate::marked::tool());
-    }
-    // A system function, never a skill (#1683): before the executive's and
-    // the skills', so it is never the one cut past 32; a skill cut for it is
-    // named on the setup line (#1706).
-    if settings.reports_stop {
-        tools.push(crate::reports_stop::tool());
-        tools.push(crate::reports_stop::state_tool());
     }
     if settings.devices {
         tools.extend(crate::devices_tools::tools());
     }
     if settings.watch {
         tools.extend(crate::watches::tools());
-    }
-    if settings.sleep_asked {
-        tools.push(crate::sleep_asked::tool());
-    }
-    // "Speak Spanish from now on", "use Brian's voice": the language or
-    // the voice, to root's change helper as the app's are (`language_asked`).
-    if settings.language_asked {
-        tools.extend(crate::language_asked::tools(settings.voice_asked));
     }
     if settings.seen_activity {
         // The offer only with the voice's own (`PAI_SEEN_VOICE_OFFER`).
@@ -1247,15 +1155,10 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || name == THE_TIME
         || crate::remember::is_tool(name)
         || crate::agent_tasks::is_tool(name)
-        || crate::photo_faces::is_tool(name)
         || crate::marked::is_tool(name)
         || name == crate::use_skill::NAME
-        || crate::reports_stop::is_tool(name)
-        || crate::reports_stop::is_state_tool(name)
         || crate::devices_tools::is_tool(name)
         || crate::watches::is_tool(name)
-        || crate::sleep_asked::is_tool(name)
-        || crate::language_asked::is_tool(name)
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
 }
@@ -1354,16 +1257,8 @@ pub enum Route {
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
     /// A yes or no to a face added from a photo, told to the eyes on this socket.
-    Faces(PathBuf),
     /// Mark the last minute of this session for review.
     Mark(PathBuf),
-    /// Health and crash reports stopped, through `pai-cloud` on the bus;
-    /// `true` when the line's answer is held, as `pai-cloud` keeps it
-    /// (#1880).
-    ReportsStop(bool),
-    /// Whether reports are sent, and who stopped them and when, read from
-    /// `pai-cloud`'s `reports/state`: answered here, at once.
-    ReportsState,
     /// The owner's desk or bottle read through `pai-cloud` on the bus
     /// ([`crate::devices_tools`]): waits for the cloud, so it runs off the
     /// turn like the other slow routes.
@@ -1376,12 +1271,6 @@ pub enum Route {
     /// A skill named in a call of `use_skill` ([`crate::use_skill`]), with
     /// the settings that find it: made the skill's own call when it is run.
     UseSkill(Box<Settings>),
-    /// The person asked the lamp to sleep ([`crate::sleep_asked`]):
-    /// answered here, at once, with the line to say.
-    Sleep,
-    /// The language or the voice changed from now on
-    /// ([`crate::language_asked`]): answered here, at once.
-    Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
     /// it back ([`crate::seen_yes`], #6543). True when the offer also names
     /// posture (`PAI_SEEN_POSTURE`), then true when the voice's own offer is
@@ -1450,40 +1339,14 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     if crate::agent_tasks::is_tool(name) {
         return settings.tasks.clone().map_or(Route::Nobody, Route::Tasks);
     }
-    if crate::photo_faces::is_tool(name) {
-        return settings.who.clone().map_or(Route::Nobody, Route::Faces);
-    }
     if crate::marked::is_tool(name) {
         return settings.mark.clone().map_or(Route::Nobody, Route::Mark);
-    }
-    if crate::reports_stop::is_tool(name) {
-        return if settings.reports_stop {
-            Route::ReportsStop(false)
-        } else {
-            Route::Nobody
-        };
     }
     if crate::services::is_tool(name) {
         return settings
             .services
             .clone()
             .map_or(Route::Nobody, Route::Services);
-    }
-    if crate::language_asked::is_tool(name) {
-        let declared = settings.language_asked
-            && (name != crate::language_asked::VOICE_NAME || settings.voice_asked);
-        return if declared {
-            Route::Language
-        } else {
-            Route::Nobody
-        };
-    }
-    if crate::sleep_asked::is_tool(name) {
-        return if settings.sleep_asked {
-            Route::Sleep
-        } else {
-            Route::Nobody
-        };
     }
     if crate::seen_yes::is_tool(name) {
         return if settings.seen_activity
@@ -1511,13 +1374,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     if let Some(read) = crate::devices_tools::read_of(name) {
         return if settings.devices {
             Route::Devices(read)
-        } else {
-            Route::Nobody
-        };
-    }
-    if crate::reports_stop::is_state_tool(name) {
-        return if settings.reports_stop {
-            Route::ReportsState
         } else {
             Route::Nobody
         };
@@ -1656,10 +1512,6 @@ pub fn answer_keeping_news(
 pub(crate) struct ToolAnswer {
     pub told: Value,
     pub requested_audio: Option<pai_msgs::RequestedAudioOffer>,
-    /// The person asked the lamp to sleep, and the model was told the line
-    /// to say first ([`crate::sleep_asked`]): the route tells the
-    /// coordinator, which asks the sleep once that line has played.
-    pub sleep: bool,
 }
 
 impl ToolAnswer {
@@ -1667,7 +1519,6 @@ impl ToolAnswer {
         Self {
             told,
             requested_audio: None,
-            sleep: false,
         }
     }
 }
@@ -1744,20 +1595,7 @@ fn answer_inner(
     }
     let answer = match route(settings, &call.name) {
         Route::Clock => ToolAnswer::plain(time_now_for(settings.places, &call.args)),
-        Route::ReportsState => ToolAnswer::plain(crate::reports_stop::state_now(
-            &mut crate::reports_stop::Bus::of_the_lamp(),
-        )),
         Route::Decline => ToolAnswer::plain(declined()),
-        Route::Sleep => ToolAnswer {
-            sleep: true,
-            ..ToolAnswer::plain(crate::sleep_asked::told())
-        },
-        Route::Language => ToolAnswer::plain(crate::language_asked::answer(
-            &call.name,
-            &call.args,
-            heard,
-            Path::new(crate::language_asked::SOCKET),
-        )),
         Route::Nobody => ToolAnswer::plain(unavailable()),
         route => {
             let marked = keeps_out(&route, &call.name)
@@ -1804,11 +1642,6 @@ fn answer_inner(
 /// by `make_skill`'s path ([`crate::made_run::use_skill_off_here`]), as the
 /// journal says it.
 pub const MADE_RUN_WHOM: &str = "the made skill's run";
-
-/// What the model is told when a call about faces comes from anything but
-/// the person at the lamp.
-pub const FACES_IN_PERSON: &str =
-    "Faces are kept and forgotten only when the person asks at the lamp, in person.";
 
 /// [`answer`] for a typed conversation, a text from the Autonomous app
 /// (#1673): nobody at the lamp is the one asking, so nothing is run as
@@ -2748,11 +2581,6 @@ pub(crate) fn run_call_routed(
             );
             ("the schedule", (told, answered))
         }
-        // A face is the person's at the lamp: only words they said there
-        // may keep or forget one, never a request the lamp wrote or a text
-        // from the app (the reviewer on #1713), as for marks.
-        Route::Faces(..) if !heard => ("the eyes", (json!({"error": FACES_IN_PERSON}), false)),
-        Route::Faces(socket) => ("the eyes", crate::photo_faces::run(socket, call)),
         Route::Mark(session) => ("the marks", crate::marked::run(session, call, heard)),
         Route::Devices(read) => (
             "the devices",
@@ -2791,15 +2619,6 @@ pub(crate) fn run_call_routed(
             }
             told
         }),
-        Route::ReportsStop(held) => (
-            "the reports",
-            crate::reports_stop::run(
-                &mut crate::reports_stop::Bus::of_the_lamp(),
-                heard,
-                *held,
-                crate::reports_stop::ANSWER_WITHIN,
-            ),
-        ),
         // A question about a skill on the lamp (`PAI_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
         Route::UseSkill(_) if crate::skill_about::asked(call).is_some() => (
@@ -2865,12 +2684,7 @@ pub(crate) fn run_call_routed(
             "the seen activity yes",
             (crate::seen_yes::run(call, request, heard, *posture), true),
         ),
-        Route::Decline
-        | Route::Clock
-        | Route::ReportsState
-        | Route::Sleep
-        | Route::Language
-        | Route::Nobody => ("nobody", (unavailable(), false)),
+        Route::Decline | Route::Clock | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     if scope_current(lease, request) {
         result
@@ -3053,7 +2867,6 @@ fn ask_with_context(
                     ToolAnswer {
                         told,
                         requested_audio,
-                        sleep: false,
                     },
                     true,
                 )
@@ -3613,9 +3426,6 @@ mod tests {
     #[test]
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
-            sleep_asked: false,
-            language_asked: false,
-            voice_asked: false,
             seen_activity: false,
             seen_posture: false,
             seen_voice_offer: false,
@@ -3653,9 +3463,7 @@ mod tests {
             who: Some("/run/pai-bus".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
-            photo_faces: false,
             mark: Some("/var/lib/pai-voice/session".into()),
-            reports_stop: true,
             devices: false,
             watch: false,
         };
@@ -3822,9 +3630,6 @@ mod tests {
         assert_eq!(
             settings,
             Settings {
-                sleep_asked: false,
-                language_asked: false,
-                voice_asked: false,
                 seen_activity: false,
                 seen_posture: false,
                 seen_voice_offer: false,
@@ -3844,9 +3649,7 @@ mod tests {
                 schedule_tools: true,
                 who: Some("/run/pai-bus".into()),
                 names_checked: false,
-                photo_faces: false,
                 mark: None,
-                reports_stop: false,
                 devices: false,
                 watch: false,
             }
@@ -4710,59 +4513,21 @@ mod tests {
     }
 
     #[test]
-    fn reports_and_requested_audio_flags_are_independent_and_leave_the_session_untouched() {
+    fn use_skill_and_requested_audio_flags_are_independent_and_leave_the_session_untouched() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         for use_skill in [false, true] {
-            for reports_stop in [false, true] {
-                for requested_audio in [false, true] {
-                    let mut flags = crate::use_skill::arguments(use_skill.then_some("on"));
-                    flags.extend(crate::reports_stop::arguments(reports_stop.then_some("on")));
-                    if requested_audio {
-                        flags.push(crate::requested_audio::FLAG.to_owned());
-                    }
-                    flags.extend(untouched.clone());
-                    let (settings, rest) = take(&flags).unwrap();
-                    assert_eq!(settings.use_skill, use_skill, "{flags:?}");
-                    assert_eq!(settings.reports_stop, reports_stop, "{flags:?}");
-                    assert_eq!(settings.requested_audio, requested_audio, "{flags:?}");
-                    assert_eq!(rest, untouched, "{flags:?}");
+            for requested_audio in [false, true] {
+                let mut flags = crate::use_skill::arguments(use_skill.then_some("on"));
+                if requested_audio {
+                    flags.push(crate::requested_audio::FLAG.to_owned());
                 }
+                flags.extend(untouched.clone());
+                let (settings, rest) = take(&flags).unwrap();
+                assert_eq!(settings.use_skill, use_skill, "{flags:?}");
+                assert_eq!(settings.requested_audio, requested_audio, "{flags:?}");
+                assert_eq!(rest, untouched, "{flags:?}");
             }
         }
-    }
-
-    #[test]
-    fn requested_audio_preserves_reports_stop_route_and_its_spoken_only_guard() {
-        let settings = Settings {
-            reports_stop: true,
-            requested_audio: true,
-            ..Default::default()
-        };
-        let call = call(crate::reports_stop::NAME);
-        let context = audio_context();
-        let route = route(&settings, &call.name);
-        assert_eq!(route, Route::ReportsStop(false));
-        // Even a supplied recording context cannot make a written request
-        // count as words the person said or reroute this system function.
-        let (whom, answer, answered) = run_spoken_call(
-            &settings,
-            &route,
-            &call,
-            context.request,
-            false,
-            Some(&context),
-        );
-        assert_eq!(whom, "the reports");
-        assert!(!answered);
-        assert!(answer.requested_audio.is_none());
-        assert_eq!(
-            answer.told,
-            json!({"error": "Only a person can stop the reports."})
-        );
-        assert_eq!(
-            answer_typed(&settings, &call, crate::messages::REQUESTS_FROM + 1),
-            answer.told
-        );
     }
 
     fn audio_context() -> pai_msgs::RequestedAudioContext {
@@ -5577,19 +5342,17 @@ mod tests {
             crate::known_faces::OLD_FLAG,
             "/x",
             crate::known_faces::NAMES_FLAG,
-            crate::photo_faces::FLAG,
         ]
         .map(str::to_owned);
         let (settings, rest) = take(&old).unwrap();
         assert!(rest.is_empty(), "{rest:?}");
         assert_eq!(settings.who, None);
-        assert!(!settings.names_checked && !settings.photo_faces);
+        assert!(!settings.names_checked);
         let all = [
             crate::known_faces::OLD_FLAG,
             "/x",
             crate::known_faces::NAMES_FLAG,
             "--remember-speaker",
-            crate::photo_faces::FLAG,
             "rest",
         ]
         .map(str::to_owned);
@@ -5601,13 +5364,12 @@ mod tests {
             crate::known_faces::FLAG,
             "/run/pai-bus",
             crate::known_faces::NAMES_FLAG,
-            crate::photo_faces::FLAG,
         ]
         .map(str::to_owned);
         let (settings, rest) = take(&bus).unwrap();
         assert!(rest.is_empty());
         assert_eq!(settings.who.as_deref(), Some(Path::new("/run/pai-bus")));
-        assert!(settings.names_checked && settings.photo_faces);
+        assert!(settings.names_checked);
     }
 
     #[test]
@@ -6020,9 +5782,9 @@ mod tests {
     }
 
     /// The first builder on #2644: past 32, `use_skill` is a core name and
-    /// never the one cut, so `dance` stays reachable through it; with
-    /// `PAI_REPORTS=on` the cut takes `reports_state` before any of the
-    /// lamp's own actions, and `reports_stop` stays.
+    /// never the one cut, so `dance` stays reachable through it; without
+    /// it the cut takes the skills that are not core before any of the
+    /// lamp's own actions.
     #[test]
     fn past_the_bound_use_skill_and_the_lamps_actions_stay() {
         let (dir, mut settings) = many_skills("never-cut");
@@ -6050,25 +5812,20 @@ mod tests {
             route(&settings, crate::use_skill::NAME),
             Route::UseSkill(Box::new(settings.clone()))
         );
-        // Reports on: the voice's seven, the volume's four and twenty-one actions are 32, and
-        // three skills more; the cut is `reports_state`, then the two that
-        // are not core, and every action and `dance` stay.
-        let lights: Vec<Value> = (0..21)
+        // Without it: the voice's five, the volume's four and twenty-two actions are 31, and
+        // three skills more; the cut is the two that are not core, and every
+        // action and `dance` stay.
+        let lights: Vec<Value> = (0..22)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(dir.join(CATALOG_FILE), json!({"tools": lights}).to_string()).unwrap();
         settings.use_skill = false;
-        settings.reports_stop = true;
         let told = names(declared(&settings));
         assert_eq!(told.len(), pai_gemini::MAX_TOOLS);
-        for kept in ["light_20", "dance", crate::reports_stop::NAME] {
+        for kept in ["light_21", "dance"] {
             assert!(told.iter().any(|name| name == kept), "{kept}: {told:?}");
         }
-        for cut in [
-            crate::reports_stop::STATE_NAME,
-            "check_my_work",
-            "show_verdict",
-        ] {
+        for cut in ["check_my_work", "show_verdict"] {
             assert!(!told.iter().any(|name| name == cut), "{cut}: {told:?}");
         }
         std::fs::remove_dir_all(dir).unwrap();
@@ -6279,170 +6036,6 @@ mod tests {
         let (settings, rest) = take(&flags).unwrap();
         assert!(settings.decline && settings.use_skill);
         assert_eq!(rest, ["rest"]);
-    }
-
-    /// #1683: `reports_stop` is the voice's own, declared and routed only
-    /// with its switch, taken after `use_skill`'s flag, and never a catalog's.
-    #[test]
-    fn stopping_reports_is_declared_and_routed_only_with_its_switch() {
-        let plain = Settings::default();
-        assert!(
-            declared(&plain)
-                .iter()
-                .all(|tool| tool.name != crate::reports_stop::NAME
-                    && tool.name != crate::reports_stop::STATE_NAME)
-        );
-        assert_eq!(route(&plain, crate::reports_stop::NAME), Route::Nobody);
-        assert_eq!(
-            route(&plain, crate::reports_stop::STATE_NAME),
-            Route::Nobody
-        );
-        let mut flags = crate::use_skill::arguments(Some("on"));
-        flags.extend(crate::reports_stop::arguments(Some("on")));
-        flags.push("rest".into());
-        let (on, rest) = take(&flags).unwrap();
-        assert!(on.use_skill && on.reports_stop);
-        assert_eq!(rest, ["rest"]);
-        let names: Vec<String> = declared(&on).into_iter().map(|tool| tool.name).collect();
-        assert!(
-            names.contains(&crate::reports_stop::NAME.to_owned()),
-            "{names:?}"
-        );
-        assert!(
-            names.contains(&crate::reports_stop::STATE_NAME.to_owned()),
-            "{names:?}"
-        );
-        assert_eq!(
-            route(&on, crate::reports_stop::NAME),
-            Route::ReportsStop(false)
-        );
-        assert_eq!(
-            route(&on, crate::reports_stop::STATE_NAME),
-            Route::ReportsState
-        );
-        assert!(voices_own(crate::reports_stop::NAME));
-        assert!(voices_own(crate::reports_stop::STATE_NAME));
-        // Off, the flag is never given.
-        assert!(crate::reports_stop::arguments(None).is_empty());
-    }
-
-    /// The reviewer's P3 on #1906: `PAI_REPORTS=on` declares two more,
-    /// `reports_stop` and `reports_state`, before the executive's and the
-    /// skills'; past 32 the cut is `reports_state`, then the last skills'
-    /// functions, and the setup line names the skills'.
-    #[test]
-    fn reports_add_two_functions_and_the_last_skills_are_cut_past_32() {
-        let (dir, mut settings) = many_skills("reports-count");
-        // Off: the voice's own five, the volume's four and the executive's twenty-one, and two
-        // of the three skills' functions; show_verdict is past 32.
-        assert_eq!(core_tools(&settings).len(), 30);
-        let off: Vec<String> = declared(&settings)
-            .into_iter()
-            .map(|tool| tool.name)
-            .collect();
-        assert_eq!(off.len(), 32);
-        assert_eq!(&off[30..], ["dance", "check_my_work"]);
-        // On: two more of the voice's own; the cut takes `reports_state`
-        // first, then the last skill's that fitted (the first builder on
-        // #2644); `reports_stop` and the executive's all stay.
-        settings.reports_stop = true;
-        assert_eq!(core_tools(&settings).len(), 32);
-        let on = declared(&settings);
-        assert_eq!(on.len(), 32);
-        let names: Vec<&str> = on.iter().map(|tool| tool.name.as_str()).collect();
-        assert_eq!(names[5], crate::reports_stop::NAME);
-        assert!(!names.contains(&crate::reports_stop::STATE_NAME));
-        assert!((0..21).all(|n| names.contains(&format!("light_{n}").as_str())));
-        let cut: Vec<&str> = off
-            .iter()
-            .map(String::as_str)
-            .filter(|name| !names.contains(name))
-            .collect();
-        assert_eq!(cut, ["check_my_work"]);
-        let said = crate::session_tools::setup_line(&on, &settings);
-        assert!(
-            said.ends_with(
-                "; skills not given: check_my_work, show_verdict (past 32: PAI_USE_SKILL=on reaches them)"
-            ),
-            "{said}"
-        );
-        let (kept, left_out) = admitted(on);
-        assert!(left_out.is_empty(), "{left_out:?}");
-        assert_eq!(kept.len(), 32);
-        // With use_skill as well, it is the 33rd, and a core name: the cut
-        // is `reports_state` again, and `use_skill` stays.
-        settings.use_skill = true;
-        let (kept, left_out) = admitted(declared(&settings));
-        assert_eq!(kept.len(), 32);
-        assert!(left_out.is_empty(), "{left_out:?}");
-        assert!(kept.iter().any(|tool| tool.name == crate::use_skill::NAME));
-        assert!(
-            kept.iter()
-                .all(|tool| tool.name != crate::reports_stop::STATE_NAME)
-        );
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// #1880 on the second route (`PAI_VOICE_ROUTE=second`), whose runner
-    /// is [`answer`]: `reports_state` is answered there at once, from the
-    /// bus's state, as on the Live route, and only for its own call; off,
-    /// it is nobody's. Asked by a text, it is answered the same.
-    #[test]
-    fn reports_state_is_answered_on_the_second_route_only_when_called() {
-        let call = ToolCall {
-            id: "c".into(),
-            name: crate::reports_stop::STATE_NAME.into(),
-            args: json!({}),
-        };
-        assert_eq!(answer(&Settings::default(), &call, 7, true), unavailable());
-        let on = Settings {
-            reports_stop: true,
-            ..Default::default()
-        };
-        // Whatever the bus says now (a test of the Live worker may have put
-        // its own state there): one of the state's answers, never "not
-        // running" as a call nobody here runs is told.
-        let told = answer(&on, &call, 7, true);
-        assert_ne!(told, unavailable());
-        assert!(
-            told.get("say").is_some()
-                || told
-                    == json!({"error": "The part of me that sends reports is not running, so nothing is being sent now."}),
-            "{told}"
-        );
-        let texted = answer_typed(&on, &call, crate::messages::REQUESTS_FROM + 1);
-        assert_ne!(texted, unavailable());
-    }
-
-    /// #3748: `go_to_sleep` is declared and routed only with
-    /// `PAI_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
-    /// once with the line to say, on either route.
-    #[test]
-    fn go_to_sleep_is_the_voices_own_and_says_its_line() {
-        let untouched = ["--session".to_owned(), "7".to_owned()];
-        let mut flags = crate::requested_audio::arguments_from_environment();
-        flags.extend(crate::sleep_asked::arguments(Some("on")));
-        flags.extend(untouched.clone());
-        let (on, rest) = take(&flags).unwrap();
-        assert!(on.sleep_asked);
-        assert_eq!(rest, untouched);
-        let (off, _) = take(&untouched).unwrap();
-        assert!(!off.sleep_asked);
-        let named = |settings: &Settings| {
-            core_tools(settings)
-                .iter()
-                .any(|tool| tool.name == crate::sleep_asked::NAME)
-        };
-        assert!(named(&on) && !named(&off));
-        assert!(voices_own(crate::sleep_asked::NAME));
-        let call = call(crate::sleep_asked::NAME);
-        assert_eq!(route(&on, &call.name), Route::Sleep);
-        assert_eq!(route(&off, &call.name), Route::Nobody);
-        assert_eq!(answer(&off, &call, 7, true), unavailable());
-        // Asked: the line, and the route is told a sleep was asked.
-        let asked = answer_inner(&on, &call, 70_001, true, None, None, true);
-        assert_eq!(asked.told, crate::sleep_asked::told());
-        assert!(asked.sleep);
     }
 
     /// #6543: the seen activity functions are declared and routed with their

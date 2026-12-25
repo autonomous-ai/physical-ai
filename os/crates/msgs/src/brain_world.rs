@@ -188,6 +188,9 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
+    /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<crate::TaskSignIn>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -236,6 +239,13 @@ pub enum LightOwner {
 }
 
 impl LightOwner {
+    /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
+    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
+    pub fn is_a_sign(source: &str) -> bool {
+        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+    }
+
     /// Whose a request is, by its claim's `source`. The one place that reads
     /// it: every other part takes `self.light`.
     pub fn of(source: &str) -> Self {
@@ -539,6 +549,8 @@ impl WorldView {
     pub const TIMERS: &str = "self.timers";
     /// The work under way and ended, and who asked for it (contract 0.184).
     pub const TASKS: &str = "self.tasks";
+    /// How far signing a person's computer in has come (contract 0.235).
+    pub const SIGN_IN: &str = "self.sign_in";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -552,6 +564,7 @@ impl WorldView {
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
+            Self::SIGN_IN,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))

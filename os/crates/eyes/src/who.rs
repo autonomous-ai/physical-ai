@@ -1975,7 +1975,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
 /// A face this tall, as a share of the picture's height, is someone at the
 /// lamp: people at it were 0.12 to 0.27 on lamp-4ace. Smaller faces are not
 /// recognised and not remembered.
-pub const NEAR_ENOUGH: f32 = 0.10;
+pub const NEAR_ENOUGH: f32 = pai_msgs::SOMEONE_TALL;
 
 /// The journal's line on each check (#3126): the best likeness and how many
 /// seconds ago the closest person's prints were added (#7424), then of
@@ -2108,8 +2108,7 @@ pub fn follow_near_new_id_on() -> bool {
     pai_env::var(FOLLOW_NEAR_NEW_ID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `PAI_SESSION_PERSON=on` on pai-eyes (the voice reads the
-/// same switch for its session person): a new near id follows the held face
+/// Off unless `PAI_SESSION_PERSON=on` on pai-eyes: a new near id follows the held face
 /// ([`Held::follow_near`]) only within [`FOLLOW_GAP`] of its last sighting,
 /// so a new face sitting down in the held person's place later is not taken
 /// for them (the memory owner's choice "B with 5s", 23 Nov). Off, any gap

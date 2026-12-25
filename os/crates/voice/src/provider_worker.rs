@@ -301,22 +301,6 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
     },
-    /// How much of the request's line held speech, by the coordinator's own
-    /// speech detector (the same caller, #9697 goal 2): its blocks of
-    /// [`pai_audio::BLOCK_MS`] scored 0.5 or more, the span from the first
-    /// of them to the line's last block, and their levels' middle and upper
-    /// tenth on the face's scale. Sent just before its End, and only with
-    /// that switch set, so a run without it sends what it always sent; the
-    /// second route's one rule reads it ([`crate::second_provider::same_caller`]),
-    /// and the Live route ignores it.
-    Voiced {
-        request: u64,
-        privacy_generation: u64,
-        blocks: u32,
-        span_ms: u32,
-        median: u8,
-        upper_tenth: u8,
-    },
     /// The request's line has gone quiet for a moment
     /// (`PAI_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
     /// the second route asks its speech to text for the words so far, the
@@ -393,6 +377,8 @@ pub enum ProviderInput {
         session: u64,
         privacy_generation: u64,
         name: String,
+        /// It answers what a person said; a remark answers nobody.
+        answers: bool,
     },
 }
 /// Device monotonic microseconds on an explicitly instrumented second-route turn.
@@ -490,15 +476,21 @@ pub enum ProviderOutput {
         request: u64,
         key: String,
     },
+    /// The newest of the lines that are for the lamp and wait for the mind's
+    /// answer, which it gives to them together: the lamp thinks while there is
+    /// one, with no turn open for it.
+    AnswersOwed {
+        newest: Option<u64>,
+    },
+    /// Nobody will answer the line kept as `line`: the mind that had it is
+    /// gone, or was never told its words. The lamp says so in a turn of its
+    /// own.
+    AnswerLost {
+        line: String,
+    },
     /// The second route answered `request` as a stop said over, or just
     /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`).
     StopAnswered {
-        request: u64,
-    },
-    /// The model called `go_to_sleep` for `request` and was told the line
-    /// to say (#3748, [`crate::sleep_asked`]): the coordinator asks the
-    /// sleep once that turn has played.
-    SleepAsked {
         request: u64,
     },
     /// A made skill was run now for `request`, as its owner asked by voice

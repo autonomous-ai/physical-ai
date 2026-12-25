@@ -965,8 +965,7 @@ skill's `[stop]` function, `wellbeing_nudges`, and `stay_plugged_in` with
 the unplug skill are named there too, which `use_skill`'s lines keep whole
 first, [tools.md](tools.md)), and
 the voice cuts the other skills' functions, the last first, after the
-second route's fetch and time elsewhere and `reports_state` (with
-`PAI_REPORTS=on`) and before its weather and its search (`tools::uncut`,
+second route's fetch and time elsewhere and before its weather and its search (`tools::uncut`,
 `worker::chat_cut`). With `PAI_USE_SKILL=on`, on in the product since
 #2826, `use_skill` carries the core skills and is never cut either (#2644),
 and the skills are that one function however many are installed. The lamp's own and core skills'
@@ -1106,26 +1105,18 @@ change asked aloud (skill `wifi`) and pai-cloud's setup note in the
 person's language (skill `onboarding-app`). On
 lamp-74ff on 26 Nov, 20 turns into a game, the Stuffy air skill's remark
 came in a pause, 29 s after the person's last line. A held say stays
-waiting and is told nothing, as a say waiting for its quiet is, and **its
-life is paused while it is held** (the P1 on #9078: Stuffy air names no
-`expires`, so its line, asked 5 s after a talk with the 30 s default,
-expired 25 s before the minute was over and was never said, and its rearm
-then spent the whole stuffy spell). Let go, it has the life it had left as
-the hold caught it, its expiry put later by the time held; a new talk
-before it is begun pauses it again. So it is `begun` once the minute is
-over, or `expired` once that life runs out after it, the one answer
-pai-skills reads as unsaid. Held or not, a say waits at most an hour from
-when it was asked (`say::LONGEST_EXPIRY_MS`, the longest `expires`), or
-until its asker's own `start_before_us` if that is sooner: past it, it is
-`expired` even while held. A say no talk holds (the switch off, priority 8,
-what a person asked for, or no talk) expires at its own `expires`, as
-before. pai-skills waits for the voice's own answer as long as the voice
-may keep a say waiting (`SAY_BEGUN_WITHIN`, the hour and 180 s more), and,
-once the say is begun, 180 s a line, as before (`SAY_TIMEOUT`). It used to
-give up after 180 s before `begun` too: a say held through a long talk
-would then be counted unsaid by its run, while the voice, which a closed
-connection does not stop, still said it. No shipped skill's `expires` is
-over 180 s, so with the switch off nothing changes for them. The
+waiting and is told nothing, as a say waiting for its quiet is, but **only
+as long as its asker gave it**: its `expires` is the one time that counts,
+held or not, and past it the say is `expired`, the one answer pai-skills
+reads as unsaid. Until 25 Dec 2026 the voice paused that time while it
+held a say, up to an hour. An asker that counts on its own time asks again
+after it, so each ask was kept through the talk and all were said after it:
+one line eight times in ten minutes, on a lamp. So a skill whose line is
+good for longer than the 30 s default says so itself: Stuffy air, Dusty
+air, Room humidity and Room temperature give `expires = "10m"`, the ten minutes of their own `wait`. pai-skills
+waits for the voice's own answer as long as the voice may keep a say waiting
+(`SAY_BEGUN_WITHIN`, the longest `expires`, an hour, and 180 s more), and,
+once the say is begun, 180 s a line, as before (`SAY_TIMEOUT`). The
 journal says `the skill NAME's say waits out a talk` once as it is first
 held, and once more as it leaves the queue (the record's `skill_say_held`
 and `skill_say_held_ended`, the latter with `begun`, `why` and the talk's
@@ -1146,11 +1137,9 @@ still waiting as a run ends (a mute, sleep) goes with the run, `dropped`,
 as below, with no such line. Tests:
 `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
 `say::tests::a_skills_worded_say_holds_no_say_after_it` and the others
-beside them; for a held say's life,
-`say::tests::a_held_say_with_its_default_life_is_begun_as_the_hold_lets_it_go`,
-`a_say_asked_in_a_long_talk_keeps_its_life_and_is_begun_after_it`,
-`a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out`,
-`a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk` and
+beside them; for how long a held say waits,
+`say::tests::a_held_say_waits_only_as_long_as_its_asker_gave_it`,
+`a_line_asked_again_through_a_long_talk_is_said_once_after_it` and
 `a_say_no_talk_holds_expires_at_its_own_expiry_as_before`, and pai-skills'
 `a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`; for a
 held say let go never begun,
@@ -1163,7 +1152,7 @@ held say let go never begun,
 voice's loop
 `a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop`,
 `the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`,
-`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`
+`stuffy_airs_line_is_said_a_minute_after_the_talk_through_the_loop`
 and `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 The same switch, with `PAI_AIR_FACTS=on` beside it, lets the Stuffy air
 skill's own line said whole count as the air's note told to the model, for
@@ -1718,11 +1707,7 @@ camera, so I can't take photos…" with `calls=none`.
 - **While the lamp waits for an answer, the model reads the line:** when
   the lamp's newest words asked something (`remarks::lamp_asked`), or a
   read-back, a confirm or a held yes of any kind waits (a keep or a
-  forget, a setup face save, a face rename, a face added from a photo
-  asked about and not yet answered (`photo_faces::is_ask`: the worker marks
-  the ask's written turn and holds its yes for
-  `photo_faces::ANSWER_WITHIN`, 120 s, until `photo_face_yes` or
-  `photo_face_no` is called, however much the lamp said after it), a
+  forget, a setup face save, a face rename, a
   skill's write or task yes, a made skill's clash, an agent task waiting for `confirm_agent_task`, the
   voice's own mail send or a skill run's held write waiting for its
   send), no line is read for a skill by its name or its asks
@@ -10134,44 +10119,6 @@ made skill is refused at install.
    quiet"): its runs are the light's, volume's and Schedule's own, and
    widening them is not part of this.
 
-   **Only on a line said to the lamp** (#7448; the first builder at 20:55
-   on 17 Nov). A said start needs one of three: the lamp's name in the
-   line; a face in view seen speaking it; or a conversation going on with
-   a face in view. On lamp-9adf (17 Nov, #7448's row, request 18) "Ugh, I
-   am so busy today, nothing but meetings.", said with nobody in view
-   about 35 s after a said line, was let out only as the conversation
-   going on and turned the busy light on. So, on the second route, a line
-   let out only as the conversation going on (no name, no words calling
-   the lamp, no face turned to it, not said close to it;
-   `Attention::played_only_as_going_on`), an answer to the lamp's question
-   among them (`Attention::played_as_going_on_to_its_question`; lamp-9adf,
-   18 Nov at 07:37, request 10: "Honestly, I'm so busy this week, it never
-   stops.", with nobody in view, after the lamp's question, turned the busy
-   light on), with no face seen speaking it (`Heeding::going_on_unseen`) starts no said start unless a
-   face is in the eyes' newest look as the call comes
-   (`Heeding::holds_said_start`, `bus_out::faces_in_view`; no eyes, or the
-   camera closed, is no face). So too a line let out as a short word said
-   to the lamp, a short sound said close to it, or a question about its
-   own work, with no call of its own (no name, no tap, no words calling
-   it; `Attention::played_on_no_call`, `worker::unseen_line`; the first
-   builder at 00:53 on 18 Nov): none shows it was said to the lamp, so a
-   short skill name said near it is talk only. The first line after the
-   lamp's own news answers it, and keeps its start. A call of such a skill, itself or through
-   `use_skill` (`tools::starts_said`, by its card's `SAID_TO_YOU`; never a
-   question about a skill), is then held as a call the rule holds
-   (`Engine::holding_said_starts`): not run, and the model is told it was
-   not done (`schedule_holds::HELD`); it may still answer in words. A line
-   let out for its own sign (its name, a face turned to the lamp, a reply
-   to its news) is not held, so "Lamp,
-   I'm busy." from across the room still starts it. Structural only: no
-   word of the line is matched. With the switch off nothing is installed
-   and nothing changes. Tests:
-   `a_said_start_is_held_on_a_line_only_going_on_with_no_face`,
-   `a_said_start_is_held_on_an_answer_to_the_lamps_question_with_no_face`,
-   `a_said_start_is_held_on_a_short_word_or_a_sound_said_close_with_no_name`,
-   `a_said_start_is_held_on_a_question_about_its_work_and_kept_after_its_news`,
-   `a_held_said_start_is_not_run_and_the_model_is_told_so`,
-   `a_said_start_is_found_by_its_card_itself_or_through_use_skill`.
 4. **Said back exactly as it does** (`Said::said_back`): "When you tell me
    you're busy, I'll turn red." (" at level N" before the stop when a
    level was asked), and it goes on at once, as a made skill does, with

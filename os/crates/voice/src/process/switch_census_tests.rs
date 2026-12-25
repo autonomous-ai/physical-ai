@@ -85,14 +85,9 @@ const NOT_PASSED: &[(&str, &str)] = &[
     ),
     ("PAI_NAMES", "the coordinator's, given as an argument"),
     ("PAI_USE_SKILL", "the coordinator's, given as an argument"),
-    ("PAI_REPORTS", "the coordinator's, given as an argument"),
     (
         "PAI_DEVICES",
         "the coordinator's, given as an argument (--devices, #7470)",
-    ),
-    (
-        "PAI_SLEEP_ASKED",
-        "the coordinator's, given as an argument (--sleep-asked, #3748)",
     ),
     (
         "PAI_SEEN_POSTURE",

@@ -109,7 +109,8 @@ pub fn cause_name(cause: Cause) -> &'static str {
 }
 
 /// A failed step's wait before the next, doubling while failures run, so a relay that refuses
-/// or is down isn't asked once a second.
+/// or is down isn't asked once a second. It ends as the talk's model answers
+/// ([`Fresh::model_answered`]).
 pub const FAILED_WAIT: Duration = Duration::from_secs(5);
 /// The longest wait after failures in a row.
 pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
@@ -266,6 +267,9 @@ pub struct Fresh {
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
     /// while there is room, never a change.
     pub found: Vec<crate::lookup::Found>,
+    /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
+    /// a model is open again.
+    pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -566,19 +570,20 @@ pub struct Entry {
     pub times: usize,
     /// What its record did, as the model wrote it.
     pub actions: Vec<(record::Kind, String)>,
-    /// The record of the newest of them, whole.
+    /// The record of the newest of them, whole: for the page of the day alone ([`Conversation::summary_ask`]).
     pub answer: String,
+    /// That record's own notes, which come back at the next step ([`Conversation::ask`]).
+    pub notes: String,
 }
 
 impl Entry {
     /// A step begun at `at_us`, told it was `when`, that answered `answer`.
     pub fn new(at_us: u64, when: &str, answer: String) -> Self {
-        let actions = record::parse(&answer).map_or_else(
-            |_| Vec::new(),
+        let (actions, notes) = record::parse(&answer).map_or_else(
+            |_| (Vec::new(), String::new()),
             |record| {
-                (record.actions.into_iter())
-                    .map(|act| (act.kind, act.what))
-                    .collect()
+                let acts = record.actions.into_iter().map(|act| (act.kind, act.what));
+                (acts.collect(), record.answers.notes)
             },
         );
         Self {
@@ -587,6 +592,7 @@ impl Entry {
             times: 1,
             actions,
             answer,
+            notes,
         }
     }
 
@@ -632,13 +638,27 @@ impl Conversation {
         }
     }
 
-    /// The request for a step: the opening with the day so far, `history` (each entry's words and its
-    /// record), then the whole new moment.
+    /// The request for a step: the opening with the day so far, `history` as what came and what the lamp
+    /// did, then the newest entry with the last step's notes, and the whole new moment. None of its own
+    /// records is sent back: the model writes again what it sees it wrote, a quiet step or an act alike
+    /// (855 steps with one thought, then one act in 73 of 90; core-loop-m2's counts, 25 Dec, #12964).
     pub fn ask(&self, history: &[(String, String)], moment: &str) -> Ask {
         let mut messages = vec![json!({"role": "system", "content": self.system()})];
-        for (line, answer) in history {
-            messages.push(json!({"role": "user", "content": line}));
-            messages.push(json!({"role": "assistant", "content": answer}));
+        // The entries before the newest stay as they are from step to step, in a message of their own:
+        // the service needn't read them anew, nor the day's record keep them again.
+        if let Some(((newest, _), before)) = history.split_last() {
+            let before: Vec<&str> = before.iter().map(|(line, _)| line.as_str()).collect();
+            if !before.is_empty() {
+                let past = format!("Your time so far, oldest first:\n{}", before.join("\n"));
+                messages.push(json!({"role": "user", "content": past}));
+            }
+            let mut last = newest.clone();
+            let notes = self.newest().map_or("", |entry| entry.notes.trim());
+            if !notes.is_empty() {
+                let words = notes.replace('"', "'").replace(['\n', '\r'], " ");
+                last.push_str(&format!("\nYour notes from your last step: \"{words}\""));
+            }
+            messages.push(json!({"role": "user", "content": last}));
         }
         messages.push(json!({"role": "user", "content": moment}));
         Ask {
@@ -670,6 +690,7 @@ impl Conversation {
             last.when.1 = step.when.1;
             last.times += 1;
             last.answer = step.answer;
+            last.notes = step.notes;
             return;
         }
         self.history.push(step);
@@ -929,6 +950,8 @@ pub struct Stream {
     run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
+    /// When the talk's model last answered ([`Fresh::model_answered`]).
+    model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
     /// Failed steps in a row, for [`failed_wait`].
@@ -1068,6 +1091,7 @@ impl Stream {
             next_id: 1,
             run: String::new(),
             due_us: None,
+            model_answered_us: None,
             pending: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
@@ -1585,7 +1609,7 @@ impl Stream {
     }
 
     /// The history as it is sent: each entry's words, what had happened by then since the one before
-    /// it, and its record. An entry says the time and not how long ago, so it reads the same at the
+    /// it, and its record, which only the page of the day is made from. An entry says the time and not how long ago, so it reads the same at the
     /// next step: the service needn't read it anew, nor the day's record keep it again.
     pub fn history(&self) -> Vec<(String, String)> {
         let mut after_us = None;
@@ -1593,7 +1617,9 @@ impl Stream {
         for entry in &self.conversation.history {
             let mut text = entry.words();
             let happened = self.happened(after_us, entry.until_us, "answered them");
-            if happened.is_empty() {
+            if happened.is_empty() && entry.actions.is_empty() {
+                text.push_str(" nothing new, and you did nothing.");
+            } else if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
             for (_, what) in happened {
@@ -1926,6 +1952,11 @@ impl Stream {
             self.carried_us = None;
         }
         self.keep_to_room();
+        if fresh.model_answered {
+            self.model_answered_us = Some(now_us);
+            // Whatever wait a failed step left is over.
+            self.due_us = None;
+        }
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
             self.called.push((line, called));
@@ -2320,15 +2351,14 @@ impl Stream {
             }
             let failed = matches!(out.last(), Some(Out::Failed(..)));
             self.failures = if failed { self.failures + 1 } else { 0 };
-            self.due_us = Some(
-                now_us
-                    + if failed {
-                        failed_wait(self.failures)
-                    } else {
-                        Duration::ZERO
-                    }
-                    .as_micros() as u64,
-            );
+            // Not when the talk's model answered since this step began: the way is open again.
+            let open = self.model_answered_us.is_some_and(|at| at > running.at_us);
+            let wait = if failed && !open {
+                failed_wait(self.failures)
+            } else {
+                Duration::ZERO
+            };
+            self.due_us = Some(now_us + wait.as_micros() as u64);
         }
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.

@@ -12,6 +12,8 @@ import os
 import re
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -33,6 +35,8 @@ SIM = """#!/bin/sh
 case "$1" in
 scene-clock) echo "$*" > "$2/clock-args"; echo "1 2" > "$2/scene-clock"; exit 0 ;;
 run) echo "$*" > "$2/run-args"; env > "$2/run-env"
+     # A program of its own beside it, and the bus: what a cut has to end, and to put away.
+     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; sleep 600 & echo "$!" >> "$2/parts"; }
      [ -n "$STUB_SIM_EXITS" ] && { echo "cannot listen on 127.0.0.1:7731: Address already in use" >&2; exit 1; }
      [ -n "$STUB_NO_LINE" ] || echo "pai-bus: built for the virtual lamp (sim-paths): a stand-in"
      exec sleep 600 ;;
@@ -111,7 +115,7 @@ class Table(unittest.TestCase):
 
     def test_every_scene_file_and_model_exists(self):
         for name, spec in runner.SCENES.items():
-            self.assertTrue(os.path.isfile(os.path.join(runner.SCENE_FILES, spec["file"])), name)
+            self.assertTrue(spec.get("made") or os.path.isfile(os.path.join(runner.SCENE_FILES, spec["file"])), name)
             for part in spec["run"]:
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
@@ -259,6 +263,28 @@ class Runs(Bench):
                 with self.assertRaises(ProcessLookupError):
                     os.kill(int(pid), 0)
 
+    def test_a_scene_with_its_power_cut_plays_the_one_before_and_ends_every_program_of_that_lamp(self):
+        code, said = self.go("power-gone", STUB_PARTS="1")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        first = int(slurp(os.path.join(folder, "parts")).split()[0])
+        self.addCleanup(lambda: [os.kill(int(pid), 9) for pid in slurp(os.path.join(folder, "parts")).split()[1:]])
+        self.assertRaises(ProcessLookupError, os.kill, first, 0)
+        self.assertTrue(os.path.isdir(os.path.join(folder, "bus-before")) and os.path.isdir(os.path.join(folder, "bus")))
+        self.assertIn("power-gone.scene", slurp(os.path.join(folder, "scene-args")))
+        names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
+        self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
+
+    def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
+        code, said = self.go("made-timers", "--seed", "7")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        self.assertIn("number 7", slurp(os.path.join(folder, "made.scene")))
+        self.assertIn("made.scene", slurp(os.path.join(folder, "scene-args")))
+        self.assertIn("--mind-script", slurp(os.path.join(folder, "run-args")))
+        self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
+        self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
+
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2)
@@ -298,6 +324,50 @@ class Runs(Bench):
                                 os.path.join(self.temp.name, "a" * 80)])
         self.assertEqual(code, 2)
         self.assertIn("too long", out.getvalue())
+
+
+class Counts(unittest.TestCase):
+    """count-plays.py, on folders as the plays leave them."""
+
+    def test_a_play_that_died_is_told_and_not_counted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, log in (("a", "CASE ok tea: told\nCASE bad soup: never set\nFAIL made-timers"), ("b", "CASE ok tea: told\nPASS made-timers"), ("c", None)):
+                os.makedirs(os.path.join(folder, name))
+                with open(os.path.join(folder, name, "check.log" if log else "sim.log"), "w") as out:
+                    out.write(log or "it died")
+            count = lambda planned: subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "count-plays.py"), folder,
+                                                    "--planned", str(planned)], capture_output=True, text=True).stdout
+            self.assertIn("made-timers: 2 of 3 right, in 2 play(s)", count(3))
+            self.assertIn("NO RESULT: 1 of 3 play(s)", count(3))
+            self.assertNotIn("NO RESULT", count(2))
+            self.assertNotIn("PLANNED", count(2))
+            self.assertIn("MORE PLAYS THAN PLANNED: 2, not 1", count(1))
+
+
+class Gone(unittest.TestCase):
+    """gone-play.py: what counts as cut in the middle of something."""
+
+    def test_only_what_was_going_on_was_cut_in_its_middle(self):
+        gone, s = load("gone_play", "gone-play.py"), 1_000_000
+        dances = lambda at, what="dance_529": (at * s, "act/now", {"head": {"now": {"what": what}, "waiting": []}})
+        story = lambda begun, ended, end="whole": {"at_us": begun * s, "ended_us": ended * s, "end": end, "answer": gone.STORY[:80]}
+        for state, asked, messages, shown in (
+                ("rest", [], [], True),
+                ("dance", [], [dances(99)], True),
+                ("dance", [], [dances(98), dances(99, None)], False),   # over just before
+                ("dance", [], [dances(90)], False),                      # too old to be known
+                ("dance", [], [dances(101)], False),                     # begun after it went
+                ("dance", [], [], False),
+                ("talk", [story(97, 104)], [], True),
+                ("talk", [story(97, 100, "broken")], [], True),
+                ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "speaking"})], True),
+                ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "resting"})], False),
+                ("into", [], [(99 * s, "voice/state", {"state": "speaking"})], False),   # it said something, and no story
+        ):
+            with self.subTest(state=state, asked=asked, messages=messages):
+                missing = gone.going_on(state, 100 * s, asked, messages)
+                self.assertEqual(missing is None, shown, missing)
+                self.assertTrue(shown or missing.endswith("nothing shown"))
 
 
 if __name__ == "__main__":

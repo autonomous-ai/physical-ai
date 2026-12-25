@@ -76,48 +76,7 @@ completes it. The service still believes it answered; whether that
 changes what it does next has not been looked at.
 
 A call for something to be done in a held request is answered and not run
-(row 6 below), with one exception: a call that withdraws the person's
-consent is done though its line is held (the first builder on #1722,
-16:44; #1683). The list is `DONE_THOUGH_HELD` in `attention.rs`, and today
-it holds only `reports_stop`. Such a call only reduces what leaves the lamp,
-never adds to it. Done for a colleague's line, it costs all that a stop
-does ([cloud.md](cloud.md), "The person's choice"):
-
-- every report waiting is deleted;
-- one `stopped` is sent;
-- sharing stays off until the person turns it back on in the app;
-- since the answer is held, nobody is told at the time: before #1880's
-  follow-up only the journal knew.
-
-If it were not done, a person who asks to stop sharing and is held would
-have to ask twice. The first builder ruled at 16:44 on the cost of one
-report not sent. Asked again at the real cost (Third's read of #1880,
-18:39), the first builder kept it at 18:44 and made it visible: the stop is
-kept by `pai-cloud` as the voice's, held, and when; the app's reports row
-shows it; and the voice says it only when asked about reports
-(`reports_state`, [tools.md](tools.md)), never unasked. Turning reports
-back on is the app's ([cloud.md](cloud.md), "The person's choice").
-
-The answer stays held: the model is told the call's result, and none of
-what it says after it is played. The room is told nothing of it, as of any
-held line: the call does not count as the lamp answering. The journal says
-`request N: reports_stop done though the answer was held (consent
-withdrawn)`. Every other call, the light, the volume, the schedule, memory,
-skills, stays held as before. A call that adds to what leaves the lamp is
-never put on the list.
-
-On the second route, with `PAI_REPORTS=on`, a held line is asked one
-round for a `reports_stop` (`attention::DONE_THOUGH_HELD`,
-[second-voice.md](second-voice.md)) only when its heard words name
-reports, sharing or sending: one of `report`, `reports`, `sharing`,
-`sending` or `data` as a whole word, in any case
-(`attention::HELD_ASKED_WORDS`, #1925). That is checked on the heard words
-before anything leaves the lamp, and the model decides on the line asked.
-Every other held line is sent nowhere, as without the switch: a held line
-is people in the room talking to each other (37 in 44 minutes on the first
-arm of 19 October), and asking each one would send it all out and pay a
-chat round for each. The journal says `a held line names reports: asked
-once`, with no words.
+(row 6 below).
 
 ## Where it gives way
 
@@ -281,45 +240,6 @@ did you keep that?", seen speaking with their own face, came back so and
 were held six times as said to someone it calls by name. Such a word is
 not counted as the lamp's call either: the line is judged as any line
 without the name (`a_spelling_one_letter_from_lamp_is_no_ones_name`).
-
-"One" joins them with `PAI_ONE_AS_LAMP=on` only (#4710; off by default,
-on in the product since 3 Nov, [switches.md](switches.md)). On lamp-3e83 on 2 Nov a tester's "Lamp, …"
-came back mostly as "One, …" ("One, how do I make a pour over coffee?",
-"One, what should I eat for lunch?") and each was held as said to someone it
-calls by name (`attention::ONE_STAND_INS`). With the switch "One" is
-nobody's name, but it is an everyday reply word, so it calls the lamp only
-as the line's first word past any greeting, set off by a comma, with at
-least three words after it (`attention::ONE_CALL_LEAST_WORDS`): none of the
-first three nor the last a number word or a figure, and not only "please"
-or "thanks" (`attention::opens_with_one`). A number further in belongs to
-the request ("One, set a timer for two minutes."). "One, what time is it?"
-calls; "Yes, one.", "I want one, please.", a bare "One." or "One,", "One,
-please.", short answers to "How many?" ("One, I think.", "One, maybe.",
-"One, no sugar.", "One, or maybe two."; Seventh's P2-1 on #4968), longer
-ones opening with a reply word (`attention::ONE_REPLY_OPENERS`: "maybe",
-"yeah", "yes", "yep", "no", "nope", "if", "or", "sure", "probably" and
-"perhaps"; "One, maybe a bit later.", "One, if that's okay."), "One,
-two, three, go!", "One more thing, …" and "Which one?" don't. Not "I": "One,
-I need a timer." calls. The rule's known residual: a longer ordinary reply
-opening with another word ("One, I think so too.", "One, I'm not sure.")
-still calls the lamp in a room not known to be busy. A second: a request
-opening with one of those reply openers ("One, no wait, turn it off.", "One,
-sure set it for ten.") is missed. "Just", "okay", "ok" and "actually" open
-ordinary calls ("One, just turn the light off.", "One, okay, what time is
-it?"), so they are no reply openers; the replies they open are held by the
-number or three-word rule ("One, just one please.", "One, okay."; Seventh's
-P2-1 on #4968, 01:46). A bare "One," cut at a pause is not carried as a call the way
-"Lynn," is (`written_for_the_name`, `only_the_name`): its call needs the
-words after the comma. And in a busy room "One," never shows the call by its
-text, as a stand-in never does there (`called_by_real_name`; Seventh's P2
-on #4953): the name heard, a face or a conversation going on still lets it
-out. Deepgram also
-wrote "Wang, …" and "Lung, …" there. They are people's names, so with the
-switch they are the lamp's only with the second sign a set-off name that is
-also a word needs (`NAMES_ALSO_WORDS`, below): a conversation with the lamp
-going on, in a room not known to be busy, with only one person at the lamp
-(`attention::STAND_INS_WITH_A_SIGN`). Nobody else is there to be called.
-Elsewhere they are names as before.
 
 Of the three rounds with no answer heard, the rule held one. In one the
 service sent the words of an answer ("Four. Easy one.") and no sound, the
@@ -660,7 +580,7 @@ What was changed, each behind a switch, 1 to 5 on lamp-4ace since 11:52 the same
 | 2 | When the room changes and no quiet moment comes, it is told inside the request being heard, beside what is said, as the name is; a request's name and room go as one note | `PAI_ROOM_FACTS=on`, as before |
 | 3 | In a busy room the name note is given only when the eyes' newest look, under two seconds old, has a face turned to the lamp (`humans/faces/tracked`, [eyes.md](eyes.md)); otherwise it is held and the journal says why | `PAI_NAME_NOTE_BUSY=face`, beside `PAI_NAME_NOTE=on` |
 | 4 | The model asks the lamp's clock for the time ([tools.md](tools.md), "`the_time`") | `PAI_CLOCK=on` |
-| 6 | The rule is decided at a call for something to be done, too, and a held request's call is answered and not run, except a call that withdraws consent, today only `reports_stop`, which is done though its answer stays held ("What happens to an answer that is held back", since `90c66e1bf`): at 11:57, with the busy form on, the model asked for the light during the table's talk and the light was switched on while the answer's sound was held. On the lamp since 12:10 (`46403ffbd`) | `PAI_ATTENTION=on` or `busy` |
+| 6 | The rule is decided at a call for something to be done, too, and a held request's call is answered and not run ("What happens to an answer that is held back", since `90c66e1bf`): at 11:57, with the busy form on, the model asked for the light during the table's talk and the light was switched on while the answer's sound was held. On the lamp since 12:10 (`46403ffbd`) | `PAI_ATTENTION=on` or `busy` |
 | 5 | The rule's busy form: in a busy room every answer is held, not only a new session's first two, unless a conversation with the lamp is going on, the text shows it was called, or the eyes' newest fresh look has someone turned to the lamp; the name heard in the sound counts only with someone turned to it | `PAI_ATTENTION=busy` in place of `on` |
 
 Against this meeting, by its records: with 1 the room would have been busy
@@ -1308,17 +1228,8 @@ lamp while facing someone else is still calling it.
 2 s for the old Policy's attention decision about the turn, on both routes. No
 unit ever switched it on, and the coordinator had long stopped passing the flag,
 so it went with the old Policy (the PM's "the voice only shrinks"). Brain v3's
-gate (`gate/hold`) and the mind's decisions take its place.
-
-What stays is the second route's own hearing rule for the schedule
-(`crate::schedule_holds`, `Heeding::holds_call`): on a line let out only as the
-conversation going on, a set is held; never a cancel or a move (#8840). A
-request's change runs whole or not at all across its chat rounds
-(`schedule_holds::Change`): a set the rule holds runs once a cancel or a move
-of the same request took its one away, and a cancel or a move after a held set
-of the same request is held too (lamp-52e6 at 16714, Fifth's gate, 29 Nov). A
-schedule call the rule holds ends its request once the round's calls are
-answered: the model is asked nothing more, and the lamp says nothing.
+gate (`gate/hold`) and the mind's decisions take its place. The voice holds no
+schedule call.
 
 ## The lamp speaks when spoken to (#829, step 2)
 
@@ -1586,27 +1497,6 @@ cases are now that person's, with the switch:
   quiet room.
 The lamp's name still lets the answer out in both. Any timer or reminder
 it would set is held with it, before the Policy's hold (#1054) is asked.
-
-With `PAI_ONE_AS_LAMP=on` (#4710), a line that mostly repeats the one held
-as said to someone by name is its speaker trying again, not that someone's
-reply, and is judged on its own (`attention::retries`). Each line's words
-are read lower case, split as `called` splits them, without the opening word
-set off as a name ("One,", "Wang,", "Daniel,", "Yes,"; past a greeting) and
-without fillers (`RETRY_FILLERS`: um, uh, oh, hey, hello, okay, so, well, …).
-It is a retry when at least 6 in 10 of the held line's words, and at least
-3, are in it, and only when the held line opens with a word Deepgram writes
-for the lamp's name, set off ("One,", "Wang,", "Lung,";
-`ONE_STAND_INS`, `STAND_INS_WITH_A_SIGN`). After a real name a reply echoes
-a short question: "I can send you the file." after "Daniel, can you send me
-the file?" and "Yes, I'm coming to the meeting." after "Daniel, are you
-coming to the meeting?" stay Daniel's (Seventh's P2 on #4953). A line in
-unspaced Japanese, Chinese or Korean is one word as split here, so it is
-never a retry, and is judged as before. On lamp-3e83 on 2 Nov, "One, how do I make for over coffee?"
-after "One, how do I make a pour over coffee?" (6 of 8) and "How much is
-100 US dollars in Vietnamese dump?" after "One, how much is, 100 US dollars
-in Vietnamese loan?" (7 of 8) were held as replies. A different reply, "Yes,
-I can." or "Sure, tomorrow." after "Daniel, are you coming to the meeting at
-two?", shares fewer and is held as before. Off, every line is as before.
 
 And one from 06:07 (#918, the first builder at 06:15): in the two-person
 scene, Daniel asked "Hey Lamp, how much is one hundred dollars in euros?"
@@ -1903,22 +1793,7 @@ line's start is the one at its own start
 (`Attention::start_said_to_a_person`). In a cut line of two words or
 fewer the word may be bare ("Ma'am could"), but only for the line after
 it: the cut line itself, a longer one and a whole line still need the
-comma. A line joined with the one it cut short is read on the
-joined words. Words cut short are also never answered in a held line's
-place (second-voice.md, "Words cut short by the next line") when they
-open with a word said to a person ("Ma'am could", bare in two words or
-fewer, as above) or the held line does ("Sir, what time is this?") and
-they don't call the lamp
-(`attention::called`: "Lamp, what time is it in London?" cut by "Sir, …"
-is still answered): they are let go, and the journal says
-`request N's words, cut short, are let go: they or request M open with
-"ma'am", said to a person; their unplayed answers are not kept as the
-lamp's words (1 requests, PAI_NAME_SAID_TO_A_PERSON)`, and those answers
-leave the thread (`Engine::unsaying_joined`), so they open no conversation
-(`second_provider::cut_said_to_a_person`, #3945's c0a4 run 2 on 29 Oct: a
-cut "Ma'am, could … you pass me the salt", let out as a conversation going
-on, was answered in place of a held "Sir, what time is this?"). Words cut
-short and joined into a line let out are left as they were. Lamp
+comma. Lamp
 check on c0a4 (28 Oct, a person speaking, turned away): the one "Ma'am, …"
 pai-name heard as the name (1.00, begun 0.9 s in) was held, the other
 "Ma'am, …" lines had no hearing and were left alone; "Lamp, what time is it in

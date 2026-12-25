@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
-    SkillsChanged, TasksRequest, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
+    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went,
+    WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -321,6 +321,27 @@ fn event_told(event: &WorldEvent) -> String {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
     }
+}
+/// Keeps which line a decision answers, and its asks, when no record may have its words: the line the
+/// lamp says then names one of them.
+fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<String>) {
+    if decision.withheld.is_some() {
+        secrets.extend(std::iter::once(decision.cause_id).chain(decision.says));
+        while secrets.len() > MOST_AT_ONCE {
+            secrets.pop_front();
+        }
+    }
+}
+
+/// What is new in `now` beside `was`, the sign-in told before: each step of each one once.
+fn sign_in_told(was: &TaskSignIn, now: &TaskSignIn) -> Option<String> {
+    let same = (was.id, was.stands) == (now.id, now.stands);
+    (!same).then(|| pai_mind::sign_in::news(now)).flatten()
+}
+
+/// Whether `line` is of such a decision: it answers its line, or is one of its asks.
+fn is_secret(line: &SaidLine, secrets: &std::collections::VecDeque<String>) -> bool {
+    (line.answers.iter().chain(&line.ask)).any(|of| secrets.contains(of))
 }
 
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
@@ -673,9 +694,16 @@ fn run(args: Args) -> Result<(), String> {
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
+    // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
+    // And which of the lamp's words no record may have, told before they are heard (0.235).
+    let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
+    let mut secrets = std::collections::VecDeque::<String>::new();
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
+    // How far signing a person's computer in is: each change told once, as the end of their work is.
+    let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
+    let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     let mut out = bus
@@ -835,6 +863,16 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.judged(verdict);
                 }
             }
+            // The lamp's lines are read before the decisions, so the one of each line is among them.
+            let lines_said = take(&mut said);
+            for message in take(&mut decisions) {
+                if let Ok(decision) = message.parse::<MindDecision>()
+                    && decision.check().is_ok()
+                {
+                    fresh.model_answered |= decision.model_answered();
+                    secret_told(decision, &mut secrets);
+                }
+            }
             fresh.did.append(&mut not_sent);
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
@@ -847,11 +885,23 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
                 fresh.found.push(found);
             }
-            for message in take(&mut said) {
+            for message in take(&mut sign_ins) {
+                if let Ok(now) = message.parse::<TaskSignIn>()
+                    && now.check().is_ok()
+                {
+                    fresh.own.extend(sign_in_told(&sign_in, &now));
+                    sign_in = now;
+                }
+            }
+            for message in lines_said {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
                     && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
                 {
+                    let mut line = line;
+                    if is_secret(&line, &secrets) {
+                        line.text = pai_mind::sign_in::UNTOLD.to_owned();
+                    }
                     fresh.said.push(stream::Said::told(&line, now));
                 }
             }
@@ -1228,6 +1278,43 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
+    /// end; the topic says the same again each time it is read.
+    #[test]
+    fn a_sign_ins_change_is_told_once() {
+        let at = |stands: &str| -> TaskSignIn {
+            serde_json::from_value(serde_json::json!({"stands": stands, "id": 7, "since_us": 9}))
+                .unwrap()
+        };
+        let told = |was: &str, now: &str| sign_in_told(&at(was), &at(now));
+        assert!(told("code", "asking").unwrap().contains("talk: sign_in"));
+        assert_eq!(told("asking", "asking"), None);
+        assert_eq!(told("starting", "code"), None);
+        assert!(told("answered", "done").unwrap().contains("connected"));
+    }
+
+    /// The lamp's line is known for one no record may have by the line it answers, or by its own ask,
+    /// as the decision told them; any other answer's isn't.
+    #[test]
+    fn a_line_with_a_sign_ins_code_is_known_by_its_decision() {
+        let decision = |id: &str, withheld: Option<&str>| -> MindDecision {
+            let told = serde_json::json!({"id": id, "cause": "line", "cause_id": format!("{id}-line"),
+                "said": true, "says": [format!("{id}-say")], "withheld": withheld});
+            serde_json::from_value(told).unwrap()
+        };
+        let mut secrets = std::collections::VecDeque::new();
+        secret_told(decision("d-1", None), &mut secrets);
+        secret_told(decision("d-2", Some("sign_in")), &mut secrets);
+        let line = |by: &str, of: &str| -> SaidLine {
+            let mut said = serde_json::json!({"text": "1 2 3 4", "by": "lamp", "source": "reply"});
+            said[by] = serde_json::json!(of);
+            serde_json::from_value(said).unwrap()
+        };
+        assert!(is_secret(&line("answers", "d-2-line"), &secrets));
+        assert!(is_secret(&line("ask", "d-2-say"), &secrets));
+        assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
+    }
 
     /// The voice says a line again to a `pai-call` that came back: the model is
     /// told once of what the person said once.

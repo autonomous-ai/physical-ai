@@ -139,8 +139,8 @@ does any other end of that conversation (a fault, a stop): the camera closes
 on the mute, not 1.0 to 1.5 s after it (#1802). The no is a datagram to the
 eyes' subscriber that the voice never waits on, said at once and again twice,
 10 ms apart, from a thread of the voice's own, so one lost on a full queue
-still closes the camera at once; anything the voice says meanwhile (a yes, a
-receipt's ask) stops the repeats, so no no ever follows a newer yes. With no
+still closes the camera at once; a yes said meanwhile
+stops the repeats, so no no ever follows a newer yes. With no
 eyes listening it is nothing. The journal marks it with `pai-voice: the eyes are
 told no at once: software mute` (or `head sleep`, `physical mute (privacy
 event)`, `physical mute (privacy gate)`), and the eyes' own `pai-eyes:
@@ -150,8 +150,7 @@ as for its ears: the camera may look exactly while the microphone may
 listen.
 
 Until #10152 the grant came as datagrams on the eyes' own socket,
-`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`,
-`{"close_receipt":N}`), under the same check; the owner's strict rule puts
+`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`), under the same check; the owner's strict rule puts
 all vision data on bus topics (#10152 c7726864919), so the socket is gone. A
 unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
@@ -173,7 +172,7 @@ datagram comes with its sender's pid and uid (`SCM_CREDENTIALS`,
 The sender's unit is read from its pid's cgroup when the datagram is read
 (`pai_bus::caller::unit_of`). A datagram from anyone else, or from a sender
 the kernel did not name, is passed over before it is parsed: it never
-opens, keeps or extends the camera, and asks for no close receipt. Each one
+opens, keeps, extends or closes the camera. Each one
 is counted (`Permit::refused`). The first from each sender (by unit and uid,
 up to 16 senders) is said once, by the bus in the eyes' journal, with
 numbers and a unit name only, never what it sent:
@@ -207,20 +206,6 @@ at `subs/` (with each yes, as the voice says one every 0.5 s) and the
 subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
-
-The voice may follow its no with a no that asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
-is shut, after the device's stop has
-returned and never while it is open, the eyes say so on `eyes/camera_closed`
-(`pai_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
-`PAI_BUS=on`): `released` is whether that last stop (STREAMOFF, buffers
-freed, file closed) returned without a fault; a camera not opened since the
-eyes started is released. An ask that comes while the camera is open waits
-for the next close. The eyes hold one ask at a time: a second ask before the
-first is answered replaces it, and the first is never answered. Only the setup
-walk ever asked for one; nothing asks since it went. The publisher is kept alive on every turn of the
-eyes' loop, camera open or shut (before, the looks kept only the faces'
-alive, so with the camera open it lapsed), which is how the voice knows
-these eyes give receipts.
 
 This is a narrower arrangement than the camera worker described in
 [camera-runtime.md](camera-runtime.md), which takes its permission from the
@@ -274,8 +259,8 @@ together after it)
 (`pace::tests`).
 
 **The camera still closes at once.** The sleep is the camera grant's own
-wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
-receipt's ask), on `voice/camera_permit`, the one way a grant comes, ends
+wait (`permit::Permit::wait`). Any grant the voice gives (a yes or a
+no), on `voice/camera_permit`, the one way a grant comes, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
 it is heard, not at the sleep's end; and the sleep never outlasts the
 permission (`permit::Permit::remaining`), so one that runs out (the voice
@@ -1900,7 +1885,9 @@ this room" until someone asks to be recognised.
   | `remember` with `one_face` | the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.202) |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
-  | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
+  | `photo_here` | the voice; pai-act | whether to ask, and whose answer it is |
+  | `photo_asked` | the voice | it asks the person at the lamp |
+  | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.268) |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
@@ -2318,6 +2305,37 @@ name it no longer either, so its row in `paths.tsv` is `moved`.
     (bus.md "On a developer's machine"), so `--faces=who` remembers faces
     for the voice on both. The kit's stand-in (`--kit` without `who`)
     answers `eyes/who` on the bus too, knowing nobody.
+
+### A face half out of the picture
+
+The detector boxes what it sees: a face cut by the picture's side has a box
+cut there too, before the eyes ever clamp it, and that box's middle is nearer
+the picture's than the person is. Builder 4 found the lamp stopping 9 to 12
+degrees short of somebody who called from the side (#12964). What the side
+doesn't cut is the face's height, and a face that tall has a known width. So
+`Face::middle_across` (`pai-msgs`) takes the box's inner side and half that
+width, where a face so tall has no room left in the picture. The width by the
+height is 0.755, the middle one of 420 people's whole faces.
+
+Measured on 419 other people (HaGRID and COCO photos, each put 0 to 60% past
+either side of a 320 by 240 picture, at a tenth, a fifth and a third of its
+height, YuNet in float on a Mac, on no lamp), within 3 degrees of where the
+whole face's middle is:
+
+| Outside | Found | By the box | By its height |
+|---|---|---|---|
+| none, well inside | 2,406 | 2,400 | 2,394 |
+| none, at the side | 2,369 | 2,363 | 2,348 |
+| 20% | 2,283 | 2,112 | 2,235 |
+| 30% | 2,145 | 1,303 | 2,086 |
+| 40% | 1,867 | 461 | 1,819 |
+| 50% | 1,243 | 102 | 1,171 |
+| 60% | 134 | 2 | 54 |
+
+Past half outside the detector rarely finds a face at all. The five marks were
+tried for the same: they scatter more on a turned face, and are 78 in 100 at
+half outside against 94. A face cut by the top or bottom is not judged here,
+and one cut on both sides keeps its box's middle.
 
 ### Held through a miss
 
@@ -3509,16 +3527,12 @@ the bus, `PAI_EYES_WHO_SOCKET` set; `crates/voice/src/photo_faces.rs`):
   again after a no, "I already asked, and you said no", and the yes after
   that was never taken. In another language, or for a name with a `"`, the
   model still says the question in its own words.
-- **Their spoken answer** calls `photo_face_yes` or `photo_face_no`. These
-  run in the provider's worker, a process apart from the coordinator that
-  asked, so they take the face from the eyes, the unconfirmed one
-  `photo_here` names now, and tell the eyes `photo_yes` or `photo_no` for it.
-  The eyes take a yes only for that face once it was asked (`not_asked`
-  otherwise), so no name has to cross processes (the reviewer on #1977,
-  22:50). Like the other
-  face functions, these are taken only from words heard at the lamp, never
-  a written or typed request. A yes for a face that has gone is
-  `not_here`, and the model is told nothing changed.
+- **Their spoken answer** is a line like any other. `pai-mind` answers it and
+  asks `pai-act` for `keep_photo_face {keep}` ([contract 0.268](contract/0.268.md),
+  `crates/act/src/own_face.rs`). `pai-act` asks the eyes `photo_here`, and sends
+  `photo_yes` or `photo_no` for the name they give, if they say it was asked
+  about. The eyes take a yes only for that face, here and asked
+  (`not_here`, `not_asked`). The lamp says it did it only once they did.
 - No answer is the eyes' to let go, at the meeting's end.
 
 **From the app:** pai-cloud's `faces.add_photo` sends the app's photo in

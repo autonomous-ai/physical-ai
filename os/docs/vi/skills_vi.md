@@ -5839,47 +5839,6 @@ chối khi cài.
    là của ánh sáng, âm lượng và Schedule, và mở rộng chúng không nằm trong
    thay đổi này.
 
-   **Chỉ với câu nói với đèn** (#7448; người xây dựng đầu tiên lúc 20:55
-   ngày 17/11). Một kỹ năng bắt đầu khi được nói cần một trong ba điều: tên
-   của đèn trong câu; một khuôn mặt trong tầm nhìn được thấy đang nói câu
-   đó; hoặc một cuộc trò chuyện đang diễn ra với một khuôn mặt trong tầm
-   nhìn. Trên lamp-9adf (17/11, lượt thử của #7448, yêu cầu 18) "Ugh, I am
-   so busy today, nothing but meetings.", nói khi không có ai trong tầm
-   nhìn khoảng 35 giây sau một câu nói với đèn, được cho qua chỉ như cuộc
-   trò chuyện đang diễn ra và đã bật đèn bận. Vì vậy, trên tuyến thứ hai,
-   một câu được cho qua chỉ như cuộc trò chuyện đang diễn ra (không có tên,
-   không có lời gọi đèn, không có khuôn mặt quay về đèn, không nói gần đèn,
-   `Attention::played_only_as_going_on`), kể cả câu trả lời câu hỏi của đèn
-   (`Attention::played_as_going_on_to_its_question`; lamp-9adf, 18/11 lúc
-   07:37, yêu cầu 10: "Honestly, I'm so busy this week, it never stops.",
-   khi không có ai trong tầm nhìn, sau câu hỏi của đèn, đã bật đèn bận), mà
-   không có khuôn mặt nào được thấy đang nói (`Heeding::going_on_unseen`)
-   không bắt đầu kỹ năng loại này, trừ khi có một khuôn mặt trong lần nhìn
-   mới nhất của mắt lúc lời gọi đến (`Heeding::holds_said_start`,
-   `bus_out::faces_in_view`; không có mắt, hoặc camera đóng, là không có
-   khuôn mặt). Câu được cho qua như một từ ngắn nói với đèn, một âm thanh
-   ngắn nói gần đèn, hoặc một câu hỏi về việc của chính đèn, mà không có
-   lời gọi riêng (không có tên, không chạm, không có lời gọi đèn;
-   `Attention::played_on_no_call`, người xây dựng đầu tiên lúc 00:53 ngày
-   18/11) cũng vậy: không điều nào cho thấy câu đó nói với đèn, nên một tên
-   kỹ năng ngắn nói gần đèn chỉ là lời nói. Câu đầu tiên sau tin của chính
-   đèn là trả lời nó, và vẫn bắt đầu kỹ năng (`worker::unseen_line`). Khi
-   đó lời gọi kỹ năng đó, trực tiếp hoặc qua `use_skill`
-   (`tools::starts_said`, theo `SAID_TO_YOU` trong thẻ của nó; không bao
-   giờ là câu hỏi về một kỹ năng), bị giữ như một lời gọi mà quy tắc giữ
-   (`Engine::holding_said_starts`): không chạy, và mô hình được báo là chưa
-   làm (`schedule_holds::HELD`); nó vẫn có thể trả lời bằng lời. Một câu được
-   cho qua vì dấu hiệu riêng của nó (tên của đèn, khuôn mặt quay về đèn,
-   trả lời tin của đèn) không bị giữ, nên "Lamp, I'm
-   busy." từ bên kia phòng vẫn bắt đầu nó. Chỉ dựa trên cấu trúc: không từ
-   nào của câu được so khớp. Khi tắt công tắc, không gì được cài và không
-   gì thay đổi. Kiểm thử:
-   `a_said_start_is_held_on_a_line_only_going_on_with_no_face`,
-   `a_said_start_is_held_on_an_answer_to_the_lamps_question_with_no_face`,
-   `a_said_start_is_held_on_a_short_word_or_a_sound_said_close_with_no_name`,
-   `a_said_start_is_held_on_a_question_about_its_work_and_kept_after_its_news`,
-   `a_held_said_start_is_not_run_and_the_model_is_told_so`,
-   `a_said_start_is_found_by_its_card_itself_or_through_use_skill`.
 4. **Nói lại đúng điều nó làm** (`Said::said_back`): "When you tell me
    you're busy, I'll turn red." (thêm " at level N" trước dấu chấm khi có
    yêu cầu mức sáng), rồi nó được bật ngay như một kỹ năng tự tạo, với
@@ -7158,28 +7117,19 @@ ngày 26/11, sau 20 lượt của một trò chơi, câu của kỹ năng Stuffy
 một quãng nghỉ, 29 s sau câu cuối của người.
 
 Một câu bị giữ vẫn chờ và không được báo gì, như một câu đang chờ khoảng yên
-lặng, và **thời hạn của nó được tạm dừng trong lúc bị giữ** (P1 trên #9078:
-Stuffy air không đặt `expires`, nên câu của nó, được hỏi 5 s sau cuộc trò
-chuyện với thời hạn mặc định 30 s, hết hạn 25 s trước khi hết phút và không
-bao giờ được nói, rồi `rearm` của nó tiêu hết cả đợt không khí ngột ngạt).
-Khi được thả, nó còn đúng phần thời hạn còn lại lúc lần giữ bắt đầu giữ nó,
-hạn của nó lùi lại đúng bằng thời gian bị giữ; một cuộc trò chuyện mới trước
-khi nó được bắt đầu lại tạm dừng nó lần nữa. Vì vậy nó được `begun` khi hết
-phút, hoặc `expired` khi phần thời hạn còn lại đó hết sau phút ấy, câu trả
-lời duy nhất mà pai-skills đọc là chưa nói. Dù bị giữ hay không, một câu
-chờ nhiều nhất một giờ kể từ lúc được hỏi (`say::LONGEST_EXPIRY_MS`,
-`expires` dài nhất), hoặc tới `start_before_us` của chính người hỏi nếu mốc
-đó sớm hơn: quá mốc đó nó `expired` kể cả khi đang bị giữ. Một câu không bị
-cuộc trò chuyện nào giữ (công tắc tắt, độ ưu tiên 8, điều người đã hỏi, hoặc
-không có cuộc trò chuyện) hết hạn ở `expires` của chính nó, như trước.
+lặng, nhưng **chỉ lâu bằng thời gian mà người hỏi đã cho nó**: `expires` của nó
+là thời hạn duy nhất được tính, dù bị giữ hay không, và quá mốc đó nó
+`expired`, câu trả lời duy nhất mà pai-skills đọc là chưa nói. Cho tới
+25/12/2026 giọng nói tạm dừng thời hạn đó trong lúc giữ, tới một giờ. Người
+hỏi tính theo thời hạn của chính mình sẽ hỏi lại sau đó, nên mỗi lần hỏi đều
+được giữ suốt cuộc trò chuyện và tất cả được nói sau nó: một câu nói tám lần
+trong mười phút, trên một chiếc đèn. Vì vậy kỹ năng nào có câu còn giá trị lâu
+hơn mặc định 30 s thì tự nói ra: Stuffy air, Dusty air, Room humidity và Room temperature đặt `expires = "10m"`,
+đúng mười phút `wait` của chính chúng.
 pai-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
-có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, một giờ cộng thêm 180 s), và khi
-câu đã được bắt đầu thì 180 s mỗi dòng, như trước (`SAY_TIMEOUT`). Trước đây
-nó cũng bỏ cuộc sau 180 s khi câu chưa được bắt đầu: một câu bị giữ qua một
-cuộc trò chuyện dài khi đó bị lần chạy tính là chưa nói, trong khi giọng nói,
-vốn không dừng khi kết nối bị đóng, vẫn nói nó. Không kỹ năng nào đi kèm sản
-phẩm có `expires` quá 180 s, nên khi tắt công tắc không gì thay đổi với
-chúng. Nhật ký ghi `the skill NAME's say waits out a talk` một lần khi nó bị
+có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, `expires` dài nhất, một giờ, cộng
+thêm 180 s), và khi câu đã được bắt đầu thì 180 s mỗi dòng, như trước
+(`SAY_TIMEOUT`). Nhật ký ghi `the skill NAME's say waits out a talk` một lần khi nó bị
 giữ lần đầu, và một lần nữa khi nó rời hàng chờ (bản ghi `skill_say_held` và
 `skill_say_held_ended`, bản sau có `begun`, `why` và lúc cuộc trò chuyện kết
 thúc, `talk_ended_us`): được bắt đầu (`begun` true, `why` null), hết hạn
@@ -7200,11 +7150,9 @@ kết thúc (tắt tiếng, ngủ) đi cùng lần chạy đó, bị trả lời
 có dòng nào như vậy. Tắt công tắc thì đúng như trước. Kiểm thử:
 `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
 `say::tests::a_skills_worded_say_holds_no_say_after_it` và các kiểm thử bên
-cạnh; cho thời hạn của câu bị giữ,
-`say::tests::a_held_say_with_its_default_life_is_begun_as_the_hold_lets_it_go`,
-`a_say_asked_in_a_long_talk_keeps_its_life_and_is_begun_after_it`,
-`a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out`,
-`a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk` và
+cạnh; cho thời gian chờ của câu bị giữ,
+`say::tests::a_held_say_waits_only_as_long_as_its_asker_gave_it`,
+`a_line_asked_again_through_a_long_talk_is_said_once_after_it` và
 `a_say_no_talk_holds_expires_at_its_own_expiry_as_before`, và phía
 pai-skills `a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`;
 cho câu bị giữ rồi bị bỏ đi mà chưa từng được bắt đầu,
@@ -7217,7 +7165,7 @@ cho câu bị giữ rồi bị bỏ đi mà chưa từng được bắt đầu,
 giọng nói
 `a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop`,
 `the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`,
-`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`
+`stuffy_airs_line_is_said_a_minute_after_the_talk_through_the_loop`
 và `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 Chi tiết ở [skills.md](../skills.md), "A say's priority, the voice's turns,
 and sleep".
@@ -7351,11 +7299,7 @@ camera, so I can't take photos…" với `calls=none`.
 - **Khi đèn đang chờ một câu trả lời, model đọc câu đó:** khi lời mới nhất
   của đèn đã hỏi điều gì (`remarks::lamp_asked`), hoặc một lần đọc lại, một
   xác nhận hay một lời đồng ý đang giữ bất kỳ đang chờ (giữ hay quên, lưu
-  khuôn mặt lúc cài đặt, đổi tên khuôn mặt, một khuôn mặt thêm từ ảnh đã
-  được hỏi mà chưa trả lời (`photo_faces::is_ask`: worker đánh dấu lượt
-  viết của câu hỏi và giữ lời đồng ý cho nó trong
-  `photo_faces::ANSWER_WITHIN`, 120 giây, tới khi `photo_face_yes` hay
-  `photo_face_no` được gọi, dù sau đó đèn có nói thêm gì), lời đồng ý cho việc ghi hay
+  khuôn mặt lúc cài đặt, đổi tên khuôn mặt, lời đồng ý cho việc ghi hay
   task của một kỹ năng, xung đột của một kỹ năng làm ra, một task cho agent
   chờ `confirm_agent_task`, thư của chính giọng nói hay lần ghi đang giữ
   của một lượt chạy kỹ năng chờ được gửi), không câu nào được đọc để tìm

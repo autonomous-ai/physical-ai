@@ -1,0 +1,34 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "lamp"
+    },
+    {
+      "when": "giraffe",
+      "status": 503
+    },
+    {
+      "when": "giraffe",
+      "status": 503
+    },
+    {
+      "when": "giraffe",
+      "status": 503
+    },
+    {
+      "when": "giraffe",
+      "status": 503
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

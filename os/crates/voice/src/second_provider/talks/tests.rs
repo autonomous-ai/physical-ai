@@ -11,6 +11,7 @@ fn piece(n: u32, text: &str) -> TalkPiece {
         ended: None,
         why: None,
         back_at: None,
+        withheld: None,
     }
 }
 
@@ -59,6 +60,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
         };
         let marked = TalkPiece {
             marks: vec![mark.clone()],
+            withheld: Some(pai_msgs::memory_record::Withheld::SignIn),
             ..last(2, "three.", AnswerEnd::Whole)
         };
         talks.take(marked, None, None, 2).unwrap();
@@ -66,6 +68,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
         assert_eq!(
             rest,
             [
+                Ok(ChatEvent::Withheld),
                 Ok(ChatEvent::Mark("h-1.2-3".into(), mark)),
                 text("three."),
                 Ok(ChatEvent::Done)
@@ -205,6 +208,29 @@ async fn an_answer_whose_mind_is_gone_fails_at_once() {
         assert_eq!(after, Ok(gone.clone()), "started again: {starts_again}");
         assert_eq!(coming.next().await, None);
     }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A mind that runs and tells nothing of a line for [`net::STALL`] has lost it, when it would have
+/// told its end: the turn opened to say so finds a failed answer. An answer with no words is no loss.
+#[tokio::test(start_paused = true)]
+async fn a_line_the_mind_tells_nothing_of_is_lost_only_when_that_is_sure() {
+    let root = pai_ipc::eyes_who::test_root();
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = Bus::new(&root).unwrap();
+    let declared = MindDecision::declaration();
+    let _mind = (bus.publisher_declared(MindDecision::TOPIC, &declared, "mind")).unwrap();
+    for sure in [false, true] {
+        let talks = Talks::default();
+        let begun = Instant::now();
+        assert_eq!(talks.lost(&bus, "h-1.2-3", sure).await, sure);
+        assert_eq!(begun.elapsed(), net::STALL);
+        assert_eq!(talks.waiting("h-1.2-3").is_some(), sure);
+    }
+    let talks = Talks::default();
+    let nothing = last(1, "", AnswerEnd::Whole);
+    talks.take(nothing, Some("h-1.2-3"), None, 1).unwrap();
+    assert!(!talks.lost(&bus, "h-1.2-3", true).await);
     let _ = std::fs::remove_dir_all(&root);
 }
 

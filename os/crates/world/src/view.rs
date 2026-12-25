@@ -153,6 +153,8 @@ pub(crate) struct Grown {
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
     work: Option<Vec<pai_msgs::TaskWork>>,
+    /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
+    sign_in: Option<pai_msgs::TaskSignIn>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -540,6 +542,16 @@ impl Grown {
         self.two_are_two();
     }
 
+    /// Whether `face` shows someone, or did in a look before: who was told stays, however unsure the
+    /// detector gets of them.
+    pub(crate) fn is_someone(&self, face: &pai_msgs::Face) -> bool {
+        let had = |id: Option<&str>| {
+            id.and_then(to_code)
+                .is_some_and(|id| self.kept(&id).is_some())
+        };
+        face.shows_someone() || had(Some(&face.id)) || had(face.follows.as_deref())
+    }
+
     /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
     /// last, in this stay and less than [`STAY_US`] ago. Nobody's when two are new, or two were
     /// lost in the same look: it may be either's.
@@ -627,7 +639,36 @@ impl Grown {
         let same_stay =
             before.seen > self.stay_over && now.came.saturating_sub(before.seen) < STAY_US;
         let since = if same_stay { before.since } else { now.came };
-        self.tell_as(face, &before.track.clone(), since);
+        let (track, gone) = (before.track.clone(), before.seen);
+        self.tell_as(face, &track, since);
+        if same_stay {
+            self.the_other_one(gone);
+        }
+    }
+
+    /// Two were lost in the look at `gone`, and the eyes know now which of the new faces is the one:
+    /// the other new face goes on with the other one's stay, as [`Self::lost`] could not say while
+    /// it might have been either's, and like there only if they came within [`STAY_US`] of it.
+    /// Nobody's when more than one is new, or was lost in that look.
+    fn the_other_one(&mut self, gone: u64) {
+        let Some((_, seen)) = &self.faces else {
+            return;
+        };
+        let in_look = |track: &str| seen.iter().any(|face| face.track == track);
+        let mut lost = (self.tracks.iter())
+            .filter(|kept| kept.seen == gone && !in_look(&kept.track))
+            .map(|kept| (kept.track.clone(), kept.since));
+        let mut new = (self.tracks.iter())
+            .filter(|kept| seen.iter().any(|face| face.id == kept.id))
+            .filter(|kept| kept.track == kept.face && kept.person.is_none())
+            .filter(|kept| kept.came > gone && kept.came - gone < STAY_US)
+            .map(|kept| kept.face.clone());
+        let ((Some((track, since)), None), (Some(face), None)) =
+            ((lost.next(), lost.next()), (new.next(), new.next()))
+        else {
+            return;
+        };
+        self.tell_as(&face, &track, since);
     }
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
@@ -943,6 +984,11 @@ impl World {
         self.grown.work = Some(said.tasks);
     }
 
+    /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn sign_in(&mut self, said: pai_msgs::TaskSignIn) {
+        self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -1017,7 +1063,25 @@ impl World {
     /// `light/show`: the light at rest, and whose it is by the claim that
     /// asked for it.
     pub fn light_show(&mut self, show: &LightShow, at_us: u64, now_us: u64, now_unix_ms: u64) {
-        let light = if let Some(request) = &show.request {
+        let lit = self.grown.person_lit;
+        if let Some(asked_ms) = show.person_at_ms
+            && lit.is_none_or(|(at_ms, _)| at_ms != asked_ms)
+        {
+            let age_us = now_unix_ms.saturating_sub(asked_ms) * 1_000;
+            self.grown.person_lit = Some((asked_ms, now_us.saturating_sub(age_us)));
+        }
+        let sign = (show.request.as_ref())
+            .is_some_and(|request| LightOwner::is_a_sign(&request.claim.source));
+        if sign
+            && let Some((at, Some(under))) = &mut self.grown.light
+            && under.whose != LightOwner::Person
+            && lit == self.grown.person_lit
+        {
+            // Someone else's light is under it, and the person has set none since.
+            *at = at_us;
+            return;
+        }
+        let light = if let Some(request) = show.request.as_ref().filter(|_| !sign) {
             let source = request.claim.source.as_str();
             let mut asked = WorldLight {
                 light: request.light.clone(),
@@ -1041,12 +1105,9 @@ impl World {
                 }
             }
             Some(asked)
-        } else if let (Some(light), Some(asked_ms)) = (&show.person, show.person_at_ms) {
-            let since_us = match self.grown.person_lit {
-                Some((at_ms, since_us)) if at_ms == asked_ms => since_us,
-                _ => now_us.saturating_sub(now_unix_ms.saturating_sub(asked_ms) * 1_000),
-            };
-            self.grown.person_lit = Some((asked_ms, since_us));
+        } else if let (Some(light), Some(_), Some((_, since_us))) =
+            (&show.person, show.person_at_ms, self.grown.person_lit)
+        {
             Some(WorldLight {
                 light: light.clone(),
                 pattern: None,
@@ -1206,6 +1267,7 @@ impl World {
     /// `mind/decision`: the cause of the reply to the line it answers.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
         self.grown.outcomes.decision(decision);
+        self.grown.happened.decision(decision);
     }
 
     /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
@@ -1419,6 +1481,7 @@ impl World {
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
+                sign_in: grown.sign_in.clone(),
             }),
             touch,
             air,

@@ -46,19 +46,21 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
 | `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
+| `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows), or absent (nobody knows, or a guest) |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages") |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind alone, all that is told in one answer (`told`, contract 0.239) |
 | `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
-| `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
+| `memory/recall` | same | pai-learn.service as root (contracts 0.100 and 0.239) | Only `{op: said_after, after, limit, person?}`: what that person said after the line with that number in the whole store, oldest first, the room's lines of theirs among them; with no person, all that stands with the room. And `{op: said_by, back}`: everybody who said something, each with the number their newest `back` lines come after |
 
 Use the socket request fields inside the service body. All five services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
@@ -82,7 +84,7 @@ error code. The caller's unit and UID come from the kernel.
 bus also says `speaker`, where `pai-mind` reads it. Every request is for one person, so all of an
 answer is one person's: `"this"` when the ask names a person (every entry is theirs), `"unknown"`
 when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
-Memory never says `"other"` yet. The socket's answers are unchanged.
+A recall `with_room` says it of each line instead, as the table above has it (contract 0.239). The socket's answers are unchanged.
 
 ### The owner's name
 
@@ -437,6 +439,8 @@ wrote it, and what they asked). Everything longer stays in memory, and
   missed the event still finds it. A person's topic
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
+- **Asked for:** `memory/page` with `{page: "told", who?}` answers the same in
+  one reply, read at the ask, to `pai-mind` alone (contract 0.239).
 - **A lamp whose clock isn't set** says no day.
 - **A bus that can't be written to:** the journal says "what is remembered could
   not all be told on the bus", and it is tried again at the next look.
@@ -1028,67 +1032,9 @@ owner's. A person exists only by an enrolled face: a guest's kept things are
 the room's rows marked as a guest's (#8639), not a person, so they do not
 count. A seen unknown face or a guest line still stops it.
 
-**A line of theirs no face was seen speaking, in their conversation going
-on** (`PAI_CONVERSATION_CARRIES=on`, #4339): with `PAI_PERSON_SCOPE_SEEN`
-such a line was the room's, so one turn of a known person's talk lost it
-(lamp-3e83, 29 Oct: the chat saw 16, then 4, then 16 messages, and the lamp
-asked its question again). It now stays that conversation's when the newest
-exchange before it is theirs and began within 45 s (or is the room's, named
-for their face alone in view with no face seen speaking it, their mouth
-read speaking in at least one look, and no other voice known; that opens it for a keep only, held for their seen yes, the
-line itself told as the room's), and the eyes saw through
-it with no face but theirs in view, and their face was in view through it
-or within 5 s before it began (`CARRY_UNSEEN_WITHIN`; an empty view from the
-start, or their face gone longer, and it is the room's, as before #4339: the
-pai-memory owner's decision on #4479). It is read as a gap-held scope
-(`ScopeSnapshot::held`): their thread and exchanges as they stood, no memory
-note, hits, recall, keep, forget or yes, and it is never journalled. So the
-rule above still holds: an asker nobody placed reaches none of anyone's saved
-memory. A face seen speaking it, another face in view, a 45 s quiet, another
-person's exchange between, or no look through it, and it is the room's as
-before. A line admitted as the room's, nobody named for it (lamp-06c1, 29
-Oct: 5 of 68 turns with the person in view throughout), is carried into the
-known person's conversation going on by the same rule. A carried line's
-exchange is told in the thread but never given to the running summary or a
-talk note (below). With `PAI_CARRIED_LINES_KEEP_TALK=on` (in the product) it
-still keeps that person's memory conversation going: the writer's 45 s idle
-gap counts from it, so a run of carried lines no longer ends their talk
-mid-way and drops its earlier piece (lamp-06c1, 5 Nov); nothing of it is
-stored. Risk, accepted: someone off camera, with no other sign,
-within those 5 s, is answered inside the conversation going on and hears
-what was said in it and its running summary.
-
-**A silent face doesn't count** (`PAI_CONVERSATION_CARRIES_PAST_SILENT=on`,
-#4339, the pai-memory owner's decision on 30 Oct): on lamp-3e83 on 30 Oct
-(build 8899) the known face was in view on the dropped lines but almost
-never alone (30 looks, none with one face, the known face in all 30), so
-the carry above held on 4 lines and one conversation went line by line to
-the person's thread or the room's. With this switch, "no other face in
-view through it" becomes **no other face seen speaking it, and no other
-voice in the conversation**: the eyes still must have looked through the
-line (`SpeakingFaces::looked_between`), and the other voice is the rule's
-own sign of another person, the one the cut words' join keeps
-(`Heeding::another_person`: a line in another voice than the
-conversation's, a print under `same_voice::DIFFERENT_BELOW` against it, or
-two faces seen speaking one line; cleared when a line is judged with no
-conversation going on). It is read as the line is heard and once more after
-the rule has judged the line's own voice; shown by then, the line is the
-room's before anything is told. A line the rule skipped (held as a short
-sound, empty, or the lamp's own echo) has no voice of its own judged, so the
-sign is the line before's: such a line is not carried, the room's before
-anything is told or kept. Only where the rule keeps that sign
-(`PAI_JOIN_CUT_WORDS` or `PAI_SECOND_NAME_CARRIES`, both on in the
-product) and the same-voice check runs (its printer started, the lamp's
-only voice, and either `PAI_SPOKEN_TO` or
-`PAI_MEMORY_FOLLOWS_FACE` on): without either,
-nothing could show another voice, so the switch does nothing, any other
-face in view keeps a line the room's as before, and the journal says once
-at start which is missing (`Engine::carrying_past_silent_where_heard`). The
-rest stands: nobody else named, their exchange within 45 s, their face in
-view through it or within 5 s before it. A second face seen speaking it,
-or another voice, keeps it the room's. Risk, accepted by the pai-memory
-owner: **a silent guest sitting by hears the person's thread on a carried
-line** (its exchanges and running summary, never their saved memory).
+**Who said a heard line.** The voice gives a heard line no memory scope and
+files nothing of it. `pai-mind` writes the talk down with who said it
+([mind.md](mind.md)).
 
 **A track never brings back a name the eyes removed** (#9112, carried over
 from #9134). A box keeping its id is no proof it is still the same person:
@@ -1134,9 +1080,7 @@ room's line, and her next turn, told her own thread's 486, said 486;
 `tools::tests::a_one_face_keep_marks_its_rooms_line_as_kept_for_her`). Any forget drops them with
 the rest (`Thread::forget`). Built in memory under the thread's one lock, in
 the same read as before: no new I/O on the reply's path. Part of the "said
-aloud" risk, accepted: a line narrowed to the room's because another voice
-spoke it (`Heeding::another_person`, or the second look after the rule)
-still reaches the person's turn, marked `(said in the room)`: a guest's
+aloud" risk, accepted: a guest's
 words, said aloud beside them, are told to the person's turn; never into
 their running summary, talk note or saved memory.
 
@@ -1175,7 +1119,7 @@ quoted answer is never the owner's, so it stays the room's line above. Test:
 
 **Only faces at the desk are other faces** (`PAI_FACES_AT_DESK_ONLY=on`,
 on in the product, [eyes.md](eyes.md), "Who counts as someone at the
-lamp"): for the one face in view, no other face and alone in view below,
+lamp"): for the one face in view, no other face and alone in view,
 a face under 0.6 of the reference face's height or under 0.70 sure is
 nobody at the lamp. On lamp-3e83 (#4584) 30 looks had none with one face,
 and on lamp-a0ae (2 Nov) far faces 0.02 to 0.06 wide came and went beside
@@ -1191,344 +1135,6 @@ Their name moves to the new id only by a print read as theirs (at least
 0.363 to the eyes' own print of them); before that print the line waits up
 to 1 s past its end, then is the room's. Someone else sitting where they
 were is never given their memory on the link alone.
-
-**A line of theirs no face was seen speaking, their face the one face in
-view** (`PAI_PERSON_SCOPE_ONE_FACE=on`, on in the product; the launch
-testers' item 1 on #3997): on lamp-220c on 30 Oct the owner's face was in 17
-looks of a line and read speaking in none, so under `PAI_PERSON_SCOPE_SEEN`
-every line was the room's, their own memory held "3 of the room's kept
-things and 0 of the person's own", and testers said its memory was
-short-term. Now, on a line admitted as a known person's, no face seen
-speaking it, when the eyes' looks through it held their own known face in at
-least 3 and no other face in any (`SpeakingFaces::one_face_in_view`; a look
-with nobody in it is no other face), and the conversation has shown **no
-other voice**, **their keep is theirs, but no forget runs on it**: a
-`remember` on the line is written in their scope (`ScopeLease::take_by_one_face`,
-`ScopeLease::kept_by_one_face`), and a single-item `forget` is judged by the
-same decision (`ScopeLease::reached_by_one_face`, the one the memory route in
-`tools.rs` reads for both) and runs nowhere until the mouth is seen saying
-it (below; #5627). **Every read stays the room's**: the line is narrowed to the
-room, so no recall or hits from their scope, no memory note of theirs, no
-person's context, no thread or summary of theirs; the turn is told and read
-as without the rule. Why (reviewer-three's P1 on #4584, option 2, Friday's
-call): "no other voice" is measured against the conversation's voice, not
-theirs, so a guest off camera who begins the conversation while they sit
-silent, the one face in view, looks the same; a wrong keep lands in their
-own memory, where they can forget it, but a wrong read would send their
-memory to someone else. **Reads need a sign it is them**: their face seen
-speaking the line, or a carried conversation (#4479); either path wins over
-this one, as before. The "another voice" evidence is the second route's
-rule's own record (`worker::Heeding::another_person`, the flag
-naming the owner by default reads): a line printed as another voice than
-the conversation's (`same_voice::DIFFERENT_BELOW`) or two faces seen
-speaking one, since the conversation began (it clears only when a line is
-judged with no conversation going on). It is read as the line is admitted
-and again once the line is judged, so another voice heard in the line itself
-makes its keep the room's too. A late look's keeper (#2807) is the same: a
-line admitted as the room's whose late look names them by this rule keeps
-for them, its reads the room's (`ScopeLease::keep_for_one_face`). The switch
-acts only with `PAI_PERSON_SCOPE_SEEN` and the rule keeping each line's
-room (`PAI_JOIN_CUT_WORDS` or `PAI_SECOND_NAME_CARRIES`)
-(`worker::one_face_not_acted`); without either, why is said at start and
-nothing changes. It does not wait on the same-voice check (the first
-builder's option 1 on #3997): with no printer started, or as a standby
-beside Live, no line is printed as another voice, so only a second face
-seen speaking shows another person, and since only the keep goes to them
-the cost is words kept, never read. A second face in any look, an unknown
-face, no face in view, or another voice, and it is as before. A line
-admitted as the room's with nobody named is untouched, so an unplaced voice
-still reaches nobody's memory (#4196, #4207). **How a forget would follow
-the keep** (`remember::run_one_face_forget`, which no live path calls since
-#5627; kept for when a forget there is allowed again): a single-item
-`forget` on such a line removes from their scope what the same rule kept
-there, and looks in the room's too only when theirs has
-nothing about it (Fourteen's lamp-9adf check on build 9699: "forget my
-coffee" searched only the room's while the coffee was kept as theirs, a fault
-already in 9610). That no-match is an outcome the forget sets itself
-(`remember::run_one_face_forget`), never read from its reply: when theirs
-found some and forgot none (more than eight, so it asks which one; a cut
-listing; an older memory refusing it), the room's is not touched (the
-Reviewer-lead's P2 on #5022). An unnamed `forget {about}` already looks in
-the room's itself when they have nothing of their own, so the room's is run
-again only for a forget named in what was heard. It reaches only the one
-known face taken for this line, re-checked right before each run in their
-scope, for the keep too (`remember::run_one_face_keep`): a second face, an
-unknown face, no face, another voice or a narrow after it, even between that
-read and the run, and it is the room's only. Only a forget by what it is
-about or by the id recall gave reaches their scope: a bare "forget that",
-or any forget the memory would run as "the last kept thing" (the legacy
-memory, a switch off), is the room's only, since after the room's recall
-on such a line it would take their last kept thing (Thirteen's P2 on
-#5022). **A forget or a correction runs on the person's yes; the mouth is
-not used** (the memory owner's rule, 25 Nov 14:33 on #8570: "we remove the
-mouth opening from forget stuffs too, its been show that the mouth moving
-detection is not trustable … a confirmation is enough for user to know if
-their memory is remove", and 27 Nov 14:11 on #8654: "mouth moving is not
-used anymore and not affect forget or correction in memory … switch on yes
-in production, do it now"). The older rule
-(16:49 on #5385, "tạm thời chưa cho xóa nếu ko detect đc mở miệng", no
-deleting while an open mouth is not detected) holds only with that switch
-off, and then with no exception: a forget on such a
-line, theirs by their face alone in view or named late on a line admitted
-as the room's (`ScopeLease::reached_by_one_face`), is asked of no memory,
-theirs or the room's (`tools::run_call_routed`), with only
-`PAI_PERSON_SCOPE_ONE_FACE` on. A forget naming what (`about`) or which
-(`source_id`) is told `ONE_FACE_NAMED_FORGET`, so the lamp says it will
-forget that when it sees them say it and asks them to look at it and say it
-again (#5627, from Thirteen's read of #5608: until then it deleted in their
-scope with the mouth unseen, so someone off camera could remove a kept thing
-of theirs by naming it). For a bare forget, right after their own
-plain new keep (the very next request of the same worker and session, the
-same person, no other memory call or forget by what on the line before it,
-within `HELD_FORGET_FOR`: `tools::one_face_just_kept`) the lamp says it will
-forget that when it sees them say it (`ONE_FACE_JUST_KEPT`); otherwise it
-asks which thing (`ONE_FACE_BARE_FORGET`), never the room's `forget_last` on
-a guess. C88 on stock 10538, lamp-06c1, 6 Nov: "remember that my umbrella
-is yellow" was kept as Olivia's, her next line "forget that" ran as the
-room's `forget_last`, and the room's Wi-Fi name went (#5608, Jarvis's P2s).
-A guest off camera or a TV saying "forget that" beside her silent face
-forgets nothing. Said with their mouth read speaking, the line is theirs and
-the forget runs in their scope as any of theirs.
-`PAI_ONE_FACE_FORGETS_ON_YES` (#8654), which held such a forget or
-correction for their yes, was never on in the product and is gone (#10529).
-**A forget is never said done unless one ran and removed something**
-(C88, B-G23; the action-claim check, always on). On lamp-06c1
-(10 Nov, build 11091, request 30) "Lamp, forget that." with her face still
-and alone in view was answered "I've forgotten the thing about your
-umbrella." with `calls=none`: `forget` was offered (only a line held by a
-face's gap leaves it out, `second_provider::withheld`), the model did not
-call it, and the umbrella stayed kept. On a spoken line that asks to forget
-(`remember::asks_to_forget`), a reply whose first sentence says something
-was forgotten (`action_claim::forget_claim`: "I've forgotten …", "Okay,
-forgotten.", "Mình đã quên …"; not "I'll forget that when I can see you say
-it." nor "I forgot nothing.") is held like any claimed action: it stands
-only when a memory forget in the turn answered `forgotten`, `everything` or
-its face forgotten true (`action_claim::forgot_in`), or beside a face's or
-a rule's forget that removed something (`forget_my_face` answering `ok`
-with no `error`, `forget_rule` answering `forgotten: true`). A refused
-forget, a one-face line's included, a face forget answered `NOT_SEEN` or
-`NOT_THEIRS`, or a rule forget that removed nothing, removed nothing.
-Otherwise the model is told `action_claim::FORGET_NOTE` and asked
-once more: it calls `forget`, whose answer says what to tell them, and a
-second claim is said as "Sorry, I didn't do that. Could you ask me again?"
-Words that say a forget done in the same round as a memory, face or rule
-forget call ran ahead of it: they are not said, but no note is set, and the
-next round speaks from the forget's own answer.
-Tests: `second_provider::tests::action_claim`'s five forget tests,
-`action_claim`'s three and `after_forget`'s
-`a_rule_or_face_forget_keeps_its_name_and_outcome`. Ids are counted per person, so their 3 and the room's 3 are two
-kept things: a forget by id goes only to the scope whose listing showed
-that id this session, and an id shown of both forgets nothing and the
-model asks which one (`remember::by_where_shown`; Thirteen's second P2 on
-#5022).
-**A forget reaches the room's lines that say their keep** (the
-Core-verifier's GATE 23 FAIL on lamp-52e6, stable 9980, 4 Nov): Henry's
-"remember my favourite drink is jasmine cheese" was kept as his, the next
-line's answer "Jasmine cheese, that's the favorite I have for you, Henry."
-went to the room's log, and his "forget my favourite drink" took the kept
-thing while the room's line still held "jasmine": nothing linked that line
-to his keep, since a line's sources are its own scope's only. Now a room
-line whose keep was one known person's by this rule
-(`memory_scope::one_face_line`, marked by `take_by_one_face` and
-`keep_for_one_face`, unmarked by a narrow) cites that person's kept things
-this session holds whose key words it carries (`remember::keeper_cited`),
-sent as `keeper` and `keeper_ids` on `append_linked`. Their forget of one
-then takes the line when it carries the kept thing's words (the selective
-rule, as for their own lines), and their forget everything takes every room
-line citing what they kept, and what the room noticed from those lines (a
-preference "Henry's favourite is jasmine cheese") when it carries a word of
-one of their kept things, as the selective rule reads it (Thirteen's P2 on
-#5291). No other room line is reached: a guest's line,
-with another voice heard, is no one's keep and cites nothing of theirs, and
-the room's reads never show the link. The remember line itself is kept out
-of the journal as every keep's is, so the line that holds the words is the
-answer after it. A memory that refuses the fields (an older one, or a
-current one refusing that keeper) gets the line once more without them, kept
-as before.
-With the voice's own copy of `PAI_EYES_SPEAKING` off (the product since
-#8791, the product owner's ruling of 26 Nov 2026 that no sensor holds a line
-until it is measured), the worker's sight check on a held forget's yes
-(`confirming_forgets_by_sight`, #2377) is off: the yes is judged as a plain
-yes, within this page's other rules, such as the one-face rule below. The
-forget line itself still reaches a person's scope only when they were seen
-saying it, as above: the eyes' own `PAI_EYES_SPEAKING` stays on.
-`forget_everything` on such a line still runs in the room's scope, and **a yes said on such a line never runs a held forget**
-(`ScopeLease::by_one_face`, `take_held_forget`; the model is told the yes
-did not count): the yes still needs their face seen saying it. Risk left: a
-voice off camera while they sit alone in view, with no print to tell it
-apart, may be kept in their memory, and its single-item forget may remove
-from it up to eight things that match (a `forget {about}` forgets at most
-eight, and none when more match), never all; nothing is read back to that
-voice.
-
-**Reads, too, with their own switch; forgets need the mouth**
-(`PAI_PERSON_SCOPE_ONE_FACE_READS=on`, on in the product since 10 Nov, #5522; the memory
-owner's 16:43 "apply it" on #5385, read by the PM as saving and recall, not
-forgetting, and the memory owner's 16:49: "tạm thời chưa cho xóa nếu ko
-detect đc mở miệng", for now no forgetting unless the mouth is seen
-opening). With `PAI_PERSON_SCOPE_ONE_FACE` acted on, a line its rule takes
-as above is **not narrowed**: it is told and read as theirs
-(`ScopeLease::read_by_one_face`): recall, memory's hits, the memory note,
-their context, their thread and the carry it opens. Its exchange is
-journalled in their record by both journal backends
-(`memory_scope::one_face_record`, `remember::filed_by_one_face`, before
-`hand_on` and `hand_on_days`); a line whose face the late look names by
-the same rule keeps its reads the room's, as they were told, but its record
-is theirs too (`ScopeLease::keep_for_one_face_recorded`).
-
-**Forgets, corrections, rules, roles and yeses on such a line are theirs**
-(the owner, #10529, 18 Dec: the mouth gate is removed in code, no switch;
-#11578): nothing asks that the mouth be seen saying it.
-- A named `forget` (by `about` or `source_id`), `forget_everything`,
-  `forget_my_face`, `forget_rule`, a correction (`replaces`), a rule, a role
-  and a yes said as them run as on any line of theirs.
-- A named single-item forget runs in their scope alone
-  (`remember::run_scoped_for`), never the room's `forget_last`.
-- A bare "forget that" right after their own keep forgets that keep by its
-  id (`tools::one_face_just_kept`, the keep's `source_id`); otherwise it asks
-  which (`tools::ONE_FACE_BARE_FORGET`).
-- A held forget's yes from them runs with nobody seen saying it. It is
-  dropped only when another face is seen saying the yes and theirs is not
-  (`second_provider::take_held_forget`, the Reviewer-lead's P2 on #3706). A
-  held *keep* still needs their face seen saying it, or their own voice.
-
-**Still refused** (`ScopeLease::changes_refused`, `corrections_held`):
-- a line read as its carried person's (`PAI_CONVERSATION_CARRIED_MEMORY`);
-- a line from a name the eyes only hold (`PAI_FACE_STICKY`);
-- a forget or correction of a keep made for the owner away
-  (`PAI_OWNER_AWAY_KEEP`);
-- a line held only by a known face's gap.
-
-On each of these the model is told nothing was forgotten or changed
-(`second_provider::ONE_FACE_FORGET`), and such a line holds no forget for a
-yes (`forget_asker`). The owner's services and owner link still leave
-one-face lines out (`services::acting_person`, `owner_link`); attention still
-uses the mouth.
-
-*History:*
-- Until #10529, no forget, correction, role or yes ran on a one-face line
-  (`ScopeLease::forgets_need_mouth`; the memory owner's 16:49 on #5385, "no
-  forgetting unless the mouth is seen opening").
-- From the PM's cost ruling on #5627 (9 of 9 of the owner's own forgets
-  refused on lamp-c0a4), a named forget of one kept thing was instead asked
-  about once. It was held by its id (`ask_once_forget`, `HeldForget::one_face`)
-  and ran only on their yes within 30 s, seen saying it or in the private
-  room. It had a plain-yes and plain-no shortcut (#8185, #8165) and notes
-  told on the model's forget call (#7490).
-- `PAI_ONE_FACE_FORGETS_ON_YES` held every forget on such a line for their
-  yes. It was never on in the product.
-- All of this is gone. The code left unreachable is removed in #11600.
-
-**Any held forget** (a wipe or a correction held for their yes):
-- A yes past `HELD_FORGET_FOR` (60 s) is journaled "too late".
-- One not theirs says why after "not the same person": "no one known on the
-  line", "theirs, in a later session" or "another person"
-  (`second_provider::not_theirs`, ids never said; Thirteen's row on #5627).
-- A yes dropped as too late, from no one known, or as theirs in a later
-  session is told that it did not count and nothing was forgotten
-  (`remember::unknown_yes_told`, #7454).
-- One dropped as another known person's is told only that it was not theirs
-  to give (`remember::not_theirs_told`).
-- A privacy switch change drops the hold, as it drops a waiting write
-  (`Engine::privacy`, the person's ruling on #8215;
-  `held_forget::a_privacy_change_drops_a_held_wipe_and_its_yes_runs_nothing`).
-- Past its window plus `remember::HELD_FORGET_GRACE` (15 s), the next line
-  lets it go silently, journaled with its call name and the seconds only.
-  "forget my bike lock code" an hour later is a new ask, never a late yes
-  (the first builder on #7490).
-
-**A forget request is never itself a memory** (#8038, lamp-06c1, 20 Nov: the
-observation pass kept "they want the lamp to forget the kayak paddle" from a
-held forget, and every later forget of it matched two rows). On the second
-route, every `forget` or `forget_everything` the model calls marks its
-request kept out of the journal and counts as a forget for the observation
-pass (`remember::forget_called`), whatever becomes of it: run, held for
-their yes, or refused before the memory. Decided by the
-call, never by the words, as the Live route's dispatch already does. Always on
-(#10166), a forget their
-own words asked for on this line, or a held one, that is refused before the memory (a carried line or
-a held name, in the round, after the late look or on a held forget's run; their yes to a
-held forget not seen said; or the never-kept note,
-`PAI_MEMORY_FORGET_NEVER_KEPT`, off in the product) drops the conversation's
-thread and running notes (never the waiting service write) once the round's
-calls are answered, else at the turn's end, else at the start of the next
-request before its chat is told the thread, as a forget the memory answers
-does, so what was said before it is never told to a later turn's chat
-(lamp-9adf, 11 Dec: two forgets that never reached the memory left a code
-said a minute before in the thread, and the code was likely told back from
-it; not proven, the lamp's journal no longer has the run). A forget while it is held, or unasked, drops nothing.
-Test: `second_provider::tests::person_scope_seen`
-`with_the_switch_a_refused_forget_they_asked_for_drops_the_talk`.
-In the one-face pick, an observation matching beside exactly one kept thing is no
-second match (`remember::one_kept_among`, by the rows' kinds from a second
-`kept` listing without observations), and their yes to that forget takes
-those observations with it by id (`remember::agreed_forget_observations`).
-A forget not asked for two matches, none, or no one thing named is told
-that cause (`remember::FORGET_SEVERAL_MATCH`, `FORGET_NO_MATCH`,
-`FORGET_NAME_ONE`), and the journal says "forget not run: <why>"; it is never
-given the one-face refusal (`ONE_FACE_FORGET`: "Nothing was forgotten or
-changed. Say it again when only you are in front of me."), since their face
-was in view. A cause
-of the lamp's own (forget-all off, a listing failed or may be cut) is refused
-as before. **Nor
-anything destructive, or acting for them beyond saving and recall** (the
-privacy read on #5592): a `remember` that corrects a kept thing by id
-(`replaces`, `remember::corrects`) is refused like a forget, and without an
-id the plain correction matcher is skipped, so the keep is kept plainly and
-nothing is replaced; `keep_rule`, `list_rules` and `forget_rule` are refused;
-`set_role` and `end_role` are refused too, leaving the held role unchanged;
-`cancel_reminder` and `snooze_reminder` are refused unless
-`PAI_ONE_FACE_REMINDERS` is on (the 4 Nov acceptance); and the line has no
-services owner (`services::owner_of`), so no `service_read` runs for it,
-unless the private room (`PAI_PRIVATE_ROOM`) already gives every line one.
-The after-conversation observation pass never retires a kept thing for a
-conversation one such exchange was filed in: with `PAI_MEMORY_REPLACES`,
-its proposals reach `tidy_apply` without `"replaces"`, kept plainly
-(`Conversation::filed`, `remember::job_replacing`; Thirteen's P2 on #5592).
-A plain new keep still writes. A line their face was seen saying is as
-before. The privacy limits hold: a second
-face, an unknown face, no face, another voice before the line or heard as
-it is judged (`another voice in the conversation`), and it is the room's,
-keeps and all; a carried line is never read (#5508). **Known risk, accepted
-with the switch:** a guest speaking off camera while their face sits silent
-and alone in view, with no other voice heard, is told their recall, hits
-and thread. **Writes happen too:** filing the exchange in their record is
-the owner's "saving counts", so a guest's words can be filed as theirs, and
-their day recall and the nightly extraction (if it is ever on) may take
-them as theirs. The
-lead's ruling on #5522 said a lone face never counts for reads; this rests
-on the memory owner's 16:43 word and the PM's 16:46 reading, so the lead
-confirms before the switch goes on. Off,
-the one-face rule is as above, byte for byte. Tests:
-`second_provider::tests::person_scope_seen::a_lone_known_face_never_read_speaking_writes_its_words_in_their_memory_and_record`,
-`with_reads_a_second_face_an_unknown_face_or_another_voice_is_the_rooms`,
-`with_reads_a_forget_the_mouth_was_not_read_saying_runs`,
-`with_reads_a_forget_their_mouth_was_read_saying_runs_as_before`,
-`with_reads_a_correction_and_a_plain_keep_both_write`,
-`with_reads_rules_are_kept_listed_and_forgotten`,
-`with_reads_a_role_is_set_and_ended_as_theirs`,
-`with_reads_a_reminders_cancel_or_snooze_runs`,
-`services::tests::an_off_camera_guests_read_my_mail_with_the_owner_silent_alone_in_view_runs_no_service_read`,
-`remember::tests::a_one_face_lines_exchange_is_journalled_in_their_record_with_the_switch`,
-`remember::tests::room_speaker::with_reads_a_one_face_conversations_observation_never_retires_a_kept_thing`,
-`memory_scope::tests::a_one_face_line_with_reads_is_read_as_its_persons`,
-`tools::tests::on_a_held_name_no_forget_or_correction_reaches_the_memory`.
-A line kept as yours while you were the only face in view can include words
-someone else said out of view.
-
-**Their reminders on such a line** (`PAI_ONE_FACE_REMINDERS=on`, on in the
-product, the memory owner's call on 4 Nov): the line's keep decides its
-reminder reads too. Its `list_reminders`, `cancel_reminder` and
-`snooze_reminder` ask the Schedule as the person its keep goes to
-(`ScopeLease::kept_by_one_face`, `tools::schedule_whose`), so they hear their
-own reminders and the room's (`Asker::may_see`), never another person's. On
-lamp-29e7 on 3 Nov the person's face was alone in 17 of 17 looks, read
-speaking in 0, and "What reminders do I have?" left out their own reminder.
-Nothing else widens: recall, hits, notes and context stay the room's, as
-above, and a second face, an unknown face, another voice, a narrow after it,
-or either switch off leaves the line the room's. Known risk, accepted by the
-memory owner on 4 Nov: a voice not seen saying it, with the person's face
-alone in view, hears the person's reminders and may cancel or snooze them.
 
 ### Talk notes and the running summary
 
@@ -1575,9 +1181,8 @@ conversation beyond its exchanges, and for how long:
   person's remember in a room talk, nor a remember in a request that
   also forgets, or is a reminder, app call or care line. A talk ended by a
   forget still keeps no note.
-- **How long:** **until it is forgotten. Talk notes never expire**, not even
-  after their own exchanges age out at 30 days (the pai-memory owner's
-  decision 1a).
+- **How long:** **until it is forgotten. Talk notes never expire** (the pai-memory owner's
+  decision 1a), and nor do their own exchanges.
 - **Who finds it:** only a `recall` finds it (never a session's note, a hit
   or the observation pass's previous): the asker's own, marked theirs, and
   the room's, told as the room's. **The room's talk note can be found by
@@ -1607,133 +1212,9 @@ conversation beyond its exchanges, and for how long:
 - **Not kept:** under `PAI_MEMORY_PERSONAL_NEEDS_FACE=on` (in the product),
   **a room conversation keeps no talk note**, since a conversation nobody
   known was seen in keeps nothing (reviewer-three's P1 on #4479). A line
-  answered in a held scope (a face's gap, or carried as above) is never
+  answered in a held scope (a face's gap) is never
   folded into a running note or a talk note.
 - **The journal** has counts and sizes only, never a note's words.
-
-**A carried line's keep waits for their yes**
-(`PAI_CONVERSATION_CARRIED_SAVES=on`, #4339, a privacy-rule change approved
-on 30 Oct, with the first builder's call on #4508): carried, a line kept
-nothing, so "We booked the Pine Hill Hotel" said with the face slipped got "I
-can't save that just now". With the switch, a carried line's `remember`
-(`ScopeLease::save_carried`) is declared but not written: it is held in RAM,
-never journalled, for the carried person's own yes, as a held forget is
-(`hold_carried_keep`, `take_held_forget`). The model is told "Not kept yet"
-(`remember::held_keep_told`) and asks once, "Want me to keep that for you?";
-the hold stands only if the reply said whole asks it
-(`remember::asks_about_keeping`: "Should I keep your lucky number as
-fifty-three?" and "Want me to keep Thursday book club for you?" do; on
-lamp-06c1 on 5 Nov, S14, both were missed and the keep dropped). Their plain yes on the next spoken line,
-within `HELD_FORGET_FOR` (60 s), with their own face seen saying it and no
-other (`PAI_EYES_SPEAKING`, `speaking_faces::seen_saying`), writes it in
-their scope, and the reply says it is kept. With
-`PAI_KEEP_QUIETLY_ONE_FACE=on` (on in the product unit; the memory owner's
-rule, "mouth detection only blocks the forget and nothing else"), their
-plain yes on a line theirs by the face-in-view rule
-(`ScopeLease::by_one_face`: their known face the one face in view, or the
-line carried and read as theirs, no face seen speaking it, no other voice
-heard) lets it go too, with no face seen saying it; another face seen
-speaking the yes, another person, a line with no such rule and every held
-forget's yes stay as above. The yes may say the keep back
-(`known_faces::plain_agreement_to_keep`): "Yes, please keep that.", "Keep
-it." alone, or "keep off" beside a yes, which is how speech to text heard
-"keep that" on lamp-06c1 (5 Nov, S14 run 14:21, request 424: "Yes. Please
-keep off.", and the brother fact was never kept). "Off" counts only right
-after "keep" and with a yes word. A keep said back with no yes word may
-have only "please", "lamp", "for", "me" or a thanks around it, so a
-question whose "?" was lost ("Do you keep that", "I'd keep it") is not a
-yes and is asked about once more (#5572's privacy read). Any no ("No, keep
-off.", "Don't keep it.") refuses. An answer from them, in time, that is neither a yes nor a no
-(`known_faces::unclear_answer_to_keep`: at most 6 words, a yes word or
-"keep"/"save" among them, no word of a no, such as "Yes. Please key that."
-or "Keep off." alone) is not dropped unsaid: the hold stays for that turn,
-the model is told to ask once more, "Should I keep that?"
-(`remember::KEEP_ASKED_AGAIN`), and the hold stands if that reply asks it.
-It is asked again once only; a second unclear answer drops it. The ask
-runs and reads nothing, so it needs no face seen saying it; the yes after
-it still does. What is written is the carried
-line's own heard words, held with the call: the yes is taken as a yes to the
-lamp's offer about that line (`ScopeLease::release_held_keep`), since the
-offer itself was told as the room's and no offer of theirs is in the thread
-(lamp-06c1, 6 Nov, C55: the yes ran, but kept nothing as a yes alone). Their face merely in view is not
-enough: it is in view while a guest speaks off camera (Reviewer-three, 14:46).
-Anything else drops it, writing nothing anywhere: no yes, a yes not seen (the
-model is told it did not count), another face seen saying it, a forget, the
-conversation ending, or a minute passing. Without the eyes reading speaking
-nothing is held, and the keep is refused ("Not kept"). The carried line's
-exchange stays out of the journal, so no statement in it becomes their
-observed fact. Its scope stays held for everything else: no recall, note or
-hits, no `forget`, `forget_everything`, rule, face or yes. A line admitted
-held only by a face's gap (`PAI_FACE_GAP_HOLD`) holds nothing, and a
-narrowed line (another face seen speaking it) is the room's. The rolling
-summary and talk notes leave carried lines out. Risk, left: their own seen
-yes confirms a keep whose words someone else may have said; they hear it
-asked first. A same-voice check (`same_voice_releases`, a hook, never true
-yet) is the follow-up.
-
-**A carried line reads and keeps as theirs** (`PAI_CONVERSATION_CARRIED_MEMORY=on`,
-off by default; the memory owner's decision of 9 Nov after lamp-06c1's S14
-run on build 10824, where every carried line refused its recall, "no face
-was seen speaking it", so 11 of 14 asks failed though the facts were
-stored). A line carried in full for a known person P (the carry above,
-unchanged: never one carried for a keep only, nor one admitted held only by
-a face's gap) is treated as a lone known face's line is with
-`PAI_PERSON_SCOPE_ONE_FACE_READS` (`ScopeLease::read_carried`): its scope
-is P's and not held, so recall, hits, the memory note and P's thread read
-P's memory (and the room's, as P's reads do), and its `remember` is written
-in P's scope at once (`remember::run_one_face_keep`), not held for a yes;
-it wins over `PAI_CONVERSATION_CARRIED_SAVES`. It never forgets, retires or
-changes: no forget of any kind, no correction (`replaces`), no rule kept,
-listed or forgotten and no yes runs on it, and the lamp is told nothing was
-forgotten or changed, and to say it again when only they are in front of it
-(`ScopeLease::reads_carried`, `changes_refused`,
-`second_provider::one_face_refused`); it holds no forget for a yes. Its
-exchange is still kept out of the journal, the rolling summary and talk
-notes (`ScopeLease::reads_carried`). It needs the one-face rule's tracker
-(`PAI_PERSON_SCOPE_ONE_FACE` on and acting) showing no other voice in the
-conversation, nor, with `PAI_CONVERSATION_CARRIES_PAST_SILENT`, its sign
-of another person (`second_provider::no_other_voice_shown`, failing closed):
-with no tracker, a carried line stays held and the room's, as with the
-switch off (Thirteen's P2 on #5842). Since 10 Nov it acts without a voice
-print for the rules (the memory owner's call; `Engine::reading_carried_where_heard`).
-It also needs the rule to
-have judged the line's own voice (a line it skipped is narrowed to the
-room's), and P's own face the one face in view through the line by the
-one-face count (`SpeakingFaces::one_face_in_view`): P seen only in the 5 s
-before, then gone, is carried but never read as P's (Jarvis's P2 on #5842).
-Another voice the one-face rule
-recorded in the conversation, before the line or as it is judged, makes it
-the room's, keeps and all; a carried line for P never reads anyone else's
-memory. Risk, accepted with the switch: a guest off camera while P's face
-sits silent and alone in view, no other face or voice shown, is told P's
-recall and may add a keep to P's memory.
-
-**Cut words keep the scope their own line settled.** On lamp-0c4e (10 Nov)
-a carried ask (request 238, "Yesterday, I told you to remember that I like
-Jasmine tea. Remember?") was read as P's, its memory told with 3 hits, then
-cut before its answer played by a 0-word line (239), which answered its
-words in its place (`PAI_JOIN_CUT_WORDS`). The rule never judges a line
-with no words, so the "rule never heard its voice" narrow above made 239,
-and so the answer to 238's words, the room's: "nothing in my memory says
-that". Now a line whose words are settled as a known person's, every check
-on its own voice done, is marked with whose and how
-(`memory_scope::mark_said_line`: `SaidAs::Seen`, their own face seen saying
-it; `SaidAs::ReadCarried`, read as carried
-here); any narrow takes the mark off. A carried line with no words of its
-own whose only reason to narrow is that the rule never heard it (this
-switch's, or `PAI_CONVERSATION_CARRIES_PAST_SILENT`'s) waits for the words
-it may answer in its place: when every part of them was settled as the
-person it is itself carried for (`second_provider::said_saying`), it keeps
-its own scope, theirs, and answers them so; any other words, or none, and it
-is the room's as before. It adds nothing to whose the words are, and never
-more than its own carry gives it. A line with words that no rule judged
-(held as a short sound, its own echo) is still the room's, and another
-voice shown, or any later narrow, still makes it the room's. Tests:
-`second_provider/tests/person_scope_seen.rs`
-`with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs`,
-`past_silent_cut_words_answered_by_a_0_word_line_stay_theirs`,
-`past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_conversation`,
-`with_carried_memory_cut_words_answered_by_a_held_line_with_words_are_the_rooms`.
 
 The old request and response shapes remain accepted. `recall` now selects
 by FTS5 rank and still returns the selected raw entries in chronological
@@ -1976,12 +1457,8 @@ pattern's source (`INSERT OR IGNORE`), always, with no cap, so a forget of
 any record of any day it counted takes it; it is used now and the day joins
 its `detail.days`. It counts as an accepted pattern with its own id. Its
 day already there, the records are still linked and the answer is
-`restates`. What bounds the sources is what already bounds the records:
-only the person's own records of the job's day are linked (7 an item, at
-most a batch's 128), and exchanges expire at 30 days with their links, so
-a habit holds at most the cited records of its last 30 days (about 210 at
-one item of 7 a night; kept things, which never expire, are the person's
-own and few). The queries that read a pattern's sources go by
+`restates`. Only the person's own records of the job's day are linked, 7 an
+item and at most a batch's 128, and they stay as long as the talk does. The queries that read a pattern's sources go by
 `sources`' primary key (`child`) or its `sources_parent` index: the note's
 count (`days::note_habits`), the forget walk (`nightly::with_doomed`) and
 the fade check; a prepare's `existing` reads none. Known limit: the cites are not checked for
@@ -1990,9 +1467,7 @@ day cited with the pattern adds that day and keeps the habit told.
 It is never written again as a new row, and a cite of another person's
 pattern is an `unknown_source`. A forget of any record it gained takes it
 (`nightly::with_doomed`), as for its first cites; a record forgotten
-before the apply adds no day (`forgotten`). Exchanges expire at 30 days
-and their `sources` links with them, so without this a habit older than a
-month fell under the note's two-source bar.
+before the apply adds no day (`forgotten`).
 
 Told at session open as before (memory-days.md, "Habits in a person's
 note"), owner only, never spoken, listed or treated as an order. A pattern
@@ -2397,12 +1872,12 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
   Whitespace and control characters become single spaces first; an entry with
   nothing left is refused (`empty`).
 - 200 kept things for a person: the oldest is dropped as the next arrives.
-  With `--memory-days`, the next write is refused as `full` instead;
-  explicit memories are never silently evicted.
+  With `--memory-days` there is no such number: nothing is dropped and no
+  write is refused for want of room, neither a kept thing nor a line.
 - `--keep-days N` (default 30): a journal day is deleted once it is more than
   N days before today by the lamp's clock, at start and at the first request
-  of a new local day. Kept things have no age. A clock set far ahead empties
-  the journal.
+  of a new local day. Kept things have no age. With `--memory-days` this holds
+  only for what a guest said: the talk stays until it is forgotten.
 - `recall`: `limit` 8 unless given, at most 50; `max_bytes` 4096 unless given,
   at most 16384; more is lowered, not refused. Bytes are of text; the first
   entry that does not fit whole ends the answer. A query's words are those of
@@ -2674,7 +2149,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `held_forget::a_doubted_keep_stays_without_the_eyes`,
   `held_forget::a_keep_its_next_round_offers_another_word_for_waits_for_their_yes_to_that_word`,
   `held_forget::a_keep_beside_a_question_offering_another_word_is_not_run`,
-  `person_scope_seen::a_lone_known_faces_line_takes_back_its_own_keep_its_next_round_doubts`,
   `memory_scope::tests::only_the_marked_own_keeps_forget_undoes_it`,
   `remember::doubted::tests`.
 - **Plain facts are kept quietly, with few offers to keep**
@@ -2906,11 +2380,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
       it was given, as the person known by face, the name given at setup or
       a name they tell as their own ("I'm Tom"), never by a word heard at
       the start of what they said.
-    - **With this switch, on a line pai-name heard the name in** (the
-      voice's own sign, `Heeding::name_fired_for`: a hearing of
-      `called::LEAST_SCORE` or more from `called::BEFORE_US` before the
-      line to its end, the name note's rule, with or without
-      `PAI_NAME_NOTE`; the name note given counts too), the first word
+    - **With this switch, on a line pai-name heard the name in**, the first word
       past a greeting set off as a name is ("Ramon. …", "Edeland, …", and
       past one greeting of the line's own set off before it, "Hello. Gaswa,
       …", "Good morning, …", "Xin chào, …": `GREETINGS`, N4b), unless the
@@ -3474,7 +2944,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
 - **`forget` is not yet all of forgetting.** A bare `forget` removes the
   last kept thing, clears the note and the conversation thread, and that is
   what the lamp says ("it is off my list"). A later conversation in which the thing
-  came up is still in the journal until it is 30 days old. Forgetting that
+  came up is still in the journal. Forgetting that
   reaches everything derived from a thing needs each entry to say what it
   came from. The opt-in store supports those links and transitive deletion;
   the legacy client does not send them or use frozen snapshots.
@@ -4996,7 +4466,7 @@ On lamp-4ace on 20 Oct the second route's model called neither `recall` nor `sea
   3. **The room's (`hits_path=room`):** nobody named, or someone else seen speaking it. A face seen speaking the line that isn't the known person's, a stranger's or another known person's, is speaking evidence that someone else said it: the silent face's scope is never read, and the hits are the room's, as every other read of that line is (the owner accepted the fallback only where nothing was seen speaking).
   4. **Nothing:** a revoked request.
 
-  A line carried as a person's conversation going on (`PAI_CONVERSATION_CARRIES`, a held scope) is told no hits, as before. Tested in `worker::tests::a_turns_hits_go_to_the_face_seen_speaking_then_the_face_in_view_then_the_room`, and on the engine in `person_scope_seen`'s `a_line_seen_spoken_by_a_gets_as_hits_with_b_silent_in_view`, `a_line_with_one_silent_known_face_and_no_speaking_evidence_gets_the_faces_hits`, `a_line_seen_spoken_by_another_face_never_gets_the_silent_known_faces_hits`, `a_line_with_no_known_face_in_view_gets_the_rooms_hits` and `a_second_silent_face_in_view_keeps_the_hits_the_rooms`; the journal line in `remember::tests::the_hits_line_says_its_path_and_counts_each_path`; also `a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs`.
+  Tested in `remember::tests::the_hits_line_says_its_path_and_counts_each_path`.
 - **Without a lease:** the face-and-session rule above (`hits_path=face` for a person's, `room` for the room's).
 
 ### A don't-know recalls first (always on, task C57)
@@ -5012,7 +4482,7 @@ On lamp-06c1 on 30 Oct the lamp answered only 1 to 2 of 15 questions about thing
 - **Latency:** a reply that isn't a don't-know waits for its first sentence's end: on lamp-06c1 a whole reply streamed 140 to 210 ms after its first words (S14, run 15:08: requests 58, 60 and 74), so the first sentence adds at most about that to the first audio, only on lines about the person. A don't-know with nothing found waits for the search (at most to round 1's end on the turn's clock, #10529; 3 to 4 ms on a 200-thing kept list, `hits_note_latency_on_a_200_entry_kept_list`). A don't-know with a find adds the search and one chat round, as a `recall` the model called would.
 - **Journal:** `its reply opens with a don't-know; the person's kept things were found: not said, asked again with them in N ms (…)` (the parenthesis names the old switch), or `… had nothing for its words: said …`, and a `memory searched for a don't-know` line with the counts (kept out of the hits' per-path counts). Counts only, never words.
 
-Always on; it was on in the product (`deploy/product/pai-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines), `second_provider::tests::person_scope_seen::a_carried_lines_dont_know_searches_nothing_of_theirs` and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.
+Always on; it was on in the product (`deploy/product/pai-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines) and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.
 
 ### The nightly pass (`PAI_MEMORY_NIGHTLY=on`, extraction plan C, step B)
 
@@ -5051,8 +4521,8 @@ night away).
   `memory-days.md`) at the thread's first look, when the local day turns
   and after each day read, so a restart or a busy week loses no day; with no
   answer (Days not listening yet, at boot) it asks again at each later look.
-  An older pai-memory answers `unknown_op`, and the list is this run's. An
-  exchange is kept 30 days: a day still unread then goes with it.
+  An older pai-memory answers `unknown_op`, and the list is this run's. The
+  talk stays until it is forgotten, so an unread day waits as long as it has to.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `pai_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
@@ -6190,9 +5660,7 @@ owner's note and said their kept secret with no call). With
 is the owner) it keeps its person's note: S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added. The lamp's own lines
 to its owner (#9373's `PAI_LAMP_LINES_OWNER`, sticky, no one's face in it) keep the
 owner's note. Its exchanges and recall are still the scope's person's. A request revoked while its context was built is not asked.
-A held line's one round for `reports_stop` (with `PAI_REPORTS=on`) is told
-for its admitted scope in the same way (`told`), never for the sticky session
-owner (Second's P2 on #1925). The unscoped builder is used only for a request
+The unscoped builder is used only for a request
 with no lease, or with this switch off.
 The lamp's answer is kept under the same scope (`Thread::lamp_for`), and a
 written request's note is kept as the room's, as it is admitted (or the
@@ -6549,23 +6017,6 @@ a gap, only while all of these hold:
   is held. On the first
   exchange there is no answer yet, so a face lost before it ends is the
   room's.
-- **A held line is answered from the conversation as it stood** (the first
-  builder's 22:10 and 01:43 on #2265): someone who left within that window
-  may not be the one speaking. A line whose scope is kept only by the gap
-  (`ScopeSnapshot::held`) is declared none of the functions that read or
-  write someone's memory, rules or face, or grant something as them
-  (`MEMORY_CALLS`: `recall` and its search, `remember`, `forget`,
-  `forget_everything`, the three rules', `remember_my_face`,
-  `forget_my_face`, `tell_others_i_was_here` and `photo_face_yes`;
-  `Services::chat_without`), and any of them written anyway is refused and
-  told why (`run_tool`), even if the face is back by the time it runs: the
-  line's scope is fixed as it is admitted. A photo refusal (`photo_face_no`)
-  remains available. The former visitor tools are never offered. An
-  unsolicited `tell_others_i_was_here` still meets the held-line check and
-  `dont_tell_others_i_was_here` still reaches the unavailable response. It is told no memory note and no memory hits
-  (`PAI_SECOND_MEMORY_HITS`), and its scope runs no one's held forget
-  (`forget_asker`, #2340); the reviewer's P2s on #2449 and #2616. It is told
-  the conversation as it stood, its exchanges, as before.
 - **A held line is never journalled** (the reviewer's P2 on #2616): it is
   kept out (`remember::keep_out`) as it is admitted and again before its
   words reach the thread (`keep_scoped`), so neither its end nor a later
@@ -6650,14 +6101,6 @@ with `PAI_FACE_STICKY=on` in the voice (on in the product unit;
   where it was. Only a match anchors it: while the eyes' held mark is fresh,
   `follows_face::known_now` reads nobody, so nothing moves on a held name.
 
-**T9, a carried line is journalled** (on in the product by the owner's call
-on #7933, 20 Nov 01:55, always on since 11 Dec; the second route). A line carried as its
-person's and read as theirs (`PAI_CONVERSATION_CARRIED_MEMORY`, their face
-the one face in view through it) is journalled in their record, not kept out
-(`worker::keep_out_scoped`), and the journal says so once per request, not
-once per output event, with the request and a count, no words and no name. No forget runs on it, it is never summarised,
-and "never forgets" stays. A line held by `PAI_FACE_GAP_HOLD`'s 12 s is
-still kept out.
 - **Why a line is the room's.** Whatever the switch, a heard line admitted as
   the room's says why on the journal: `memory scope the room's: snapshot
   empty: known stale, a known face last fresh 4200 ms ago (lines the room's
@@ -6722,75 +6165,14 @@ name).
 
 Off, nothing is decided and every line is as before.
 
-### The session person
+### The seat swap
 
-Only with `PAI_SESSION_PERSON=on` (off unless set, on in the product unit by
-the memory owner's decisions of 23 Nov on the session-user proposal; the
-second route, `process::session_person_worker_environment`,
-`Engine::keeping_session_person`, `session_person::SessionPerson`). It needs
-the eyes seeing who speaks (`PAI_SECOND_SPEAKING_FACE`, `PAI_EYES_SPEAKING`);
-without them the journal says so once and
-nothing changes.
-
-One session person per conversation. It changes one thing:
-
-- **A passer-by doesn't take their line.** While the session person's own
-  face is in view through a line (in at least one of the eyes' looks, an id
-  the eyes say follows it counting as theirs, `face_followed_between`:
-  matched, or the face the eyes follow as them under `PAI_FACE_STICKY`),
-  another face in view doesn't narrow the line to the room. It is read, kept
-  and journalled as theirs, as the one-face rule with reads does
-  (`ScopeLease::read_by_one_face`), and no other voice recorded in the
-  conversation narrows it afterwards.
-- **The one exception.** A face not theirs seen speaking the line
-  (`speaking_faces::someone_elses`): that line goes to the room. Later lines
-  stay theirs.
-
-Everything else is as before: who a line is admitted for (the face cache,
-the 30 s hold only while no face is in view, the eyes' held name, another
-enrolled person taken on their takeover looks); a misread on their followed
-face stays theirs, but a name the eyes removed is never brought back from
-the same track for a session (#9112); forgets, corrections, rules and yeses
-need their mouth
-seen saying the line, or the single-item yes (#5627), as on a one-face line;
-the private read-backs' "owner alone in view" never counts a session as
-alone.
-
-| Starts | Condition |
-|---|---|
-| A person's session | No session open, and a line admitted for them by a real match (not held, not sticky, so never a rematch) with their face in view. |
-| A room's session | No session open, a line admitted as the room's with a face in view, and the face cache not cold (`COLD_FOR`). |
-| A person's, in a room's session | Their real match in view, and either their own face seen saying the line or no other face in view (the guest gone). Until then their lines are judged as before. |
-
-| Ends, the first of | Read from |
-|---|---|
-| The conversation closed (a spoken stop, a paired computer's turn end) | `thread::Thread::closed_at`, past the session's start |
-| Privacy or the camera changed | the face cache's generation (`FaceCache::invalidate` from `memory_camera`) |
-| A line not admitted for them with a face in view: gone past today's hold, or another person taken | the line's admitted scope |
-| 2 min past the lamp's last answer in it | `memory_scope::NO_FACE_QUIET`, from `Engine::memory_answered` |
-
-No number of its own: the 3 looks, the 4 s freshness, the 30 s hold and the
-eyes' takeover are the ones above. The journal says, with the request and no
-name: `memory session: began for a known person`, `began for the room (a face
-not known in view)`, `theirs: another face in view, none not theirs seen
-speaking it`, `the room's: a face not theirs seen speaking it; later lines
-stay theirs`, and `ended:` with the reason.
-
-A look (#8019) asked on a session line goes on in
-the asker's scope (`look_scope`, `look_hits_scope`: the line was read as
-theirs). As the look begins, `asker_still_alone` wants no other face in view;
-with the session, `look_in_session` keeps it theirs while
-`SessionPerson::looks_for` holds: the session still theirs, in the same
-generation, not closed or quiet. A passer-by doesn't take it; privacy does.
-
-**The seat swap.** With `PAI_FACE_FOLLOW_NEAR_NEW_ID=on` the eyes' `follow_near`
-follows a new id in the held face's place, and the voice can't tell it from
-their own followed face. So pai-eyes reads `PAI_SESSION_PERSON` too: with
-it on, a new id follows only within `who::FOLLOW_GAP`, 5 s from the last
+With `PAI_FACE_FOLLOW_NEAR_NEW_ID=on` the eyes' `follow_near`
+follows a new id in the held face's place. With `PAI_SESSION_PERSON=on`
+(pai-eyes only, on in its product unit), a new id follows only within `who::FOLLOW_GAP`, 5 s from the last
 look that saw the face (row 5 on lamp-06c1, 20 Nov: covered faces were lost
 0.2 to 3 s, plus a margin; the memory owner's choice "B with 5s", 23 Nov).
-A new face sitting down there later is not named, and its line is the
-room's. Off, any gap within the sticky hold follows, as before.
+A new face sitting down there later is not named. Off, any gap within the sticky hold follows, as before.
 
 ### A guest's words in the room's memory (`PAI_MEMORY_GUEST_MARKED`, #8639)
 
@@ -6825,46 +6207,14 @@ The memory owner's calls (asked in this session, posted on #8639):
   marked so and then taken as the known person's, while the one line the
   unknown face was seen speaking went to the room unmarked.
 
-**Who is a guest** (the memory owner's 30 Nov call, "Mine, unless stranger
-is seen"). A heard line admitted with the camera allowed for a known person
-(the face cache names them), their own face (or the face the eyes follow as
-them) in the eyes' looks through the line, and a face not theirs seen
-speaking it (`speaking_faces::someone_elses`, the same reading that sends
-the line to the room under `PAI_SESSION_PERSON`): judged at the line's end
-(`second_provider::guest_seen`; `remember::guest::mark_line` holds the
-newest 16 guest lines by request id). Such a line goes to the room, marked,
-inside the known person's session or not. A line no face not theirs was
-seen speaking stays the known person's (the session person's rule may keep
-it as theirs) or the room's as today, and is never marked: two faces in
-view at admission alone mark nothing. An unknown face alone, seen speaking
-or not (an owner the eyes miss: backlight, a profile, back at the desk in
-the evening), the known person named but their face not in the looks, no
-face enrolled, nobody in view, the owner alone, and a one-turn misread are
-never guests: those lines stay as today, unmarked. When unsure, no guest
-(the Reviewer-lead's P3s on #8903): the line must be admitted on a fresh
-match, never a name the eyes hold or `PAI_FACE_STICKY` keeps past a miss,
-as the session person's rule reads it; the known person's own mouth must be
-read still by the mesh in the line and speaking in none of its looks
-(`SpeakingFaces::read_still_by_mesh`): the product's eyes mesh the largest
-face only and a smaller face's corners hold still while it talks, so a
-larger guest's moving mouth never takes a line the known person may have
-said; and no one but them may be enrolled (`remember::guest::only_enrolled`,
-the eyes' names as last read, about once a minute): the eyes' answer
-names one person, so another enrolled person whose print fails beside them
-looks a stranger, and their line is never a guest's. So with more than one
-person enrolled, or the names not yet read, no line is marked, and with the
-product's eyes a line is marked only
-when the known person's face is the larger. The journal says `request N: a face not the known person's seen speaking it
-beside theirs, a guest: marked for the room's memory
-(PAI_MEMORY_GUEST_MARKED)`. The marks are kept by request id alone: every
-admitted line clears its mark at admission and sets it only when judged a
-guest's, so a request id used again finds its own.
+**The voice marks no line as a guest's.** It gives a heard line no memory
+scope. What follows is how a marked line is kept and told.
 
 **What is kept.** A guest's words are kept in the room's memory as before
 (the 30-day raw exchange, and a room kept fact), now marked: the room's
 `append_linked` and `remember` carry `"speaker":"guest"`, a row of the
 memory's `speakers` table. A person's own write never carries it. A guest's
-kept fact expires after 30 days, with the exchanges. A guest's correction
+kept fact expires after 30 days, as a guest's lines do. A guest's correction
 retires only a guest's kept fact: the household's stays active, and the
 guest's words are kept beside it as the guest's (the Reviewer-lead's P2 on
 #8903). A household keep never reuses a guest's kept fact: with
@@ -6917,18 +6267,11 @@ every word is as before.
 
 | Limit | Value | Where |
 |---|---|---|
-| Faces for a guest | the known person's own face in the eyes' looks through the line, fresh (not held or sticky), its mouth read still by the mesh and never speaking; a face not theirs seen speaking it; no one else enrolled | `second_provider::guest_seen` |
-| A time window for a guest | the line's own span, its start to its end; no other window | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
-| Guest lines held by request id | the newest 16 | `remember::guest::LINES_HELD` |
 | A guest's exchanges | 30 days | `--keep-days 30`, `pai-memory.service` |
 | A guest's kept facts | 30 days, the same day as the exchanges | `Days::maintain` |
 | Recall, the guest filter included | 6 entries, 2,400 bytes | `remember::RECALL_ENTRIES`, `RECALL_BYTES` |
 
-Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
-`second_provider::tests::person_scope_seen` (the guest lines, with
-`an_unmatched_face_is_no_guest_while_another_is_enrolled_or_the_names_are_unread`,
-`a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
-and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
+Tests: `remember::guest::tests` and the
 memory's `tests/guest_room.rs`.
 
 The added admission work targets less than 100 microseconds: no filesystem or

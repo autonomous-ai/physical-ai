@@ -1,23 +1,22 @@
 //! Long work for the lamp's agent (`pai-tasks`), asked for either half of the mind. It moved here
 //! whole from `pai-mind`, with the requests the voice sends (`crates/voice/src/agent_tasks.rs`).
 //!
-//! - An offer: `tasks/status` for the store's guard, then `tasks/prepare` with the work. It names no
-//!   target: `pai-tasks` knows where the person's work goes, and says so. Nothing starts, and the
-//!   asker reads the work back and asks the person.
-//! - A start, on a later line's yes: `tasks/status`, then the `tasks/run` goal, a `confirm` of what
-//!   was prepared. `pai-tasks` checks that yes itself, against `call/verdict`
-//!   (`crates/tasks/src/runtime/bus_yes.rs`).
+//! - A start: `tasks/status` for the store's guard, `tasks/prepare` with the work, and the
+//!   `tasks/run` goal, a `confirm` of what was prepared, all for one ask. The line that asked is the
+//!   yes, and the confirm names it. It names no target: `pai-tasks` knows where the person's work
+//!   goes, and says so.
 //!
 //! - A stop, asked for by a person: `tasks/tasks_now` for the work going, `tasks/get_task` for what
 //!   each is, then `tasks/stop`. With several going and none named, nothing is stopped and the asker
 //!   is given them, to ask which.
 //!
-//! An offer is named by the ask that made it. One nobody says yes to lapses in `pai-tasks`: there
-//! is no `tasks/cancel` here (contract 0.6).
+//! Signing a person's computer in goes the same way ([`Work::sign_in`]): `tasks/sign_in_start`,
+//! `tasks/sign_in_state` and `tasks/sign_in_confirm`, whose yes `pai-tasks` checks itself, against
+//! `call/verdict` (`crates/tasks/src/runtime/bus_yes.rs`).
 //!
 //! Where work goes is set here too (`set_setting`'s `work_goes_to`).
 use crate::BUS_NAME;
-use crate::turns::Which;
+use crate::turns::{SignIn, Which};
 use pai_bus::{Bus, Writer, action};
 use pai_msgs::{AgentState, Claim, GoesTo, OFFICE, OWN_TARGET, ROBOT};
 use serde::Deserialize;
@@ -27,9 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// An offer is kept this long: a copy of pai-tasks' `CONFIRM_MS`, past which it has expired there.
-pub const OFFERED_FOR: Duration = Duration::from_secs(120);
-/// The longest one call about work (a prepare or a run, each with its status) waits for
+/// The longest one call about work (a start with its prepare, or a stop) waits for
 /// pai-tasks, every try included: a copy of the voice's `agent_tasks::DEADLINE`, longer than
 /// pai-tasks' own 1.1 s so that a change it is unsure of can be asked for again.
 pub const TASK_LIMIT: Duration = Duration::from_millis(3_500);
@@ -55,23 +52,19 @@ pub struct TaskAsk {
     pub claim: Claim,
 }
 
-/// Work pai-tasks prepared: its id and digest, which the confirm names.
-#[derive(Debug, Clone)]
-struct Offer {
-    ask: String,
-    id: u64,
-    digest: String,
-    at: Instant,
-}
-
-/// Why a start went no further, with pai-tasks' own code or one of these.
+/// Why work wasn't started, with pai-tasks' own code or one of these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotStarted {
     pub why: String,
     /// Whether the goal was sent: pai-tasks then tells its end on `robot/outcome` itself.
     pub sent: bool,
-    /// Whether the offer still waits for a yes: it surely did not start.
-    pub waits: bool,
+}
+
+/// Work pai-tasks prepared: its id and digest, which the confirm names, and where it goes.
+struct Ready {
+    id: u64,
+    digest: String,
+    target: String,
 }
 
 /// Why no work was stopped, or may not have been.
@@ -84,27 +77,50 @@ pub struct NotStopped {
     pub going: Option<Value>,
 }
 
-/// pai-tasks, as the action layer asks it, and what it has prepared.
+/// pai-tasks, as the action layer asks it.
 pub struct Work {
     bus: Bus,
-    offers: Vec<Offer>,
 }
 
 impl Work {
     pub fn new(bus: Bus) -> Self {
-        Self {
-            bus,
-            offers: Vec::new(),
+        Self { bus }
+    }
+
+    /// The work, in the person's words (private: only on the ask), started for the line that asked:
+    /// where it goes, as the asker may name it, or why nothing began.
+    pub fn start(&self, ask: &TaskAsk, work: &str) -> Result<String, NotStarted> {
+        let not_sent = |why: String| NotStarted { why, sent: false };
+        let until = Instant::now() + TASK_LIMIT;
+        let ready = self.prepare(until, ask, work).map_err(not_sent)?;
+        // The prepare moved the store on. Nothing ran before this status answers.
+        let status = self
+            .ask(until, &format!("{}-c", ask.id), "status", &json!({}))
+            .map_err(|_| not_sent("no_status".to_owned()))?;
+        let confirm = confirm(&status, ask, &ready).map_err(not_sent)?;
+        let mut run =
+            action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
+                .map_err(|_| not_sent("not_there".to_owned()))?;
+        // One try: a goal under another call id would be an ask nobody named.
+        let left = until.saturating_duration_since(Instant::now());
+        match run.goal(&ask.id, &confirm, left) {
+            Ok(Ok(_)) => Ok(ready.target),
+            Ok(Err(why)) => Err(NotStarted { why, sent: true }),
+            // pai-tasks is away: the goal never left.
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
+                Err(not_sent("not_there".to_owned()))
+            }
+            Err(error) => Err(NotStarted {
+                why: refusal(&error),
+                sent: true,
+            }),
         }
     }
 
-    /// The work, in the person's words (private: only on the ask), prepared and not started: where
-    /// it would go, as the asker may name it, or pai-tasks' short refusal code. pai-tasks chooses
-    /// where, by what the person set (`work_goes_to`), unless they named a place for this work: then
+    /// The work prepared by pai-tasks, or its short refusal code. pai-tasks chooses where it goes, by what the person set (`work_goes_to`), unless they named a place for this work: then
     /// it goes there or is refused, never somewhere else.
-    pub fn offer(&mut self, ask: &TaskAsk, work: &str) -> Result<String, String> {
+    fn prepare(&self, until: Instant, ask: &TaskAsk, work: &str) -> Result<Ready, String> {
         let id = &ask.id;
-        let until = Instant::now() + TASK_LIMIT;
         let mut known = None;
         let named = match ask.on.as_deref() {
             None => None,
@@ -139,16 +155,8 @@ impl Work {
         ) else {
             return Err("not_prepared".to_owned());
         };
-        self.offers
-            .retain(|offer| offer.at.elapsed() <= OFFERED_FOR);
-        self.offers.push(Offer {
-            ask: id.clone(),
-            id: task,
-            digest: digest.to_owned(),
-            at: Instant::now(),
-        });
         let alias = prepared["target_alias"].as_str().unwrap_or(OWN_TARGET);
-        Ok(match alias {
+        let target = match alias {
             OWN_TARGET | OFFICE => alias.to_owned(),
             // Its alias is made from its own name, which is not told.
             _ => (known.or_else(|| self.computers(until, id).ok()))
@@ -158,58 +166,16 @@ impl Work {
                     Some(on.name.clone())
                 })
                 .unwrap_or_else(|| "their computer".to_owned()),
-        })
-    }
-
-    /// The work the ask `of` offered, started: the `tasks/run` goal under this ask's id. An offer
-    /// pai-tasks took, or may have taken, is spent; one that surely did not start waits on.
-    pub fn start(&mut self, ask: &TaskAsk, of: &str) -> Result<(), NotStarted> {
-        let not_sent = |why: String| NotStarted {
-            waits: why != "not_offered",
-            why,
-            sent: false,
         };
-        let at = self
-            .offers
-            .iter()
-            .position(|offer| offer.ask == of)
-            .ok_or_else(|| not_sent("not_offered".to_owned()))?;
-        let until = Instant::now() + TASK_LIMIT;
-        // Nothing is sent before this status answers, so its failure proves nothing ran.
-        let status = self
-            .ask(until, &format!("{}-c", ask.id), "status", &json!({}))
-            .map_err(|_| not_sent("no_status".to_owned()))?;
-        let confirm = confirm(&status, ask, &self.offers[at]).map_err(not_sent)?;
-        let mut run =
-            action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
-                .map_err(|_| not_sent("not_there".to_owned()))?;
-        // One try: a goal under another call id would be an ask nobody named.
-        let left = until.saturating_duration_since(Instant::now());
-        let code = match run.goal(&ask.id, &confirm, left) {
-            Ok(Ok(_)) => {
-                self.offers.remove(at);
-                return Ok(());
-            }
-            Ok(Err(code)) => code,
-            // pai-tasks is away: the goal never left.
-            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
-                return Err(not_sent("not_there".to_owned()));
-            }
-            Err(error) => refusal(&error),
-        };
-        let waits = STILL_OFFERED.contains(&code.as_str());
-        if !waits {
-            self.offers.remove(at);
-        }
-        Err(NotStarted {
-            why: code,
-            sent: true,
-            waits,
+        Ok(Ready {
+            id: task,
+            digest: digest.to_owned(),
+            target,
         })
     }
 
     /// The person's stop of work under way: what pai-tasks answered, `{stop, work}`.
-    pub fn stop(&mut self, ask: &TaskAsk, which: Which) -> Result<Value, NotStopped> {
+    pub fn stop(&self, ask: &TaskAsk, which: Which) -> Result<Value, NotStopped> {
         let not = |why: &str, going: Option<Value>| NotStopped {
             why: why.to_owned(),
             sent: false,
@@ -300,6 +266,39 @@ impl Work {
         self.ask(until, &format!("{id}-t"), "targets", &json!({}))
     }
 
+    /// Signing the person's computer in: what `pai-tasks` says of it now, for the asker alone, with
+    /// the code to say or the account to ask about. The person's answer goes with their line.
+    pub fn sign_in(&self, ask: &TaskAsk, what: SignIn) -> Result<Value, String> {
+        let (op, body) = match what {
+            SignIn::Start => ("sign_in_start", json!({})),
+            SignIn::State => ("sign_in_state", json!({})),
+            SignIn::Answer { id, yes } => {
+                let answer = if yes { "yes" } else { "no" };
+                let cause = ask.cause.as_deref().ok_or_else(|| "no_yes".to_owned())?;
+                (
+                    "sign_in_confirm",
+                    json!({"id": id, "answer": answer, "cause": cause}),
+                )
+            }
+        };
+        let until = Instant::now() + TASK_LIMIT;
+        let mut told = self.ask(until, &ask.id, op, &body)?;
+        // The code comes from outside a moment after the start: waited for as long as one ask may be.
+        let mut looks = 0;
+        while told["sign_in"] == "starting"
+            && until.saturating_duration_since(Instant::now()) > AGAIN_AFTER
+        {
+            std::thread::sleep(AGAIN_AFTER);
+            looks += 1;
+            let call = format!("{}-l{looks}", ask.id);
+            told = self.ask(until, &call, "sign_in_state", &json!({}))?;
+        }
+        if let Some(told) = told.as_object_mut() {
+            told.remove("ok");
+        }
+        Ok(told)
+    }
+
     /// Where new work goes from now on (`work_goes_to`), and where it is then, as pai-tasks says:
     /// the robot itself, or one of the computers with the agent named, else that computer's own.
     pub fn goes_to(&self, id: &str, value: &str) -> Result<Value, String> {
@@ -360,29 +359,6 @@ fn there(answer: &Value, to: &GoesTo) -> Result<(String, String), String> {
     let agent = agent.ok_or_else(|| NO_AGENT.to_owned())?;
     Ok((computer.alias.to_owned(), (*agent).to_owned()))
 }
-
-/// A run's answers after which the offer still stands, so a later yes may start it: refused by the
-/// bus or pai-tasks' route (`not_allowed`, `untrusted`, `watch_disabled`, `bad_request`,
-/// `wrong_operation`), for want of a yes (`no_yes`, `same_line`, `not_called`), or by its owner
-/// before anything began (the rest). After any other there is nothing for a yes to start: either the
-/// offer is gone there (`not_offered`, `lapsed`, `expired`, `not_found`, `stale_confirmation`), or
-/// the work may have begun (`uncertain`, `storage`, `timed_out`, `unavailable`, `failed`, and `busy`,
-/// which pai-tasks also answers when its goal can't be taken after the owner committed the confirm).
-const STILL_OFFERED: [&str; 13] = [
-    "not_allowed",
-    "untrusted",
-    "watch_disabled",
-    "bad_request",
-    "wrong_operation",
-    "no_yes",
-    "same_line",
-    "not_called",
-    "bad_guard",
-    "conflict",
-    "request_conflict",
-    "stale_session",
-    "not_confirmed",
-];
 
 /// How much of a work's own words its asker is given to name it by.
 const MOST_WORK: usize = 200;
@@ -448,12 +424,12 @@ fn guard(status: &Value, step: &str) -> Result<Value, String> {
 
 /// The `tasks/run` goal's confirm, from a fresh status, with the ask's cause and claim (contract
 /// 0.6): refused before it is sent when the status has no store or no session, as the voice refuses.
-fn confirm(status: &Value, ask: &TaskAsk, offer: &Offer) -> Result<Value, String> {
+fn confirm(status: &Value, ask: &TaskAsk, ready: &Ready) -> Result<Value, String> {
     let session = status["summary"]["session_id"]
         .as_str()
         .ok_or_else(|| "no_session".to_owned())?;
-    let mut confirm = json!({"op": "confirm", "guard": guard(status, "r")?, "id": offer.id,
-        "prepared_digest": offer.digest, "session_id": session, "cause": ask.cause,
+    let mut confirm = json!({"op": "confirm", "guard": guard(status, "r")?, "id": ready.id,
+        "prepared_digest": ready.digest, "session_id": session, "cause": ask.cause,
         "claim": ask.claim});
     if let Some(line_us) = ask.line_us {
         confirm["line_us"] = json!(line_us);
@@ -508,6 +484,18 @@ mod tests {
                     bind("remote_default_clear", "pai_msgs/TasksRemoteDefaultClear"),
                     "clear",
                 ),
+                (
+                    bind("sign_in_start", "pai_msgs/TasksSignInStart"),
+                    "sign_in_start",
+                ),
+                (
+                    bind("sign_in_state", "pai_msgs/TasksSignInState"),
+                    "sign_in",
+                ),
+                (
+                    bind("sign_in_confirm", "pai_msgs/TasksSignInConfirm"),
+                    "signed",
+                ),
             ];
             let mut run = action::Server::bind_private(
                 &bus,
@@ -541,7 +529,7 @@ mod tests {
                         for (server, what) in &mut reads {
                             while let Some(request) = server.recv(Duration::ZERO).unwrap() {
                                 let id = request.body["id"].as_u64().unwrap_or(0) as usize;
-                                if ["stop", "set"].contains(what) {
+                                if ["stop", "set", "signed"].contains(what) {
                                     let kept = (request.call_id.clone(), request.body.clone());
                                     seen.lock().unwrap().push(kept);
                                 }
@@ -624,7 +612,7 @@ mod tests {
         let agent = Agent::new("stop", |what, id| {
             works(what, id, ["working", "working", "idle"])
         });
-        let mut work = Work::new(agent.bus.clone());
+        let work = Work::new(agent.bus.clone());
         let said = work.stop(&ask("s-1", "l-1"), Which::Only).unwrap();
         assert_eq!(
             said,
@@ -642,7 +630,7 @@ mod tests {
         let agent = Agent::new("which", |what, id| {
             works(what, id, ["working", "working", "needs_input"])
         });
-        let mut work = Work::new(agent.bus.clone());
+        let work = Work::new(agent.bus.clone());
         for which in [Which::Only, Which::Task(8), Which::Task(3)] {
             let not = work.stop(&ask("s-1", "l-1"), which).unwrap_err();
             assert_eq!((not.why.as_str(), not.sent), ("which", false));
@@ -664,7 +652,7 @@ mod tests {
             ("stop", _) => Ok(json!({"ok": true, "id": id, "stop": "stopped"})),
             _ => works(what, id, ["working", "idle", "working"]),
         });
-        let mut work = Work::new(agent.bus.clone());
+        let work = Work::new(agent.bus.clone());
         let said = work.stop(&ask("s-1", "l-1"), Which::Task(9)).unwrap();
         assert_eq!(said, json!({"stop": "stopped", "asked_by": "somebody"}));
         let not = work.stop(&ask("s-2", "l-2"), Which::Only).unwrap_err();
@@ -697,51 +685,64 @@ mod tests {
         }
     }
 
-    /// An offer starts nothing. A start names it by its ask, with the yes's own line, and goes under
-    /// its own id; a yes pai-tasks refuses leaves it for the next one, and one it took is spent.
+    /// The asker is given what pai-tasks says of the sign-in, and the person's answer goes with their
+    /// own line: without one nothing is sent.
     #[test]
-    fn offered_work_starts_once_on_the_yes_pai_tasks_takes() {
-        let agent = Agent::new("tk", |on, n| match (on, n) {
-            ("run", 0) => Err("not_called"),
-            _ => prepared(),
+    fn a_sign_ins_answer_goes_with_the_persons_line() {
+        let agent = Agent::new("sign", |what, id| match (what, id) {
+            // The code isn't there at once.
+            ("sign_in_start", _) => Ok(json!({"ok": true, "sign_in": "starting", "id": 7})),
+            ("sign_in", _) => {
+                Ok(json!({"ok": true, "sign_in": "code", "id": 7, "code": "12345678"}))
+            }
+            ("signed", 7) => Ok(json!({"ok": true, "sign_in": "answered", "id": 7})),
+            _ => Err("not_called"),
         });
-        let mut work = Work::new(agent.bus.clone());
-        let target = work.offer(&ask("o-1", "l-1"), "tidy my notes");
+        let work = Work::new(agent.bus.clone());
+        let code = json!({"sign_in": "code", "id": 7, "code": "12345678"});
+        for what in [SignIn::Start, SignIn::State] {
+            assert_eq!(work.sign_in(&ask("s-1", "l-1"), what), Ok(code.clone()));
+        }
+        let yes = |id| SignIn::Answer { id, yes: true };
+        let mut nobody = ask("s-2", "l-2");
+        nobody.cause = None;
+        assert_eq!(work.sign_in(&nobody, yes(7)), Err("no_yes".to_owned()));
+        assert!(agent.seen().is_empty());
+        let answered = json!({"sign_in": "answered", "id": 7});
+        assert_eq!(work.sign_in(&ask("s-3", "l-3"), yes(7)), Ok(answered));
+        let sent = json!({"id": 7, "answer": "yes", "cause": "l-3"});
+        assert_eq!(agent.seen(), [("s-3".to_owned(), sent)]);
+        // What pai-tasks refuses is told as it said it.
+        assert_eq!(
+            work.sign_in(&ask("s-4", "l-3"), yes(8)),
+            Err("not_called".to_owned())
+        );
+    }
+
+    /// Work is prepared and run for one ask: both name the line that asked, which is the yes, and the
+    /// goal goes under the ask's own id, by which its end is told.
+    #[test]
+    fn work_starts_on_the_line_that_asked() {
+        let agent = Agent::new("tk", |_, _| prepared());
+        let work = Work::new(agent.bus.clone());
+        let target = work.start(&ask("a-1", "l-1"), "tidy my notes");
         assert_eq!(target.as_deref(), Ok(OWN_TARGET));
         let seen = agent.seen();
-        assert_eq!(seen.len(), 1, "prepared, and nothing run: {seen:?}");
-        assert_eq!(seen[0].0, "o-1");
-        assert_eq!(seen[0].1["text"], "tidy my notes");
-        assert_eq!(seen[0].1.get("target"), None, "pai-tasks chooses where");
-        assert_eq!(seen[0].1["cause"], "l-1");
-        assert_eq!(seen[0].1["claim"]["source"], crate::SOURCE);
-
-        // Sent, and so told by pai-tasks; and still waiting for a yes.
-        let not = |why: &str, sent| {
-            Err(NotStarted {
-                why: why.to_owned(),
-                sent,
-                waits: sent,
-            })
-        };
-        let other = work.start(&ask("s-0", "l-2"), "o-9");
-        assert_eq!(other, not("not_offered", false), "never sent");
-        let first = work.start(&ask("s-1", "l-2"), "o-1");
-        assert_eq!(first, not("not_called", true));
-        assert_eq!(work.start(&ask("s-2", "l-3"), "o-1"), Ok(()));
-        let again = work.start(&ask("s-3", "l-4"), "o-1");
-        assert_eq!(again, not("not_offered", false), "spent");
-
-        let goals: Vec<_> = agent.seen().split_off(1);
-        let ids: Vec<_> = goals.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, ["s-1", "s-2"]);
-        assert_eq!(goals[1].1["cause"], "l-3", "the line with the yes");
-        assert_eq!(goals[1].1["id"], 9);
-        assert_eq!(goals[1].1["prepared_digest"], "d");
+        let ids: Vec<_> = seen.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["a-1", "a-1"]);
+        let (made, run) = (&seen[0].1, &seen[1].1);
+        assert_eq!(made["text"], "tidy my notes");
+        assert_eq!(made.get("target"), None, "pai-tasks chooses where");
+        assert_eq!(made["claim"]["source"], crate::SOURCE);
         assert_eq!(
-            (&goals[1].1["line_us"], &goals[1].1["person"]),
-            (&json!(90), &json!(ANA))
+            (&made["cause"], &run["cause"]),
+            (&json!("l-1"), &json!("l-1"))
         );
+        assert_eq!(
+            (&run["id"], &run["prepared_digest"]),
+            (&json!(9), &json!("d"))
+        );
+        assert_eq!((&run["line_us"], &run["person"]), (&json!(90), &json!(ANA)));
     }
 
     /// A person's stop ends a skill in its agent, once, though it came before pai-tasks said the skill,
@@ -831,40 +832,29 @@ mod tests {
         assert_eq!(next(), ("n-3".to_owned(), ActStatus::Waits, false, None));
     }
 
-    /// An offer pai-tasks no longer has waits for no yes: the lamp can only offer the work again.
-    /// One whose owner refused before anything began waits on.
+    /// What pai-tasks refuses is told as it said it: a goal it was sent has its end from pai-tasks, and
+    /// work it wouldn't prepare was never run.
     #[test]
-    fn an_offer_waits_only_while_a_yes_can_start_it() {
+    fn work_that_didnt_start_is_told_as_pai_tasks_said_it() {
         let agent = Agent::new("tg", |on, n| match (on, n) {
+            ("prepare", 0) => Err("target"),
             ("run", 0) => Err("conflict"),
-            ("run", _) => Err("not_offered"),
+            ("run", _) => Err("uncertain"),
             _ => prepared(),
         });
-        let mut work = Work::new(agent.bus.clone());
-        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
-        for (id, why, sent, waits) in [
-            ("s-1", "conflict", true, true),
-            ("s-2", "not_offered", true, false),
-            ("s-3", "not_offered", false, false),
+        let work = Work::new(agent.bus.clone());
+        for (id, why, sent) in [
+            ("s-1", "target", false),
+            ("s-2", "conflict", true),
+            ("s-3", "uncertain", true),
         ] {
-            let not = work.start(&ask(id, id), "o-1").unwrap_err();
-            assert_eq!((not.why.as_str(), not.sent, not.waits), (why, sent, waits));
+            let not = work.start(&ask(id, id), "tidy my notes").unwrap_err();
+            assert_eq!((not.why.as_str(), not.sent), (why, sent));
         }
-    }
-
-    /// An end that may follow a start spends the offer: the work may be running.
-    #[test]
-    fn work_that_may_have_started_is_never_started_again() {
-        let agent = Agent::new("tu", |on, _| match on {
-            "run" => Err("uncertain"),
-            _ => prepared(),
-        });
-        let mut work = Work::new(agent.bus.clone());
-        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
-        let first = work.start(&ask("s-1", "l-2"), "o-1").unwrap_err();
-        assert_eq!((first.why.as_str(), first.sent), ("uncertain", true));
-        let again = work.start(&ask("s-2", "l-3"), "o-1").unwrap_err();
-        assert_eq!((again.why.as_str(), again.sent), ("not_offered", false));
+        let runs = agent.seen().into_iter();
+        let runs = runs.filter(|(_, body)| body["op"] == "confirm");
+        let runs: Vec<_> = runs.map(|(id, _)| id).collect();
+        assert_eq!(runs, ["s-2", "s-3"]);
     }
 
     /// Work that goes to a computer is said to go there by the name status lists it under.
@@ -875,7 +865,7 @@ mod tests {
             _ => Ok(json!({"ok": true, "id": 9, "prepared_digest": "d",
                 "target_alias": "ana-s-mac"})),
         });
-        let on = Work::new(agent.bus.clone()).offer(&ask("o-1", "l-1"), "Build me a weather app");
+        let on = Work::new(agent.bus.clone()).start(&ask("o-1", "l-1"), "Build me a weather app");
         assert_eq!(on.as_deref(), Ok("computer 2"));
     }
 
@@ -889,32 +879,34 @@ mod tests {
             _ => Ok(json!({"ok": true, "id": 9, "prepared_digest": "d",
                 "target_alias": "ana-s-mac"})),
         });
-        let mut work = Work::new(agent.bus.clone());
-        let mut offer = |id: &str, on: &str| {
+        let work = Work::new(agent.bus.clone());
+        let start = |id: &str, on: &str| {
             let on = Some(on.to_owned());
-            work.offer(
+            let went = work.start(
                 &TaskAsk {
                     on,
                     ..ask(id, "l-1")
                 },
                 "tidy my notes",
-            )
+            );
+            went.map_err(|not| not.why)
         };
         for (n, on) in ["computer 2", "claude on computer 2"].iter().enumerate() {
-            let went = offer(&format!("o-{n}"), on);
+            let went = start(&format!("o-{n}"), on);
             assert_eq!(went.as_deref(), Ok("computer 2"));
         }
         for (id, on, why) in [
             ("o-2", "computer 7", "no_such_computer"),
             ("o-3", "claude on office", "no_agent_there"),
         ] {
-            assert_eq!(offer(id, on), Err(why.to_owned()));
+            assert_eq!(start(id, on), Err(why.to_owned()));
         }
-        offer("o-4", "robot").unwrap();
+        start("o-4", "robot").unwrap();
         // A lamp with no agent of its own.
-        assert_eq!(offer("o-5", "robot"), Err("no_agent_there".to_owned()));
+        assert_eq!(start("o-5", "robot"), Err("no_agent_there".to_owned()));
         let seen = agent.seen();
-        let went: Vec<_> = (seen.iter())
+        let made = seen.iter().filter(|(_, body)| body["op"] != "confirm");
+        let went: Vec<_> = made
             .map(|(id, body)| {
                 (
                     id.as_str(),
@@ -976,12 +968,12 @@ mod tests {
     /// A prepare pai-tasks is unsure of is asked again, whole, under a call id of its own.
     #[test]
     fn an_unsure_prepare_is_asked_again_exactly() {
-        let agent = Agent::new("ta", |_, n| match n {
-            0 => Err("uncertain"),
+        let agent = Agent::new("ta", |on, n| match (on, n) {
+            ("prepare", 0) => Err("uncertain"),
             _ => prepared(),
         });
-        let mut work = Work::new(agent.bus.clone());
-        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
+        let work = Work::new(agent.bus.clone());
+        work.start(&ask("o-1", "l-1"), "tidy my notes").unwrap();
         let seen = agent.seen();
         assert_eq!((seen[0].0.as_str(), seen[1].0.as_str()), ("o-1", "o-1-a1"));
         assert_eq!(seen[0].1, seen[1].1, "the same body, its guard with it");

@@ -1,33 +1,25 @@
-//! Tells the lamp's body what the lamp is doing: one small datagram, never
-//! waited for. A body that is absent, slow or stopped changes nothing here,
-//! and nothing comes back.
+//! Tells the lamp's body to keep still for someone: one small datagram,
+//! never waited for. A body that is absent, slow or stopped changes nothing
+//! here, and nothing comes back. What the voice is doing the body reads on
+//! `voice/state`, as the ring of light does.
 //!
 //! The body is a separate process (`pai-body` in `pai-body`) that owns the
-//! servo port. This side only names a mood and a voice level; what moves, how
-//! far and whether at all is decided there.
-use crate::ring_wire::RingPhase;
+//! servo port; what moves, how far and whether at all is decided there.
 use std::{io, os::unix::net::UnixDatagram, path::PathBuf};
 
 /// The body's socket, when the service is to tell one. Unset: nothing is sent.
 pub const ENVIRONMENT: &str = "PAI_BODY_MOOD_SOCKET";
-/// A change of mood is told at once; an unchanged one this often, so that
-/// the voice level arrives and the body knows this side is alive.
+/// While the lamp keeps still the body is told this often, so that it knows
+/// this side is alive.
 const REPEAT_US: u64 = 40_000;
 
-/// Turns in a row the lamp did not answer after which its head stops
-/// lifting for what it hears: the talk around it is not for it.
-const SETTLE_AFTER: u8 = 2;
 /// Turns in a row the lamp did not answer after which the room counts as
 /// busy with other people's talk ([`Attention::busy`]).
 const BUSY_AFTER: u8 = 3;
-/// Quiet after which that is forgotten and the next voice gets its head again.
+/// Quiet after which that is forgotten.
 const FORGET_US: u64 = 30_000_000;
 
-/// Whether what the lamp has been hearing lately was for it. A lamp beside
-/// two people talking to each other looks up at the first sentences and then
-/// settles; it does not lift its head and look away at every one. The light
-/// still shows that it hears, and it still answers when it is spoken to: the
-/// answer brings the head back and clears this.
+/// Whether what the lamp has been hearing lately was for it.
 #[derive(Default)]
 pub struct Attention {
     /// The turn in progress and whether the lamp has had anything to say in it.
@@ -75,11 +67,6 @@ impl Attention {
         self.uncounted = Some(turn);
     }
 
-    /// The head stays down for listening and thinking.
-    pub fn settled(&self) -> bool {
-        self.unanswered >= SETTLE_AFTER
-    }
-
     /// People are talking to each other around the lamp: the last three
     /// things it heard went unanswered. Someone who then does speak to it
     /// is not to lose their answer to the next voice in the room.
@@ -103,7 +90,6 @@ impl Attention {
 pub struct BodyLink {
     socket: UnixDatagram,
     path: PathBuf,
-    last: Option<(&'static str, u64)>,
     /// When `{"quiet":true}` was last told, while the lamp keeps still.
     quiet_at: Option<u64>,
 }
@@ -120,14 +106,13 @@ impl BodyLink {
         Ok(Self {
             socket,
             path,
-            last: None,
             quiet_at: None,
         })
     }
 
     /// Whether the lamp keeps still for someone (the care hold,
-    /// #7689): told `{"quiet":true}` as often as a mood,
-    /// so a body hearing none lets it go as it lets a mood go, and
+    /// #7689): told `{"quiet":true}` every 40 ms,
+    /// so a body hearing none lets it go, and
     /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
     /// built before it drops it and keeps the mood. It says nothing of why,
     /// and goes only to the body's socket. The body lets in root and five
@@ -151,27 +136,6 @@ impl BodyLink {
             return;
         };
         let _ = self.socket.send_to(message, &self.path);
-    }
-
-    /// `phase` is the phase of the turn that owns the lamp, or none between
-    /// turns. `level` is the voice in play, as for the ring's face.
-    pub fn tell(&mut self, phase: Option<RingPhase>, level: u8, now_us: u64) {
-        let mood = match phase {
-            None => "resting",
-            Some(RingPhase::Listening) => "listening",
-            Some(RingPhase::Waiting) => "thinking",
-            Some(RingPhase::Speaking) => "speaking",
-        };
-        if self
-            .last
-            .is_some_and(|(told, at)| told == mood && now_us.saturating_sub(at) < REPEAT_US)
-        {
-            return;
-        }
-        self.last = Some((mood, now_us));
-        let message = format!(r#"{{"mood":"{mood}","level":{level}}}"#);
-        // Nobody listening, a full queue, a missing path: all the same here.
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
     }
 
     /// Ask the body for one gesture by name. Whether it makes it is the
@@ -337,7 +301,7 @@ impl EyesLink {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// One grant to the eyes, never waited on. A plain no is said again
+    /// One grant to the eyes, never waited on. A no is said again
     /// twice, 10 ms apart, on a thread of its own, while nothing newer has
     /// been said ([`NO_TIMES`]).
     fn say(&mut self, grant: pai_msgs::CameraPermit) {
@@ -346,7 +310,7 @@ impl EyesLink {
             grants.say(&self.bus, &grant);
             grants.said
         };
-        if grant.allowed || grant.close_receipt.is_some() {
+        if grant.allowed {
             return;
         }
         let (out, bus) = (std::sync::Arc::clone(&self.out), self.bus.clone());
@@ -384,10 +348,7 @@ impl EyesLink {
             return;
         }
         self.last = Some((allowed, now_us));
-        self.say(pai_msgs::CameraPermit {
-            allowed,
-            close_receipt: None,
-        });
+        self.say(pai_msgs::CameraPermit { allowed });
         #[cfg(test)]
         if let Some(said) = &self.said {
             said.lock()
@@ -406,16 +367,6 @@ impl EyesLink {
         }
         self.permit(false, 0);
         true
-    }
-
-    /// After [`EyesLink::close`]: ask the eyes to say on `eyes/camera_closed`
-    /// that the camera is shut for this close, once it is (#1802): a no
-    /// again, with the close's token.
-    pub fn ask_close_receipt(&mut self, close: u64) {
-        self.say(pai_msgs::CameraPermit {
-            allowed: false,
-            close_receipt: Some(close),
-        });
     }
 }
 
@@ -480,28 +431,27 @@ mod tests {
         told
     }
 
-    /// Every grant the eyes have been told so far, as `(allowed,
-    /// close_receipt)`.
-    fn granted(eyes: &mut pai_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+    /// Every grant the eyes have been told so far: whether it allowed.
+    fn granted(eyes: &mut pai_bus::Subscriber) -> Vec<bool> {
         let mut told = Vec::new();
         while let Some(message) = eyes.recv(std::time::Duration::ZERO).unwrap() {
             let grant: pai_msgs::CameraPermit = message.parse().unwrap();
-            told.push((grant.allowed, grant.close_receipt));
+            told.push(grant.allowed);
         }
         told
     }
 
-    const YES: (bool, Option<u64>) = (true, None);
-    const NO: (bool, Option<u64>) = (false, None);
+    const YES: bool = true;
+    const NO: bool = false;
 
     /// Every grant told once a no's repeats have had their time.
-    fn settled(eyes: &mut pai_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+    fn settled(eyes: &mut pai_bus::Subscriber) -> Vec<bool> {
         std::thread::sleep(NO_AGAIN_AFTER * (NO_TIMES + 3));
         granted(eyes)
     }
 
     /// `told` with a no's repeats folded into the no they repeat.
-    fn folded(mut told: Vec<(bool, Option<u64>)>) -> Vec<(bool, Option<u64>)> {
+    fn folded(mut told: Vec<bool>) -> Vec<bool> {
         told.dedup_by(|this, before| *this == NO && *before == NO);
         told
     }
@@ -549,24 +499,8 @@ mod tests {
         let mut link = EyesLink::on(pai_bus::Bus::new("/dev/null/lvel").unwrap());
         link.permit(true, 0);
         assert!(link.close());
-        link.ask_close_receipt(1);
         drop(link);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_close_receipt_is_asked_for_after_the_no_in_one_exact_message() {
-        let (root, bus, mut eyes) = eyes_bus("receipt");
-        let mut link = EyesLink::on(bus);
-        link.permit(true, 0);
-        assert!(link.close());
-        link.ask_close_receipt(42);
-        // The receipt's ask is newer than the no: no repeat comes after it.
-        assert_eq!(folded(settled(&mut eyes)), [YES, NO, (false, Some(42))]);
-        drop(link);
-        assert!(settled(&mut eyes).is_empty());
-        drop(eyes);
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// A no is said three times, 10 ms apart, so one lost on a full queue is
@@ -714,30 +648,6 @@ mod tests {
     }
 
     #[test]
-    fn the_head_settles_after_two_turns_it_did_not_answer_and_comes_back_for_one_it_does() {
-        let mut attention = Attention::default();
-        let mut now = 0;
-        assert!(!attention.settled());
-        turn(&mut attention, &mut now, 1, false);
-        assert!(!attention.settled(), "one sentence is not a conversation");
-        turn(&mut attention, &mut now, 2, false);
-        assert!(attention.settled());
-        // Spoken to: the answer arrives and the head is free again at once,
-        // while that turn is still in progress.
-        attention.observe(Some((3, false)), now + 1);
-        assert!(attention.settled());
-        attention.observe(Some((3, true)), now + 2);
-        assert!(!attention.settled());
-        turn(&mut attention, &mut now, 3, true);
-        assert!(!attention.settled());
-        // One turn replacing another before any answer counts each of them.
-        attention.observe(Some((4, false)), now + 3);
-        attention.observe(Some((5, false)), now + 4);
-        attention.observe(None, now + 5);
-        assert!(attention.settled());
-    }
-
-    #[test]
     fn a_room_is_busy_after_three_things_unanswered_until_the_lamp_answers_or_it_goes_quiet() {
         let mut room = Attention::default();
         let mut now = 0;
@@ -780,27 +690,6 @@ mod tests {
         assert!(!room.busy_lately(busy_at + 181_000_000));
     }
 
-    #[test]
-    fn half_a_minute_of_quiet_gives_the_next_voice_the_head_again() {
-        let mut attention = Attention::default();
-        for id in 1..=3 {
-            attention.observe(Some((id, false)), id * 1_000_000);
-            attention.observe(None, id * 1_000_000 + 500_000);
-        }
-        assert!(attention.settled());
-        attention.observe(None, 3_500_000 + FORGET_US - 1);
-        assert!(attention.settled());
-        attention.observe(None, 3_500_000 + FORGET_US);
-        assert!(!attention.settled());
-        // A long turn is not quiet.
-        let mut attention = Attention::default();
-        attention.observe(Some((1, false)), 0);
-        attention.observe(None, 1);
-        attention.observe(Some((2, false)), 2);
-        attention.observe(Some((2, false)), 2 + 2 * FORGET_US);
-        attention.observe(None, 3 + 2 * FORGET_US);
-        assert!(attention.settled());
-    }
     use std::sync::atomic::{AtomicU32, Ordering};
 
     fn listener() -> (UnixDatagram, PathBuf) {
@@ -816,39 +705,6 @@ mod tests {
         (socket, path)
     }
 
-    fn received(socket: &UnixDatagram) -> Vec<String> {
-        let mut messages = Vec::new();
-        let mut bytes = [0u8; 128];
-        while let Ok(length) = socket.recv(&mut bytes) {
-            messages.push(String::from_utf8(bytes[..length].to_vec()).unwrap());
-        }
-        messages
-    }
-
-    #[test]
-    fn each_mood_is_told_at_once_and_an_unchanged_one_only_now_and_then() {
-        let (socket, path) = listener();
-        let mut link = BodyLink::to(path.clone()).unwrap();
-        link.tell(None, 0, 1_000);
-        link.tell(Some(RingPhase::Listening), 90, 1_001);
-        // The same mood again within the interval: not repeated.
-        link.tell(Some(RingPhase::Listening), 200, 20_000);
-        link.tell(Some(RingPhase::Listening), 210, 41_001);
-        link.tell(Some(RingPhase::Waiting), 0, 41_002);
-        link.tell(Some(RingPhase::Speaking), 255, 41_003);
-        assert_eq!(
-            received(&socket),
-            [
-                r#"{"mood":"resting","level":0}"#,
-                r#"{"mood":"listening","level":90}"#,
-                r#"{"mood":"listening","level":210}"#,
-                r#"{"mood":"thinking","level":0}"#,
-                r#"{"mood":"speaking","level":255}"#,
-            ]
-        );
-        std::fs::remove_file(path).unwrap();
-    }
-
     #[test]
     fn a_body_that_is_not_there_changes_nothing() {
         let (socket, path) = listener();
@@ -856,7 +712,7 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let mut link = BodyLink::to(path).unwrap();
         for at in 0..100 {
-            link.tell(Some(RingPhase::Speaking), 255, 1 + at * 50_000);
+            link.quiet(true, 1 + at * 50_000);
         }
     }
 }
