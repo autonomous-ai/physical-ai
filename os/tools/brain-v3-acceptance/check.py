@@ -4609,6 +4609,10 @@ def scene_seam_stand_fold(messages, report, args, requests):
         shares = [int(n) for r in sent for t in texts(r, newest=True) for n in re.findall(r"your body: \w+, (\d+)% up", t)]
         report.check(bool(shares) and max(shares) <= low + SAT_SHARE / 2, "told-low", f"the stream was asked {len(sent)} time(s) in that time, and told "
                      + (f"{min(shares)} to {max(shares)}% up" if shares else "no height"))
+        # Why it shouldn't get up by itself: the height, or the fold, is told as a person's.
+        lines = [l for r in sent for t in texts(r, newest=True) for l in re.findall(r"your body: [^\n]*", t)]
+        whose = sum("a person asked" in l for l in lines)
+        report.check(bool(lines) and whose == len(lines), "told-he-asked", f"{whose} of the {len(lines)} time(s) it was told of its body then, it was told that a person asked for it")
     up = did(ups, "chose-to-stand", "the stream's stand on `robot/outcome`")
     if up:
         told("told-its-own", "because you chose to", up, went[0])
