@@ -5107,6 +5107,18 @@ def light_as_asked(to, was, now):
     return on and (now_level == int(to) and now_colour == colour if to.isdigit() else now_colour == to)
 
 
+def wish_kept(case, line, requests, later):
+    """What is wrong with a wish of theirs: the act must say it is kept, and each later line's ask must tell it as asked of the lamp."""
+    words, wish = case["words"].lower(), case["value"].lower()
+    results = [t for r in requests or [] if asked_last(r, "tool", words) for t in texts(r, newest=True) if t.startswith("{")]
+    kept = [json.loads(t).get("ok") for t in results]
+    # The asks that answer one of the `later` lines: those with tools, not the ones for a yes or no.
+    after = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one) for one in later)]
+    told = [r for r in after if any(wish in t.split("asked of you, from then on:", 1)[-1] for t in texts(r) if "asked of you, from then on:" in t)]
+    return ([] if kept == [True] else [f"its act ended {kept or 'nowhere'}"]) + (
+        [] if after and len(told) == len(after) else [f"told with {len(told)} of the {len(after)} line(s) after it"])
+
+
 def scene_made_settings(messages, report, args, requests):
     """Each setting asked for reaches its keeper and is so there, or stays as it was where only the person can change it; the talk is told which, once,
     and what the lamp says after it is that."""
@@ -5121,6 +5133,10 @@ def scene_made_settings(messages, report, args, requests):
         line = next((m for m in lines if words in m.payload["text"].lower()), None)
         if line is None:
             one_case(report, f"setting-{number}", [f"{name} {value}: the line was never heard"], "")
+            continue
+        if name == "wish":
+            later = [one["words"].lower() for one in the_cases(report, args)[number:]]
+            one_case(report, f"setting-{number}", [f"wish, {value}: {why}" for why in wish_kept(case, line, requests, later)], f"wish, {value}: kept, and told with each line after it")
             continue
         until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
         state = "muted" if value in ("mute", "unmute") else name

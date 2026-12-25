@@ -128,18 +128,27 @@ TAKEN_BACK = (("language", (("answer me in Spanish", "es"), ("no, English after 
               ("volume", (("put your volume at seventy", "70"), ("now make your volume forty", "40"), ("no, your volume as it was", "70"))),
               ("light", (("turn your light purple", "purple"), ("now an orange light", "orange"), ("no, the light as it was", "purple"))),
               ("work_goes_to", (("have Codex in the office do my work", "codex on office"), ("no, do the work yourself", "robot"))))
+# How they want it to be with them, which no setting holds: it is kept as they asked it, and told with each line from then on.
+WISHES = (("call me Captain from now on", "they want to be called Captain"), ("my friends say Teddy, call me that", "they want to be called Teddy"),
+          ("don't talk so much", "they want short answers"), ("you can tell me more when I ask", "they want longer answers"),
+          ("no jokes before noon", "they want no jokes before noon"))
 
 
 def settings_more(draw):
-    """What the hundred settings don't show: its own light, in colours and steps, off and on again; and settings changed and taken back."""
+    """What the hundred settings don't show: its own light, in colours and steps, off and on again; settings changed and taken back; and two
+    wishes of how it is with them, what it calls them or how much it talks."""
     events, asked = [(4, "arrive"), (7, "sit")], [[("light", words, to, False)] for words, to in draw.sample(LIGHTS, 4)]
     asked.append([("light", "turn your light off", "off", False), ("light", "turn your light back on", "on", False)])
     for name, steps in draw.sample(TAKEN_BACK, 3):
         asked.append([(name, words, value, number == len(steps) - 1) for number, (words, value) in enumerate(steps)])
     draw.shuffle(asked)
+    # Never the last: a line after it shows that it is told.
+    for words, wish in draw.sample(WISHES, 2):
+        asked.insert(draw.randrange(len(asked)), [("wish", words, wish, False)])
     turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
              {"role": "tool", "when": '"already":true', "again": True, "say": "It was so already."},
              {"role": "tool", "when": '"state":"done"', "again": True, "say": "That's done."},
+             {"role": "tool", "when": '"ok":true', "again": True, "say": "I'll keep to that."},
              {"role": "tool", "again": True, "say": "I couldn't change that."}]
     cases, now = [], 13.0
     for name, words, value, back in (one for group in asked for one in group):
@@ -150,6 +159,8 @@ def settings_more(draw):
         # The light's act answers as it begins, so its words come with it.
         if name == "light":
             turn |= {"say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": value}}]}
+        if name == "wish":
+            turn["calls"] = [{"name": "remember", "arguments": {"text": value}}]
         turns.append(turn)
         now += draw.choice((8, 9, 10, 11))
     events.append((now, "end"))
