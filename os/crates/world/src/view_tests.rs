@@ -1147,6 +1147,29 @@ fn who_comes_is_told_with_since_when_nobody_was_there() {
     }
 }
 
+/// While the camera is shut nobody can be said to be away, so it isn't told for how long nobody was: they
+/// may have sat there all day (Reviewer 5 and Reviewer 1, 26 Dec).
+#[test]
+fn a_time_the_eyes_did_not_look_is_never_told_as_nobody_there() {
+    for (first_back, shut_s) in [(true, 18_000), (false, 18_000), (true, 0), (false, 0)] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=120 {
+            run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+        }
+        let open = T0 + 121 * S + shut_s * S;
+        run.presence(open, first_back, 0);
+        run.presence(open + S, true, 0);
+        let here = run.world.view(open + S, false).here.unwrap();
+        let known = (shut_s == 0).then_some(T0);
+        assert_eq!(
+            (here.someone, here.nobody_since_us),
+            (true, known),
+            "{first_back} {shut_s}"
+        );
+    }
+}
+
 /// Contract 0.115: a leaving is told late, with when the last sign of
 /// anyone was: the eyes' own, or a call after it.
 #[test]

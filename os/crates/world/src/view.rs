@@ -419,6 +419,11 @@ impl Grown {
         }
     }
 
+    /// The eyes had stopped looking: somebody may have been here since the last one left.
+    pub(crate) fn not_looked(&mut self) {
+        self.left_us = None;
+    }
+
     /// Whether someone is at the lamp, as presence says it now: a change
     /// is an arrival or a leaving. The first reading is neither, and nobody
     /// for less than [`STAY_US`] is no leaving: the stay goes on from when it
