@@ -609,6 +609,12 @@ pub enum ProviderOutput {
         until_us: u64,
         finished: pai_msgs::Finished,
     },
+    /// The second route only: whoever called the lamp in `request`'s line has
+    /// finished, by their words, though another voice goes on in it
+    /// ([`crate::asker_gone`]). The line ends here, and is theirs alone.
+    AskerFinished {
+        request: u64,
+    },
     /// The second route only: `request` is a sound with no words so far, or one
     /// over and not answered, and the answer to the line before it can be said.
     /// The coordinator ends the sound if it is still heard, and gives no newer

@@ -81,6 +81,7 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::PauseJudged { request, .. }
+        | ProviderOutput::AskerFinished { request }
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::TurnFailed { request, .. }
         | ProviderOutput::InputDiscarded { request, .. } => Some(*request),

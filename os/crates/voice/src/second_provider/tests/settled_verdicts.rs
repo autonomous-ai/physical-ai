@@ -1039,3 +1039,117 @@ async fn a_pause_in_an_open_line_is_always_answered() {
         }
     }
 }
+
+/// A radio talks, somebody calls the lamp over it and asks, and it talks on. No
+/// pause comes, and still the line ends: their sound alone is read, the mind is
+/// asked of those words at the moment their voice went, and once more with all
+/// of the sound it went in, and by its yes the line is theirs, with no word of
+/// the radio's.
+#[tokio::test(start_paused = true)]
+async fn a_line_ends_with_its_askers_words_though_a_radio_talks_on() {
+    /// A sample is its voice's number, and a print tells how much of each it has.
+    struct Made(VecDeque<(u64, Result<Vec<f32>, String>)>);
+    impl crate::same_voice::Printer for Made {
+        fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
+            let share = |voice| samples.iter().filter(|s| **s == voice).count() as f32;
+            self.0.push_back((request, Ok(vec![share(1), share(2)])));
+            true
+        }
+        fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
+            self.0.pop_front()
+        }
+    }
+    let _thread = thread_held();
+    let request = 9_981;
+    let line = format!("radio-line-{request}");
+    crate::hearing::opened_as(request, &line);
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("the oil price fell hey lamp what time is it for a third day".to_owned()),
+                Ok("Hey Lamp, what time".to_owned()),
+                Ok("Hey Lamp, what time is it?".to_owned()),
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _) = scripted(script.clone());
+    let answers = Arc::new(PauseAnswers::new(|| Some(vec![(1, "mind-1".to_owned())])));
+    let told: Arc<Mutex<Vec<(String, u64)>>> = Arc::default();
+    let (so_far, mind) = (told.clone(), answers.clone());
+    let mut engine = engine
+        .telling_words_so_far(Arc::new(move |_, words, until_us| {
+            let until_us = until_us.expect("asked of a pause");
+            so_far.lock().unwrap().push((words.to_owned(), until_us));
+            let finished = if words.ends_with('?') {
+                Finished::Yes
+            } else {
+                Finished::No
+            };
+            mind.take(judged(&line, until_us, finished));
+        }))
+        .settling(Arc::new(Settled::default()))
+        .judging_pauses(answers)
+        .telling_the_asker_gone(Box::new(Made(VecDeque::new())));
+    engine.submit(start(request));
+    let block_us =
+        pai_audio::CAPTURE_SAMPLES as u64 * 1_000_000 / u64::from(pai_audio::CAPTURE_RATE);
+    // 4 s of the radio, 2 s of theirs, and the radio again.
+    let (from_us, called_us, over_us) = (1_000_000, 5_000_000, 7_000_000);
+    let mut finished_at = None;
+    for sequence in 1..=1_400 {
+        let at_us = from_us + sequence * block_us;
+        let voice = if at_us > called_us && at_us <= over_us {
+            2
+        } else {
+            1
+        };
+        if at_us == called_us + 700_000 {
+            crate::asker_gone::name_began(called_us);
+        }
+        engine.submit(ProviderInput::Audio {
+            request,
+            privacy_generation: 1,
+            sequence,
+            read_completed_at_us: at_us,
+            samples: vec![voice; pai_audio::CAPTURE_SAMPLES],
+        });
+        tokio::time::sleep(Duration::from_micros(block_us)).await;
+        while let Ok(event) = tokio::time::timeout(Duration::ZERO, engine.next()).await {
+            assert!(
+                !matches!(event, ProviderOutput::PauseJudged { .. }),
+                "{event:?}"
+            );
+            if let ProviderOutput::AskerFinished { request: of } = event {
+                assert_eq!(of, request);
+                assert_eq!(finished_at.replace(at_us), None, "once");
+            }
+        }
+        if finished_at.is_some() {
+            break;
+        }
+    }
+    let finished_at = finished_at.expect("the line ends");
+    assert!(finished_at - over_us <= 1_500_000, "{finished_at}");
+    {
+        let told = told.lock().unwrap();
+        let words: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
+        assert_eq!(words, ["Hey Lamp, what time", "Hey Lamp, what time is it?"]);
+        assert!(
+            told[0].1.abs_diff(over_us) <= 500_000 && told[0].1 < told[1].1,
+            "{told:?}"
+        );
+    }
+    // Over: their words are the line's, and speech to text is asked for no more.
+    engine.submit(end(request));
+    let whole = loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("the line's words");
+        if let ProviderOutput::Transcript { text, .. } = event {
+            break text;
+        }
+    };
+    assert_eq!(whole, "Hey Lamp, what time is it?");
+}

@@ -1765,6 +1765,11 @@ pub fn serve(
                 engine = engine
                     .settling(crate::settled::start(root)?)
                     .judging_pauses(crate::pause_judged::start(root)?);
+                // Whose voice goes on in a line, where the lamp has the prints' model.
+                if let Some(model) = files.same_voice.clone().filter(|_| route.only_voice) {
+                    let prints = crate::same_voice::Prints::beside_voice(model)?;
+                    engine = engine.telling_the_asker_gone(Box::new(prints));
+                }
             }
         }
         engine = engine.hearing(hearing_hook(&lines));
