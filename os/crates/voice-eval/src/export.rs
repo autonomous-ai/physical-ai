@@ -902,6 +902,7 @@ const BUS_TOPICS: &[&str] = &[
     "tasks/approvals",
     "tasks/engines",
     "brain/run",
+    "tasks/progress",
     "tasks/status",
     "tasks/step",
     "thought/listening",

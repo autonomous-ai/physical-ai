@@ -3924,6 +3924,40 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     assert_eq!(after[5..], [Outcome]);
 }
 
+/// `self.tasks` (contract 0.184): each piece of work with how it stands and who asked, as `pai-tasks`
+/// said it last, and none of it for a skill.
+#[test]
+fn the_work_the_lamp_has_is_in_the_view_and_no_skill_is_given_it() {
+    let mut run = Replay::new();
+    let tasks = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().tasks;
+    assert_eq!(tasks(&mut run, T0), None);
+    let store = "0123456789abcdef0123456789abcdef";
+    let work = |status: &str| {
+        json!({"store_id": store, "tasks": [{"id": 4, "status": status, "line_us": T0,
+            "cause": "h-1.2-3", "person": "p-0123456789abcdef"}]})
+    };
+    run.feed(Input::Work, "tasks", T0 + S, work("started"));
+    // One of no store is not taken.
+    run.feed(
+        Input::Work,
+        "tasks",
+        T0 + S,
+        json!({"store_id": "", "tasks": []}),
+    );
+    let view = run.world.view(T0 + 60 * S, false);
+    view.check().unwrap();
+    let told = &view.lamp.as_ref().unwrap().tasks.as_ref().unwrap()[0];
+    assert_eq!((told.id, told.status), (4, pai_msgs::WorkStatus::Started));
+    assert_eq!(told.person.as_deref(), Some("p-0123456789abcdef"));
+    let whole = serde_json::to_vec(&view).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &whole);
+    let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
+    assert_eq!(left["self"].get("tasks"), None);
+    run.feed(Input::Work, "tasks", T0 + 61 * S, work("done"));
+    let told = tasks(&mut run, T0 + 61 * S).unwrap();
+    assert_eq!(told[0].status, pai_msgs::WorkStatus::Done);
+}
+
 /// `self.timers` (contract 0.189): as `pai-schedule` said them last, none set told as none, and
 /// nothing once it has been silent for longer than its word lasts.
 #[test]

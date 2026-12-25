@@ -865,7 +865,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// motor is, which waits for a count on the real model (0.144), and the id of the line in focus
 /// (0.179); and what [`now_note`] says in words, whose times are a clock's count. Taken out before
 /// the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 12] = [
+const NOT_TOLD: [&str; 13] = [
     "/signals",
     "/happened",
     "/memory",
@@ -873,6 +873,8 @@ const NOT_TOLD: [&str; 12] = [
     "/focus/line",
     // Told in words ([`timers`]).
     "/self/timers",
+    // Not told until it is counted on the real model; `status` tells it when asked.
+    "/self/tasks",
     "/here/since_us",
     "/turn",
     "/self/doing",
