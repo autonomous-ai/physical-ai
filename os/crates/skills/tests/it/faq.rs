@@ -600,52 +600,6 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
     );
 }
 
-/// Seventh's P2 on #5822: the setup section tells the walk's steps as the
-/// onboarding skill's `order` has them, each once and in that order, and no
-/// step the walk doesn't offer, so the text can't drift from the walk again.
-#[test]
-fn the_setup_section_tells_the_walks_steps_in_its_order() {
-    let toml: toml::Table = std::fs::read_to_string(root().join("../skills/onboarding/skill.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
-    let order: Vec<&str> = toml["onboarding"]["order"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|step| step.as_str().unwrap())
-        .collect();
-    // How the setup section names each step of the walk.
-    let said = |step: &str| match step {
-        "where_you_sit" => "where you sit",
-        "who_you_are" => "your name and face",
-        "touch" => "a pet on top of my head",
-        "how_you_sound" => "saying \"Hey Lamp\"",
-        other => panic!("the setup section doesn't name the walk's {other:?} step"),
-    };
-    let text = knowledge_text();
-    let setup = text.split("## setup").nth(1).unwrap();
-    let setup = &setup[..setup.find("\n## ").unwrap_or(setup.len())];
-    let steps = setup
-        .split("short steps: ")
-        .nth(1)
-        .and_then(|rest| rest.split(". Say \"skip\"").next())
-        .unwrap();
-    let mut at = 0;
-    for step in &order {
-        let found = steps[at..]
-            .find(said(step))
-            .unwrap_or_else(|| panic!("{step} missing or out of order in {steps:?}"));
-        at += found + said(step).len();
-    }
-    let count = ["four", "three", "five", "two"]
-        .iter()
-        .position(|word| setup.contains(&format!("{word} short steps")))
-        .map(|at| [4, 3, 5, 2][at]);
-    assert_eq!(count, Some(order.len()), "{setup}");
-    assert!(!setup.contains("privacy switch"), "{setup}");
-}
-
 /// A tester's "which website are you sold on?" (#6059): the about section
 /// names the maker and the product page the READMEs link
 /// (`robots/lamp/README.md`), and no price, which can change: the page

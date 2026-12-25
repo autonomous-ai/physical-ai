@@ -296,7 +296,6 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 pub const PRODUCT_SKILLS: &[&str] = &[
     "welcome-back",
     "task-news",
-    "onboarding",
     "dance",
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
@@ -546,8 +545,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("welcome-back", "lights/warm_glow.toml"),
     skill_file!("task-news", "skill.toml"),
     skill_file!("task-news", "SKILL.md"),
-    skill_file!("onboarding", "skill.toml"),
-    skill_file!("onboarding", "SKILL.md"),
     skill_file!("dance", "skill.toml"),
     skill_file!("act-it-out", "SKILL.md"),
     skill_file!("act-it-out", "skill.toml"),
@@ -4984,8 +4981,8 @@ mod tests {
     /// skill the product installs ([`PRODUCT_SKILLS`]), by its title (its
     /// folder's name in words, "watch-you-leave" as "Watch you leave") or
     /// its folder's name in backticks, so a skill added there is said where
-    /// a reader of the skills looks: Onboarding, Startle, Watch you leave
-    /// and Music sway had no row.
+    /// a reader of the skills looks: Startle, Watch you leave and
+    /// Music sway had no row.
     #[test]
     fn skills_md_has_a_row_for_every_product_skill() {
         let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/skills.md");

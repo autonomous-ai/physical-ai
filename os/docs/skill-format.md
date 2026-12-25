@@ -198,8 +198,8 @@ or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
 
-**The lamp's own tables.** `[unplug]`, `[onboarding]` and `[startle]`
-need a core grant (`prepare_unplug`, `onboarding`, `startle`), so only a
+**The lamp's own tables.** `[unplug]` and `[startle]`
+need a core grant (`prepare_unplug`, `startle`), so only a
 `kind = "core"` skill may have them. `[limits]` (needs `output_limits`),
 `[news]` (with its `say = { from = "tasks" }`) are used
 only by the lamp's own skills today. Each is checked by the part that reads
@@ -312,7 +312,7 @@ Gestures are the body's clips that a skill may name ([control.md](control.md),
 "Gestures"): the schema holds a gesture to those 19, so a misspelt one is
 caught before install.
 
-`say = { from = "tasks" | "onboarding" }` and
+`say = { from = "tasks" }` and
 `requested_audio` are core.
 
 ### Reading a linked service
@@ -461,7 +461,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
-- `core`: `onboarding`, `own_move`, `prepare_unplug` and `startle`, for core skills only.
+- `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
 
 ### The gaps
 

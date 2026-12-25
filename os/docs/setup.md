@@ -207,8 +207,7 @@ too, with the app's desk noticing mark beside it, `seen-activity-mark.json`
 The product unit names that canonical file and turns `PAI_ONBOARDING` on.
 Both reset plans wipe the entire directory's contents, including pending writes,
 temporary files and mailbox descendants, retaining the empty private container.
-The installed core skill in `/var/lib/pai/skills/onboarding` is kept, as is
-every skill that comes with the lamp. A skill put on from a package, made by
+Every skill that comes with the lamp is kept. A skill put on from a package, made by
 voice or from the Store, is the person's: each folder in `/var/lib/pai/skills`
 holding `.package.json` goes, folder and all (`reset::remove_installed_skills`).
 The installer's `.install-NAME-PID` and `.removed-NAME-PID` folders go too,
