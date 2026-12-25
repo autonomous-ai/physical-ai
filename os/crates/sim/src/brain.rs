@@ -549,7 +549,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             // just before it says the line, as the real one does. Asked of the voice itself: of an exact line
             // `voice/state` says nothing.
             let mut since_us = now_us;
-            cut_an_answer = stop_saying(say_socket).unwrap_or_else(|error| {
+            cut_an_answer = stop_saying(say_socket, true).unwrap_or_else(|error| {
                 eprintln!("pai-sim: a cut did not reach the voice ({error})");
                 false
             });
@@ -656,7 +656,7 @@ fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
-        && let Err(error) = stop_saying(say_socket)
+        && let Err(error) = stop_saying(say_socket, false)
     {
         eprintln!("pai-sim: a cut did not reach the voice ({error})");
     }
@@ -677,11 +677,12 @@ fn heard_of(text: &str, said_us: u64) -> u32 {
     whole
 }
 
-/// Asks the stand-in voice to end what it is saying, whoever asked for it. False when it says nothing.
-fn stop_saying(socket: &Path) -> io::Result<bool> {
+/// Asks the stand-in voice to end what it is saying, whoever asked for it. False when it says nothing. `begins`: for somebody
+/// who begins to speak, not for a word or a button.
+fn stop_saying(socket: &Path, begins: bool) -> io::Result<bool> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-    writeln!(stream, "{}", json!({"stop": true}))?;
+    writeln!(stream, "{}", json!({"stop": true, "begins": begins}))?;
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer)?;
     let answer: serde_json::Value = serde_json::from_str(&answer)?;
