@@ -320,10 +320,13 @@ struct Ends {
 impl Ends {
     /// How the act `id` went, once `pai-act` has it. No time is set for an
     /// act: it is waited for as long as `act/now` is fresh by its own word and
-    /// has it under way or waiting. Once it has not, and no end came, the end
-    /// was lost on its way: how it went is not known.
+    /// has it under way or waiting. An act that is cut leaves `act/now` at
+    /// once, and its part tells the end just after. So the end was lost, and
+    /// how it went is not known, only when `pai-act` still says it has not the
+    /// act a whole [`ActNow::EVERY`] after it first said so.
     fn wait(&mut self, id: &str) -> Ended {
         let mut heard = Instant::now();
+        let mut without = None;
         let mut over = false;
         // What was said before `pai-act` answered may not have it yet.
         while let Ok(Some(_)) = self.alive.recv(Duration::ZERO) {}
@@ -343,7 +346,16 @@ impl Ends {
             }
             while let Ok(Some(said)) = self.alive.recv(Duration::ZERO) {
                 heard = Instant::now();
-                over = said.parse().is_ok_and(|now| !has(&now, id));
+                let Ok(now) = said.parse::<ActNow>() else {
+                    continue;
+                };
+                if has(&now, id) {
+                    without = None;
+                    continue;
+                }
+                let at_us = said.header.at_us;
+                let first = *without.get_or_insert(at_us);
+                over = u128::from(at_us.saturating_sub(first)) >= ActNow::EVERY.as_micros();
             }
             if heard.elapsed() > ActNow::LASTS {
                 return Ended::Not("away".into(), None);
@@ -532,9 +544,13 @@ mod tests {
                         .publish_json(pai_bus::monotonic_us(), &end)
                         .unwrap();
                 };
+                // Acts that left `act/now`, whose part tells their end later.
+                let mut late: Vec<(Instant, ActRequest, Option<&str>)> = Vec::new();
                 let mut said = None::<Instant>;
+                let mut changes = 0;
                 while !over.load(Ordering::Relaxed) {
-                    if said.is_none_or(|at| at.elapsed() >= ActNow::EVERY) {
+                    if changes > 0 || said.is_none_or(|at| at.elapsed() >= ActNow::EVERY) {
+                        changes = usize::saturating_sub(changes, 1);
                         said = Some(Instant::now());
                         let held = |(_, of): &(Instant, ActRequest)| json!({"id": of.id, "from": "agent", "since_us": 1});
                         let waiting: Vec<_> = going.iter().map(held).collect();
@@ -571,7 +587,21 @@ mod tests {
                     going.retain(|(until, of)| {
                         let its = Instant::now() >= *until;
                         if its {
-                            end(of, ends(of));
+                            match ends(of) {
+                                ("late", why) => {
+                                    changes = 2;
+                                    let at = Instant::now() + Duration::from_millis(100);
+                                    late.push((at, of.clone(), why));
+                                }
+                                how => end(of, how),
+                            }
+                        }
+                        !its
+                    });
+                    late.retain(|(at, of, why)| {
+                        let its = Instant::now() >= *at;
+                        if its {
+                            end(of, ("cut", *why));
                         }
                         !its
                     });
@@ -756,6 +786,17 @@ mod tests {
         let said = act.call(Some(7), "move", &json!({"moves": [{"name": "nod"}]}));
         assert_eq!(said["why"], "uncertain");
         assert!(began.elapsed() >= Duration::from_millis(1_500), "no sooner");
+    }
+
+    /// `pai-act` lets an act that is cut go at once, and may say twice over
+    /// that it has it no more before the body tells why it ended.
+    #[test]
+    fn an_act_cut_by_a_person_is_told_why_though_its_end_comes_later() {
+        let act = Act::new(Duration::from_millis(200), given, |_| {
+            ("late", Some("person"))
+        });
+        let said = act.call(Some(7), "move", &json!({"moves": [{"name": "nod"}]}));
+        assert_eq!(said["why"], "person");
     }
 
     /// An ask nobody answered is told as not done, so it is taken back.
