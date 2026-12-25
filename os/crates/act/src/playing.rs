@@ -71,6 +71,11 @@ impl Act {
                 (self.note)(format!("act/library: the acts can't be read: {error}"));
             }
             self.no_library = error;
+            // Said each time, not only as it changes: a mind takes it from this program alone, and
+            // so hears only what is said while it listens (`docs/bus.md`, "Writers checked").
+            if !self.library.list.acts.is_empty() {
+                self.tell_library(now_us);
+            }
         }
         match self.library.read() {
             Ok(false) => {}
@@ -81,11 +86,15 @@ impl Act {
                     "act/library: {} acts",
                     self.library.list.acts.len()
                 ));
-                if let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
-                    (self.note)(format!("act/library not said: {error}"));
-                }
+                self.tell_library(now_us);
             }
             Err(why) => (self.note)(format!("act/library: the list isn't read: {why}")),
+        }
+    }
+
+    fn tell_library(&mut self, now_us: u64) {
+        if let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
+            (self.note)(format!("act/library not said: {error}"));
         }
     }
 

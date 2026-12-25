@@ -16,8 +16,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 
 - **The library of acts** (contract 0.197). An act is one Python file, `acts/NAME.py`: an async function of the
   same name whose docstring's first line says what it shows. `kind: act` with that name plays it; a name no file
-  has is refused, `unknown_act`. `act/library` says every name with its line, read from the files and told again
-  when one changes.
+  has is refused, `unknown_act`. `act/library` says every name with its line, read from the files, told as
+  one changes and each second, as a mind hears only what is said while it listens.
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
     there counts before the build's.

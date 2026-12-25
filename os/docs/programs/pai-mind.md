@@ -31,6 +31,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/library` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |

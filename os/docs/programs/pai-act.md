@@ -43,7 +43,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/library` | – | no program |
+| `act/library` | – | `pai-mind` |
 | `act/now` | – | `pai-body`, `pai-thought` |
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
