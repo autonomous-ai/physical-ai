@@ -66,7 +66,7 @@ pub fn tool() -> Tool {
 
 /// What the model is told of its call: the line to say.
 pub fn told() -> Value {
-    told_in(crate::language::at_start())
+    told_in(crate::language::now())
 }
 
 /// [`told`] with the line in `language`'s words (#4473 (c)); English as

@@ -16,6 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # A test's eyes on `eyes/known` name their caller themselves.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"

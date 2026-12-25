@@ -477,6 +477,12 @@ impl TtsCache {
         self
     }
 
+    /// Whether its lines are English, the owner having chosen no other
+    /// language ([`Self::speaking`]).
+    pub fn in_english(&self) -> bool {
+        self.owners.is_none()
+    }
+
     /// Lines in another of the lamp's voices are rendered by `render_in`
     /// ([`Self::render_once_in`], #7485).
     pub fn speaking_in(mut self, render_in: RenderIn) -> Self {
@@ -1160,11 +1166,51 @@ fn read(path: &Path) -> Option<Vec<i16>> {
 /// The cache over the second route's speech service, when it is configured
 /// (`PAI_VOICE_SECOND_CONFIG`), with [`WARM`] rendered on a thread of its
 /// own, tried again every minute until kept. Without it, none: a cached ask
-/// is refused and its asker says the words another way. Made once per
-/// process: the say service and the hold's sleep line (#3748) share it.
+/// is refused and its asker says the words another way. One per process,
+/// which the say service and the hold's sleep line (#3748) share, for the
+/// language and voice chosen now: another choice makes another, whose lines
+/// are rendered as at a start. Ask it at each use ([`Store`]).
 pub fn from_environment() -> Option<Arc<TtsCache>> {
-    static SHARED: std::sync::OnceLock<Option<Arc<TtsCache>>> = std::sync::OnceLock::new();
-    SHARED.get_or_init(made_from_environment).clone()
+    type Made = (crate::language::Chosen, Option<Arc<TtsCache>>);
+    static SHARED: Mutex<Option<Made>> = Mutex::new(None);
+    let chosen = crate::language::Chosen::now();
+    let mut shared = SHARED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((made_for, cache)) = shared.as_ref()
+        && *made_for == chosen
+    {
+        return cache.clone();
+    }
+    let cache = made_from_environment();
+    *shared = Some((chosen, cache.clone()));
+    cache
+}
+
+/// Which speech cache a part reads: the lamp's, in the language and voice
+/// chosen when it is read, or one given (a test's), or none.
+#[derive(Clone, Debug, Default)]
+pub enum Store {
+    #[default]
+    Off,
+    Lamps,
+    Given(Arc<TtsCache>),
+}
+
+impl Store {
+    pub fn now(&self) -> Option<Arc<TtsCache>> {
+        match self {
+            Self::Off => None,
+            Self::Lamps => from_environment(),
+            Self::Given(cache) => Some(cache.clone()),
+        }
+    }
+}
+
+impl From<Option<Arc<TtsCache>>> for Store {
+    fn from(given: Option<Arc<TtsCache>>) -> Self {
+        given.map_or(Self::Off, Self::Given)
+    }
 }
 
 /// `text` rendered by `render` piece by piece ([`pieces`]), the samples
@@ -1581,21 +1627,29 @@ fn lamps_config(config: &crate::second_config::SecondConfig) -> crate::second_co
 
 fn made_from_environment() -> Option<Arc<TtsCache>> {
     let cache = Arc::new(built_from_environment()?);
-    let warming = Arc::clone(&cache);
+    // Until another language or voice makes another cache: this one is let go.
+    let warmed = Arc::downgrade(&cache);
     let _ = std::thread::Builder::new()
         .name("say-tts-warm".into())
         .spawn(move || {
-            let lines = warming.warm_lines();
             let mut told = false;
             let mut again = WarmAgain::default();
-            while let Err(why) = warming.warm(&lines) {
+            let lines = loop {
+                let Some(warming) = warmed.upgrade() else {
+                    return;
+                };
+                let lines = warming.warm_lines();
+                let Err(why) = warming.warm(&lines) else {
+                    break lines.len();
+                };
+                drop(warming);
                 if !told {
                     eprintln!("pai-voice: the speech cache's lines are not rendered yet, tried again after a minute, then less often, at most hourly (in seconds while Phonon on the lamp is starting): {why}");
                     told = true;
                 }
                 std::thread::sleep(again.after(&why));
-            }
-            eprintln!("pai-voice: the speech cache holds its {} line(s)", lines.len());
+            };
+            eprintln!("pai-voice: the speech cache holds its {lines} line(s)");
         });
     Some(cache)
 }
@@ -1916,7 +1970,7 @@ pub fn built_from_environment() -> Option<TtsCache> {
     let phonon = match crate::second_provider::worker::phonon_chosen(
         own_keys,
         credentials.as_deref(),
-        crate::language::at_start(),
+        crate::language::now(),
     ) {
         crate::second_provider::worker::PhononChoice::Chosen(voice) => Some(voice),
         _ => None,
@@ -1924,7 +1978,7 @@ pub fn built_from_environment() -> Option<TtsCache> {
     let lamps = lamps_config(&own);
     let settled = |cache: TtsCache| {
         cache
-            .speaking(crate::language::at_start())
+            .speaking(crate::language::now())
             .keeping_outage_lines(true)
     };
     // Another of the lamp's voices (#7485): the same service and model,

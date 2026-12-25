@@ -146,7 +146,10 @@ aim was:
   said where it is (`signals.mind.attends`' `at`, 0.134): as a face's place, from the
   picture's middle, with that picture's own age. `look` counts them: the same
   number is the same look said again. The head goes there and stays
-  for as long as this is said. It ends as `let_go` does.
+  for as long as this is said. It ends as `let_go` does. `named_ms` in it says how
+  long ago the stream turned to the thing, however often it was placed since: a look
+  that came while the lamp rested belonged to then, and the body doesn't make up for it
+  when somebody's voice wakes the lamp (0.241).
 - **With `"let_go":true`** beside the face, while the stream attends to a thing
   or to nothing (0.143): they are there, and the head isn't to follow them.
   The body still stays up for them, answers their call and turns to them for
@@ -199,10 +202,10 @@ newest waits: `pai-act` lets go an older turn to someone that has not begun
 (`withdrawn`), so they never line up:
 
 - **When:** once, each time the focus moves to another person who called,
-  came or speaks, or the person it holds calls the lamp. A call is over 15 s
-  after it with no conversation open; the same person's next call then asks
-  again, though they never left. One call asks one turn, also when their face is
-  lost and found meanwhile. A turn for a call names the line that called
+  came or speaks, or the person it holds calls the lamp. Each call asks one
+  turn, also while they still talk and when they never left, unless the name's
+  first sign asked it already. The same call asks no second one when their face
+  is lost and found meanwhile. A turn for a call names the line that called
   (`args.line`), once there is one.
 - **Once for each line heard to begin** (`why: "heard"`, with the line's id in
   `args.line`): from the person it holds too, and in an open conversation, so

@@ -755,7 +755,7 @@ fn yes_to_the_offer(words: &str, last: Option<(&str, Duration, bool)>) -> bool {
     !refuses_whole(words) && !free_sign_in_words(words).is_empty()
 }
 
-/// The owner's language ([`crate::language::at_start`]); a test sets its
+/// The owner's language ([`crate::language::now`]); a test sets its
 /// own, on its own thread.
 fn owner_language() -> Option<crate::language::Language> {
     #[cfg(test)]
@@ -764,7 +764,7 @@ fn owner_language() -> Option<crate::language::Language> {
     }
     #[cfg(not(test))]
     {
-        crate::language::at_start()
+        crate::language::now()
     }
 }
 

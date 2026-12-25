@@ -650,7 +650,7 @@ pub fn called(heard: &str) -> bool {
     // A misheard name stands where the name stood: first, or after a
     // greeting. Or the name as the owner's language writes it (#4473).
     called_by_stand_in(&all)
-        || calls_as_written(heard, crate::language::at_start())
+        || calls_as_written(heard, crate::language::now())
             .next()
             .is_some()
 }
@@ -1062,7 +1062,7 @@ fn opens_with_the_name(heard: &str) -> bool {
 /// Only an explicit opening can replace a missing score. An isolated noun
 /// or a similar sounding word is insufficient.
 pub(crate) fn explicit_greeting(heard: &str) -> bool {
-    explicit_greeting_in(heard, crate::language::at_start())
+    explicit_greeting_in(heard, crate::language::now())
 }
 
 fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
@@ -1382,7 +1382,7 @@ fn name_said_to(heard: &str, alone: &[&str], stand_ins: bool) -> bool {
         .collect();
     said_to
         || (stand_ins && called_by_stand_in(&words))
-        || calls_as_written(heard, crate::language::at_start()).any(|call| stand_ins || call.real)
+        || calls_as_written(heard, crate::language::now()).any(|call| stand_ins || call.real)
 }
 
 /// Whether `heard` is a line of one or two words, not a question, none of
@@ -1422,7 +1422,7 @@ pub fn only_the_name(heard: &str) -> bool {
                 || is(word, STAND_ALONE_INS)
         })
         && called_by_name_on(heard, true)
-        || only_the_name_as_written(heard, crate::language::at_start())
+        || only_the_name_as_written(heard, crate::language::now())
 }
 
 /// Whether what was heard opens with the lamp's name set off as a call:
@@ -1458,7 +1458,7 @@ pub fn begins_with_the_name(heard: &str) -> bool {
         if (greeted || set_off) && is(word, &["lamp", "lamb"]) {
             return true;
         }
-        return begins_as_written(heard, crate::language::at_start());
+        return begins_as_written(heard, crate::language::now());
     }
 }
 
@@ -8037,7 +8037,7 @@ mod tests {
     /// language's forms too, `calls_as_written`) keeps the name heard in the
     /// room's sound, though no word of it is on [`written_for_the_name`]:
     /// "Lamp's here." is "lamp's" to that list. The owner's language is read
-    /// once per process (`language::at_start`), so English stands in for it
+    /// anew at each use (`language::now`), so English stands in for it
     /// here; the same `text_calls` passes its forms. "Okay." is still dropped.
     /// `PAI_NAME_HEY_ONLY` (the product owner, 26 Nov 2026): out of a
     /// conversation a call is "Hey Lamp" at the line's start. `pai-name` is

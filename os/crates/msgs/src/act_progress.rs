@@ -147,6 +147,38 @@ impl ActProgress {
         })
     }
 
+    /// The act's end as `robot/outcome` tells it; none while it waits or goes on.
+    pub fn end(&self) -> Option<RobotOutcome> {
+        let outcome = match self.status {
+            ActStatus::Waits | ActStatus::Started => return None,
+            ActStatus::Done => Went::Did,
+            ActStatus::Failed => Went::Failed,
+            ActStatus::Stopped if self.began => Went::Cut,
+            ActStatus::Stopped => Went::Dropped,
+        };
+        Some(RobotOutcome {
+            ask: self.id.clone(),
+            cause: self.cause.clone(),
+            who: match self.kind {
+                ActSort::Speech => Actor::Voice,
+                ActSort::Move => Actor::Body,
+                ActSort::Light => Actor::Light,
+                ActSort::Timer => Actor::Schedule,
+                ActSort::Setting => Actor::Actions,
+            },
+            what: self.what.clone(),
+            outcome,
+            why: self.why.clone(),
+            by: self.by.clone(),
+            by_ask: self.by_ask.clone(),
+            from: self.from,
+            at_us: self.at_us,
+            took_ms: self.took_ms,
+            undone: self.undone.clone(),
+            heard: self.heard,
+        })
+    }
+
     /// The same end, as this topic tells it. None for a skill's run and for work, which are no act
     /// (`tasks/progress` tells them), and for an app's tool, which answers its caller.
     pub fn of(end: &RobotOutcome) -> Option<Self> {

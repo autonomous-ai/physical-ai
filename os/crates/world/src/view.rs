@@ -507,7 +507,7 @@ impl Grown {
         }
         // One a look missed keeps its track: whether an id is that face again,
         // or a new one follows it, is the eyes' to say. The oldest out of
-        // view goes for room.
+        // view goes for room, the last word of whom the eyes know after all others.
         let in_look = |id: &String| {
             faces
                 .faces
@@ -515,7 +515,9 @@ impl Grown {
                 .any(|f| to_code(&f.id).as_ref() == Some(id))
         };
         while self.tracks.len() > TRACKS_KEPT
-            && let Some(gone) = self.tracks.iter().position(|kept| !in_look(&kept.id))
+            && let Some(gone) = (0..self.tracks.len())
+                .filter(|&at| !in_look(&self.tracks[at].id))
+                .min_by_key(|&at| self.last_of_known(at))
         {
             self.tracks.remove(gone);
         }
@@ -587,12 +589,60 @@ impl Grown {
         if anothers && track != face {
             self.as_itself(&face);
         }
+        self.known_again(&face, person);
+    }
+
+    /// Whether the id at `at` is the newest one kept of somebody the eyes know: with it gone, they
+    /// would be somebody new.
+    fn last_of_known(&self, at: usize) -> bool {
+        let kept = &self.tracks[at];
+        let mut later = self.tracks.iter().skip(at + 1);
+        kept.person.is_some() && later.all(|other| other.person != kept.person)
+    }
+
+    /// `face` is `person`'s, whom the eyes knew before under another id: they are the one they were
+    /// then, however long ago. Their stay goes on if they were away for less than [`STAY_US`]. Not
+    /// while that one is in view: two faces in one look are two people.
+    fn known_again(&mut self, face: &str, person: &str) {
+        let Some(now) = self.tracks.iter().find(|kept| kept.face == face) else {
+            return;
+        };
+        let in_look = |track: &str| {
+            let seen = self.faces.as_ref().map(|(_, seen)| seen);
+            seen.is_some_and(|seen| seen.iter().any(|face| face.track == track))
+        };
+        let theirs = |kept: &&FaceKept| {
+            // An id from before the eyes began again is nobody's.
+            !kept.id.is_empty() && kept.face != face && kept.person.as_deref() == Some(person)
+        };
+        let before = self
+            .tracks
+            .iter()
+            .filter(theirs)
+            .max_by_key(|kept| kept.seen);
+        let Some(before) = before.filter(|kept| kept.track != now.track && !in_look(&kept.track))
+        else {
+            return;
+        };
+        let same_stay =
+            before.seen > self.stay_over && now.came.saturating_sub(before.seen) < STAY_US;
+        let since = if same_stay { before.since } else { now.came };
+        self.tell_as(face, &before.track.clone(), since);
     }
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
     fn as_itself(&mut self, face: &str) {
+        if let Some(came) =
+            (self.tracks.iter().find(|kept| kept.face == face)).map(|kept| kept.came)
+        {
+            self.tell_as(face, face, came);
+        }
+    }
+
+    /// `face` is told as `track` from now on, there since `since`.
+    fn tell_as(&mut self, face: &str, track: &str, since: u64) {
         for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
-            (kept.track, kept.since) = (face.to_owned(), kept.came);
+            (kept.track, kept.since) = (track.to_owned(), since);
         }
         if let Some((_, seen)) = &mut self.faces {
             for face in seen {
@@ -1077,9 +1127,21 @@ impl World {
         self.signals.verdict(verdict);
     }
 
-    /// Memory forgot at `at_us`: what was said before it goes.
-    pub fn forget(&mut self, at_us: u64) {
+    /// Memory forgot, as read at `at_us`: what was said before it goes. `told_us` is when memory
+    /// told it, by which the view says which forget it knows of ([`WorldHappened::forgot_us`]).
+    pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
+        self.signals.lines_over(at_us);
+        // Never later than what was let go of.
+        self.grown.happened.knows(told_us.min(at_us));
+    }
+
+    /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as
+    /// nothing said by then is in it, or is the open line. A start is no forget: what other programs
+    /// say of themselves stays theirs to let go of.
+    pub fn listens_from(&mut self, at_us: u64) {
+        self.grown.happened.forget(at_us);
+        self.grown.happened.knows(at_us);
         self.signals.lines_over(at_us);
     }
 
@@ -1128,9 +1190,12 @@ impl World {
         }
     }
 
-    /// `act/progress`: how the lamp's own acts go.
+    /// `act/progress`: how each of the lamp's own acts goes, and what it came to.
     pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
         self.grown.outcomes.act_goes(act);
+        if let Some(end) = act.end() {
+            self.outcome(&end);
+        }
     }
 
     /// `pai-act` began again.
@@ -1143,7 +1208,7 @@ impl World {
         self.grown.outcomes.decision(decision);
     }
 
-    /// An actor's own `robot/outcome`.
+    /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
     pub fn outcome(&mut self, outcome: &RobotOutcome) {
         self.grown.outcomes.moved(outcome);
         self.grown.outcome(outcome);
@@ -1513,12 +1578,14 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told.
+/// The same entries: each has its own number, and none changes once told. A forget that took none
+/// of them is a change too: whoever waits for it learns that it is known here.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     let numbers = |list: Option<&WorldHappened>| {
         list.map(|list| list.entries.iter().map(|told| told.n).collect::<Vec<_>>())
     };
-    numbers(a) == numbers(b)
+    let forgot = |list: Option<&WorldHappened>| list.and_then(|list| list.forgot_us);
+    numbers(a) == numbers(b) && forgot(a) == forgot(b)
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in

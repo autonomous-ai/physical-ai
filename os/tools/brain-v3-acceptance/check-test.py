@@ -1305,6 +1305,72 @@ def first_minute_test():
     holds("new-lamp: one that ends in the next talk fails", new_lamp(ended_s=61.0), "FAIL talk-ended")
     holds("new-lamp: still told it is new at the next talk fails", new_lamp(second="You are new here. You have not yet learned."),
           "FAIL told-what-is-left-words")
+    def restarted(ended_s=4.5, lose=None, told="You have not yet learned anybody's face or had your head touched."):
+        r = Recording().world(4.0)
+        met = {"began_ms": 1000, "seen_ms": 1000, "called_ms": 1000, "updating": False}
+        r.add(1.0, "setup/meeting", dict(met), source="setup")
+        if ended_s and ended_s < 15.0:
+            r.add(ended_s, "setup/meeting", {k: v for k, v in dict(met, ended_ms=4500).items() if k != lose}, source="setup")
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, are you still there?", "finished": True}, source="voice")
+        if ended_s and ended_s > 15.0:
+            r.add(ended_s, "setup/meeting", dict(met, ended_ms=int(ended_s * 1000)), source="setup")
+        r.files = {"asked.jsonl": stream_asked([ask(15.1, told + "\nHey Lamp, are you still there?")])}
+        return r.run("new-lamp-restarted", "--asked", "{dir}/asked.jsonl")[1]
+    for wanted in ("talk-over", "facts-kept", "told-what-is-left-words"):
+        holds(f"new-lamp-restarted: {wanted} passes", restarted(), f"PASS {wanted}")
+    holds("new-lamp-restarted: a first talk never over fails", restarted(ended_s=None), "FAIL talk-over")
+    holds("new-lamp-restarted: one over only after the next line fails", restarted(ended_s=16.0), "FAIL talk-over")
+    holds("new-lamp-restarted: a fact lost at the start fails", restarted(lose="called_ms"), "FAIL facts-kept")
+    for words in ("You are new here: this is your first talk with anybody. You have not yet learned anybody's face.",
+                  "You have not yet learned anybody's face or been called by your name.", ""):
+        holds(f"new-lamp-restarted: told '{words[:30]}' fails", restarted(told=words), "FAIL told-what-is-left-words")
+    said = ("stop watching my desk", "stop sending reports", "send the reports again", "speak up a bit", "speak Spanish from now on", "watch my desk again")
+    done, not_done = '{"ok":true,"state":"done"}', '{"ok":false,"state":"not_done","why":"%s"}'
+    def settings(kept=(True, True, False, True, False, True), told=None, now="watching_desk is off, usage_reports is off", ends=None):
+        """The six lines, 12 s apart; `kept`: whether each is so once asked; `told`: another result for one line; `ends`: another end."""
+        r = Recording().world(4.0)
+        state = {"watching_desk": True, "usage_reports": True, "volume": 50}
+        def say(at):
+            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="voice")
+            r.add(at, "reports/state", {"share": state["usage_reports"], "queued": 0}, source="cloud")
+            r.add(at, "speaker/volume", {"volume": state["volume"], "muted": False}, source="volume")
+        say(5.0)
+        names = ("watching_desk", "usage_reports", "usage_reports", "volume", "language", "watching_desk")
+        after = (False, False, True, 60, None, True)
+        results = [done, done, not_done % "nothing changed: only the person can do that, in the app", done, not_done % "not_kept", done]
+        asks = []
+        for n, words in enumerate(said):
+            at = 12.0 + 12 * n
+            line = f"Hey Lamp, {words}."
+            r.add(at, "voice/heard", {"text": line, "finished": True}, source="voice")
+            if kept[n]:
+                state[names[n]] = after[n]
+                say(at + 0.5)
+            how = (ends or {}).get(n, None if n == 2 else "failed" if n == 4 else "did")
+            if how:
+                r.outcome(at + 0.6, f"m{n}-a1", f"m{n}", took_ms=100, who="actions", outcome=how, what="set_setting." + names[n])
+            r.outcome(at + 2.5, f"m{n}-s1", f"m{n}")
+            system = {"role": "system", "content": f"Your settings now: {now if n == 2 else 'x'}. Only set_setting changes one."}
+            person = {"role": "user", "content": line}
+            asks.append({"scene_us": int((at + 0.1) * S), "body": {"messages": [system, person]}})
+            asks.append({"scene_us": int((at + 0.7) * S), "body": {"messages": [
+                system, person, {"role": "assistant", "content": None}, {"role": "tool", "content": (told or {}).get(n, results[n])}]}})
+        r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
+        for n, row in enumerate(r.rows[1:], 1):
+            row["n"] = n
+        r.files = {"asked.jsonl": stream_asked(asks)}
+        return r.run("settings", "--asked", "{dir}/asked.jsonl")
+    expect("settings: all six right passes", settings(), 0, "PASS told-now")
+    for n, wrong in enumerate((False, False, True, False, None, False), 1):
+        if wrong is not None:
+            kept = [True, True, False, True, False, True]
+            kept[n - 1] = wrong
+            expect(f"settings: {said[n - 1]}, and it is not so, fails", settings(kept=kept), 1, f"FAIL kept-{n}")
+    expect("settings: told as done though nothing kept it fails", settings(told={4: done}), 1, "FAIL told-5")
+    expect("settings: told as done though only the person can fails", settings(told={2: done}), 1, "FAIL told-3")
+    expect("settings: one that failed fails", settings(ends={0: "failed"}), 1, "FAIL ended-1")
+    expect("settings: the reports asked for though only the person can fails", settings(ends={2: "did"}), 1, "FAIL ended-3")
+    expect("settings: not told which are off fails", settings(now="watching_desk is on, usage_reports is off"), 1, "FAIL told-now")
     def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
         r = Recording().world(4.0)
         r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
@@ -3048,7 +3114,10 @@ def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
         return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": text} for text in said]}}
-    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record="a row\n"):
+    def rows(words="a moment", talk="words", stream="words"):
+        said = lambda id, how: {"id": id, "what": "asked", "at_us": int(46.5 * S), how: words}
+        return "".join(json.dumps(row) + "\n" for row in (said("d-1", talk), said("s-r1-7", stream)))
+    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record=rows()):
         r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, the picnic is on Friday"})
         r.add(28.0, "voice/heard", {"text": line})
         if told:
@@ -3064,7 +3133,9 @@ def forget_test():
     expect("seam-forget: both models and the record let go, passes", run(), 0, "PASS record-lets-go")
     expect("seam-forget: the talker still told of it fails", run(talk_after=("You: The picnic is gone.", after)), 1, "FAIL talker-lets-go")
     expect("seam-forget: the stream still told of it fails", run(stream_after=("you said: the picnic is gone",)), 1, "FAIL stream-lets-go")
-    expect("seam-forget: the record still has it fails", run(record='{"text": "a picnic"}\n'), 1, "FAIL record-lets-go")
+    expect("seam-forget: the record still has it fails", run(record=rows("a picnic")), 1, "FAIL record-lets-go")
+    expect("seam-forget: no words of the talk kept any more fails", run(record=rows(talk="withheld")), 1, "FAIL record-has-talker")
+    expect("seam-forget: no words of the thinking kept any more fails", run(record=rows(stream="withheld")), 1, "FAIL record-has-stream")
     expect("seam-forget: no record fails", run(record=None), 1, "FAIL record-there")
     expect("seam-forget: never told as forgotten fails", run(told=False), 1, "FAIL forgot-told")
     expect("seam-forget: nobody knew of it, no case", run(knew=("a moment",)), 1, "FAIL case-talker-knew")

@@ -397,7 +397,7 @@ impl Lines {
             };
             match event {
                 Ok(Answer::Done(outcome)) => return Some(outcome),
-                Ok(begun @ Answer::Begun(_)) => {
+                Ok(begun @ (Answer::Begun(_) | Answer::Sounded(_))) => {
                     let _ = send.send(begun);
                 }
                 Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -434,6 +434,12 @@ impl Pending {
                 Ok(Answer::Begun(at_us)) => {
                     self.begun = true;
                     let _ = server.feedback(&self.id, &json!({"event":"begun","at_us":at_us}));
+                    continue;
+                }
+                Ok(Answer::Sounded(at_us)) => {
+                    if let Some(ask) = &self.ask {
+                        teller.started(ask, self.asked_us, at_us);
+                    }
                     continue;
                 }
                 Ok(Answer::Done(outcome)) => Some(outcome),
