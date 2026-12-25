@@ -1040,7 +1040,7 @@ export type MindMomentRequest = { impulses: Array<string>; opening: Opening; dea
 export type MindState = { at_us: number; thinking: boolean; why?: string | null; since_us: number; attends?: ThoughtAttends | null };
 
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
-export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null; chosen_ms?: number | null };
+export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null };
 
 /** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
 export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };

@@ -7644,8 +7644,7 @@ Example values (made up from the type, not from a lamp):
     "args": {
       "example": {}
     },
-    "task": "example",
-    "chosen_ms": 1
+    "task": "example"
   }
 }
 ```
@@ -8826,7 +8825,6 @@ A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`
 | `answers` | string (may be absent) | — | The person's line it answers, asked only when `pai-mind` said that line was for the lamp; none for the lamp's own line. |
 | `args` | object of any JSON (may be absent) | — | What the stream thought would go with it (contract 0.97), as the step's action had it: `Self::FEELING`, `Self::MOVES`, `Self::LIGHT`. |
 | `task` | string (may be absent) | — | Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has it prepared, asks the person whether to start it, and keeps the offer for their yes. |
-| `chosen_ms` | integer (may be absent) | ms | How long ago the step that chose it began, as its turn came (contract 0.233): what the lamp said since, the stream didn't know as it chose this. |
 
 <a id="type-mood"></a>
 

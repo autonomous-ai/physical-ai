@@ -180,8 +180,8 @@ pub struct Talk {
     pub with: String,
     /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
     pub task: Option<String>,
-    /// How long ago the step that chose it began, as its turn came.
-    pub chosen: Duration,
+    /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
+    pub chosen_us: Option<u64>,
 }
 
 impl Talk {
@@ -293,9 +293,12 @@ If it is already in what you are saying, or is better left unsaid now, write onl
     text
 }
 
-/// [`Since`] a `talk` was chosen, so long ago, of the lines said lately, `own`.
-fn said_since(own: &[crate::Own], chosen: Duration) -> Since {
-    let since = own.iter().filter(|line| line.lamps() && line.ago < chosen);
+/// [`Since`] `chosen_us`, of the lines said lately, `own`.
+fn said_since(own: &[crate::Own], chosen_us: Option<u64>) -> Since {
+    let chosen = crate::clock::now_us().saturating_sub(chosen_us?);
+    let since = own
+        .iter()
+        .filter(|line| line.lamps() && line.ago.as_micros() < chosen.into());
     let last = since.min_by_key(|line| line.ago)?;
     let words: String = last.text.chars().take(crate::OWN_CHARS).collect();
     let words = words.replace('"', "'").replace(['\n', '\r'], " ");
@@ -311,7 +314,7 @@ impl Mind {
             what: talk.what.clone(),
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
-            chosen: Duration::from_millis(talk.chosen_ms.unwrap_or_default()),
+            chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -763,7 +766,7 @@ impl Mind {
                     &talk,
                     offer.is_some(),
                     !saying.is_empty(),
-                    &said_since(&own, talk.chosen),
+                    &said_since(&own, talk.chosen_us),
                 ),
             },
             plain: match owed {

@@ -2627,7 +2627,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             what: "tell him a story".into(),
             answers: None,
             with: String::new(),
-            chosen: Duration::ZERO,
+            chosen_us: None,
             task: None,
         };
         let by = std::time::Instant::now() + Duration::from_secs(3);
@@ -2655,7 +2655,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
 /// the lamp said since the step that chose it began, and nothing of what it said before.
 #[tokio::test]
 async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
-    let ask = async |chosen_ms: Option<u64>| {
+    let ask = async |chosen_s: Option<u64>| {
         let model = Scripted::new(vec![Turn::says(&["[quiet]"])]);
         let mind = Mind::new(
             model.clone(),
@@ -2664,12 +2664,14 @@ async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
             Arc::new(Stage::default()),
         );
         let talk = mind.talk_of(&pai_msgs::MindTalk {
-            chosen_ms,
             task: None,
             id: "s-2-1".into(),
             what: "ask what kind".into(),
             answers: None,
-            args: Default::default(),
+            args: (chosen_s.into_iter())
+                .map(|ago| crate::clock::now_us() - ago * 1_000_000)
+                .map(|at| (pai_msgs::MindTalk::CHOSEN_US.to_owned(), json!(at)))
+                .collect(),
         });
         let by = std::time::Instant::now() + Duration::from_secs(3);
         let decision = mind.talk_by(talk, by, |_| {}).await;
@@ -2677,14 +2679,14 @@ async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
         model.asked()[0].words.clone()
     };
     // The lamp asked "What kind?" 5 s ago.
-    let told = ask(Some(6_000)).await;
+    let told = ask(Some(6)).await;
     let first = "Your own stream of thought chose something to say: ask what kind\n\
                  The last thing you said, 5 s ago: \"What kind?\"\n\
                  Is it the same, or better left unsaid now? Then write only [quiet].";
     assert!(told.starts_with(first), "{told}");
     assert!(!told.contains("Say now"), "{told}");
-    for chosen_ms in [Some(4_000), None] {
-        let told = ask(chosen_ms).await;
+    for chosen_s in [Some(4), None] {
+        let told = ask(chosen_s).await;
         assert!(told.starts_with(moment::TALK_ASK), "{told}");
         assert!(told.ends_with("If it is better left unsaid now, write only [quiet]."));
     }
@@ -8038,7 +8040,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         what: "tell him the package came".into(),
         answers: None,
         with: String::new(),
-        chosen: Duration::ZERO,
+        chosen_us: None,
         task: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
@@ -8261,7 +8263,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
             words: "have you seen my keys?".into(),
         }),
         with: String::new(),
-        chosen: Duration::ZERO,
+        chosen_us: None,
         task: None,
     };
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -8379,7 +8381,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
                 words: "who can I call?".into(),
             }),
             with: String::new(),
-            chosen: Duration::ZERO,
+            chosen_us: None,
             task: None,
         };
         let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -9735,7 +9737,6 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let (mind, _, _) = lamp(vec![Turn::says(&["Hello."])]);
     hear(&mind, line("h-1.2-3", "where are my keys?")).await;
     let talk = |answers: &str| pai_msgs::MindTalk {
-        chosen_ms: None,
         task: None,
         id: "t-1.2-0".into(),
         what: "tell her they're on the shelf".into(),
@@ -9784,7 +9785,6 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     hear(&mind, line("h-1.2-3", "")).await;
     let ask = |id: &str| {
         let talk = mind.talk_of(&pai_msgs::MindTalk {
-            chosen_ms: None,
             task: None,
             id: "t-1.2-0".into(),
             what: "ask what it is".into(),
@@ -9950,7 +9950,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
             words: "what time is it?".into(),
         }),
         with: String::new(),
-        chosen: Duration::ZERO,
+        chosen_us: None,
         task: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
@@ -9986,7 +9986,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
             words: String::new(),
         }),
         with: String::new(),
-        chosen: Duration::ZERO,
+        chosen_us: None,
     };
     // As long as `pai-act` gives a talk.
     let by = || std::time::Instant::now() + Duration::from_secs(3);
@@ -10322,7 +10322,6 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
     let asked = pai_msgs::MindTalk {
-        chosen_ms: None,
         task: None,
         id: "s-7-1".into(),
         what: "say the rain stopped".into(),

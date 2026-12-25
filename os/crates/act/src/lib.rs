@@ -2306,15 +2306,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             what,
             answers,
             args,
-            chosen_ms,
             ..
         } => {
             // The talker words it (`mind/moment`'s `talk`): its reply takes
             // the talk's id, and says whether it spoke.
-            let mut talk = talk_of(&id, &what, answers.as_deref(), args);
-            if let Some(chosen_ms) = chosen_ms {
-                talk["chosen_ms"] = json!(chosen_ms);
-            }
+            let talk = talk_of(&id, &what, answers.as_deref(), args);
             let asked = json!({"impulses": [], "opening": "settled",
                 "deadline_ms": TALK_WITHIN_MS, "talk": talk});
             let limit = Duration::from_millis(TALK_WITHIN_MS + TALK_ANSWER_GRACE_MS);

@@ -199,8 +199,6 @@ pub enum Ask {
         what: String,
         answers: Option<String>,
         args: Map<String, Value>,
-        /// Since the step that chose it began, as it goes.
-        chosen_ms: Option<u64>,
     },
     /// A talk's first piece, its words written by its asker: the whole talk's
     /// ask. `begins_by_us` is its asker's own, if it has one.
@@ -1770,12 +1768,7 @@ impl Turns {
                 cause,
                 what: what.to_owned(),
                 answers: action.answers.clone(),
-                args: (action.args.clone().into_iter())
-                    .filter(|(name, _)| name != ActRequest::CHOSEN_US)
-                    .collect(),
-                chosen_ms: (action.args.get(ActRequest::CHOSEN_US))
-                    .and_then(Value::as_u64)
-                    .map(|chosen_us| now_us.saturating_sub(chosen_us) / 1_000),
+                args: action.args.clone().into_iter().collect(),
             }),
             ActionKind::Skill if !what.is_empty() => Some(Ask::Skill {
                 id,
@@ -3201,11 +3194,7 @@ mod tests {
     /// that came meanwhile passes it over, told as well; a stop ends it, and its asker can take it back.
     #[test]
     fn the_lamps_own_remark_waits_for_its_answer_to_end() {
-        let own = |id: &str| {
-            let mut asked = req(id, id, "thought", "talk", "say hello to who came in");
-            (asked.action.args).insert(ActRequest::CHOSEN_US.to_owned(), json!(1));
-            asked
-        };
+        let own = |id: &str| req(id, id, "thought", "talk", "say hello to who came in");
         let answering = || {
             let mut turns = Turns::new();
             turns.answering(Some(("line-2", 2)));
@@ -3225,11 +3214,9 @@ mod tests {
         assert!(matches!(&over[..], [(older, "withdrawn")] if older.id == "s1-0"));
         assert!(turns.poll(&open(), &judged, 5).is_empty());
         turns.answering(None);
-        // It goes with how long ago its step began, and without the arg that said when.
-        let done = turns.poll(&open(), &judged, 4_300_001);
+        let done = turns.poll(&open(), &judged, 6);
         assert!(
-            matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { chosen_ms: Some(4_300), args, .. }))]
-                if next.id == "s2-0" && args.is_empty()),
+            matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { .. }))] if next.id == "s2-0"),
             "{done:?}"
         );
         assert!(turns.now().voice.waiting.is_empty());

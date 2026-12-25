@@ -782,9 +782,6 @@ impl ActRequest {
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
-    /// A stream's talk's arg: when the step that chose it began (contract 0.233). What the lamp said
-    /// since, the step didn't know. `pai-act` takes it out and tells the talker how long ago.
-    pub const CHOSEN_US: &str = "chosen_us";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.

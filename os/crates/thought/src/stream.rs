@@ -2287,7 +2287,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             } else {
                 // What the lamp says from here on, this step didn't know. Left out where the talk
                 // already carries all an action may.
-                let chosen = pai_msgs::ActRequest::CHOSEN_US;
+                let chosen = pai_msgs::MindTalk::CHOSEN_US;
                 action.args.insert(chosen.to_owned(), json!(step.at_us));
                 if action.check().is_err() {
                     action.args.remove(chosen);

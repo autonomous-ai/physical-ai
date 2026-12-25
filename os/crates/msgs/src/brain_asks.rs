@@ -229,10 +229,6 @@ pub struct MindTalk {
     /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
-    /// How long ago the step that chose it began, as its turn came (contract 0.233): what the lamp
-    /// said since, the stream didn't know as it chose this.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chosen_ms: Option<u64>,
 }
 
 impl MindTalk {
@@ -246,6 +242,9 @@ impl MindTalk {
     pub const MOVES: &str = "moves";
     /// The light that would, as a light action's `what`.
     pub const LIGHT: &str = "light";
+    /// When the step that chose it began, on this boot's clock (contract 0.233): what the lamp said
+    /// since, the stream didn't know.
+    pub const CHOSEN_US: &str = "chosen_us";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";
