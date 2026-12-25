@@ -11,8 +11,8 @@
 //! - **Taken as a person's line:** a written turn marked typed (`ProviderInput::Written`'s
 //!   `typed`), started when the lamp is free as any written turn is: nothing in hand, nobody
 //!   heard, the speaker free. Its words go on `voice/heard` with its request, and its line on
-//!   `hearing/line`, final and called for `typed` (`crate::hearing::typed_line`), which the mind
-//!   is told too. It never talks over a person: a lamp mid-line for [`WAIT_FREE`] answers
+//!   `hearing/line`, final and called for `typed`, by the voice's other process, which hears
+//!   (`crate::hearing::typed_line`): there `pai-call` and the mind take it up as any line. It never talks over a person: a lamp mid-line for [`WAIT_FREE`] answers
 //!   `busy`, and a muted or paused one `muted`.
 //! - **A stop is not kept waiting:** the line is said on `hearing/line` as it comes, though the
 //!   lamp speaks, so `pai-call` judges it at once. One it takes for a stop or a pause cuts the
@@ -157,11 +157,7 @@ pub fn settled(line: &str) {
 pub fn hand_over(text: String) -> Outcome {
     // The queue to the hearing thread is the process's: in a test, another test's thread would
     // say this line as its own.
-    let line = if cfg!(test) {
-        None
-    } else {
-        crate::hearing::typed_line(pai_bus::monotonic_us(), &text)
-    };
+    let line = if cfg!(test) { None } else { said_as(&text) };
     let (told, outcome) = mpsc::channel();
     match ASKS.lock() {
         Ok(mut asks) => asks.push_back(Ask {
@@ -175,6 +171,21 @@ pub fn hand_over(text: String) -> Outcome {
     outcome
         .recv_timeout(WAIT_FREE + Duration::from_secs(2))
         .unwrap_or_else(|_| Outcome::refused("no_voice"))
+}
+
+/// The `hearing/line` id `text` was said under, by the process that hears; none when it was not
+/// said there.
+fn said_as(text: &str) -> Option<String> {
+    let bus = pai_bus::Bus::from_environment().ok()?;
+    let mut hand = crate::second_provider::Hand::on(&bus)
+        .inspect_err(|error| eprintln!("pai-voice: a typed line can't be said: {error}"))
+        .ok()?;
+    let now_us = pai_bus::monotonic_us();
+    hand.typed(
+        &format!("typed-{}-{now_us:x}", std::process::id()),
+        text,
+        now_us,
+    )
 }
 
 /// Binds [`SOCKET`] and answers it on a thread of its own, for as long as the voice runs.

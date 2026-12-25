@@ -504,7 +504,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
 use crate::client::{SERVICE, TYPE};
 /// Who may ask `schedule/call`: actions, voice and cloud by their units; off
 /// Linux (the simulator on a developer's machine) also the developer's own
-/// processes, as no kernel names a caller there (`pai-mind`'s `mind/hear` the same).
+/// processes, as no kernel names a caller there (`pai-mind`'s `mind/moment` the same).
 #[cfg(target_os = "linux")]
 const CALLERS: &[Writer] = &[
     Writer::new("pai-actions.service", "pai"),

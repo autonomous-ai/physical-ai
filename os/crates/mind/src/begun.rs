@@ -134,7 +134,7 @@ impl Mind {
         let own = read.own.clone();
         let left = self.look_at_left(&line);
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
-        let care = self.care_for(&line, false);
+        let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
         Begun {
@@ -186,13 +186,13 @@ impl Mind {
         let Some(begun) = begun else {
             let read = self.read_for(line).await;
             let left = self.take_left(line, answer);
-            let care = self.care_for(line, !answer.aloud);
+            let care = self.care_for(line);
             return (self.first(line, read, &left, &care), None);
         };
         // Read again before what is left is taken: a forget read with them empties it.
         let own = self.last_lines(&of(line)).await;
         let left = self.take_left(line, answer);
-        let care = self.care_for(line, !answer.aloud);
+        let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
         } else if begun.line != *line {
@@ -317,8 +317,8 @@ impl Mind {
     }
 
     /// How to answer words that may mean harm, and whether the voice's own line follows ([`care`]).
-    fn care_for(&self, line: &Line, in_its_turn: bool) -> String {
-        care::note(line.care, self.senses.care().as_ref(), in_its_turn)
+    fn care_for(&self, line: &Line) -> String {
+        care::note(line.care, self.senses.care().as_ref(), true)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its

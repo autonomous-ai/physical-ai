@@ -311,7 +311,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("74bac157db5a316965ffb64e169b540bacb37a3a61d151e530001ba7685d56ba")
+            Some("d0c24a053f43090c72e5c20e60354db22967a21bb4436d1513d6657710cd8844")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
@@ -354,7 +354,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
         // Ruling 1 of 23 Dec 2026 sets `PAI_SECOND_CHAT=agent` and
-        // `PAI_SECOND_AGENT_URL=bus:mind/hear` with their comment, product only:
+        // `PAI_SECOND_AGENT_URL=bus:voice/say` with their comment, product only:
         // the mind answers every line.
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
@@ -362,7 +362,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "ed7bf75650bf9fe3b8a0ceec2309c40f0924da0f77e5196b95c8ce0bca75433f",
+            "75f6932c03ede76c7e172a309ccf980620746f5053ee086f130ddcb1a2ba1010",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
