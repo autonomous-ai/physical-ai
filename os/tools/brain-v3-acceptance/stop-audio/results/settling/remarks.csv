@@ -1,0 +1,12 @@
+seed,run,recording,pending_at_start,checker_pass,waits_ms,answer_ms,given_ms,word_start_ms,detector_ms,call_asks_nothing,pause_ms,hold_move_speak_ms,transcript_ms,hearing_line_ms,stop_ms,hold_all_ms,decision_ms,said,voice_line_ms,line_minus_quiet_ms,outcome_ms,outcome,reason,watch_ms
+42,1,plays-0/rs-25223410,True,False,-2813.3,-544.1,-530.2,-336.5,-13.3,False,-13.3,2.3,602.3,606.7,613.2,629.9,675.9,True,2619.1,0.0,5052.8,did,,22592.8
+44,1,plays-0/rs-25223523,True,False,-3288.8,-776.8,-762.9,-575.4,-172.3,False,-169.1,-156.5,600.0,603.3,607.8,611.0,440.1,True,440.1,-2162.3,743.4,cut,user_interrupted,22363.1
+46,1,plays-0/rs-25223636,True,False,-3196.3,-697.9,-686.9,-496.4,-73.2,True,,,602.1,603.7,606.9,616.5,522.2,True,522.1,-2082.8,742.2,cut,user_interrupted,22443.7
+48,1,plays-0/rs-25223749,False,True,-3120.0,-595.5,-592.2,-378.7,-55.5,False,-49.3,-29.4,601.3,604.8,607.9,617.3,-589.1,False,,,-558.6,dropped,superseded,22539.8
+50,1,plays-0/rs-25223902,True,False,-3090.5,-626.6,-614.0,-409.8,-6.6,False,-6.6,-0.4,602.6,605.9,610.5,627.0,606.0,True,2588.7,0.0,5022.7,did,,22513.3
+52,1,plays-1/rs-25223413,True,False,-3070.3,-596.5,-587.1,-382.8,-59.7,False,-53.5,-42.8,600.3,603.7,613.1,623.5,617.2,True,2620.3,0.0,5046.5,did,,22529.5
+54,1,plays-1/rs-25223525,True,False,-3250.8,-726.8,-697.5,-509.9,-106.8,False,-103.6,-83.7,602.4,605.8,613.3,622.7,513.3,True,513.2,-2095.7,725.9,cut,user_interrupted,22405.5
+56,1,plays-1/rs-25223638,True,False,-3261.6,-764.7,-741.4,-550.9,-147.7,True,,,601.5,605.0,605.1,618.5,472.3,True,472.3,-2119.1,741.8,cut,user_interrupted,22367.6
+58,1,plays-1/rs-25223751,True,False,-3231.8,-714.9,-702.1,-498.1,125.1,True,,,600.6,602.0,608.3,631.3,508.2,True,508.2,-2097.1,745.1,cut,user_interrupted,22422.0
+60,1,plays-1/rs-25223903,True,False,-3203.0,-669.2,-649.2,-452.4,-149.2,False,-140.0,-136.9,603.0,606.4,606.5,607.7,570.8,True,570.8,-2020.7,744.0,cut,user_interrupted,22466.1
+48,2,plays-0/rs-25224217,True,False,-3072.4,-580.1,-555.5,-378.7,-35.4,True,,,601.3,604.8,604.8,617.3,650.7,True,2613.7,0.0,5090.7,did,,22547.5
