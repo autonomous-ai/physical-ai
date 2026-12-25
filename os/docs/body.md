@@ -2305,20 +2305,16 @@ log and no call is taken. On unless given `off` (the product passes
   It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
-- **A line opened from rest is a call too** (`OPENED_AFTER`). When the
-  voice takes a line from rest (listening, or straight to thinking), a
-  person's line was heard on `hearing/turn` within the 3 s before
-  (`HEARD_WITHIN`), and the lamp hasn't spoken for 20 s, it is taken as a
-  call even if no `name/heard` came, so it gets the same one glance with nobody in view.
-  The morning check on 23 Dec showed why: `pai-name` scored 11 of 12
-  played "Hey Lamp"s under its bar, the voice heard each line by its words,
-  and the lamp never turned to one. A follow-up within 20 s of the lamp's
-  words is no call. Nor is the lamp's own line, written or spoken, though
-  the voice opens it the same way: no person's line is heard for it. A body
-  that starts in the middle of someone's line doesn't take it as opened: it
-  counts only once it has read the voice at rest itself. The same once in ten seconds holds, so a name heard as
-  well isn't a second glance (test
-  `a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance`).
+- **A line `pai-mind` says was for the lamp is a call too** (`call/verdict`,
+  open, by its name or by its words: `why` `name` or `for_me`; contract
+  0.288), also when the ear missed the name. It is taken from `pai-mind`
+  alone, once for a line, however often its verdict is said, and not when it
+  was given more than 1.5 s before. A touch has its own answer, and a line
+  that was typed or came from a computer was spoken by nobody here. The same
+  once in ten seconds holds, so a name heard as well isn't a second glance
+  (test `a_line_the_mind_says_was_for_it_is_one_call`). Until 26 December the
+  body judged this for itself, from the voice's mood and three times of its
+  own: of 40 lines on the test lamp that only the mind took, it stirred at 5.
 - It never searches: one glance, then it lets it go.
 - The body accepts a valid name signal up to 1.5 seconds old on its next
   20 ms control step. It does not wait for the voice service to start listening.
@@ -2691,12 +2687,6 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 - **It stays exactly where it is** while a turn to someone arriving is due and the eyes' looks come with no picture's age (`a_breathing_lamp_turns_to_someone_arriving`: the gaze then needs the lamp still for 0.4 s, which a breath never is; with an age it breathes on, `a_breathing_lamp_turns_to_someone_arriving_and_breathes_on`), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
 - **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
 - Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway`, `a_breath_goes_for_an_app_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
-
-**With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
-- **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
-- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
-- **Why:** in an empty office the voice opens lines at sounds without words. The main test lamp heard 58 lines from 05:35 to 05:58 on 23 Dec, most of 0 or 1 words. A glance at each would read as a lamp turning at every noise (CLAUDE.md rule 8).
-- Test: `alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes`.
 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
