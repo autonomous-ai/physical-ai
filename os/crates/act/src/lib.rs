@@ -28,6 +28,7 @@
 pub mod acts;
 pub mod carried;
 mod fold;
+mod moves;
 pub mod opening;
 mod own_face;
 pub mod phrases;
@@ -344,6 +345,8 @@ pub struct Act {
     lit: Vec<Lit>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
+    /// The moves the body has, whose end is told here once the body can't.
+    moves: moves::Moves,
     /// The talks said as they are written, open now.
     pieces: pieces::Pieces,
     /// `mind/decision`: the voice's asks that carry a talk's words.
@@ -513,6 +516,7 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
+            moves: moves::Moves::default(),
             pieces: pieces::Pieces::default(),
             minds: one_writer(
                 bus,
@@ -1144,6 +1148,19 @@ impl Act {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
                 }
+                if let turns::Ask::Move {
+                    id, cause, name, ..
+                } = &ask
+                {
+                    let what =
+                        pai_msgs::RobotOutcome::act(pai_msgs::RobotOutcome::MOVE, Some(name));
+                    self.moves.sent(Ended {
+                        ask: id.clone(),
+                        cause: cause.clone(),
+                        who: pai_msgs::Actor::Body,
+                        what: what.unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
+                    });
+                }
                 if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
                     let line = by.line.as_deref();
                     by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
@@ -1304,9 +1321,16 @@ impl Act {
             let held = lease.state != LeaseState::Free;
             self.lease_at = Some((now_us, held));
         }
-        if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
-            self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
-            self.plays_at = Some((now_us, plays.ask));
+        while let Ok(Some(message)) = self.plays.recv(Duration::ZERO) {
+            match message.parse::<BodyNow>() {
+                Ok(plays) => {
+                    let said = &message.header;
+                    self.moves.body(&said.boot, &plays, said.at_us, now_us);
+                    self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    self.plays_at = Some((now_us, plays.ask));
+                }
+                Err(error) => (self.note)(format!("body/now not read: {error}")),
+            }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
@@ -1365,6 +1389,7 @@ impl Act {
                 self.record.did(&outcome, now_us);
                 self.step_over(&outcome.ask, &outcome.outcome, outcome.why.as_deref());
                 self.pieces.over(&outcome.ask);
+                self.moves.over(&outcome.ask);
                 self.talks.ended(&outcome);
             }
         }
@@ -1391,6 +1416,7 @@ impl Act {
             work,
         }) = (self.came.take()).or_else(|| self.answers.try_recv().ok())
         {
+            self.moves.answered(&id, replied.accepted, now_us);
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
@@ -1425,6 +1451,14 @@ impl Act {
         }
         for end in self.talks.over(now_us) {
             self.tell_end(&end, now_us);
+        }
+        // Heard back here as any other end, so its turn is free and its act goes on.
+        for ended in self.moves.untold(now_us) {
+            (self.note)(format!(
+                "act/request {}: the body that took it is gone",
+                ended.ask
+            ));
+            self.end(ended, Went::Failed, "not_known", now_us);
         }
         for ask in next {
             (self.note)(format!("act/request {}: the next move goes", ask.id()));

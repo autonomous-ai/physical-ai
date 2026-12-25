@@ -222,6 +222,16 @@ pub fn camera(counts: [f32; JOINT_COUNT]) -> (Vec3, Vec3) {
     (rotate(rotation, CAMERA), origin)
 }
 
+/// How far to its left (right, negative) and how far above level (below, negative) the camera points,
+/// in degrees, with the joints at these angles from the middle of each servo's turn, as
+/// `body/joint_states` has them. To its left is told off straight ahead, so a look down at the desk is
+/// to neither side.
+pub fn points(angles: [f64; JOINT_COUNT]) -> (f64, f64) {
+    let [_, left, up] = camera(f32s(angles.map(|angle| MIDDLE + angle * 4096.0 / TAU))).0;
+    let degrees = |part: f64| part.clamp(-1.0, 1.0).asin().to_degrees();
+    (degrees(left), degrees(up))
+}
+
 /// A unit vector's way as a [`Look`] says it: across, then up, in degrees.
 fn way(direction: Vec3) -> (f64, f64) {
     (

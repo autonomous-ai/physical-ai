@@ -12,10 +12,11 @@
 use crate::acts::{self, Acts, LOOK, SOURCE, new_id};
 use crate::protocol::{Error, ErrorCode};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, ReportsState,
-    RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
+    ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
+    ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
     ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller,
     Went, WorkStatus,
     camera_glimpse::{self, Glimpse},
@@ -477,12 +478,43 @@ impl Tools {
                 Ok((seen, _)) if seen.at_us < since_us => std::thread::sleep(LOOK),
                 Ok((seen, picture)) => {
                     let age_ms = pai_bus::monotonic_us().saturating_sub(seen.at_us) / 1_000;
-                    return json!({"ok": true, "result": {"seen_ms_ago": age_ms},
+                    let mut result = json!({"seen_ms_ago": age_ms});
+                    if let Some(points) = self.head_points(&seen) {
+                        result["head_points"] = json!(points);
+                    }
+                    return json!({"ok": true, "result": result,
                         "pictures": [STANDARD.encode(picture)]});
                 }
                 Err(why) => return failed(why),
             }
         }
+    }
+
+    /// Where the head points, in words, from the joints as the body said them last. None when that is
+    /// older than the picture by more than a picture may be old. By the time of day: the body counts
+    /// its `at_us` from its own start, and the eyes theirs from the lamp's.
+    fn head_points(&self, seen: &Glimpse) -> Option<String> {
+        let said = self.acts.bus().latest(JointState::TOPIC).ok()??;
+        let fresh = camera_glimpse::FRESH.as_millis() as u64;
+        if said.header.at_unix_ms.saturating_add(fresh) < seen.at_unix_ms {
+            return None;
+        }
+        let joints: JointState = said.parse().ok()?;
+        let mut angles = [0.0; JOINTS.len()];
+        for (angle, joint) in angles.iter_mut().zip(JOINTS) {
+            let at = joints.name.iter().position(|name| name == joint)?;
+            *angle = *joints.position.get(at)?;
+        }
+        let (left, up) = pai_body::aim::points(angles);
+        let side = |degrees: f64, more: &str, less: &str| {
+            let word = if degrees < 0.0 { less } else { more };
+            format!("{:.0} degrees {word}", degrees.abs())
+        };
+        Some(format!(
+            "{}, {}",
+            side(left, "left", "right"),
+            side(up, "up", "down")
+        ))
     }
 
     /// The camera's newest picture, or why there is none.
@@ -1179,21 +1211,47 @@ pub(crate) mod tests {
             named("pai-control.service"),
         )
         .unwrap();
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
         let eyes = std::thread::spawn(move || {
-            let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
-            assert_eq!(call.body, json!({"longest": SEEN_SIDE}));
-            let said = json!({"width": 800, "height": 600, "at_us": pai_bus::monotonic_us(),
-                "at_unix_ms": 1_766_000_000_000_u64});
-            let picture: Option<&[u8]> = Some(b"a jpeg");
-            server.reply_attached(call, Ok(said), picture).unwrap();
+            // The second is taken long after the body said its joints last.
+            for at_unix_ms in [now, now + 10_000] {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                assert_eq!(call.body, json!({"longest": SEEN_SIDE}));
+                let said = json!({"width": 800, "height": 600, "at_us": pai_bus::monotonic_us(),
+                    "at_unix_ms": at_unix_ms});
+                let picture: Option<&[u8]> = Some(b"a jpeg");
+                server.reply_attached(call, Ok(said), picture).unwrap();
+            }
             let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
             let none = camera_glimpse::NONE.to_owned();
             server.reply(call, Err(none)).unwrap();
         });
+        // The body as it says itself: standing, its base turned an eighth of a turn to its left, which is fewer counts.
+        let counts = [1536, 2657, 2602, 2048, 1772];
+        let position =
+            counts.map(|count: i32| f64::from(count - 2048) * std::f64::consts::TAU / 4096.0);
+        let joints = JointState {
+            name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                .map(str::to_owned)
+                .to_vec(),
+            position: position.to_vec(),
+            velocity: Vec::new(),
+            effort: Vec::new(),
+            commanded: Vec::new(),
+        };
+        bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+            .unwrap()
+            // As the body stamps it: from its own start, a moment ago.
+            .publish_json(1, &joints)
+            .unwrap();
         let seen = ask();
         assert_eq!(seen["pictures"], json!([STANDARD.encode(b"a jpeg")]));
         assert_eq!(seen["ok"], true);
         assert!(seen["result"]["seen_ms_ago"].as_u64().unwrap() < 5_000);
+        let points = seen["result"]["head_points"].as_str().unwrap();
+        assert!(points.contains(" degrees left, "), "{points}");
+        let points = &ask()["result"]["head_points"];
+        assert_eq!(*points, Value::Null, "the body has gone quiet");
         assert_eq!(ask(), failed("no_picture"), "the slide, or no yes");
         eyes.join().unwrap();
         assert!(act.asked().is_empty());
@@ -1232,6 +1290,11 @@ pub(crate) mod tests {
         });
         let seen = act.call(Some(7), "look", &json!({"at": "desk"}));
         assert_eq!(seen["pictures"], json!([STANDARD.encode(b"there")]));
+        assert_eq!(
+            seen["result"]["head_points"],
+            Value::Null,
+            "with no body said"
+        );
         eyes.join().unwrap();
         act.call(Some(7), "look", &json!({"at": "person"}));
         let asked = act.asked();

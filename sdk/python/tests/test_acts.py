@@ -329,7 +329,8 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
                 continue
             frames, step_ms = line["drawn"]["frames"], line["drawn"]["step_ms"]
             taken_by_the_body(frames, step_ms)
-            # Without a reach map of the lamp too: the arm, and the head's roll with the base's yaw (pai-body).
+            # Without a reach map of the lamp too: the head's pitch, the arm, and the head's roll with the base's yaw (pai-body).
+            assert max(abs(frame[0]) for frame in frames) <= 200
             assert max(abs(count) for frame in frames for count in frame[3:]) <= 360
             assert max(abs(frame[1]) + abs(frame[2]) for frame in frames) <= 470
             # The body lets a move go once a joint of the head stays 150 behind (GESTURE_TRACKING).

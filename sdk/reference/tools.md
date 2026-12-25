@@ -79,7 +79,15 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
+For talk and thinking:
+
 What is in front of you now, with no move.
+
+It takes nothing.
+
+For agent:
+
+What is in front of you now, with no move, and where your head points. A move such as look_left brings your head back: to see another place, use look.
 
 It takes nothing.
 

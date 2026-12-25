@@ -23,7 +23,7 @@
 |---|---|---|
 | `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
-| `body/gaze_command` | kept | `pai-attention`, `pai-skills` |
+| `body/gaze_command` | kept | `pai-attention` |
 | `body/mood_command` | – | – |
 | `body/request` | – | `pai-act`, `pai-skills` |
 | `body/stand_asked` | – | `pai-act`, `pai-skills` |
@@ -53,7 +53,7 @@ From the hardware: the servos' own readings.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `body/gesture` | – | `pai-skills`, `pai-world` |
+| `body/gesture` | – | `pai-world` |
 | `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
 | `body/lease` | kept | `pai-act`, `pai-mind` |

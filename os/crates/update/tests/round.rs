@@ -3109,6 +3109,50 @@ fn a_skill_the_build_removes_leaves_the_turned_on_record_with_one_line() {
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
 }
 
+/// A core skill a build before wrote and this one no longer brings goes with the switch, and leaves the
+/// record; one somebody changed stays, and so does the person's own. A build put back brings it back.
+#[test]
+fn a_core_skill_the_build_no_longer_brings_goes_with_the_switch() {
+    let old_skills = |voice: &str| {
+        let mut lamp = lamp_before_permissions();
+        for name in ["posture", "seen-drink"] {
+            lamp.put_skill_file(&format!("{name}/skill.toml"), NEW_SKILL);
+        }
+        lamp.put_skill_file("seen-drink/SKILL.md", "Changed on this lamp.");
+        lamp.record_as_installs(&[
+            ("posture/skill.toml", NEW_SKILL),
+            ("seen-drink/skill.toml", NEW_SKILL),
+            ("seen-drink/SKILL.md", "Seen drink, install's."),
+        ]);
+        let checks = skills_with_checks("2", "");
+        build_with_product_skills(&mut lamp, 2, voice, &checks, &product_skills_of_build());
+        lamp
+    };
+    let mut lamp = old_skills("voice 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/{PRODUCT_SKILLS}/posture")));
+    assert_eq!(lamp.skill_file("seen-drink/skill.toml").unwrap(), NEW_SKILL);
+    assert_eq!(lamp.skill_file("mine/skill.toml").unwrap(), NEW_SKILL);
+    let record = |lamp: &Lamp, name: &str| {
+        lamp.state()["settings"][format!("/var/lib/pai/skills/{name}/skill.toml")].clone()
+    };
+    assert!(record(&lamp, "posture").is_null());
+    assert_eq!(record(&lamp, "seen-drink"), sha(NEW_SKILL));
+    let took: Vec<_> = (lamp.said.iter())
+        .filter(|line| line.contains("took away"))
+        .collect();
+    assert_eq!(took.len(), 1, "{:?}", lamp.said);
+
+    let mut lamp = old_skills("voice 2, which crashes");
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(lamp.skill_file("posture/skill.toml").unwrap(), NEW_SKILL);
+    assert_eq!(record(&lamp, "posture"), sha(NEW_SKILL));
+}
+
 /// The app's off or on for `name` (#2815), asked of the manage helper's own
 /// code over this lamp's skills folder and lamp-skills' state folder.
 fn app_turns(lamp: &Lamp, way: &str, name: &str) -> String {
