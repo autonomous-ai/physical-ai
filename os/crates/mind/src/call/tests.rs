@@ -888,8 +888,7 @@ fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
         ("Wait.", vec![]),
         ("Stop.", vec![(false, stop, false)]),
         ("Wait, what time is it?", vec![(false, None, false)]),
-        // No words, or one written wrong: the pause stands.
-        ("", vec![]),
+        // One written wrong: the pause stands.
         ("Top.", vec![]),
     ] {
         let mut call = over_its_words();
@@ -910,6 +909,40 @@ fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
     assert_eq!(unsure(&mut call, 100 * S + 100 * MS), [(false, None, true)]);
     words(&mut call, "l-1", "Wait.", 101 * S);
     assert_eq!(unsure(&mut call, 101 * S), []);
+}
+
+/// Only the model heard a stop, and speech to text found no word in the sound: it was a click, and
+/// the pause is over, whether its line had begun or not. The settled verdict then says neither stop
+/// nor pause, which has the mind go on with an answer the sound cut. Where speech to text failed,
+/// or the model named its word, the stop stands.
+#[test]
+fn a_stop_heard_in_a_sound_with_no_words_was_none() {
+    let settled = |line_first: bool, word: Option<CallKind>, words_unknown: bool| {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        if line_first {
+            begun(&mut call, "l-1", 100 * S);
+        }
+        call.stop_heard(word, 100 * S + 100 * MS);
+        if !line_first {
+            begun(&mut call, "l-1", 100 * S);
+        }
+        call.take(100 * S + 100 * MS);
+        call.voice(Voice::Listening, 100 * S + 200 * MS);
+        let line = HearingLine {
+            words_unknown,
+            ..no_words("l-1", 100 * S)
+        };
+        call.words(&line, 102 * S);
+        let verdict = settled_of(&mut call, 102 * S);
+        (verdict.kind, call.paused_us.is_some())
+    };
+    let pause = Some(CallKind::Pause);
+    for line_first in [true, false] {
+        assert_eq!(settled(line_first, None, false), (None, false));
+        assert_eq!(settled(line_first, None, true), (pause, true));
+        assert_eq!(settled(line_first, pause, false), (pause, true));
+    }
 }
 
 /// The name alone set the stop model off, and `pai-name` missed it.
