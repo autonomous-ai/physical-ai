@@ -86,6 +86,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | It asks | Answered by |
 |---|---|
 | `act/ask` | `pai-act` |
+| `actions/call` | `pai-actions` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
@@ -94,6 +95,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
+| `tasks/prepare` (not yet) | `pai-tasks` |
+| `tasks/run` (not yet) | `pai-tasks` |
+| `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `voice/say` | `pai-voice` |
 
