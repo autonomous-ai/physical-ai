@@ -26,7 +26,8 @@ pub const ARRIVED: Duration = Duration::from_secs(4);
 
 /// What the model is told where it is offered `see`, and only there: with the text's old "you ask to
 /// see it", it asked the person to hold up what it could have looked at (8069215920 on #12964).
-pub const TOLD: &str = "\n\nWhat you see is also what see shows you now: look before you guess.";
+pub const TOLD: &str = "\n\nWhat is in front of you now you know only from see, which takes a picture at once: before that \
+you can't tell whether it is dark there, or whether a thing is there. Look before you guess.";
 
 /// Why there is no picture.
 pub mod why {

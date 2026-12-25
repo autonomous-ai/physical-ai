@@ -506,6 +506,14 @@ class OnTheLamp(unittest.TestCase):
         self.assertIn("\nStateDirectory=pai-output-caps\n", arm.own_settings(self.f.root, "pai-actions"))
         self.assertEqual(arm.own_settings(self.f.root, "pai-world"), "")
 
+    def test_the_services_know_the_private_room_as_the_build_says_it(self):
+        product = os.path.join("os", "deploy", "product")
+        self.f.unit(product, "pai-services")
+        self.assertEqual(arm.own_settings(self.f.root, "pai-services"), "")
+        self.f.unit(product, "pai-services", "[Service]\nEnvironment=PAI_SERVICES=on\nEnvironment=PAI_PRIVATE_ROOM=on\n")
+        self.assertEqual(arm.own_settings(self.f.root, "pai-services"),
+                         "  pai-services) cat <<'UNIT'\nEnvironment=PAI_PRIVATE_ROOM=on\nUNIT\n  ;;")
+
     def test_an_added_parts_socket_comes_and_goes_with_it(self):
         """pai-act starts each act by a socket of its own (contract 0.197): its two units go on with
         pai-act and run from B's folder, `check` sees the socket, and a later B that doesn't know it
