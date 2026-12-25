@@ -21,14 +21,29 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 
 ## The contract
 
-- **`setup/meeting`**, new, kept: `{began_ms?, ended_ms?, seen, face, petted, called, updating}`. Each of the four is the time it came true, or absent.
-- **Who says it:** `pai-setup meeting`, a small service of `pai-setup`'s that waits on the bus as its `watch-reset` does. (`pai-setup` itself stops once setup is done.) It keeps the facts in `/var/lib/pai-setup/meeting.json`, so a restart asks nothing again. It works out nothing: it copies what the four owners and `world/state` say. With all four true, the talk over and no update owed, it has nothing left to do and ends.
-- **The first talk is going on** from `began_ms` to `ended_ms`: the first time `world/state` says `conversation_open` after setup, until it says it no more. Once, for good. A later talk about something still open is a talk as any other. There is no time limit, and nobody has to say "enough".
+- **`setup/meeting`**, new, kept: `{set_up_ms, began_ms?, ended_ms?, seen?, face?, petted?, called?, updating}`. Each of the four is the time it came true, or absent.
+- **Who says it:** `pai-setup meeting`, a small service of `pai-setup`'s that waits on the bus as its `watch-reset` does. (`pai-setup` itself stops once setup is done.) It keeps the facts in `/var/lib/pai-setup/meeting.json`, so a restart asks nothing again. It works out nothing: it copies what the four owners and `pai-world` say. With all four true, the talk over and no update owed, it has nothing left to do and ends.
+- **The first talk is going on** from `began_ms` to `ended_ms`: from the first `conversation` on `world/events` after setup to the `conversation_over` that follows. `pai-world` says `conversation` only once a person has a part in it, so the lamp's own words in an empty room begin nothing (`conversation_open` is true for those too). Once, for good. A later talk about something still open is a talk as any other. There is no time limit, and nobody has to say "enough".
+- **If the service starts while a talk is on,** or starts again in one:
+  - **It had written `began_ms`:** with `conversation_open` false in `world/state`, the talk ended while it was away, and `ended_ms` is now. With it true, it waits for `conversation_over`.
+  - **It had not:** it waits for the next event. A `conversation_over` with no beginning before it was a talk with a person all the same, so it gives both times.
 - **`updating`** is true while the first update after setup is owed, by the file setup writes for it today.
 - **`world/state` carries it as `self.meeting`** while one of the four is open or `updating` is true, then no more. `pai-world` copies it, as it does the zone (0.190).
 - **Who speaks first:** the thinking, as for anything unprompted. It steps by its own clock while the lamp is awake, with nobody in view too, and asks for its moves itself. So the rise, the look around for a person and the invitation to sit are its own, from what it is told: it has just been set up, has met nobody and sees no face.
 - **While `updating`** it is told that it is being updated and will start again soon, so it can say so and leave the first talk for after.
 - **What the person answers** goes to the talk, which has every function it needs: `remember_face {name}` for the name and the face, `set_setting` for the language, the voice and being named to others.
+
+## What both minds are told
+
+One line, from the one function that already tells the talk and the thinking how things are now (`pai_mind::now::Now`), with only what is still open:
+
+> You are new here: you were set up 3 min ago. You have not yet seen anybody well, learned anybody's face, had your head touched, or been called by your name.
+
+While `updating`, after it:
+
+> You are being updated, and will start again when it is done.
+
+Nothing says what to ask, in which order, or when to stop. This line is what is counted first.
 
 ## Who reads the walk today, and what each gets
 
