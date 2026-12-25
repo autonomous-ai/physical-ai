@@ -6509,7 +6509,7 @@ mod tests {
         let (mut says, ask) = Says::by_hand();
         let mut answers = Vec::new();
         let mut asks = |second: u64| {
-            if (second - 20) % 130 == 0 {
+            if (second - 20).is_multiple_of(130) {
                 let (line, answered) = skills_ask("seen", 120_000, second * S);
                 ask.send(line).unwrap();
                 answers.push(answered);
