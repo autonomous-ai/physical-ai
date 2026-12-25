@@ -2205,7 +2205,12 @@ async fn a_persons_line_is_told_which_settings_are_on() {
             self.0.clone()
         }
     }
-    let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one.";
+    let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one; \
+                usage_reports back on is not yours to do: they do it in the app.";
+    let both_on = [(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, true)];
+    assert!(
+        crate::set_note(&both_on).ends_with("usage_reports is on. Only set_setting changes one.")
+    );
     let set = vec![(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, false)];
     for (senses, heard, there) in [
         (Set(set.clone()), line("l-1", "stop watching my desk"), true),

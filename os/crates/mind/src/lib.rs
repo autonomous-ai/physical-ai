@@ -1035,7 +1035,8 @@ pub fn prompt(
 
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
-/// the reports again" for a stop (the main test lamp, 25 Dec).
+/// the reports again" for a stop (the main test lamp, 25 Dec). Told that `set_setting` changes each,
+/// it offered to turn the reports on, which only the person can: that is told while they are off.
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1043,8 +1044,15 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
+    let theirs = match set.contains(&(pai_msgs::REPORTS, false)) {
+        true => format!(
+            "; {} back on is not yours to do: they do it in the app",
+            pai_msgs::REPORTS
+        ),
+        false => String::new(),
+    };
     format!(
-        "\n\nYour settings now: {}. Only {} changes one.",
+        "\n\nYour settings now: {}. Only {} changes one{theirs}.",
         each.join(", "),
         acts::SET_SETTING
     )
