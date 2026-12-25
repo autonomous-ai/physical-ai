@@ -1,0 +1,32 @@
+name: lampOS voices side by side
+
+# Run-only: builds pai-speak's example `side_by_side` for an Intel Mac. No key: it is read where the tool runs.
+on:
+  push:
+    branches: ['hearing-dec-22/run-side-by-side']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: build
+        working-directory: os
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --locked --release -p pai-speak --example side_by_side --target x86_64-apple-darwin
+          mkdir -p "$RUNNER_TEMP/out" && cp target/x86_64-apple-darwin/release/examples/side_by_side "$RUNNER_TEMP/out/"
+          file "$RUNNER_TEMP/out/side_by_side" && shasum -a 256 "$RUNNER_TEMP/out/side_by_side"
+          otool -L "$RUNNER_TEMP/out/side_by_side"
+          tar -czf "$RUNNER_TEMP/side-by-side-intel.tar.gz" -C "$RUNNER_TEMP/out" side_by_side
+      - uses: actions/upload-artifact@v4
+        with:
+          name: side-by-side-intel
+          path: ${{ runner.temp }}/side-by-side-intel.tar.gz
+          retention-days: 3
