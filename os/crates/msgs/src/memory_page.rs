@@ -6,7 +6,7 @@
 //! is private: only the server subscribes, and the reply goes to that caller
 //! alone, as `memory/person`'s does.
 //!
-//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments"}`, or
+//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments" | "asked"}`, or
 //! `{"page": "person" | "learned", "who": SLOT}`. The answer is `{"page", "day", "text"}`:
 //! `day` is the page's local day (`YYYY-MM-DD`) for a day's page, else null,
 //! and `text` is the page as written, its newest lines when it is longer than
@@ -15,6 +15,11 @@
 //!
 //! `moments` is the moments kept for good (contract 0.103), oldest first:
 //! `- YYYY-MM-DD HH:MM what happened (felt happy)` a line, never a picture.
+//!
+//! `asked` is what the person the lamp lives with, and somebody nobody could name, asked of it from
+//! then on (contract 0.263, [`crate::memory_asked`]), one `- what they asked` a line, until it is taken
+//! back. Answered from the store. Each one asked for a time stands in `timed` as well ([`Timed`]), with
+//! when it was said and when it ends: it leaves the page then, which is asked for again.
 //!
 //! `learned` is `pai-learn`'s list of what it has learned about the people
 //! the lamp talks with (contract 0.100), one `- sentence` a line: with `who`, one person's, and
@@ -49,6 +54,8 @@ pub enum Page {
     LearnedOf(String),
     /// The moments kept for good, a line each (contract 0.103).
     Moments,
+    /// What was asked of the lamp from then on (contract 0.263).
+    Asked,
     /// One person's page, by memory's id for them (`owner` for the owner).
     Person(String),
 }
@@ -65,6 +72,7 @@ impl Page {
             ("self", 1) => Some(Self::Myself),
             ("learned", 1) => Some(Self::Learned),
             ("moments", 1) => Some(Self::Moments),
+            ("asked", 1) => Some(Self::Asked),
             ("person" | "learned", 2) => {
                 let who = ask.get("who")?.as_str()?;
                 let of = if page == "person" {
@@ -87,6 +95,7 @@ impl Page {
             Self::Myself => "self",
             Self::Learned | Self::LearnedOf(_) => "learned",
             Self::Moments => "moments",
+            Self::Asked => "asked",
             Self::Person(_) => "person",
         }
     }
@@ -121,6 +130,28 @@ pub struct Answer {
     pub day: Option<String>,
     /// The page, or its newest lines; empty when there is none.
     pub text: String,
+    /// Of [`Page::Asked`], the ones on it that were asked for a time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timed: Vec<Timed>,
+}
+
+/// One thing asked of the lamp for a time, as a line of the page has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Timed {
+    /// Whose it is, in the page's words: "the person you live with".
+    pub by: String,
+    pub text: String,
+    /// When they asked it.
+    pub at_unix_ms: u64,
+    /// When it ends.
+    pub until_unix_ms: u64,
+}
+
+impl Timed {
+    /// Its line on the page, with the line's end.
+    pub fn line(&self) -> String {
+        format!("- {}: {}\n", self.by, self.text)
+    }
 }
 
 impl Answer {
@@ -128,6 +159,14 @@ impl Answer {
     pub fn check(&self) -> Result<(), crate::Invalid> {
         if self.text.len() > MOST_BYTES {
             return crate::invalid(format!("a page's answer is at most {MOST_BYTES} bytes"));
+        }
+        // Each of them is a line of the page, so together they are no longer than it is.
+        if self
+            .timed
+            .iter()
+            .any(|one| !self.text.contains(&one.line()))
+        {
+            return crate::invalid("one asked for a time is a line of its page".to_owned());
         }
         Ok(())
     }
@@ -228,6 +267,7 @@ mod tests {
             page: "today".into(),
             day: Some("2026-12-22".into()),
             text: cut,
+            timed: Vec::new(),
         };
         assert!(answer.check().is_ok());
         let over = Answer {
@@ -235,5 +275,19 @@ mod tests {
             ..Answer::default()
         };
         assert!(over.check().is_err());
+        let timed = Timed {
+            by: "somebody here".into(),
+            text: "Hum.".into(),
+            at_unix_ms: 1,
+            until_unix_ms: 2,
+        };
+        let mut asked = Answer {
+            text: timed.line(),
+            timed: vec![timed],
+            ..Answer::default()
+        };
+        assert!(asked.check().is_ok());
+        asked.text.clear();
+        assert!(asked.check().is_err());
     }
 }

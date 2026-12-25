@@ -1703,6 +1703,7 @@ impl Mind {
             person: None,
             face_n,
             kept: Vec::new(),
+            wishes: Vec::new(),
             heard: false,
             stopped: None,
             text: String::new(),
@@ -1715,6 +1716,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            heeded: false,
             nothing_of_it: false,
             pictures: Default::default(),
             telling: self.telling(
@@ -1790,12 +1792,13 @@ impl Mind {
         let quiet = match ended {
             _ if answer.said => None,
             ended::WHOLE if unsaid => Some(moment::quiet::UNSAID),
-            ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
+            ended::WHOLE if answer.acts.is_empty() && !answer.heeded => Some(quiet::MODEL_EMPTY),
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
+            && !answer.heeded
             && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
@@ -1880,6 +1883,7 @@ impl Mind {
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
+        answer.wishes = first.wishes;
         let mut ask = first.ask;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
@@ -2548,6 +2552,7 @@ impl Mind {
                         answer.forgot |= result["ok"] == true;
                         answer.nothing_of_it |= result["why"] == acts::NOTHING_FOUND;
                     }
+                    answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -2595,6 +2600,11 @@ impl Mind {
             call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
             let shown: Vec<u64> = answer.kept.iter().map(|(number, _)| *number).collect();
             call.args[acts::SHOWN] = serde_json::json!(shown);
+            let at = call.args["number"]
+                .as_u64()
+                .and_then(|number| number.checked_sub(1));
+            let takes = at.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
+            call.args[acts::TAKES] = serde_json::json!(takes);
         }
         call
     }
@@ -3161,6 +3171,8 @@ struct Answer {
     face_n: Option<u64>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
+    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]).
+    wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
@@ -3191,6 +3203,9 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// What the person asks from then on was kept, or taken back, at this line's ask
+    /// ([`acts::is_a_wish`]): the line has its answer, words or none.
+    heeded: bool,
     /// Memory had nothing of what this line asked it to forget. Kept, the line itself would be
     /// something of it: asked again, memory would forget that and the lamp say it was done.
     nothing_of_it: bool,

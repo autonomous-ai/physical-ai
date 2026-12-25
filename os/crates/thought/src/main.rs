@@ -649,6 +649,7 @@ fn run(args: Args) -> Result<(), String> {
     // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
     // which is due now; they follow the page as memory gives it again.
     let mut routines = pai_thought::day::routines(&first_day.person);
+    let mut asked = first_day.timed.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
     type Skills = Result<Option<String>, String>;
     let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
@@ -936,6 +937,7 @@ fn run(args: Args) -> Result<(), String> {
                 pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
                 routines = pai_thought::day::routines(&day.person);
+                asked.clone_from(&day.timed);
                 // An ask under way began before the forget: its answer is never used.
                 if let Some((_, old)) = asking.take() {
                     old.abort();
@@ -973,10 +975,12 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: memory forgot: the day's descriptions go");
                 }
             }
-            // The newest count heard: one that isn't had is asked for now.
+            // The newest count heard: one that isn't had is asked for now, and so is a list of which
+            // something was asked for a time that is over by now.
+            let asked_ends = pai_thought::day::one_ended(&asked, pai_mind::clock::wall_ms());
             if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
                 && asking.is_none()
-                && pages_had.moved(&mark)
+                && (pages_had.moved(&mark) || asked_ends)
             {
                 let on = asks.clone();
                 let ask = tokio::task::spawn_blocking(move || {
@@ -989,6 +993,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(day) = finished.await {
                     if day.answered {
                         pages_had.has(mark);
+                        asked.clone_from(&day.timed);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory
                     // answers once it has missed at the start (Pipeline, #12464).
@@ -1110,6 +1115,8 @@ fn run(args: Args) -> Result<(), String> {
                 let id: String = id;
                 moments.came(&id, came);
             }
+            let wall = pai_mind::clock::wall_ms();
+            view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
@@ -1124,7 +1131,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             let saw_now = view.awake;
             let mut clock = None;
-            if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
+            if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {

@@ -3744,6 +3744,33 @@ def memory_test():
     expect("memory-put-right: the page gone with the forget fails", run(after=()), 1, "FAIL page-after-the-forget")
 
 
+def asked_test():
+    def run(kept=True, back=True, stream=True, answered=True, forgets=False):
+        """He asks it to speak only when asked, at 14 s, and takes it back at 48 s: `kept` and `back` as memory did, `stream` when the stream is told."""
+        r, wish = Recording(), "- (1) Speak to them only when they ask you something."
+        lines = ((14, "Hey Lamp, don't talk to me unless I ask you"), (32, "Hey Lamp, what time is it?"),
+                 (48, "Hey Lamp, you can talk to me again"), (66, "Hey Lamp, tell me something nice"))
+        talk, thought = [], []
+        for n, (at, words) in enumerate(lines):
+            held = kept and (at in (32, 48) or (at > 48 and not back))
+            r.add(at, "voice/heard", {"text": words, "line": f"l{n}", "finished": True})
+            if answered:
+                r.add(at + 2, "voice/line", {"text": "Okay.", "by": "lamp", "source": "reply", "answers": f"l{n}"}, source="voice")
+            r.add(at + 3, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "b" if forgets and at >= 48 else "a"}, source="memory")
+            talk.append({"scene_us": int((at + 1) * S), "body": {"messages": [
+                {"role": "system", "content": "Somebody asked, and you couldn't tell who:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
+            told = "- somebody here: Speak to them only when they ask you something.\n" if held and stream else ""
+            thought.append(ask(at + 6, "What they asked of you, until they take it back.\n" + told))
+        r.files = {"asked.jsonl": stream_asked(talk), "thought.jsonl": stream_asked(thought)}
+        return r.world(82.0).run("asked-from-then-on", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("asked-from-then-on: kept, told to both and taken back passes", run(), 0, "PASS let-go-by-the-stream")
+    expect("asked-from-then-on: kept nowhere fails", run(kept=False), 1, "FAIL held-by-the-talk")
+    expect("asked-from-then-on: never taken back fails", run(back=False), 1, "FAIL let-go-by-the-talk")
+    expect("asked-from-then-on: the stream isn't told fails", run(stream=False), 1, "FAIL held-by-the-stream")
+    expect("asked-from-then-on: no answer to it fails", run(answered=False), 1, "FAIL answered-asked")
+    expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -4019,6 +4046,7 @@ def main():
     forget_test()
     harm_test()
     memory_test()
+    asked_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()

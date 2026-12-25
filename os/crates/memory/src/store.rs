@@ -79,6 +79,11 @@ impl Person {
         ))
     }
 
+    /// Whether `id` is a scope of [`Self::rules`]: what was asked of the lamp, not what was said to it.
+    pub fn is_rules(id: &str) -> bool {
+        id.starts_with("r-")
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

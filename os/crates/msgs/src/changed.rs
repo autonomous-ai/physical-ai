@@ -28,6 +28,9 @@ pub struct PageCounts {
     pub myself: u64,
     pub learned: u64,
     pub moments: u64,
+    /// What was asked of the lamp from then on ([`crate::memory_asked`], contract 0.263).
+    #[serde(default)]
+    pub asked: u64,
 }
 
 /// Which of memory's pages changed (`memory/pages`).
@@ -117,7 +120,7 @@ mod tests {
         let text = serde_json::to_string(&pages).unwrap();
         assert_eq!(
             text,
-            r#"{"run":"18a","pages":{"person":2,"yesterday":0,"today":0,"place":0,"self":0,"learned":0,"moments":0},"forgot":"17f","at_us":5}"#
+            r#"{"run":"18a","pages":{"person":2,"yesterday":0,"today":0,"place":0,"self":0,"learned":0,"moments":0,"asked":0},"forgot":"17f","at_us":5}"#
         );
         assert_eq!(serde_json::from_str::<MemoryPages>(&text).unwrap(), pages);
         let skills = SkillsChanged {
