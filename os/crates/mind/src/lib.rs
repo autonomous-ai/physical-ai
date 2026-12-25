@@ -958,7 +958,18 @@ my desk. Is it raining?\"\n\
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let words = now::Now::of(world).words(now_us);
-    words.lines().map(|line| format!("\n{line}")).collect()
+    let words: String = words.lines().map(|line| format!("\n{line}")).collect();
+    words + &whereabouts(world).unwrap_or_default()
+}
+
+/// Where the lamp is, as far as the time zone a person set says it. A zone bears the name of one
+/// town for all that share its clock: told bare, it reads as the town the lamp is in.
+fn whereabouts(world: &Value) -> Option<String> {
+    let zone = world["zone"].as_str()?;
+    Some(format!(
+        "\nYour time zone is {zone}, as a person set it. It tells you the country at most, and \
+         never your town, which may be another than the one in its name."
+    ))
 }
 
 /// With no face in view: the last one, and the last words and touch, each with how long ago
@@ -1000,7 +1011,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 16] = [
+const NOT_TOLD: [&str; 17] = [
     "/signals",
     "/happened",
     "/memory",
@@ -1020,6 +1031,8 @@ const NOT_TOLD: [&str; 16] = [
     "/self/posture",
     "/self/light",
     "/self/hand",
+    // Told in words ([`whereabouts`]).
+    "/zone",
 ];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
