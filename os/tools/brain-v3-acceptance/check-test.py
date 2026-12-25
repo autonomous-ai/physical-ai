@@ -4096,6 +4096,8 @@ def main():
     expect("task-stop: told twice fails", task_stop_scene(twice=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task-stop: ended before the line fails", task_stop_scene(early=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task: a start refused fails", task_scene(ran="conflict").run("task"), 1, "FAIL run-on-the-asking")
+    expect("task-write: passes", task_scene().run("task-write"), 0, "PASS task-did")
+    expect("task-plan: passes", task_scene().run("task-plan"), 0, "PASS task-did")
     expect("task-two: passes", task_two_scene().run("task-two", "--asked", "{dir}/asked.jsonl"), 0, "PASS the-other-goes-on")
     expect("task-two: told of one only fails", task_two_scene(told=("tidy my notes",)).run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL told-both")
     expect("task-two: the wrong one stopped fails", task_two_scene(first="cut", second="did").run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL the-one-named-ends")

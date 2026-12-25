@@ -1,0 +1,8 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "plan a weekend in Hue for two", "calls": [{"name": "start_agent_task", "arguments": {"task": "plan a weekend in Hue for two"}}]},
+    {"role": "tool", "say": "My agent's planning it."},
+    {"again": true, "say": "Okay."}
+  ]
+}

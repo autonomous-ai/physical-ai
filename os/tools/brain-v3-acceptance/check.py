@@ -31,7 +31,7 @@ import struct
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
-          "task", "task-stop", "task-stop-late", "task-two", "task-fails",
+          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
@@ -1341,6 +1341,16 @@ def scene_task(messages, report, args, requests):
         report.check(bool(settled), "news-settled",
                      f"world/state says none running again (n={settled[0].n})" if settled
                      else "world/state still says a task running at the recording's end")
+
+
+def scene_task_write(messages, report, args, requests):
+    """As `task`, with something to write."""
+    scene_task(messages, report, args, requests)
+
+
+def scene_task_plan(messages, report, args, requests):
+    """As `task`, with something to plan."""
+    scene_task(messages, report, args, requests)
 
 
 def scene_task_stop_late(messages, report, args, requests):
