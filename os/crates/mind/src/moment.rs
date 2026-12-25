@@ -639,6 +639,12 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
+        // A line begun since it was asked goes first, and may ask of it.
+        if due && self.owed_waits(std::slice::from_ref(&talk.id)) {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
+        }
         let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
         let (world, time, own, aware, recalled, learned, offer, had) = tokio::join!(
             self.world(),
@@ -655,12 +661,6 @@ impl Mind {
             ),
             had
         );
-        // Its answer goes on past the time to word this: it is asked for again, and judged then.
-        if had.is_err() && self.answers_with_it(&talk.id) {
-            return self
-                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
-                .await;
-        }
         if had == Ok(true) {
             let kept = Taken {
                 taken: vec![talk.id.clone()],
@@ -907,6 +907,12 @@ impl Mind {
         let mut sent = words.clone();
         if to == SaidFor::Due {
             self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
+        }
+        // A line begun while what is due was worded goes first too, and these words are kept.
+        if self.owed_waits(&ids) {
+            self.let_go(&ids);
+            let decision = decide(false, Some(quiet::SUPERSEDED));
+            return (self.quiet(reply, nothing, decision).await, false);
         }
         let said = self.say(id, 1, words, &marked, to, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
 /// How often a wait for a part's end looks whether a newer line came.
-pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
+const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
