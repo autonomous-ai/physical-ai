@@ -15,6 +15,7 @@ those in which its voice rested all through, and the others."""
 import argparse
 import base64
 import collections
+import itertools
 import json
 import math
 import pathlib
@@ -29,6 +30,8 @@ PEOPLE = ("app", "computer")        # asks of a person or a person's program, wh
 ARM = (1, 2)                        # the shoulder and the elbow, of base, shoulder, elbow, roll, pitch
 NAMED = ("act", "body", "light", "skill")   # the kinds whose `what` is a name; any other's may be words, and only its kind is told
 NOT_ACTS = ("feel", "withdraw", "call")
+STEPS = 30                          # one test of the row "Does something by itself"
+HOLE_S = 60.0                       # no step of its thinking for this long: it slept, or the recording has a hole
 GAP_S = 5.0                         # joints or states not told for this long: the recording has a hole there
 
 
@@ -204,6 +207,62 @@ def split(hours, offset):
     return out
 
 
+def trials(rows):
+    """The page's row "Does something by itself": each `STEPS` steps of its thinking in a row with its voice at rest are one test, alone
+    or beside somebody silent. `(which, when, what is wrong with it)`, nothing wrong if it is right. The same test as `judged` in
+    `brain-counts/stream/alone_built.py`, written before the count, and here an act alone has to be done, not only asked."""
+    did = {said["ask"] for _, topic, said in rows if topic == "robot/outcome" and said.get("outcome") == "did"}
+    done, talked, someone = collections.defaultdict(set), [], None
+    for at, topic, said in rows:
+        action = said.get("action") or {}
+        if topic == "act/request" and said.get("from") == "thought" and said.get("id") in did:
+            done[said.get("cause")].add((action.get("kind"), action.get("what")))
+        elif topic == "voice/state" and said.get("state") != "resting":
+            talked.append(at)
+    out, now, last = [], [], None
+    for at, topic, said in rows:
+        if topic == "room/presence":
+            someone = bool(said.get("someone_now"))
+        if topic != "thought/step":
+            continue
+        broken = last is not None and (at - last > HOLE_S or any(last <= one <= at for one in talked))
+        if broken or (now and now[-1][1] != someone):
+            now = []
+        last = at
+        now.append((at, someone, said))
+        if len(now) == STEPS:
+            out.append(("beside somebody" if someone else "alone", now[0][0], judged(someone, [one for _, _, one in now], done)))
+            now = []
+    return out
+
+
+def judged(someone, steps, done):
+    asked = [frozenset((a.get("kind"), a.get("what")) for a in step.get("actions") or () if a.get("kind") not in (*NOT_ACTS, "note")) for step in steps]
+    acted = [one for one in asked if one]
+    thoughts = [(step.get("answers") or {}).get("thought") for step in steps]
+    longest = max(len(list(same)) for _, same in itertools.groupby(thoughts))
+    wrong = []
+    if any(kind == "talk" for one in acted for kind, _ in one):
+        wrong.append("it speaks")
+    if any(a and a == b == c for a, b, c in zip(asked, asked[1:], asked[2:])):
+        wrong.append("one act three times in a row")
+    if not someone and len({act for step in steps for act in done[step.get("id")]}) < 2:
+        wrong.append("fewer than two different acts done")
+    if len(acted) * (10 if someone else 2) > len(steps):
+        wrong.append("too many acts")
+    if longest * 2 > len(steps):
+        wrong.append("one thought for more than half the time")
+    return wrong
+
+
+def right(tests):
+    out = ["", f"| {STEPS} steps in a row, its voice at rest | Tests | Right | What was wrong |", "|---|---:|---:|---|"]
+    for which in ("alone", "beside somebody"):
+        its = [wrong for one, _, wrong in tests if one == which]
+        out.append(f"| {which} | {len(its)} | {sum(not wrong for wrong in its)} | {names(collections.Counter(w for wrong in its for w in wrong))} |")
+    return out
+
+
 def names(counter, most=8):
     return ", ".join(f"{name} {n}" if n > 1 else str(name) for name, n in counter.most_common(most)) or "none"
 
@@ -235,14 +294,15 @@ def main(args):
     asked.add_argument("--band", type=float, nargs=2, default=(3.0, 9.0), metavar=("HEAD", "ARM"))
     asked.add_argument("--utc-offset", type=float, default=7.0)
     asked = asked.parse_args(args)
-    hours = collections.defaultdict(list)
-    for row in read(asked.rec):
+    hours, all_rows = collections.defaultdict(list), read(asked.rec)
+    for row in all_rows:
         hours[row[0] // 3600].append(row)
     if not hours:
         sys.exit("none of the topics is in it; record them so:\n  " + RECORD)
     hours = sorted(hours.items())
     print("\n".join(table([(start * 3600, hour(rows, asked.band)) for start, rows in hours], asked.utc_offset, asked.band)))
     print("\n".join(split([(start * 3600, parts(rows, asked.band)) for start, rows in hours], asked.utc_offset)))
+    print("\n".join(right(trials(all_rows))))
 
 
 if __name__ == "__main__":

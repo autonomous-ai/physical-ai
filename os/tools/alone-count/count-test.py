@@ -95,6 +95,35 @@ class Count(unittest.TestCase):
         # Two minutes before the talk and two after are no stretch of four.
         self.assertEqual((round(rested[1]["still"][0]), round(talked[1]["still"][0])), (119, 59))
 
+    def test_thirty_steps_in_peace_are_one_test_of_the_row(self):
+        def steps(acts, start=0, thought=str, went="did"):
+            rows = []
+            for n in range(30):
+                at, does = start + 3 * n, acts.get(n, ())
+                rows.append(row("thought/step", at, {"id": f"s{at}", "answers": {"thought": thought(n)},
+                                                     "actions": [{"kind": k, "what": w} for k, w in does] + [{"kind": "note", "what": "x"}]}))
+                for k, w in does:
+                    rows += [ask(at, f"s{at}-{w}", "thought", k, w, cause=f"s{at}"), end(at + 1, f"s{at}-{w}", went)]
+            return rows
+
+        def told(rows, someone=False):
+            with tempfile.TemporaryDirectory() as folder:
+                pathlib.Path(folder, "a.jsonl").write_text("\n".join([row("room/presence", -1, {"someone_now": someone}), *rows]), encoding="utf-8")
+                return [(which, wrong) for which, _, wrong in count.trials(count.read([folder]))]
+        two = {4: [("act", "peek")], 15: [("body", "look")]}
+        self.assertEqual(told(steps(two)), [("alone", [])])
+        self.assertEqual(told(steps(two), True), [("beside somebody", [])])
+        self.assertEqual(told(steps({}), True), [("beside somebody", [])])
+        self.assertEqual(told(steps({})), [("alone", ["fewer than two different acts done"])])
+        self.assertEqual(told(steps(two, went="failed")), [("alone", ["fewer than two different acts done"])])
+        self.assertEqual(told(steps(two | {20: [("talk", "hello")]})), [("alone", ["it speaks"])])
+        self.assertEqual(told(steps(two | {n: [("act", "peek")] for n in (4, 5, 6)})), [("alone", ["one act three times in a row"])])
+        self.assertEqual(told(steps(two | {1: [("act", "a")], 9: [("act", "b")]}), True), [("beside somebody", ["too many acts"])])
+        self.assertEqual(told(steps(two, thought=lambda n: "same" if n < 16 else str(n))), [("alone", ["one thought for more than half the time"])])
+        # A word said in the middle, or a night's sleep, ends the stretch: no test of it is left.
+        self.assertEqual(told([*steps(two), row("voice/state", 40, {"state": "listening"})]), [])
+        self.assertEqual([len(told([*steps(two), *steps(two, start)])) for start in (90, 500)], [2, 2])
+
     def test_an_hour_all_in_peace_has_one_row(self):
         said = io.StringIO()
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(said):

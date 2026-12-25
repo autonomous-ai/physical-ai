@@ -18,4 +18,9 @@ the table says what it is on the lamp counted.
 from those in which it listened, thought of an answer or spoke, whoever or whatever it took for talk. An act belongs to the minute
 it was asked in; what a talk leads to a minute later still stands among the quiet ones.
 
+**Is it right?** The last table is the page's row "Does something by itself". Thirty steps of its thinking in a row, with its voice at
+rest and the same answer to "is somebody there", are one test. Right alone: at least two different acts done, steps with an act in
+no more than half; beside somebody silent, in no more than a tenth. In both it doesn't speak, no act comes three times in a row, and
+no thought stays for more than half the time.
+
 **What it leaves out:** sounds, and whether what it did suited the moment. A film says that.
