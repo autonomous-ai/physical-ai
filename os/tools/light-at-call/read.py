@@ -72,12 +72,12 @@ def shade(l): return f"{l['colour']} {l['level']}" if l.get("on") else "off"
 def read(folder):
     whole = json.load(open(f"{folder}/cases.json")); film = Film(folder); rows = [json.loads(l) for l in gzip.open(f"{folder}/kept.jsonl.gz", "rt")]
     for case in whole["cases"]:
-        out = dict(case); yield out
-        if "void" in case: continue
+        out = dict(case)
+        if "void" in case: yield out; continue
         call, end = case["call"], case["end"]; room = DAY if case["kind"] == "day" else RING
         sign = next((t for t, _, topic, _ in rows if topic in ("name/nearing", "name/rising") and call - 0.01 <= t < call + 3), None)
         if case.get("nobody"): sign = call + 0.55
-        elif sign is None: out["void"] = "its name was never on the bus"; continue
+        elif sign is None: out["void"] = "its name was never on the bus"; yield out; continue
         since = max(call - BEFORE, case["state"]); until = sign + WITHIN
         seen, most = new_look(film, since, call, until, room)
         out.update(sign=sign, seen=None if seen is None else seen - sign, most=most, window=new_look(film, since, call, until, WINDOW)[1])
@@ -99,6 +99,7 @@ def read(folder):
         if good is not None and end - good >= 1: back = good
         out["back"] = None if back is None else back - sign; out["late"] = None if back is None else back - due
         out["right"] = (seen is None) if case.get("nobody") else seen is not None and back is not None and back <= due
+        yield out
 
 
 def main():
