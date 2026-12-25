@@ -1744,27 +1744,32 @@ fn every_change_of_a_pads_line_is_said_raw_and_a_still_line_ten_times_a_second()
         .bus
         .subscribe_typed(HeadPads::TOPIC, "test", HeadPads::TYPE)
         .unwrap();
+    // Read as it is said: each message lasts 300 ms of real time.
+    let mut said = Vec::new();
+    let mut hear = || {
+        while let Ok(Some(message)) = raw.recv(Duration::ZERO) {
+            let pads: HeadPads = message.parse().unwrap();
+            pads.check().unwrap();
+            let [pad] = pads.pads.as_slice() else {
+                panic!("one pad: {pads:?}");
+            };
+            assert_eq!(
+                (pad.line, pads.reader_session_id.as_str()),
+                (37, "gpio-reader")
+            );
+            said.push((pads.stamp.at_us, pad.high, pad.touched));
+        }
+    };
     // Still for 300 ms, then one reading of 10 ms and gone, both in one step.
     for at in (0..=300_000).step_by(10_000) {
         rig.gpio(at, false, false, false);
         rig.step(at);
+        hear();
     }
     rig.gpio(310_000, false, false, true);
     rig.gpio(320_000, false, false, false);
     assert!(rig.step(320_000).events.is_empty());
-    let mut said = Vec::new();
-    while let Ok(Some(message)) = raw.recv(Duration::from_millis(50)) {
-        let pads: HeadPads = message.parse().unwrap();
-        pads.check().unwrap();
-        let [pad] = pads.pads.as_slice() else {
-            panic!("one pad: {pads:?}");
-        };
-        assert_eq!(
-            (pad.line, pads.reader_session_id.as_str()),
-            (37, "gpio-reader")
-        );
-        said.push((pads.stamp.at_us, pad.high, pad.touched));
-    }
+    hear();
     assert_eq!(
         said,
         [

@@ -37,9 +37,6 @@ pub const MOVING_EVERY_US: u64 = 20_000;
 /// every step it passes on, every 80 ms.
 pub const HAND_EVERY_US: u64 = 20_000;
 
-/// The pads' lines are said at each change, and this often (`touch`).
-pub const PADS_EVERY_US: u64 = 100_000;
-
 /// `touch`: the head pads' lines as each acquisition read them, before the
 /// engine judges them. Every change is kept until the step has said what it
 /// means, so the raw topic never holds up a Stop.
@@ -65,11 +62,9 @@ impl PadsOut {
             })
             .collect();
         let at_us = sample.stamp.at_us;
-        if self
-            .last
-            .as_ref()
-            .is_some_and(|(said, at)| *said == pads && at_us.saturating_sub(*at) < PADS_EVERY_US)
-        {
+        if self.last.as_ref().is_some_and(|(said, at)| {
+            *said == pads && u128::from(at_us.saturating_sub(*at)) < HeadPads::EVERY.as_micros()
+        }) {
             return;
         }
         self.last = Some((pads.clone(), at_us));

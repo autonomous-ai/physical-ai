@@ -948,10 +948,11 @@ impl HeadPads {
     pub const TYPE: &str = "pai_msgs/HeadPads";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "touch";
-    /// Said at each change, and every 100 ms.
+    /// How often it is said while no line changes; a change is said at once.
+    pub const EVERY: Duration = Duration::from_millis(100);
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Duration::from_millis(100))
+            .every(Self::EVERY)
             .lasting(Duration::from_micros(TOUCH_STATE_TTL_US))
     }
     pub fn check(&self) -> Result<(), Invalid> {

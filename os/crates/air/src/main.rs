@@ -81,7 +81,7 @@ mod serve {
         words_among_filler,
     };
     use pai_bus::Publisher;
-    use pai_msgs::{AirState, Diagnostic};
+    use pai_msgs::{AirState, AirWords, Diagnostic};
     use rustix::{
         fd::OwnedFd,
         fs::{Mode, OFlags, open},
@@ -159,8 +159,12 @@ mod serve {
             self.ask(DATA_READY, 1).map(|w| w[0] & 0x00FF == 1)
         }
 
-        pub fn read(&self) -> Result<AirState, String> {
-            reading(&self.ask(READ_VALUES, 7)?)
+        pub fn read(&self) -> Result<AirWords, String> {
+            let words = self.ask(READ_VALUES, 7)?;
+            let words = words
+                .try_into()
+                .map_err(|got: Vec<u16>| format!("{} words where seven are read", got.len()))?;
+            Ok(AirWords { words })
         }
 
         pub fn start(&self) -> Result<(), String> {
@@ -173,7 +177,7 @@ mod serve {
     pub fn once(arguments: &Arguments) -> Result<(), String> {
         let sensor = Sensor::open(arguments.bus_number).map_err(|e| e.to_string())?;
         let name = sensor.name()?;
-        let air = sensor.read()?;
+        let air = reading(&sensor.read()?.words)?;
         println!(
             "{}",
             serde_json::json!({ "product": name, "ready": sensor.ready()?, "air": air })
@@ -228,7 +232,7 @@ mod serve {
         fn ready(&mut self) -> Result<bool, String> {
             self.found()?.ready()
         }
-        fn read(&mut self) -> Result<AirState, String> {
+        fn read(&mut self) -> Result<AirWords, String> {
             self.found()?.read()
         }
         fn start(&mut self) -> Result<(), String> {
@@ -250,14 +254,20 @@ mod serve {
         }
     }
 
-    /// `air/state`, `diagnostics` and the journal.
+    /// `air`, `air/state`, `diagnostics` and the journal.
     struct Bus {
         started: Instant,
+        words: Publisher,
         state: Publisher,
         health: Publisher,
     }
 
     impl watch::Say for Bus {
+        fn words(&mut self, words: &AirWords) {
+            let _ = self
+                .words
+                .publish_json(self.started.elapsed().as_micros() as u64, words);
+        }
         fn air(&mut self, air: &AirState) {
             let _ = self
                 .state
@@ -281,6 +291,7 @@ mod serve {
         };
         let mut say = Bus {
             started: Instant::now(),
+            words: bus.publisher_declared(AirWords::TOPIC, &AirWords::declaration(), "air")?,
             state: bus.publisher_declared(AirState::TOPIC, &AirState::declaration(), "air")?,
             health: bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "air")?,
         };

@@ -94,6 +94,29 @@ impl AirState {
     }
 }
 
+/// The air sensor's own seven numbers, before anyone reads them as air (`air`,
+/// Brain v3): the raw side of [`AirState`], each already right by its checksum.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AirWords {
+    /// As the SEN63C gives them: PM1, PM2.5, PM4 and PM10 in tenths of µg/m³,
+    /// humidity in hundredths of a percent, temperature in 200ths of a degree, and
+    /// carbon dioxide in ppm. 0xFFFF and 0x7FFF say that it doesn't know one yet.
+    pub words: [u16; 7],
+}
+
+impl AirWords {
+    pub const TYPE: &str = "pai_msgs/AirWords";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "air";
+    /// The sensor is read this often.
+    pub const EVERY: Duration = Duration::from_secs(5);
+
+    /// With every reading, as [`AirState`].
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

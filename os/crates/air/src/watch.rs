@@ -9,7 +9,8 @@
 //! [`QUICK_LOOKS`] times at the reading pace, then once every [`LOOK_EVERY`],
 //! and the journal hears of it twice. A bus that cannot be opened makes no
 //! transaction, so it is looked at again at the reading pace.
-use pai_msgs::{AirState, Diagnostic, Level};
+use crate::reading;
+use pai_msgs::{AirState, AirWords, Diagnostic, Level};
 use std::time::Duration;
 
 /// A reading every five seconds, as the sensor makes one a second.
@@ -60,7 +61,8 @@ pub trait Sensor {
     /// Opens the bus and asks the sensor's name.
     fn find(&mut self) -> Result<String, Missing>;
     fn ready(&mut self) -> Result<bool, String>;
-    fn read(&mut self) -> Result<AirState, String>;
+    /// Its newest numbers, right by their checksums.
+    fn read(&mut self) -> Result<AirWords, String>;
     /// Starts its measurement, as after a power cut.
     fn start(&mut self) -> Result<(), String>;
     /// Lets go of a sensor that stopped answering.
@@ -73,9 +75,10 @@ pub trait Clock {
     fn sleep(&mut self, duration: Duration);
 }
 
-/// Where the loop says things: the air on `air/state`, its health on
-/// `diagnostics`, and a line for the journal.
+/// Where the loop says things: the sensor's numbers on `air`, what they mean
+/// on `air/state`, its health on `diagnostics`, and a line for the journal.
 pub trait Say {
+    fn words(&mut self, words: &AirWords);
     fn air(&mut self, air: &AirState);
     fn health(&mut self, report: &Diagnostic);
     fn log(&mut self, line: &str);
@@ -219,7 +222,10 @@ pub fn run_answered(
         if found && now >= read_at {
             read_at = now + EVERY;
             match sensor.ready() {
-                Ok(true) => match sensor.read() {
+                Ok(true) => match sensor.read().and_then(|raw| {
+                    say.words(&raw);
+                    reading(&raw.words)
+                }) {
                     Ok(air) => {
                         misses = 0;
                         not_ready = 0;
@@ -275,7 +281,6 @@ pub fn run_answered(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::AirFeel;
     use std::{cell::Cell, rc::Rc};
 
     /// The time every stand-in reads: it moves only when the loop sleeps.
@@ -290,6 +295,11 @@ mod tests {
             self.0.set(self.0.get() + duration);
         }
     }
+
+    /// PM 1, 2, 3 and 4 µg/m³, 40 % humidity, 30 °C, 600 ppm.
+    const WORDS: AirWords = AirWords {
+        words: [10, 20, 30, 40, 4_000, 6_000, 600],
+    };
 
     const NAK: &str = "Remote I/O error (os error 121)";
 
@@ -349,17 +359,8 @@ mod tests {
             }
             Ok(self.time.get() >= self.measuring_from)
         }
-        fn read(&mut self) -> Result<AirState, String> {
-            self.answers().map(|()| AirState {
-                pm1_0: Some(1.0),
-                pm2_5: Some(2.0),
-                pm4_0: Some(3.0),
-                pm10: Some(4.0),
-                humidity: Some(40.0),
-                temperature: Some(30.0),
-                co2_ppm: Some(600),
-                feel: AirFeel::Fresh,
-            })
+        fn read(&mut self) -> Result<AirWords, String> {
+            self.answers().map(|()| WORDS)
         }
         fn start(&mut self) -> Result<(), String> {
             self.starts += 1;
@@ -371,12 +372,18 @@ mod tests {
     struct Said {
         time: Time,
         airs: u32,
+        raw: Vec<AirWords>,
+        last: Option<AirState>,
         reports: Vec<(Duration, Diagnostic)>,
         lines: Vec<String>,
     }
     impl Say for Said {
-        fn air(&mut self, _: &AirState) {
+        fn words(&mut self, words: &AirWords) {
+            self.raw.push(*words);
+        }
+        fn air(&mut self, air: &AirState) {
             self.airs += 1;
+            self.last = Some(*air);
         }
         fn health(&mut self, report: &Diagnostic) {
             self.reports.push((self.time.get(), report.clone()));
@@ -401,6 +408,8 @@ mod tests {
         let mut said = Said {
             time: Rc::clone(&time),
             airs: 0,
+            raw: Vec::new(),
+            last: None,
             reports: Vec::new(),
             lines: Vec::new(),
         };
@@ -487,6 +496,8 @@ mod tests {
         let mut said = Said {
             time: Rc::clone(&time),
             airs: 0,
+            raw: Vec::new(),
+            last: None,
             reports: Vec::new(),
             lines: Vec::new(),
         };
@@ -516,6 +527,12 @@ mod tests {
         );
         // From 1210 s to 1900 s, a reading every 5 s.
         assert!((137..=139).contains(&said.airs), "{}", said.airs);
+        // Each reading is said raw too, and the air is made from it.
+        assert_eq!(said.raw.len(), said.airs as usize);
+        assert_eq!(said.raw[0], WORDS);
+        let last = said.last.unwrap();
+        assert_eq!((last.pm1_0, last.co2_ppm), (Some(1.0), Some(600)));
+        assert_eq!((last.humidity, last.temperature), (Some(40.0), Some(30.0)));
         let (_, last) = said.reports.last().unwrap();
         assert_eq!(last.level, Level::Ok);
         assert!(
