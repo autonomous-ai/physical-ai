@@ -72,7 +72,7 @@ def situation(events, script, draw, words, begin, name):
         elif name == "dance":
             events.append((now, call("do the 529 dance", "[dance_529] Here I go.")))
             now += 4.0
-        # Heard, and not for the lamp; asked; a timer; a look-up; something forgotten.
+        # Heard, and not for the lamp; asked; a timer; a look-up; something forgotten; a skill.
         events.append((now, script.line("I think it rains later,")))
         now += 3.0
         text = draw.choice(("eggs", "tea", "bread", "soup", "rice"))
@@ -85,6 +85,8 @@ def situation(events, script, draw, words, begin, name):
         if gone:
             events.append((now, call("forget these", "", [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
             now += 3.5
+        events.append((now, call("be a cat waking up", "", [{"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}}])))
+        now += 3.5
         events.append((now, f"laugh {clock(now + 1.2)}"))
         now += 1.6
         events.append((now, "knock"))
@@ -310,7 +312,7 @@ def run(arguments):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 7741), Found)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        sim = lamp.start([lamp.program("pai-sim"), "run", folder, "--kit=18765", "--full", "--brain", "--tasks", "--tasks-for", "20", "--mind-script",
+        sim = lamp.start([lamp.program("pai-sim"), "run", folder, "--kit=18765", "--full", "--brain", "--tasks", "--tasks-for", "8", "--mind-script",
                           os.path.join(folder, "mind.json"), "--thought-script", os.path.join(folder, "thought.json"), "--listen", "127.0.0.1:17731"],
                          "sim.log")
         until = time.monotonic() + 40

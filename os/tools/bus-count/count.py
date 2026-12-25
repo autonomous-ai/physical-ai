@@ -18,8 +18,8 @@ import tarfile
 # The page's rows, in its order. A row that ends in `/` is each topic below it.
 TOPICS = ("camera/image", "mic1/audio", "mic2/audio", "touch", "air", "humans/faces/tracked", "ears/classes", "hearing/line", "name/heard",
           "stop/heard", "controls/touch", "air/state", "body/posture", "schedule/due", "world/state", "memory/today", "memory/week",
-          "memory/people/", "tasks/progress", "act/request", "act/progress")
-SERVICES = ("memory/recall", "search/ask", "tasks/request")
+          "memory/people/", "tasks/request", "tasks/progress", "act/request", "act/progress")
+SERVICES = ("memory/recall", "search/ask")
 LOOKS_WITHIN_S = 0.2
 FRESH_S = 60.0
 KINDS = ("quiet", "talks", "dances", "writer anew", "reader anew")
