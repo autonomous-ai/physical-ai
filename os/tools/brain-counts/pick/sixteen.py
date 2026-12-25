@@ -52,3 +52,26 @@ TOLD_WORDED = "Your skills. Each is started with start_task, by its name:\n" + "
 # For the thinking: what section 4 lets it do, and that a tool goes by its own name.
 THINKWORDS = {**WORDS, "light": "Your own light, for so many seconds; then it is as it was.", "look": "Turn your head there; the next moment shows what is there.", "web_search": "Look up what you can't know yourself: why something is so, the weather, news, a price.",
  "start_task": "Start a skill from the list above, by its name there. The tools here go by their own names. Longer work is offered to them first."}
+
+# What the second round left of the fuller lines (25 Dec, 10:00): only `status` and `timer` keep their gain on lines nobody tuned on. NARROW: the contract's lines, those two, and the settled names.
+NARROW = copy.deepcopy(WORDED)
+for t in NARROW:
+    f = t["function"]
+    if f["name"] not in ("status", "timer"): f["description"] = next(d for n, d, *_ in LIST if n == f["name"])
+# KEPT: NARROW, and `remember` says the one fact it left out: that saying so keeps nothing.
+KEPT = copy.deepcopy(NARROW); next(t for t in KEPT if t["function"]["name"] == "remember")["function"]["description"] = "Keep a fact a person gives you to keep, in whatever words they say it. Only this keeps it: to say that you will keep it keeps nothing."
+def of_catalog(path):
+    """Builder #2's one list, `sdk/python/src/pai/catalog.json`: `tools`, each with `lines.talk` (before 64c7880325 one `line`) and `inputs.talk`."""
+    C = json.load(open(path))["tools"]; C = list(C.values()) if isinstance(C, dict) else C
+    return [{"type": "function", "function": {"name": t["name"], "description": (t.get("lines") or {}).get("talk") or t.get("line"), "parameters": t["inputs"]["talk"]}} for t in C if (t.get("inputs") or {}).get("talk")]
+def more_told(now):
+    """Two true facts more, in the moment: a timer's id, and that work under way tells its own end."""
+    for a, b in ((FACTS[2], "A timer is running: tea, 4 min left (id t-1)."), (FACTS[3], FACTS[3] + " You are told by yourself the moment it ends or asks something; until then there is no more to know of it.")):
+        assert now.count(a) == 1, a; now = now.replace(a, b)
+    return now
+def next_told(now):
+    """The facts in the next build's words: Brain Loop's one function for both minds (mind/src/now.rs, c432cd42ce) and World's timers ahead (14c1f75b0b). The JSON loses what the words tell."""
+    for a, b in (('"here":{"since_us":1000000000,"someone":true}', '"here":{"someone":true}'), (',"self":{"posture":{"share":100,"stand":"standing"}}', ""), ("You are standing at your full height.", "Your body: standing, 100% up, for 2 h 30 min."),
+                 (FACTS[2], 'Timers and reminders that are set:\n- "tea": a timer, 4 min 10 s left, at 10:46 on 2026-12-24 (id 12)')):
+        assert now.count(a) == 1, (now.count(a), a); now = now.replace(a, b)
+    return now
