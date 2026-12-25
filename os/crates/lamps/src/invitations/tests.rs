@@ -491,3 +491,33 @@ fn a_plan_that_hears_no_end_is_closed_once_every_claim_has_lapsed() {
     invite(&mut l, 0, "i2", "c2", "b");
     assert!(l[1].inv.join("j2", "c2", at(2.0)).is_ok());
 }
+
+#[test]
+fn a_plan_left_by_the_run_before_is_off_and_the_other_is_told() {
+    let mut l = pair();
+    invite(&mut l, 0, "i", "c1", "b");
+    join(&mut l, 1, "j", "c1");
+    let plan = l[1]
+        .out
+        .iter()
+        .rev()
+        .find_map(|o| match o {
+            Out::Plan(p) => Some(p.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(plan.state, LampsPlanState::Agreed);
+    let again = lamp("b");
+    let out = again.inv.left_behind(&plan, at(3.0));
+    assert!(
+        matches!(&out[..], [Out::Send { to, data, .. }, Out::Plan(off)]
+        if to.is_empty() && data["act"] == "stop" && data["code"] == "c1"
+            && off.state == LampsPlanState::Off && off.why.as_deref() == Some("restarted"))
+    );
+    let Out::Plan(off) = &out[1] else {
+        unreachable!()
+    };
+    off.check().unwrap();
+    // Said once: what is off already stays as it is.
+    assert!(again.inv.left_behind(off, at(4.0)).is_empty());
+}

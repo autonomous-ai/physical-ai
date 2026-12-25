@@ -494,6 +494,14 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         "pai-lamps: {name} on port {}, serving lamps/ask",
         program.socket.settings.port
     );
+    // A plan is kept on the bus, for `pai-act` and `pai-call`: one left by the run before is said
+    // off before anything else.
+    if let Ok(Some(message)) = bus.latest(LampsPlan::TOPIC)
+        && let Ok(plan) = message.parse::<LampsPlan>()
+    {
+        let out = program.invitations.left_behind(&plan, now());
+        program.carry(out);
+    }
     let mut last_stop = None;
     let mut last_turn = None;
     loop {
