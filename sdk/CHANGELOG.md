@@ -38,6 +38,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
   - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
   - `onboarding/pending`: the voice's setup walk is gone; a new lamp gets to know its person in its first talk. What it has met is `setup/meeting`, which stays on the lamp.
+  - `eyes/camera_closed`, and `close_receipt` on `voice/camera_permit`: only the old setup walk asked for that receipt. A no still closes the camera at once.
   - `voice/remarked`: no lamp program publishes it.
   - `voice/turn_accounting`: off in every unit.
   - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.

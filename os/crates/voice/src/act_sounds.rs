@@ -1,4 +1,4 @@
-//! What the acts of the library say themselves (contract 0.250), rendered before an act is asked for, so
+//! What the acts of the library say themselves (contract 0.256), rendered before an act is asked for, so
 //! that a sound begins with its move. `act/library` has the words of every act's file; a thread of the
 //! voice's own ([`spawn`]) keeps one clip for each ([`DIR`]), in the voice the lamp speaks in, as the
 //! reminders' are kept ([`crate::ring_clips`]). One whose act is gone, or that another voice said, goes

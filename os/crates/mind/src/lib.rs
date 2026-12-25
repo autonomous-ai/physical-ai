@@ -228,10 +228,15 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
             continue;
         }
         text.push_str(&format!(
-            "\n- {ago} s ago, {who}: \"{}\"{}",
+            "\n- {ago} s ago, {who}: \"{}\"{}{}",
             earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
+            } else {
+                ""
+            },
+            if misnamed(earlier.called.why, &earlier.words) {
+                MISNAMED
             } else {
                 ""
             }
@@ -306,6 +311,27 @@ fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
     };
     let person = people.iter().find(has)?["person"].as_str()?;
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
+}
+
+/// Beside an earlier line that [`misnamed`] is true of.
+const MISNAMED: &str = " (they called you by your name, which was written down wrong)";
+
+/// Whether the lamp's name was heard in a line whose `words` don't have it: its sound was known
+/// (`why`), and speech to text wrote it as another word, or left it out.
+fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
+    why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
+}
+
+/// What the model is told of a line called by the lamp's name when its words don't have it. Told
+/// nothing of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp,
+/// 25 Dec). Nothing for any other.
+fn name_note(line: &Line) -> &'static str {
+    if misnamed(line.why, &line.words) {
+        "\n\nThey called you by your name as they began this line: you know the sound of it. Its \
+         words have another word there, or none, because your name was written down wrong."
+    } else {
+        ""
+    }
 }
 
 /// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
@@ -431,6 +457,8 @@ pub struct Own {
     /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
     /// nobody told.
     pub as_is: bool,
+    /// The lamp was called by its name in it, and `text` has another word there, or none.
+    pub misnamed: bool,
 }
 
 impl Own {
@@ -458,6 +486,8 @@ struct LineKept {
     id: String,
     words: String,
     face: Option<String>,
+    /// As [`Own::misnamed`].
+    misnamed: bool,
     at_us: u64,
 }
 
@@ -540,14 +570,15 @@ pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -
         }
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
-            "\n- {ago}, {}: \"{}\"{}",
+            "\n- {ago}, {}: \"{}\"{}{}",
             match one_person(line.face.as_deref(), now, world) {
                 _ if !line.theirs => "you said",
                 Some(false) => "another person, not the one speaking to you now, said",
                 _ => "they said",
             },
             words.replace('"', "'").replace(['\n', '\r'], " "),
-            if line.cut { " (cut short)" } else { "" }
+            if line.cut { " (cut short)" } else { "" },
+            if line.misnamed { MISNAMED } else { "" }
         ));
     }
     text
@@ -1363,6 +1394,7 @@ impl Mind {
                     id: earlier.line.clone(),
                     words: earlier.words.clone(),
                     face: earlier.face.clone(),
+                    misnamed: misnamed(earlier.called.why, &earlier.words),
                     at_us: clock::now_us(),
                 });
             }
@@ -1370,6 +1402,7 @@ impl Mind {
                 id: line.line.clone(),
                 words: line.words.clone(),
                 face: line.face.clone(),
+                misnamed: misnamed(line.why, &line.words),
                 at_us: clock::now_us(),
             });
             while lines.len() > LINES_KEPT {
@@ -2664,6 +2697,7 @@ impl Mind {
                 },
                 cut: false,
                 as_is: !just.whole,
+                misnamed: false,
             }));
         }
         self.held.forget(forgot_us);
@@ -2680,6 +2714,7 @@ impl Mind {
                         text: kept.words.trim().to_owned(),
                         cut: false,
                         as_is: false,
+                        misnamed: kept.misnamed,
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );

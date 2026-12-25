@@ -337,8 +337,7 @@ fn head_held(state: &TouchState) -> Option<(u64, u64)> {
 }
 
 /// A hold's owed sleep (#3748): when it was taken, and when its contact
-/// began; or a sleep asked aloud, owed the same way while the lamp says
-/// the cached sleep line. Who owes it and since what, for the journal.
+/// began. Who owes it and since what, for the journal.
 #[derive(Clone, Copy, Debug)]
 struct OwedHold {
     held_at: u64,
@@ -349,8 +348,6 @@ struct OwedHold {
 
 /// A hold's journal words: [`OwedHold::who`] and [`OwedHold::since`].
 const BY_HOLD: (&str, &str) = ("a hand's hold", "the hold");
-/// A sleep asked aloud's ([`HandControls::owe_sleep`]).
-const BY_ASK: (&str, &str) = ("a sleep asked aloud", "the ask");
 /// A button's 2 to 5 s hold's (#9036).
 const BY_BUTTON: (&str, &str) = ("the button's hold", "its release");
 
@@ -1210,27 +1207,10 @@ impl HandControls {
         self.options.head_sleep()
     }
 
-    /// The person asked aloud for the lamp to sleep (`go_to_sleep`,
-    /// #3748): the next [`Self::poll`] asks the same sleep a hand's hold
-    /// does.
-    pub fn ask_sleep(&mut self) {
+    /// The next [`Self::poll`] asks the same sleep a hand's hold does (the
+    /// slide's closing, [`Self::slide_look`]).
+    fn ask_sleep(&mut self) {
         self.sleep_asked = true;
-    }
-
-    /// A sleep asked aloud (`go_to_sleep`) while the lamp says the cached
-    /// sleep line (#3748, `PAI_SLEEP_LINE=on`): owed as a hand's hold's
-    /// is, until that cue is no longer sounding or at [`SLEEP_OWED_CAP_US`]
-    /// ([`Self::land_owed_sleep`]). Only with head sleep: a tap on the head
-    /// is how it is woken. A hold already owed keeps its own.
-    pub fn owe_sleep(&mut self, now_us: u64) {
-        if self.options.head_sleep() && self.hold_owed.is_none() {
-            self.hold_owed = Some(OwedHold {
-                held_at: now_us,
-                began_us: now_us,
-                who: BY_ASK.0,
-                since: BY_ASK.1,
-            });
-        }
     }
 
     /// `PAI_SLEEP_LINE=on` (#3748): a hand's hold says the recorded sleep
