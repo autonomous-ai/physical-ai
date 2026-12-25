@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more", "made-feelings",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -5742,6 +5742,86 @@ def scene_thought_saw(messages, report, args, requests):
 
 FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
 FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Builder 4, 19:35: smaller ones often not)
+
+
+# First gestures specified by expression/src/gesture.rs's two reading tests. Some
+# recordings were named for a different feeling than the one people read in them.
+FELT_MOVES = {
+    # kind: (big, medium)
+    "curious": ("curious", "lean"), "happy": ("delight", "look_up"),
+    "excited": ("happy_wiggle", "look_up"), "amused": ("laugh", "bob"),
+    "playful": ("excited", "bob"), "surprised": ("startle", "recoil"),
+    "scared": ("cower", "shrink"), "shy": ("shy", "hide"),
+    "sad": ("droop", "look_down"), "sleepy": ("sad", "look_down"),
+    "confused": ("confused", "tilt"),
+}
+
+
+def scene_made_feelings(messages, report, args, requests):
+    """One case per scene. Follow each expression from its first step through the body and the actor's reply."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "expression"
+            and act_kind(m) in ("act", "body") and str(m.payload.get("id")).startswith("feeling-")]
+    by_id = {step_id(m): answer_of(m, "mood") for m in steps(messages)}
+    library = {a.get("name") for m in on(messages, "act/library") for a in m.payload.get("acts") or []}
+    joints = [m for m in messages if bodys_own(m)]
+    # An outcome arriving on the boundary of two thoughts can first appear in the
+    # previous moment of the next request. Only count a newly seen report, never
+    # an old report repeated in history, the opening instructions or a model answer.
+    first_told = {}
+    for r in stepped(args.thought_requests):
+        for message in r.get("body", r).get("messages", []):
+            if message.get("role") != "user":
+                continue
+            for content in texts({"messages": [message]}):
+                for line in content.splitlines():
+                    if "your act: " in line:
+                        first_told.setdefault(line.partition("your act: ")[2].strip(), request_us(r))
+    outcomes = on(messages, "robot/outcome")
+    began = {}
+    for m in on(messages, "expression/state"):
+        felt = (m.payload.get("mood") or {}).get("felt") or {}
+        if felt.get("since_us") is not None:
+            began.setdefault(felt["since_us"], felt)
+    for case in the_cases(report, args):
+        wrong, shown = [], []
+        seen = [[f.get("kind"), f.get("strength")] for f in began.values()]
+        if seen != case["sequence"]:
+            wrong.append(f"wanted {case['sequence']}, felt {seen}")
+        if len(asks) != len(began):
+            wrong.append(f"{len(asks)} requests for {len(began)} feelings")
+        for since, felt in began.items():
+            ident = f"feeling-{since}"
+            kind, size = felt.get("kind"), felt.get("strength")
+            want = FELT_MOVES.get(kind, (None, None))[size == "medium"]
+            source = felt.get("step")
+            if by_id.get(source) != f"{kind}, {size}":
+                wrong.append(f"{ident} began at step {source} with mood {by_id.get(source)}")
+            route = "body" if want in ("look_up", "look_down") else "act"
+            if route == "act" and want not in library:
+                wrong.append(f"{want} absent from act/library")
+            mine = [m for m in asks if m.payload.get("id") == ident]
+            got = [(act_kind(m), act_what(m), m.payload.get("cause")) for m in mine]
+            if got != [(route, want, source)]:
+                wrong.append(f"{ident} {kind} {size} wanted {route} {want} from {source}, requested {got}")
+            ends = [m for m in outcomes if m.payload.get("ask") == ident]
+            what = ("act." if route == "act" else "move.") + str(want)
+            if [(m.payload.get("what"), m.payload.get("outcome")) for m in ends] != [(what, "did")]:
+                wrong.append(f"{ident} {what} ended {[m.payload for m in ends]}")
+            elif first_told.get(f"{what} (did)", -1) < ends[0].at_us:
+                wrong.append(f"{ident} no subsequent thought told {what} did")
+            moves = [m for m in outcomes if m.payload.get("who") == "body" and names_step(m, ident)
+                     and str(m.payload.get("what")).startswith("move.")]
+            if not moves or any(m.payload.get("outcome") != "did" for m in moves):
+                wrong.append(f"{ident} {what} body outcomes {[m.payload for m in moves]}")
+            else:
+                # A joint state is on the host's clock. Compare receipt times as in move_spans.
+                spans = [(m.recv_us - int(m.payload.get("took_ms") or 0) * 1000, m.recv_us) for m in moves]
+                positions = {tuple(m.payload["position"]) for m in joints if m.payload.get("position")
+                             and any(start <= m.recv_us <= end for start, end in spans)}
+                if len(positions) < 2:
+                    wrong.append(f"{ident} {what} no change in measured joint positions")
+            shown.append(f"{kind} {size} {want}")
+        one_case(report, case["case"], wrong, ", ".join(shown))
 
 
 def scene_thought_feeling_acts(messages, report, args, requests):
