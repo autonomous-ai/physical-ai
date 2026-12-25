@@ -123,6 +123,11 @@ const PARTS: &[(&str, &str)] = &[
         "pai-search",
         include_str!("../../../deploy/product/pai-search.service"),
     ),
+    // The stop word heard in the sound: the mind takes `stop/heard` from this unit alone.
+    (
+        "pai-stop",
+        include_str!("../../../deploy/product/pai-stop.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without

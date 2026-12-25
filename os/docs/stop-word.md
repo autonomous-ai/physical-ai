@@ -680,6 +680,9 @@ On Brain v3's branch the model runs in a program of its own,
 `crates/stop`, not in `pai-name` as proposed above. `pai-name` loads no
 stop model; the offline replay example below still does.
 
+- **It is in the product** (`deploy/product/pai-stop.service`), on every lamp
+  with a voice, once setup has finished. The virtual lamp starts it with its
+  microphone, on `mic1`, the only one it has (`--microphone mic1`).
 - **It hears** `mic2/audio`, through `pai-name`'s own listener code: the
   same front end, steps and leading silence. The two front-end files are
   the ones installed for the name. `stop.onnx` is built into the program.

@@ -257,6 +257,9 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   says `ears/level`, so the stand-in's level stops (a hand clap still tells `ears/sudden`). The weights (YAMNet's graph and
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
+  `pai-stop` ("stop", "wait" and "hold on", heard in the sound while the lamp speaks or moves) starts with the microphone too, by
+  itself: it needs neither program above, only the name's two front-end files. The container carries it and
+  them (`tools/virtual-lamp/stop-models.py` puts them in the image at build, as pinned).
   A call is answered as a lamp answers it: with them running the real pai-body is given `--look-at-name on` (the product
   unit's own flag, `deploy/product/pai-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
@@ -366,6 +369,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
+| `pai-stop` | with the microphone on and its two weights there, with or without those two (`sounds.rs`) | through `pai-sim run` |
 | `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |
 | `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
 | `pai-actions` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:191`) |

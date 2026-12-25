@@ -108,7 +108,7 @@ From the hardware: microphone 2.
 | `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
-| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
+| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name`, `pai-stop` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
 | `onboarding/pending` | – | `pai-cloud`, `pai-skills` |
 | `reports/request` | – | `pai-cloud` |

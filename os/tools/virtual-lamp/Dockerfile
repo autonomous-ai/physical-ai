@@ -114,12 +114,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act --features pai-voice/sim-paths,pai-bus/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act -p pai-stop --features pai-voice/sim-paths,pai-bus/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice --features pai-bus/sim-paths \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act pai-stop; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/pai-phonon /out/pai-phonon \
  && install -m 0755 target/release/pai-same-voice /out/pai-same-voice \
@@ -143,6 +143,9 @@ RUN printf '%s\n' '#!/bin/sh' '# stand-in systemctl for the lamp container: no s
  && chmod 0755 /usr/bin/systemctl
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /out/ /usr/local/bin/
+# pai-stop's two front-end models, beside the programs, where pai-sim looks first (sounds.rs `stop_models`): no curl here to fetch them with.
+COPY os/deploy/product/models.json os/tools/virtual-lamp/stop-models.py /tmp/stop-models/
+RUN python3 -I /tmp/stop-models/stop-models.py /tmp/stop-models/models.json /usr/local/bin/models && rm -rf /tmp/stop-models
 # The rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
 COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb
 # The MuJoCo body (tools/mujoco: the world and the lamp model) with its python (the run set of packages only) and the model built above.

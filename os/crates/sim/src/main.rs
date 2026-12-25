@@ -845,6 +845,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The room's sounds follow the microphone (sounds.rs): the real pai-ears and pai-name, with their weights (the product's pins,
     // fetched once, models.rs) before anything starts. Without the programs or the weights, one line and the lamp starts without them.
     let mut sounds = false;
+    // The stop word heard in the sound (pai-stop), by itself: it needs neither of those two.
+    let mut stop_word = None;
     if page_audio || args.iter().any(|a| a == "--microphone") {
         match pai_sim::sounds::missing(&bin) {
             Some(why) => eprintln!("{why}"),
@@ -852,6 +854,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 match pai_sim::sounds::ensure_weights(&pai_sim::faces::models_folder(dir, None)) {
                     Ok(()) => sounds = true,
                     Err(why) => eprintln!("{}", pai_sim::sounds::without_weights(&why)),
+                }
+            }
+        }
+        match pai_sim::sounds::stop_missing(&bin) {
+            Some(why) => eprintln!("{why}"),
+            None => {
+                let own = pai_sim::faces::models_folder(dir, None);
+                let folder = pai_sim::sounds::stop_models(&bin, own);
+                match pai_sim::sounds::ensure_stop_weights(&folder) {
+                    Ok(()) => stop_word = Some(folder),
+                    Err(why) => eprintln!("{}", pai_sim::sounds::without_stop_weights(&why)),
                 }
             }
         }
@@ -1536,6 +1549,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             children.push(command.spawn_part()?);
         }
         eprintln!("{}", pai_sim::sounds::TOLD);
+    }
+    if let Some(folder) = stop_word {
+        let launch = pai_sim::sounds::stop(&bin, &bus_root, &folder);
+        let mut command = watched_group(launch.program.clone());
+        pai_sim::sounds::apply(&launch, &mut command);
+        children.push(command.spawn_part()?);
+        eprintln!("{}", pai_sim::sounds::STOP_TOLD);
     }
     children.push(
         watched_group(bin.join("pai-control"))

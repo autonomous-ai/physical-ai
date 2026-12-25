@@ -25,12 +25,14 @@ use std::time::{Duration, Instant};
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "stop";
-/// What it listens to: the microphone with the lamp's own voice taken out.
-const SOUND: &str = "mic2/audio";
+/// Whose sound it listens to: the microphone with the lamp's own voice taken out. The virtual lamp
+/// has only `mic1`.
+const MICROPHONE: &str = "mic2";
 /// The voice's text topic.
 const SAID: &str = "voice/said";
-const USAGE: &str = "usage: pai-stop --models ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]\n\
+const USAGE: &str = "usage: pai-stop --models ABSOLUTE_DIR [--microphone mic1|mic2] [--bus-root ABSOLUTE_DIR]\n\
   --models      a directory holding melspectrogram.onnx and embedding_model.onnx, pai-name's\n\
+  --microphone  whose sound to listen to, as the voice publishes it on the bus (mic2)\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
 /// How often it says how it is on `diagnostics`.
 const REPORT: Duration = Duration::from_millis(950);
@@ -209,7 +211,7 @@ fn report(
         .with("sound_lost", counts.lost)
 }
 
-fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
+fn run(models: &Path, microphone: &str, root: PathBuf) -> std::io::Result<()> {
     let started = Instant::now();
     let hearer = Hearer::load_stop(models, MODEL)
         .and_then(|hearer| hearer.with_step_ms(STEP_MS))
@@ -223,9 +225,10 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let mut heard = bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), NAME)?;
     let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     let mut voice = Voice::on(&bus)?;
-    let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
+    let topic = format!("{microphone}/audio");
+    let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
     log(&format!(
-        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} over_a_move={LEAST_OVER_A_MOVE} step_ms={STEP_MS}",
+        "started loaded_ms={} listening_to={topic} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} over_a_move={LEAST_OVER_A_MOVE} step_ms={STEP_MS}",
         started.elapsed().as_millis()
     ));
     let mut bar = Bar::default();
@@ -390,10 +393,14 @@ fn main() -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let mut models = None;
+    let mut microphone = MICROPHONE.to_owned();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--microphone", Some(value)) if value == "mic1" || value == "mic2" => {
+                microphone = value;
+            }
             ("--models", Some(value)) => models = Some(PathBuf::from(value)),
             _ => {
                 eprintln!("{USAGE}");
@@ -405,7 +412,7 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(&models, root) {
+    match run(&models, &microphone, root) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             log(&format!("stopped: {error}"));

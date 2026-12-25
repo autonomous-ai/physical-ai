@@ -530,7 +530,7 @@ bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. T
 cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
 chờ khôi phục.
 
-Trình cập nhật đối chiếu 67 tên unit tĩnh trong `migration/original-units.txt`.
+Trình cập nhật đối chiếu 68 tên unit tĩnh trong `migration/original-units.txt`.
 Một trong số đó, `lamp-eyes-camera-helper.service`, không đèn nào có: unit
 mới của nó được thêm sau 21233 (#10152), nên bước chuyển thêm nó như thêm
 trình theo dõi vùng mà một đèn cũ thiếu (`catalog::ADDED`,

@@ -1477,9 +1477,10 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
-const HARDWARE_UNITS: [(&str, &str); 14] = [
+const HARDWARE_UNITS: [(&str, &str); 15] = [
     ("pai-voice.service", "voice"),
     ("pai-name.service", "voice"),
+    ("pai-stop.service", "voice"),
     ("pai-phonon.service", "voice"),
     ("pai-ears.service", "ears"),
     ("pai-eyes.service", "eyes"),
@@ -1673,8 +1674,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
-    // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind.
-    assert_eq!(gated.len(), 42, "{gated:?}");
+    // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind;
+    // 43 with pai-stop, the stop word heard in the sound.
+    assert_eq!(gated.len(), 43, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
