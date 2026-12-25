@@ -310,7 +310,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {
-            Some("f500bfa08bd1cceedb288bd2e0fc35213ec8b32a16c860c52e77aeb40f03f1a2")
+            Some("7ebd0282bde2b821acee3e0b3783fd1f30864ee07fff4bd2e9c9b4cb804c31df")
         }
         "product/pai-act-run.socket" => {
             Some("2d0a2736d7973beb9e2eaa978c3a234f689e323d6954e116bc3f2f7a8819359d")
@@ -526,6 +526,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          InaccessiblePaths=-/var/lib/pai-gate\n\
          # The day's descriptions of what the lamp saw (thought.md).\n\
          InaccessiblePaths=-/var/lib/pai-thought\n",
+    ),
+    // ACTS (contract 0.197): the socket that starts one act of the library is pai-act's alone.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-apps-manage\n",
+        "InaccessiblePaths=-/run/pai-apps-manage\n\
+         # One act of the library under way: pai-act alone starts one (contract 0.197).\n\
+         InaccessiblePaths=-/run/pai-act-run\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
@@ -1323,8 +1331,9 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`.
-    assert_eq!(install::PRODUCT.len(), 73);
+    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
+    // its socket (contract 0.197).
+    assert_eq!(install::PRODUCT.len(), 75);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1363,8 +1372,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    // `pai-call` retired: it runs inside `pai-mind`.
-    assert_eq!(build.units.len(), 61);
+    // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
+    assert_eq!(build.units.len(), 63);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

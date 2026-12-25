@@ -4282,13 +4282,13 @@ mod tests {
         // restore, the own keys', #8367, and the owner's language at boot,
         // #10709's A41) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
-        // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
+        // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
         // every other service is a part.
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 17,
+            services - 18,
             "every product service is a part"
         );
         for part in &parts {

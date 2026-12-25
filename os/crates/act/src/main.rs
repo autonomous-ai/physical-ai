@@ -21,12 +21,14 @@ use std::time::Duration;
 
 const USAGE: &str = "usage: pai-act [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
   \x20             [--acts-in DIR [--acts DIR]... [--acts-socket SOCKET]]\n\
+  \x20      pai-act --play-act LIBRARY [DIR]...\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --clock-file  with --boot-id: run on the virtual lamp's scene clock, whose topics it then\n\
                 reads and says; every claim on the body and the light stays on the host's\n\
   --acts-in     play the acts of the build's library, laid out in this folder\n\
   --acts        acts added on the lamp; one of the same name counts before the build's\n\
-  --acts-socket each act is started by a connection here; without it, by pai-act itself";
+  --acts-socket each act is started by a connection here; without it, by pai-act itself\n\
+  --play-act    become the program that plays one act, asked for on its standard input";
 /// One turn of the loop at most this long.
 const TICK: Duration = Duration::from_millis(10);
 /// After a loop that failed to start, the wait before the next.
@@ -181,7 +183,13 @@ fn recording(mut act: Act, asks: &Bus) -> Act {
 }
 
 fn main() -> ExitCode {
-    let args = match parse(std::env::args().skip(1)) {
+    let mut said = std::env::args().skip(1).peekable();
+    if said.next_if(|flag| flag == "--play-act").is_some() {
+        let error = pai_act::carried::play(&said.collect::<Vec<_>>());
+        eprintln!("pai-act: the act isn't played: {error}");
+        return ExitCode::FAILURE;
+    }
+    let args = match parse(said) {
         Ok(args) => args,
         Err(why) => {
             eprintln!("pai-act: {why}\n{USAGE}");

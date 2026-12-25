@@ -2807,7 +2807,15 @@ fn an_act_goes_under_its_askers_own_name() {
     let show = "skill:my-show#3fa9c1-2";
     assert_eq!(ask("computer", show.into()), named(show));
     assert_eq!(ask("computer", "build#3fa9".into()), named("build#3fa9"));
-    for lamps in ["cloud", "pai-act", "expression", "expression-feeling"] {
+    let feelings = "expression-feeling";
+    for lamps in [
+        "cloud",
+        "pai-act",
+        "pai-light",
+        "agent:7",
+        "expression",
+        feelings,
+    ] {
         assert_eq!(ask("computer", lamps.into()), None, "{lamps}");
     }
     assert_eq!(ask("computer", "".into()), None);
