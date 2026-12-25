@@ -147,7 +147,7 @@ pub struct Line {
     /// Its words are those speech to text had while it was being said.
     pub early: bool,
     /// Its sound was read again to its end, and there were no words in it: `words` are the first
-    /// reading's alone (contract 0.222).
+    /// reading's alone (contract 0.224).
     pub none_heard: bool,
 }
 
@@ -315,7 +315,7 @@ fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
 }
 
 /// What the model is told of a line whose words are early ones (contract 0.133), or are not borne
-/// out by its second reading (contract 0.222); nothing for any other.
+/// out by its second reading (contract 0.224); nothing for any other.
 fn early_note(line: &Line) -> &'static str {
     if line.early {
         "\n\nThe words of this line are as you first heard them, while it was being said: some may \

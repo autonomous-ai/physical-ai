@@ -75,7 +75,7 @@ pub struct MindHearRequest {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
     /// With `again` and no `words`: the reading was made to its end, and there were no words in the
-    /// line's sound (contract 0.222). Without it, none was made, or it failed or came late.
+    /// line's sound (contract 0.224). Without it, none was made, or it failed or came late.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub none_heard: bool,
 }
