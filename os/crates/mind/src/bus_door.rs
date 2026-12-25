@@ -108,6 +108,8 @@ pub struct BusSenses {
     eyes: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
+    /// What can be asked of the accounts linked now; nothing until `pai-services` says it.
+    of_accounts: Arc<Mutex<pai_msgs::ServicesOffered>>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
@@ -332,6 +334,33 @@ fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
             && let Ok(mut consents) = consents.lock()
         {
             *consents = Some((Instant::now(), now));
+        }
+    });
+}
+
+/// `services/offered`, from its one writer, checked by the kernel on a lamp: its words go to the model as a function's.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_accounts(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ServicesOffered;
+    let (topic, kind) = (ServicesOffered::TOPIC, ServicesOffered::TYPE);
+    bus.subscribe_from(topic, "mind", kind, ServicesOffered::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-services.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_accounts(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ServicesOffered;
+    bus.subscribe_typed(ServicesOffered::TOPIC, "mind", ServicesOffered::TYPE)
+}
+
+/// Reads `said` into `accounts`, as [`keep_calls`].
+fn keep_accounts(said: pai_bus::Subscriber, accounts: Arc<Mutex<pai_msgs::ServicesOffered>>) {
+    keep(said, "mind-accounts", accounts, |accounts, message| {
+        if let Ok(now) = message.parse::<pai_msgs::ServicesOffered>()
+            && now.check().is_ok()
+            && let Ok(mut accounts) = accounts.lock()
+        {
+            *accounts = now;
         }
     });
 }
@@ -780,6 +809,11 @@ impl BusSenses {
             Ok((offers, took)) => keep_apps(offers, took, &judged),
             Err(error) => eprintln!("pai-mind: the lines apps take are not known: {error}"),
         }
+        let of_accounts = Arc::default();
+        match subscribe_accounts(&bus) {
+            Ok(said) => keep_accounts(said, Arc::clone(&of_accounts)),
+            Err(error) => eprintln!("pai-mind: the linked accounts are not read: {error}"),
+        }
         let consents = Arc::default();
         match subscribe_consents(&bus) {
             Ok(said) => keep_consents(said, Arc::clone(&consents)),
@@ -816,6 +850,7 @@ impl BusSenses {
             account_changes: Mutex::new(None),
             eyes: Mutex::new(None),
             consents,
+            of_accounts,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
             paged: Mutex::default(),
@@ -1501,9 +1536,8 @@ impl Senses for BusSenses {
     }
 
     fn account_tools(&self) -> Vec<Value> {
-        self.kept(pai_msgs::ServicesOffered::TOPIC)
-            .map(crate::accounts::tools)
-            .unwrap_or_default()
+        let offered = self.of_accounts.lock().map(|offered| offered.clone());
+        offered.map(crate::accounts::tools).unwrap_or_default()
     }
 
     fn read_account(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
