@@ -74,8 +74,9 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 | `again: not_read` | the same line once more, with the first words: the second reading failed, so they are all there is |
 
 - **Every `coming` has one of the last three.** So the mind waits for a message, not for a time.
-- **It can't be lost for good:** an event may be ([bus.md](bus.md)), so `pai-hear` says it again with each
-  `hearing/turn` until the mind's `call/verdict` on that line says `again: had`, as `pai-speak` does with `drop`.
+- **It can't be lost for good:** an event may be ([bus.md](bus.md)), so `pai-hear` says how it went again every
+  100 ms, by itself, long after the line and its turn have ended and whether or not anybody speaks again, until the
+  mind's `call/verdict` on that line says `again: had`, as `pai-speak` does with `drop`.
   If `pai-hear` itself goes, the bus says that its writer is gone, and the mind answers the words it has.
 - **A line called after it was final** is said again with `coming`, then with how it went.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
