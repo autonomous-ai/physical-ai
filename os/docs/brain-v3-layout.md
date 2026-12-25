@@ -109,6 +109,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.166 | the model judges whether a line was for the lamp: `why: "window"` goes, `thought/listening` has no reader | one mind, step 3 (#12831) | Core Loop (140c) | built, not yet tested | no |
 | 0.170 | `sitting_since_us` on `world/state`'s `signals.desk`: since when the person at the lamp has sat there, as the eyes count it; absent while nobody sits | the time at the desk is a fact for the talk (#12831) | World | built, not yet tested on a lamp | no |
 | 0.179 | `line` on `world/state`'s `focus`: the line the face in focus says now, by its id; stays on the lamp | the living lamp (#12872): the ring answers a line from the one picture | Builder #2 | built, not yet tested on a lamp | no |
+| 0.180 | What the thinking asks to know: a kind of action, `search` (the web), asked by the stream itself and told as something that happened; `pai-thought` may ask `search/ask`, after the talk | one mind (#12831) | Brain Loop, Quiet 2, core-loop-m2 | built, not yet tested | no |
 | 0.181 | `learn/notes` goes, with its watch: what a person did after an act is told to the thinking in order, in `happened` | the one mind (#12831) | Builder #2 | built | no |
 | 0.186 | `voice/care`: the voice's line with a place to turn, and whether it says it after the next answer, for the talk's model | words that may mean self-harm (#7689, #12831) | Builder #3 | built, not yet tested on a lamp | no |
 

@@ -85,7 +85,8 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Call
         | ActionKind::Withdraw
         | ActionKind::Stop
-        | ActionKind::Intention => None,
+        | ActionKind::Intention
+        | ActionKind::Search => None,
     }
 }
 
@@ -428,7 +429,7 @@ impl Turns {
             request
         };
         let action = &request.action;
-        if action.kind == ActionKind::Intention {
+        if matches!(action.kind, ActionKind::Intention | ActionKind::Search) {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
@@ -1331,7 +1332,8 @@ impl Turns {
             | ActionKind::Call
             | ActionKind::Withdraw
             | ActionKind::Stop
-            | ActionKind::Intention => None,
+            | ActionKind::Intention
+            | ActionKind::Search => None,
             ActionKind::Note => {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)

@@ -295,16 +295,17 @@ Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác:
 
 ## Tra cứu nhanh trên web
 
-Để lấy thông tin mới, chỉ `pai-mind.service` (pai) và `pai-voice.service` (root) được phép hỏi `pai-search.service` (pai) qua
+Để lấy thông tin mới, chỉ `pai-mind.service` (pai), `pai-voice.service` (root) và `pai-thought.service` (root, cho chính phần suy nghĩ) được phép hỏi `pai-search.service` (pai) qua
 dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực chỉ dành cho tìm kiếm từ
 `pai-cloud`, gửi đến `127.0.0.1:7741/v1/search/search` qua tiêu đề Bearer. Proxy giữ khóa
 relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi
 câu hỏi hay kết quả vào nhật ký.
 
-Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Tra cứu có tối đa 1,4 giây
+Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Câu hỏi của
+phần trò chuyện được ưu tiên: nếu nó đến khi phần suy nghĩ đang tra cứu, nó thay chỗ, và phần suy nghĩ nhận `busy` (0.180). `pai-cloud` cũng không để tìm kiếm của phần suy nghĩ làm chậm tìm kiếm của người dùng (`X-Lamp-Own`, [cloud.md](../cloud.md)). Tra cứu có tối đa 1,4 giây
 trong tổng thời hạn trả lời 1,5 giây, ngắn hơn nếu bên gọi đặt hạn sớm hơn. Câu trả lời
 gồm tối đa ba kết quả ngắn hoặc lý do. Xem [hợp đồng dịch vụ](../brain-v3-contract.md).
 
 Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
 bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
-và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho cả hai bên gọi.
+và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho mọi bên gọi.

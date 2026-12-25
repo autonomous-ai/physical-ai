@@ -64,7 +64,7 @@ CONTRACT_TOPICS = (
 # each actor with the ask `<step>-<n>` and the cause `<step>` (piece 3), and the actors say `robot/outcome` as always.
 STEP_TOPIC = "thought/step"
 STEP_ANSWERS = ("seeing", "listening", "people", "mood", "awareness", "thought", "habits", "selection", "learning")
-STEP_KINDS = ("body", "light", "skill", "talk", "task", "note", "intention")
+STEP_KINDS = ("body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
 ACTORS = {"body": "body", "light": "light"}
 # A change is stepped on at once: the step that answers it comes within this of the change, on real time (`--speed`
 # times longer on a played scene's clock): the stand-in's record plus the step's own work.
