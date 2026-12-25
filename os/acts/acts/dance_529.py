@@ -23,8 +23,10 @@ async def dance_529(robot):
     """The 529 shake, a quick dance with the whole body: a hip on every beat, the head thrown to the other side, red and green light."""
     turn = 0
     for beats, part in PARTS:
-        dancing = robot.play(steps(part, beats), STEP_MS)
+        dancing = robot.draw(steps(part, beats), STEP_MS)
         for pair in range(beats // 2):
+            if dancing.done():  # cut, or refused
+                break
             colour, pixel = COLOURS[turn % len(COLOURS)]
             robot.light(colour, pixels=[pixel] * 32, beside=dancing if pair == 0 else None)
             turn += 1

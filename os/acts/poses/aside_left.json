@@ -1,0 +1,3 @@
+{"name": "aside_left",
+ "line": "Side-on to the left, its head turned back over the shoulder.",
+ "joints": {"shoulder": 0, "elbow": 10, "nod": 5, "turn": -78, "tilt": 78}}

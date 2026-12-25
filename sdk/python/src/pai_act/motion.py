@@ -10,14 +10,10 @@ The method, the poses and the rhythms are the lite brain's (lamp-brain-lite, bra
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 from typing import Any
-
-try:
-    import tomllib
-except ImportError:  # Python 3.10
-    import tomli as tomllib
 
 COUNTS = 4096 / 360  # a degree in servo counts
 STEP_MS = 100
@@ -43,14 +39,14 @@ class TooLong(ValueError):
 
 
 class Library:
-    """What a robot can do, each a file: ``acts/<name>.py``, ``poses/<name>.toml``, ``rhythms/<name>.toml``.
-    One in a later folder counts before one of the same name in an earlier folder."""
+    """What a robot can do, each a file: ``acts/NAME.py``, and ``NAME.json`` in ``poses/``, ``rhythms/`` and
+    ``recordings/``. One in a later folder counts before one of the same name in an earlier folder."""
 
     def __init__(self, *folders: str | Path) -> None:
         self.folders = [Path(folder) for folder in folders]
         self._read: dict[tuple[str, str], dict[str, Any]] = {}
 
-    def files(self, kind: str, suffix: str = ".toml") -> dict[str, Path]:
+    def files(self, kind: str, suffix: str = ".json") -> dict[str, Path]:
         found = {file.stem: file for folder in self.folders for file in (folder / kind).glob(f"*{suffix}")}
         return dict(sorted(found.items()))
 
@@ -59,12 +55,12 @@ class Library:
             files = self.files(kind)
             if name not in files:
                 raise ValueError(f"no {name!r} in {kind}; there are: {', '.join(files)}")
-            self._read[kind, name] = tomllib.loads(files[name].read_text())
+            self._read[kind, name] = json.loads(files[name].read_text())
         return self._read[kind, name]
 
     def rhythm(self, name: str) -> list[tuple[str, float, float]]:
         """Its swings: joint, degrees, swings a beat."""
-        return [(one["joint"], one["degrees"], one["a_beat"]) for one in self._file("rhythms", name)["swing"]]
+        return [(one["joint"], one["degrees"], one["a_beat"]) for one in self._file("rhythms", name)["swings"]]
 
     def pose(self, asked: str | dict[str, Any]) -> dict[str, Any]:
         """``"tall"``, or ``{"pose": "tall", "left": 30, "down": 10, "hold": 1, "with": "hips"}``: what is
@@ -88,6 +84,13 @@ class Library:
                 joint, sign = SIDES.get(key, (key, 1))
                 out[joint] = (out.get(joint, 0.0) if whole else 0.0) + sign * float(value)
         return out
+
+    def recording(self, name: str, *, size: float = 1.0, speed: float = 1.0) -> tuple[list[list[int]], int]:
+        """A recorded move's keyframes and the time between two, in ms: ``size`` 0.5 goes half as far,
+        ``speed`` 2 takes half as long."""
+        file = self._file("recordings", name)
+        frames = [[round(count * size) for count in frame] for frame in file["frames"]]
+        return frames, round(file["step_ms"] / speed)
 
     def moves(self, poses: list[Any], *, hold: float = 0.3, pace: float = 1.0) -> list[list[list[int]]]:
         """The keyframes through ``poses`` and back to standing, in as few moves as the body takes."""

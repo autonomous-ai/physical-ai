@@ -5,7 +5,7 @@ An act is ``acts/<name>.py`` in the robot's library, with one function of the sa
     async def shy(robot):
         \"\"\"It sinks back, looks up from under and glows pink.\"\"\"
         robot.light("pink")
-        await robot.move("small", {"pose": "peek", "left": 20})
+        await robot.move("small", {"pose": "peek_far", "left": 20})
 
 The first line under the function says what it shows: that line is what the robot's minds read.
 A new file is a new act, with nothing to build or start again.

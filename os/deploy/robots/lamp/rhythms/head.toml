@@ -1,6 +1,0 @@
-line = "The head swings; with the hips it goes further, to their other side."
-
-[[swing]]
-joint = "tilt"
-degrees = -18
-a_beat = 1

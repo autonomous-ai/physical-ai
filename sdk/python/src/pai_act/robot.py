@@ -44,7 +44,11 @@ class Robot:
         moves = self.library.moves(list(poses), hold=hold, pace=pace)
         return self._next([self._drawn(frames, STEP_MS) for frames in moves])
 
-    def play(self, poses: list[dict[str, float]], step_ms: int = STEP_MS) -> asyncio.Task[None]:
+    def play(self, name: str, *, size: float = 1.0, speed: float = 1.0) -> asyncio.Task[None]:
+        """A recorded move of the library by its name: how far it goes, and how quickly."""
+        return self._next([self._drawn(*self.library.recording(name, size=size, speed=speed))])
+
+    def draw(self, poses: list[dict[str, float]], step_ms: int = STEP_MS) -> asyncio.Task[None]:
         """A move drawn whole: the degrees of each joint every ``step_ms``, from standing to standing."""
         return self._next([self._drawn([counts(pose) for pose in poses], step_ms)])
 

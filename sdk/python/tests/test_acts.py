@@ -14,7 +14,7 @@ from pai_act import motion
 from pai_act.__main__ import acts
 
 ROOT = Path(__file__).resolve().parents[3]
-LAMP = ROOT / "os/deploy/robots/lamp"
+LAMP = ROOT / "os/acts"
 SRC = Path(__file__).resolve().parents[1] / "src"
 MOVES = (ROOT / "os/crates/body/src/moves.rs").read_text()
 
@@ -77,7 +77,7 @@ def test_what_is_added_to_a_pose_bends_it(lamp):
     bent = lamp.pose({"pose": "droop", "left": 30, "down": 10, "hold": 1})
     assert (bent["turn"], bent["nod"], bent["hold"]) == (-30, -35, 1)
     # A pose is the whole outline: after one side-on it faces ahead again.
-    assert motion.counts({j: v for j, v in lamp.pose("peek").items()}) in one(lamp, "aside_left", "peek")
+    assert motion.counts({j: v for j, v in lamp.pose("peek_far").items()}) in one(lamp, "aside_left", "peek_far")
 
 
 def test_any_two_poses_fit_one_move_and_long_holds_get_shorter(lamp):
@@ -103,6 +103,15 @@ def test_a_rhythm_goes_on_while_the_pose_changes(lamp):
     frames = one(lamp, {"pose": "tall", "seconds": 4, "with": ["hips", "head"], "hold": 1})
     rising = [frame[2] for frame in frames if 200 < frame[4] < 600]
     assert min(rising) < -80 and max(rising) > 80
+
+
+def test_a_recording_plays_as_it_is_or_smaller_and_quicker(tmp_path):
+    (tmp_path / "recordings").mkdir()
+    file = {"name": "nod", "line": "It nods.", "step_ms": 50, "frames": [[0] * 5, [40, 0, -30, 0, 9], [0] * 5]}
+    (tmp_path / "recordings/nod.json").write_text(json.dumps(file))
+    library = motion.Library(LAMP, tmp_path)
+    assert library.recording("nod") == (file["frames"], 50)
+    assert library.recording("nod", size=0.5, speed=2) == ([[0] * 5, [20, 0, -15, 0, 4], [0] * 5], 25)
 
 
 def test_more_than_one_move_holds_is_parted(lamp):
@@ -207,7 +216,7 @@ def test_a_move_cut_ends_the_act_there():
             pass
         script.say({"id": ask["id"], "went": "cut", "why": "hand"})
         lines = [json.loads(line) for line in script.run.stdout]
-        assert lines[-1] == {"failed": "cut: hand"}
+        assert lines[-1] == {"failed": "cut: hand"} and len(lines) <= 2
         assert not any("drawn" in line for line in lines)
         assert script.run.wait(10) == 1
 
