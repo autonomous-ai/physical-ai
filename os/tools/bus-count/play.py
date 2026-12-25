@@ -326,6 +326,7 @@ def run(arguments):
             lamp.start([lamp.program("pai-search"), "--bus-root", lamp.bus], "search.log", "pai-search", dict(lamp.environment, CREDENTIALS_DIRECTORY=secret))
         lamp.start([lamp.program("pai-bus"), "--root", lamp.bus, "--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all",
                     "--max-mb", "900", os.path.join(folder, "rec.jsonl")], "rec.log")
+        lamp.start([sys.executable, "-B", os.path.join(HERE, "kit.py"), "18765"], "kit.log")
         for work in (lamp.sockets, lamp.hands):
             threading.Thread(target=work, daemon=True).start()
         time.sleep(8)
