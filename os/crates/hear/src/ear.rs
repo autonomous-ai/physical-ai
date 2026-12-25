@@ -31,6 +31,8 @@ pub const NAME: &str = "hear";
 pub const SOUND: &str = "mic2/audio";
 pub const TURN: &str = "hear2/turn";
 pub const LINE: &str = "hear2/line";
+/// How long it waits for sound before it looks at the rest: a block's own length.
+const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
 /// The words speech to text is told to listen for beside the lamp's name, at most: the service takes 100, and advises
 /// the 20 to 50 that matter.
@@ -295,7 +297,7 @@ pub fn serve(
     let mut follows: Option<(String, u64)> = None;
     let mut reported: Option<Instant> = None;
     while !stop.load(Ordering::Relaxed) {
-        let message = sound.recv(Duration::from_millis(20))?;
+        let message = sound.recv(LOOK)?;
         while let Some(message) = senses.recv(Duration::ZERO)? {
             if let Ok(says) = message.parse::<GateSenses>() {
                 let until = Instant::now() + GateSenses::LASTS;
