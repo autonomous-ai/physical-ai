@@ -1301,6 +1301,13 @@ goal by itself, a hold where a joint is read as it is taken hold of, is not
 motion and is written as before. No servo limit is written. Without
 `--body v2` nothing changes.
 
+**The head's servos have the same bound, on every lamp that read its servos' ranges** (`own_ranges`): a goal for
+the head or the base is held to the joint's own window where it is made (`head_window`), as one past it is refused
+when it is written, and that ends the whole run with the arm let go. It happened to a real lamp on 24 December, whose
+move asked the roll 4 counts past its window. A sent move any frame of which would roll the head past the window
+to either side, or bow it past, from where the head is as it begins, is dropped whole and said (`dropped: past
+this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it.
+
 ### Let go at rest (lamp body v2)
 
 A v2 body (`--body v2`, only with a `--stand`) lets go at rest; no product
@@ -2786,9 +2793,10 @@ that has already gone names none and is refused (a lamp's 5.15 kernel has no
 | `pai-voice` as `pai`, should it ever | yes | no | conversation | no |
 | `pai-control`, `pai-skills` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
 | `pai-bridge` as `pai` (the PhysicalAI SDK's bridge: `body/mood`, tutorial 6's `lamp.move`) | yes | yes | conversation | yes |
+| `pai-act` as `pai` (contract 0.194: a pose held for whoever asked it there; its moves go to `body/move`) | yes | no | conversation | no |
 | anyone else, or no sender named | no | no | | |
 
-"As `pai`" means as the user the lamp's parts run as: `pai` on the product, and the body's own user on a lamp whose parts all run as one login user (two older lamp models run every part, the body too, as that user and have no `pai`). The row is chosen by the unit either way: on such a lamp `pai-skills` is let in, a login shell or any other service of that user names no unit and is turned away. A test reads every lamp's deploy folder and fails if one of the five units runs as a user other than root or its body's.
+"As `pai`" means as the user the lamp's parts run as: `pai` on the product, and the body's own user on a lamp whose parts all run as one login user (two older lamp models run every part, the body too, as that user and have no `pai`). The row is chosen by the unit either way: on such a lamp `pai-skills` is let in, a login shell or any other service of that user names no unit and is turned away. A test reads every lamp's deploy folder and fails if one of these units runs as a user other than root or its body's.
 
 A request from a sender that cannot be named (no credentials, a unit that cannot
 be read, a kept value on the topic) is dropped and counted, never let through.
@@ -5228,6 +5236,13 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
+An ask from `pai-act` says who asked it (`from`, contract 0.194), which counts as the sender does on the
+mood socket and `body/request` (`claims::asker`): a computer's or an agent's move plays on while the lamp
+only thinks it heard a stop, and the height waits for a computer's to end. One of five dances may be asked `twice` (0.194):
+`v1_moves::twice` makes the long dance once, as one clip, with the second laid over the end of the first
+at the point of the mood socket's repeat (`blend::REPEAT_TAILS`). The first fades out under it for as long
+as V1's tip rule lets it at that level (`blend::TWICE_FADE_MS`, 0.6 to 2.4 s). `music_hype` at level 5 is
+danced once, 15.9 s: twice is longer than an ask can hold the body. It has one id and one outcome.
 The contract names are `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the
@@ -5300,14 +5315,20 @@ The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
-send one, or `pai-act`, which passes a skill's on unread. It is held to what the mood socket holds one to: this lamp's reach,
-the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
+send one, or `pai-act`, which passes a skill's on unread. Whoever sends it, it is held to what the body
+holds its own clips to (`moves::check_positions`): this lamp's reach (220 counts for the head, 360 for the
+arm, the base's own), with the head's roll as far as it and the base's turn of the same frame come to 470 together
+(`roll_over_base`: the 220 over the base's 250, or 303 over 159), the tip rule as it begins, 1.5 to 20 seconds as it is played, steps of 20 ms or more,
+and beginning and ending at nothing. One that is quicker than the servos is slowed as it plays, never
+refused. So each of the lamp's own recordings can be sent to it (`acts/recordings`). The mood socket keeps
+its narrower check (`moves::check`) for what still comes that way. A
 name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
-`body/move` keeps the moves sent to it beside the mood socket's, each with its
-own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+`body/move` keeps the moves sent to it beside the mood socket's. There is no number of names; each side
+holds 32 MB of different moves between two starts (`MOST_SENT_BYTES`), one sent again unchanged counted once.
+From the half on, the journal says at each eighth how full it is.
 
 **Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
 move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or

@@ -483,6 +483,14 @@ fn reach_release(
 /// 250 either way of home, and over a turned look it stops at the reach and
 /// says so in the journal, never past it.
 pub(crate) const GESTURE_REACH: [f32; 5] = [220.0, 220.0, 250.0, 360.0, 360.0];
+
+/// How far a sent move may roll the head over a base it turns by `yaw`: `reach`, or what leaves the
+/// two together no farther than [`GESTURE_REACH`] lets both go at once (220 of roll over 250 of
+/// base, 470). V1's recordings turned the two farther than that at once, to every side.
+pub(crate) fn roll_over_base(reach: f32, yaw: f32) -> f32 {
+    reach.max(GESTURE_REACH[1] + GESTURE_REACH[2] - yaw.abs())
+}
+
 /// The farthest a holder's pose (`Asked::pose`) takes the head's roll from
 /// the pose; the arm goes anywhere inside its window instead (the pose's
 /// own clamp), and pitch and yaw stay with the holder's look.
@@ -3832,6 +3840,17 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// The goals a head or base joint may be given: its window, and of a joint resting past it
+    /// (held there, or brought there by a hand) the way back toward it, inside its stored range.
+    fn head_window(&self, joint: Joint) -> (u16, u16) {
+        let (low, high) = self.window(joint);
+        let (min, max) = self.ranges[joint.index()];
+        match self.good[joint.index()].or(self.goals[joint.index()]) {
+            Some(at) => (low.min(at.max(min)), high.max(at.min(max))),
+            None => (low, high),
+        }
+    }
+
     /// Whether `goal` may be written to `joint`. A head or base goal must be
     /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
@@ -3850,16 +3869,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let (low, high) = self.window(joint);
         let read = self.good[joint.index()];
         let from = self.goals[joint.index()].or(read);
-        // A head or base joint resting past its window (held there, or
-        // brought there by a hand) may be sent back toward it: a goal
-        // between where it is and the window, inside its stored range.
-        let (low_in, high_in) = match (arm, read.or(self.goals[joint.index()])) {
-            (None, Some(at)) => (low.min(at), high.max(at)),
-            _ => (low, high),
+        let (least, most) = match arm {
+            None => self.head_window(joint),
+            Some(_) => (low, high),
         };
-        let (min, max) = self.ranges[joint.index()];
-        let inside = (low..=high).contains(&goal)
-            || ((low_in..=high_in).contains(&goal) && (min..=max).contains(&goal));
+        let inside = (least..=most).contains(&goal);
         let allowed = inside
             && (arm.is_none()
                 || from.is_none_or(|from| goal.abs_diff(from) <= ARM_GOAL_STEP)
@@ -9874,6 +9888,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             .reach_map
                             .filter(|_| standing.is_some() && stand >= 1.0),
                         lead_most: lead_most_for(early.clip, standing.as_ref()),
+                        sent: crate::moves::is_move(early.clip),
                     };
                     match look.walk(&frame, crate::blend::SLICE_TICKS) {
                         Some(Ok((fade, table))) => {
@@ -10408,6 +10423,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         .filter(|_| standing.is_some() && stand >= 1.0),
                     // Only a move is led, and only the way "up" goes on this lamp.
                     lead_most: lead_most_for(plan.clip, standing.as_ref()),
+                    sent: crate::moves::is_move(plan.clip),
                 };
                 if blind {
                     // A missed reading: the look waits, the old one holds.
@@ -10656,6 +10672,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if limits.app_reach
             && let Some((clip, since)) = playing
             && since == now
+            && let sent = crate::moves::is_move(clip)
             && clip.frames.iter().any(|frame| {
                 let (yaw_low, yaw_high) = yaw_of(clip);
                 frame.iter().enumerate().any(|(joint, offset)| {
@@ -10665,6 +10682,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         gesture_high
                     };
                     reach[2] = if *offset < 0 { yaw_low } else { yaw_high };
+                    if sent {
+                        reach[1] = roll_over_base(reach[1], f32::from(frame[2]));
+                    }
                     f32::from(offset.unsigned_abs()) > reach[joint]
                 })
             })
@@ -10680,6 +10700,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         } else {
                             "dropped: this lamp's reach is not known (its servos' ranges were not read)"
                         },
+                    ),
+                    Told {
+                        source: playing_by.1,
+                        by: None,
+                    },
+                );
+            }
+        }
+        // A sent move any frame of which, laid over the pose the head is in, would roll it or bow
+        // it past the servo's own window is dropped whole, said, never played held at the window.
+        // (Up, the pitch has its floor, and the base its reach.) A look that moves on while it plays
+        // is held where the goals are made.
+        if let Some((clip, since)) = playing
+            && since == now
+            && crate::moves::is_move(clip)
+        {
+            let head = match carry {
+                Some((_, began, looked)) if began == now => [looked.base[0], looked.base[1]],
+                _ => [written[0], written[1]],
+            };
+            let windows = [0, 1].map(|index: usize| bus.head_window(COMMANDED[index]));
+            if clip.frames.iter().any(|frame| {
+                (0..2).any(|index| {
+                    let goal = i32::from(head[index]) + i32::from(frame[index]);
+                    let (low, high) = windows[index];
+                    goal > i32::from(high) || (index == 1 && goal < i32::from(low))
+                })
+            }) {
+                playing = None;
+                report.gestures_dropped += 1;
+                gesture_fates.push_told(
+                    (
+                        clip.name,
+                        "dropped: past this lamp's reach, its head servo's own window",
                     ),
                     Told {
                         source: playing_by.1,
@@ -11087,6 +11141,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     high: look.against.high,
                     map,
                     lead_most: lead_most_for(clip, standing.as_ref()),
+                    sent: crate::moves::is_move(clip),
                 };
                 match look.walk(&fade, &blend_table, &frame) {
                     None => {}
@@ -11191,6 +11246,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The base's reach for what plays: a sent move's, or the body's own (`yaw_of`).
                 if !posing && let Some((clip, _)) = playing {
                     (reach_low[2], reach_high[2]) = yaw_of(clip);
+                    if crate::moves::is_move(clip) {
+                        let yaw = gesture_wanted[2].clamp(-reach_low[2], reach_high[2]);
+                        reach_low[1] = roll_over_base(reach_low[1], yaw);
+                        reach_high[1] = roll_over_base(reach_high[1], yaw);
+                    }
                 }
                 for (index, now_at) in gesture_now.iter_mut().enumerate() {
                     let wanted = gesture_wanted[index].clamp(-reach_low[index], reach_high[index]);
@@ -12086,7 +12146,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 sum = stop.keep(sum);
             }
-            goals[index] = sum.round().clamp(least, 4_095.0) as u16;
+            // Held to the joint's own window here, where the goal is made: one past it is refused as
+            // it is written, and the whole run ends with the arm let go (a real lamp, 24 Dec).
+            let (low, high) = bus.head_window(COMMANDED[index]);
+            goals[index] = sum
+                .round()
+                .max(least.max(f32::from(low)))
+                .min(f32::from(high)) as u16;
             if index == 0 && leads != leading {
                 leading = leads;
                 let why = match (leads, below, lead) {
