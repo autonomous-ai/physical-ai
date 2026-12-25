@@ -7124,7 +7124,7 @@ là thời hạn duy nhất được tính, dù bị giữ hay không, và quá 
 hỏi tính theo thời hạn của chính mình sẽ hỏi lại sau đó, nên mỗi lần hỏi đều
 được giữ suốt cuộc trò chuyện và tất cả được nói sau nó: một câu nói tám lần
 trong mười phút, trên một chiếc đèn. Vì vậy kỹ năng nào có câu còn giá trị lâu
-hơn mặc định 30 s thì tự nói ra: Stuffy air và Dusty air đặt `expires = "10m"`,
+hơn mặc định 30 s thì tự nói ra: Stuffy air, Dusty air, Room humidity và Room temperature đặt `expires = "10m"`,
 đúng mười phút `wait` của chính chúng.
 pai-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
 có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, `expires` dài nhất, một giờ, cộng

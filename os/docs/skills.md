@@ -1112,8 +1112,8 @@ reads as unsaid. Until 25 Dec 2026 the voice paused that time while it
 held a say, up to an hour. An asker that counts on its own time asks again
 after it, so each ask was kept through the talk and all were said after it:
 one line eight times in ten minutes, on a lamp. So a skill whose line is
-good for longer than the 30 s default says so itself: Stuffy air and Dusty
-air give `expires = "10m"`, the ten minutes of their own `wait`. pai-skills
+good for longer than the 30 s default says so itself: Stuffy air, Dusty
+air, Room humidity and Room temperature give `expires = "10m"`, the ten minutes of their own `wait`. pai-skills
 waits for the voice's own answer as long as the voice may keep a say waiting
 (`SAY_BEGUN_WITHIN`, the longest `expires`, an hour, and 180 s more), and,
 once the say is begun, 180 s a line, as before (`SAY_TIMEOUT`). The

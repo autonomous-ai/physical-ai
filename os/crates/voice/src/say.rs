@@ -6509,21 +6509,28 @@ mod tests {
         talk.voice(Voice::Listening, true, 10 * S);
         let (mut says, ask) = Says::by_hand();
         let mut answers = Vec::new();
-        for second in 20..620 {
+        let mut asks = |second: u64| {
             if (second - 20) % 130 == 0 {
                 let (line, answered) = skills_ask("seen", 120_000, second * S);
                 ask.send(line).unwrap();
                 answers.push(answered);
             }
+        };
+        for second in 20..620 {
+            asks(second);
             assert_eq!(pass(&mut says, &talk, true, 10 * S, second * S), None);
             assert!(says.waiting() <= 1, "{second} s: {} wait", says.waiting());
         }
-        assert_eq!(answers.len(), 5);
+        // Its asker goes on after the talk.
         talk.voice(Voice::Resting, false, 620 * S);
         let said: Vec<_> = (620..760)
-            .filter_map(|second| pass(&mut says, &talk, true, 620 * S, second * S))
+            .filter_map(|second| {
+                asks(second);
+                pass(&mut says, &talk, true, 620 * S, second * S)
+            })
             .collect();
-        assert!(said.len() <= 1, "{said:?}");
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(answers.len(), 6);
         for (n, answered) in answers.iter().enumerate().take(4) {
             assert_eq!(
                 answered.try_iter().collect::<Vec<_>>(),
