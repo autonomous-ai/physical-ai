@@ -8669,8 +8669,11 @@ async fn an_answer_just_given_is_told_before_the_voice_tells_its_line() {
 #[tokio::test]
 async fn an_answer_just_given_goes_with_the_other_last_lines() {
     let (mind, ..) = in_a_room(Room::default(), Some(Went::Did), Vec::new());
-    for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
-        let over_us = crate::clock::now_us().saturating_sub(minutes * 60_000_000);
+    for (whole, minutes, told) in [(true, 5, 1), (true, 11, 0), (false, 11, 0)] {
+        // A computer started a moment ago has no time that long ago to say it at.
+        let Some(over_us) = crate::clock::now_us().checked_sub(minutes * 60_000_000) else {
+            continue;
+        };
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
             began_us: over_us.saturating_sub(2_000_000).max(1),
             over_us,
