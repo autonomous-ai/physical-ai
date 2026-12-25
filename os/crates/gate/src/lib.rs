@@ -21,9 +21,11 @@
 //!   less than [`GateStop::HOLDS`]. So a lamp told to stop stays quiet, and starts
 //!   nothing of its own a few seconds on (the PM's 23:07 on #12464).
 //! - A hearing that couldn't say "stop" from "wait" (`call/verdict`'s
-//!   `unsure`, contract 0.67) is no stop yet: `gate/hold` holds `move` (why
-//!   `maybe_stop`) until the line's words tell, for [`GateStop::HOLDS`] at
-//!   most, so the body is still already if it was one.
+//!   `unsure`, contract 0.67) is no stop yet: `gate/hold` holds `move` and
+//!   `speak` (why `maybe_stop`) until the line is known for what it was, by
+//!   its words or by the model that is asked about them, for
+//!   [`GateStop::HOLDS`] at most. So the lamp is still already if it was one,
+//!   and doesn't begin a remark of its own over it.
 //!
 //! The senses open only on a reading that says open, so the gate never says
 //! open where today's voice would stay muted (contract 0.2). A lamp built
@@ -246,7 +248,10 @@ impl Gate {
             if verdict.unsure {
                 // The line it was heard before the start of.
                 maybe.line.clone_from(&verdict.line);
-            } else if verdict.kind == Some(CallKind::Stop) || maybe.line == verdict.line {
+            } else if verdict.kind == Some(CallKind::Stop)
+                || (maybe.line == verdict.line && (verdict.settled || verdict.called.open))
+            {
+                // One neither settled nor called says only that the model is asked about the line.
                 self.maybe = None;
             }
         }
@@ -358,7 +363,9 @@ impl Gate {
         if self.maybe.as_ref().is_some_and(|maybe| {
             now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
         }) {
-            scopes.push(GateScope::Move.as_str().to_owned());
+            scopes.extend(
+                [GateScope::Move, GateScope::Speak].map(|scope| scope.as_str().to_owned()),
+            );
             why = Some(GateHold::MAYBE_STOP.to_owned());
         }
         GateHold { scopes, why }

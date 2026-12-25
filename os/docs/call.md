@@ -158,11 +158,16 @@ by a model, with the words as backup, and `pai-call` decides.
 - **A hearing that doesn't name its word** (the one-score model can't tell
   "stop" from "wait") is a pause with `unsure` (contract 0.67, the PM's
   rulings at 13:07 and 13:16 on #12464, 23 Dec). The voice goes quiet and
-  `pai-gate` holds the motors at once. The line's words then make it a stop,
-  or end the doubt with one more verdict: a line that asks more is called, and
-  a "wait" gets one with no `kind`, never a second pause. With no words, or one
-  written wrong, the pause stands and the motors' hold ends after 3 s, unless
-  that word is the lamp's name. "Hey Lamp" itself sets the stop model off (4 of
+  `pai-gate` holds the lamp's own moves and words at once. The line's words then make it a stop,
+  or end the doubt with one more verdict: a "wait" gets its settled one, never a second pause.
+  With no words the pause stands, and the hold ends after 3 s.
+  **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
+  they are something else, or they are written wrong. Neither the sound nor the words can tell: the
+  name said by itself scores as high as a stop does. So the model that is asked whom the line was said
+  to is told what the sound was like, and may answer `stop` or `wait` too
+  ([mind.md](mind.md#was-it-said-to-me)). The hold goes on until it has answered. Of a line that
+  didn't sound like a stop, `stop` is no answer.
+  "Hey Lamp" itself sets the stop model off (4 of
   8 calls on a test lamp on 24 December), so a stop word heard up
   to 0.5 s before the name's start is the name itself: the pause is taken back
   as soon as the name is heard, before the words. One heard after that start is
@@ -177,11 +182,13 @@ by a model, with the words as backup, and `pai-call` decides.
   "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
   don't take the pause back.
   Words come after the line, so they don't stop what the lamp began to say
-  since.
+  since. A stop the model heard in the line was asked before that began, so the words that
+  tell it end a remark begun meanwhile too (the test lamp, 26 Dec). Its verdict says when the line
+  ended, and what answers a later line goes on.
   A line that cuts into the lamp's words can come with no turn before its
-  words. A stop the model heard up to 3 s before them is that line's, so one
-  odd word ("Top.") is never answered.
-- **Only `pai-call` turns a pause into a stop,** by the line's words. A stop word
+  words. A stop the model heard up to 3 s before them is that line's, so the model that is
+  asked about one odd word ("Top.") is told of it.
+- **Only `pai-call` turns a pause into a stop,** by the line's words or the model's. A stop word
   that asks nothing, the lamp neither speaking, moving nor running a skill, or
   paused already, is said in the journal.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
