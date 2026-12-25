@@ -14,7 +14,7 @@ use std::{
     collections::VecDeque,
     io,
     path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use tokio::{sync::watch, time::Instant};
@@ -28,6 +28,17 @@ const KEPT: usize = 8;
 /// The most the reader's thread waits for one message before it looks whether
 /// anyone still wants them.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
+
+/// The newest pause, by its request, whose words never went out on
+/// `hearing/line`.
+static UNASKED: LazyLock<watch::Sender<Option<(u64, u64)>>> =
+    LazyLock::new(|| watch::Sender::new(None));
+
+/// The words of `request`'s line at the pause after `until_us` were not said,
+/// so nobody answers: told by who says the lines (`crate::hearing`).
+pub(crate) fn nobody_asked(request: u64, until_us: u64) {
+    UNASKED.send_replace(Some((request, until_us)));
+}
 
 /// `pai-mind`'s answers about the pauses, and whether it runs.
 pub struct PauseAnswers {
@@ -81,7 +92,7 @@ impl PauseAnswers {
 
     /// What `judge` says of the pause after `until_us` in the open line
     /// `request`, once that isn't `told`. Not known when it no longer runs: the
-    /// next one was never asked.
+    /// next one was never asked; nor when the words weren't said to anybody.
     async fn of(
         &self,
         request: u64,
@@ -90,8 +101,10 @@ impl PauseAnswers {
         told: Option<Finished>,
     ) -> Finished {
         let mut came = self.came.subscribe();
+        let mut unasked = UNASKED.subscribe();
         loop {
-            if self.judge().as_deref() != Some(judge) {
+            let nobody = *unasked.borrow_and_update() == Some((request, until_us));
+            if nobody || self.judge().as_deref() != Some(judge) {
                 return Finished::NotKnown;
             }
             if let Some(line) = crate::hearing::opened_line(request)
@@ -103,8 +116,11 @@ impl PauseAnswers {
             {
                 return finished;
             }
-            // Never an error: the sender outlives this.
-            let _ = came.changed().await;
+            // Never an error: the senders outlive this.
+            tokio::select! {
+                _ = came.changed() => {}
+                _ = unasked.changed() => {}
+            }
         }
     }
 }

@@ -294,17 +294,19 @@ impl Hearing {
     /// speech to text has settled of it while it is still being said. The line
     /// is said again with them, not final. Not for a line that is over: its
     /// words whole are on their way ([`Self::words`]). `until_us`: they are all
-    /// that was said, and nothing was since then.
+    /// that was said, and nothing was since then. Such words not said here are
+    /// told as asked of nobody.
     pub fn so_far(&mut self, request: u64, text: &str, until_us: Option<u64>) {
-        if self.shut || self.barred.contains(&request) {
-            return;
-        }
-        let Some(open) = self.open.as_mut().filter(|open| open.request == request) else {
+        let words = within_most(text);
+        let sayable = !self.shut && !self.barred.contains(&request) && !words.is_empty();
+        let open = self.open.as_mut().filter(|open| open.request == request);
+        let Some(open) = open.filter(|_| sayable) else {
+            if let Some(until_us) = until_us {
+                crate::pause_judged::nobody_asked(request, until_us);
+            }
             return;
         };
-        let words = within_most(text);
-        let same = open.so_far.as_deref() == Some(words) && open.until_us == until_us;
-        if words.is_empty() || same {
+        if open.so_far.as_deref() == Some(words) && open.until_us == until_us {
             return;
         }
         open.so_far = Some(words.to_owned());
@@ -1137,12 +1139,26 @@ impl Told {
             .kept
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Words that go unsaid ask nobody about their pause.
+        let unsaid = |of: u64, heard: &Heard| {
+            if let Heard::SoFar(_, Some(until_us)) = heard {
+                crate::pause_judged::nobody_asked(of, *until_us);
+            }
+        };
         // The words of an open line so far are in its newer ones, so they
         // never push out another line's.
-        kept.retain(|(of, heard, _)| *of != request || !matches!(heard, Heard::SoFar(..)));
+        kept.retain(|(of, heard, _)| {
+            let goes = *of == request && matches!(heard, Heard::SoFar(..));
+            if goes {
+                unsaid(*of, heard);
+            }
+            !goes
+        });
         kept.push_back((request, heard, pai_bus::monotonic_us()));
         while kept.len() > PLACED_MOST {
-            kept.pop_front();
+            if let Some((of, heard, _)) = kept.pop_front() {
+                unsaid(of, &heard);
+            }
         }
         drop(kept);
         self.wake();

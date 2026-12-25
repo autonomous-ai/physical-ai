@@ -36,6 +36,30 @@ async fn a_pause_is_answered_by_the_judge_that_was_asked() {
     assert_eq!(last, Finished::NotKnown);
 }
 
+/// Words the hearing doesn't say ask nobody: the line isn't left waiting for
+/// an answer that never comes. Here it has no such line open, and newer words
+/// took the place of the ones the question was with.
+#[tokio::test(start_paused = true)]
+async fn a_pause_whose_words_are_not_said_is_not_known() {
+    let answers = PauseAnswers::default();
+    answers.judge_is(Some("mind-1"));
+    let of = |until_us| {
+        let asked = answers.of(9_352, until_us, "mind-1", None);
+        tokio::time::timeout(Duration::from_millis(1), asked)
+    };
+    assert!(of(7).await.is_err());
+    let mut hearing = crate::hearing::Hearing::new("unasked");
+    hearing.so_far(9_352, "what time is it", None);
+    assert!(of(7).await.is_err());
+    hearing.so_far(9_352, "what time is it", Some(7));
+    assert_eq!(of(7).await, Ok(Finished::NotKnown));
+    assert!(of(8).await.is_err(), "another pause's");
+    crate::hearing::so_far(9_352, "what time is it", Some(8));
+    assert!(of(8).await.is_err(), "still to be said");
+    crate::hearing::so_far(9_352, "what time is it in", None);
+    assert_eq!(of(8).await, Ok(Finished::NotKnown));
+}
+
 /// All words up to the pause are in with the last answer asked for, or with a
 /// final result that listened past it; not with an older pause's answer, nor
 /// with words that may still change.
