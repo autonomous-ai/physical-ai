@@ -59,7 +59,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 19] = [
+    pub const WHYS: [&str; 21] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -84,6 +84,10 @@ impl ActTurn {
         // A timer with the label of one still running: that one goes on.
         "already_set",
         "not_carried",
+        // A person's stop came after it was asked for; and an agent's act for work that `pai-act`
+        // doesn't know, so that nobody can tell.
+        "stopped",
+        "unknown_work",
         // Its asker took it back; and one taken back that neither waits nor
         // is under way.
         "withdrawn",
@@ -290,6 +294,17 @@ impl ActAskReply {
             Some(Self::APP) => from == ActFrom::App,
             Some(Self::BRIDGE) => from == ActFrom::Computer,
             Some(_) => from == ActFrom::Agent,
+        }
+    }
+
+    /// Whether `unit` may ask under the name `source` of a computer: a paired one's is
+    /// `pai-control`'s to give, a developer's program's the bridge's.
+    pub fn may_name(unit: Option<&str>, source: Option<&str>) -> bool {
+        let paired = source.is_some_and(|source| source.starts_with("control:"));
+        match unit {
+            Some(Self::DOOR) => source.is_none() || paired,
+            Some(_) => !paired,
+            None => true,
         }
     }
 

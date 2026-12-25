@@ -2920,6 +2920,17 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// A paired computer's name comes from `pai-control` alone, a developer's program's from the bridge.
+#[test]
+fn a_computers_name_is_its_doors_to_give() {
+    let may = pai_msgs::ActAskReply::may_name;
+    let (control, bridge) = (Some("pai-control.service"), Some("pai-bridge.service"));
+    let (paired, program) = (Some("control:c_1"), Some("skill:my-show#1"));
+    assert!(may(control, paired) && !may(control, program) && may(control, None));
+    assert!(may(bridge, program) && !may(bridge, paired));
+    assert!(may(None, paired) && may(None, program));
+}
+
 /// A skill and a computer name themselves under their own prefix, a computer always. The app needs
 /// no name, and what anyone else says is read by nobody.
 #[test]

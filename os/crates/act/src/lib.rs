@@ -739,7 +739,10 @@ impl Act {
                 return;
             }
         };
-        if !ActAskReply::may_ask(call.caller.unit.as_deref(), request.from) {
+        let unit = call.caller.unit.as_deref();
+        if !ActAskReply::may_ask(unit, request.from)
+            || !ActAskReply::may_name(unit, request.source())
+        {
             self.reply(call, refused("not_allowed"));
             return;
         }
@@ -1494,10 +1497,10 @@ struct Lit {
     until_us: u64,
 }
 
-/// A light sent: the newest of each asker's claims is kept, as the ring keeps it; one given `back`
+/// A light sent: the newest of each asker's is kept, as the ring keeps it; one given `back`
 /// leaves nothing to give back.
 fn lit(lit: &mut Vec<Lit>, asked: Lit, back: bool) {
-    lit.retain(|kept| (&kept.source, kept.priority) != (&asked.source, asked.priority));
+    lit.retain(|kept| kept.source != asked.source);
     if !back {
         lit.push(asked);
     }
@@ -1815,15 +1818,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             said_us,
             instead,
             from,
-            lively,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
                 "asked_at_us": asked_at_us, "from": from});
-            if lively {
-                asked["lively"] = Value::from(true);
-            }
             if let Some(said_us) = said_us {
                 asked["said_us"] = Value::from(said_us);
             }
@@ -3405,14 +3404,23 @@ mod tests {
         let skills = of(Some("skill:tea"), Priority::Skill, &warm);
         let lapsed = Lit {
             until_us: 50,
-            ..of(None, Priority::Idle, &warm)
+            ..of(Some("skill:song"), Priority::Skill, &warm)
         };
-        lit(&mut kept, of(None, Priority::Skill, &warm), false);
+        // The ring keeps one for each asker, whatever its priority: the older has gone there.
+        lit(&mut kept, of(None, Priority::Conversation, &warm), false);
         lit(&mut kept, skills.clone(), false);
         lit(&mut kept, newest.clone(), false);
         lit(&mut kept, lapsed, false);
-        lit(&mut kept, of(None, Priority::Conversation, &warm), false);
-        lit(&mut kept, of(None, Priority::Conversation, &warm), true);
+        lit(
+            &mut kept,
+            of(Some("skill:nap"), Priority::Skill, &warm),
+            false,
+        );
+        lit(
+            &mut kept,
+            of(Some("skill:nap"), Priority::Skill, &warm),
+            true,
+        );
         // Asked at 9: a stop said before that leaves it.
         assert_eq!(still_lit(&mut kept, 9, 60), vec![skills]);
         let back = still_lit(&mut kept, 10, 60);
