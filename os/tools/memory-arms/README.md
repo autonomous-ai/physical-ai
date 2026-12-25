@@ -115,3 +115,6 @@ backed up, and it goes when the bench is over.
 the whole record in the prompt, so no arm had anything to win. Here a fact is said once, in passing, and asked for in other
 words, from two talks together, after a change nobody announced, or by whose it is. Its questions and keys were committed
 before any arm or model had seen them; a key found wrong later is named with the results, and the score is given both ways.
+
+`harder.py OUT 8000 88000` puts eleven months of talk about other people before that month, 96,014 lines in all, and leaves the
+month, the questions and the keys as they are: does a number of lines that was enough for a month hold for a year?

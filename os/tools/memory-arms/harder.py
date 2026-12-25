@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """A harder made-up month, for `bench.py OUT`: one owner, two colleagues, a lamp; nobody in it is real.
 
-    harder.py OUT [LINES]     writes OUT/lines.jsonl and OUT/questions.jsonl (8,000 lines if no number is given), the same each time
+    harder.py OUT [LINES [BEFORE]]     writes OUT/lines.jsonl and OUT/questions.jsonl (8,000 lines if no number is given), the
+                                       same each time; BEFORE: so many lines more, in the eleven months before the month
 
 Each fact is said once, in passing, among small talk that uses the questions' own words for other things. A question asks in
-other words than were said, needs two talks together, follows a change nobody announced, or asks whose a thing is. The keys
-were written with the facts, before any arm or model saw them. It asks nothing about forgetting: the first month does."""
+other words than were said, needs two talks together, follows a change nobody announced, or asks whose a thing is. With
+BEFORE the month, its questions and its keys stay as they are, line for line; what comes before is talk about other people and
+their things, hardly a sentence twice, so only the size of the record changes. The keys were written with the facts, before any arm or
+model saw them. It asks nothing about forgetting: the first month does."""
 import json, os, random, sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -139,6 +142,42 @@ SMALL = ["Can you open {thing}?|Opening it.", "What's {n} times {n}?|One moment.
          "What's a good word for {topic}?|Let me think.", "Where was {thing} again?|On the shared drive.", "Turn down a little.|Done.",
          "The magazine has a page about {topic}.|Read me a line?", "How far is {place}?|Quite far.", "Can {thing} wait until {time}?|I think so."]
 
+# The months before: what others are said to do, have and like. Nobody of the month is among them.
+WHOM = ("Henrik|Paula|Mr. Osei|Greta|Yusuf|Colette|the courier|Bram|Odile|the man from the third floor|Sunniva|Karim|Aunt Vera's friend|Ludo|"
+        "the lady at reception|Fenna|Ravi|the new intern|Marguerite|Pavel|the caretaker|Noor|Emil|the baker's boy|Stellan|Dagny|Hugo|the plumber").split("|")
+KIN = "sister|brother|neighbour|daughter|son|uncle|boss|flatmate|doctor|teacher|cat|dog|grandmother|landlord".split("|")
+DOES = ("is allergic to {a}|gave up {b}|started {b}|sold the {c}|lost the key to the {c}|painted the {c} {d}|bought a {d} {c}|moved to {e}|came back from {e}|"
+        "is getting married in {e}|has a client in {e}|drinks nothing but {a}|can't stand {a}|reads about {b} all night|broke the {c}|named the {c} after a river|"
+        "hurt a knee while {b}|owes somebody money for the {c}|forgot the {c} on the train to {e}|dreams of {b} in {e}|puts {a} in everything|"
+        "won a prize for {b}|wants a {d} {c}|fixed the {c} with tape|took the {c} to {e}").split("|")
+WITH = {"a": "walnuts|shellfish|strawberries|oat milk|coffee|gluten|sesame oil|peppermint|garlic|lemonade|soy|honey|chilli|butter".split("|"),
+        "b": "running|swimming|pottery|the violin|chess|cycling|jazz piano|beekeeping|baking|sailing|knitting|drumming|French|gardening|climbing".split("|"),
+        "c": "bicycle|car|slippers|kitchen wall|boat|umbrella|front door|lamp|suitcase|garden shed|coffee machine|plant|camera|cello|bookshelf".split("|"),
+        "d": "white|green|yellow|second-hand|blue|striped|tiny|black|expensive|purple".split("|"),
+        "e": "Porto|Oslo|Lyon|Ghent|Riga|Naples|Bergen|Lisbon|Krakow|Tallinn|Marseille|Bilbao".split("|")}
+SAYS = ["{x}.", "Did I tell you? {x}.", "{x}, can you believe it?", "I heard that {y}.", "At lunch they said {y}.", "{x}, again."]
+HEARS = ["Oh really?", "I hadn't heard.", "That's something.", "Good for them.", "Poor thing.", "Hm, I see.", "And then?", "How nice."]
+
+
+def before(most, first, dice):
+    """`most` lines of talk about other people, over the 330 days that end the evening before `first`."""
+    slots = [(day, slot) for day in range(1, 331) for slot in range(528 // 15, 1200 // 15)]
+    dice.shuffle(slots)
+    lines = []
+    while len(lines) < most:
+        day, slot = slots.pop()
+        at, who = first + (-day * 1440 + slot * 15) * 60_000, dice.choices((O, T, I), (8, 1, 1))[0]
+        for n in range(dice.randint(2, 6)):
+            does = dice.choice(DOES)
+            for name, words in WITH.items():
+                does = does.replace("{" + name + "}", dice.choice(words))
+            whom = dice.choice(WHOM)
+            one = f"{whom}'s {dice.choice(KIN)} {does}" if dice.random() < 0.7 else f"{whom} {does}"
+            said = dice.choice(SAYS).replace("{x}", one[0].upper() + one[1:]).replace("{y}", one)
+            for late, by, words in ((0, who, said), (6_000, "lamp", dice.choice(HEARS))):
+                lines.append({"at_ms": at + n * 12_000 + late, "who": by, "room": [], "heard": None, "text": words})
+    return [{"id": f"b{n:06}", **line} for n, line in enumerate(sorted(lines, key=lambda line: line["at_ms"]))]
+
 
 def main():
     out, most, dice = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8000, random.Random(SEED)
@@ -169,6 +208,8 @@ def main():
     ask_at = first + (30 * 1440 + 540) * 60_000
     questions = [{"id": f"q{n:03}", "category": kind, "after": lines[-1]["id"], "text": words, "at_ms": ask_at + n * 60_000, "who": who,
                   "rule": {"key": key, "old": old}, "evidence": []} for n, (kind, who, words, key, old) in enumerate(ASKED, 1)]
+    if len(sys.argv) > 3:
+        lines = before(int(sys.argv[3]), first, random.Random(SEED + 1)) + lines
     os.makedirs(out, mode=0o700, exist_ok=True)
     for name, rows in (("lines.jsonl", lines), ("questions.jsonl", questions)):
         with open(os.path.join(out, name), "w", encoding="utf-8") as file:

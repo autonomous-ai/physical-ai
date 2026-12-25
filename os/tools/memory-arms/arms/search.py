@@ -28,7 +28,7 @@ class Meaning:
 
     def __init__(self):
         import numpy
-        self.np, self.lines, self.known = numpy, {}, {}
+        self.np, self.lines, self.known, self.table = numpy, {}, {}, None
 
     def vectors(self, texts):
         ask = urllib.request.Request(EMBED + "/embeddings", json.dumps({"model": os.environ["EMBED_MODEL"], "input": texts}).encode(),
@@ -38,12 +38,14 @@ class Meaning:
         return rows / self.np.linalg.norm(rows, axis=1, keepdims=True)
 
     def load(self, lines):
+        self.table = None
         new = list({told(line).split("] ", 1)[1] for line in lines} - self.known.keys())
         if new:
             self.known.update(zip(new, self.vectors(new)))
         self.lines.update({line["id"]: told(line).split("] ", 1)[1] for line in lines})
 
     def forget(self, ids):
+        self.table = None
         for name in ids:
             self.lines.pop(name, None)
         self.known = {words: self.known[words] for words in set(self.lines.values())}
@@ -53,7 +55,10 @@ class Meaning:
         if not self.lines:
             return []
         ids, asked = list(self.lines), self.vectors([ASKED_AS + words])[0]
-        near = self.np.stack([self.known[self.lines[name]] for name in ids]) @ asked
+        if self.table is None:
+            place = {said: at for at, said in enumerate(self.known)}
+            self.table = self.np.stack(list(self.known.values())), [place[self.lines[name]] for name in ids]
+        near = (self.table[0] @ asked)[self.table[1]]
         return [ids[at] for at in sorted(range(len(ids)), key=lambda at: (-near[at], -at))[:most]]
 
 
