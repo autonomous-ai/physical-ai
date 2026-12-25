@@ -44,7 +44,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
-           "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
+           "made-timers-restarted", "made-due", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4942,6 +4942,114 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+# The stand-in voice says a letter in 70 ms, and a second more for each line (`crates/sim/src/voice.rs`, `silent_time`).
+LETTER_US = 70_000
+SOUND_AFTER_US = 1_000_000
+# How long after the sentence that runs as it falls due its telling may begin, or after it falls due with nothing being said.
+DUE_TOLD_WITHIN_US = 3_000_000
+
+
+def heard_words(messages):
+    """What was heard of the lamp: (begin, end, words, cut) for each time it spoke. A talk is told as it begins on `voice/said`, its end on
+    `voice/line`; an exact line is told on `voice/line` alone, as it begins and, worded, as it is over."""
+    said = [m for m in on(messages, "voice/said") if (m.payload.get("text") or "").strip()]
+    lines = [m for m in on(messages, "voice/line") if (m.payload.get("text") or "").strip()]
+    spoken = []
+    for m in said:
+        whole = m.recv_us + 1_000_000 + LETTER_US * len(m.payload["text"])
+        end = next((line for line in lines if line.payload["text"] == m.payload["text"] and line.recv_us >= m.recv_us), None)
+        cut = end is not None and bool(end.payload.get("cut"))
+        spoken.append((m.recv_us, min(end.recv_us, whole) if cut else whole, m.payload["text"], cut))
+    known = {m.payload["text"] for m in said}
+    for m in lines:
+        if m.payload["text"] not in known:
+            known.add(m.payload["text"])
+            spoken.append((m.recv_us, m.recv_us + 1_000_000 + LETTER_US * len(m.payload["text"]), m.payload["text"], False))
+    return sorted(spoken)
+
+
+def times_heard(spoken, words, since, until):
+    """(begin, end) of each time `words` was heard whole; a talk taken back at a sentence's end may stop up to 0.3 s, four letters, before it by the count."""
+    found = []
+    for begin, end, text, cut in spoken:
+        at = text.lower().find(words.lower().rstrip("."))
+        if at >= 0:
+            first, last = begin + SOUND_AFTER_US + LETTER_US * at, begin + SOUND_AFTER_US + LETTER_US * (at + len(words))
+            if since <= first < until and (not cut or last <= end + 300_000):
+                found.append((first, last))
+    return found
+
+
+def scene_made_due(messages, report, args, requests):
+    """What is due in the middle of a story or a dance is told once, at the end of the sentence that runs then (or within 3 s when none does), and
+    the story or the dance goes on to its end."""
+    spoken, zero = heard_words(messages), None
+    heard = [m for m in on(messages, "voice/heard") if "tell me about" in (m.payload.get("text") or "").lower() or "529 dance" in (m.payload.get("text") or "").lower()]
+    names, dues, works = {}, on(messages, "schedule/due"), on(messages, "tasks/progress")
+    for m in on(messages, "schedule/next"):
+        names.update({item.get("id"): item.get("text") for item in m.payload.get("items") or []})
+    cases = the_cases(report, args)
+    if len(heard) != len(cases):
+        report.check(False, "asked", f"{len(heard)} of {len(cases)} stories or dances asked for were heard")
+    ends = [m for m in on(messages, "robot/outcome")]
+    for number, (case, ask) in enumerate(zip(cases, heard)):
+        wrong, note, since = [], [], ask.recv_us - 14_000_000
+        until = heard[number + 1].recv_us - 14_000_000 if number + 1 < len(heard) else messages[-1].recv_us
+        name = f"{case['kind']} | {case['text']}"
+        if case["kind"].startswith("a job"):
+            due = next((m.recv_us for m in works if since <= m.recv_us < until for work in m.payload.get("tasks") or []
+                        if work.get("goal") == case["text"] and work.get("untold") is not None), None)
+        else:
+            due = next((m.recv_us for m in dues if m.recv_us >= since and names.get((m.payload.get("oldest") or {}).get("id")) == case["text"]), None)
+        if due is None:
+            print(f"NOT A TEST {name}: it never fell due")
+            continue
+        sentences = [(first, last, part) for part in case.get("story") or [] for first, last in times_heard(spoken, part, since, until)]
+        told = times_heard(spoken, case["told"], since, until)
+        if case.get("story"):
+            # By the talk that runs as it is due, whole as it was written: where each of its sentences ends, had it not been cut.
+            talk = next((one for one in spoken if since <= one[0] <= due < one[1] and case["story"][-1].lower().rstrip(".") in one[2].lower()), None)
+            if not talk:
+                print(f"NOT A TEST {name}: it fell due outside the story")
+                continue
+            stops = [talk[0] + SOUND_AFTER_US + LETTER_US * (talk[2].lower().find(part.lower().rstrip(".")) + len(part)) for part in case["story"]]
+            best = next((end for end in stops if end - due >= 1_000_000), stops[-1])
+            place = next((n for n, end in enumerate(stops, 1) if due < end), len(stops))
+            note.append(f"due in sentence {place} of {len(stops)}, told of from {(best - due) / 1e6:.1f} s on")
+            if talk[3]:
+                off = min((talk[1] - end for end in stops), key=abs)
+                if abs(off) > 500_000:
+                    at = next((n for n, end in enumerate(stops, 1) if talk[1] < end), len(stops))
+                    wrong.append(f"cut in the middle of sentence {at}, {(talk[1] - (stops[at - 2] if at > 1 else talk[0] + SOUND_AFTER_US)) / 1e6:.1f} s into it")
+            missing = [n for n, part in enumerate(case["story"], 1) if not any(s[2] == part for s in sentences)]
+            if missing:
+                wrong.append(f"of the story sentence(s) {', '.join(map(str, missing))} were never heard whole")
+            if told:
+                after = {s[2] for s in sentences if s[0] >= told[0][0]}
+                note.append(f"{len(after)} sentence(s) of it after the telling")
+        else:
+            best = due
+            act = next((m for m in ends if since <= ask.recv_us <= m.recv_us < until and "act" in str(m.payload.get("what")) and case["dance"] in str(m.payload.get("what"))), None)
+            began = next((m for m in on(messages, "act/progress") if ask.recv_us <= m.recv_us < until and case["dance"] in str(m.payload.get("what"))), None)
+            if not act or not began or not began.recv_us <= due < act.recv_us:
+                print(f"NOT A TEST {name}: it fell due outside the dance ({began and (began.recv_us - due) / 1e6}, {act and (act.recv_us - due) / 1e6})")
+                continue
+            note.append(f"the dance ended {act.payload.get('outcome')}, {(act.recv_us - due) / 1e6:.1f} s after it was due")
+            if act.payload.get("outcome") != "did":
+                wrong.append(f"the dance ended {act.payload.get('outcome')}, {act.payload.get('why')}")
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        if told:
+            note.insert(0, f"told {(told[0][0] - due) / 1e6:.1f} s after it was due, {(told[0][0] - best) / 1e6:.1f} s after the sentence")
+            if told[0][0] - best > DUE_TOLD_WITHIN_US:
+                wrong.append(f"told {(told[0][0] - best) / 1e6:.1f} s too late")
+            if told[0][0] < due:
+                wrong.append("told before it was due")
+        print(f"CASE {'bad' if wrong else 'ok'} {name}: {'; '.join(wrong + note)}")
+        if wrong:
+            report.check(False, f"case-{number + 1}", "; ".join(wrong))
 
 
 def scene_made_timers(messages, report, args, requests):
