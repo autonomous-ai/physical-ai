@@ -219,7 +219,7 @@ fn main() -> io::Result<()> {
     // The asks: EACH of a kind, their order from the seed.
     let clips = clips(&folder)?;
     let mut asks = Vec::new();
-    for kind in ["bare", "named", "unnamed"] {
+    for kind in ["paused", "named", "unnamed"] {
         let of: Vec<&Clip> = clips.iter().filter(|clip| clip.kind == kind).collect();
         if of.is_empty() {
             return Err(io::Error::other(format!("no {kind} clip")));
@@ -424,6 +424,12 @@ fn main() -> io::Result<()> {
         }
     });
 
+    // The end-of-turn model, as the lamp's unit has it, when it is beside the voice.
+    if bin.join("pai-turn-end").exists() {
+        launch
+            .args
+            .extend(["--endpoint".into(), "smart-turn-fast".into()]);
+    }
     let voice = real_voice::environment(&launch, std::env::vars_os());
     let names = voice.iter().map(|(name, _)| name.to_string_lossy());
     let mut names: Vec<_> = names.filter(|name| name.starts_with("PAI_")).collect();
