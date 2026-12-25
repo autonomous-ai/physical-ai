@@ -191,6 +191,11 @@ before that.
   a person asked for it, or it is the lamp's own remark or a move of the thinking's: these
   wait behind that, each in one place, and a newer one takes the older's (`withdrawn`). The
   thinking's move also waits while a skill that moves the head is under way, between two of its moves too.
+- **The ring is kept by the act a person asked for** (a dance, a light show), from its first light until it is over or
+  gives its light back. A light marked in the lamp's words, an idea of the thinking's, and one asked for in the act's own line or
+  an older one are passed over as `busy`: each would take the one place the ring has for `pai-act`'s light. So is the light for a call
+  the act already answers: a call's light says its line (`args.line`), as attention's turn does. The light for a newer
+  call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
   volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
   (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge

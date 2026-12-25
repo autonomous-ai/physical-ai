@@ -484,6 +484,17 @@ pub struct Turns {
     voice_only: BTreeSet<String>,
     /// The pose held, which takes no turn.
     poses: Poses,
+    /// The act a person asked for that has the ring.
+    lights: Option<Lights>,
+}
+
+/// An act a person asked for has lit the ring: it keeps it until it is over, or gives it back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lights {
+    /// The line it was asked for in.
+    pub line: Option<String>,
+    /// When that ended, where it is known.
+    pub asked_us: Option<u64>,
 }
 
 /// Work for an agent, as `pai-tasks` says it on `tasks/progress`, whoever started it.
@@ -657,6 +668,36 @@ impl Turns {
                 Taken::Waits
             }
         }
+    }
+
+    /// The act a person asked for that has the ring now; none, nobody's.
+    pub fn ring_has(&mut self, lights: Option<Lights>) {
+        self.lights = lights;
+    }
+
+    /// Whether an act a person asked for keeps the ring from `request`: from a mark in the lamp's words, from an idea of its
+    /// own, and from the light for a call the act already answers. What a person asks for since goes, and so does the
+    /// light for a newer call, as the head's turn to it does ([`Self::answered_by`]).
+    fn ring_is_kept(&self, request: &ActRequest) -> bool {
+        let Some(lights) =
+            (self.lights.as_ref()).filter(|_| request.action.kind == ActionKind::Light)
+        else {
+            return false;
+        };
+        let since = |line: Option<&str>, ended: Option<u64>| {
+            let older = ended
+                .zip(lights.asked_us)
+                .is_some_and(|(its, was)| its <= was);
+            line != lights.line.as_deref() && !older
+        };
+        if request.answers_a_call() {
+            let line = request.action.args.get("line").and_then(Value::as_str);
+            return !since(line, line.and_then(|line| found(&self.lines_ended, line)));
+        }
+        let theirs = request.phrase().is_none() && by_a_person(request);
+        matches!(request.from, ActFrom::Talk | ActFrom::Thought)
+            && !request.owed()
+            && !(theirs && since(heard_line(request).as_deref(), self.line_us(request)))
     }
 
     /// `line` ended at `at_us`.
@@ -856,6 +897,9 @@ impl Turns {
     fn give(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
         let action = &request.action;
         let Some(device) = device_of(action.kind) else {
+            if self.ring_is_kept(request) {
+                return Taken::Passed("busy");
+            }
             return match self.ask(request, now_us) {
                 Some(ask) => Taken::Given(ask),
                 None => Taken::Passed("empty"),
@@ -1381,7 +1425,10 @@ impl Turns {
         let kind = request.action.kind;
         if kind == ActionKind::Light {
             let seen = self.seen.contains(&request.id);
-            return seen.then(|| Taken::Renewed(self.ask(request, now_us)));
+            return seen.then(|| match self.ring_is_kept(request) {
+                true => Taken::Passed("seen"),
+                false => Taken::Renewed(self.ask(request, now_us)),
+            });
         }
         let device = device_of(kind)?;
         if request.pose().is_some() {
@@ -2312,7 +2359,7 @@ fn heard_in(request: &ActRequest) -> Option<&str> {
 }
 
 /// The person's line a request came from, by whichever name it gives it.
-fn heard_line(request: &ActRequest) -> Option<String> {
+pub(crate) fn heard_line(request: &ActRequest) -> Option<String> {
     let line = request.action.answers.as_ref();
     line.or(request.asked_by.as_ref()).cloned()
 }
@@ -2337,7 +2384,7 @@ fn settled(
 
 /// Whether a person asked for it: it names the line, the touch or the app's
 /// ask it came from, or it's the talk that answers a line.
-fn by_a_person(request: &ActRequest) -> bool {
+pub(crate) fn by_a_person(request: &ActRequest) -> bool {
     request.asked_by.is_some() || request.action.answers.is_some()
 }
 
