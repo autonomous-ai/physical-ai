@@ -10,8 +10,8 @@ use crate::{BEGINS_WITHIN, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, ne
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
-    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HearingLine, MindHearRequest, TalkPiece,
-    Went,
+    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine, MindHearRequest,
+    TalkPiece, Went,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -35,11 +35,15 @@ pub fn ours(verdict: &CallVerdict) -> Option<&str> {
 
 /// A heard line, with what its settled `verdict` says of it; none for one with no words.
 pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
+    line_with(heard, verdict.called.why, Some(verdict.into()))
+}
+
+fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -> Option<Line> {
     let words = heard.words.filter(|words| !words.trim().is_empty())?;
     Some(Line {
         line: heard.line,
         words,
-        why: verdict.called.why,
+        why,
         who: heard.who,
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
@@ -47,7 +51,7 @@ pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
-        was: Some(verdict.into()),
+        was,
     })
 }
 
@@ -77,17 +81,66 @@ pub fn serve(
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
         let sound = mind.senses.heard_sound(&verdict.line);
         let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
-        if let Some(sound) = heard.as_ref().filter(|heard| no_words(heard, &verdict)) {
+        // Answered already, at once ([`serve_harm`]).
+        if heard.as_ref().is_some_and(|heard| heard.harm) {
+            continue;
+        }
+        if let Some(sound) = heard
+            .as_ref()
+            .filter(|heard| cut_an_answer(heard, &verdict))
+        {
             let (line, start_us) = (sound.line.clone(), sound.start_us);
             let was = LineWas::from(&verdict);
             runtime.spawn(async move { mind.hear_no_words(line, start_us, was).await });
             continue;
         }
         let Some(id) = ours(&verdict) else { continue };
+        let read_again = heard
+            .as_ref()
+            .is_some_and(|heard| is_read_again(heard, &verdict));
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
             continue;
         };
+        let line = match read_again {
+            true => mind.unless_its_reading_is_to_come(line),
+            false => Some(line),
+        };
+        if let Some(line) = line {
+            runtime.spawn(async move { mind.hear_aloud(line).await });
+        }
+    }
+    Ok(())
+}
+
+/// Reads `hearing/line` until `stop`, and has `mind` answer at once each line whose words say a
+/// person might harm themselves: whoever it was said to, so `call/verdict` is not waited for.
+pub fn serve_harm(
+    bus: &pai_bus::Bus,
+    mind: Arc<Mind>,
+    runtime: tokio::runtime::Handle,
+    stop: &AtomicBool,
+) -> std::io::Result<()> {
+    const READ_EVERY: Duration = Duration::from_millis(500);
+    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, "mind_harm", HearingLine::TYPE)?;
+    while !stop.load(Ordering::SeqCst) {
+        let heard = match lines.recv(READ_EVERY) {
+            Ok(Some(message)) => message.parse::<HearingLine>().ok(),
+            Ok(None) => None,
+            Err(error) => {
+                eprintln!("pai-mind: hearing/line: {error}");
+                std::thread::sleep(READ_EVERY);
+                None
+            }
+        };
+        let harm = heard.filter(|heard| heard.harm && heard.check().is_ok());
+        let Some(heard) = harm else { continue };
+        // The voice has a turn open for it, as for a line it knows is the lamp's.
+        let why = heard.called.why.unwrap_or(CalledWhy::Window);
+        let Some(line) = line_with(heard, Some(why), None) else {
+            continue;
+        };
+        let mind = Arc::clone(&mind);
         runtime.spawn(async move { mind.hear_aloud(line).await });
     }
     Ok(())
@@ -95,6 +148,7 @@ pub fn serve(
 
 /// Takes the lamp's own notes (`mind/hear`, private, the voice's unit) until `stop`: nobody said
 /// them, so they are on no `hearing/line`. Each is answered as a line is, by a talk under its id.
+/// The end of a line's second reading comes here too, and starts the line that waits for it.
 pub fn serve_notes(
     bus: &pai_bus::Bus,
     mind: Arc<Mind>,
@@ -134,6 +188,13 @@ pub(crate) fn take_notes(
             eprintln!("pai-mind: mind/hear not answered: {error}");
         }
         let Some(note) = note else { continue };
+        if note.again {
+            if let Some(line) = mind.read_again(note) {
+                let mind = Arc::clone(&mind);
+                runtime.spawn(async move { mind.hear_aloud(line).await });
+            }
+            continue;
+        }
         let line = Line {
             line: note.line,
             words: note.words,
@@ -153,10 +214,33 @@ pub(crate) fn take_notes(
     Ok(())
 }
 
-/// Whether `heard` was a sound with no words in it, by `verdict`: over, and no stop or pause.
-fn no_words(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    let words = heard.words.as_deref().unwrap_or_default();
-    heard.r#final && words.trim().is_empty() && verdict.kind.is_none() && !verdict.unsure
+/// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
+/// `verdict` no stop or pause.
+fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
+    heard.cut_answer && verdict.kind.is_none() && !verdict.unsure
+}
+
+/// Whether the voice reads `heard` a second time before it is answered (the speech split): a line of
+/// the first reader's that the voice has a turn open for.
+fn is_read_again(heard: &HearingLine, verdict: &CallVerdict) -> bool {
+    let first = heard.sound.as_ref().and_then(|sound| sound.heard_by) == Some(HeardBy::Parakeet);
+    first && verdict.called.why != Some(CalledWhy::ForMe)
+}
+
+/// Lines whose second reading is still to come, and the newest reading that came before its line.
+#[derive(Default)]
+pub(crate) struct Readings {
+    lines: Vec<Waiting>,
+    early: Option<MindHearRequest>,
+}
+
+/// `line` with the words its second reading brought, if any.
+fn read_better(mut line: Line, read: MindHearRequest) -> Line {
+    line.care |= read.care;
+    if !read.words.trim().is_empty() {
+        line.words = read.words;
+    }
+    line
 }
 
 /// Words the voice took whole: the ask, when, and how long they are.
@@ -236,7 +320,7 @@ impl Mind {
             }
             return None;
         }
-        let (id, start_us) = (line.line.clone(), line.start_us);
+        let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
         self.line_is(&id, LineEnd::Answering);
         self.wait_for_an_answer([Waiting {
             line,
@@ -252,15 +336,25 @@ impl Mind {
             if !self.waits(&id) {
                 return None;
             }
+            // The voice's turn for a note is over as a newer line begins: who asked for it is told
+            // so, and asks again or not. It is never a person's words, to be answered later.
+            if note && start_us < self.newest_start_us() {
+                self.answered(std::slice::from_ref(&id));
+                return None;
+            }
             if start_us < self.newest_start_us() && self.still_answering().await {
                 drop(turn);
                 tokio::time::sleep(LOOK_EVERY).await;
                 continue;
             }
-            let (heard, whole) = self.answer_aloud(self.all_waiting()).await?;
+            let (heard, whole) = self.answer_aloud(self.waiting_with(&id, note)).await?;
             // Ended by a newer line with none of it heard: still to be answered, with that one if it
             // took it along, or after it. Or by a stop said before this line, for an older one.
             if whole || !self.waits(&id) {
+                return Some(heard);
+            }
+            if note {
+                self.answered(std::slice::from_ref(&id));
                 return Some(heard);
             }
         }
@@ -268,15 +362,17 @@ impl Mind {
 
     /// `sound`, begun at `start_us` and with no words, cut the last answer: the model says what is
     /// said now, in the turn the voice keeps open for that sound, and is told what the lamp `was` at
-    /// as it came. Nothing when it cut none; no words when a line was said since, or a stop.
+    /// as it came. No words, which ends that turn, when how much was heard of it is not known, or a
+    /// line was said since, or a stop.
     pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
         let _turn = self.aloud_turn.lock().await;
         self.let_go_of_the_waiting();
-        let cut = self.last_cut.lock().ok()?.clone()?;
-        if cut.unheard || !self.all_waiting().is_empty() || self.stopped_since(start_us) {
+        let cut = self.last_cut.lock().ok().and_then(|cut| cut.clone());
+        let over = !self.all_waiting().is_empty() || self.stopped_since(start_us);
+        let Some(cut) = cut.filter(|cut| !cut.unheard && !over) else {
             self.nothing_to_say(&sound).await;
             return None;
-        }
+        };
         let ids = [sound.clone()];
         let line = Line {
             line: sound,
@@ -304,6 +400,47 @@ impl Mind {
         );
         lines.sort_by_key(|line| line.start_us);
         lines
+    }
+
+    /// What is answered with the line `id`: every line people said that waits, or a note alone.
+    fn waiting_with(&self, id: &str, note: bool) -> Vec<Line> {
+        let mut lines = self.all_waiting();
+        lines.retain(|line| match note {
+            true => line.line == id,
+            false => !line.is_note(),
+        });
+        lines
+    }
+
+    /// `line`, to be answered now, if its second reading is over; else it is kept until that is told
+    /// ([`Self::read_again`]).
+    fn unless_its_reading_is_to_come(&self, line: Line) -> Option<Line> {
+        let mut readings = self.readings.lock().ok()?;
+        if let Some(read) = readings.early.take_if(|read| read.line == line.line) {
+            return Some(read_better(line, read));
+        }
+        readings.lines.push(Waiting {
+            line,
+            at_us: clock::now_us(),
+        });
+        None
+    }
+
+    /// The second reading of a line is over: the line, to be answered now, unless a forget came
+    /// since. None when the line isn't here, as one nobody answers.
+    fn read_again(&self, read: MindHearRequest) -> Option<Line> {
+        let mut readings = self.readings.lock().ok()?;
+        let of = readings
+            .lines
+            .iter()
+            .position(|one| one.line.line == read.line);
+        let Some(of) = of else {
+            readings.early = Some(read);
+            return None;
+        };
+        let one = readings.lines.remove(of);
+        drop(readings);
+        (one.at_us > self.senses.forgot_us()).then(|| read_better(one.line, read))
     }
 
     fn wait_for_an_answer(&self, lines: impl IntoIterator<Item = Waiting>) {

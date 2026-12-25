@@ -215,18 +215,27 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
     }
-    {
+    // Each ends the program when it stops, so that it is started again and no line goes unheard.
+    let notes = {
         let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
             .name("mind-notes".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::aloud::serve_notes(&asks, mind, handle, &stop) {
-                    eprintln!("pai-mind: mind/hear stopped: {error}");
-                }
+                pai_mind::aloud::serve_notes(&asks, mind, handle, &stop)
             })
-            .map_err(|error| format!("mind/hear thread: {error}"))?;
-    }
+            .map_err(|error| format!("mind/hear thread: {error}"))?
+    };
+    let harm = {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-harm".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                pai_mind::aloud::serve_harm(&bus, mind, handle, &stop)
+            })
+            .map_err(|error| format!("hearing/line thread: {error}"))?
+    };
     let hear = {
         let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
@@ -240,13 +249,23 @@ fn run(args: Args) -> Result<(), String> {
     runtime.block_on(async {
         tokio::select! {
             served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
-            ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
-                Ok(Ok(Ok(()))) => Ok(()),
-                Ok(Ok(Err(error))) => Err(format!("call/verdict: {error}")),
-                _ => Err("call/verdict stopped".to_owned()),
-            },
+            ended = over("call/verdict", hear) => ended,
+            ended = over("hearing/line", harm) => ended,
+            ended = over("mind/hear", notes) => ended,
         }
     })
+}
+
+/// The reader of `topic` is over: with its error, or as one that broke.
+async fn over(
+    topic: &str,
+    reader: std::thread::JoinHandle<std::io::Result<()>>,
+) -> Result<(), String> {
+    match tokio::task::spawn_blocking(move || reader.join()).await {
+        Ok(Ok(Ok(()))) => Ok(()),
+        Ok(Ok(Err(error))) => Err(format!("{topic}: {error}")),
+        _ => Err(format!("{topic} stopped")),
+    }
 }
 
 /// Says how the person's own model is, once a second while they have one, for the lamp's health

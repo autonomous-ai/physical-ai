@@ -28,6 +28,13 @@ pub trait Services: Send + Sync + 'static {
         handed_on(Err(net::Error::Protocol("no agent route")))
     }
 
+    /// The second reading of the person's line `request` is over, with its
+    /// `words` or none: the mind, which waits for it, answers the line.
+    /// `care`: those words belong to a care turn.
+    fn read_again(&self, request: u64, words: String, care: bool) {
+        let _ = (request, words, care);
+    }
+
     /// The words of the talk kept as `name`, as they come: for a turn opened
     /// for that talk alone.
     fn agent_talk(&self, _name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -1687,6 +1694,27 @@ impl Services for Net {
                 .boxed()
             }
             _ => handed_on(Err(net::Error::Protocol("no agent route"))),
+        }
+    }
+
+    fn read_again(&self, request: u64, words: String, care: bool) {
+        if let Some(Agent(_, Some(bus), notes)) = self.agent.clone()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            drop(runtime.spawn(async move {
+                // With no line of its own it is answered by nobody.
+                let Some(line) = crate::hearing::line_known(request).await else {
+                    return;
+                };
+                let told = tokio::task::spawn_blocking(move || {
+                    notes.read_again(&bus, line, words, care)
+                });
+                if !matches!(told.await, Ok(Ok(()))) {
+                    eprintln!(
+                        "pai-voice second: request {request}: the mind wasn't told its second reading is over"
+                    );
+                }
+            }));
         }
     }
 

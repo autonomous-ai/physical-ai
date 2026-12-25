@@ -7056,7 +7056,9 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `words` | string (may be absent) | — | What was said, only once the line is final; absent when no words were heard in it, or a mute or the privacy slide came before it was said. |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded, with the final line. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
-| `care` | boolean (may be absent) | — | Its words say a person might harm themselves (contract 0.121): no reader keeps them, or a note of them, past the moment. |
+| `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
+| `harm` | boolean (may be absent) | — | Its own words say a person might harm themselves (contract 0.153): it is answered at once, whoever it was said to, so no reader waits for `call/verdict`. |
+| `cut_answer` | boolean (may be absent) | — | Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice holds a turn open for what the mind says now. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7080,7 +7082,9 @@ Example values (made up from the type, not from a lamp):
     "early": true
   },
   "opened": "person",
-  "care": true
+  "care": true,
+  "harm": true,
+  "cut_answer": true
 }
 ```
 
@@ -7222,9 +7226,10 @@ Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `line` | string | — | The note's id, the voice's own. |
-| `words` | string | — | — |
+| `line` | string | — | The note's id, the voice's own; with `again`, the heard line's. |
+| `words` | string | — | Empty only with `again`. |
 | `care` | boolean (may be absent) | — | It belongs to a care turn: the mind journals neither it nor its answer (contract 0.121). |
+| `again` | boolean (may be absent) | — | Not a note: the second reading of a person's line is over (the speech split, whose final `hearing/line` says `sound.heard_by` `parakeet`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7232,7 +7237,8 @@ Example values (made up from the type, not from a lamp):
 {
   "line": "example",
   "words": "example",
-  "care": true
+  "care": true,
+  "again": true
 }
 ```
 

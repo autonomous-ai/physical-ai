@@ -187,7 +187,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::LearnNote>(&mut failed, "topics.md learn/notes", r#"{"after": "example", "what": "repeated", "within_ms": 1}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example"}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
-    check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true}"#);
+    check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true, "again": true}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true, "why": "example", "say": "example"}"#);
     check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example"}}"#);
     check::<pai_msgs::MindState>(&mut failed, "topics.md mind/state", r#"{"at_us": 1, "thinking": true, "why": "example", "since_us": 1, "attends": {"step": "example", "to": "person", "since_us": 1, "said_at_us": 1, "seen_at_us": 1, "at": {"x": 0.5, "y": 0.5}}}"#);

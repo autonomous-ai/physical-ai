@@ -1490,9 +1490,49 @@ fn a_line_of_self_harm_says_it_is_one() {
     let care: Vec<_> = lines
         .iter()
         .filter(|line| line.r#final)
-        .map(|line| line.care)
+        .map(|line| (line.care, line.harm))
         .collect();
-    assert_eq!(care, [true, true, false], "{lines:?}");
+    let (harm, none) = ((true, true), (false, false));
+    assert_eq!(care, [harm, harm, none], "{lines:?}");
+}
+
+/// What the voice itself takes a line for is what the line says: "who can I
+/// call?" soon after words of harm belongs to that care turn, though it says no
+/// harm, and the lamp's own care line heard back is neither.
+#[test]
+fn a_line_says_of_care_what_the_voice_takes_it_for() {
+    use crate::care_line::{Care, CareLines};
+    let care = Care::new(CareLines::shipped(), None, "en");
+    let now = std::time::Instant::now();
+    let asks = "who can I call?";
+    let own = care.line();
+    let before = care.of_words(asks, now);
+    care.mark(now, false);
+    care.said(&own, now);
+    let told = [
+        (
+            78_201,
+            "I wish I was dead",
+            care.of_words("I wish I was dead", now),
+        ),
+        (78_202, asks, care.of_words(asks, now)),
+        (78_203, own.as_str(), care.of_words(&own, now)),
+        (78_204, asks, before),
+    ];
+    let mut hearing = Hearing::new("w");
+    for (at, (request, words, heard)) in (1..).zip(told) {
+        super::care(request, heard);
+        hearing.activity(&activity(request, true, at * S), at * S);
+        hearing.words(request, words, at * S + 1);
+    }
+    let (_, lines) = hearing.take();
+    let said: Vec<_> = lines
+        .iter()
+        .filter(|line| line.r#final)
+        .map(|line| (line.care, line.harm))
+        .collect();
+    let (harm, turn, none) = ((true, true), (true, false), (false, false));
+    assert_eq!(said, [harm, turn, none, none]);
 }
 
 /// The rest ends with what comes and never with a look at the clock: words
@@ -1561,6 +1601,8 @@ fn when_a_line_began_is_known_by_its_id() {
         sound: None,
         opened: None,
         care: false,
+        harm: false,
+        cut_answer: false,
     };
     let id = format!("began{}-line-1", std::process::id());
     assert_eq!(began(&id), None);

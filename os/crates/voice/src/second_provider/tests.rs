@@ -80,6 +80,8 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    /// Each second reading told to the mind, and whether it is of a care turn.
+    read_again: Mutex<Vec<(u64, String, bool)>>,
     /// What each line handed to the mind said was cut before it.
     cuts: Mutex<Vec<Option<(u64, u32)>>>,
     /// Whether each was told that none of that answer was played.
@@ -353,6 +355,10 @@ impl Services for Script {
 
     fn splits(&self) -> bool {
         self.splits
+    }
+
+    fn read_again(&self, request: u64, words: String, care: bool) {
+        self.read_again.lock().unwrap().push((request, words, care));
     }
 
     fn listen_as(
@@ -19321,6 +19327,9 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         vec![Message::user("What's the weather?".to_owned())],
         "the mind is asked with Nova's words"
     );
+    let told = |script: &Script| script.read_again.lock().unwrap().clone();
+    let better = (1, "What's the weather?".to_owned(), false);
+    assert_eq!(told(&script), [better], "told once, though the turn ends");
 
     let script = Arc::new(Script {
         agent_route: true,
@@ -19347,6 +19356,63 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         script.asked.lock().unwrap()[0],
         vec![Message::user("And tomorrow?".to_owned())]
     );
+    assert_eq!(told(&script), [], "none is made, so none is waited for");
+    // A turn that ends before its line is read again says so: the mind waits
+    // for it.
+    drop(ReadingOwed {
+        shared: engine.shared.clone(),
+        request: 9,
+        told: false,
+    });
+    assert_eq!(told(&script), [(9, String::new(), false)]);
+}
+
+/// The sound with no words that cut the mind's answer says on its line that it
+/// did, as its turn waits for what the mind says now; the noise after it, and a
+/// line with words, don't.
+#[tokio::test]
+async fn only_the_sound_that_cut_the_minds_answer_says_so() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Tell me a story.".to_owned()),
+                Ok(String::new()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    text("Once upon a time. The keeper lit the lamp."),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    // Numbers no other test here has: what a line is told is kept by them.
+    let (story, cut, noise) = (78_110, 78_111, 78_112);
+    engine.submit(start(story));
+    engine.submit(audio(story, 1));
+    engine.submit(end(story));
+    turn(&mut engine).await;
+    let first = first_piece_sent(&mut engine, story).await;
+    engine.submit(start_cutting(cut, story, first + 1));
+    engine.submit(audio(cut, 1));
+    engine.submit(end(cut));
+    assert_eq!(said_by(&mut engine, cut).await.concat(), "");
+    engine.submit(start(noise));
+    engine.submit(audio(noise, 1));
+    engine.submit(end(noise));
+    turn(&mut engine).await;
+    let said = [story, cut, noise].map(crate::hearing::take_cut_answer);
+    assert_eq!(said, [false, true, false]);
+    assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
 /// Under the split a spare socket never makes a room line a conversation's: with one asked for,

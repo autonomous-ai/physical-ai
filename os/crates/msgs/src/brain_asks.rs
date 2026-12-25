@@ -58,15 +58,22 @@ fn service_declaration(type_name: &str) -> Declaration {
 /// `pai-voice`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
 /// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
 /// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
-/// is `line`.
+/// is `line`. The one thing said here of a person's line is its second reading (`again`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearRequest {
-    /// The note's id, the voice's own.
+    /// The note's id, the voice's own; with `again`, the heard line's.
     pub line: String,
+    /// Empty only with `again`.
     pub words: String,
     /// It belongs to a care turn: the mind journals neither it nor its answer (contract 0.121).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Not a note: the second reading of a person's line is over (the speech split, whose final
+    /// `hearing/line` says `sound.heard_by` `parakeet`). `words` are the better ones, or none when it
+    /// brought none, or none was made. Said once for each such line, however its turn ends: the mind
+    /// answers the line then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
 }
 
 impl MindHearRequest {
@@ -85,7 +92,8 @@ impl MindHearRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
-        if self.words.trim().is_empty() || self.words.len() > Self::WORDS_MOST {
+        let none = self.words.trim().is_empty() && !self.again;
+        if none || self.words.len() > Self::WORDS_MOST {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         Ok(())
