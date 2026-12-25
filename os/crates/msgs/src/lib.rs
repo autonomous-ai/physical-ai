@@ -3645,7 +3645,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(action_done_topics())
         .chain(memory_topics())
         .chain(skills_topics().into_iter().chain(changed_topics()))
-        .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())
         .chain(doctor::turn_record_topics())
