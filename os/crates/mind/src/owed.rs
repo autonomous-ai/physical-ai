@@ -13,7 +13,8 @@
 //! - Somebody's next line doesn't make it less due. Words written and not heard at all are said at
 //!   the next ask as they are.
 //! - A line said to the lamp after one said late is told to `pai-schedule`, which has it answered.
-//! - While the lamp is muted or its slide shut (`gate/senses`) it isn't asked, and stays due.
+//! - While the lamp is muted or its slide shut (`gate/senses`) it isn't asked, and stays due. What
+//!   was written before that, or before memory forgot something, is written anew.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
 //!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
 use crate::acts::SCHEDULE_CALL;
@@ -43,10 +44,11 @@ pub(crate) struct Owed {
     plain: bool,
     /// How often it was begun and cut.
     cut: u32,
-    /// What was heard of it each time, where the voice told.
-    heard: Vec<String>,
-    /// Its words as last given to the voice.
+    /// What was heard of it each time, where the voice told, and when that was written.
+    heard: Vec<(u64, String)>,
+    /// Its words as last given to the voice, and when.
     sent: String,
+    sent_us: u64,
     /// What the model last wrote, marks and all, while nobody has heard any of it.
     written: Option<String>,
     /// Heard: only `pai-schedule` is still to be told.
@@ -117,7 +119,8 @@ impl Owed {
             self.cut += 1;
             let heard = end.heard.map(|heard| split(&self.sent, heard).0);
             let heard = heard.filter(|heard| !heard.is_empty());
-            self.heard.extend(heard.map(str::to_owned));
+            self.heard
+                .extend(heard.map(|heard| (self.sent_us, heard.to_owned())));
         }
         // Words the voice wouldn't take may need a link that isn't there: they are written anew, and
         // with no model said in plain ones.
@@ -131,8 +134,20 @@ impl Owed {
     }
 }
 
+impl Owed {
+    /// Memory forgot at `forgot_us`: the model wrote its words with what memory recalled, so those
+    /// from before it go. The person's own words stay `pai-schedule`'s.
+    fn forget(&mut self, forgot_us: u64) {
+        self.heard.retain(|(written_us, _)| *written_us > forgot_us);
+        if self.sent_us <= forgot_us {
+            self.written = None;
+            self.sent.clear();
+        }
+    }
+}
+
 /// What the model is told of one begun and cut `times` times, and `heard` so far.
-fn begun(times: u32, heard: &[String]) -> String {
+fn begun(times: u32, heard: &[(u64, String)]) -> String {
     let often = if times == 1 {
         "once".to_owned()
     } else {
@@ -143,7 +158,7 @@ fn begun(times: u32, heard: &[String]) -> String {
     } else {
         let heard = heard
             .iter()
-            .map(|words| format!("\"{}\"", words.replace('"', "'")));
+            .map(|(_, words)| format!("\"{}\"", words.replace('"', "'")));
         let heard = heard.collect::<Vec<_>>().join(", then ");
         format!("What they heard of it: {heard}.")
     };
@@ -182,8 +197,9 @@ impl Mind {
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) fn owed_wording(&self, id: &str) -> Option<Wording> {
         let away = self.senses.voice_away();
-        let owed = self.owed.lock().ok()?;
-        let owed = owed.as_ref().filter(|owed| owed.request.id == id)?;
+        let mut owed = self.owed.lock().ok()?;
+        let owed = owed.as_mut().filter(|owed| owed.request.id == id)?;
+        owed.forget(self.senses.forgot_us());
         // The model's words need the voice's service; the plain ones are rendered already.
         if owed.plain || away {
             return Some(Wording::Plain(plain(&owed.item)));
@@ -229,6 +245,7 @@ impl Mind {
         {
             owed.written = written.map(str::to_owned);
             sent.clone_into(&mut owed.sent);
+            owed.sent_us = clock::now_us();
         }
     }
 
@@ -261,6 +278,7 @@ impl Mind {
                 cut: 0,
                 heard: Vec::new(),
                 sent: String::new(),
+                sent_us: 0,
                 written: None,
                 said: false,
             };
@@ -275,6 +293,7 @@ impl Mind {
             *owed = Some(one);
         }
         let Some(one) = owed.as_mut() else { return };
+        one.forget(self.senses.forgot_us());
         if !one.said {
             let ask = one.request.id.clone();
             let end = self.actors.outcome(&ask, Instant::now());
@@ -289,6 +308,9 @@ impl Mind {
             self.heard(due, &one.request.id);
         } else if self.senses.open() {
             self.actors.request(&one.request);
+        } else {
+            // Said when the lamp opens again, maybe hours later: worded then.
+            one.written = None;
         }
     }
 
@@ -376,6 +398,7 @@ mod tests {
         shut: AtomicBool,
         /// The voice's service can't be reached.
         away: AtomicBool,
+        forgot_us: AtomicU64,
         asked: Mutex<Vec<ActRequest>>,
         /// What `pai-schedule` was told.
         told: Mutex<Vec<Value>>,
@@ -397,6 +420,9 @@ mod tests {
         }
         fn open(&self) -> bool {
             !self.0.shut.load(Ordering::SeqCst)
+        }
+        fn forgot_us(&self) -> u64 {
+            self.0.forgot_us.load(Ordering::SeqCst)
         }
         fn voice_away(&self) -> bool {
             self.0.away.load(Ordering::SeqCst)
@@ -699,6 +725,40 @@ mod tests {
             assert!(worded(&mind, &next).await.said);
             assert_eq!(room.said.lock().unwrap()[..], ["Time to call Ana."; 2]);
             assert_eq!(model.asked().len(), asked, "{why}");
+        }
+    }
+
+    /// Its words were written with what memory recalled: after a forget, or once the lamp was shut,
+    /// the model writes them anew, and isn't told what was heard before the forget.
+    #[tokio::test]
+    async fn after_a_forget_or_a_mute_its_words_are_written_anew() {
+        for (forget, end) in [
+            (true, (Went::Dropped, Some("expired"))),
+            (true, (Went::Cut, Some("user_interrupted"))),
+            (false, (Went::Dropped, Some("expired"))),
+        ] {
+            let words = || Turn::says(&["Time to call Ana, whom you miss."]);
+            let (room, mind, model) = lamp(vec![words(), words()]);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            *room.heard.lock().unwrap() = Some(if end.0 == Went::Cut { 12 } else { 0 });
+            *room.end.lock().unwrap() = Some(end);
+            mind.due(&one(1));
+            if forget {
+                room.forgot_us.store(clock::now_us(), Ordering::SeqCst);
+            } else {
+                room.shut.store(true, Ordering::SeqCst);
+                mind.due(&one(1));
+                room.shut.store(false, Ordering::SeqCst);
+            }
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(next.id, first.id);
+            assert!(worded(&mind, &next).await.said);
+            let asked = model.asked();
+            assert_eq!(asked.len(), 2, "{end:?}");
+            let told = asked[1].messages.last().unwrap().to_string();
+            assert!(!told.contains("What they heard of it"), "{told}");
         }
     }
 
