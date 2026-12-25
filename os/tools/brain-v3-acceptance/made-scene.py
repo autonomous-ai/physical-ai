@@ -124,7 +124,8 @@ def arrivals(draw):
             continue
         arrival += 1
         gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
-        events += [(now, "leave"), (now + gone, comes())]
+        # The eyes give a face they lost for longer than 1.5 s a new number, whoever it is.
+        events += [(now, "leave"), (now + gone, "face new"), (now + gone, comes())]
         cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
         now += gone
     events.append((now + 14, "end"))

@@ -2566,7 +2566,7 @@ def made_arrivals_test():
     cases = [{"arrival": 1, "what": "walks in"}, {"arrival": 2, "what": "lost and found", "gone_s": 10},
              {"arrival": 2, "what": "somebody else", "stays_s": 12}, {"arrival": 3, "what": "comes back", "gone_s": 95}]
 
-    def run(arrived=(5.2, 165.2), found="f1", beside="f1", focus=(5.4, 165.4), more=(), second=(41.0,), given=cases):
+    def run(arrived=(5.2, 165.2), found="f1", beside="f1", focus=(5.4, 165.4), more=(), second=(41.0,), given=cases, lamp_until=180):
         r = Recording().world(4.0)
         for n in range(5, 180):
             name = "scene1" if n < 20 else "scene2" if 30 <= n < 70 else "scene3" if n >= 165 else None
@@ -2574,7 +2574,8 @@ def made_arrivals_test():
             r.add(float(n), "humans/faces/tracked", {"faces": [{"id": i} for i in (name, other and "another0") if i]}, source="eyes")
             track = "f1" if n < 20 else "f9" if n >= 165 else beside if other else found
             people = [{"track": track}] if name else []
-            r.add(n + 0.1, "world/state", {"people": people + ([{"track": "another0"}] if other else [])})
+            if n < lamp_until:
+                r.add(n + 0.1, "world/state", {"people": people + ([{"track": "another0"}] if other else [])})
         for at in arrived:
             r.add(at, "world/events", {"kind": "arrived", "at_us": int(at * S)})
         for at in second:
@@ -2598,6 +2599,7 @@ def made_arrivals_test():
     expect("made-arrivals: a loss that is told is bad", run(more=((31.0, "face_came"),)), 1, "CASE bad 2-lost-and-found: told: face_came")
     expect("made-arrivals: the number lost to somebody else is bad", run(beside="f7"), 1, "CASE bad 3-somebody-else: the first one has another number")
     expect("made-arrivals: somebody else never told is bad", run(second=()), 1, "CASE bad 3-somebody-else: told as come 0 time(s)")
+    expect("made-arrivals: a lamp that stopped is told as that", run(lamp_until=100), 1, "CASE bad 4-comes-back: the virtual lamp had stopped by then")
     expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 4, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 5-comes-back: they never came into view")
 
 

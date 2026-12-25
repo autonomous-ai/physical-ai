@@ -4636,6 +4636,9 @@ def scene_made_arrivals(messages, report, args, requests):
             one_case(report, name, ["they never came into view: not played"], "")
             continue
         at = came[case["arrival"] - 1]
+        if not [m for m in states if at <= m.at_us < at + 5_000_000]:
+            one_case(report, name, ["the virtual lamp had stopped by then: not played"], "")
+            continue
         if case["what"] == "somebody else":
             there = [m.at_us for m in looks if m.at_us > at and any(f.get("id") == "another0" for f in m.payload.get("faces") or [])]
             if not there:
