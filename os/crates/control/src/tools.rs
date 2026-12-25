@@ -43,8 +43,9 @@ const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
 /// The longest side of an agent's picture: at this size a model could still
 /// say where a thing is, as the stream's newest picture (`pai-thought`).
 const SEEN_SIDE: u32 = 800;
-/// How long the eyes have to make that picture, as the stream gives them.
-const SEE_WAIT: Duration = Duration::from_millis(500);
+/// How long the eyes have to make that picture: one that took longer is no
+/// picture of now.
+const SEE_WAIT: Duration = camera_glimpse::FRESH;
 /// How often a wait looks up from one topic to the other.
 const LOOK: Duration = Duration::from_millis(20);
 /// What a tool call is told on a door given no bus.
