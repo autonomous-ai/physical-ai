@@ -380,11 +380,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     when it has a tasks part (on lamp-4ace on 19 Oct "ask Codex" came back
     "Next to write").
 
-  **The names of the acts the lamp can do come last** (#12831), read off
-  `act/library` as they are when a line opens, an act added on the lamp too:
-  `music_chill` as "music chill". The name alone, never an act's line, which
-  may hold what a person said. All of these together are at most 49 beside
-  the lamp's name (`key_terms::MOST`), and the ones before the acts stay.
+  **The names of the lamp's acts are not among them** (#12964). All 44 were
+  since 25 Dec, and hid the lamp's own: "Hey Lamp" and one of 11 acts, as the
+  test lamp heard it on 26 Dec, was written with "Lamp" once with them and 7
+  times without, and the acts' own words came out the same but one.
 
   Never the known faces' names. The list of everyone the lamp remembers
   would leave the house with every line, including people who asked only
@@ -1155,8 +1154,33 @@ order is kept. A written turn is the same from the chat on.
   (`pause_judged::nobody_asked`); the coordinator, when the line's session is gone or its
   end was sent already. All in `pause_judged.rs`, but for the detector's part (`activity.rs`).
 
-  **A voice that goes on talking behind them** (a radio) leaves no pause, so nothing is asked and
-  the line ends as before: when that voice stops, or at the longest a line may be.
+  **A voice that goes on talking behind them** (a radio, a television) leaves no pause. When it talked
+  before the lamp's name too, the line ends all the same (`asker_gone.rs`, sound only, nothing on the bus):
+  1. From `name/heard` on, the line's sound is compared with itself: the pieces before the name are the
+     other voice's, the sound from the name on is the asker's. Every half second the newest piece gets a
+     print from a `pai-same-voice` child of its own (beside `PAI_SAME_VOICE_MODEL`, one print at a time).
+  2. Once that piece is more like each piece from before the name than the asker is like any of
+     them, or like the piece, the asker's voice is gone. It is a comparison and has no bar.
+  3. The sound from the name to there is read alone, so none of the radio's words are in it, and `pai-mind` is
+     asked of these words as at a pause, with the time their voice went as `until_us`. After a "no" it is
+     asked once more with the rest of that piece. A "no" to that too, and a whole piece since that has none
+     of that sound and is the other voice's: words after the last end of a sentence are then taken for that
+     voice's, and it is asked of the rest (`whole_sentences`).
+  4. **`yes`**: the line ends with the next block (`basis: "asker_gone"`,
+     `ProviderOutput::AskerFinished`), and its words are the asker's alone. **`no`** or **`not_known`**:
+     it stays open, and ends as it did before. Words of self-harm wait for nobody.
+  5. The voice talks on, and that is the next line. Nobody called the lamp in it, so the answer to the
+     asker waits for none of it: once the answer is there, that line ends (`ProviderOutput::AnswerReady`),
+     and what comes until the answer is said opens the one after. Called in it, the lamp waits as for anybody.
+  6. That voice talked before the lamp did, so it is not cutting in: it neither takes the turn from that
+     answer nor makes the lamp fall silent for it (`others`, `PlaybackMask::others_talk_on`). Calling the
+     lamp takes the turn at once; its button and a touch stop it as ever. **A word without its name does not,
+     "stop" neither, until that answer is over:** as it is said, nothing tells it from the other voice's.
+     After a sound of nobody's, anybody still cuts in.
+
+  It can't be told, and the line ends as before (when that voice stops, or at the longest a line may be):
+  without the lamp's name, when the other voice wasn't in the same line for a piece's length before the
+  name, when a radio changes its speaker just as they stop, or without the same-voice model.
 - **A line that opens by naming a phrase is unfinished too** (#10046, no switch of its own: the product
   owner's yes on #9961). The line's words so far (all its segments: a
   pause of 300 ms or more starts a new one; a result not yet final is

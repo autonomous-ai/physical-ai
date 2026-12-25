@@ -592,7 +592,7 @@ async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
             "face": {"n": 1, "ids": ["f1"]}}]});
         let ana = json!({"people": [{"track": "f1", "ids": ids, "person": ANA,
             "face": {"n": 2, "ids": [own]}}]});
-        *senses.0.lock().unwrap() = ben;
+        *senses.0.lock().unwrap() = ben.clone();
         let bens = Line {
             face: Some("f1".into()),
             ..line("l-1", "I keep bees")
@@ -601,7 +601,8 @@ async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
         journalled(&stage, 1).await;
         *senses.0.lock().unwrap() = ana;
         // He was answered only once she was there.
-        mind.journal(&bens, None, Some(1), "I see.");
+        let his = by_speaker(&bens, Some(&ben));
+        mind.journal(&bens, his, "I see.");
         journalled(&stage, 2).await;
         let anas = Line {
             face: Some(own.into()),
@@ -1457,6 +1458,8 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));
+    // What it is made of comes next, told once, so that it needn't guess when somebody asks.
+    assert!(PERSONA.starts_with(&format!("{CHARACTER}\n{BODY}\nYou answer ")));
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(!speaking.contains("You are "), "no second character");
     for form in ["record", "step", "actions", "label"] {
@@ -10735,8 +10738,10 @@ async fn the_lamp_never_says_it_is_still_here_into_their_words() {
     };
     let turns = (0..3).map(|_| Turn::says(&["I'm here."])).collect();
     let mut lamp = OnABus::new(stage, turns).await;
+    // Longer than the voice's own: on a slow disk one renewed in time comes too late.
+    let turns_last = HearingTurn::declaration().lasting(Duration::from_secs(10));
     let mut out = (lamp.bus)
-        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .publisher_declared(HearingTurn::TOPIC, &turns_last, "voice")
         .unwrap();
     lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
     lamp.asked(1).await;
@@ -12039,6 +12044,81 @@ async fn a_line_with_an_earlier_one_answers_both() {
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
+}
+
+/// Two people's lines with one answer are two lines in memory, each its own speaker's, and the answer
+/// stands with the newest. What nobody was seen saying is nobody's beside a known one's, and one
+/// person's lines, or lines said with no face seen at all, stay one.
+#[tokio::test]
+async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
+    let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
+    let (cat, dog) = ("I have a cat", "I have a dog");
+    let both = "I have a cat\nI have a dog";
+    let cases: [(Option<&str>, Option<&str>, Vec<Value>); 6] = [
+        (
+            Some("f1"),
+            Some("f2"),
+            vec![json!([cat, ana, ""]), json!([dog, ben, "Both!"])],
+        ),
+        (
+            Some("f2"),
+            Some("f1"),
+            vec![json!([cat, ben, ""]), json!([dog, ana, "Both!"])],
+        ),
+        (
+            Some("f1"),
+            None,
+            vec![json!([cat, ana, ""]), json!([dog, null, "Both!"])],
+        ),
+        (
+            None,
+            Some("f1"),
+            vec![json!([cat, null, ""]), json!([dog, ana, "Both!"])],
+        ),
+        (Some("f1"), Some("f1"), vec![json!([both, ana, "Both!"])]),
+        (None, None, vec![json!([both, null, "Both!"])]),
+    ];
+    for (theirs, now, kept) in cases {
+        let mut world = standing();
+        world["people"] = json!([{"track": "f1", "ids": ["f1"], "person": ana, "face": {"n": 1, "ids": ["f1"]}},
+                {"track": "f2", "ids": ["f2"], "person": ben, "face": {"n": 2, "ids": ["f2"]}}]);
+        let stage = Stage::none();
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let model = Scripted::new(vec![Turn::says(&["Both!"])]);
+        let mind = Mind::new(
+            model,
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let line = Line {
+            face: now.map(str::to_owned),
+            earlier: vec![EarlierLine {
+                line: "l-1".into(),
+                words: cat.into(),
+                who: None,
+                face: theirs.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+            }],
+            ..line("l-2", dog)
+        };
+        hear(&mind, line).await;
+        let rows: Vec<Value> = journalled(&stage, kept.len())
+            .await
+            .iter()
+            .map(|row| json!([row["heard"], row[acts::SPEAKER], row["said"]]))
+            .collect();
+        assert_eq!(rows, kept, "{theirs:?} {now:?}");
+    }
 }
 
 /// Who said an earlier line is told by the face, never by the place in the room: one id, or two the

@@ -367,6 +367,31 @@ impl Sayer {
     }
 }
 
+/// The words `line` brought, each speaker's apart, oldest first: an answer to two people is still
+/// two people's lines. Lines one after another are one entry when one face said them, or when no
+/// face was seen saying either: nobody can tell those apart.
+fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
+    let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
+    let mut said: Vec<(Sayer, String)> = Vec::new();
+    for (face, words) in earlier.chain([(&line.face, &line.words)]) {
+        let (by, words) = (Sayer::seen(face.as_deref(), world), words.trim());
+        if words.is_empty() {
+            continue;
+        }
+        match said.last_mut() {
+            Some((before, all))
+                if by.is(before, world) == Some(true)
+                    || (by.face.is_none() && before.face.is_none()) =>
+            {
+                all.push('\n');
+                all.push_str(words);
+            }
+            _ => said.push((by, words.to_owned())),
+        }
+    }
+    said
+}
+
 /// Memory's id of the known person whose face said `line`; none when the lamp can't tell who did.
 /// For asking the lamp's own programs alone: no model is given it.
 fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
@@ -1043,10 +1068,17 @@ const UNTOLD_KEPT: usize = 64;
 /// the stream's is: with no such file the build fails, and a lamp never runs without it.
 pub const CHARACTER: &str = include_str!("../../../deploy/robots/lamp/thought/character.md");
 
-/// Who the lamp is ([`CHARACTER`]), then how it is asked to speak. Short and plain: the voice
-/// says every word of it.
+/// What the lamp is made of: the robot's own file too, as another robot has another body. It is a
+/// fact told, so that the lamp needn't guess when somebody asks. The stream (`pai-thought`) doesn't
+/// read it yet.
+pub const BODY: &str = include_str!("../../../deploy/robots/lamp/thought/body.md");
+
+/// Who the lamp is ([`CHARACTER`]), what it is made of ([`BODY`]), then how it is asked to speak.
+/// Short and plain: the voice says every word of it.
 pub const PERSONA: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    "\n",
+    include_str!("../../../deploy/robots/lamp/thought/body.md"),
     "\n",
     "You answer what was just said to you, out loud, in plain spoken words, the way you would say \
 them across a desk. You talk like a curious kid: short, warm, everyday words, one thought at a \
@@ -1644,9 +1676,12 @@ impl Mind {
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);
+        // Before the world is read: a forget between the two is then one since.
+        let forgot_us = self.senses.forgot_us();
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
+        let said_by = by_speaker(&line, world.as_ref());
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back(LineKept {
@@ -1832,7 +1867,13 @@ impl Mind {
             } else {
                 &answer.text
             };
-            self.journal(&line, self.still_known(&answer), face_n, said);
+            // Nobody found before a forget is told of after it: it may have been of them.
+            let forgot = forgot_us != self.senses.forgot_us();
+            let said_by = said_by.into_iter().map(|(by, words)| match by.person {
+                Some(_) if forgot => (Sayer { person: None, ..by }, words),
+                _ => (by, words),
+            });
+            self.journal(&line, said_by.collect(), said);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -2278,15 +2319,13 @@ impl Mind {
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
-    fn journal(&self, line: &Line, person: Option<String>, face_n: Option<u64>, said: &str) {
-        let heard = line.all_words();
-        let heard = heard.trim();
-        if heard.is_empty() || line.is_note() || line.care {
+    fn journal(&self, line: &Line, said_by: Vec<(Sayer, String)>, said: &str) {
+        if said_by.is_empty() || line.is_note() || line.care {
             return;
         }
         // The time of the clock its lines are heard on, which on the virtual lamp is the scene's.
         let at_unix_ms = clock::wall_ms().unwrap_or(0);
-        let (heard, said) = (heard.to_owned(), said.trim().to_owned());
+        let said = said.trim().to_owned();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let unnamed = self.unnamed.clone();
         tokio::task::spawn_blocking(move || {
@@ -2307,23 +2346,30 @@ impl Mind {
                     Err(why) => eprintln!("pai-mind: earlier lines not told whose: {why}"),
                 }
             }
-            // One whose face was given a name only while the lamp answered is known now.
-            let person = person.or_else(|| person_with(face_n, world.as_ref()));
-            let nobody = person.is_none();
-            let body = journal_line(at_unix_ms, &heard, &said, person);
-            match actors.journal(&new_id("journal"), &body) {
-                Ok(kept) => {
-                    if let (true, Some(face_n), Some(id)) = (nobody, face_n, kept["id"].as_u64()) {
-                        unnamed.push(Unnamed {
-                            face_n,
-                            id,
-                            at: at_unix_ms,
-                            forgot_us,
-                            stay_us,
-                        });
+            let last = said_by.len() - 1;
+            for (n, (by, heard)) in said_by.into_iter().enumerate() {
+                // One whose face was given a name only while the lamp answered is known now.
+                let person = by.person.or_else(|| person_with(by.face_n, world.as_ref()));
+                let nobody = person.is_none();
+                // The one answer is to them all, and stands with the newest.
+                let said = if n == last { said.as_str() } else { "" };
+                let body = journal_line(at_unix_ms, &heard, said, person);
+                match actors.journal(&new_id("journal"), &body) {
+                    Ok(kept) => {
+                        if let (true, Some(face_n), Some(id)) =
+                            (nobody, by.face_n, kept["id"].as_u64())
+                        {
+                            unnamed.push(Unnamed {
+                                face_n,
+                                id,
+                                at: at_unix_ms,
+                                forgot_us,
+                                stay_us,
+                            });
+                        }
                     }
+                    Err(why) => eprintln!("pai-mind: a line not journalled: {why}"),
                 }
-                Err(why) => eprintln!("pai-mind: a line not journalled: {why}"),
             }
         });
     }

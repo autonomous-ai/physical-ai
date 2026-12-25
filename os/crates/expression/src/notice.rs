@@ -275,6 +275,8 @@ pub struct Notice {
     signed: Option<Option<u64>>,
     /// The line that calls it, answered.
     called: Option<String>,
+    /// The newest line that was the lamp's, or may be: what it thinks of.
+    line: Option<String>,
     /// What the ring was last asked for a call.
     named: Option<ActRequest>,
     /// What the ring was last asked while the lamp thinks.
@@ -294,6 +296,13 @@ pub struct Notice {
     /// The lift asked now, until its end: asked once, never renewed.
     lit_until: Option<u64>,
     hearing: Option<Hearing>,
+}
+
+/// `ask`, a light for a call, says the line it is for once there is one: a show asked for in that line is its answer.
+fn for_line(ask: &mut ActRequest, line: Option<&str>) {
+    if let Some(line) = line {
+        ask.action.args.insert("line".to_owned(), line.into());
+    }
 }
 
 /// The point that goes round while the lamp thinks: the face of it that people know.
@@ -330,7 +339,9 @@ impl Notice {
         }
         let Some(ask) = &mut self.thinking else {
             self.named = None;
-            let ask = self.thinking.insert(point(clock_id, now_us));
+            let mut point = point(clock_id, now_us);
+            for_line(&mut point, self.line.as_deref());
+            let ask = self.thinking.insert(point);
             return Some((true, ask.clone()));
         };
         let lifted = (self.named.as_ref()).is_some_and(|lift| now_us < lift.at_us + LOOK_US);
@@ -356,6 +367,10 @@ impl Notice {
             .name
             .filter(|sign| newest.is_some_and(|last| last != Some(*sign)));
         let line = said.call.as_deref();
+        let its = line.or(said.line.as_deref());
+        if let Some(its) = its {
+            self.line = Some(its.to_owned());
+        }
         let calls = line.filter(|line| self.called.as_deref() != Some(*line));
         self.called = line.map(str::to_owned);
         // What it thinks of is a line that is over.
@@ -373,6 +388,7 @@ impl Notice {
             if let Some(now) = &self.named {
                 ask.id.clone_from(&now.id);
             }
+            for_line(&mut ask, its);
             self.named = Some(ask);
             self.lifted_at = Some(now_us);
             return self.named.clone();
@@ -382,6 +398,7 @@ impl Notice {
             return None;
         }
         ask.at_us = now_us;
+        for_line(ask, its);
         Some(ask.clone())
     }
 
@@ -690,6 +707,7 @@ mod tests {
             ask.check().unwrap();
             assert!(ask.answers_a_call() && ask.id == asks[0].1.id);
             assert_eq!(ask.action.args["pattern"]["kind"], "circle");
+            assert_eq!(ask.action.args.get("line"), Some(&"l-1".into()));
         }
         for two in asks.windows(2) {
             assert!(two[1].1.at_us < two[0].1.at_us + LOOK_US, "a gap: {two:?}");

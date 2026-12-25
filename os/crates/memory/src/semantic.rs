@@ -1333,6 +1333,23 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A name is found in the word index whatever letters it is written with, also one whose
+    /// small letters are more than its capital ("İ").
+    #[test]
+    fn a_line_with_a_name_is_found_in_any_spelling_of_letters() {
+        let (mut store, dir) = open("names-letters");
+        store.enable_recall_fused();
+        for name in [
+            "İpek", "Zoë", "Đức", "Łukasz", "Ægir", "Анна", "Ωmega", "Straßer",
+        ] {
+            let line = format!("{name} came along with us");
+            store.remember(&olivia(), NOW, &line).unwrap();
+            assert_eq!(searched(&mut store, &olivia(), name, 1), [line]);
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A meaning search whose one line is no closer than unrelated (0).
     struct Unlike(u64);
 

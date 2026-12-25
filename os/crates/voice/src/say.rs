@@ -2363,6 +2363,15 @@ impl Says {
         (says, LineForTest { request, ..line }, answered)
     }
 
+    /// The mind's talk that answers `line`, whose words the route has.
+    #[cfg(test)]
+    pub(crate) fn talk_for_test(line: &str) -> (Self, LineForTest, mpsc::Receiver<Answer>) {
+        let words = Words::Talk(line.into());
+        let (says, given, answered) = Self::skill_line_for_test(MIND_SKILL, words);
+        let request = Request::for_talk(line.into(), true, None);
+        (says, LineForTest { request, ..given }, answered)
+    }
+
     /// [`Self::skill_line_for_test`] for an exact line rendered already,
     /// with the words it was rendered from, or none for a sound.
     #[cfg(test)]

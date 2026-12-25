@@ -1429,10 +1429,6 @@ pub fn serve(
     // The names the lamp knows, listened for beside the unit's words, with
     // `PAI_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
     crate::second_provider::net::key_terms::start_from_environment(&files.tools);
-    // The names of the acts the lamp can do, as `act/library` says them.
-    if let Some(root) = files.bus_root.as_deref() {
-        crate::second_provider::net::key_terms::follow_acts(root);
-    }
     // The owner's place's names too, with PAI_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
@@ -1765,6 +1761,11 @@ pub fn serve(
                 engine = engine
                     .settling(crate::settled::start(root)?)
                     .judging_pauses(crate::pause_judged::start(root)?);
+                // Whose voice goes on in a line, where the lamp has the prints' model.
+                if let Some(model) = files.same_voice.clone().filter(|_| route.only_voice) {
+                    let prints = crate::same_voice::Prints::beside_voice(model)?;
+                    engine = engine.telling_the_asker_gone(Box::new(prints));
+                }
             }
         }
         engine = engine.hearing(hearing_hook(&lines));
