@@ -8737,6 +8737,114 @@ async fn after_the_first_limit_line_only_a_line_naming_the_lamp_hears_it_again()
     );
 }
 
+/// The same limit met by the mind (contract 0.93), whose lines go another
+/// way (`agent_reply`): said with its time at once to every line let in,
+/// never `turn_lost` over it. Every line goes to the mind, and nothing is
+/// done here in its place.
+#[tokio::test(start_paused = true)]
+async fn the_minds_usage_limit_is_said_with_its_time_to_every_line() {
+    const NAMED: &str = "Lamp, turn the light off.";
+    const UNNAMED: &str = "Turn the light off.";
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let reset = now + 3 * 3_600;
+    let timed = crate::local_time::offset_here()
+        .and_then(|offset| usage_limit::line_at(None, reset, now, offset))
+        .unwrap_or_else(|| DOWN_LINE_LIMIT.to_owned());
+    let answered = || vec![text("It is off."), Ok(ChatEvent::Done)];
+    // Which line it answers is told first, as `mind_ask` does.
+    let limited = |reset| {
+        vec![
+            Ok(ChatEvent::Line("line-1".to_owned())),
+            Err(net::Error::UsageLimit(reset)),
+        ]
+    };
+    let turns = [
+        (UNNAMED, answered()),
+        (UNNAMED, limited(Some(reset))),
+        (UNNAMED, limited(Some(reset))),
+        (NAMED, limited(None)),
+        (UNNAMED, answered()),
+    ];
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            turns
+                .iter()
+                .map(|(words, _)| Ok((*words).to_owned()))
+                .collect(),
+        ),
+        chats: Mutex::new(turns.iter().map(|(_, chat)| chat.clone()).collect()),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.saying_when_down(true).for_limit_language(None);
+    let mut heard = Vec::new();
+    for request in 1..=turns.len() as u64 {
+        // A clip goes out in several packets: one of each is kept.
+        let mut sent = sent_with_down(&mut engine, request).await;
+        sent.dedup();
+        heard.push(sent);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let says = |line: &str| {
+        [
+            format!("audio:{}", line.len()),
+            "down".to_owned(),
+            "failed".to_owned(),
+        ]
+    };
+    assert!(heard[0].contains(&"complete".to_owned()), "{heard:?}");
+    assert_eq!(heard[1], says(&timed), "with its time: {heard:?}");
+    assert_eq!(heard[2], says(&timed), "and again: {heard:?}");
+    assert_eq!(heard[3], says(DOWN_LINE_LIMIT), "no time given: {heard:?}");
+    assert!(heard[4].contains(&"complete".to_owned()), "{heard:?}");
+    assert_eq!(script.asked.lock().unwrap().len(), turns.len());
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+/// A sound with no words cuts a line before the mind has said it is at its
+/// usage limit: the sound's turn says so in the line's place, as it would an
+/// answer, never silence, the limit told to an earlier line or not.
+#[tokio::test]
+async fn the_minds_usage_limit_told_after_a_wordless_cut_is_said_in_the_lines_place() {
+    let limited = || {
+        vec![
+            Ok(ChatEvent::Line("line-1".to_owned())),
+            Err(net::Error::UsageLimit(None)),
+        ]
+    };
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what time is it?".to_owned()),
+                Ok("Lamp, turn the light off.".to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([limited(), limited()].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.saying_when_down(true);
+    let limit = format!("audio:{}", DOWN_LINE_LIMIT.len());
+    assert!(sent_with_down(&mut engine, 1).await.contains(&limit));
+    engine.submit(start(2));
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    until_the_agent_asked(&mut engine, &script, 2).await;
+    engine.retire_through(2);
+    let mut sent = sent_with_down(&mut engine, 3).await;
+    sent.dedup();
+    assert_eq!(sent, [limit, "down".to_owned(), "complete".to_owned()]);
+    assert_eq!(script.asked.lock().unwrap().len(), 2, "never asked again");
+}
+
 /// #7346: the usage-limit line is said in each of the owner's languages,
 /// as the other down lines are.
 #[test]

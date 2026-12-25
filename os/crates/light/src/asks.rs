@@ -297,6 +297,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
         at_us: at_us.max(1),
         took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
         undone: Vec::new(),
+        heard: None,
     };
     outcome.check().is_ok() && outcomes.publisher.publish_json(at_us, &outcome).is_ok()
 }

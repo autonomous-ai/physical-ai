@@ -262,6 +262,44 @@ fn outcome() -> Value {
 }
 
 #[test]
+fn a_talks_outcome_says_how_much_was_heard_and_no_other_does() {
+    let mut value = outcome();
+    value["heard"] = json!(41);
+    let read: RobotOutcome = serde_json::from_value(value).unwrap();
+    assert_eq!((read.heard, read.check()), (Some(41), Ok(())));
+    let other: RobotOutcome = serde_json::from_value(outcome()).unwrap();
+    let written = serde_json::to_value(&other).unwrap();
+    assert!(written.get("heard").is_none());
+}
+
+#[test]
+fn a_talks_piece_is_checked() {
+    let piece = |value: Value| {
+        let read: pai_msgs::TalkPiece = serde_json::from_value(value).unwrap();
+        read.check()
+    };
+    for good in [
+        json!({"talk": "t-1", "n": 1, "text": "Oh, "}),
+        json!({"talk": "t-1", "n": 2, "marks": [{"id": "m-1", "at": 4}], "ended": "whole"}),
+        json!({"talk": "t-1", "n": 1, "ended": "whole"}),
+        json!({"talk": "t-1", "n": 3, "ended": "failed", "why": "usage_limit", "back_at": 9}),
+    ] {
+        assert_eq!(piece(good.clone()), Ok(()), "{good}");
+    }
+    let long = "a".repeat(pai_msgs::TalkPiece::MOST_BYTES + 1);
+    for bad in [
+        json!({"talk": "two words", "n": 1, "text": "a"}),
+        json!({"talk": "t-1", "n": 0, "text": "a"}),
+        json!({"talk": "t-1", "n": 1}),
+        json!({"talk": "t-1", "n": 1, "text": "a", "ended": "cut"}),
+        json!({"talk": "t-1", "n": 1, "text": "a", "why": "usage_limit"}),
+        json!({"talk": "t-1", "n": 1, "text": long}),
+    ] {
+        assert!(piece(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn an_outcome_is_the_contracts_one_event_for_every_actor() {
     let read: RobotOutcome = contract(
         outcome(),
@@ -1219,7 +1257,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
 }
 
 #[test]
-fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
+fn a_stop_is_asked_on_act_request_and_by_the_gate_alone() {
     let stop: GateStop = contract(
         json!({"id": "line-7", "by": "said", "at_us": 9}),
         &["id", "by", "at_us"],
@@ -1248,16 +1286,35 @@ fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
     );
     assert!(stop.fresh(9 + 999_999) && !stop.fresh(9 + 1_000_000));
     assert_eq!(GateStop::WRITERS, GateSenses::WRITERS);
-    let declaration = GateStop::declaration();
-    assert_eq!(
-        (
-            declaration.kind,
-            declaration.period_ms,
-            declaration.lifespan_ms
-        ),
-        (Kind::Latest, None, None)
-    );
-    declared("gate/stop", declaration);
+    // Since 0.151: one message for every reader, the same stop on both sides.
+    for (stop, what, said_us) in [(&stop, "said", 9), (&touch, "touch", 9)] {
+        let asks = stop.asks();
+        assert_eq!(asks.check(), Ok(()));
+        assert_eq!(
+            (asks.action.what.as_str(), asks.said_us),
+            (what, Some(said_us))
+        );
+        assert_eq!(pai_msgs::rank(asks.from), 1);
+        let read = GateStop::of(&asks).expect("a stop");
+        assert_eq!((&read.id, read.by, read.said()), (&stop.id, stop.by, 9));
+        assert!(asks.action.answers.is_none());
+        // Nobody else's, none without its time, and the gate asks nothing else.
+        let mut thought = asks.clone();
+        thought.from = ActFrom::Thought;
+        let mut timeless = asks.clone();
+        timeless.said_us = None;
+        let mut later = asks.clone();
+        later.said_us = Some(10);
+        let mut nod = asks.clone();
+        nod.action.kind = ActionKind::Body;
+        let mut shout = asks.clone();
+        shout.action.what = "shout".into();
+        for wrong in [thought, timeless, later, nod, shout] {
+            assert!(wrong.check().is_err(), "{wrong:?}");
+        }
+    }
+    let gate = GateStop::WRITERS[0];
+    assert!(pai_msgs::ActRequest::WRITERS.contains(&gate));
 }
 
 #[test]
@@ -2991,6 +3048,41 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     let plain = ask("body", serde_json::Value::Null);
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+}
+
+/// Work for the agent: an offer has it whole, a start names the offer's ask, and nothing else has
+/// either.
+#[test]
+fn a_task_offers_its_work_or_starts_what_was_offered() {
+    let ask = |kind: &str, args: serde_json::Value, work: Option<&str>| {
+        let mut ask = serde_json::json!({
+            "id": "d-1-a1", "cause": "l-1", "at_us": 5, "from": "talk",
+            "action": {"kind": kind, "what": "the garden plan", "args": args}
+        });
+        if let Some(work) = work {
+            ask["work"] = work.into();
+        }
+        serde_json::from_value::<pai_msgs::ActRequest>(ask).unwrap()
+    };
+    let none = serde_json::json!({});
+    let long = "plan the garden ".repeat(60);
+    let offer = ask("task", none.clone(), Some(&long));
+    offer.check().unwrap();
+    assert_eq!(offer.work.as_deref(), Some(long.as_str()));
+    ask("task", none.clone(), None).check().unwrap();
+    ask("task", serde_json::json!({"start": "d-0-a1"}), None)
+        .check()
+        .unwrap();
+    for (kind, args, work) in [
+        ("task", serde_json::json!({"start": 4}), None),
+        ("task", serde_json::json!({"start": "two words"}), None),
+        ("talk", none, Some("water the plants")),
+    ] {
+        assert!(
+            ask(kind, args.clone(), work).check().is_err(),
+            "{kind} {args}"
+        );
+    }
 }
 
 /// `world/state`'s `happened`: an entry carries what its kind says and nothing else, its numbers grow, and

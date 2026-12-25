@@ -202,9 +202,7 @@ fn request(
 ) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
     let turn = turn_heard(bus, line.request, now);
-    let id = crate::hearing::line_of(line.request)
-        .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
-        .unwrap_or_else(own_id);
+    let id = named(line.request, turn.as_ref()).unwrap_or_else(own_id);
     let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
@@ -253,6 +251,19 @@ fn request(
         .check()
         .map_err(|_| net::Error::Protocol("line for the mind"))?;
     Ok(request)
+}
+
+fn named(request: u64, turn: Option<&HearingTurn>) -> Option<String> {
+    crate::hearing::line_of(request).or_else(|| turn.map(|turn| turn.line.clone()))
+}
+
+/// The id `hearing/line` has for the voice's line `request`; none for one
+/// that was never on it.
+pub(crate) fn line_heard(bus: &Bus, request: u64) -> Option<String> {
+    named(
+        request,
+        turn_heard(bus, request, pai_bus::monotonic_us()).as_ref(),
+    )
 }
 
 /// The voice's line `request` as `hearing/turn` keeps it, being said or only
@@ -376,6 +387,14 @@ impl Clients {
                 None if heard.elapsed() < net::STALL => {}
                 None => return Err(net::Error::Timeout("mind").into()),
                 Some(AnswerEnd::Whole) => return Ok(()),
+                // Nothing said, as the model's usage limit is reached: told
+                // as a chat service's own, so the lamp says so, and when it
+                // comes back (`agent_reply::say_the_limit`, contract 0.93).
+                Some(_)
+                    if from == 0 && reply.why.as_deref() == Some(MindWordsReply::USAGE_LIMIT) =>
+                {
+                    return Err(net::Error::UsageLimit(reply.back_at).into());
+                }
                 // Nothing said: the mind failed this line, as the door's 502.
                 Some(_) if from == 0 => return Err(net::Error::Status(502).into()),
                 Some(_) => return Err(net::Error::Protocol("incomplete agent reply").into()),

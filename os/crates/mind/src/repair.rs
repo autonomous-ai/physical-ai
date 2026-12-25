@@ -7,7 +7,8 @@
 //!   said for a line, which pai-world ends). One that is `cut` by the person
 //!   ([`cut_by_the_person`]) marks its decision cut.
 //! - The next line within [`CUT_HEARD`] of a cut decision is given [`CUT_NOTE`], once: the person
-//!   may not have heard the rest, and what they say now comes first.
+//!   may not have heard the rest, and what they say now comes first. Once the voice has told how
+//!   much was heard, it is given what was heard and what was not instead ([`crate::held`]).
 //!
 //! Not yet: a `repair` decision of the mind's own when the cut leaves no words in a quiet room
 //! (test 120), and where the words were cut (the voice doesn't tell it on `robot/outcome`).
@@ -120,6 +121,7 @@ mod tests {
             at_us: 1,
             took_ms: 900,
             undone: Vec::new(),
+            heard: None,
         }
     }
 

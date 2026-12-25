@@ -25,6 +25,9 @@ impl Actors for Nothing {
     fn ask(&self, _: Service, _: &str, _: &Value) -> Result<Value, String> {
         Err("not_there".into())
     }
+    fn act(&self, _: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+        Err("not_there".into())
+    }
     fn settings(&self) -> Vec<Value> {
         Vec::new()
     }
@@ -295,6 +298,25 @@ async fn a_stream_dropped_stops_the_minds_answer() {
         assert!(dropped.elapsed() < most, "the mind was not told");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+#[tokio::test]
+async fn the_models_usage_limit_is_told_with_when_it_ends() {
+    let lamp = Lamp::new(vec![
+        Turn::says(&[]).ending(End::UsageLimit(1_794_873_600)),
+        Turn::says(&["hello"]),
+    ]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    let mut limited = ask.send(line(1, "hello"));
+    line_of(&mut limited).await;
+    assert!(matches!(
+        limited.next().await,
+        Some(Err(net::Error::UsageLimit(Some(1_794_873_600))))
+    ));
+    // The next line is asked as any other.
+    let mut back = ask.send(line(2, "hello again"));
+    line_of(&mut back).await;
+    assert!(matches!(back.next().await, Some(Ok(ChatEvent::Text(_)))));
 }
 
 #[tokio::test]
