@@ -7257,13 +7257,10 @@ mod tests {
                 .task,
             Some(10)
         );
-        for line in [r#"{"skill":"x","note":"n","task":10,"expires_in_ms":5}"#] {
-            assert_eq!(
-                parse(line).unwrap_err(),
-                "task goes only with from tasks",
-                "{line}"
-            );
-        }
+        assert_eq!(
+            parse(r#"{"skill":"x","note":"n","task":10,"expires_in_ms":5}"#).unwrap_err(),
+            "task goes only with from tasks"
+        );
         let (mut says, ask) = Says::by_hand();
         let for_task = |task: Option<u64>| {
             let (mut one, answered) = asked("task-news", NORMAL_PRIORITY, 61_000_000);
