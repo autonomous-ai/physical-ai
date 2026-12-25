@@ -31,6 +31,8 @@ macro_rules! eprintln {
     };
 }
 
+#[cfg(test)]
+mod act_stand_in;
 pub mod actions;
 pub mod acts;
 pub mod app_package;

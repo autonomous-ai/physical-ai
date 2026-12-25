@@ -3,7 +3,11 @@
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, ActionKind, StepAction};
 use serde_json::Value;
-use std::{io, time::Duration};
+use std::{
+    io,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 /// The name this program's asks go under.
 const SOURCE: &str = "skills";
@@ -13,16 +17,24 @@ const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pa
 
 /// The action layer, as a skill's run asks it.
 #[derive(Clone)]
-pub struct Acts(Bus);
+pub struct Acts {
+    bus: Bus,
+    /// Callers open and not in a call now. Opening one takes longer than the ask itself, and runs ask
+    /// beside each other, so each takes one from here or opens its own, and leaves it for the next.
+    open: Arc<Mutex<Vec<Client>>>,
+}
 
 impl Acts {
     /// `act/ask` on `bus`. Nothing is made until an ask.
     pub fn on(bus: &Bus) -> Self {
-        Self(bus.clone())
+        Self {
+            bus: bus.clone(),
+            open: Arc::default(),
+        }
     }
 
     fn client(&self) -> io::Result<Client> {
-        let (bus, name, stem) = (&self.0, ActAskReply::SERVICE, ActAskReply::STEM);
+        let (bus, name, stem) = (&self.bus, ActAskReply::SERVICE, ActAskReply::STEM);
         if crate::named_on_bus() {
             Client::new_private_from(bus, name, stem, SOURCE, SERVER)
         } else {
@@ -40,9 +52,22 @@ impl Acts {
         at_us: u64,
         limit: Duration,
     ) -> io::Result<Result<(), String>> {
-        let request = step(run, name, args, at_us);
+        self.ask(&step(run, name, args, at_us), limit)
+    }
+
+    /// `request` asked: taken or waiting for its turn, or why not, in `pai-act`'s short code or the
+    /// part's own words.
+    pub fn ask(&self, request: &ActRequest, limit: Duration) -> io::Result<Result<(), String>> {
         let body = serde_json::json!(request);
-        let reply = self.client()?.call(&request.id, &body, limit)?;
+        let open = || self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let left = open().pop();
+        let mut client = left.map_or_else(|| self.client(), Ok)?;
+        // One whose call failed is closed: the next ask opens a new one.
+        // An ask made again under its id is a call of its own: the service answers a repeated call id
+        // from what it kept, and `pai-act` never hears it.
+        let call_id = pai_ipc::actions_call::call_id("skill");
+        let reply = client.call(&call_id, &body, limit)?;
+        open().push(client);
         let reply: ActAskReply = serde_json::from_value(reply)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         Ok(match reply.why {
@@ -54,19 +79,32 @@ impl Acts {
 
 /// The setting `name` as a step of `run` asks it. Whose wish it is `pai-act` knows by the run.
 fn step(run: Option<&str>, name: &str, args: Value, at_us: u64) -> ActRequest {
+    let id = pai_ipc::actions_call::call_id("skill");
+    act(ActionKind::Call, id, run, name, args, at_us)
+}
+
+/// `what` of `kind` under `id`, as a step of `run` asks it, with its settings.
+pub fn act(
+    kind: ActionKind,
+    id: String,
+    run: Option<&str>,
+    what: &str,
+    args: Value,
+    at_us: u64,
+) -> ActRequest {
     let args = match args {
         Value::Object(args) => args.into_iter().collect(),
         _ => Default::default(),
     };
     ActRequest {
-        id: pai_ipc::actions_call::call_id("skill"),
+        id,
         at_us,
         cause: run.map(str::to_owned),
         asked_by: None,
         from: ActFrom::Skill,
         action: StepAction {
-            kind: ActionKind::Call,
-            what: name.to_owned(),
+            kind,
+            what: what.to_owned(),
             answers: None,
             args,
         },
