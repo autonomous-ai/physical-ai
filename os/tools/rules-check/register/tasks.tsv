@@ -1,1 +1,3 @@
+tasks/hermes_config.rs LOG_NO_WORDS	plumbing	Hermes's log level: its agent.log would hold people's words
+tasks/hermes_config.rs MEMORY_OFF	plumbing	Hermes's own memory switched off: one memory of a person, pai-memory's
 tasks/runtime/bus_tasks.rs ACT_OPS	plumbing	which of pai-tasks' doors pai-act may use; was MIND_OPS
