@@ -130,6 +130,20 @@ fn one_answer_has_all_that_the_topics_keep() {
     assert_eq!(early, MemoryTold::default());
 }
 
+/// Somebody who only asked something of the lamp is on no list memory tells from. Once the talk has
+/// asked for their page, what changes of it is said on their topic.
+#[test]
+fn a_person_the_talk_asked_for_is_followed() {
+    let mut lamp = Lamp::new("follow");
+    lamp.keep(Some(PERSON), "Speak softly.");
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(PERSON), None);
+    lamp.told.follow(PERSON);
+    lamp.tell(NOW);
+    let said = lamp.person(PERSON).unwrap();
+    assert_eq!(said.asked[0].text, "Speak softly.");
+}
+
 #[test]
 fn today_and_the_week_are_said_once_a_change_and_turn_with_the_day() {
     let mut lamp = Lamp::new("days");

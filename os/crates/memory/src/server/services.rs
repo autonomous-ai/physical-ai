@@ -420,6 +420,9 @@ impl Server {
             && request.caller.unit.as_deref() == Some(MIND.unit)
             && let Some(who) = pai_msgs::MemoryTold::asked(&request.body)
         {
+            if let (Some(id), Some(told)) = (&who, self.told.as_mut()) {
+                told.follow(id);
+            }
             let result = match self.pages.as_deref() {
                 Some(pages) => crate::told::now(pages, store, who.as_deref(), clock())
                     .and_then(|told| Ok(serde_json::to_value(told)?))
