@@ -15,6 +15,7 @@ use pai_msgs::{
 };
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -121,9 +122,7 @@ pub fn serve(
             continue;
         }
         let Some(id) = ours(&verdict) else { continue };
-        let read_again = heard
-            .as_ref()
-            .is_some_and(|heard| is_read_again(heard, &verdict));
+        let read_again = heard.as_ref().is_some_and(is_read_again);
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
             mind.drop_begun(id, "no_words");
@@ -261,18 +260,17 @@ fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
     heard.cut_answer && verdict.settled && !asks_for_quiet(verdict) && !verdict.unsure
 }
 
-/// Whether the voice reads `heard` a second time before it is answered (the speech split): a line of
-/// the first reader's that the voice has a turn open for.
-fn is_read_again(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    let first = heard.sound.as_ref().and_then(|sound| sound.heard_by) == Some(HeardBy::Parakeet);
-    first && verdict.called.why != Some(CalledWhy::ForMe)
+/// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
+/// of the first reader's, one the stream took as for the lamp too.
+fn is_read_again(heard: &HearingLine) -> bool {
+    heard.sound.as_ref().and_then(|sound| sound.heard_by) == Some(HeardBy::Parakeet)
 }
 
-/// Lines whose second reading is still to come, and the newest reading that came before its line.
+/// Lines whose second reading is still to come, and the newest readings that came before their line.
 #[derive(Default)]
 pub(crate) struct Readings {
     lines: Vec<Waiting>,
-    early: Option<MindHearRequest>,
+    early: VecDeque<MindHearRequest>,
 }
 
 /// `line` with the words its second reading brought, if any.
@@ -477,7 +475,11 @@ impl Mind {
     /// ([`Self::read_again`]).
     fn unless_its_reading_is_to_come(&self, line: Line) -> Option<Line> {
         let mut readings = self.readings.lock().ok()?;
-        if let Some(read) = readings.early.take_if(|read| read.line == line.line) {
+        let early = readings
+            .early
+            .iter()
+            .position(|read| read.line == line.line);
+        if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             return Some(read_better(line, read));
         }
         readings.lines.push(Waiting {
@@ -496,7 +498,10 @@ impl Mind {
             .iter()
             .position(|one| one.line.line == read.line);
         let Some(of) = of else {
-            readings.early = Some(read);
+            readings.early.push_back(read);
+            while readings.early.len() > crate::LINES_KEPT {
+                readings.early.pop_front();
+            }
             return None;
         };
         let one = readings.lines.remove(of);
