@@ -2567,7 +2567,7 @@ actions = ["set_reminder"]
 #[test]
 fn a_remind_step_is_made_through_the_schedule() {
     // No schedule here, and the actions part is never asked for one.
-    let seen = the_program_with(REMINDS, true, &[], 3, 0, 4);
+    let seen = the_program_with(REMINDS, true, &[], 3, 1, 4);
     assert_eq!(stages(&seen.events).last(), Some(&SkillStage::Done));
     let done = &seen.events[3].why;
     assert!(
