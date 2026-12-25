@@ -31,6 +31,7 @@ use pai_msgs::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     io,
     sync::{
         Arc, Mutex,
@@ -238,8 +239,20 @@ fn speak(
     };
     // The mind's own line, which answers nobody, waits while anyone is heard (`exact_answers` in
     // `crates/voice/src/say.rs`), for as long as it may begin.
+    // What a person asked to be told of, as a due reminder, starts in a pause of the talk
+    // (`starts_in_a_pause`, there).
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
-    let ready = || !own || late() || !someone_talks(&voices.bus);
+    let for_person = (ask.and_then(|ask| ask.claim.as_ref()))
+        .is_some_and(|claim| claim.priority == pai_msgs::Priority::Person);
+    let spoke = Cell::new(Instant::now());
+    let paused = || {
+        if a_face_speaks(&voices.bus) {
+            spoke.set(Instant::now());
+        }
+        spoke.get().elapsed() >= ANSWER_PAUSE
+    };
+    let quiet = || !someone_talks(&voices.bus) || (for_person && paused());
+    let ready = || !own || late() || quiet();
     let Some(_turn) = its_turn(&turn, cancelled, ready) else {
         return not_begun("cancelled", None);
     };
@@ -261,6 +274,19 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
         stopped: Some(why),
         heard,
     }
+}
+
+/// The pause the real voice starts its words for a person in (`ANSWER_PAUSE_US` in
+/// `crates/voice/src/say.rs`).
+const ANSWER_PAUSE: Duration = Duration::from_millis(300);
+
+/// Whether the eyes' newest look has a face that speaks.
+fn a_face_speaks(bus: &Bus) -> bool {
+    (bus.latest("humans/faces/tracked").ok().flatten())
+        .filter(|look| !look.expired)
+        .and_then(|look| look.parse::<Value>().ok())
+        .and_then(|look| look["faces"].as_array().cloned())
+        .is_some_and(|faces| faces.iter().any(|face| face["speaking"] == true))
 }
 
 /// Whether someone is talking, as `world/state` says now; no fresh view is nobody.

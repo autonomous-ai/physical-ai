@@ -386,7 +386,7 @@ impl Mind {
             }
         }
         // The newest: the decision's `also` has the others.
-        let answers = lines.last().map(String::as_str);
+        let to = crate::acts::SaidFor::answering(lines.last().map(String::as_str));
         let mut said = None;
         for n in 1.. {
             while open && ready.is_empty() {
@@ -415,7 +415,7 @@ impl Mind {
                 chars: text.chars().count(),
             };
             let within = Duration::from_millis(crate::moment::ASK_MS);
-            let Ok(goal) = self.say(id, n, text, &[], answers, within).await else {
+            let Ok(goal) = self.say(id, n, text, &[], to, within).await else {
                 // Refused at the first part, nobody heard any of it.
                 return said.or(Some(false));
             };

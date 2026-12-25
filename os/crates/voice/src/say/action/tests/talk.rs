@@ -243,6 +243,8 @@ fn a_talk_at_a_persons_rank_is_known_as_what_a_person_asked_for() {
         lamp.says.poll(pai_ipc::monotonic_us());
         assert!(lamp.says.talk_next());
         assert_eq!(lamp.says.for_person_next(), theirs, "{priority:?}");
+        // It starts in a pause of the talk, as an answer does, and a remark at a second's quiet.
+        assert_eq!(lamp.says.starts_in_a_pause(), theirs, "{priority:?}");
         assert_eq!(lamp.turn_asked("t-1"), Some(false));
     }
 }

@@ -3394,7 +3394,8 @@ impl Says {
     /// And, since 24 Dec, the mind's own lines: they begin within 3 s or
     /// never, so for 45 s after any exchange none could be said (the PM's
     /// 05:42 on #12464: 23 of 39 expired). They still wait for a full second
-    /// with nobody heard.
+    /// with nobody heard, but for what a person asked to be told
+    /// ([`Self::starts_in_a_pause`]).
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
@@ -3404,8 +3405,20 @@ impl Says {
         })
     }
 
-    /// Whether the next exact line is the mind's answer to a person's line,
-    /// which starts in a pause of the room's talk ([`ANSWER_PAUSE_US`]).
+    /// Whether the mind's next words are for a person, and so start in a pause
+    /// of the room's talk ([`ANSWER_PAUSE_US`]): an answer to their line, or
+    /// what they asked to be told of, as a reminder that is due. That one
+    /// waited out a whole talk: due at 0:20, it was said at 1:21, once the
+    /// talk was over (a virtual lamp, 25 Dec).
+    pub fn starts_in_a_pause(&self) -> bool {
+        self.mind_answers()
+            || self.next_exact().is_some_and(|index| {
+                let request = &self.waiting[index].request;
+                request.line.for_person && request.skill == MIND_SKILL
+            })
+    }
+
+    /// Whether the next exact line is the mind's answer to a person's line.
     pub fn mind_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
@@ -4593,7 +4606,8 @@ pub struct SoundNow {
     /// ready, or speech was heard within the last second.
     pub listening: bool,
     /// As `listening`, but a pause of [`ANSWER_PAUSE_US`] in the speech is
-    /// enough: what the mind's answer to a person waits for.
+    /// enough: what the mind's words for a person wait for
+    /// ([`Says::starts_in_a_pause`]).
     pub talked_over: bool,
     /// The lamp said it would look, and its answer is owed.
     pub reply_owed: bool,
@@ -4610,7 +4624,7 @@ pub struct SoundNow {
     pub conversing: bool,
 }
 
-/// The pause in the room's speech the mind's answer to a person starts in.
+/// The pause in the room's speech the mind's words for a person start in.
 /// Short, as no line may be open either, and a line ends only after its own
 /// longer pause: the second of quiet a say waits for never came while people
 /// talked on, and every answer ran out unsaid (23 Dec, the main test lamp).
