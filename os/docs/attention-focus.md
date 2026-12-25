@@ -149,7 +149,7 @@ aim was:
   for as long as this is said. It ends as `let_go` does. `named_ms` in it says how
   long ago the stream turned to the thing, however often it was placed since: a look
   that came while the lamp rested belonged to then, and the body doesn't make up for it
-  when somebody's voice wakes the lamp (0.243).
+  when somebody's voice wakes the lamp (0.241).
 - **With `"let_go":true`** beside the face, while the stream attends to a thing
   or to nothing (0.143): they are there, and the head isn't to follow them.
   The body still stays up for them, answers their call and turns to them for
