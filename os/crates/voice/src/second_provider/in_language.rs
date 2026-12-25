@@ -109,6 +109,12 @@ impl Services for InLanguage {
     fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
         self.turns().agent_talk(name)
     }
+    fn answer_lost(&self, request: u64, sure: bool) -> BoxFuture<'static, Option<String>> {
+        self.turns().answer_lost(request, sure)
+    }
+    fn answer_waits(&self) -> BoxFuture<'static, ()> {
+        self.turns().answer_waits()
+    }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.settled().0.listen()
     }
@@ -216,6 +222,39 @@ mod tests {
     async fn say(services: &dyn Services, text: &str) {
         let mut speech = services.speak(text.into());
         while speech.next().await.is_some() {}
+    }
+
+    /// What the mind's answers do is passed on: that words of one wait to be
+    /// said, and that there is none to a line, as no mind runs.
+    #[tokio::test]
+    async fn an_answer_that_waits_and_one_that_is_lost_are_told() {
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir_all(&root).unwrap();
+        let config = config_at(
+            "answers-told",
+            KEY,
+            "http://127.0.0.1:9",
+            "ws://127.0.0.1:9",
+        );
+        let net = Net::new(config).unwrap();
+        let net = net.asking_the_mind_on(Some(&root)).unwrap();
+        let services = InLanguage::asking(net, Chosen::default(), Chosen::default, || {
+            unreachable!("nothing else is chosen")
+        });
+        let told = async |future: BoxFuture<'static, ()>| {
+            tokio::time::timeout(Duration::from_secs(5), future).await
+        };
+        let mut waits = services.answer_waits();
+        assert!(futures_util::FutureExt::now_or_never(&mut waits).is_none());
+
+        crate::hearing::line_is(9_970, Some("in-language-line"));
+        let lost = services.answer_lost(9_970, false);
+        let lost = tokio::time::timeout(Duration::from_secs(5), lost).await;
+        assert_eq!(lost.unwrap().as_deref(), Some("in-language-line"));
+
+        services.turns().words_come("d-1", "h-1.2-3");
+        told(waits).await.expect("words of an answer wait");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The language each listener opened at `stub` asked for, in turn.
