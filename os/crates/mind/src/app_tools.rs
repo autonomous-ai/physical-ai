@@ -7,7 +7,7 @@
 //! running nothing is offered.
 //!
 //! What an app says is data. Its title, its tools' descriptions and its answers are tidied and
-//! told in a frame that names the app, and the round that words an answer is given no functions,
+//! told in a frame that names the app, and every round from its answer on is given no functions,
 //! so an answer can never make a call. Nothing of a call or its answer is logged but the app, the
 //! tool and how it went.
 use pai_bus::{Bus, Publisher};

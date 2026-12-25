@@ -1591,6 +1591,51 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     );
 }
 
+/// A service that hands a call on as text: the words before it are the answer's, and it has failed.
+#[tokio::test]
+async fn a_call_the_service_hands_on_as_text_is_never_words() {
+    use crate::model::{CALL_AS_WORDS, ChatModel, Model, Piece, Route};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        let _ = stream.read(&mut request).await.unwrap();
+        let mut body = String::new();
+        for text in [
+            "One moment. <",
+            "｜DSML｜invoke name=\"cancel_reminder\">",
+            "399",
+        ] {
+            let chunk = json!({"choices": [{"delta": {"content": text}}]});
+            body.push_str(&format!("data: {chunk}\n\n"));
+        }
+        body.push_str("data: [DONE]\n\n");
+        let head =
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+        let _ = stream.write_all((head.to_owned() + &body).as_bytes()).await;
+    });
+    let route = Route {
+        url: format!("http://{address}/v1/chat/completions"),
+        model: MODEL_NAME.into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let model = ChatModel::new(route, "local").unwrap();
+    let mut pieces = model.ask(crate::model::Ask::line("be brief", "cancel it", vec![]));
+    let mut came = Vec::new();
+    while let Some(piece) = pieces.recv().await {
+        came.push(piece);
+    }
+    assert_eq!(
+        came,
+        [
+            Piece::Text("One moment. ".into()),
+            Piece::Failed(CALL_AS_WORDS.into())
+        ]
+    );
+}
+
 #[test]
 fn the_stream_reads_words_the_end_and_a_stop() {
     use crate::model::{Piece, data_piece};
@@ -2074,7 +2119,11 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     // Its first words came after the act: said once, whole.
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
     let asked = model.asked();
-    assert_eq!(asked.len(), 2, "one round to act, one to word it");
+    assert_eq!(
+        asked.len(),
+        2,
+        "one round to act, one that calls nothing more"
+    );
     assert_eq!(
         asked[0].tools,
         [
@@ -2094,10 +2143,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             see::NAME
         ]
     );
-    assert!(
-        asked[1].tools.is_empty(),
-        "the second round only words what happened"
-    );
+    assert_eq!(asked[1].tools, asked[0].tools, "it may call again");
     let told = asked[1].messages.last().unwrap();
     assert_eq!(told["role"], "tool");
     assert_eq!(told["tool_call_id"], "call-0");
@@ -3298,24 +3344,151 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
 }
 
 #[tokio::test]
-async fn an_act_with_nothing_said_is_quiet_as_acted_and_the_second_round_never_acts() {
+async fn an_act_with_nothing_said_is_quiet_as_acted() {
     let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
-            // Calls in the second round are passed over: it has no functions.
-            Turn::says(&[]).calling("run_skill", json!({"skill": "again"})),
+            Turn::says(&[]),
         ],
         stage,
     );
     let (decision, _) = hear(&mind, line("l-23", "dance")).await;
-    assert_eq!(stage.asked().len(), 1);
-    assert_eq!(model.asked().len(), 2);
+    assert_eq!((stage.asked().len(), model.asked().len()), (1, 2));
     assert_eq!(decision.quiet.as_deref(), Some(quiet::ACTED));
     assert_eq!(
         decision.acts,
         [Act::new("skills", "run", Some("dance".into()))]
     );
+}
+
+/// A lamp whose settings may be changed, with this script.
+fn stepping(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>, Arc<Stage>) {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(
+        ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"volume": 40}})),
+    )
+    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
+    acting(turns, stage)
+}
+
+fn louder_asked() -> Value {
+    json!({"name": "volume", "value": "louder"})
+}
+
+/// "Cancel the timer" takes two steps: what is there is read, then one is let go. With no functions
+/// left after the first, the model wrote the call as words, and the timer rang (the main test lamp,
+/// 26 Dec). Each round may call, is told all that came before, and its words before are said; no two
+/// asks have one id, so none is told by the outcome of another.
+#[tokio::test]
+async fn each_round_may_call_until_one_calls_nothing() {
+    let (mind, model, _, stage) = stepping(vec![
+        Turn::says(&["Let me see."]).calling(crate::time::THERE, json!({"place": "Europe/Paris"})),
+        Turn::says(&[]).calling("set_setting", quieter_asked()),
+        Turn::says(&[]).calling("set_setting", louder_asked()),
+        Turn::says(&["All done."]),
+    ]);
+    let (decision, out) = hear(&mind, line("l-26", "quieter, then louder")).await;
+    assert_eq!(out, ["Let me see.", " All done."]);
+    let ids: Vec<String> = stage.asked().into_iter().map(|asked| asked.1).collect();
+    let id = |n: usize| format!("{}-a{n}", decision.id);
+    assert_eq!(ids, [id(2), id(3)]);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 4);
+    assert!(asked.iter().all(|ask| ask.tools == asked[0].tools));
+    let told =
+        |ask: &crate::model::Asked| ask.messages.iter().filter(|m| m["role"] == "tool").count();
+    assert_eq!(asked.iter().map(told).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    assert_eq!(decision.acts.len(), 2);
+    assert!(decision.said && decision.quiet.is_none());
+}
+
+/// Two in one round, then a last look: all is done, in order.
+#[tokio::test]
+async fn two_calls_in_a_later_round_are_both_asked() {
+    let (mind, model, _, stage) = stepping(vec![
+        Turn::says(&[]).calling(crate::time::THERE, json!({"place": "Europe/Paris"})),
+        Turn::says(&[])
+            .calling("set_setting", quieter_asked())
+            .calling("set_setting", louder_asked()),
+        Turn::says(&["Both are done."]),
+    ]);
+    let (decision, out) = hear(&mind, line("l-27", "both of them")).await;
+    assert_eq!(out.concat(), "Both are done.");
+    assert_eq!((stage.asked().len(), model.asked().len()), (2, 3));
+    assert_eq!(decision.acts.len(), 2);
+}
+
+/// What couldn't be done is told, and another way is tried.
+#[tokio::test]
+async fn an_act_that_fails_may_be_tried_another_way() {
+    let (mind, model, _, stage) = stepping(vec![
+        Turn::says(&[]).calling(acts::ACT, json!({"name": "fly"})),
+        Turn::says(&["Then so."]).calling("set_setting", quieter_asked()),
+    ]);
+    let (_, out) = hear(&mind, line("l-28", "fly, or be quieter")).await;
+    assert_eq!(out, ["Then so."]);
+    assert_eq!(stage.asked().len(), 1);
+    // Its words went before an act that did it: they are the whole answer.
+    assert_eq!(model.asked().len(), 2);
+    assert_eq!(told_of(&model)[0]["ok"], false);
+}
+
+/// Words of a round before are not those for what a later one did.
+#[tokio::test]
+async fn what_a_later_round_did_is_told_though_words_went_before() {
+    let (mind, model, _, _) = stepping(vec![
+        Turn::says(&["Let me see."]).calling(crate::time::THERE, json!({"place": "Europe/Paris"})),
+        Turn::says(&[]).calling("set_setting", quieter_asked()),
+        Turn::says(&["Quieter now."]),
+    ]);
+    let (_, out) = hear(&mind, line("l-29", "quieter if it is late")).await;
+    assert_eq!(out, ["Let me see.", " Quieter now."]);
+    assert_eq!(model.asked().len(), 3);
+}
+
+/// One that never stops calling is ended, and whoever asked is told that there is no answer.
+#[tokio::test]
+async fn a_model_that_never_stops_calling_is_ended() {
+    let call = || Turn::says(&[]).calling(crate::time::THERE, json!({"place": "Europe/Paris"}));
+    let turns = (0..MOST_ROUNDS + 4).map(|_| call()).collect();
+    let (mind, model, _, _) = stepping(turns);
+    let (decision, out) = hear(&mind, line("l-30", "what time is it")).await;
+    assert!(out.is_empty());
+    assert_eq!(model.asked().len(), MOST_ROUNDS);
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::MODEL_FAILED));
+}
+
+/// A newer line between two steps ends the answer there: what the later ones would have done isn't.
+#[tokio::test]
+async fn a_newer_line_between_two_steps_ends_them() {
+    let (mind, model, _, stage) = stepping(vec![
+        Turn::says(&[])
+            .every(Duration::from_millis(20))
+            .calling(crate::time::THERE, json!({"place": "Europe/Paris"})),
+        Turn::says(&["", "", "", "", ""])
+            .every(Duration::from_millis(100))
+            .calling("set_setting", quieter_asked()),
+        Turn::says(&["Hello."]),
+    ]);
+    let first = tokio::spawn({
+        let mind = mind.clone();
+        async move { hear(&mind, line("l-31", "quieter if it is late")).await }
+    });
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while model.asked().len() < 2 {
+        assert!(std::time::Instant::now() < until, "no second round");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let (_, out) = hear(&mind, line("l-32", "hello")).await;
+    assert_eq!(out.concat(), "Hello.");
+    let (decision, _) = first.await.unwrap();
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::SUPERSEDED));
+    assert!(stage.asked().is_empty());
 }
 
 #[test]
@@ -3797,6 +3970,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         asked_us: 1,
         also: Vec::new(),
         told_acts: None,
+        called: 0,
         first: None,
         rounds: Vec::new(),
         reads: None,
@@ -3818,9 +3992,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
     };
-    let ended = mind
-        .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
-        .await;
+    let ended = mind.answer(0, &line("l-41", "dance"), &mut answer).await;
     assert_eq!(ended, ended::WHOLE);
     assert_eq!(rx.try_recv().unwrap(), "Sure. ");
     let [first, second] = answer.rounds[..] else {
