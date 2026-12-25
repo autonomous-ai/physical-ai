@@ -1,17 +1,17 @@
-import math
 import random
 
 from pai_act.flow import CURL, Flow, breathe
 
 
 def one_light(beat, i):
-    """All but one small light gone, and that one breathes."""
-    k = 0.75 + 0.25 * math.sin(2 * math.pi * beat / 5)
-    return (0.10 * k, 0.45 * k, 1.0 * k) if i in (15, 16, 17) else (0.0, 0.01, 0.04)
+    """The ring nearly dark but for one small warm light."""
+    k = 0.7 + 0.3 * min(1.0, max(0.0, (beat - 7.6) / 1.5))  # brighter as it looks up
+    far = abs(i - 16)
+    return (1.0 * k, 0.62 * k, 0.22 * k) if far <= 1 else (0.0, 0.03, 0.14) if far > 3 else (0.35 * k, 0.24 * k, 0.16 * k)
 
 
 async def lonely(robot, size=1.0, speed=1.0):
-    """Looks far to one side for somebody, and to the other: nobody. It sinks into itself till one small blue light is left, and looks up at you with it."""
+    """Looks far to one side for somebody, and to the other: nobody. It sinks into itself till one small warm light is left, and looks up at you with it."""
     side = random.choice((-1, 1))
     look = {"shoulder": 8, "elbow": 16, "nod": 4}
     down = CURL | {"shoulder": -20, "elbow": -31}

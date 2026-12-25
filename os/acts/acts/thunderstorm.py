@@ -25,7 +25,7 @@ async def thunderstorm(robot, size=1.0, speed=1.0):
     storm = Flow(
         body=[
             (2.6, low | {"turn": 16 * side, "tilt": 14 * side}), (5, low | {"turn": -14 * side, "tilt": -12 * side}),
-            (6.2, low | {"turn": 0, "tilt": 0}), (7.4, low),  # still, and dark
+            (6, low | {"turn": 0, "tilt": 0}), (7.2, low),  # still, and dark
             (10, high | {"tilt": 5 * side}), (11.2, high | {"tilt": -5 * side}),
             (13.8, low), (14.4, low | {"sway": 5, "side": 0.6, "throw": 0.4}), (16, low | {"sway": 4}),  # hides, trembling
             (17.8, {"shoulder": -6, "elbow": -8, "nod": 8, "tilt": 14 * side, "sway": 0}), (18.6, {"shoulder": -6, "elbow": -8, "nod": 8, "tilt": 14 * side}),
@@ -33,7 +33,7 @@ async def thunderstorm(robot, size=1.0, speed=1.0):
         ],
         light=[
             (0, clouds, 1), (5.6, glow("off"), 1),
-            (9.1, burst("white", 0.7, low=0.0), 0.1), (10.3, burst("white", 2.6, low=0.0, start=16), 0.1),
+            (9.3, burst("white", 0.5, low=0.0, start=16), 0.05), (10.1, over(glow("white", 0.25), burst("white", 3, low=0.0, start=16)), 0.05),
             (12.4, over(clouds, rain), 1),
             (18, over(breathe("cyan", 0.1, 0.35, 5), twinkle("white", low=0.0, high=0.6, beats=3, share=0.25)), 2),
         ],
@@ -44,7 +44,7 @@ async def thunderstorm(robot, size=1.0, speed=1.0):
     going = storm.play(robot, "purple")
     await storm.at(1.2)
     robot.say("[low, distant rumble] Rrrrrrrmmmm...")
-    await storm.at(9.2)
+    await storm.at(10)
     robot.say("[deep, huge, thundering] BOOOOM!")
     await storm.at(17.6)
     robot.say("[tiny, relieved] Phew.")
