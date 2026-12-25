@@ -109,6 +109,20 @@ An arm's own calls go to a path with its name (`/hindsight/v1`), so
 on a disk that is encrypted and keeps other users out, never one shared or
 backed up, and it goes when the bench is over.
 
+## Before a big run
+
+- **Say how many tokens it takes, first.** On 25 December 2026 the bench used up the relay's money, on an account that lamps
+  use too: 76 million tokens in from the arms and 111 million from the answers and the judge. A product takes about 17 million
+  to take in one harder month (Hindsight); the whole record in the prompt takes about 165,000 a question.
+- **`BENCH_AT_ONCE` holds the calls at a time**, over all arms of one broker. A model that lamps think with gets one at a time.
+- **An arm can't be stopped and thawed for long:** past 15 minutes its own waits run out and the load ends. Let it end first.
+- **The machine's clock:** a product may write dates by it. Give the record's zone (`BENCH_ZONE`, and `TZ` for a product that
+  has no setting), and look at one date in what it wrote.
+- **A judge has to be tried on verdicts already read.** Qwen calls a right answer "never said" when a further true detail stands
+  beside it, so it takes more from an arm that is told more: 38 of 47 such verdicts were wrong, most of them for one arm. Every
+  "never said" is read by hand without the arm's name, some "right" ones among them, and both counts are given.
+- Scores of two answer models, or of two judges, never stand in one table.
+
 ## The harder month
 
 `harder.py OUT` writes a second made-up record: about 8,000 lines, 54 questions. On the first month plain search did as well as
