@@ -53,9 +53,9 @@ pub(crate) fn call(
             let Some(called) = args["name"].as_str().filter(|name| !name.trim().is_empty()) else {
                 return failed("no_name", Some(NO_NAME));
             };
-            if !args["said"]
+            if args["said"]
                 .as_str()
-                .is_some_and(|said| !said.trim().is_empty())
+                .is_none_or(|said| said.trim().is_empty())
             {
                 return failed("no_name", Some(NO_WORDS));
             }
