@@ -120,7 +120,7 @@ Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949
 
 | Channel | Writer | Reader | What it says |
 |---|---|---|---|
-| `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`: from the same program, which answers a first line `{list: true}` with it, reads the files and runs none; said at once on a change and each second, so a mind that starts later has it. A file with no line plays when it is asked for by name and isn't in the list: so the moves a feeling makes are `pai-expression`'s to ask for, and no model is told of them, as today |
+| `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line, digest, open?}]}`: from the same program, which answers a first line `{list: true}` with it, reads the files and runs none; said at once on a change and each second, so a mind that starts later has it. |
 | `act/request`, `act/ask` | as today | `pai-act` | `action: {kind: "act", what: NAME, args}`. A name the library lacks is refused, `unknown_act` |
 
 - **The script talks to `pai-act` alone,** over one connection to a program of its own, `pai-act-run`, which systemd starts for that act: a user of its own, no bus, no network, nothing to write. A script asks for a move or a light and never for a raw `call`. It waits until its last line is taken, so one that writes without end can't keep a stop from being read. It is never `pai-act`'s child: the bus knows a program by its service, so a child would count as `pai-act`. It runs `python3 -m pai_act FOLDER [FOLDER]`, the build's folder first; a name in both is the later one's.
@@ -131,6 +131,8 @@ Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949
 - **An act has one light,** under the id `light`, sent again with each new colour: `pai-act` holds it until the act ends or sends another.
 - **It has one end** on `robot/outcome`, under the act's id: done, cut or failed. A stop ends the script and takes back what it asked for.
 - **A released program's `pai.gesture(NAME)`** becomes an ask of that act by `pai-bridge`. The 28 names stay in the library and in `body/limits`, and `body/gesture` says began and over once each under NAME. They leave `body/move` only after that.
+- **Two lamps doing one act together:** `digest` is a hash of the act's file and of each file in `poses/`, `rhythms/`, `recordings/` and `lights/` that it names, so two lamps can see that theirs are the same. `open: true`, said in the act's own file, lets another lamp ask for it; absent, none may. `when` may be a moment, `{at_us}`, in place of a phrase: the script starts at once and its first ask waits for it, and a stop meanwhile ends it. A lamp sends a name and a digest, never a file.
+- **What the lamp did is the act, not its pieces:** the end of each piece carries the act's id as its `cause`, and `world/state` keeps the act alone. The act's end says how long it took.
 - **`act/library` stays on the lamp,** for the line of an act added there can hold what a person said, and no skill reads it. `unknown_act` is one of `act/turns`' reasons.
 - **`pai-body` takes no new form:** a pose with a rhythm is drawn by the SDK into `drawn`.
 
