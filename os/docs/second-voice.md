@@ -2868,7 +2868,8 @@ that follows their cut care turn, below), never on its own.
   transcript drops, on NFC text (a transcript may give Vietnamese
   decomposed). A phrase is caught in either spelling, in the line and in the
   list: "any more" as "anymore" (not "any more than"), "cannot" and "can not"
-  as "can't", "do not" as "don't", "going to" as "gonna". Not "tu tu" nor
+  as "can't", "do not" as "don't", "was not" as "wasn't", "had not" as
+  "hadn't", "going to" as "gonna", "want to" as "wanna". Not "tu tu" nor
   "treo co" (unmarked, also "từ từ" and "treo cờ"). A few phrases are guarded by the word before or after (not
   "nóng muốn chết", "wake up late", "can't go on Friday", "killing myself
   laughing"). It leans to firing: a gentle line not needed is acceptable, a
