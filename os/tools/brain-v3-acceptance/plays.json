@@ -6,6 +6,7 @@
   "row": "It gets an update, and still knows everything",
   "scene": "made-update",
   "machines": 4,
+  "total": 4,
   "plays_each": 1,
   "first_seed": 1
 }

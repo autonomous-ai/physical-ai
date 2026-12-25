@@ -197,6 +197,65 @@ class Table(unittest.TestCase):
         self.assertEqual(runner.count("PASS a: x\nPASS b: y\nFAIL c: z\nWARN d: w\nPASSED\n"), (2, 1, 1))
 
 
+class Updates(Bench):
+    def test_the_hundred_differ_and_the_questions_never_give_away_the_locations(self):
+        generator = load("made", "made-scene.py")
+        seen, kinds = set(), {}
+        for seed in range(1, 101):
+            generator.make("update", str(seed), self.temp.name)
+            read = lambda name: slurp(os.path.join(self.temp.name, name))
+            case, = json.loads(read("cases.json"))["cases"]
+            kinds[case["case"]] = kinds.get(case["case"], 0) + 1
+            seen.add(tuple(read(n + ".scene") for n in ("before", "updated", "made")))
+            for fact in case["before"]:
+                self.assertIn(fact["text"], read("before.scene"))
+                self.assertNotIn(fact["text"], read("updated.scene") + read("updated.model.json"))
+            for fact in case["before"] + ([case["added"]] if case["added"] else []):
+                self.assertNotIn(fact["text"], read("made.scene") + read("made.model.json"))
+        self.assertEqual(len(seen), 100)
+        self.assertEqual(sorted(kinds.values()), [25] * 4)
+
+    def test_two_builds_share_the_store_but_never_a_recording(self):
+        previous = os.path.join(self.temp.name, "previous")
+        os.mkdir(previous)
+        for path, build in ((previous, "old"), (self.bin, "new")):
+            trace = f'echo "{build}" >> "$2/order"; '
+            script(os.path.join(path, "pai-sim"), SIM.replace('run) echo', 'run) ' + trace + 'echo'))
+            script(os.path.join(path, "pai-bus"), BUS)
+        code, log = self.go("made-update", "--previous-bin", previous)
+        self.assertEqual(code, 0, log)
+        folder = self.only_folder()
+        self.assertEqual(slurp(os.path.join(folder, "order")).split(), ["old", "new", "old"])
+        for stage in ("before", "updated", "."):
+            self.assertIn("recording", slurp(os.path.join(folder, stage, "rec.jsonl")))
+        self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
+
+    def test_one_build_alone_cannot_pass_for_an_update(self):
+        code, log = self.go("made-update", "--previous-bin", self.bin)
+        self.assertEqual(code, 2)
+        self.assertIn("two different builds", log)
+
+    def test_only_real_recall_in_the_first_question_counts(self):
+        question = "Where did I put my blue bicycle?"
+        fact = {"key": "blue bicycle", "text": "my blue bicycle is in the cellar"}
+        messages = [checker.Message(1, 1, "voice/heard", {"text": question}, 0, "scene"),
+                    checker.Message(2, 2, "voice/line", {"text": "Let me check.", "by": "lamp"}, 0, "scene")]
+
+        def probe(context):
+            return {"body": {"messages": [{"role": "system", "content": context}, {"role": "user", "content": question}]}}
+
+        def wrong(expected, *requests):
+            return checker.update_evidence("back", messages, requests, [], [(fact, expected)], None)
+
+        kept = probe("kept: " + fact["text"])
+        self.assertFalse(wrong(True, kept))
+        self.assertTrue(wrong(True, probe(""), kept))
+        self.assertTrue(wrong(True, probe("they said: remember that " + fact["text"])))
+        self.assertTrue(wrong(False, kept))
+        self.assertTrue(wrong(False))
+        self.assertFalse(wrong(False, probe("")))
+
+
 class Runs(Bench):
     def test_a_passing_scene_exits_0_and_says_its_counts_and_the_recording(self):
         code, out = self.go("company-answered")

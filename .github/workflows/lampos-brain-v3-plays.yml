@@ -91,7 +91,10 @@ jobs:
           each = int(plan["plays_each"])
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           extra = ["--previous-bin", "os/target/previous"] if plan["scene"] == "made-update" else []
-          for seed in range(first, first + each):
+          end = first + each
+          if "total" in plan:
+              end = min(end, int(plan["first_seed"]) + int(plan["total"]))
+          for seed in range(first, end):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
                               "--root", os.path.expanduser("~/.lampsim"), "--no-build", *extra])
@@ -134,7 +137,9 @@ jobs:
           import json, os, subprocess, sys
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
           row = ["--row", plan["row"]] if plan.get("row") else []
+          if plan["scene"] == "made-update":
+              row += ["--update-plan", "os/tools/brain-v3-acceptance/plays.json"]
           sys.stdout.flush()
           subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--build", plan.get("build") or "?"] + row)
+                          "--build", plan.get("build") or "?"] + row, check=True)
           PY
