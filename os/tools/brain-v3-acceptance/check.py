@@ -4717,8 +4717,8 @@ def scene_made_settings(messages, report, args, requests):
         state = "muted" if value in ("mute", "unmute") else name
         if name == "work_goes_to":
             results = [json.loads(t) for r in requests or [] if asked_last(r, "tool", words) for t in texts(r, newest=True) if t.startswith("{")]
-            was = work
-            work = now = next((result_value(result) for result in results if result_value(result)), None)
+            was, now = work, next((result_value(result) for result in results if result_value(result)), None)
+            work = now or was
         else:
             was, now = setting_now(messages, state, line.recv_us), setting_now(messages, state, min(until, line.recv_us + SETTING_KEPT_US * args.speed))
         # In words: what the keeper must say then, what the act's end is, and what the lamp says of it.
