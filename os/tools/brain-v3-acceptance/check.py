@@ -4691,7 +4691,8 @@ def scene_made_reminders(messages, report, args, requests):
         # The first list with it was said as it was set, so any time of it is known on the recording's clock.
         since_us = kept[0][0].at_us - kept[0][1]["set_unix_ms"] * 1000
         due_us = sorted({item["due_unix_ms"] * 1000 + since_us for _, item in kept})
-        due_us = [at for at in due_us if at <= messages[-1].at_us]
+        # The schedule reads one time again and again, up to some seconds apart when the scene's clock skips: that is one time still.
+        due_us = [at for before, at in zip([None] + due_us, due_us) if at <= messages[-1].at_us and (before is None or at - before > 5_000_000)]
         if case.get("never"):
             if told:
                 wrong.append(f"told {len(told)} time(s)")

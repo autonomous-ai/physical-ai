@@ -2614,7 +2614,7 @@ def made_reminders_test():
         # Set at 10 s; the clock's minute A begins at 120 s, B at 180 s.
         r, day = Recording().world(4.0), 86_400_000
         for n in range(10, 250):
-            here = [("call Ana", 120_000, False)] if n < 120 else []
+            here = [("call Ana", 120_000 + n % 2 * 1000, False)] if n < 120 else []   # read a second later now and then
             here += [("take my pills", 180_000, True)] if n < 180 else [("take my pills", 180_000 + day, True)] if pills_after else []
             here += [("book the dentist", day, False)] if dentist or n < 50 else []
             here += [("feed the cat", 120_000, True)] if n < cat_until else []
