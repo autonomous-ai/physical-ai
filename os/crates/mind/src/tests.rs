@@ -3593,7 +3593,9 @@ async fn an_act_that_fails_may_be_tried_another_way() {
     ]);
     let (_, out) = hear(&mind, line("l-28", "fly, or be quieter")).await;
     assert_eq!(out, ["Then so."]);
-    assert_eq!(stage.asked().len(), 1);
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0].2["action"]["what"], "fly");
     // Its words went before an act that did it: they are the whole answer.
     assert_eq!(model.asked().len(), 2);
     assert_eq!(told_of(&model)[0]["ok"], false);
