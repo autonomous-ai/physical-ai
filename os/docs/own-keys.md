@@ -696,8 +696,10 @@ working. Not yet run on a lamp.
   is made once and a lamp that starts again has them at once.
   **Answers take HeyGen's minute first:** a line is made ahead only while no
   piece of an answer is asking or waiting to, and while the minute holds fewer
-  than 15 requests of any kind, so the next answer finds the rest free. One
-  that fails ends the pass, which goes on later. A line asked to say (a Store
+  than 15 requests of any kind, so the next answer finds the rest free. The
+  speech cache and the answers ask from two processes; `/run/pai-voice/heygen-asked`
+  holds the one count of both. One that fails ends the pass, which goes on
+  later. A line asked to say (a Store
   app's or a paired computer's exact words) is rendered in the person's
   HeyGen voice when asked and never kept; a line it fails, a 429 included, is
   said in the lamp's own, and two lines in a row give way to the lamp's own
