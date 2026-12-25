@@ -119,7 +119,7 @@ From the hardware: microphone 2.
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
-| `voice/link` | – | no program |
+| `voice/link` | – | `pai-mind` |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
