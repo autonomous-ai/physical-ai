@@ -9,10 +9,12 @@
 use crate::acts::{self, SkillFunction};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
+use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
-    prompt, repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    prompt_remembering, repair, rules, search, set_note, sign_in, status, tasks, timed, timers,
+    who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -23,8 +25,12 @@ use tokio::task::JoinHandle;
 /// What the talker reads before its first ask of the model.
 struct Read {
     world: Option<Value>,
+    /// Memory's id of who said the line, as the world had them when it came.
+    person: Option<String>,
+    forgot_us: u64,
     time: Option<String>,
-    recalled: Vec<String>,
+    recalled: Found,
+    remembered: Remembered,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
@@ -42,6 +48,12 @@ pub(crate) struct First {
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
     pub world: Option<Value>,
+    /// Who said the line ([`Answer::person`]).
+    pub person: Option<String>,
+    /// The newest forget as that was read.
+    pub forgot_us: u64,
+    /// Memory's numbers of the kept things it tells.
+    pub kept: Vec<u64>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -224,10 +236,16 @@ impl Mind {
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
-            timed(self.world()),
+        // Who speaks is asked of the world first: theirs is found beside the room's.
+        let forgot_us = self.senses.forgot_us();
+        let world = timed(self.world()).await;
+        let person = person_of(line, world.0.as_ref());
+        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
             timed(self.time()),
-            timed(self.recall(&line.line, &words)),
+            self.remembered_and(
+                person.clone(),
+                timed(self.recall(&line.line, &words, person.clone()))
+            ),
             timed(async {
                 tokio::join!(
                     self.settings(),
@@ -246,8 +264,11 @@ impl Mind {
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
+            person,
+            forgot_us,
             time: time.0,
             recalled: recalled.0,
+            remembered,
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
@@ -360,12 +381,18 @@ impl Mind {
         let missing = [
             read.world.is_none(),
             time.is_none(),
-            read.recalled.is_empty(),
+            read.recalled.lines.is_empty(),
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let mut system = prompt(&acts, world, time.as_deref(), &read.recalled);
-        let person = person_of(line, world);
+        let mut system = prompt_remembering(
+            &acts,
+            &read.remembered,
+            world,
+            time.as_deref(),
+            &read.recalled.lines,
+        );
+        let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
             false => timers::To::One(person.as_deref()),
@@ -377,6 +404,10 @@ impl Mind {
         if let Some(due) = self.owed_note(&line.line) {
             system.push_str("\n\n");
             system.push_str(&due);
+        }
+        if let Some(looked) = self.looked_note(&line.line, to) {
+            system.push_str("\n\n");
+            system.push_str(&looked);
         }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
@@ -418,10 +449,11 @@ impl Mind {
                 name != acts::STOP && !acts::is_a_persons(name)
             });
         }
-        // What the lamp can't know itself (the weather, the news) is looked up in this answer,
-        // through pai-cloud's search, and worded in the next round: never an agent's task.
+        // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
+        // search, and told in a turn of its own (`looked`): never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
+        tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
@@ -486,6 +518,9 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            person,
+            forgot_us: read.forgot_us,
+            kept: read.recalled.kept,
             took: read.took,
         }
     }

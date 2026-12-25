@@ -198,6 +198,9 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
     if request.skill == TURN_SKILL && unit != CONTROL {
         return Err("not allowed");
     }
+    if request.line.act.is_some() && unit != ask::ACT {
+        return Err("not allowed");
+    }
     // This action speaks one line. In particular it never opens a turn,
     // changes a mute, reads a file supplied by a caller or accepts PCM.
     match request.words {

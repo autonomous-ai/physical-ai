@@ -60,7 +60,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 24] = [
+    pub const WHYS: [&str; 25] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -95,6 +95,8 @@ impl ActTurn {
         "unknown_act",
         // An act that is only how the voice says words, asked for with none.
         "voice_only",
+        // A sound of an act's whose move is over.
+        "late",
         // Its asker took it back; and one taken back that neither waits nor
         // is under way.
         "withdrawn",
@@ -241,7 +243,14 @@ pub struct NamedAct {
     /// It has that and asks nothing of the body or the light.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voice_only: bool,
+    /// What the act itself says as it goes (contract 0.256), as its file has it written out: the voice
+    /// makes each ahead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
 }
+
+/// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.256).
+pub const ACT_SOUND_SKILL: &str = "act";
 
 /// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each
 /// second, so that a mind that begins to listen has it too, and at once when a file changes.
@@ -279,6 +288,9 @@ impl NamedAct {
         }
         let most = crate::ThoughtStep::TEXT_MOST;
         check_text("an act's line", &self.line, most, false)?;
+        for words in &self.says {
+            check_text("what an act says", words.trim(), most, false)?;
+        }
         match &self.voice {
             Some(voice) => crate::WordMark::check_voice(voice),
             None if self.voice_only => {

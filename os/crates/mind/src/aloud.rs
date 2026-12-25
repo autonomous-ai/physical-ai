@@ -126,8 +126,8 @@ pub fn serve(
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
             mind.drop_begun(id, "no_words");
-            let id = id.to_owned();
-            runtime.spawn(async move { mind.nothing_to_say(&id).await });
+            let (id, why) = (id.to_owned(), verdict.called.why);
+            runtime.spawn(async move { mind.has_no_answer(&id, why).await });
             continue;
         };
         let line = match read_again {
@@ -229,7 +229,7 @@ pub(crate) fn take_notes(
             runtime.spawn(async move {
                 match read {
                     Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
-                    Some(Reread::Forgotten(line)) => mind.nothing_to_say(&line).await,
+                    Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
                     Some(Reread::NoLine(line)) => {
                         mind.had_no_words(&line);
                         mind.nothing_to_say(&line).await;
@@ -280,7 +280,7 @@ fn is_read_again(heard: &HearingLine) -> bool {
 enum Reread {
     Answered(Line),
     /// A forget came since.
-    Forgotten(String),
+    Forgotten(Line),
     /// There were no words in it.
     NoLine(String),
 }
@@ -578,7 +578,7 @@ impl Mind {
                 let id = read.line.clone();
                 read_better(one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
             }
-            false => Reread::Forgotten(read.line),
+            false => Reread::Forgotten(one.line),
         })
     }
 
@@ -709,6 +709,7 @@ impl Mind {
                     self.answered(talk.lines);
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
+                self.looked_answered(&answers);
                 self.let_go_of_the_waiting().await;
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
@@ -913,6 +914,22 @@ impl Mind {
     /// Tells the voice that `line` gets no words, by a talk of one empty piece: the lamp thinks of
     /// its answer no longer.
     async fn nothing_to_say(&self, line: &str) {
+        self.ends_with(line, AnswerEnd::Whole).await;
+    }
+
+    /// `line` was said to the lamp and its words aren't here, after a restart or a forget: whoever
+    /// called the lamp by it is told that there is no answer, and for one only the stream took as
+    /// for the lamp nothing is said.
+    async fn has_no_answer(&self, line: &str, why: Option<CalledWhy>) {
+        let ended = match why {
+            Some(CalledWhy::ForMe) => AnswerEnd::Whole,
+            _ => AnswerEnd::Failed,
+        };
+        self.ends_with(line, ended).await;
+    }
+
+    /// Ends `line`'s answer, so, by a talk of one empty piece.
+    async fn ends_with(&self, line: &str, ended: AnswerEnd) {
         let id = new_id("d");
         let talk = Talk {
             id: &id,
@@ -926,7 +943,7 @@ impl Mind {
             n: 1,
             text: String::new(),
             marks: Vec::new(),
-            ended: Some(AnswerEnd::Whole),
+            ended: Some(ended),
             why: None,
             back_at: None,
             withheld: None,

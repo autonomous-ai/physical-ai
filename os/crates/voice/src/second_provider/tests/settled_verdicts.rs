@@ -690,7 +690,8 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
             *script.read_again.lock().unwrap(),
             [(request, brought(words), false)]
         );
-        let answered = matches!(then, Then::Called | Then::Muted);
+        // A mute ends the line for the mind too: no answer to it is owed.
+        let answered = matches!(then, Then::Called);
         assert_eq!(waited(&script).len(), usize::from(answered), "{request}");
     }
 }

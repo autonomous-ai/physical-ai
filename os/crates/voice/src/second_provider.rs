@@ -3789,7 +3789,11 @@ async fn spoken(
                         .and_then(|finals| finals.try_recv().ok())
                         .is_none_or(|(finished, _)| finished);
                     add_result(&mut say_words, &mut say_open, &words, finished);
-                    let unfinished = crate::unfinished_words::trailing(&say_words.join(" "));
+                    // Words of self-harm wait for nothing, not for the rest
+                    // of their sentence either (contract 0.153).
+                    let words = say_words.join(" ");
+                    let unfinished = crate::unfinished_words::trailing(&words)
+                        .filter(|_| !crate::care_line::said_harm(&words));
                     if unfinished != told_unfinished {
                         told_unfinished = unfinished;
                         shared.emit(ProviderOutput::WordsEnd { request, unfinished }).await;

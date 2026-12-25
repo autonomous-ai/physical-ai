@@ -1086,7 +1086,9 @@ order is kept. A written turn is the same from the chat on.
     Vietnamese) or a filler ("um", "uh"), compared composed (NFC), so a
     decomposed "và" matches. No question words: interim results rarely
     carry the "?", and "tell me why" or "show me how" are whole requests.
-    A last word followed by "?" or "!" was said as an end and is finished;
+    A last word followed by "?" or "!" was said as an end and is finished.
+    Words of self-harm are never told unfinished: they wait for nothing
+    (contract 0.153);
   - **the line's speech to text keeps the fillers** (#3126): Deepgram
     drops "um" and "uh" from its words unless asked, so on lamp-4ace all
     44 held ends were `joining` and none `filler`. A

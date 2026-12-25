@@ -1,4 +1,8 @@
-//! A private, deadline-bound search for the mind, its thinking and the voice. Only pai-cloud talks to the relay.
+//! A private search for the mind, its thinking and the voice. Only pai-cloud talks to the relay.
+//!
+//! How many are looked up at once, whose come first and when a slow one ends are pai-cloud's to say:
+//! it keeps two places for the questions somebody asked and one for the thinking's own, and ends a
+//! search by itself. A question ends here only when its asker no longer waits.
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::{body::Bytes, client::conn::http1};
 use hyper_util::rt::TokioIo;
@@ -11,9 +15,11 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddrV4},
     path::PathBuf,
+    rc::Rc,
     time::{Duration, Instant},
 };
 use tokio::net::TcpStream;
+use tokio::task::{JoinSet, LocalSet};
 
 const SERVICE: &str = "search/ask";
 const TYPE: &str = "pai_msgs/SearchAsk";
@@ -27,8 +33,10 @@ const CALLERS: &[Writer] = &[
     THOUGHT,
     AGENT,
 ];
-// Keep 100 ms for the local reply within the 1.5 second service budget.
-const BUDGET: Duration = Duration::from_millis(1400);
+/// Kept of the asker's own wait for the reply's way back.
+const WAY_BACK: Duration = Duration::from_millis(100);
+/// How often new questions are looked for while others are looked up. The bus reader is synchronous.
+const READ_EVERY: Duration = Duration::from_millis(10);
 const MAX_BODY: usize = 128 * 1024;
 
 struct Proxy {
@@ -40,11 +48,19 @@ struct Proxy {
 /// Dropping the future must cancel the lookup, including any pending socket reads.
 trait Provider {
     /// `own`: the thinking's, which nobody waits for.
-    async fn search(&self, query: &str, own: bool) -> Option<Value>;
+    /// `Err`: why there is none, as the asker is told it.
+    async fn search(&self, query: &str, own: bool) -> Result<Value, &'static str>;
 }
 
 impl Provider for Proxy {
-    async fn search(&self, query: &str, own: bool) -> Option<Value> {
+    async fn search(&self, query: &str, own: bool) -> Result<Value, &'static str> {
+        self.asked(query, own).await.unwrap_or(Err("failed"))
+    }
+}
+
+impl Proxy {
+    /// None: pai-cloud wasn't reached, or what it said can't be read.
+    async fn asked(&self, query: &str, own: bool) -> Option<Result<Value, &'static str>> {
         let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.port);
         let params = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("q", query)
@@ -55,7 +71,7 @@ impl Provider for Proxy {
             .header("Authorization", format!("Bearer {}", self.token))
             .header("Connection", "close");
         if own {
-            // pai-cloud keeps it out of an asked search's way too.
+            // pai-cloud keeps it out of an asked search's way.
             request = request.header("X-Lamp-Own", "1");
         }
         let request = request.body(Empty::<Bytes>::new()).ok()?;
@@ -64,6 +80,9 @@ impl Provider for Proxy {
         // Drive both futures here. Dropping the lookup also drops the socket, even mid-body.
         let read = async move {
             let response = sender.send_request(request).await.ok()?;
+            if response.status() == hyper::StatusCode::TOO_MANY_REQUESTS {
+                return Some(Err("busy"));
+            }
             if !response.status().is_success() {
                 return None;
             }
@@ -72,7 +91,7 @@ impl Provider for Proxy {
                 .await
                 .ok()?
                 .to_bytes();
-            serde_json::from_slice(&bytes).ok()
+            serde_json::from_slice(&bytes).ok().map(Ok)
         };
         let (_, answer) = tokio::join!(connection, read);
         answer
@@ -90,11 +109,18 @@ fn results(body: &Value) -> Option<Value> {
             {
                 return None;
             }
-            Some(json!({
+            let mut told = json!({
                 "title": cut(item["title"].as_str().unwrap_or(url)),
                 "url": url,
                 "text": cut(item["content"].as_str().unwrap_or_default())
-            }))
+            });
+            // As the engine gives it: which of two pages that disagree is the newer.
+            if let Some(date) = item["publishedDate"].as_str().map(cut)
+                && !date.is_empty()
+            {
+                told["date"] = json!(date);
+            }
+            Some(told)
         })
         .take(3)
         .collect();
@@ -114,58 +140,69 @@ async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Ins
     }
     let query: String = query.chars().take(256).collect();
     match tokio::time::timeout_at(deadline.into(), provider.search(&query, own)).await {
-        Ok(Some(body)) => results(&body).unwrap_or_else(|| json!({"why":"failed"})),
-        Ok(None) => json!({"why":"failed"}),
+        Ok(Ok(body)) => results(&body).unwrap_or_else(|| json!({"why":"failed"})),
+        Ok(Err(why)) => json!({ "why": why }),
         Err(_) => json!({"why":"late"}),
     }
 }
 
-/// Answers one question. The talk's come first: one that comes while the thinking's is looked up
-/// takes its place, and the thinking is told `busy`.
-async fn serve_one(
+/// The questions being looked up, each with the request it answers.
+type Looking = JoinSet<(Request, Value, Instant)>;
+
+/// Takes the questions that came and answers those whose lookup is over: one round, which waits
+/// up to a second for a question when nothing is looked up. Whether it answered one. Runs in a
+/// [`LocalSet`].
+async fn serve_round<P: Provider + 'static>(
     server: &mut Server,
-    provider: &impl Provider,
+    provider: &Rc<P>,
     thinking: impl Fn(&Request) -> bool,
-) -> io::Result<()> {
-    let Some(mut request) = server.recv(Duration::from_secs(1))? else {
-        return Ok(());
+    looking: &mut Looking,
+) -> io::Result<bool> {
+    let mut wait = if looking.is_empty() {
+        Duration::from_secs(1)
+    } else {
+        Duration::ZERO
     };
-    let result = loop {
-        let deadline = request.deadline.min(Instant::now() + BUDGET);
-        let own = thinking(&request);
-        let looked = {
-            let lookup = answer(provider, &request.body, own, deadline);
-            tokio::pin!(lookup);
-            // Never queue a second query behind a slow relay. The bus reader is synchronous.
-            let mut poll = tokio::time::interval(Duration::from_millis(10));
-            loop {
-                tokio::select! {
-                    biased;
-                    result = &mut lookup => break Ok(result),
-                    _ = poll.tick() => {
-                        if let Some(other) = server.recv(Duration::ZERO)? {
-                            if own && !thinking(&other) {
-                                break Err(other);
-                            }
-                            let _ = server.reply(other, Ok(json!({"why":"busy"})));
-                        }
-                    }
-                }
-            }
-        };
-        match looked {
-            Ok(result) => break result,
-            Err(talks) => {
-                let own = std::mem::replace(&mut request, talks);
-                let _ = server.reply(own, Ok(json!({"why":"busy"})));
-            }
-        }
-    };
-    let _ = server.reply(request, Ok(result));
-    Ok(())
+    while let Some(request) = server.recv(wait)? {
+        wait = Duration::ZERO;
+        let (provider, own) = (provider.clone(), thinking(&request));
+        looking.spawn_local(async move {
+            let began = Instant::now();
+            let by = request.deadline.checked_sub(WAY_BACK);
+            let by = by.unwrap_or(request.deadline);
+            let said = answer(&*provider, &request.body, own, by).await;
+            (request, said, began)
+        });
+    }
+    let over = tokio::time::timeout(READ_EVERY, looking.join_next());
+    if let Ok(Some(Ok((request, said, began)))) = over.await {
+        eprintln!(
+            "{}",
+            journalled(request.caller.unit.as_deref(), &said, began.elapsed())
+        );
+        let _ = server.reply(request, Ok(said));
+        return Ok(true);
+    }
+    Ok(false)
 }
 
-/// Whether the thinking or an agent asked, for itself: it gives way to a talk's.
+/// The journal's line of a question that is over: who asked, what came and how long it took. Never the
+/// question, nor a page's words or address.
+fn journalled(asker: Option<&str>, said: &Value, took: Duration) -> String {
+    let asker = asker.unwrap_or("?");
+    let came = match said["results"].as_array().map(Vec::len) {
+        Some(0) => "nothing found".to_owned(),
+        Some(1) => "1 page".to_owned(),
+        Some(pages) => format!("{pages} pages"),
+        None => format!("none ({})", said["why"].as_str().unwrap_or("failed")),
+    };
+    format!(
+        "pai-search: asked by {asker}: {came}, after {} ms",
+        took.as_millis()
+    )
+}
+
+/// Whether the thinking or an agent asked, for itself: pai-cloud lets it go after a talk's.
 fn thinking(request: &Request) -> bool {
     let unit = request.caller.unit.as_deref();
     [THOUGHT, AGENT].iter().any(|own| unit == Some(own.unit))
@@ -198,9 +235,13 @@ async fn main() -> io::Result<()> {
     }
     let mut server = Server::bind_private(&Bus::new(root)?, SERVICE, TYPE, "search", CALLERS)?;
     eprintln!("pai-search: serving search/ask");
-    loop {
-        serve_one(&mut server, &proxy, thinking).await?;
-    }
+    let (proxy, mut looking) = (Rc::new(proxy), Looking::new());
+    let serve = async {
+        loop {
+            serve_round(&mut server, &proxy, thinking, &mut looking).await?;
+        }
+    };
+    LocalSet::new().run_until(serve).await
 }
 
 #[cfg(test)]
