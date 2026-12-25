@@ -18,17 +18,19 @@ jobs:
   play:
     name: machine ${{ matrix.machine }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        machine: [0, 1, 2, 3, 4]
+        machine: [3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - id: read
-        run: python3 -I -c 'import json; print("run=" + str(int(json.load(open("os/tools/light-lift/plays.json"))["build_run"])))' >> "$GITHUB_OUTPUT"
+        env:
+          MACHINE: ${{ matrix.machine }}
+        run: python3 -I -c 'import json, os; p = json.load(open("os/tools/light-lift/plays.json")); print("run=" + str(int(p["old_run" if os.environ["MACHINE"] in ("3", "4") else "build_run"])))' >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: brain-v3-virtual-lamp
@@ -48,7 +50,7 @@ jobs:
           MACHINE: ${{ matrix.machine }}
         run: |
           python3 -B os/tools/light-lift/play.py "$MACHINE" os/target/release "$HOME/.p" | tee -a "$GITHUB_STEP_SUMMARY"
-          grep -h '^CASE' "$HOME"/.p/*.txt > /dev/null
+          grep -hE '^(CASE|FELT)' "$HOME"/.p/*.txt > /dev/null
       - name: keep the films and the recordings
         if: always()
         uses: actions/upload-artifact@v4
@@ -60,6 +62,7 @@ jobs:
             /home/runner/.p/**/rec.log
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/ring-film.jsonl
+            /home/runner/.p/**/times.json
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7

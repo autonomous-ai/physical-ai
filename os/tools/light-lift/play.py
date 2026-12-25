@@ -1,4 +1,4 @@
-"""One machine's calls: plan.py says which, lift_count.py plays and judges them."""
+"""One machine's plays: plan.py says which."""
 import os
 import subprocess
 import sys
@@ -8,13 +8,15 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 from plan import plan  # noqa: E402
 
-rest, lamps = plan(int(sys.argv[1]))
+what, lamps = plan(int(sys.argv[1]))
 programs, root = sys.argv[2], sys.argv[3]
 running = []
-for number, cases in enumerate(lamps):
+for number, asked in enumerate(lamps):
+    script = [f"{here}/feelings.py", programs, f"{root}/l{number}", *asked.split(":")] if what == "feelings" else \
+        [f"{here}/lift_count.py", programs, f"{root}/l{number}", asked]
     with open(f"{root}/{number}.txt", "w") as out:
-        running.append(subprocess.Popen([sys.executable, "-B", "-I", f"{here}/lift_count.py", programs, f"{root}/l{number}", *cases],
-                                        env=dict(os.environ, REST=str(rest)), stdout=out, stderr=subprocess.STDOUT))
+        running.append(subprocess.Popen([sys.executable, "-B", "-I", *script], env=dict(os.environ, REST="3" if what == "feelings" else "3600"),
+                                        stdout=out, stderr=subprocess.STDOUT))
     time.sleep(5)
 for number, lamp in enumerate(running):
     lamp.wait()

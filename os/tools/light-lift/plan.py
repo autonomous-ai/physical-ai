@@ -1,22 +1,9 @@
-"""What each machine plays: [REST, lamps], and a lamp is its cases. The order is mixed, so no kind sits in one stretch."""
-import random
+"""What each machine plays: ("feelings", its lights), each light one lamp, or ("hour", its calls), each the first on its lamp."""
 
-COLOURS = ["white", "warm", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"]
-DANCES = ["dance_529", "dance_body_wave", "dance_long", "dance_skeleton", "dance_strike_a_pose", "dance_tango", "dance_twist",
-          "dance_whistle_bounce"]
+LIGHTS = [["warm:1", "white:1"], ["white:2", "blue:2"], ["white:4", "warm:4"], ["warm:1", "white:2"], ["white:4", "blue:2"]]
+HOUR = [["name:white:3", "near:warm:2", "name:red:5"], ["name:orange:1", "near:yellow:4", "name:green:3"], ["name:cyan:5", "near:blue:2", "name:pink:4"]]
+OLD = (3, 4)          # these machines play the build before
 
 
 def plan(machine):
-    mixed = random.Random(26)
-    rest = [f"name:{c}:{n}" for c in COLOURS for n in range(6)] + [f"near:{c}:{n}" for c in COLOURS for n in (2, 4)]
-    dance = [f"name+{d}:{c}:{n}" for d, c, n in zip(DANCES * 3, COLOURS * 3, [1, 3, 5, 2, 4] * 5)]
-    dance += [f"near+{d}:{c}:{n}" for d, c, n in zip(DANCES, COLOURS[3:] + ["warm"], [3, 5, 1, 4, 2, 3, 5, 1])]
-    still = [f"{k}:{c}:{n}" for k in ("talk", "none") for c, n in zip(COLOURS + COLOURS, [1, 2, 3, 4, 5] * 4)]
-    for cases in (rest, dance, still):
-        mixed.shuffle(cases)
-    talk = [f"{k}:{c}:{n}" for c, n in zip(COLOURS + COLOURS[:4], [1, 2, 3, 4, 5] * 3) for k in ("name", "on")]
-    if machine < 3:
-        return 3, [rest[machine::6], rest[machine + 3::6]]
-    if machine == 3:
-        return 3, [dance[::2], dance[1::2]]
-    return 3, [still, talk]
+    return ("feelings", LIGHTS[machine]) if machine < 5 else ("hour", HOUR[machine - 5])

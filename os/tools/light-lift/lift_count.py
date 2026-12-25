@@ -93,6 +93,11 @@ class Lamp:
         self.start("sim", [f"{programs}/pai-sim", "run", folder, "--bin-dir", programs, "--listen", f"127.0.0.1:{free_port()}",
                            "--brain", "--mind-listen", f"127.0.0.1:{free_port()}", "--ring-film", *extra])
         time.sleep(4)
+        if float(os.environ.get("REST", "3")) < 600:
+            self.record()
+
+    def record(self):
+        """All that is on the bus. It holds 500 MB, about 37 minutes: over a silent hour it begins at the hour's end."""
         self.start("rec", [f"{programs}/pai-bus", "--root", f"{folder}/bus", "record-all", "--max-mb", "500", f"{folder}/rec.jsonl"])
         time.sleep(1.5)
 
@@ -211,6 +216,8 @@ def main():
             else:
                 open_now = not lamp.until("the end of the talk", lambda: lamp.now("world/state").get("conversation_open") is False, 90)
                 time.sleep(rest)
+                if rest >= 600:
+                    lamp.record()
             if open_now != (kind == "on"):
                 print(f"CASE void {case}: the talk was {'open' if open_now else 'closed'}", flush=True)
                 continue
