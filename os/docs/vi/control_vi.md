@@ -145,7 +145,8 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 - **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`, còn nếu `pai-act` không còn giữ hành động đó mà một giây sau vẫn không có báo kết thúc thì là `uncertain`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
 - **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, và tắt ánh đèn mà việc này bật gần nhất nếu còn sáng, không đụng đến của ai khác. `ended` là số việc đã dừng. Việc vẫn tiếp tục và có thể yêu cầu lại.
 - **`web_search` đi tới `pai-search`** (`search/ask`), chỉ là đọc nên không chờ lượt. Tìm kiếm của cuộc trò chuyện được ưu tiên, khi đó agent nhận `busy`.
-- **Hiện có:** `move`, `light`, `stop` và `web_search`. `look`, `see`, `timer` và `status` trả lời `why: away`.
+- **`see` là ảnh mới nhất của camera,** do mắt đèn đưa (`camera/glimpse`), cạnh dài 800 điểm ảnh: `{"ok": true, "result": {"seen_ms_ago": N}, "pictures": [JPEG base64]}`. Nó không chờ lượt và không làm đèn cử động. Mắt đèn xét mỗi lần hỏi như với suy nghĩ của chính đèn: camera đóng hay chưa có lời đồng ý cho nhìn thì là `no_picture`. Ảnh chỉ đến agent đó, không bao giờ được giữ hay ghi nhật ký ở đây.
+- **Hiện có:** `move`, `light`, `stop`, `web_search` và `see`. `look`, `timer` và `status` trả lời `why: away`.
 - **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
 - Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.
 

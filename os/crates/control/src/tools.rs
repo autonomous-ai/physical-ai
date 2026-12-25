@@ -10,10 +10,12 @@
 //! (`act/now`) an act is waited for as long as it takes; once it no longer
 //! does, the act is `failed`, `away`.
 use crate::protocol::{Error, ErrorCode};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
     ActAskReply, ActFrom, ActNow, ActRequest, ActionKind, BodyMoveRequest, RobotOutcome, RobotTool,
     StepAction, ToolCaller, Went,
+    camera_glimpse::{self, Glimpse},
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -38,6 +40,11 @@ const SEARCH: (&str, &str) = ("search/ask", "pai_msgs/SearchAsk");
 const SEARCH_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-search.service", "pai")];
 /// How long `pai-search` has: its own 1.5 s, and the way there and back.
 const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
+/// The longest side of an agent's picture: at this size a model could still
+/// say where a thing is, as the stream's newest picture (`pai-thought`).
+const SEEN_SIDE: u32 = 800;
+/// How long the eyes have to make that picture, as the stream gives them.
+const SEE_WAIT: Duration = Duration::from_millis(500);
 /// How often a wait looks up from one topic to the other.
 const LOOK: Duration = Duration::from_millis(20);
 /// What a tool call is told on a door given no bus.
@@ -52,6 +59,7 @@ pub struct Tools {
     bus: Bus,
     act: Calls,
     search: Calls,
+    eyes: Calls,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
     /// The light each work asked for last, by its act's id: its call is over
@@ -96,16 +104,24 @@ impl Tools {
                 ACT_SERVER,
             ),
             Calls::new_private_from(bus, SEARCH.0, SEARCH.1, SOURCE, SEARCH_SERVER),
+            Calls::new_private_from(
+                bus,
+                camera_glimpse::SERVICE,
+                camera_glimpse::TYPE,
+                SOURCE,
+                camera_glimpse::SERVER,
+            ),
         )
     }
 
     /// Asked with these calls (a test's, their servers named in the kernel's
     /// place).
-    pub(crate) fn with_calls(bus: &Bus, act: Calls, search: Calls) -> Self {
+    pub(crate) fn with_calls(bus: &Bus, act: Calls, search: Calls, eyes: Calls) -> Self {
         Self {
             bus: bus.clone(),
             act,
             search,
+            eyes,
             open: Arc::default(),
             lit: Arc::default(),
         }
@@ -148,6 +164,7 @@ impl Tools {
             }
             "stop" => self.stop(&call),
             "web_search" => self.web_search(args),
+            "see" => self.see(),
             // In the list for an agent, and not carried by this door yet.
             _ => failed("away"),
         };
@@ -203,6 +220,33 @@ impl Tools {
             }
             Some(_) => failed("nothing_found"),
             None => failed(said["why"].as_str().unwrap_or("failed")),
+        }
+    }
+
+    /// What is in front of the lamp now: the camera's newest picture, from the
+    /// eyes. They judge the ask as they do the stream's, at each one: the
+    /// camera's slide and the person's yes to being looked at.
+    fn see(&self) -> Value {
+        let asked = json!({"longest": SEEN_SIDE});
+        let most = camera_glimpse::MOST_BYTES;
+        let given = self
+            .eyes
+            .call_attached(&new_id(), &asked, None, most, SEE_WAIT);
+        let (said, picture) = match given {
+            Ok(given) => given,
+            Err(error) if error.to_string().contains(camera_glimpse::NONE) => {
+                return failed("no_picture");
+            }
+            Err(_) => return failed("away"),
+        };
+        let said = serde_json::from_value::<Glimpse>(said).ok();
+        match (said.filter(Glimpse::check), picture) {
+            (Some(seen), Some(picture)) => {
+                let age_ms = pai_bus::monotonic_us().saturating_sub(seen.at_us) / 1_000;
+                json!({"ok": true, "result": {"seen_ms_ago": age_ms},
+                    "pictures": [STANDARD.encode(picture)]})
+            }
+            _ => failed("away"),
         }
     }
 
@@ -518,6 +562,18 @@ mod tests {
         )
     }
 
+    fn eyes_calls(bus: &Bus) -> Calls {
+        const EYES_AS_ROOT: &[Writer] = &[Writer::new("pai-eyes.service", "root")];
+        Calls::new_private_from_naming(
+            bus,
+            camera_glimpse::SERVICE,
+            camera_glimpse::TYPE,
+            SOURCE,
+            EYES_AS_ROOT,
+            Arc::new(|| Box::new(|_| Some(named("pai-eyes.service")))),
+        )
+    }
+
     impl Act {
         fn new(
             takes: Duration,
@@ -542,7 +598,7 @@ mod tests {
                     })
                 }),
             );
-            let tools = Tools::with_calls(&bus, calls, search_calls(&bus));
+            let tools = Tools::with_calls(&bus, calls, search_calls(&bus), eyes_calls(&bus));
             let mut server = Server::bind_private_for_test(
                 &bus,
                 ActAskReply::SERVICE,
@@ -923,6 +979,41 @@ mod tests {
     }
 
     #[test]
+    fn what_the_lamp_sees_is_the_eyes_picture_or_none_and_takes_no_turn() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let ask = || act.call(Some(7), "see", &json!({}));
+        assert_eq!(ask(), failed("away"), "with no eyes there");
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            camera_glimpse::SERVICE,
+            camera_glimpse::TYPE,
+            "eyes",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
+        let eyes = std::thread::spawn(move || {
+            let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+            assert_eq!(call.body, json!({"longest": SEEN_SIDE}));
+            let said = json!({"width": 800, "height": 600, "at_us": pai_bus::monotonic_us(),
+                "at_unix_ms": 1_766_000_000_000_u64});
+            let picture: Option<&[u8]> = Some(b"a jpeg");
+            server.reply_attached(call, Ok(said), picture).unwrap();
+            let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let none = camera_glimpse::NONE.to_owned();
+            server.reply(call, Err(none)).unwrap();
+        });
+        let seen = ask();
+        assert_eq!(seen["pictures"], json!([STANDARD.encode(b"a jpeg")]));
+        assert_eq!(seen["ok"], true);
+        assert!(seen["result"]["seen_ms_ago"].as_u64().unwrap() < 5_000);
+        assert_eq!(ask(), failed("no_picture"), "the slide, or no yes");
+        eyes.join().unwrap();
+        assert!(act.asked().is_empty());
+    }
+
+    #[test]
     fn an_act_is_told_failed_once_pai_act_is_gone_and_no_sooner() {
         let act = Act::new(Duration::from_secs(60), given, did);
         let tools = act.tools.clone();
@@ -965,6 +1056,9 @@ mod tests {
         assert_eq!(unnamed.why, NO_TASK);
         assert!(act.asked().is_empty());
         // In its list, and not carried yet.
-        assert_eq!(act.call(Some(7), "see", &json!({})), failed("away"));
+        assert_eq!(
+            act.call(Some(7), "look", &json!({"at": "left"})),
+            failed("away")
+        );
     }
 }
