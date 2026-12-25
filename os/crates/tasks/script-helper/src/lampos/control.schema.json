@@ -1210,7 +1210,7 @@
       "additionalProperties": false
     },
     "tool.call": {
-      "description": "One of the robot's tools (sdk/reference/tools.md), for the robot's own agent and the scripts it runs, by the control socket alone; hello names the work. Answered when the act has ended, with answer: {ok: true, result} or {ok: false, why, result?}; the reply's own ok says only that the door took the call. Refused with bad_request for a tool an agent may not call or inputs that do not fit, and with no_grant for anyone else.",
+      "description": "One of the robot's tools (sdk/reference/tools.md), for the robot's own agent alone, by the control socket; hello names the work. Answered when the act has ended, with answer: {ok: true, result} or {ok: false, why, result?}; the reply's own ok says only that the door took the call. Refused with bad_request for a tool an agent may not call or inputs that do not fit, and with no_grant for anyone else.",
       "type": "object",
       "properties": {
         "id": {

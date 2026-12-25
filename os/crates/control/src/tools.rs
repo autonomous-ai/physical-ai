@@ -1,5 +1,5 @@
-//! `tool.call`: the robot's tools for an agent at its work, or a script it
-//! runs (contract 0.188, `pai_msgs::robot_tools`). The one list says what an
+//! `tool.call`: the robot's tools for its own agent at its work (contract
+//! 0.188, `pai_msgs::robot_tools`). The one list says what an
 //! agent may call and with what; this door says who asks (`from: agent`) and
 //! for which work (`task`, as the session's `hello` named it), never the
 //! model.
@@ -212,7 +212,13 @@ impl Tools {
         }
         let reply = match self.ask(&id, call.task, kind, what, args) {
             Ok(reply) => reply,
-            Err(why) => return not(&why),
+            Err(why) => {
+                // Told as not done, so it must not come later: taken back,
+                // and nobody waits for that.
+                let (tools, task) = (self.clone(), call.task);
+                std::thread::spawn(move || tools.withdraw(task, &id));
+                return not(&why);
+            }
         };
         if reply.turn == "refused" {
             return Ended::Not(reply.why.unwrap_or_else(|| "refused".into()), reply.result);
@@ -283,10 +289,15 @@ struct Ends {
 }
 
 impl Ends {
-    /// How the act `id` went. No time is set for an act: `pai-act` ends every
-    /// one, so it is waited for as long as `act/now` is fresh by its own word.
+    /// How the act `id` went, once `pai-act` has it. No time is set for an
+    /// act: it is waited for as long as `act/now` is fresh by its own word and
+    /// has it under way or waiting. Once it has not, and no end came, the end
+    /// was lost on its way: how it went is not known.
     fn wait(&mut self, id: &str) -> Ended {
         let mut heard = Instant::now();
+        let mut over = false;
+        // What was said before `pai-act` answered may not have it yet.
+        while let Ok(Some(_)) = self.alive.recv(Duration::ZERO) {}
         loop {
             match self.outcomes.recv(LOOK) {
                 Ok(Some(message)) => {
@@ -297,17 +308,27 @@ impl Ends {
                     }
                     continue;
                 }
+                Ok(None) if over => return Ended::Not("uncertain".into(), None),
                 Ok(None) => {}
                 Err(_) => return Ended::Not("away".into(), None),
             }
-            while let Ok(Some(_)) = self.alive.recv(Duration::ZERO) {
+            while let Ok(Some(said)) = self.alive.recv(Duration::ZERO) {
                 heard = Instant::now();
+                over = said.parse().is_ok_and(|now| !has(&now, id));
             }
             if heard.elapsed() > ActNow::LASTS {
                 return Ended::Not("away".into(), None);
             }
         }
     }
+}
+
+/// Whether `pai-act` has the act `id` under way or waiting.
+fn has(now: &ActNow, id: &str) -> bool {
+    [&now.head, &now.voice, &now.skills]
+        .iter()
+        .flat_map(|queue| queue.now.iter().chain(&queue.waiting))
+        .any(|held| held.id == id)
 }
 
 /// An act's own word of its end, as an agent is told it.
@@ -451,6 +472,9 @@ mod tests {
             let thread = std::thread::spawn(move || {
                 let mut going: Vec<(Instant, ActRequest)> = Vec::new();
                 let mut end = |of: &ActRequest, how: (&str, Option<&str>)| {
+                    if how.0 == "lost" {
+                        return;
+                    }
                     let end: RobotOutcome = serde_json::from_value(json!({"ask": of.id,
                         "who": "body", "what": "move", "outcome": how.0, "why": how.1,
                         "at_us": pai_bus::monotonic_us(), "took_ms": 1}))
@@ -463,8 +487,14 @@ mod tests {
                 while !over.load(Ordering::Relaxed) {
                     if said.is_none_or(|at| at.elapsed() >= ActNow::EVERY) {
                         said = Some(Instant::now());
-                        now.publish_json(pai_bus::monotonic_us(), &ActNow::default())
-                            .unwrap();
+                        let held = |(_, of): &(Instant, ActRequest)| json!({"id": of.id, "from": "agent", "since_us": 1});
+                        let waiting: Vec<_> = going.iter().map(held).collect();
+                        let has: ActNow = serde_json::from_value(json!({
+                            "head": {"now": null, "waiting": waiting},
+                            "voice": {"now": null, "waiting": []},
+                            "skills": {"now": null, "waiting": []}}))
+                        .unwrap();
+                        now.publish_json(pai_bus::monotonic_us(), &has).unwrap();
                     }
                     if let Some(call) = server.recv(Duration::from_millis(5)).unwrap() {
                         let request: ActRequest =
@@ -473,6 +503,9 @@ mod tests {
                         seen.lock().unwrap().push(request.clone());
                         let reply = turn(&request);
                         let taken = reply["turn"] != "refused";
+                        if reply.is_null() {
+                            continue;
+                        }
                         server.reply(call, Ok(reply)).unwrap();
                         if request.action.kind == ActionKind::Withdraw {
                             going.retain(|(_, of)| {
@@ -664,6 +697,35 @@ mod tests {
         let said = act.call(Some(7), "light", &json!({"to": "warm", "seconds": 5}));
         let told = json!({"ok": false, "why": "refused", "result": {"error": "No light."}});
         assert_eq!(said, told);
+    }
+
+    /// An end that never comes, though `pai-act` lives, isn't waited for.
+    #[test]
+    fn an_act_that_pai_act_no_longer_has_is_over_though_its_end_was_lost() {
+        let act = Act::new(Duration::from_millis(1_500), given, |_| ("lost", None));
+        let began = Instant::now();
+        let said = act.call(Some(7), "move", &json!({"moves": [{"name": "nod"}]}));
+        assert_eq!(said["why"], "uncertain");
+        assert!(began.elapsed() >= Duration::from_millis(1_500), "no sooner");
+    }
+
+    /// An ask nobody answered is told as not done, so it is taken back.
+    #[test]
+    fn an_act_with_no_answer_is_taken_back() {
+        let silent = |ask: &ActRequest| match ask.action.kind {
+            ActionKind::Withdraw => given(ask),
+            _ => Value::Null,
+        };
+        let act = Act::new(Duration::ZERO, silent, did);
+        let said = act.call(Some(7), "move", &json!({"moves": [{"name": "nod"}]}));
+        assert_eq!(said["why"], "away");
+        let began = Instant::now();
+        while act.asked().len() < 2 && began.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let asked = act.asked();
+        assert_eq!(asked[1].action.kind, ActionKind::Withdraw);
+        assert_eq!(asked[1].action.what, asked[0].id);
     }
 
     #[test]
