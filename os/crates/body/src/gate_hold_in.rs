@@ -18,6 +18,8 @@ pub const LASTS: Duration = Duration::from_secs(3);
 #[derive(Debug, Default)]
 pub struct Holds {
     at_us: Option<u64>,
+    /// Held because the lamp may have been told to stop.
+    maybe_stop: bool,
 }
 
 impl Holds {
@@ -31,11 +33,18 @@ impl Holds {
             .iter()
             .any(|scope| matches!(scope, GateScope::Move | GateScope::All));
         self.at_us = motors.then_some(now_us);
+        self.maybe_stop = hold.why.as_deref() == Some(GateHold::MAYBE_STOP);
     }
 
     pub fn holds(&self, now_us: u64) -> bool {
         self.at_us
             .is_some_and(|at| now_us.saturating_sub(at) < LASTS.as_micros() as u64)
+    }
+
+    /// Whether it holds because the lamp may have been told to stop: what a
+    /// person asked for waits then too (`Asked::maybe_stop`).
+    pub fn maybe_stop(&self, now_us: u64) -> bool {
+        self.maybe_stop && self.holds(now_us)
     }
 }
 
@@ -58,6 +67,11 @@ impl HoldIn {
             kept: Holds::default(),
             was: false,
         })
+    }
+
+    /// Whether that is because the lamp may have been told to stop, as last read by [`Self::holds`].
+    pub fn maybe_stop(&self, now_us: u64) -> bool {
+        self.kept.maybe_stop(now_us)
     }
 
     /// Whether the motors are held now; each change is said. Never waits.
@@ -113,6 +127,20 @@ mod tests {
             holds.take(&hold(scopes), 1_000);
             assert!(!holds.holds(1_000), "{scopes:?}");
         }
+    }
+
+    #[test]
+    fn a_maybe_stop_is_told_from_the_other_reasons_until_it_lifts() {
+        let mut maybe = hold(&["move"]);
+        maybe.why = Some(GateHold::MAYBE_STOP.into());
+        let mut holds = Holds::default();
+        holds.take(&hold(&["move"]), 1_000);
+        assert!(holds.holds(1_000) && !holds.maybe_stop(1_000));
+        holds.take(&maybe, 2_000);
+        assert!(holds.holds(2_000) && holds.maybe_stop(2_000));
+        assert!(!holds.maybe_stop(2_000 + LASTS.as_micros() as u64));
+        holds.take(&hold(&[]), 3_000);
+        assert!(!holds.holds(3_000) && !holds.maybe_stop(3_000));
     }
 
     #[test]

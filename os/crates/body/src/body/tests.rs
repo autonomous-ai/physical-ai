@@ -4930,6 +4930,7 @@ fn gesture_run_full(
                 heard: false,
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             };
             (asked, by, source)
@@ -5102,6 +5103,7 @@ fn expression_stream(
             heard: false,
             stopped: None,
             held_still: false,
+            maybe_stop: false,
             program: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
@@ -6486,6 +6488,7 @@ fn speaking_run_with(
             heard: false,
             stopped: None,
             held_still: false,
+            maybe_stop: false,
             program: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
@@ -7337,6 +7340,7 @@ fn rest_glances_watched(
             heard: false,
             stopped: None,
             held_still: false,
+            maybe_stop: false,
             program: false,
         },
         |glimpse| {
@@ -7542,6 +7546,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 heard: false,
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             }
         },
@@ -9388,6 +9393,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             heard: false,
             stopped: None,
             held_still: false,
+            maybe_stop: false,
             program: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
@@ -9476,6 +9482,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             heard: false,
             stopped: None,
             held_still: false,
+            maybe_stop: false,
             program: false,
         },
         |_| {},
@@ -9582,6 +9589,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 heard: false,
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             }
         },
@@ -10396,6 +10404,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     heard: false,
                     stopped: None,
                     held_still: false,
+                    maybe_stop: false,
                     program: false,
                 }
             },
@@ -10497,6 +10506,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 heard: false,
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             }
         },
@@ -10603,6 +10613,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 heard: false,
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             }
         },
@@ -13460,6 +13471,7 @@ fn called_run_by(
                 heard: heard_by(now),
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             }
         },
@@ -13579,6 +13591,7 @@ fn called_standing_run(
                 heard: false,
                 stopped: None,
                 held_still: false,
+                maybe_stop: false,
                 program: false,
             }
         },
@@ -31779,8 +31792,8 @@ fn a_persons_stop_ends_what_plays_with_a_hand_on_the_head() {
     }
 }
 
-/// Who may ask, by rank and by whether it is a program, and whether the gate
-/// holds their moves: the lamp's own alone.
+/// Who may ask, by rank and by whether it is a program, and whether any hold
+/// of the gate holds their moves: the lamp's own alone.
 const HELD_ASKERS: [(Priority, bool, bool); 7] = [
     (Priority::Idle, false, true),
     (Priority::Skill, false, true),
@@ -31798,10 +31811,12 @@ type StillFates = Vec<(&'static str, &'static str)>;
 
 /// A gesture asked at 8 s by `by`, the gate holding the motors from 9 s for
 /// `held`: each step's time and gesture offsets, and the fates. `then` is
-/// asked, by the same, in the middle of the hold.
+/// asked, by the same, in the middle of the hold. `maybe`: it holds as the
+/// lamp may have been told to stop.
 fn held_still_run(
     by: (Priority, bool),
     held: Duration,
+    maybe: bool,
     mood: Mood,
     then: Option<&'static Clip>,
 ) -> (Vec<StillStep>, StillFates) {
@@ -31841,6 +31856,7 @@ fn held_still_run(
                 Asked {
                     gesture,
                     held_still: now >= secs(9) && now < secs(9) + held,
+                    maybe_stop: maybe,
                     program: by.1,
                     ..Asked::default()
                 },
@@ -31875,15 +31891,19 @@ fn arm_travel(steps: &[StillStep], from: Duration, to: Duration) -> u32 {
 /// `gate/hold` `move` (the PM's 13:16 on #12464): what plays is still within
 /// the ease, for as long as the hold lasts, 3 s and more; then it goes on
 /// from there to its end, never begun again. A paired computer's, a
-/// person's and safety's play through it. The lamp speaking ends none.
+/// person's and safety's play through it, but where the lamp may have been
+/// told to stop: that may be of what they asked for, and only safety's plays
+/// on (26 Dec: a light show went on after a "stop" heard at 0.98). The lamp
+/// speaking ends none.
 #[test]
 fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
     let ms = Duration::from_millis;
     for (rank, program, own) in HELD_ASKERS {
         let by = (rank, program);
-        for held in [ms(1_000), ms(3_200)] {
-            let (free, _) = held_still_run(by, Duration::ZERO, Mood::Speaking, None);
-            let (steps, fates) = held_still_run(by, held, Mood::Speaking, None);
+        for (held, maybe) in [(ms(1_000), false), (ms(3_200), false), (ms(3_200), true)] {
+            let own = own || (maybe && rank != Priority::Safety);
+            let (free, _) = held_still_run(by, Duration::ZERO, false, Mood::Speaking, None);
+            let (steps, fates) = held_still_run(by, held, maybe, Mood::Speaking, None);
             assert_eq!(
                 fates,
                 [("stretching", "taken: it plays")],
@@ -31926,12 +31946,73 @@ fn a_hold_on_its_moves_lets_none_of_its_own_begin() {
         let (_, fates) = held_still_run(
             by,
             Duration::from_secs(2),
+            false,
             Mood::Resting,
             Some(&crate::clips::NOD),
         );
         let refused = fates.contains(&("nod", crate::body::HELD_STILL));
         assert_eq!(refused, own, "{by:?} {fates:?}");
     }
+}
+
+/// While the lamp may have been told to stop, what a person or a program
+/// asks is not refused: it waits, and begins once the words say it was none.
+#[test]
+fn what_a_person_asks_while_it_may_be_told_to_stop_waits_and_then_plays() {
+    let secs = Duration::from_secs;
+    let begins = |by: (Priority, bool), hold: bool| {
+        let (mut lamp, mut clock) = folded(secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut asked = false;
+        let mut began = None;
+        run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= secs(9);
+                asked |= first;
+                let held = hold && now >= secs(8) && now < secs(11);
+                (
+                    Asked {
+                        gesture: first.then_some(&crate::clips::STRETCHING),
+                        held_still: held,
+                        maybe_stop: held,
+                        program: by.1,
+                        ..Asked::default()
+                    },
+                    by.0,
+                )
+            },
+            |glimpse| {
+                for (name, why) in glimpse.gesture_fates {
+                    assert_eq!((name, why), ("stretching", "taken: it plays"), "{by:?}");
+                    began = Some(seen_at.get());
+                }
+            },
+        );
+        began.expect("it plays")
+    };
+    for by in [
+        (Priority::Skill, true),
+        (Priority::Conversation, true),
+        (Priority::Person, false),
+    ] {
+        assert!(begins(by, false) < secs(10), "{by:?}");
+        assert!(begins(by, true) >= secs(11), "{by:?}");
+    }
+    assert!(begins((Priority::Safety, false), true) < secs(10));
 }
 
 /// Talk that begins while the gate holds the motors ends a skill's gesture
