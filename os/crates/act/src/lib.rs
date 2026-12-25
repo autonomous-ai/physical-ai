@@ -2616,6 +2616,21 @@ mod tests {
         act.read(now);
         assert!(act.lit.is_empty(), "{:?}", act.lit);
         assert_eq!(blue(&mut act, "c3"), "stopped");
+        // Somebody writes to its agent again: it goes on, and so does the lamp for it.
+        works("started");
+        act.read(now);
+        assert_eq!((blue(&mut act, "c4"), act.lit.len()), ("goes", 1));
+        // Its own door says it is over before pai-tasks does: so it stays until pai-tasks says so too.
+        let over = ActRequest::work_over(7, now);
+        act.end_work(&over, 7, now);
+        works("started");
+        act.read(now);
+        assert_eq!(blue(&mut act, "c5"), "stopped");
+        for status in ["done", "started"] {
+            works(status);
+            act.read(now);
+        }
+        assert_eq!(blue(&mut act, "c6"), "goes");
         let _ = std::fs::remove_dir_all(&root);
     }
 

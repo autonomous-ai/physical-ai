@@ -602,17 +602,22 @@ impl Turns {
     }
 
     /// The work there is, as `pai-tasks` says it now: the numbers of what went and goes no more, for
-    /// its acts to end. A number is its store's, so with another store nothing kept holds.
+    /// its acts to end. A number is its store's, so with another store nothing kept holds. What was
+    /// marked over here is so until it ends there too: taken up again, it has turns again.
     pub fn works_are(&mut self, said: TasksProgress) -> Vec<u64> {
         let kept = std::mem::take(&mut self.works);
         let same = self.store == said.store_id;
+        let over = |task| {
+            let mut marked = kept.iter().filter(|kept| kept.goes && kept.over);
+            same && marked.any(|kept| kept.task == task)
+        };
         let works = said.tasks.into_iter().map(|work| Work {
             task: work.id,
             asked_by: work.cause,
             asked_us: work.line_us,
             skill: work.skill.is_some(),
             goes: work.status == WorkStatus::Started,
-            over: same && kept.iter().any(|kept| kept.task == work.id && kept.over),
+            over: over(work.id),
         });
         self.works = works.collect();
         self.store = said.store_id;
