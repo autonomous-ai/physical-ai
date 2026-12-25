@@ -292,6 +292,8 @@ SUMS
   systemctl daemon-reload
   for b in $STOP; do systemctl stop "$b" 2>/dev/null || true; done   # before B's own start; check confirms it
   restart_others
+  # Every start counts towards a unit's start limit, those of a switch just before too: begin afresh.
+  systemctl reset-failed $SWAP || true
   start_all $SWAP
   rm -rf "$SHOWN.old"
   for b in $SOCKETS; do systemctl restart "$b.socket"; done   # before the program that connects to it
