@@ -329,13 +329,13 @@ before that.
     most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
-    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). Its words over
-    by then, it goes no further (`speech_over`). An act asked for with the tool
+    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
+    its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
     voice tells no end of one: its ask's `robot/outcome` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
-    the very end plays; a speech that is `cut` keeps none. One asked after that
+    the very end plays, unless one before it still does; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no

@@ -2628,6 +2628,10 @@ mod tests {
             .flat_map(|said| code.split(said).skip(1))
             .filter_map(|rest| rest.split_once(')'))
             .flat_map(|(said, _)| asides(said));
+        // What is passed over later, each with its word.
+        let over = code.split("passed_over").skip(1);
+        let over = over.filter_map(|rest| rest.split_once(';'));
+        let whys = whys.chain(over.flat_map(|(said, _)| asides(said)));
         // `held` gives its codes back, and they are passed over with further on.
         let (_, held) = code.split_once("fn held(").unwrap();
         let (held, _) = held.split_once("\n}\n").unwrap();
