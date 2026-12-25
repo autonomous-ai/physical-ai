@@ -797,8 +797,9 @@ pub struct Mind {
     readings: std::sync::Mutex<aloud::Readings>,
     /// How many lines are being answered, whoever says the words.
     answering: AtomicU64,
-    /// The words the mind's own asks last gave the voice.
-    last_say: std::sync::Mutex<Option<aloud::Asked>>,
+    /// The words the mind's own asks last gave the voice, until their end is told
+    /// ([`Mind::until_said`]): none while nothing of its own is being said.
+    last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1179,7 +1180,7 @@ impl Mind {
             begun: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
-            last_say: std::sync::Mutex::default(),
+            last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
