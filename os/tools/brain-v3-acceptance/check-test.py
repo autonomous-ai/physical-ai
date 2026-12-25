@@ -2918,6 +2918,14 @@ def main():
     r = line_scene()
     r.files = {"asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": "Hey Lamp, what time is it?"}]}}) + "\n"}
     expect("line: one model call passes", r.run("line", "--asked", "{dir}/asked.jsonl"), 0, "PASS one-model-call")
+    ask = {"body": {"messages": [{"role": "user", "content": "Hey Lamp, what time is it?"}]}}
+    later = {"body": {"messages": [{"role": "system", "content": 'they said: "Hey Lamp, what time is it?"'},
+                                   {"role": "user", "content": "Hey Lamp, how are you today?"}]}}
+    for name, asked, code, want in (("told again to a later talk passes", later, 0, "PASS one-model-call"),
+                                    ("asked twice fails", ask, 1, "FAIL one-model-call")):
+        r = line_scene()
+        r.files = {"asked.jsonl": json.dumps(ask) + "\n" + json.dumps(asked) + "\n"}
+        expect("line: " + name, r.run("line", "--asked", "{dir}/asked.jsonl"), code, want)
     expect("line: no asked file is no model call, not a crash",
            line_scene().run("line", "--asked", "{dir}/asked.jsonl"), 1, "FAIL one-model-call")
     r = line_scene()
