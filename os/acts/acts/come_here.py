@@ -1,58 +1,50 @@
 import math
 import random
 
-from pai_act.flow import Flow, breathe, burst
+from pai_act.flow import LEAN, REAR, Flow, breathe
 
 
 async def come_here(robot, size=1.0, speed=1.0):
-    """Leans out, beckons twice with a curl of the chin and waits with its head tipped to one side."""
+    """Reaches towards you, scoops the air back twice, then waits with its head cocked."""
     side = random.choice((-1, 1))
-    offer = {"turn": 11 * side, "shoulder": 19, "elbow": 9, "nod": 11, "tilt": -9 * side}
-    curl = {"turn": 7 * side, "shoulder": 14, "elbow": -3, "nod": -15, "tilt": 3 * side}
-    pull = {"turn": -8 * side, "shoulder": -12, "elbow": 10, "nod": 6, "tilt": 11 * side}
+    offer = LEAN | {"turn": 5 * side, "tilt": -8 * side}
+    pull = REAR | {"turn": -9 * side, "tilt": 11 * side, "nod": -7}
+    wait = {"turn": 0, "shoulder": 8, "elbow": 10, "nod": 10, "tilt": 23 * side}
+    peach = (1, 0.34, 0.25)
 
-    def draw_in(beat, i):
-        # Two white ribbons sweep up from the chin and meet on the inward pull.
-        travel = 8 * (1 - math.cos(math.pi * min(1, beat / 2)))
-        light = max(0, 1 - abs(abs(i - 16) - travel) / 6)
-        return 0.88, 0.18 + 0.7 * light, 0.26 + 0.64 * light
+    def scoop(beat, i):
+        # Draw both sides of the ring in under the chin as the arm pulls back.
+        front = 8 * (1 - math.cos(math.pi * min(1, beat / 2.6)))
+        distance = abs(min(i, 32 - i) - front)
+        ribbon = max(0, 1 - distance / 7)
+        return 0.54 + 0.46 * ribbon, 0.14 + 0.67 * ribbon, 0.1 + 0.54 * ribbon
 
     beckon = Flow(
         body=[
-            (1.6, offer),
-            (2.3, offer),
-            (3.5, curl),
-            (5, pull),
-            (6.8, offer),
-            (8, curl),
-            (9.5, pull),
-            (11, {"turn": 0, "shoulder": 4, "elbow": 8, "nod": 11, "tilt": 21 * side}),
-            (12, {"nod": 11}),
-            (13.8, {}),
+            (1.5, offer),
+            (2.1, offer),
+            (4.7, pull),
+            (7.3, offer),
+            (9.9, pull),
+            (11.9, wait),
+            (13.5, wait),
+            (15.4, {}),
         ],
         light=[
-            (0, breathe("pink", 0.38, 1)),
-            (2.5, draw_in, 0.4),
-            (4.6, burst("warm", 2, low=0.45), 0.3),
-            (5.4, breathe("pink", 0.55, 1), 1),
-            (7, draw_in, 0.4),
-            (9.1, burst("warm", 2, low=0.45), 0.3),
-            (10, breathe("warm", 0.4, 1), 1),
+            (0, breathe(peach, 0.45, 1, 3)),
+            (2.1, scoop, 0.4),
+            (4.8, breathe(peach, 0.52, 1), 0.8),
+            (7.3, scoop, 0.4),
+            (10, breathe(peach, 0.42, 1, 4.5), 1.2),
         ],
-        beat=random.uniform(0.46, 0.5) / speed,
+        beat=random.uniform(0.46, 0.49) / speed,
         size=size,
     )
     going = beckon.play(robot, "pink")
-    await beckon.at(1)
-    if going.done():
-        return
+    await beckon.at(1.5)
     robot.say("[whispers, playful] Psst!")
-    await beckon.at(3.2)
-    if going.done():
-        return
+    await beckon.at(4)
     robot.say("[beckoning, softly] C'mere!")
-    await beckon.at(10.6)
-    if going.done():
-        return
+    await beckon.at(12.2)
     robot.say("[hopeful] Hmm?")
     await going

@@ -1,51 +1,54 @@
+import math
 import random
 
-from pai_act.flow import Flow, breathe, burst, fill, over, run, twinkle
+from pai_act.flow import TALL, Flow, burst, over, twinkle
 
 
 async def campfire(robot, size=1.0, speed=1.0):
-    """Smoulders low, flares up in a gust, sheds golden sparks and sinks to glowing coals."""
+    """Kindles from a single ember, flares and sways in a gust, then dwindles to one glowing coal."""
     wind = random.choice((-1, 1))
-    coals = {"turn": -6 * wind, "tilt": 5 * wind, "shoulder": -18, "elbow": -24, "nod": -12}
-    embers = over(breathe("red", 0.35, 0.8), twinkle((1, 0.14, 0), beats=2.8, share=0.28))
-    sparks = twinkle("yellow", low=0, high=1, beats=2, share=0.22)
+    low = {"turn": -5 * wind, "tilt": 7 * wind, "shoulder": -19, "elbow": -24, "nod": 2}
+    sparks = twinkle("yellow", low=0, high=0.94, beats=2.7, share=0.17)
+
+    def coal(beat, i):
+        heat = (0.75 + 0.2 * math.sin(beat * 3)) * max(0, 1 - abs(i - 16) / 3)
+        return 0.04 + heat, 0.19 * heat, 0
+
+    def flames(beat, i):
+        # A new tongue of fire climbs each side, one a little ahead of the other.
+        height = abs(i - 16) / 16
+        phase = beat * 3.7 - height * 5 + (1.6 if i < 16 else 0)
+        heat = (1 - 0.47 * height) * (0.77 + 0.23 * math.sin(phase))
+        return 0.28 + 0.72 * heat, 0.62 * heat ** 2, 0
+
     fire = Flow(
         body=[
-            (2, coals),
-            (2.8, coals),
-            (4.2, {"turn": 8 * wind, "tilt": -10 * wind, "shoulder": -3, "elbow": -2, "nod": 9}),
-            (5.2, {"turn": -5 * wind, "tilt": 5 * wind, "shoulder": -10, "elbow": -13, "nod": -5}),
-            (7.7, {"turn": 9 * wind, "tilt": -6 * wind, "shoulder": 21, "elbow": 30, "nod": 15,
-                   "sway": 9 * wind, "throw": 0.7, "side": 1.3}),
-            (9.5, {"turn": 0, "shoulder": 4, "elbow": 6, "nod": 1, "sway": 6 * wind}),
-            (10.6, {"shoulder": 13, "elbow": 20, "nod": 13}),
-            (13, coals | {"sway": 0}),
+            (1.9, low),
+            (2.6, low),
+            (4.4, {"turn": 0, "tilt": 0, "shoulder": -2, "elbow": 0, "nod": 7,
+                   "sway": 8 * wind, "throw": 0.8, "side": 1.3}),
+            (6.5, TALL | {"nod": -10, "sway": 11 * wind}),
+            (8.3, {"shoulder": 16, "elbow": 25, "nod": 4, "sway": 12 * wind}),
+            (9.6, TALL | {"nod": -9, "sway": 9 * wind}),
+            (12.9, low | {"sway": 0}),
             (15, {}),
         ],
         light=[
-            (0, embers),
-            (2.8, over(fill("orange", 1.5, back=0.3), sparks), 0.55),
-            (4.3, embers, 0.85),
-            (5.3, over(fill("yellow", 2.4), twinkle("red", low=0.65)), 0.6),
-            (7.5, over(burst("yellow", 2, start=16), run("orange", 2, way=wind), sparks), 0.28),
-            (8.6, over(breathe("orange", 0.5, 1), sparks), 0.7),
-            (11, embers, 1.8),
-            (13.2, breathe("warm", 0.32, 0.65), 1.8),
+            (0, coal),
+            (2.2, flames, 1.5),
+            (5.9, over(burst("yellow", 3, start=16), flames, sparks), 0.55),
+            (7.4, over(flames, sparks), 0.9),
+            (10, flames, 1.2),
+            (10.6, coal, 3.2),
         ],
-        beat=random.uniform(0.45, 0.49) / speed,
+        beat=random.uniform(0.46, 0.49) / speed,
         size=size,
     )
     going = fire.play(robot, "orange")
-    await fire.at(1.6)
-    if going.done():
-        return
+    await fire.at(2.1)
     robot.say("[quiet crackling] Krrr, tik tik.")
-    await fire.at(5.8)
-    if going.done():
-        return
+    await fire.at(6.4)
     robot.say("[breathy, swelling] Fwoooosh!")
-    await fire.at(10.4)
-    if going.done():
-        return
+    await fire.at(9.6)
     robot.say("[soft pop] Plip!")
     await going
