@@ -158,7 +158,8 @@ claim}`, and answers its asker with what comes back
   from the app alone, and it stays.
 - **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,
   and the person's own is there again after it. `pattern` (`breathe`, `candle`,
-  `pulse`) goes with it. It is answered as it begins. Its time counts from when
+  `pulse`) goes with it, and brings the light it is seen in: a light too low
+  for it is raised to the level it needs (2, a candle 3) while it lasts. It is answered as it begins. Its time counts from when
   the ring first shows it, since the talk's own face is drawn over it (a talk
   that begins after that still covers a part of it), and one
   not shown within a claim's 30 s is dropped. `pai-light` renews its claim, at

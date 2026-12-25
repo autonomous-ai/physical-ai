@@ -41,6 +41,8 @@ impl Upload {
             .append_pair("language", &self.language)
             .append_pair("smart_format", "true")
             .append_pair("keyterm", crate::call_name::name())
+            // As it is called: with the name alone as a hint, it is written less often.
+            .append_pair("keyterm", &format!("Hey {}", crate::call_name::name()))
             .extend_pairs(terms.iter().map(|term| ("keyterm", term)));
         let asked = self
             .client
@@ -158,7 +160,7 @@ mod tests {
             first.starts_with("POST /v1/audio/transcriptions?model=nova-3-general&language=en&"),
             "{first}"
         );
-        assert!(first.contains("&keyterm="), "{first}");
+        assert!(first.contains("&keyterm=Lamp&keyterm=Hey+Lamp"), "{first}");
         for header in ["authorization: Bearer k-lamp", "content-type: audio/wav"] {
             assert!(seen.contains(header), "{header}");
         }

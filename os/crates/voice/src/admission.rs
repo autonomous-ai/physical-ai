@@ -361,6 +361,15 @@ impl InputAdmission {
             _ => None,
         }
     }
+    /// The sound no line has yet: the undecided candidate's, or none of it
+    /// here. `None` while a line has the stream, or its rest is let go.
+    pub(crate) fn undecided(&self) -> Option<&[ObservedAudio]> {
+        match &self.phase {
+            Phase::Idle => Some(&[]),
+            Phase::Pending(pending) => Some(&pending.audio),
+            Phase::Streaming(_) | Phase::Draining(_) => None,
+        }
+    }
     /// The last block of `candidate`'s lead of first words captured before
     /// `oldest_us`, if any: never one of its usual pre-roll or onset. What
     /// [`FIRST_WORDS_AGE_US`] drops before a commit (#828, #936).

@@ -725,7 +725,8 @@ looked for by its own name for 15 minutes, and settled (`pai-tasks`
   cloud agent's, Devin's (its words typed after) and OpenClaw's (its first
   prompt proved apart) stay as before. The dispatch stays `uncertain` with
   code `start_checking`. It never goes back to `prepared` or `queued`, and
-  is never sent again by itself.
+  is never sent again by itself. Meanwhile `tasks/progress` tells it as
+  `started`: it may be under way there, so the talk doesn't say it failed.
 - **Looked for, 15 minutes.** On the next round, then every 30 s
   (`START_LOOK_EVERY_MS`), the Harness worker runs one `harness ps
   --machine <id> --json` (`Cli::started`, `read_timeout`), never on the

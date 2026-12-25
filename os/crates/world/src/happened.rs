@@ -106,6 +106,7 @@ impl List {
             opened: line.opened,
             sound: line.sound,
             care: line.care,
+            words_unknown: line.words_unknown,
         };
         self.new.push(Happened {
             heard: Some(heard),
