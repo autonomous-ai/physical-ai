@@ -245,22 +245,16 @@ const NOT_A_LIGHT: &str = "a light the tool doesn't take";
 /// person's.
 const NO_TIME: &str = "a light without its seconds";
 
-/// The whole-arm look for each place the `look` tool names, as the body plays it.
-const LOOKS: [(&str, &str); 5] = [
-    ("left", "aim_left"),
-    ("right", "aim_right"),
-    ("desk", "aim_desk"),
-    ("person", "aim_user"),
-    ("wall", "aim_wall"),
-];
-
-/// The move that looks at `at`, one of the `look` tool's places.
+/// The move that looks at `at`, one of the `look` tool's places: the body's whole-arm look there.
 fn look(at: &str) -> Option<&'static str> {
-    let at = at.trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ');
-    LOOKS
-        .iter()
-        .find(|(place, _)| at.eq_ignore_ascii_case(place))
-        .map(|(_, plays)| *plays)
+    let at = at
+        .trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ')
+        .to_ascii_lowercase();
+    let place = if at == "person" { "user" } else { &at };
+    let plays = format!("aim_{place}");
+    (pai_msgs::BodyMoveRequest::NAMED.iter())
+        .find(|name| **name == plays)
+        .copied()
 }
 
 /// What a light action asks for. With `seconds` it is the `light` tool's call, checked as its door
