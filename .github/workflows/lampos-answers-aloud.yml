@@ -57,6 +57,8 @@ jobs:
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim --bins
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim --example answers_aloud
           mkdir ../../bin
+          # Beside the old voice, on a tree that has it.
+          if [ -d crates/hear ]; then cargo build --release --features pai-bus/sim-paths -p pai-hear; cp target/release/pai-hear ../../bin/; fi
           cp target/release/pai-{voice,mind,act,gate,controls,bus} target/release/examples/answers_aloud ../../bin/
           cd ../../bin && sha256sum *
       - uses: actions/upload-artifact@v4

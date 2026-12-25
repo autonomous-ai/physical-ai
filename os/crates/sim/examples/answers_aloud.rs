@@ -8,6 +8,8 @@
 //! models (scripted), pai-name (`name/heard` as the clip's name ends) and pai-world (one person near, who hasn't turned). CLIPS holds `clips.tsv`, a line for each:
 //! `KIND<TAB>FILE.wav<TAB>WORDS`, KIND `bare`, `named` or `unnamed`, 16 kHz mono 16-bit. No key, no speaker, no network.
 //!
+//! With `pai-hear` in BIN it runs beside the voice on the same sound, and each ask shows what both heard and when.
+//!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
@@ -34,6 +36,9 @@ const TO_ANSWER: Duration = Duration::from_secs(12);
 const BETWEEN: Duration = Duration::from_millis(1_500);
 /// Samples of tone a character of an answer: 15 characters a second, as the lamp's own voice.
 const TONE: usize = 24_000 / 15;
+
+/// Where `pai-hear` says its lines while the old voice still hears for the lamp.
+const HEAR: &str = "hear2/line";
 
 struct Clip {
     kind: String,
@@ -146,6 +151,14 @@ fn start(
     command.spawn_part()
 }
 
+/// The `n`th answer's sentences.
+fn answer(n: usize) -> [String; 2] {
+    [
+        format!("This is answer {n}."),
+        "It has a second sentence.".to_owned(),
+    ]
+}
+
 /// What the bus said, in order: the topic's messages as JSON, with when they were read.
 #[derive(Default)]
 struct Told(Mutex<Vec<(Instant, &'static str, Value)>>);
@@ -164,6 +177,15 @@ impl Told {
             }
         });
         Ok(())
+    }
+
+    /// The lines of `topic` that were over since `from`: how long after it, and the line.
+    fn over(&self, from: Instant, topic: &str) -> Vec<(Duration, Value)> {
+        let told = self.0.lock().unwrap();
+        told.iter()
+            .filter(|(at, of, line)| *at >= from && *of == topic && line["final"] == true)
+            .map(|(at, _, line)| (*at - from, line.clone()))
+            .collect()
     }
 
     fn since(&self, from: Instant, topic: &str) -> Vec<Value> {
@@ -226,7 +248,7 @@ fn main() -> io::Result<()> {
     let token = pai_model_standin::fresh_token()?;
     let here = SocketAddr::from(([127, 0, 0, 1], 0));
     let turns: Vec<Value> = (1..=asks.len() * 3)
-        .map(|n| json!({"first_ms": 400, "every_ms": 30, "say": format!("This is answer {n}. It has a second sentence.")}))
+        .map(|n| json!({"first_ms": 400, "every_ms": 30, "say": answer(n).join(" ")}))
         .collect();
     let script = |value: Value| Script::parse(&value.to_string()).map_err(io::Error::other);
     let mind = Standin::start_at(
@@ -360,6 +382,23 @@ fn main() -> io::Result<()> {
     }
 
     let told = Arc::new(Told::default());
+    let beside = bin.join("pai-hear");
+    if beside.exists() {
+        running.0.push(start(
+            &beside,
+            &[
+                "--second-config".into(),
+                launch.key_home.join("second.json").display().to_string(),
+                "--turn-end".into(),
+                bin.display().to_string(),
+                "--bus-root".into(),
+                bus_root.display().to_string(),
+            ],
+            &dir.join("pai-hear.log"),
+            &mut |_| {},
+        )?);
+        told.follow(&bus, HEAR)?;
+    }
     for topic in ["hearing/line", "call/verdict", "robot/outcome", "voice/now"] {
         told.follow(&bus, topic)?;
     }
@@ -505,7 +544,10 @@ fn main() -> io::Result<()> {
             .iter()
             .filter(|end| end["outcome"] != "did" && end["by"].is_string())
             .count();
-        let played = spoken == 0 || sound_ms > 0;
+        // As long as its words take, or it was cut whatever its end says. A block of the speaker's is 10 ms.
+        let words = (written_before + 1..=written_before + answers).flat_map(answer);
+        let whole_ms = words.map(|part| part.len()).sum::<usize>() * TONE / 24;
+        let played = spoken < answers || sound_ms as usize + 20 >= whole_ms;
         let is_lost = answers > spoken + stopped || !played;
         lost += usize::from(is_lost);
         written_all += answers;
@@ -516,6 +558,21 @@ fn main() -> io::Result<()> {
             .filter(|line| line["final"] == true)
             .filter_map(|line| line["words"].as_str())
             .collect();
+        if beside.exists() {
+            let both = ["hearing/line", HEAR].map(|topic| {
+                let told = told.over(from, topic);
+                let lines = told.iter().map(|(at, line)| {
+                    let said_ms = clip.sound.len() / 32;
+                    let after_ms = at.as_millis() as i64 - said_ms as i64;
+                    json!({"words": line["words"], "after_ms": after_ms, "for_ms": line["sound"]["for_ms"]})
+                });
+                Value::from(lines.collect::<Vec<_>>())
+            });
+            println!(
+                "BESIDE {}",
+                json!({"ask": number + 1, "kind": clip.kind, "said": clip.words, "voice": both[0], "hear": both[1]})
+            );
+        }
         println!(
             "{} {:3} {:7} heard {heard:?} written {answers} spoken {spoken} stopped {stopped} sound {sound_ms} ms{}",
             if is_lost { "LOST" } else { "ok  " },
