@@ -300,7 +300,7 @@ before that.
 - **Turning to someone takes the head** (rank 3, the PM's 14:50 on #12464).
   `pai-attention` asks for its turn on `act/request` (`from: attention`,
   `kind: body`, `what: look`, `args.why`: `called`, `arrived` or `speaking`,
-  `args.lasts_ms`: how long the turn holds), every turn under the one cause
+  `args.lasts_ms`: how long the turn holds once the body begins the look), every turn under the one cause
   `attention`, so a turn to a second person follows the first's as a step's
   later move does. One with any other `why`, or none,
   is passed over as `not_a_turn`: someone simply sitting there (`facing`) is
@@ -356,7 +356,9 @@ before that.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
-  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
+  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that. A
+  move's counts from when the body begins it (`body/now`; contract 0.276), as a
+  folded lamp stands up first: until then its turn holds as any move's does.
 - **An act no part will tell the end of ends here** (contract 0.115), so the
   mind that asked is told: one `robot/outcome` under the act's id.
   - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was

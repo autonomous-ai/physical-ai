@@ -420,6 +420,9 @@ struct Turn {
     /// the turn to their call ([`reflex`]).
     asked: bool,
     until_us: u64,
+    /// How long a move that says its own length has, while the body hasn't begun it: a folded lamp
+    /// stands up first. It counts from there ([`Turns::plays`]).
+    lasts_us: Option<u64>,
 }
 
 /// The devices' turns.
@@ -1008,7 +1011,8 @@ impl Turns {
                 act: act_of(request, now_us),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
-                until_us: now_us.saturating_add(lasts_us(request)),
+                until_us: now_us.saturating_add(holds_until_begun(request)),
+                lasts_us: length_to_come(request),
             },
         );
         Taken::Given(ask)
@@ -1081,6 +1085,16 @@ impl Turns {
         turn.is_some_and(|turn| turn.act.id == id)
     }
 
+    /// The body plays the move `id` (`body/now`): the length it says for itself counts from here.
+    pub fn plays(&mut self, id: &str, now_us: u64) {
+        let turn = self.held.get_mut(&Device::Head);
+        if let Some(turn) = turn.filter(|turn| turn.act.id == id)
+            && let Some(lasts_us) = turn.lasts_us.take()
+        {
+            turn.until_us = now_us.saturating_add(lasts_us);
+        }
+    }
+
     /// A move of the act `id` is under way, so its turn holds, however long the act is. With none it
     /// runs out as any turn does: a script that hangs, or only lights, lets the head go.
     pub fn moves_on(&mut self, id: &str, now_us: u64) {
@@ -1101,6 +1115,7 @@ impl Turns {
                 rank: rank_of(act),
                 asked: by_a_person(act),
                 until_us: now_us.saturating_add(MOVE_HOLDS_US),
+                lasts_us: None,
             })
             .act
             .id
@@ -1376,7 +1391,10 @@ impl Turns {
             .held
             .get_mut(&device)
             .filter(|turn| turn.act.id == request.id && turn.until_us > now_us)?;
-        turn.until_us = until;
+        turn.until_us = match turn.lasts_us {
+            Some(_) => now_us.saturating_add(holds_until_begun(request)),
+            None => until,
+        };
         Some(Taken::Renewed(None))
     }
 
@@ -1825,6 +1843,7 @@ impl Turns {
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
+                        lasts_us: None,
                     },
                 );
                 return Some(ask);
@@ -2145,6 +2164,17 @@ fn lasts_us(request: &ActRequest) -> u64 {
         .get("lasts_ms")
         .and_then(Value::as_u64)
         .map_or(most, |ms| ms.saturating_mul(1_000).clamp(1, most))
+}
+
+/// The length a move says for itself (`args.lasts_ms`), which counts once the body begins it.
+fn length_to_come(request: &ActRequest) -> Option<u64> {
+    let says = request.action.args.contains_key("lasts_ms");
+    (request.action.kind == ActionKind::Body && says).then(|| lasts_us(request))
+}
+
+/// How long `request` holds its turn from the ask: a move with a length of its own as any move does.
+fn holds_until_begun(request: &ActRequest) -> u64 {
+    length_to_come(request).map_or_else(|| lasts_us(request), |_| MOVE_HOLDS_US)
 }
 
 /// How long an act of `kind` holds its turn and its claim at most: a move
@@ -3787,10 +3817,49 @@ mod tests {
         // Its turn holds what it asked, 2 s: after, the stream goes again.
         let mut turns = Turns::new();
         turns.request(&turn_to("a2", Some("arrived")), &gate, no, 0);
+        turns.plays("a2", 0);
         assert!(matches!(
             turns.request(&glance, &gate, no, 2_000_000),
             Taken::Given(_)
         ));
+    }
+
+    /// Somebody comes in to a folded lamp: it stands up first, some five seconds, and only then looks
+    /// at them. The look's 2 s count from there, or whatever the stream asked meanwhile took the head
+    /// and the look was dropped (the virtual lamp, 26 Dec, in five of five plays).
+    #[test]
+    fn a_look_from_a_fold_has_its_length_once_the_body_begins_it() {
+        let (gate, no) = (open(), &unjudged);
+        let mut turns = Turns::new();
+        let look = turn_to("a1", Some("arrived"));
+        assert!(matches!(
+            turns.request(&look, &gate, no, 0),
+            Taken::Given(_)
+        ));
+        // Asked again while the lamp stands up, it holds on, and no other move's start is its own.
+        assert_eq!(
+            turns.request(&look, &gate, no, 1_000_000),
+            Taken::Renewed(None)
+        );
+        turns.plays("s0-0", 1_500_000);
+        let glance = |id: &str| req(id, "s1", "thought", "body", "glance");
+        assert_eq!(
+            turns.request(&glance("s1-0"), &gate, no, 2_000_000),
+            Taken::Waits
+        );
+        turns.plays("a1", 5_500_000);
+        // The body says it once a second, and it began once.
+        turns.plays("a1", 6_500_000);
+        assert_eq!(
+            turns.request(&glance("s1-1"), &gate, no, 7_400_000),
+            Taken::Waits
+        );
+        let goes = turns.poll(&gate, no, 7_500_000);
+        assert!(
+            goes.iter()
+                .any(|(_, taken)| matches!(taken, Taken::Given(_))),
+            "{goes:?}"
+        );
     }
 
     /// An act that is only the voice's takes no head from what goes with the same words, and one asked
