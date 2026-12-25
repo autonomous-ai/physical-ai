@@ -85,9 +85,9 @@ JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the
 python3 os/tools/brain-v3-acceptance/run-lamps.py all
 ```
 
-One scene by name instead of `all`: `tell`, `join`, `decline`, `held` (a lamp a person stopped is told it can't), `both`, `light`, `light-blue`; `stop`, `stop-during`, `stop-ask` (and `-inviter` of the first two); `cut-stop`, `cut-name`, `cut-ask`, `off-light` (each with `-inviter`); `act-gone` (Linux only); `alive`.
+One scene by name instead of `all`: `tell`, `join`, `decline`, `held` (a lamp a person stopped is told it can't), `both`, `light`, `light-blue`; `stop`, `stop-during`, `stop-ask` (and `-inviter` of the first two); `cut-stop`, `cut-name`, `cut-ask`, `called`, `off-light` (each with `-inviter`); `act-gone` (Linux only); `alive`.
 
-- **Expected to fail: `cut-name-inviter`** ("Not done" below), so `all` ends with exit 1. 2 means a run itself did not work, and ends `all` there.
+- **Its exit:** 1 means a check failed; 2 means a run itself did not work, and ends `all` there.
 - **Each run's folder goes under `~/.lampsim`.** The lamp's mind makes a socket under it, so if your home folder's path is long, give a short `--root`.
 - **Times need a quiet computer.** "Told to heard" and "start together" fail on a loaded one.
 - **What it doesn't show:** whether a real model tells, joins or declines, and what Wi-Fi between two lamps does.
@@ -99,7 +99,7 @@ One scene by name instead of `all`: `tell`, `join`, `decline`, `held` (a lamp a 
 - **A plan far ahead.** Every "stop" said in the room counts while a plan waits. Plans are 11 s ahead today; before a mind can ask for `in_ms`, settle that one far ahead doesn't make every "stop" until then count.
 - **`pai-lamps` ended and not started again** (stopped by hand, or past its start limit) leaves a plan it had agreed for `pai-mind`, and for `pai-act`, which still starts it. One that starts again, within a second of a crash or a kill, first says that plan off (`restarted`) and tells the other lamps, as after a person's stop (adds no rule).
 - **An invitation or a yes under way** when `pai-lamps` ends is forgotten: its ask gets no outcome.
-- **A dance a person here asked for,** as on the lamp that invites, is not cut by a call by name, nor by a move from the person's own app: both are asked as `conversation`, and the body holds that dance as `person`. A stop ends it. It is so for any move a person asked for, with other lamps or not. On an invited lamp both take the agreed move's place, by naming it in `instead`; the app's is by reading, not tried.
+- **A dance a person here asked for,** as on the lamp that invites, is not cut by a move from the person's own app: that is asked as `conversation`, and the body holds the dance as `person`. A call by name and a stop end it. It is so for any move a person asked for, with other lamps or not. On an invited lamp the app's takes the agreed move's place, by naming it in `instead`: by reading, not tried.
 - **How a body plays one recording isn't compared:** its energy level and variation, its speed limits, smoothing and tuning, nor anything about a move with no recording. `peek` and `tilt` take each side in turn on each lamp, so two lamps with the same version can still go to opposite sides.
 - **A lamp whose head a paired computer holds** (`body/lease`) is still told it can. A move it joins by itself is then passed over (`leased`), and it drops out of the plan, which between two lamps ends it.
 - **Who said yes too late** goes to the journal alone. The mind that invited isn't told; a `lamps/late` topic is a possible later addition.

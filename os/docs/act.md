@@ -432,9 +432,9 @@ turn: `pai-tasks` keeps its own queue.
 - **Agreed comes before the lamp's own:** the plan's move cuts a glance or a move of the lamp's own minds, and
   none of those cuts it while it plays. It is sent as `person`, as the body cuts what plays only for a higher
   claim. What a person asked for, a turn to a call by name, a person's app and a stop go before it, and every hold
-  holds it as before. A call's look is asked at a lower claim than `person`, so on the invited lamp it names the
-  agreed move in `instead`, and the body takes it in that move's place. The plan then goes off on every lamp. A dance
-  a person here asked for is not cut by a call: the body refuses the look for its lower claim.
+  holds it as before. A call's look is asked at a lower claim than `person`, so it names the agreed move in
+  `instead`, and the body takes it in that move's place, on the lamp that invited too. The plan then goes off on
+  every lamp.
 - **Off:** a plan called off before its start never starts; an act of the library ends whole; a move under way is
   ended by the body, and its light is
   given back at once, unless this layer has asked another light since: the ring keeps one light for each asker, so

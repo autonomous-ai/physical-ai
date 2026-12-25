@@ -154,6 +154,18 @@ class Lamp:
         return subprocess.run(["sh", "-c", f"{written} $$ pai-mind && exec {call}"], env=self.environment,
                               capture_output=True, text=True, timeout=20)
 
+    def publish_as(self, unit, topic, kind, body, type_name):
+        """One message whose writer the sim's table names `unit`, as the lamp's kernel would. The reader looks its writer
+        up as it reads, so the ended process isn't collected until then."""
+        written = " ".join(shlex.quote(word) for word in (self.program("pai-sim"), "units", "started", self.bus))
+        publish = " ".join(shlex.quote(word) for word in (
+            self.program("pai-bus"), "--root", self.bus, "pub", topic, kind, json.dumps(body), "--type", type_name))
+        writer = subprocess.Popen(["sh", "-c", f"{written} $$ {unit} && exec {publish}"], env=self.environment,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(0.5)
+        out, said = writer.communicate(timeout=20)
+        return subprocess.CompletedProcess(writer.args, writer.returncode, out, said)
+
     def hear(self, text):
         subprocess.run([self.program("pai-sim"), "hear", text, self.folder], env=self.environment,
                        capture_output=True, text=True, timeout=20)
@@ -445,7 +457,8 @@ def joins_of_itself(lamp, code):
     ask = f"{lamp.name}-own-{made}"
     body = {"id": ask, "at_us": made, "cause": f"{ask}-step", "from": "thought",
             "action": {"kind": "lamps", "what": code, "args": {"do": "join"}}}
-    lamp.call_as_mind("act/ask", "pai_msgs/ActAsk", json.dumps(body))
+    done = lamp.publish_as("pai-thought", "act/request", "event", body, "pai_msgs/ActRequest")
+    print(f"  {lamp.name}'s thinking joins {code}: {(done.stdout or done.stderr).strip()[:120]}")
 
 
 def dances(a, b, report):
@@ -483,16 +496,48 @@ def cut(a, b, report, who, what, how):
     print(f"  the other lamp, {other.name}: {theirs.payload.get('state') if theirs else 'no end heard'}")
 
 
+def called(a, b, report, who):
+    """Both dance with a light, and one is called by its name: it leaves the dance for who called, and the other learns
+    it and ends too, softly, each with its own light back."""
+    since = now_us()
+    a.ask(DANCE, do="invite", in_ms=IN_MS, light={"what": "blue"})
+    invited = invitation(b, a, since)
+    if not report.check(invited, "the other lamp is invited"):
+        return
+    code = invited.payload.get("code")
+    joins_of_itself(b, code)
+    ours = lambda p: p.get("name") in (DANCE, "drawn")
+    for lamp in (a, b):
+        begun = lamp.wait("body/gesture", lambda p: ours(p) and p.get("state") == "began", since, IN_MS / 1000 + WITHIN_S)
+        blue = lamp.wait("light/drawn", lambda p: p.get("colour") == "blue", since, 3)
+        if not (report.check(begun, f"{lamp.name} begins the dance") and report.check(blue, f"{lamp.name}'s light shows")):
+            return
+    time.sleep(2)
+    told = who(a, b)
+    at = now_us()
+    told.hear("Hey Lamp.")
+    after = lambda message: f"{(message.recv_us - at) / 1000:.0f} ms after the call"
+    for lamp in (told, b if told is a else a):
+        whose = f"{lamp.name}, " + ("called" if lamp is told else "the other")
+        end = lamp.wait("body/gesture", lambda p: ours(p) and p.get("state") != "began", at, 16)
+        report.check(end and end.payload.get("state") != "over", f"{whose}: its dance ends short",
+                     f"{json.dumps(end.payload)} {after(end)}" if end else "no end heard")
+        off = plan(lamp, code, "off", at)
+        report.check(off, f"{whose}: its plan is off", f"{off.payload.get('why')} {after(off)}" if off else "no")
+        back = lamp.wait("light/drawn", lambda p: p.get("colour") != "blue", at, 9)
+        report.check(back, f"{whose}: its light comes back", after(back) if back else "still blue after 9 s")
+        ends = [(m.payload.get("outcome"), m.payload.get("why")) for m in lamp.said("robot/outcome", since)
+                if m.payload.get("ask") == f"{code}-move"]
+        report.check(len(ends) == 1 and ends[0][0] != "did", f"{whose}: one end of its act", str(ends))
+    look = [m.payload for m in told.said("body/gesture", at) if m.payload.get("state") == "began" and not ours(m.payload)]
+    report.check(look, f"{told.name} looks to who called", json.dumps(look[:2]))
+
+
 def judged(lamp, line, ended_us):
-    """What `pai-call` says of a line for good: here only who and when it ended, said as pai-call's unit."""
-    written = " ".join(shlex.quote(word) for word in (lamp.program("pai-sim"), "units", "started", lamp.bus))
+    """What `pai-mind` says of a line for good: here only who and when it ended."""
     verdict = {"line": line, "called": {"open": True, "why": "name"}, "waited_ms": 7, "at_us": now_us(),
                "kind": "start", "settled": True, "ended_us": ended_us}
-    publish = " ".join(shlex.quote(word) for word in (
-        lamp.program("pai-bus"), "--root", lamp.bus, "pub", "call/verdict", "latest", json.dumps(verdict),
-        "--type", "pai_msgs/CallVerdict"))
-    done = subprocess.run(["sh", "-c", f"{written} $$ pai-call && exec {publish}"], env=lamp.environment,
-                          capture_output=True, text=True, timeout=20)
+    done = lamp.publish_as("pai-mind", "call/verdict", "latest", verdict, "pai_msgs/CallVerdict")
     print(f"  {lamp.name} judged {line}: {(done.stdout or done.stderr).strip()[:120]}")
 
 
@@ -555,6 +600,7 @@ for name, (what, how) in CUTS.items():
     for suffix, who in (("", INVITED), ("-inviter", INVITER)):
         SCENES[name + suffix] = lambda a, b, report, who=who, what=what, how=how: cut(a, b, report, who, what, how)
 for suffix, who in (("", INVITED), ("-inviter", INVITER)):
+    SCENES["called" + suffix] = lambda a, b, report, who=who: called(a, b, report, who)
     SCENES["off-light" + suffix] = lambda a, b, report, who=who: off_light(a, b, report, who)
 
 
