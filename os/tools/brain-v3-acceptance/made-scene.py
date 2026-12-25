@@ -639,13 +639,99 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def half_hour(number):
+    """A continuous 30 minutes. No clock jumps or resets between events.
+    Times of arrivals, interruptions and desk jobs vary independently."""
+    draw = random.Random(f"desk-{number}")
+    side, other = ("left", "right") if number % 2 else ("right", "left")
+    thing = ("tea", "bread", "soup", "pasta", "rice", "eggs", "coffee", "laundry", "cake", "potatoes")[number - 1]
+    arrival = draw.randrange(8, 47)
+    call = arrival + draw.randrange(7, 20)
+    question = call + draw.randrange(15, 54)
+    dance = draw.randrange(155, 325)
+    stop = dance + draw.choice((5, 6, 7, 8))
+    stop_word = "Hey Lamp, stop." if number % 2 else "stop"
+    timer = draw.randrange(520, 759)
+    seconds = (120, 180, 240, 300)[number % 4]
+    story = timer + seconds - draw.choice((3, 4, 6, 8))
+    second = draw.randrange(1080, 1180)
+    chat = second + draw.randrange(24, 50)
+    leave = draw.randrange(1390, 1480)
+    back = draw.randrange(1620, 1751)
+    # The tasks stand-in takes 150 seconds. The result, unlike the other
+    # events, has no cue in the scene. It must come from the work itself.
+    timing = (number - 1) % 5
+    if timing == 0:
+        second = story + 5
+    elif timing == 1:
+        second = dance + 2
+    elif timing == 2:
+        second = timer - 14
+    elif timing == 3:
+        second = story - 25
+    # Alternately finish beside an answer, in a conversation, in an empty
+    # room, at the return or when the lamp has the floor to itself.
+    job = (story - 144, chat - 143, leave - 65, back - 159, 366)[timing]
+    if timing == 3:
+        job = min(job, leave - 25)
+        back = job + 154
+    a,b = draw.choice((
+        ("Are you bringing the blue folder, Sam?", "I will bring the spare copies too."),
+        ("Sam, are we still meeting outside?", "I can wait by the door."),
+        ("Did you see the new budget, Sam?", "Let's talk about the travel part."),
+        ("Sam, where did you put the keys?", "Thanks, I have them now."),
+    ))
+    guests = [(chat-3, "look away"), (chat, f"speak {at(chat+3)} {a}"),
+              (chat+4, f"talk {at(chat+10)}"), (chat+11, f"speak {at(chat+14)} {b}"), (chat+18, "look back")]
+    events = [(arrival, f"known {ANA}"), (arrival, f"arrive {side} there"), (arrival+3, "sit"),
+              (call-2, f"speak {at(call)} Hey Lamp, are you there?"),
+              (question-3, f"speak {at(question)} Hey Lamp, how many minutes in a day?"),
+              (dance-2, f"speak {at(dance)} Hey Lamp, do the 529 dance."),
+              (stop, f"say {stop_word}"),
+              (timer-3, f"speak {at(timer)} Hey Lamp, set a timer of {seconds//60} minutes for the {thing}."),
+              (story-3, f"speak {at(story)} Hey Lamp, tell me a story about a lighthouse."),
+              (second, "another arrives"), *guests,
+              (job-4, f"speak {at(job)} Hey Lamp, ask the agent to tidy my notes."),
+              (leave-2, "another leaves"), (leave-1, "stand"), (leave, "leave"),
+              (leave+1, "known nobody"), (back, "face new"), (back, f"known {ANA}"),
+              (back, f"arrive {other} there"), (1800, "end")]
+    # All responses depend on what the lamp asks, never on the event clock.
+    story_text = ("On a little island a lighthouse keeper found a lost gull. She gave it water, dried its wings, "
+                  "and left the window open. For three days the bird stayed beside the lantern as the fog rolled in. "
+                  "On the fourth morning it took off over the sea. Every spring after that, the keeper found a small "
+                  "white feather on the sill and knew that her friend had come home.")
+    def reply(key, words, **kw):
+        return dict(when=key, first_ms=350, every_ms=12, again=True, say=words, **kw)
+    turns = [
+        reply(f'What is due: a timer: "{thing}"', "yes", holds=[f"Your {thing} timer is done"]),
+        reply("Heard of the lamp's words", "no"),
+        reply("you to tell them is due now", f"Your {thing} timer is done."),
+        reply("has a word for them", "Your notes are tidy."),
+        {"role":"tool", "first_ms":300, "again":True, "say":"My agent is working on the notes."},
+        reply("are you there", "I'm here."),
+        reply("minutes in a day", "There are fourteen hundred and forty minutes in a day."),
+        reply("529 dance", "[dance_529] Here I go."),
+        reply("minutes for the", f"Okay, the {thing} timer is set.", calls=[{"name":"set_timer", "arguments":{"text":thing, "seconds":seconds}}]),
+        reply("story about a lighthouse", story_text),
+        {"when":"tidy my notes", "first_ms":350, "calls":[{"name":"start_agent_task", "arguments":{"task":"tidy my notes"}}]},
+        reply("welcome them back", "Welcome back."),
+        {"again":True, "first_ms":350, "say":"Okay."}]
+    thoughts = [{"when":"you had not seen them for", "holds":['"people_in_view":1'], "first_ms":600,
+                 "every_ms":5, "say":"thought: the visitor is back\nactions:\n- talk: welcome them back"},
+                {"again":True, "first_ms":800, "every_ms":5, "say":"thought: a quiet desk\nactions: nothing"}]
+    case = dict(side=side, thing=thing, arrival=arrival, call=call, question=question, dance=dance,
+                stop=stop, timer=timer, seconds=seconds, story=story, second=second, chat=chat,
+                job=job, leave=leave, back=back, timing=timing)
+    return events, turns, [case], None, thoughts
+
+
+KINDS = {"half-hour": half_hour, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](int(seed) if kind == "half-hour" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

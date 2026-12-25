@@ -651,7 +651,7 @@ def run(arguments):
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
         recorder = start(pids, "recorder", [
             os.path.join(release_dir, "pai-bus"), "--root", os.path.join(folder, "bus"), "--clock-file",
-            os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "700",
+            os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "2048" if scene == "made-half-hour" else "700",
             recording], "rec.log", environment, folder)
         wait_alive(recorder, arguments.recorder_wait, "the recorder (pai-bus record-all)", folder, "rec.log")
         # Its file is its first act: on a loaded computer, play nothing before it is there.

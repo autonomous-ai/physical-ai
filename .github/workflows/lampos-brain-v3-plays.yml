@@ -1,22 +1,18 @@
 name: lampOS brain v3 plays
-
 # One scene played many times, for a count: push a branch named `NAME/plays-WHAT` with os/tools/brain-v3-acceptance/plays.json filled in:
 # `build_run` (a run of "lampOS brain v3 scenes" that built the virtual lamp), `build` (its head), `row` (its name on the page), `scene`,
 # `machines`, `plays_each`, `first_seed` (a made scene's first number, made-scene.py). The count is in the last job's log and summary, with
 # the one line for the page. No model, key or network beyond the download: the lamp's models are scripted.
-
 on:
   push:
     branches: ['*/plays-*']
-
+    paths-ignore: ['COUNT.md']
 permissions:
   contents: read
   actions: read
-
 concurrency:
   group: lampos-brain-v3-plays-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -37,12 +33,11 @@ jobs:
           print("machines=" + json.dumps(list(range(min(int(plan["machines"]), 8)))))
           print("build_run=" + str(int(plan["build_run"])))
           PY
-
   play:
     needs: plan
     name: machine ${{ matrix.machine }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 124
     strategy:
       fail-fast: false
       matrix:
@@ -61,63 +56,87 @@ jobs:
         run: |
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
-          mkdir -m 700 -p "$HOME/.p"
+          mkdir -m 700 -p /tmp/desk
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: play
-        env:
-          MACHINE: ${{ matrix.machine }}
+      - name: Play desk 1 on this machine
+        id: visit0
         run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
-              print("::endgroup::", flush=True)
-          PY
-      - name: keep the logs and the recordings
+          seed=$((${{ matrix.machine }} + 1))
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          python3 -B -I os/tools/brain-v3-acceptance/half-hour.py "$seed"
+      - name: Keep the index and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: plays-${{ matrix.machine }}
+          name: desk-${{ steps.visit0.outputs.seed }}
           path: |
-            /home/runner/.p/**/check.log
-            /home/runner/.p/**/cases.json
-            /home/runner/.p/**/made.scene
-            /home/runner/.p/**/sim.log
-            /home/runner/.p/**/rec.jsonl
-            /home/runner/.p/**/brain/*.asked.jsonl
-            /home/runner/.p/**/memory/Record/day.*.jsonl
-          if-no-files-found: warn
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/room.jsonl.gz
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/recorded.json
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/made.*
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/cases.json
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/*.log
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/brain/model.asked.jsonl
+            /tmp/desk/${{ steps.visit0.outputs.seed }}/**/brain/asked.asked.jsonl
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 7
-
-  count:
-    needs: play
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: plays-*
-          path: ${{ runner.temp }}/plays
-      - name: the count
+      - name: Play desk 2 on this machine
+        if: always() && github.ref_name == 'results/plays-half-hours'
+        id: visit1
         run: |
-          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          row = ["--row", plan["row"]] if plan.get("row") else []
-          sys.stdout.flush()
-          subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
-          PY
+          seed=$((${{ matrix.machine }} + 5))
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          python3 -B -I os/tools/brain-v3-acceptance/half-hour.py "$seed"
+      - name: Keep the index and logs
+        if: always() && github.ref_name == 'results/plays-half-hours'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desk-${{ steps.visit1.outputs.seed }}
+          path: |
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/room.jsonl.gz
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/recorded.json
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/made.*
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/cases.json
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/*.log
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/brain/model.asked.jsonl
+            /tmp/desk/${{ steps.visit1.outputs.seed }}/**/brain/asked.asked.jsonl
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Play desk 3 on this machine
+        if: always() && github.ref_name == 'results/plays-half-hours' && matrix.machine < 2
+        id: visit2
+        run: |
+          seed=$((${{ matrix.machine }} + 9))
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          python3 -B -I os/tools/brain-v3-acceptance/half-hour.py "$seed"
+      - name: Keep the index and logs
+        if: always() && github.ref_name == 'results/plays-half-hours' && matrix.machine < 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: desk-${{ steps.visit2.outputs.seed }}
+          path: |
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/room.jsonl.gz
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/recorded.json
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/made.*
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/cases.json
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/*.log
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/brain/model.asked.jsonl
+            /tmp/desk/${{ steps.visit2.outputs.seed }}/**/brain/asked.asked.jsonl
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Keep the original recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recording-${{ matrix.machine }}
+          path: |
+            /tmp/desk/**/rec.jsonl
+            /tmp/desk/**/brain/thought.asked.jsonl
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
