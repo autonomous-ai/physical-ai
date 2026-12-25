@@ -71,6 +71,9 @@ struct Lamp {
     /// One servo stops this many counts short of any goal, as a real one
     /// does against its own friction.
     short: Option<(usize, f32)>,
+    /// A servo that settles under its goal, toward fewer counts, as under a weight it can't
+    /// hold: from when, counts a second, at most, and the load it then reads.
+    weight: Option<(usize, Duration, f32, f32, u16)>,
     /// One servo lifting a drooped head: while above this position and
     /// asked to go lower it stops this many counts short of its goal, and
     /// reads this load while it does, as lamp-52e6's head pitch did after a
@@ -223,6 +226,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             floor: None,
             floor_until: None,
             short: None,
+            weight: None,
             heavy: None,
             climb: None,
             creep: None,
@@ -389,6 +393,13 @@ impl Lamp {
                 } else {
                     wanted - by * gap.signum()
                 };
+            }
+            if let Some((weighed, from, grows, most, load)) = self.weight
+                && weighed == index
+                && now >= from
+            {
+                wanted -= (grows * (now - from).as_secs_f32()).min(most);
+                servo.load = load;
             }
             if let Some((lifted, above, by, load)) = self.heavy
                 && lifted == index
@@ -32798,4 +32809,47 @@ fn a_hand_that_pushes_the_arm_as_it_rises_never_ends_the_run() {
 #[test]
 fn a_hand_that_pushes_the_standing_arm_never_ends_the_run() {
     pushed_arm_ends_no_run(&[10_000, 14_000]);
+}
+
+/// A weight with no hand on it (the laptop team's HOLD on #12831): from 10 s a standing arm
+/// joint's servo settles under its goal, toward the fold, by an amount that grows to a given size,
+/// and reads a load over its stall bound. No mass and no real servo: a model. No goal of the joint
+/// may be written past its window.
+#[test]
+fn a_weight_with_no_hand_takes_no_arm_goal_past_its_window() {
+    let ms = Duration::from_millis;
+    let mut failed = Vec::new();
+    for (joint, low) in [(1usize, 1_630u16), (2, 1_627)] {
+        for droop in [200.0f32, 400.0, 1_500.0] {
+            for grows in [5.0f32, 100.0] {
+                let (mut lamp, mut clock) = folded(ms(120_000));
+                lamp.arm_moves = true;
+                lamp.overload_clears = 1;
+                lamp.weight = Some((joint, ms(10_000), grows, droop, 250));
+                run_standing(
+                    &mut lamp,
+                    &mut clock,
+                    giving_way(GiveWay::Return),
+                    Some(HOME),
+                    Some(standing(100, 600)),
+                    || Some((Mood::Listening, 100)),
+                    |_| {},
+                );
+                let id = u8::try_from(joint + 1).unwrap();
+                let least = lamp
+                    .goals
+                    .iter()
+                    .zip(&lamp.goal_times)
+                    .filter(|(_, at)| **at >= ms(10_000))
+                    .flat_map(|(goals, _)| goals)
+                    .filter(|(of, _)| *of == id)
+                    .map(|(_, goal)| *goal)
+                    .min();
+                if let Some(least) = least.filter(|goal| *goal < low) {
+                    failed.push(format!("joint {joint} settling {droop:.0} at {grows:.0}/s: goal {least}, window from {low}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
