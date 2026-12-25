@@ -4,8 +4,9 @@
     skill-moves.py LAMP_FOLDER PAI_BUS WORD MOVE...
 
 It begins at the first line with WORD in it, asks `pai-act` for one move at a time (`act/ask`), each once the one before it is over
-(`robot/outcome`), and ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an
-agent would. It prints what became of each: names and times, no words."""
+(`robot/outcome`), as asked for in that line: it waits its turn, and a stop after the line holds it. It
+ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an agent would. It prints
+what became of each: names and times, no words."""
 import json
 import os
 import queue
@@ -38,12 +39,13 @@ def main(folder, pai_bus, word, *moves):
     taps = [follow("hearing/line"), follow("robot/outcome")]
     try:
         lines, ends = taps[0][1], taps[1][1]
-        while word not in (lines.get().get("words") or "").lower():
-            pass
+        line = lines.get()
+        while word not in (line.get("words") or "").lower():
+            line = lines.get()
         begun = time.monotonic()
         for n, move in enumerate(moves):
             ask, asked = f"skill-moves-{n}", time.monotonic()
-            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "talk", "action": {"kind": "body", "what": move}}
+            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "asked_by": line["line"], "from": "talk", "action": {"kind": "body", "what": move}}
             told = subprocess.run(asks + ["call", "act/ask", "pai_msgs/ActAsk", json.dumps(request), "--private", "on"], capture_output=True, text=True)
             if told.returncode:
                 return print(f"{move}: not asked: {told.stderr.strip().splitlines()[-1:]}", flush=True)
