@@ -367,6 +367,10 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&due);
         }
+        if let Some(looked) = self.looked_note(to) {
+            system.push_str("\n\n");
+            system.push_str(&looked);
+        }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
@@ -401,8 +405,8 @@ impl Mind {
                 name != acts::STOP && !acts::is_a_persons(name)
             });
         }
-        // What the lamp can't know itself (the weather, the news) is looked up in this answer,
-        // through pai-cloud's search, and worded in the next round: never an agent's task.
+        // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
+        // search, and told in a turn of its own (`looked`): never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
         tools.push(crate::time::tool());

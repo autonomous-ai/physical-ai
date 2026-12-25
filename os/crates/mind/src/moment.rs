@@ -615,7 +615,15 @@ impl Mind {
     ) -> Decision {
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
-        let owed = self.owed_wording(&talk.id);
+        let found = if self.tells_found(&talk.id) {
+            let world = self.world().await.unwrap_or_default();
+            self.found_wording(&talk.id, &world)
+        } else {
+            None
+        };
+        let care = found.as_ref().is_some_and(|(_, care)| *care);
+        let gone = found.is_none() && self.tells_found(&talk.id);
+        let owed = (self.owed_wording(&talk.id)).or(found.map(|(wording, _)| wording));
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -652,6 +660,12 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
+        // What was looked up, stopped or forgotten since, or whoever asked has gone: told to nobody.
+        if gone {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::UNSAID)))
+                .await;
+        }
         // Said once by its id, and a line the talker heard as it was settled was answered there: the
         // stream's talk answering it again would be a second answer to one line (one voice,
         // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
@@ -684,7 +698,8 @@ impl Mind {
             .map(|answers| answers.line.clone())
             .collect();
         // A line begun since it was asked goes first, and may ask of it.
-        if due && self.owed_waits(std::slice::from_ref(&talk.id)) {
+        let ids = std::slice::from_ref(&talk.id);
+        if due && (self.owed_waits(ids) || self.found_waits(ids)) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
                 .await;
@@ -726,7 +741,7 @@ impl Mind {
             }
         };
         let cause = json!({"cause": cause, "cause_id": cause_id});
-        let mut telling = self.telling(&id, cause, false);
+        let mut telling = self.telling(&id, cause, care);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(
@@ -958,7 +973,7 @@ impl Mind {
             self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
         }
         // A line begun while what is due was worded goes first too, and these words are kept.
-        if self.owed_waits(&ids) {
+        if self.owed_waits(&ids) || self.found_waits(&ids) {
             self.let_go(&ids);
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return (self.quiet(reply, nothing, decision).await, false);

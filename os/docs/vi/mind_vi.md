@@ -50,7 +50,7 @@ chỗ liên quan.
 | `memory/forget` (riêng tư) | `pai-memory` | một điều người nhờ nó quên, theo các từ khóa (contract [0.105](../contract/0.105.md)): lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ các từ đó bị xóa hẳn. Câu đã nhờ không được ghi lại, vì nó nêu tên điều đó. Không bao giờ có trong lời nhắn của một chương trình, vì không ai nói câu đó | `{op: forget_about, about: [[word]]}` |
 | `memory/recall` (riêng tư) | `pai-memory` | như trên | |
 | `gate/ask_stop` (riêng tư) | `pai-gate` | `stop`, khi mô hình thấy người đó bảo đèn dừng hoặc im, dù nói bằng cách nào (hợp đồng 0.122): `pai-gate` báo cho mọi chương trình trên `act/request`. Được nhờ trước mọi việc khác trong cùng câu trả lời, và nhờ thêm một lần với cùng id nếu không ai xác nhận. Một câu mới hơn ("Okay.") không làm mất nó, vì nó chỉ kết thúc những gì được yêu cầu trước khi câu của nó kết thúc: phần còn lại của câu trả lời của mô hình khi đó chỉ được đọc để tìm lệnh dừng. Câu rút lại nó ("No, go on.") thì có. Không có kết quả nào theo sau và `mind/decision` không ghi hành động nào. Câu mà danh sách của `pai-mind` coi là dừng hoặc tạm dừng không bao giờ tới bộ óc | `{line, said_us}`, lúc câu kết thúc |
-| `search/ask` (riêng tư, chỉ nhận trả lời của `pai-search.service`) | `pai-search` (của voice-removals-b, #11876 21/12 12:21) | `web_search`, mô hình có thể gọi trong một câu cho điều nó không tự biết (thời tiết, tin tức, tỉ số): là đọc, không phải hành động, nên không có hành động nào vào quyết định và không chờ kết quả. Tối đa 1,8 s; mô hình được báo tối đa 3 kết quả, mỗi kết quả 500 ký tự, hoặc một mã ngắn (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) và nói ra điều đó. Như của giọng nói, công cụ dặn rằng giá tìm được có thể đã cũ, và giá sản phẩm của Autonomous chỉ lấy từ trang của chính autonomous.ai. Lần tìm thứ hai không bao giờ phải chờ lần đầu: mỗi lần gọi lấy client ra riêng. Không bao giờ thành việc của agent. Câu hỏi không bao giờ được ghi log | `{query}` (tối đa 256 ký tự); trả về `{results: [{title, url, text}]}`. Phía bộ óc của các dòng hợp đồng cho đến khi dòng của hợp đồng có (`search.rs`) |
+| `search/ask` (riêng tư, chỉ nhận trả lời của `pai-search.service`) | `pai-search` (của voice-removals-b, #11876 21/12 12:21) | `web_search`, mô hình có thể gọi trong một câu cho điều nó không tự biết (thời tiết, tin tức, tỉ số): là đọc, không phải hành động, nên không có hành động nào vào quyết định và không chờ kết quả. Câu trả lời nói rằng nó đang tra; điều tìm được nói ở một lượt riêng ([Tra cứu nhanh trên web](#tra-cứu-nhanh-trên-web)). Mô hình được báo tối đa 3 kết quả, mỗi kết quả 500 ký tự, hoặc một mã ngắn (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) và nói ra điều đó. Như của giọng nói, công cụ dặn rằng giá tìm được có thể đã cũ, và giá sản phẩm của Autonomous chỉ lấy từ trang của chính autonomous.ai. Lần tìm thứ hai không bao giờ phải chờ lần đầu: mỗi lần gọi lấy client ra riêng. Không bao giờ thành việc của agent. Câu hỏi không bao giờ được ghi log | `{query}` (tối đa 256 ký tự); trả về `{results: [{title, url, text}]}`. Phía bộ óc của các dòng hợp đồng cho đến khi dòng của hợp đồng có (`search.rs`) |
 | `tasks/targets` (riêng tư, chỉ nhận trả lời của `pai-tasks.service`), và các topic được giữ | `pai-tasks`; `pai-cloud`, `pai-actions`, phần cài đặt, `pai-gate`, `pai-voice` | `status {of}`, mô hình có thể gọi khi có người hỏi những gì đã được cài đặt (hợp đồng 0.188): là đọc, như tìm kiếm. `computer`: Harness đã đăng nhập chưa, và từng máy tính, `office` trước rồi các máy khác theo số, không bao giờ theo tên máy hay bí danh lấy từ tên đó, cùng các agent trên máy và máy có đang trực tuyến không, và việc mới sẽ được giao cho ai, trong 1,5 s. `usage_reports`: `reports/state`, cùng ai đã dừng và khi nào. `settings`: `speaker/volume`, `setup/language`, giọng đèn đang nói (`setup/voice`), camera có đang mở không (`gate/senses`), và đèn có được để ý người ta làm gì và đọc nét mặt không (`consent/state`, chỉ từ giọng nói); mục nào không ai báo thì được nêu trong `not_known_just_now`. Khi không có trả lời, mô hình được báo bằng lời "not known just now: the part of you that knows doesn't answer"; journal ghi rõ `away`, `late` hay `failed`. `accounts`: `services/linked`, hỏi `pai-services`, chỉ cho câu của một người (`{line}`): tên từng dịch vụ đã liên kết và dịch vụ nào phải liên kết lại; khi không ai biết chắc người hỏi là chủ của chúng thì báo như vậy ([0.191](../contract/0.191.md)) | `{}`; trả về `{targets: [{alias, engine, name, agents, status, installed}], signed_in}` (`status.rs`) |
 | `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |
 | mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao, trừ khi lời của vòng đầu đã nói điều đó; một vòng cho một khoảnh khắc hoặc một `talk` | xem "Mô hình" |
@@ -338,10 +338,22 @@ dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực ch
 relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi
 câu hỏi hay kết quả vào nhật ký.
 
-Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Câu hỏi của
-phần trò chuyện được ưu tiên: nếu nó đến khi phần suy nghĩ đang tra cứu, nó thay chỗ, và phần suy nghĩ nhận `busy` (0.180). `pai-cloud` cũng không để tìm kiếm của phần suy nghĩ làm chậm tìm kiếm của người dùng (`X-Lamp-Own`, [cloud.md](../cloud.md)). Tra cứu có tối đa 1,4 giây
-trong tổng thời hạn trả lời 1,5 giây, ngắn hơn nếu bên gọi đặt hạn sớm hơn. Câu trả lời
-gồm tối đa ba kết quả ngắn hoặc lý do. Xem [hợp đồng dịch vụ](../brain-v3-contract.md).
+**Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
+bắt đầu việc tra và được trả lời ngay; mô hình nói rằng nó đang tra, trừ khi vừa nói rồi. Khi tra xong,
+`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`), và lúc đó mới
+đặt lời, theo căn phòng khi ấy. Không tìm thấy gì, hay không tới được web, cũng được nói ra.
+
+- **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
+  hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
+- **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó; khi không còn ai ở đó; khi người
+  quen đã hỏi đã đi và có người khác ở đó.
+- **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
+- **Không lời nào của ai trên topic mở:** lời xin lượt không nêu câu hỏi hay câu trả lời.
+
+Nhiều lượt tra chạy cùng lúc, lượt chậm không giữ lượt khác. `pai-search` không có giới hạn riêng: bao nhiêu
+lượt cùng lúc, của ai trước và lượt chậm dừng khi nào là do proxy quyết định (`X-Lamp-Own`,
+[cloud.md](../cloud.md)). Câu trả lời gồm tối đa ba kết quả ngắn hoặc lý do. Xem
+[hợp đồng dịch vụ](../brain-v3-contract.md).
 
 Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
 bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
