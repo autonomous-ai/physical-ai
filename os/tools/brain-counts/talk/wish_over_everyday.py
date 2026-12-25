@@ -1,6 +1,6 @@
 """wish_over_everyday.py (Stage, 26 Dec): is a wish over? wish_over.py's 32 lines again, in the
-words pai-mind asks (`over` in memory_requests.json, written by the program itself). The clock is not told here: with it 21 and
-27 of 32 were right, and a wish for a time now ends by its own time (contract 0.263).
+question of wish_over.py. A record: pai-mind asks no such question, since 2 to 4 of these everyday lines took a wish away and
+nobody was told (PM, 26 Dec). The talk itself takes one back (`not_any_more`).
   back, not     as in wish_over.py: 26 and 25 of 32, 31 and 32 of 32
   everyday      a line that has nothing to do with the wish: no, each time. The question follows every line for as long as a
                 wish holds, and nobody is told when it takes one away (Reviewer 6): 0 wrong of 100
@@ -26,7 +26,7 @@ if __name__ == "__main__":
                 continue
             for wish, line in lines:
                 asked = f'What they asked: "{wish}"\nWhat they said now: "{line}"'
-                text = "no" if M.FAKE else M.ask([{"role": "system", "content": M.D["over"]}, {"role": "user", "content": asked}], tools=False)[0]
+                text = "no" if M.FAKE else M.ask([{"role": "system", "content": O.Q}, {"role": "user", "content": asked}], tools=False)[0]
                 R.append(dict(row=row, wish=wish, line=line, want=want, got=re.sub(r"\W", "", text.lower())[:12]))
     json.dump(R, open(os.environ.get("OUT", "wish_over_everyday.json"), "w"), ensure_ascii=False)
     for row in dict.fromkeys(r["row"] for r in R):

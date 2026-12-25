@@ -9123,8 +9123,6 @@ struct Room {
     answering: Mutex<Option<String>>,
     /// How many pictures were asked for.
     looks: AtomicU64,
-    /// What somebody asked of the lamp from then on, while the room's list has it.
-    wish: Option<&'static str>,
 }
 
 impl Senses for Room {
@@ -9152,20 +9150,6 @@ impl Senses for Room {
     }
     fn answering_now(&self) -> Option<String> {
         self.answering.lock().unwrap().clone()
-    }
-    fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
-        let asked = self.wish.map(|text| pai_msgs::memory_asked::Asked {
-            id: 1,
-            text: text.into(),
-            until_unix_ms: None,
-        });
-        crate::remembered::Remembered {
-            today: Some(pai_msgs::memory_told::MemoryToday {
-                asked: asked.into_iter().collect(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }
     }
     fn own_lines(&self) -> Vec<Own> {
         let said = Own {
@@ -12276,134 +12260,6 @@ async fn what_they_asked_is_taken_back_as_whose_it_is() {
     }
 }
 
-/// What they asked before stands once more beside their line, in their own message, theirs and the
-/// room's each with whose it is; a program's note has it in the list alone.
-#[tokio::test]
-async fn what_still_holds_is_told_beside_the_line() {
-    let words = "what time is it?";
-    for (line, told) in [
-        (
-            from("7", words),
-            format!(
-                "(Ana asked you for this before, and it still holds: Speak only when asked.)\n\
-                 (Somebody asked you for this before, and it still holds: Hum.)\n{words}"
-            ),
-        ),
-        (
-            from("8", words),
-            format!("(Somebody asked you for this before, and it still holds: Hum.)\n{words}"),
-        ),
-        (note("n-1", words), words.to_owned()),
-        // How to answer words that may mean harm: nothing stands nearer to them than the words.
-        (
-            Line {
-                care: true,
-                ..from("7", words)
-            },
-            words.to_owned(),
-        ),
-    ] {
-        let (mind, model, _, _) = remembering(vec![Turn::says(&["Noon."])], Stage::default());
-        hear(&mind, line).await;
-        let asked = &model.asked()[0].messages;
-        assert!(asked[0]["content"].as_str().unwrap().contains("- (1) "));
-        assert_eq!(asked.last().unwrap()["content"], json!(told));
-    }
-}
-
-/// "You can talk to me again" with no function called for it (18 of 40, core-loop-m2, 26 Dec): a
-/// question of its own after the answer, of each wish the line was told, and the one it ends leaves
-/// memory's list as whose it is. With no clear yes it stays, and so it does after a forget.
-#[tokio::test]
-async fn a_line_that_ends_a_wish_takes_it_back_with_nothing_called() {
-    use pai_msgs::memory_asked::TakeBack;
-    for (theirs, rooms, forgets) in [
-        (Turn::says(&["Yes."]), "no", false),
-        (Turn::says(&["no"]), "yes", false),
-        (Turn::says(&["Perhaps"]), "no", false),
-        (Turn::says(&[]), "no", false),
-        // Still being answered as the forget is said.
-        (
-            Turn::says(&["y", "es"]).every(Duration::from_millis(300)),
-            "yes",
-            true,
-        ),
-    ] {
-        let ends = theirs.pieces.concat().starts_with(['Y', 'y']);
-        let model = Scripted::new(vec![Turn::says(&["Gladly!"]), theirs, Turn::says(&[rooms])]);
-        let senses = Arc::new(Remembers {
-            forgets,
-            ..Default::default()
-        });
-        let reply = Ok(json!({"ok": true, "removed": 1}));
-        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, reply));
-        let mind = Mind::new(
-            model.clone(),
-            senses.clone(),
-            Arc::new(Kept::default()),
-            stage.clone(),
-        );
-        let (decision, out) = hear(&mind, from("7", "you can talk to me again")).await;
-        assert_eq!((out.concat().as_str(), decision.acts.len()), ("Gladly!", 0));
-        let until = std::time::Instant::now() + Duration::from_secs(5);
-        let asks = if forgets { 2 } else { 3 };
-        while model.asked().len() < asks {
-            assert!(std::time::Instant::now() < until, "never asked");
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        senses.left.store(forgets, Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(if forgets { 900 } else { 50 })).await;
-        let question = &model.asked()[1];
-        assert_eq!(question.messages[0]["content"], crate::remembered::OVER);
-        assert_eq!(
-            question.messages[1]["content"],
-            "What they asked: \"Speak only when asked.\"\nWhat they said now: \"you can talk to me again\""
-        );
-        assert!(question.tools.is_empty());
-        let took: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
-        let theirs = (ends && !forgets).then(|| json!(TakeBack::of(Some(ANA), 1)));
-        let rooms = (rooms == "yes" && !forgets).then(|| json!(TakeBack::of(None, 1)));
-        assert_eq!(took, theirs.into_iter().chain(rooms).collect::<Vec<_>>());
-    }
-}
-
-/// "You can talk to me again", and "when I'm off the phone" before a word of the answer was heard:
-/// the first half alone ends nothing. It is asked once an answer was heard, of all they said
-/// (Reviewer 4 on #12969).
-#[tokio::test]
-async fn half_of_what_they_said_ends_no_wish() {
-    for (went, questions) in [(Went::Dropped, 0), (Went::Did, 1)] {
-        let room = Room {
-            wish: Some("Speak only when asked."),
-            ..Default::default()
-        };
-        let turns = vec![Turn::says(&["Gladly."]), Turn::says(&["no"])];
-        let (mind, model, _, _, _) = in_a_room(room, Some(went), turns);
-        mind.hear_aloud(said_ago("h-1.2-3", "you can talk to me again", 2))
-            .await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let asked = model.asked().into_iter();
-        let over = asked.filter(|ask| ask.system == crate::remembered::OVER);
-        assert_eq!(over.count(), questions);
-    }
-}
-
-/// A program's note ends nothing, and neither does a sound with no words.
-#[tokio::test]
-async fn only_somebodys_words_end_a_wish() {
-    for line in [note("n-1", "The meeting moved to five."), from("7", "")] {
-        let (mind, model, _, stage) = remembering(
-            vec![Turn::says(&["Okay."]), Turn::says(&["yes"])],
-            Stage::default(),
-        );
-        hear(&mind, line).await;
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        let mut asked = model.asked().into_iter();
-        assert!(asked.all(|ask| ask.system != crate::remembered::OVER));
-        assert!(stage.asked().is_empty());
-    }
-}
-
 /// A program's note is no person's word: nothing is corrected by it, and nothing asked.
 #[tokio::test]
 async fn a_note_corrects_nothing() {
@@ -12659,7 +12515,7 @@ async fn the_memory_counts_requests() {
         Some(last["content"].clone())
     }
     let written =
-        json!({"over": crate::remembered::OVER, "tools": tools, "temperature": crate::model::REPLY_TEMPERATURE, "cases": out});
+        json!({"tools": tools, "temperature": crate::model::REPLY_TEMPERATURE, "cases": out});
     std::fs::write(
         std::env::var("COUNT_OUT").unwrap(),
         serde_json::to_vec(&written).unwrap(),
