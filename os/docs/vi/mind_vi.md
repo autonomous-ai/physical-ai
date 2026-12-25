@@ -350,7 +350,11 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
   câu trả lời, mô hình có thể tra bằng từ khác, và lượt sau được cho biết mọi lần tra trước cùng kết quả của
   chúng. Mỗi trang đi kèm ngày của nó, nếu có. Lượt nói biết câu hỏi đã được hỏi bao lâu trước. Sau một lần
-  tra không tới được web thì không tra lại: từ khác cũng không giúp gì.
+  tra không tới được web thì không tra lại: từ khác cũng không giúp gì. Mô hình được cho biết rằng người đó
+  vẫn đang chờ khi các trang quá cũ so với hiện tại hoặc mâu thuẫn nhau, và không cần hỏi họ trước khi tra
+  lại: trong một trăm câu hỏi đầu tiên (26 tháng 12) nó xin phép 8 lần và tự tra lại 2 lần.
+- **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
+  điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó. Trong phòng riêng
   thì kể cho người đang có mặt.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu

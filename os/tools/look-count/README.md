@@ -13,7 +13,7 @@ It takes 10 to 20 minutes, one question after the other: the relay allows a lamp
 - **The key** is read from the environment alone. It is written to one private file for the run, which goes when the run ends.
 - **Port 7741** must be free: it is the proxy's own.
 - **Where nothing may be built,** `PAI_LOOK_BIN=DIR` takes `pai-search`, `look_count` and `forwarder` from a folder. All three have to be built with `--features pai-bus/sim-paths`, as the script does it.
-- **`PAI_LOOK_SETTINGS`** names other model settings than the product's, and **`PAI_LOOK_RELAY`** another address for the search. **A second file** is another list of questions, each `{"kind", "ask"}`.
+- **`PAI_LOOK_SETTINGS`** names other model settings than the product's, and **`PAI_LOOK_RELAY`** another address for the search. A key of another relay needs that relay's address as `deepseek_base_url` in the settings: with `llm_base_url` alone the model answers 404. **A second file** is another list of questions, each `{"kind", "ask"}`.
 
 ## What comes out
 

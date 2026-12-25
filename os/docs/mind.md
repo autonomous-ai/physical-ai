@@ -424,7 +424,11 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was
-  asked. After a look that didn't reach the web there is no other: different words wouldn't help.
+  asked. After a look that didn't reach the web there is no other: different words wouldn't help. It is told
+  that the person still waits when the pages are too old for now or disagree, and that they needn't be asked
+  before another look: in the first hundred questions (26 Dec) it asked for leave 8 times and looked again 2 times.
+- **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
+  "right now" with no date, it gave pages of October and November.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there. In a
   private room it is told to whoever is there.
 - **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only
