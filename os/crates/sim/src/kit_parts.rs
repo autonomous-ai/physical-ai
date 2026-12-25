@@ -745,9 +745,11 @@ mod tests {
             ),
             "the unit starts pai-act otherwise now: {start}"
         );
+        // Where it notes what held its loop is a folder of a lamp's `/run`: a virtual lamp's isn't told one.
+        let left_out = ("PAI_STALLS_DIR", "/run/pai-acts");
         assert_eq!(
             switches(unit),
-            part.env,
+            [part.env, &[left_out]].concat(),
             "pai-act's unit has another switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();

@@ -137,6 +137,9 @@ pub struct View {
     pub picture: String,
     /// How long things have been as they are, from the same `world/state`.
     pub now: Now,
+    /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
+    /// while it isn't heard.
+    pub voice: Option<(u64, Vec<String>)>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -206,6 +209,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
+        voice: None,
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
@@ -846,6 +850,14 @@ impl Running {
     }
 }
 
+/// Something a step asked its voice to say, until it is said or let go.
+#[derive(Clone, Debug)]
+struct Saying {
+    ask: String,
+    what: String,
+    at_us: u64,
+}
+
 /// An act as the stream keeps it.
 #[derive(Clone, Debug)]
 struct Act {
@@ -907,6 +919,8 @@ pub struct Stream {
     once: Vec<String>,
     /// The words of each act its own steps asked for, by the ask's id, for what came of it.
     asked: std::collections::VecDeque<(String, String)>,
+    /// What its steps asked its voice to say that isn't said yet ([`Stream::not_said_yet`]).
+    saying: Vec<Saying>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
@@ -1047,6 +1061,7 @@ impl Stream {
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
+            saying: Vec::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1177,6 +1192,7 @@ impl Stream {
             _ => true,
         });
         self.asked.clear();
+        self.saying.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
                 act.asked = None;
@@ -1235,6 +1251,7 @@ impl Stream {
         self.past.clear();
         self.spoke_us = None;
         self.asked.clear();
+        self.saying.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
         self.withheld = None;
@@ -1367,6 +1384,16 @@ impl Stream {
             times: 1,
         };
         self.happens(came_us, at_us, What::Act(act));
+    }
+
+    /// What it asked its voice to say and isn't said to its end yet. The clock's next step begins before
+    /// the ask is out: with nothing told of it, it asked the same question in three steps in a row, and
+    /// two were heard (Pipeline's record, #12831 c8066171459).
+    /// Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2, c8066931281). Of this moment
+    /// alone: what became of it is told when it is known.
+    fn not_said_yet(&self) -> impl Iterator<Item = (u64, String)> {
+        let told = |say: &Saying| format!("your talk: {} (asked, not said yet)", quoted(&say.what));
+        self.saying.iter().map(move |say| (say.at_us, told(say)))
     }
 
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
@@ -1590,7 +1617,9 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let happened = self.happened(since, now_us);
+        let mut happened = self.happened(since, now_us);
+        happened.extend(self.not_said_yet());
+        happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
             text.push_str(match since {
                 Some(_) => "What has happened since, oldest first:\n",
@@ -1776,7 +1805,16 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
+        // knows, and nothing is told.
+        match &view.voice {
+            Some((said_us, held)) => {
+                (self.saying).retain(|say| *said_us <= say.at_us || held.contains(&say.ask));
+            }
+            None => self.saying.clear(),
+        }
         for did in std::mem::take(&mut fresh.did) {
+            self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
         for found in std::mem::take(&mut fresh.found) {
@@ -2076,7 +2114,15 @@ impl Stream {
                             for (n, action) in step.actions.iter().enumerate() {
                                 let words =
                                     format!("{} {}", record::name(action.kind), action.what);
-                                self.asked.push_back((format!("{}-{n}", step.id), words));
+                                let ask = format!("{}-{n}", step.id);
+                                if action.kind == ActionKind::Talk && step.check().is_ok() {
+                                    self.saying.push(Saying {
+                                        ask: ask.clone(),
+                                        what: action.what.clone(),
+                                        at_us: now_us,
+                                    });
+                                }
+                                self.asked.push_back((ask, words));
                             }
                             while self.asked.len() > MOST_KEPT {
                                 self.asked.pop_front();

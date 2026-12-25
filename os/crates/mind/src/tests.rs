@@ -9478,9 +9478,13 @@ impl OnABus {
 
     /// The end of `id`'s second reading, as the voice tells it.
     async fn read_again(&self, id: &str, words: &str, care: bool) {
+        let read = json!({"line": id, "words": words, "care": care, "again": true});
+        self.read_over(id, read).await;
+    }
+
+    async fn read_over(&self, id: &str, read: Value) {
         use pai_msgs::MindHearRequest;
         let (bus, id) = (self.bus.clone(), id.to_owned());
-        let read = json!({"line": id, "words": words, "care": care, "again": true});
         tokio::task::spawn_blocking(move || {
             let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
             let mut asks =
@@ -9669,6 +9673,48 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     assert_eq!(lamp.asks_after_a_while().await, 4);
     lamp.read_again("h-1.2-8", "Set a timer.", false).await;
     assert!(lamp.asked(5).await.contains("Set a timer."));
+}
+
+/// A second reading that found no words in a line's sound: one only the stream took as for the lamp
+/// is no line, whichever of the two comes first; one the person called the lamp by keeps its first
+/// words, and so does one of a care turn, and any that was not read again.
+#[tokio::test]
+async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
+    let turns = (0..4).map(|_| Turn::says(&["Yes."])).collect();
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let first = json!({"words": "Yeah.", "sound": {"for_ms": 80, "heard_by": "parakeet"}});
+    let mut asks = 0;
+    for (n, why, care, none_heard, settled_first, answered) in [
+        (1, "for_me", false, true, true, false),
+        (2, "for_me", false, true, false, false),
+        (3, "for_me", false, false, true, true),
+        (4, "name", false, true, true, true),
+        // "Who can I call?", faintly, soon after words of harm.
+        (5, "for_me", true, true, true, true),
+        (6, "for_me", true, true, false, true),
+    ] {
+        let id = format!("h-1.2-{n}");
+        let mut first = first.clone();
+        if care {
+            first["care"] = json!(true);
+        }
+        let mut read = json!({"line": id, "words": "", "again": true});
+        if none_heard {
+            read["none_heard"] = json!(true);
+        }
+        lamp.heard(&id, first.clone());
+        if settled_first {
+            lamp.settled(&id, Some(why));
+            lamp.asks_after_a_while().await;
+            lamp.read_over(&id, read).await;
+        } else {
+            lamp.read_over(&id, read).await;
+            lamp.settled(&id, Some(why));
+        }
+        asks += usize::from(answered);
+        assert_eq!(lamp.asks_after_a_while().await, asks, "{n}");
+        assert!(!lamp.mind.has_a_talk_begun(&id), "{n}");
+    }
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the
@@ -10821,6 +10867,33 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
 }
 
+/// The second reading writes the same words another way: the talk begun by the first is the answer.
+/// Other words, or the same as a question, are asked anew.
+#[tokio::test]
+async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
+    for (read, asks) in [
+        ("Wheres my keys", 1),
+        ("Where's my keys?", 2),
+        ("Where's my tea", 2),
+    ] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let keys = said_ago("h-1.2-3", "where's my keys.", 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        let read = pai_msgs::MindHearRequest {
+            line: keys.line.clone(),
+            words: read.to_owned(),
+            care: false,
+            again: true,
+            none_heard: false,
+        };
+        let line = aloud::read_better(keys, read).expect("a line");
+        mind.hear_aloud(line).await.expect("answered");
+        assert_eq!(model.asked().len(), asks);
+    }
+}
+
 /// A line said to somebody else: its begun talk leaves nothing behind, in what is said, in what is
 /// told, or in what the next line is told.
 #[tokio::test]
@@ -10910,6 +10983,34 @@ async fn an_early_talk_told_where_a_story_stopped_is_the_answer_unless_a_stop_ca
         assert!(told(1));
         assert_eq!(asked.len(), if pressed { 3 } else { 2 }, "{pressed}");
         assert!(!pressed || !told(2));
+    }
+}
+
+/// As many lines answered as are kept: the next one's coming in pushes the oldest out, which is no
+/// news, and its early talk is the answer. A line said meanwhile is news, however many are kept.
+#[tokio::test]
+async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
+    for said_more in [false, true] {
+        let turns = (0..LINES_KEPT + 2).map(|_| Turn::says(&["Yes."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        for n in 0..LINES_KEPT {
+            hear(&mind, line(&format!("l-{n}"), &format!("line number {n}"))).await;
+        }
+        let keys = said_ago("h-1.2-3", "where are my keys?", 0);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, LINES_KEPT + 1).await;
+        assert!(model.asked()[LINES_KEPT].system.contains("line number 0"));
+        if said_more {
+            mind.lines.lock().unwrap().push_back(crate::LineKept {
+                id: "h-1.2-2".to_owned(),
+                words: "in the kitchen".to_owned(),
+                face: None,
+                at_us: crate::clock::now_us(),
+            });
+        }
+        mind.hear_aloud(keys).await.expect("answered");
+        let asks = LINES_KEPT + 1 + usize::from(said_more);
+        assert_eq!(model.asked().len(), asks, "{said_more}");
     }
 }
 

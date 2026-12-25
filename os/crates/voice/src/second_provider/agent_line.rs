@@ -58,6 +58,22 @@ fn turn_heard(bus: &Bus, request: u64, now: u64) -> Option<HearingTurn> {
     (ours && newest && turn.check().is_ok()).then_some(turn)
 }
 
+/// What the second reading of a person's line brought: its words, the person's alone, or none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadAgain {
+    pub words: String,
+    /// It was made to its end, and there were no words in the sound: never when none was made, or
+    /// it failed or came late.
+    pub none_heard: bool,
+}
+
+impl ReadAgain {
+    /// Whether it brought words, which are the line's from here on.
+    pub(crate) fn found(&self) -> bool {
+        !self.words.trim().is_empty()
+    }
+}
+
 /// The lamp's own notes, handed to the mind one at a time.
 #[derive(Clone, Default)]
 pub(crate) struct Notes(Arc<Mutex<Option<Client>>>);
@@ -73,20 +89,21 @@ impl Notes {
                 words: line.words.trim().to_owned(),
                 care: line.care,
                 again: false,
+                none_heard: false,
             },
         )
     }
 
     /// Tells the mind that the second reading of the heard `line` is over,
-    /// with its `words` or none. Blocks as [`Self::give`] does.
+    /// as `read` has it. Blocks as [`Self::give`] does.
     pub(crate) fn read_again(
         &self,
         bus: &Bus,
         line: String,
-        words: String,
+        read: ReadAgain,
         care: bool,
     ) -> io::Result<()> {
-        let words = words.trim().to_owned();
+        let words = read.words.trim().to_owned();
         self.ask(
             bus,
             MindHearRequest {
@@ -94,6 +111,7 @@ impl Notes {
                 words,
                 care,
                 again: true,
+                none_heard: read.none_heard,
             },
         )
         .map(drop)

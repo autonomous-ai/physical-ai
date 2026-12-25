@@ -318,6 +318,25 @@ def test_a_move_cut_ends_the_act_there():
         assert script.run.wait(10) == 1
 
 
+@pytest.mark.parametrize(("ends", "last"), [
+    (["did", "failed", "did"], {"done": True}),
+    (["did", "did", "failed"], {"done": True}),
+    (["failed", "failed", "failed"], {"failed": "failed: servo", "id": "3"}),
+    (["failed", "dropped"], {"failed": "dropped: servo", "id": "2"}),
+])
+def test_an_act_goes_on_past_a_move_that_came_up_short(tmp_path, ends, last):
+    added(tmp_path, "three", """
+        async def three(robot):
+            \"\"\"Three nods.\"\"\"
+            for _ in range(3):
+                await robot.gesture("nod")
+    """)
+    with Script(tmp_path, act="three") as script:
+        for went in ends:
+            script.say({"id": script.hear()["id"], "went": went} | ({} if went == "did" else {"why": "servo"}))
+        assert script.hear() == last
+
+
 @pytest.mark.parametrize("body", ["await robot.move('tall')", "while True: pass"])
 def test_the_lines_closed_stop_it_at_once(tmp_path, body):
     added(tmp_path, "long", f'async def long(robot):\n    """Long."""\n    robot.light("red")\n    {body}\n')
