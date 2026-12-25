@@ -3833,6 +3833,9 @@ mod tests {
     async fn requested_audio_pending_without_ipc_credit_rechecks_camera_scope_and_expiry() {
         const NOW: u64 = 10_000_000;
         let at = MonoTime::from_micros(NOW);
+        let _desk = crate::lamp_lines_owner::desk_held_for_test();
+        crate::lamp_lines_owner::set_on_for_test(true);
+        crate::known_faces::owner_for_test(Some(Some("credit-fixture".into())));
         for change in ["none", "denied", "reopened", "before_deadline", "expired"] {
             let directory = crate::process::SessionDirectory::create().unwrap();
             let boot = BootId::new([7; 16]).unwrap();
@@ -3869,24 +3872,16 @@ mod tests {
                 cache.begin_refresh(),
                 crate::known_faces::FaceObservation::read(&face)
             ));
-            engine.submit(ProviderInput::Start {
+            // A line of the lamp's own is the one with a person's scope: its
+            // owner's (`PAI_LAMP_LINES_OWNER`).
+            engine.submit(ProviderInput::Written {
                 request,
                 session: 1,
                 privacy_generation: before.microphone_generation(),
-                continues: false,
-                continues_cut_off: false,
-                over_the_lamp: false,
-                after_stop: false,
-                follows_on: false,
-                over_the_lamps_voice: false,
-                heard_of_cut: None,
-                soft_lead_us: 0,
-            });
-            engine.submit(ProviderInput::End {
-                request,
-                privacy_generation: before.microphone_generation(),
-                sound: false,
-                cut_in: false,
+                text: "(A skill says: the plants on the desk need water.)".into(),
+                quoted: false,
+                news: false,
+                moment: false,
             });
             engine.urgent.clear();
             let lease = engine
@@ -4052,6 +4047,8 @@ mod tests {
                 Some(ProviderOutput::GenerationComplete { request: got }) if got == request)
             );
         }
+        crate::known_faces::owner_for_test(None);
+        crate::at_desk::set_on_for_test(false);
     }
 
     #[tokio::test]
