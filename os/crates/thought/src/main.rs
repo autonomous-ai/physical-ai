@@ -671,7 +671,7 @@ fn run(args: Args) -> Result<(), String> {
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
-    // Whether the talk's model answered a line: after failed steps, the way is open again (0.245).
+    // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
     let mut decisions = subscribe(pai_msgs::MindDecision::TOPIC, pai_msgs::MindDecision::TYPE)?;
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).

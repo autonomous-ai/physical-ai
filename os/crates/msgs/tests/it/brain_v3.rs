@@ -979,7 +979,7 @@ fn a_mind_decision_names_acts_and_never_words() {
     .unwrap();
     assert_eq!(quiet.check(), Ok(()));
     assert!(quiet.acts.is_empty());
-    // Only a line's words or acts say that the talk's model answered (0.245).
+    // Only a line's words or acts say that the talk's model answered (0.246).
     let line = |said: bool, acts: &[pai_msgs::MindAct], quiet: Option<&str>| MindDecision {
         said,
         acts: acts.to_vec(),
