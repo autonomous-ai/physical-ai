@@ -9,7 +9,7 @@ Off the lamp, the bodies pretended; nothing here is the product's. The pages are
 | `five.py` | look-for-things, desk-tutor, guard-mode and dance on the talk's route, five ways: `today`, `a`, `b1`, `b2`, `c` (below). The same 40 lines for all, 20 that ask for a skill and 20 of plain chat: right skill, missed, started in plain chat, promised and not done, first word, first act. And 15 scenes: is the page done; something said, a change of mind or a stop while the work goes on |
 | `hermes_side.py` | Hermes itself as the hands. By itself: from a run's start to its first act, warm, 20 runs in one kept session and 20 in fresh ones |
 | `sip.py` | sip-of-water on the thinking's route: 20 invented sittings, half of them to be left alone |
-| `three.py` | one ask of the robot, which way costs the least time: the talk's own tools, an agent with the SDK's tool server (tools searched for, or told whole), a page with its own script, a Python program the agent writes. Three asks: one act, six fixed moves, looking twice and telling. Model calls, tokens in, seconds to the first word, first act and the end |
+| `three.py` | one ask of the robot, which way costs the least time: the talk's own tools, an agent with the SDK's tool server (tools searched for, told whole, or Builder #2's short list of twelve, `three/` through `twelve.py`), a page with its own script, a Python program the agent writes. Three asks: one act, six fixed moves, looking twice and telling. Model calls, tokens in, seconds to the first word, first act and the end |
 | `task_start.py` | from a bus recording: how long `pai-tasks` takes from a start to its engine's first step |
 | `test_five.py` | their own tests: no route, no Hermes |
 
@@ -35,7 +35,7 @@ export HERMES=H/venv/bin/hermes SDK=REPO/sdk/python/src HERMES_READS=H:$HOME/.lo
 H/venv/bin/python hermes_side.py            # the talk's route. The number that decides
 EAGER=1 H/venv/bin/python hermes_side.py    # the same, with the robot's tools told whole
 H/venv/bin/python five.py                   # the talk's route, at most 8 asks at once
-H/venv/bin/python three.py                  # the talk's route, five ways side by side, one ask each at once
+H/venv/bin/python three.py                  # the talk's route, six ways side by side, one ask each at once
 python3.12 sip.py                           # the thinking's route, at most 10 at once
 ```
 
@@ -74,3 +74,5 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
 - What a scene counts as right is a rule in `SCENES`, by words and acts. Read some of them whole before trusting a small gap.
 - **In `three.py` the ask names the six moves,** so every way has the same dance to make. The acts themselves take 0 (a light), 3.6 and 1.2 s
   of each time to the end. The agent has only what its way needs: no other skills in its index, no terminal beside the tools.
+- **Hermes drops a call that is the same as another in one answer** (`_deduplicate_tool_calls`, in 0.22.2, 0.23.4 and 1.1.1). Two `bob`s
+  asked side by side are one. So the dance here has no move twice; one tool that takes the whole list doesn't lose any.

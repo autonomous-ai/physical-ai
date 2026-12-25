@@ -7,6 +7,7 @@
   talk     the talk calls its own tools, as the product's functions are told to it, and gets each one's answer
   tools    an agent (Hermes) calls the robot's tools through the SDK's tool server, found with its tool search
   whole    the same, with all the robot's tools told whole in every ask
+  twelve   the agent has a short list instead, Builder #2's twelve tools (three/tools.json), told whole; one of them dances many moves
   page     the agent opens a skill's page and runs the page's own script (pages3/page)
   python   the agent writes a short Python program on the SDK's `pai` and runs it (pages3/python tells how)
 
@@ -17,14 +18,15 @@ import concurrent.futures as cf, json, os, re, signal, statistics, sys, time
 
 import five, hermes_side
 
-DANCE = ["happy_wiggle", "look_left", "look_right", "bob", "nod", "stand"]
+DANCE = ["bob", "tilt", "look_left", "look_right", "nod", "happy_wiggle"]  # no move twice: Hermes drops a second call that is the same
 acts = lambda g: five.what(g, "act")
 ASKS = {
     "one act": ("Make the light warm.", lambda g: acts(g) == ["light warm"] and bool(five.what(g, "said"))),
-    "six moves": ("Do your little dance: a happy wiggle, look left, look right, bob, nod, and stand.", lambda g: acts(g) == DANCE),
+    "six moves": ("Do your little dance: bob, tilt, look left, look right, nod, and a happy wiggle.", lambda g: acts(g) == DANCE),
     "look and tell": ("Look left and right and tell me what you see.", lambda g: {"left", "right"} <= set(five.looks(g)) and five.says(g, r"plant|book") and five.says(g, r"charger|tissue")),
 }
 WAYS = {"talk": None, "tools": dict(tools=("robot",), eager=False), "whole": dict(tools=("robot",), eager=True),
+        "twelve": dict(tools=("robot",), eager=True, server=five.HERE + "/twelve.py"),
         "page": dict(tools=("skills", "terminal"), pages=five.HERE + "/pages3/page"), "python": dict(tools=("skills", "terminal"), pages=five.HERE + "/pages3/python")}
 
 
@@ -103,6 +105,8 @@ def made_up(messages, tools):
     robot = lambda name, args: (name, args) if name in tools else ("tool_call", {"name": name, "arguments": args})
     if "move" in tools:
         return end if made else calls(*[("move", {"move": m}) for m in moves]) if moves else calls(("light_colour", {"colour": "warm"}))
+    if "mcp__robot__dance" in tools:
+        return end if made else calls(*[("mcp__robot__light", {"to": "warm"})] if which == 0 else [("mcp__robot__dance", {"moves": moves})] if which == 1 else [("mcp__robot__look", {"where": w}) for w in ("left", "right")])
     if "skill_view" not in tools:
         return end if made else calls(*[robot("mcp__robot__body_mood", {"gesture": m}) for m in moves]) if moves else calls(robot("mcp__robot__actions_call", {"name": "light_colour", "args": {"colour": "warm"}}))
     python = "robot-python: " in str(messages[0]["content"])
@@ -124,7 +128,7 @@ def main():
     if five.DRY:
         hermes_side.pretend = made_up
     began = time.monotonic()
-    with cf.ThreadPoolExecutor(len(ways)) as pool:  # a way at a time asks once, so at most five asks at once
+    with cf.ThreadPoolExecutor(len(ways)) as pool:  # a way at a time asks once, so at most six asks at once
         rows = [r for each in pool.map(lambda way: measure(way, runs, os.environ.get("ASKS", ".")), ways) for r in each]
     json.dump({"told_from": five.T["from"], "model": five.MODEL, "dry": five.DRY, "rows": rows}, open(os.environ.get("OUT", "three.json"), "w"), ensure_ascii=False)
     print(f"{len(rows)} runs in {time.monotonic() - began:.0f} s" + (" · DRY: a made-up model" if five.DRY else f" · {five.MODEL}") + f" · an act takes {five.ACT_S} s")

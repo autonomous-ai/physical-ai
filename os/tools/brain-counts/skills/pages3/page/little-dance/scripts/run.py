@@ -2,5 +2,5 @@
 import pai
 
 with pai.connect() as robot:
-    for move in ("happy_wiggle", "look_left", "look_right", "bob", "nod", "stand"):
+    for move in ("bob", "tilt", "look_left", "look_right", "nod", "happy_wiggle"):
         print(move, robot.call("body/mood", {"gesture": move}))

@@ -235,8 +235,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")"""
 class Hermes:
     """One gateway of its own, in one temporary folder, with one body."""
 
-    def __init__(self, made, clip_s=8.0, pages=None, others=True, tools=("skills", "terminal", "robot"), eager=bool(os.environ.get("EAGER"))):
-        self.wants = pages or os.environ.get("PAGES", HERE + "/pages"), others, tools, eager
+    def __init__(self, made, clip_s=8.0, pages=None, others=True, tools=("skills", "terminal", "robot"), eager=bool(os.environ.get("EAGER")), server=None):
+        self.wants = pages or os.environ.get("PAGES", HERE + "/pages"), others, tools, eager, server
         self.clip_s = clip_s  # how long a dance takes: a count of the start alone needs no whole one
         self.program, self.sdk = os.path.abspath(os.environ["HERMES"]), os.path.abspath(os.environ["SDK"])
         if self.sdk not in sys.path:
@@ -253,7 +253,7 @@ class Hermes:
             raise
 
     def write(self):
-        pages, others, tools, eager = self.wants
+        pages, others, tools, eager, server = self.wants
         os.makedirs(self.home)
         shutil.copytree(pages, self.home + "/skills")
         open(self.home + "/.no-bundled-skills", "w").close()  # Hermes's own word for: none of the 56 it comes with
@@ -289,7 +289,7 @@ class Hermes:
             "skills": {"index_desc_limit": INDEX},
             "platform_toolsets": {"api_server": list(tools)},
             # private: without it the SDK's server refuses `stop` and `set_pose` too. Nobody's words or face are in a pretend body.
-            "mcp_servers": {} if "robot" not in tools else {"robot": {"command": python, "args": ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
+            "mcp_servers": {} if "robot" not in tools else {"robot": {"command": python, "args": [server] if server else ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "ROBOT": self.body.target, "HOME": self.folder}}},
         }
         open(self.home + "/config.yaml", "w").write(json.dumps(config, indent=1))  # JSON is YAML
         open(self.home + "/.env", "w").write("FIVE_DOOR=none\n")
