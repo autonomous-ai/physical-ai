@@ -359,6 +359,15 @@ fn known_people(
 
 /// What is known of `id`, whose name is `name` when there is one, and who is the owner or not.
 /// Nothing known, or all of it forgotten, is nothing at all: the name isn't told alone.
+/// Of an answer the one person alone, for the thinking (contract 0.245): the day and the week are the
+/// talk's.
+pub fn one_alone(told: MemoryTold) -> MemoryTold {
+    MemoryTold {
+        person: told.person,
+        ..MemoryTold::default()
+    }
+}
+
 fn person(
     pages: &Pages,
     store: &mut (impl Memory + ?Sized),

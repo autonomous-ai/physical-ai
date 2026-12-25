@@ -431,3 +431,25 @@ fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
     assert_eq!(named(&json!({"error": "authority"})), None);
     assert_eq!(named(&json!({"people": ["Binh"]})), None);
 }
+
+/// The thinking has the one person it asked for, and neither the day nor the week.
+#[test]
+fn of_an_answer_the_thinking_has_the_one_person_alone() {
+    let told = MemoryTold {
+        person: Some(MemoryOfPerson {
+            about: "- likes tea".into(),
+            ..MemoryOfPerson::default()
+        }),
+        today: MemoryToday {
+            text: "- 08:00 the window is open".into(),
+            ..MemoryToday::default()
+        },
+        week: MemoryWeek {
+            forgot: "17f".into(),
+            ..MemoryWeek::default()
+        },
+    };
+    let alone = one_alone(told.clone());
+    assert_eq!(alone.person, told.person);
+    assert_eq!((alone.today, alone.week), Default::default());
+}
