@@ -39,7 +39,6 @@ def timers(draw):
         events.append((began, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
-        turns.append({"when": f'"text":"{thing}"', "again": True, "first_ms": 400, "say": f"Your {thing} timer is done."})
         cases.append({"timer": thing, "seconds": seconds, "set_s": began, "off": thing == off})
     events.append((cancel, f"say Hey Lamp, forget about my {off} timer."))
     turns.append({"when": f"my {off} timer", "first_ms": 400, "say": f"Okay, no {off}.",
@@ -49,8 +48,11 @@ def timers(draw):
     events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
     events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
     # Whether they have had one, by the words they heard: yes with its own telling among them, as a model that reads them says.
-    had = [{"when": f'"{thing}"\nHeard of the lamp\'s words: "Your {thing} timer is done', "again": True, "first_ms": 200, "say": "yes"}
-           for thing in things]
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200,
+            "say": "yes"} for thing in things]
+    # Asked to tell of several, it tells of each.
+    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
     turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
