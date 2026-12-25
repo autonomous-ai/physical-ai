@@ -1570,12 +1570,19 @@ mod old_mood_tests {
         if felt {
             mood["felt"] = json!({"kind": "glad", "until_us": at_us + 1});
         }
-        let bus = Bus::new(std::env::temp_dir().join(format!("old-mood-{}-{at_us}", std::process::id()))).unwrap();
+        let bus =
+            Bus::new(std::env::temp_dir().join(format!("old-mood-{}-{at_us}", std::process::id())))
+                .unwrap();
         let mut subscriber = bus.subscribe(EXPRESSION_STATE, "t").unwrap();
-        let mut publisher = bus.publisher(EXPRESSION_STATE, Kind::Latest, "expression").unwrap();
+        let mut publisher = bus
+            .publisher(EXPRESSION_STATE, Kind::Latest, "expression")
+            .unwrap();
         publisher
-            .publish_json(at_us, &json!({"stamp": {"clock_id": "c", "at_us": at_us, "sequence": 9},
-                "asleep": false, "mood": mood}))
+            .publish_json(
+                at_us,
+                &json!({"stamp": {"clock_id": "c", "at_us": at_us, "sequence": 9},
+                "asleep": false, "mood": mood}),
+            )
             .unwrap();
         subscriber.recv(Duration::from_secs(2)).unwrap().unwrap()
     }
@@ -1587,7 +1594,10 @@ mod old_mood_tests {
         let first = mood.of(&said(1_000, 0.5, true), start).unwrap();
         assert_eq!(first.header.topic, "mood/state");
         let body: Value = serde_json::from_slice(&first.payload).unwrap();
-        assert_eq!(body["stamp"], json!({"clock_id": "c", "at_us": 1_000, "sequence": 1}));
+        assert_eq!(
+            body["stamp"],
+            json!({"clock_id": "c", "at_us": 1_000, "sequence": 1})
+        );
         assert_eq!(body["asleep"], false);
         assert_eq!(body["energy"], 0.5);
         assert_eq!(body["breath"], json!({"phase": 0.25, "pace": 1.0}));
@@ -1595,9 +1605,24 @@ mod old_mood_tests {
             assert!(body.get(gone).is_none(), "{gone}");
         }
         // The same again within a second is not told; a change, or a second on, is.
-        assert!(mood.of(&said(2_000, 0.505, false), start + Duration::from_millis(200)).is_none());
-        assert!(mood.of(&said(3_000, 0.6, false), start + Duration::from_millis(400)).is_some());
-        assert!(mood.of(&said(4_000, 0.6, false), start + Duration::from_millis(1_400)).is_some());
+        assert!(
+            mood.of(
+                &said(2_000, 0.505, false),
+                start + Duration::from_millis(200)
+            )
+            .is_none()
+        );
+        assert!(
+            mood.of(&said(3_000, 0.6, false), start + Duration::from_millis(400))
+                .is_some()
+        );
+        assert!(
+            mood.of(
+                &said(4_000, 0.6, false),
+                start + Duration::from_millis(1_400)
+            )
+            .is_some()
+        );
     }
 
     #[test]
@@ -1606,7 +1631,11 @@ mod old_mood_tests {
         let expression = Found::new(EXPRESSION_STATE, "pai_msgs/ExpressionState", "latest");
         let mood = Found::new(MOOD_STATE_TOPIC, "pai_msgs/MoodState", "latest");
         let source = |table: &Table| {
-            table.all().iter().find(|c| c.topic == MOOD_STATE_TOPIC).map(|c| c.source)
+            table
+                .all()
+                .iter()
+                .find(|c| c.topic == MOOD_STATE_TOPIC)
+                .map(|c| c.source)
         };
         let mut table = Table::new();
         assert!(table.update(std::slice::from_ref(&expression)));
