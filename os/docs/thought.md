@@ -179,7 +179,8 @@ move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
-that is still why: once the lamp has been the other way since, nobody is named. While it sits at rest, `You have sat the same way for 12 min.`
+that is still why: once the lamp has been the other way since, nobody is named. Where a hand left it (`by_hand`),
+the line ends `, because a hand left you there`. A stand from 95% up is told as 100%, as the reading wavers. While it sits at rest, `You have sat the same way for 12 min.`
 (`Now::sits`, from `world/state`'s `signals.sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own

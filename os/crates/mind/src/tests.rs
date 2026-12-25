@@ -5942,8 +5942,9 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
     ));
     assert_eq!(
         now_note(&at(75, 98)),
-        "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 98% up."
+        "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 100% up."
     );
+    assert!(now_note(&at(75, 94)).ends_with("Your body: standing, 94% up."));
     assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     let nobody = json!({"at_ms": 9, "here": {"someone": false, "since_us": 1}});
     assert_eq!(now_note(&nobody), "");
