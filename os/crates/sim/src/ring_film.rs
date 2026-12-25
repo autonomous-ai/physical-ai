@@ -156,6 +156,7 @@ fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> S
         face.light(lit);
     }
     face.pattern(given.pattern);
+    face.feeling(given.feeling);
     face.fade(given.fade_ms, now_us);
     face.pixels(given.pixels.as_deref());
     face.render(doing, loud, now_us, CEILING)

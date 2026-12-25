@@ -1377,7 +1377,7 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
-            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+            if let Some(verdict) = judged(&message) {
                 self.record.verdict(&verdict, now_us);
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
@@ -2650,6 +2650,13 @@ fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
         "everyone": private_room})
 }
 
+/// What the mind made of a line. None for one that only says that the line's second reading was had (contract
+/// 0.265): the call it tells of again may be older than the last one.
+fn judged(message: &pai_bus::Message) -> Option<pai_msgs::CallVerdict> {
+    let verdict: pai_msgs::CallVerdict = message.parse().ok()?;
+    verdict.again.is_none().then_some(verdict)
+}
+
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
 /// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
 /// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec. A program's note
@@ -3477,6 +3484,28 @@ mod tests {
 
     /// The stream's timer is set by `pai-actions`, but not when the talker had
     /// the line: it sets that one itself.
+    #[test]
+    fn a_second_reading_had_is_no_newer_call() {
+        let root = std::env::temp_dir().join(format!("pai-act-had-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let topic = pai_msgs::CallVerdict::TOPIC;
+        let mut verdicts = bus.subscribe(topic, "test").unwrap();
+        let declared = pai_msgs::CallVerdict::declaration();
+        let mut call = bus.publisher_declared(topic, &declared, "test").unwrap();
+        let mut verdict = json!({"line": "l-1", "called": {"open": true, "why": "name"}, "score": 0.9,
+            "waited_ms": 40, "at_us": 6, "settled": true});
+        call.publish_json(1, &verdict).unwrap();
+        verdict["again"] = json!("had");
+        call.publish_json(2, &verdict).unwrap();
+        let mut read = || {
+            let message = verdicts.recv(Duration::from_secs(5)).unwrap().unwrap();
+            judged(&message).map(|verdict| verdict.line)
+        };
+        assert_eq!((read(), read()), (Some("l-1".to_owned()), None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
         use pai_msgs::CalledWhy;
@@ -4901,7 +4930,7 @@ mod tests {
         };
         let glow = sent("feeling-1", ActRequest::FEELING);
         glow.check().unwrap();
-        assert_eq!(glow.claim.source, "expression-feeling");
+        assert_eq!(glow.claim.source, pai_msgs::LightRequest::FEELING);
         assert_eq!(
             (glow.id, glow.cause),
             (None, None),

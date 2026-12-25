@@ -63,6 +63,11 @@ impl Sound {
         None
     }
 
+    /// How many samples of the last ask were heard.
+    pub fn heard(&self) -> u64 {
+        self.heard as u64 / 2
+    }
+
     pub fn plays(&mut self) -> Option<SpeakerPlayed> {
         let of = self.of.clone()?;
         let from = self.heard;

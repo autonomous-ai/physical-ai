@@ -7,8 +7,9 @@ use pai_bus::{
     service::Caller,
 };
 use pai_msgs::{
-    ActRequest, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, PlayedEnd, RobotOutcome,
-    SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, Voice, VoicePhrase, VoiceState,
+    ActRequest, CallVerdict, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, MindDecision,
+    PlayedEnd, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
+    VoicePhrase, VoiceState,
 };
 use pai_speak::{
     serve::{Doors, NAME, SAY, Serve},
@@ -245,6 +246,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
+        verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
     };
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
@@ -433,4 +435,74 @@ fn a_stop_ends_it() {
         lamp.states.recv(within).unwrap().map(speaks),
         Some(Voice::Resting)
     );
+}
+
+/// Somebody talks over it: it is silent until the mind says that it wasn't for the lamp, and then goes
+/// on. A turn that nobody renews, and a gate that is gone, don't silence it for good.
+#[test]
+fn it_is_silent_only_while_somebody_can_say_why() {
+    let turn = |state, words| HearingTurn {
+        line: "l-2".to_owned(),
+        state,
+        since_us: 1,
+        request: None,
+        words,
+    };
+    let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-2",
+        "called": {"open": false}, "waited_ms": 0, "at_us": 1, "settled": true}))
+    .unwrap();
+    let short = Duration::from_millis(900);
+    for judged in [true, false] {
+        let mut lamp = Lamp::new();
+        let bus = lamp.bus.clone();
+        let mut turns = bus
+            .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")
+            .unwrap();
+        let mut verdicts = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        mind.alive().unwrap();
+        // Until the voice has seen the mind.
+        thread::sleep(Duration::from_millis(1_100));
+        let whole = json!({"ended": "whole"});
+        lamp.goal("c-1", talk(1, "One two three. Four five.", whole))
+            .unwrap();
+        lamp.soon(|heard| heard.contains(&2));
+        turns
+            .publish_json(monotonic_us(), &turn(TurnState::Speaking, None))
+            .unwrap();
+        if judged {
+            for words in [None, Some(true)] {
+                let ended = turn(TurnState::Ended, words);
+                turns.publish_json(monotonic_us(), &ended).unwrap();
+            }
+            assert!(lamp.outcomes.recv(short).unwrap().is_none());
+            assert_eq!(*lamp.heard.lock().unwrap(), [2]);
+            verdicts.publish_json(monotonic_us(), &verdict).unwrap();
+        }
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+        assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+    }
+
+    let mut lamp = Lamp::new();
+    let mut gate = lamp
+        .bus
+        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+        .unwrap();
+    let hold = GateHold {
+        scopes: vec!["own".to_owned()],
+        why: Some("quiet_hours".to_owned()),
+    };
+    gate.publish_json(monotonic_us(), &hold).unwrap();
+    let own = || {
+        json!({"skill": "x", "text": "Hm.", "exact": true,
+        "start_before_us": monotonic_us() + 9_000_000})
+    };
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(lamp.goal("c-1", own()), Err("held".to_owned()));
+    thread::sleep(GateHold::LASTS);
+    lamp.goal("c-2", own()).unwrap();
 }

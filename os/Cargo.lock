@@ -3068,6 +3068,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-care"
+version = "0.1.0"
+dependencies = [
+ "pai-env",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "pai-checked-replace"
 version = "0.1.0"
 dependencies = [
@@ -3277,6 +3287,7 @@ dependencies = [
  "hound",
  "log",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-msgs",
  "pai-turn-end-wire",
@@ -3873,6 +3884,24 @@ dependencies = [
  "tar",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "pai-sound"
+version = "0.1.0"
+dependencies = [
+ "pai-audio",
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-ring-loop",
+ "pai-turn-owner",
+ "pai-voice",
+ "pai-volume",
+ "serde_json",
+ "signal-hook",
+ "thread-priority",
 ]
 
 [[package]]

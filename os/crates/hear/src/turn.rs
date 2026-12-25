@@ -5,7 +5,9 @@
 //! **Begin:** 60 ms of sure speech, or as much of the softer kind within the last 300 ms, which is kept and comes with
 //! it. **End:** after 200 ms of quiet Smart Turn is asked whether the person is done. Its yes ends the line at 400 ms,
 //! its no at 1.5 s, and one between at 1.2 s. With no judgement, or too little speech to ask about, 600 ms do. What
-//! the mind says of a pause ([`Turn::finished`]) comes before all of these.
+//! the mind says of a pause ([`Turn::judged`]) comes before all of these: once it is asked, no quiet ends the line but
+//! its answer.
+use pai_msgs::Finished;
 use pai_turn_end_wire::{Classifier, Submit, Token};
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;
@@ -75,8 +77,8 @@ struct Open {
     quiet: u16,
     spoke_us: u64,
     judged: Judged,
-    /// What the mind said of this pause.
-    finished: Option<bool>,
+    /// The mind is asked about this pause: whether it has said that they have finished. None: how it sounded decides.
+    asked: Option<bool>,
 }
 
 /// One microphone's turns.
@@ -111,22 +113,42 @@ impl Turn {
         self.open.as_ref().map_or(&[], |open| &open.sound)
     }
 
-    /// The next block, heard from `at_us` on.
-    pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK]) -> Step {
+    /// The next block, heard from `at_us` on. `own`: whether what is left in it is the lamp's own sound, where that is
+    /// known (`mic2/audio`, contract 0.266). Its own speech is nobody's: it begins no line and keeps none open.
+    pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
         // The detector takes samples at their 16-bit size, not from -1 to 1.
         #[cfg(not(test))]
         let score = self.vad.analyze(&block.map(f32::from));
         // A test's tone is no speech to the detector: here loud is.
         #[cfg(test)]
         let score = f32::from(u8::from(block[0] != 0));
-        self.scored(at_us, block, score)
+        self.scored(at_us, block, if own == Some(true) { 0.0 } else { score })
     }
 
-    /// The mind says whether the person has finished. Speech after it begins a new question.
-    pub fn finished(&mut self, finished: bool) {
-        if let Some(open) = self.open.as_mut().filter(|open| open.quiet >= ASKED_AT) {
-            open.finished = Some(finished);
+    /// Whether they have finished is asked of the mind, for the pause after `until_us`. From here on no quiet ends the
+    /// line, however long: the answer does, or speech makes it another pause.
+    pub fn ask(&mut self, until_us: u64) {
+        if let Some(open) = self.in_pause(until_us) {
+            open.asked = Some(false);
         }
+    }
+
+    /// The answer about the pause after `until_us`. Finished: the line ends with the next block. Not finished: it stays
+    /// open. Nobody can say: how it sounded decides. A later answer about the same pause takes the place of each, and
+    /// one about any other says nothing.
+    pub fn judged(&mut self, until_us: u64, finished: Finished) {
+        if let Some(open) = self.in_pause(until_us) {
+            open.asked = match finished {
+                Finished::Yes => Some(true),
+                Finished::No => Some(false),
+                Finished::NotKnown => None,
+            };
+        }
+    }
+
+    /// The open line, if nobody has spoken in it since `until_us`.
+    fn in_pause(&mut self, until_us: u64) -> Option<&mut Open> {
+        (self.open.as_mut()).filter(|open| open.quiet > 0 && open.spoke_us == until_us)
     }
 
     /// The senses shut, or sound was lost: nothing heard before counts any more. When the open line's last speech
@@ -174,7 +196,7 @@ impl Turn {
             quiet: 0,
             spoke_us: at_us + BLOCK_US,
             judged: Judged::Not,
-            finished: None,
+            asked: None,
         });
         Step::Began {
             at_us: began_us,
@@ -199,7 +221,7 @@ impl Turn {
             open.speech = open.speech.saturating_add(1);
             open.quiet = 0;
             open.spoke_us = at_us + BLOCK_US;
-            open.finished = None;
+            open.asked = None;
             if open.judged != Judged::Not {
                 open.judged = Judged::Not;
                 self.judge.cancel();
@@ -233,12 +255,7 @@ impl Turn {
             Judged::Heard(_) => NO_ENDS,
             _ => NONE_ENDS,
         };
-        let over = match open.finished {
-            Some(true) => true,
-            // Not done, says the mind: as long as after Smart Turn's own no.
-            Some(false) => open.quiet >= NO_ENDS,
-            None => open.quiet >= ends_at,
-        };
+        let over = open.asked.unwrap_or(open.quiet >= ends_at);
         if over || longest {
             let spoke_us = open.spoke_us;
             self.judge.cancel();
@@ -427,23 +444,40 @@ mod tests {
     }
 
     #[test]
-    fn the_mind_ends_a_line_at_once_or_lets_it_wait() {
-        let mut heard = Heard::new(Some(0.2));
-        heard.hears(100, 0.9);
-        // Said of no pause: nothing to say it of.
-        heard.turn.finished(true);
-        heard.hears(25, 0.0);
-        heard.turn.finished(true);
-        assert!(matches!(heard.hears(1, 0.0)[..], [(1, Step::Ended { .. })]));
+    fn once_the_mind_is_asked_its_answer_ends_the_line_and_no_quiet_does() {
+        // However sure the sound is that they have finished, or that they haven't.
+        for done in [Some(0.95), Some(0.2), None] {
+            let mut heard = Heard::new(done);
+            heard.hears(100, 0.9);
+            let until_us = heard.at * BLOCK_US;
+            // Said of no pause: nothing to say it of.
+            heard.turn.judged(until_us, Finished::Yes);
+            assert_eq!(heard.hears(20, 0.0).len(), 1);
+            heard.turn.ask(until_us);
+            assert!(heard.hears(500, 0.0).is_empty(), "nobody has answered");
+            heard.turn.judged(until_us, Finished::No);
+            heard.turn.judged(until_us - BLOCK_US, Finished::Yes);
+            assert!(heard.hears(500, 0.0).is_empty(), "they haven't finished");
+            // They go on, and pause again: the answer to the first pause is none to this one.
+            assert!(matches!(heard.hears(50, 0.9)[..], [(1, Step::Resumed)]));
+            let next_us = heard.at * BLOCK_US;
+            heard.hears(20, 0.0);
+            heard.turn.ask(next_us);
+            heard.turn.judged(until_us, Finished::Yes);
+            assert!(heard.hears(200, 0.0).is_empty(), "an older pause");
+            heard.turn.judged(next_us, Finished::Yes);
+            assert!(matches!(heard.hears(1, 0.0)[..], [(1, Step::Ended { .. })]));
 
-        let mut heard = Heard::new(Some(0.95));
-        heard.hears(100, 0.9);
-        heard.hears(25, 0.0);
-        heard.turn.finished(false);
-        assert!(matches!(
-            heard.hears(200, 0.0)[..],
-            [(125, Step::Ended { .. })]
-        ));
+            // Nobody can say: as it sounded, from where the pause is.
+            let mut heard = Heard::new(done);
+            heard.hears(100, 0.9);
+            let until_us = heard.at * BLOCK_US;
+            heard.hears(20, 0.0);
+            heard.turn.ask(until_us);
+            heard.hears(200, 0.0);
+            heard.turn.judged(until_us, Finished::NotKnown);
+            assert!(matches!(heard.hears(1, 0.0)[..], [(1, Step::Ended { .. })]));
+        }
     }
 
     #[test]

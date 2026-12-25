@@ -7,6 +7,7 @@ msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what beca
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_asks.rs BodyMoveRequest::FELT	plumbing	The names of the moves drawn for a feeling, as NAMED names the rest: the list a model is told leaves them out, since it names the feeling itself.
+msgs/brain_asks.rs BodyMoveRequest::WORDS	plumbing	The words a step may ask the body for in its own way, moved here from pai-act, which reads them: a look by such a word is a move of the body, not an act that can be stopped.
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
@@ -21,6 +22,7 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_world.rs GateHold::LASTS	plumbing	The name of the hold's declared lifetime, for a reader that must see it lapse
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
@@ -36,6 +38,8 @@ msgs/lib.rs VoiceState::LASTS	plumbing	how long a message is good for once its w
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile
+msgs/memory_told.rs LAST_BYTES	plumbing	The size of a message: each side of a line on a person's topic. Nothing the lamp does turns on it
+msgs/memory_told.rs LAST_LINES	plumbing	The size of a message: the newest lines on a person's topic; memory/recall has the rest. Nothing the lamp does turns on it
 msgs/memory_told.rs WEEK_BYTES	plumbing	a bound on the message's size: past it the older days give way
 msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today it holds
 msgs/mood.rs MOOD_LASTS_US	plumbing	how long the mood is good for once its writer is gone, as mood/state had it

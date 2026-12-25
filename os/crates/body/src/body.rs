@@ -1132,7 +1132,7 @@ pub struct Asked {
     /// (`body/stand_asked`, #4135), 0.01 to 1.0, in place of the stand's
     /// own `share` while it is kept. None: as made.
     pub stand_share: Option<f32>,
-    /// A hand held on the head put the lamp to sleep (`voice/mute` with the
+    /// A hand held on the head put the lamp to sleep (`gate/muted` with the
     /// reason `sleep`, `crate::sleep_in`, #1362): it folds now, whoever is
     /// in front of it, and a gesture asked is dropped and said.
     pub asleep: bool,

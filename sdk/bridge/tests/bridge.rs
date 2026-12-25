@@ -45,7 +45,7 @@ impl Says {
             )
             .unwrap();
         let mut mutes = bus
-            .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
         let mut say = move || {
             let now_us = pai_bus::monotonic_us();

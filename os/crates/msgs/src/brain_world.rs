@@ -56,6 +56,10 @@ pub struct WorldPerson {
     pub speaking: bool,
     /// How long they have been there, in seconds.
     pub here_s: u32,
+    /// How long they had been out of the lamp's view before that, in seconds (contract 0.245):
+    /// only of one the eyes know, who was here before since `pai-world` began. None is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_s: Option<u32>,
 }
 
 /// One face, for as long as the eyes hold it: by their word alone, never by a guess.
@@ -403,6 +407,10 @@ pub struct WorldHere {
     pub someone: bool,
     /// Since when it has been so, on the host's monotonic clock.
     pub since_us: u64,
+    /// With someone here: since when nobody had been, before they came (contract 0.271). Absent
+    /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nobody_since_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -789,7 +797,7 @@ impl WorldEventKind {
 
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
-    /// face comes into view, a touch, its name, a laugh, a hand raised to it,
+    /// face comes into view or is known (0.245), a touch, its name, a laugh, a hand raised to it,
     /// a sudden sound. All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
@@ -802,6 +810,7 @@ impl WorldEventKind {
             Self::Arrived
                 | Self::Left
                 | Self::FaceCame
+                | Self::Known
                 | Self::Facing
                 | Self::Touch
                 | Self::Called
@@ -1259,6 +1268,8 @@ impl GateHold {
     pub const TYPE: &str = "pai_msgs/GateHold";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/hold";
+    /// Not said again for this long, it holds nothing.
+    pub const LASTS: Duration = GATE_LASTS;
     pub const SCOPES_MOST: usize = 16;
     /// `why` while it holds `move` because the lamp may have been told to
     /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
