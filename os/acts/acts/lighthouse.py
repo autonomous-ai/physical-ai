@@ -1,46 +1,46 @@
+import math
 import random
 
-from pai_act.flow import Flow, breathe, burst, fill, over, run
+from pai_act.flow import Flow, TALL, fill, glow
 
 
 async def lighthouse(robot, size=1.0, speed=1.0):
-    """Rises out of the blue and sweeps a white beacon across the water, sounding a low foghorn."""
+    """Stands tall in the dark and sweeps one narrow white beam across the sea, sounding a foghorn as it passes."""
     side = random.choice((-1, 1))
-    tower = {"turn": -20 * side, "tilt": 7 * side, "shoulder": 11, "elbow": 28, "nod": -11}
-    across = {"turn": 20 * side, "tilt": -7 * side, "shoulder": 14, "elbow": 30, "nod": -12}
-    sea = breathe("blue", 0.28, 0.8, beats=3)
-    beam = over(sea, run("warm", 3, width=13, way=side))
+    tower = TALL | {"turn": -21 * side, "tilt": 9 * side, "nod": -13}
+
+    def lens(beat, pixel):
+        # The lens crosses the ring once, pointing straight ahead at the midpoint.
+        t = min(1, beat / 6)
+        centre = side * 10 * math.cos(math.pi * t)
+        distance = abs((pixel - centre + 16) % 32 - 16)
+        width = 4 + 9 * math.sin(math.pi * t) ** 24
+        beam = math.exp(-((distance / width) ** 4))
+        return beam, beam, 0.06 + 0.94 * beam
+
     beacon = Flow(
         body=[
-            (1, {"turn": -5 * side, "shoulder": -4, "elbow": -5, "nod": -6}),
-            (3.2, tower),
-            (4.1, tower),
-            (7.1, across),
-            (10.1, tower),
-            (13.1, across),
-            (15.7, {}),
+            (1, {"turn": -6 * side, "shoulder": -2, "elbow": -5, "nod": -6}),
+            (3.5, tower),
+            (5, tower),
+            (11, tower | {"turn": 21 * side, "tilt": -9 * side}),
+            (12, {"turn": 21 * side}),
+            (15, {}),
         ],
         light=[
-            (0, fill("blue", 3, back=0.2)),
-            (3, beam),
-            # The lens faces out to sea halfway through each sweep.
-            (5.2, over(beam, burst("white", 2.2)), 0.4),
-            (8.2, over(beam, burst("white", 2.2)), 0.4),
-            (11.2, over(beam, burst("white", 2.2)), 0.4),
-            (13.2, fill("blue", 2.5, down=True), 1),
-            (14.7, breathe("warm", 0.27, 0.45)),
+            (0, fill("blue", 3, level=0.6, back=0.2)),
+            (3, glow("blue", 0.04), 1.2),
+            (5, lens, 0.4),
+            (11.8, glow("blue", 0.12), 1.1),
+            (13.4, glow("warm", 0.38), 1.6),
         ],
-        beat=random.uniform(0.45, 0.48) / speed,
-        size=size * random.uniform(0.95, 1.05),
+        beat=random.uniform(0.46, 0.5) / speed,
+        size=size * random.uniform(0.96, 1.04),
     )
     going = beacon.play(robot, "white")
+    await beacon.at(8)
     if random.choice((True, False)):
-        await beacon.at(5.6)
-        if going.done():
-            return
-        robot.say("[low, resonant] Bwoooooom.")
-    await beacon.at(11.6)
-    if going.done():
-        return
-    robot.say("[deep, fading] Bwooom.")
+        robot.say("[deep, resonant foghorn] Bwoooooom.")
+    else:
+        robot.say("[low, sustained foghorn] Hoooooonk.")
     await going
