@@ -5,8 +5,8 @@
 //!   keeps the yeses ([`crate::consent_out`] says them), so this one is kept
 //!   by the same steps as its own spoken stop ([`crate::seen_yes::asked`]).
 //! - `language` and `voice`: by root's helper, as the app's own change
-//!   ([`crate::language_asked::set`]). The helper restarts the voice once it
-//!   rests, and it begins then.
+//!   ([`crate::language_asked::set`]). The helper says it on the bus, and
+//!   the voice takes it at its next line.
 //!
 //! The answer goes out once the setting is kept.
 use pai_bus::service::{self, Server};

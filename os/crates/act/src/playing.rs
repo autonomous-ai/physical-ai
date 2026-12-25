@@ -694,7 +694,7 @@ mod tests {
         read end; echo '{"done": true}'"#;
 
     /// An act is one act: its moves go in its own turn, one after the other, and a lower rank's comes in
-    /// between none of them. Its light goes with it, and it has one end.
+    /// between none of them: it waits for the act's end. Its light goes with it, and it has one end.
     #[test]
     fn an_acts_script_moves_and_lights_inside_its_one_turn() {
         let mut lamp = Lamp::new("a1", SWAYS);
@@ -714,10 +714,11 @@ mod tests {
             "action": {"kind": "body", "what": "nod"}});
         lamp.requests.publish_json(now, &own).unwrap();
         lamp.until("its second move", |lamp| lamp.moves() == 2);
-        lamp.until("the lamp's own idea", |lamp| {
-            !lamp.end_of("s1-0").is_empty()
-        });
-        assert_eq!(lamp.end_of("s1-0"), [(Went::Dropped, Some("busy".into()))]);
+        for _ in 0..5 {
+            lamp.turn();
+        }
+        assert_eq!(lamp.moves(), 2);
+        assert_eq!(lamp.end_of("s1-0"), []);
         assert_eq!(lamp.moves.lock().unwrap()[1]["move"], "tilt");
         assert_eq!(lamp.end_of("a1"), []);
         lamp.moved(1);
@@ -729,7 +730,9 @@ mod tests {
         // By its name, once, though its light and its two moves each began: the lamp knows what it does.
         let sways = (ActSort::Light, "act.sway".into(), Some("a1".into()));
         assert_eq!(lamp.started(), [sways]);
-        assert_eq!(lamp.act.turns.now().head.now, None);
+        // Its turn over, the lamp's own idea goes.
+        lamp.until("the lamp's own idea", |lamp| lamp.moves() == 3);
+        assert_eq!(lamp.moves.lock().unwrap()[2]["move"], "nod");
         // Given back: the same light's claim again, over as it is asked.
         assert_eq!(lamp.lit.len(), 2, "{:?}", lamp.lit);
         assert!(lamp.lit[1].get("id").is_none_or(Value::is_null));
@@ -910,28 +913,77 @@ mod tests {
         }
     }
 
-    /// The next act marked in the same answer begins as its phrase does: the one before ends there, cut by it.
+    /// The next act marked in the same answer waits for the one before to end, and then plays.
     #[test]
-    fn the_next_act_marked_in_an_answer_takes_the_place_of_the_one_before() {
+    fn the_next_act_marked_in_an_answer_goes_as_the_one_before_ends() {
         let mut lamp = Lamp::new("a9marks", SWAYS);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
-        for (id, moves) in [("a1", 1), ("a2", 2)] {
+        for id in ["a1", "a2"] {
             let now = pai_ipc::monotonic_us();
             let ask = json!({"id": id, "at_us": now, "cause": "l-7", "from": "talk",
                 "action": {"kind": "act", "what": "sway"}, "when": {"of": "l-7", "mark": id}});
             lamp.requests.publish_json(now, &ask).unwrap();
             lamp.act.phrases.begins("l-7", id, now);
-            lamp.until("its first move", |lamp| lamp.moves() == moves);
+            lamp.until("the first one's move", |lamp| lamp.moves() == 1);
         }
-        let cut = [(Went::Cut, Some("instead".into()))];
-        lamp.until("the first one's end", |lamp| !lamp.end_of("a1").is_empty());
-        assert_eq!(lamp.end_of("a1"), cut);
-        assert_eq!(lamp.cut_by("a1"), (Some("talk".into()), Some("a2".into())));
-        lamp.moved(1);
-        lamp.until("the second move", |lamp| lamp.moves() == 3);
-        lamp.moved(2);
-        lamp.until("its end", |lamp| !lamp.end_of("a2").is_empty());
-        assert_eq!(lamp.end_of("a2"), [(Went::Did, None)]);
+        lamp.until("the next one's wait", |lamp| lamp.act.turns.waiting() == 1);
+        for (id, last) in [("a1", 2), ("a2", 4)] {
+            lamp.until("its first move", |lamp| lamp.moves() == last - 1);
+            lamp.moved(last - 2);
+            lamp.until("its second move", |lamp| lamp.moves() == last);
+            lamp.moved(last - 1);
+            lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
+            assert_eq!(lamp.end_of(id), [(Went::Did, None)]);
+        }
+    }
+
+    /// The voice gave a talk up before its first word, so it begins no phrase of it and tells no end of
+    /// one: what was marked in it ends as the talk does, at once. A talk that answers the same line
+    /// since keeps its marks, and so does any other speech.
+    #[test]
+    fn what_is_marked_in_a_talk_given_up_ends_with_it() {
+        let mut lamp = Lamp::new("a9unsaid", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let mark = |lamp: &mut Lamp, id: &str, of: &str| {
+            let now = pai_ipc::monotonic_us();
+            let ask = json!({"id": id, "at_us": now, "cause": of, "from": "talk",
+                "action": {"kind": "act", "what": "sway"}, "when": {"of": of, "mark": id}});
+            lamp.requests.publish_json(now, &ask).unwrap();
+            lamp.turn();
+        };
+        let given_up = |lamp: &mut Lamp, ask: &str| {
+            let now = pai_ipc::monotonic_us();
+            let talk = Ended {
+                ask: ask.into(),
+                cause: None,
+                who: pai_msgs::Actor::Voice,
+                what: "say".into(),
+            };
+            let end = talk.outcome(Went::Dropped, "expired", now);
+            lamp.act.tell_end(&end, now);
+            for _ in 0..5 {
+                lamp.turn();
+            }
+        };
+        lamp.act.phrases.says("d-1", "l-7");
+        mark(&mut lamp, "a1", "l-7");
+        mark(&mut lamp, "a2", "l-8");
+        mark(&mut lamp, "a3", "say-1");
+        given_up(&mut lamp, "d-1");
+        let over = [(Went::Dropped, Some("speech_over".into()))];
+        assert_eq!(lamp.end_of("a1"), over);
+        assert!(lamp.end_of("a2").is_empty() && lamp.end_of("a3").is_empty());
+        // The lamp's own words are marked under their own ask.
+        given_up(&mut lamp, "say-1");
+        assert_eq!(lamp.end_of("a3"), over);
+        // Another answer to that line is on its way by the time the first one's end is told.
+        for ask in ["d-2", "d-3"] {
+            lamp.act.phrases.says(ask, "l-8");
+        }
+        given_up(&mut lamp, "d-2");
+        assert!(lamp.end_of("a2").is_empty());
+        given_up(&mut lamp, "d-3");
+        assert_eq!(lamp.end_of("a2"), over);
     }
 
     /// A light named beside a move waits for the body's word that this move plays, though it is asked

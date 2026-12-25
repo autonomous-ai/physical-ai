@@ -1374,6 +1374,25 @@ impl Subscriber {
         Ok(Some((header, payload, caller, attached)))
     }
 
+    /// Reads away what waits on a call's reply socket before the call is sent, until nothing does or
+    /// the call's own `deadline` is there.
+    pub(crate) fn read_away(&mut self, deadline: Instant) -> io::Result<()> {
+        self.wait(Duration::ZERO)?;
+        while Instant::now() < deadline {
+            match crate::attach::recv(&self.socket, &mut self.buffer) {
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::Interrupted | io::ErrorKind::InvalidData
+                    ) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
     /// The next datagram on a call's reply socket, by `deadline`: its
     /// header, payload, sender and attachment, with none of a topic's
     /// bookkeeping (a reply is addressed to one caller: no gap or kept value
@@ -1693,15 +1712,13 @@ mod tests {
         // All three came as datagrams.
         assert_eq!(subscriber.statistics().datagrams, 3);
 
-        // With the queue empty the file is all there is. This publisher
-        // looks once, before the other subscriber is there, and its second
-        // value is sent to the first subscriber only.
+        // With the queue empty the file is all there is: the other
+        // subscriber comes after the second value was sent.
         drop(publisher);
-        let seldom = bus.clone().rescan_every(Duration::from_secs(3_600));
-        let mut publisher = seldom.publisher("servos", Kind::Latest, "eyes").unwrap();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "eyes").unwrap();
         assert_eq!(publisher.publish_json(4, &4).unwrap().delivered, 1);
-        let mut other = bus.subscribe("servos", "other").unwrap();
         assert_eq!(publisher.publish_json(5, &5).unwrap().delivered, 1);
+        let mut other = bus.subscribe("servos", "other").unwrap();
         let kept = other.kept_news().expect("the value, in the file");
         let message = other
             .queued_or(kept, None)
