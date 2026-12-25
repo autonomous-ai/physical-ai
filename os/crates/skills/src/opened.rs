@@ -19,6 +19,10 @@ pub struct Folders {
 
 /// How long the main loop has to answer an ask, as for `skills/run`.
 const ANSWER_WITHIN: Duration = Duration::from_secs(1);
+/// One wait for an ask, before the thread looks again.
+const ONE_WAIT: Duration = Duration::from_millis(200);
+/// The pause after the bus gave an error.
+const AFTER_AN_ERROR: Duration = Duration::from_secs(1);
 
 type Answer = Result<Value, String>;
 
@@ -46,7 +50,7 @@ impl Opens {
             .name("skills-open".into())
             .spawn(move || {
                 loop {
-                    match server.recv(Duration::from_millis(200)) {
+                    match server.recv(ONE_WAIT) {
                         Ok(Some(request)) => {
                             let (answer, answered) = mpsc::channel();
                             if asks_in.send((request.body.clone(), answer)).is_err() {
@@ -63,7 +67,7 @@ impl Opens {
                         Ok(None) => {}
                         Err(error) => {
                             eprintln!("pai-skills: {service}: {error}");
-                            thread::sleep(Duration::from_secs(1));
+                            thread::sleep(AFTER_AN_ERROR);
                         }
                     }
                 }
