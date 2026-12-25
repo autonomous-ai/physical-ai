@@ -72,6 +72,21 @@ JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the
 | `LAMPS_TO` | send to these addresses (`host:port`, with commas) and not to all: two virtual lamps on one computer |
 | `LAMPS_NAME` | the lamp's name, when not its host name |
 
+## Playing it on two virtual lamps
+
+`os/tools/brain-v3-acceptance/run-lamps.py` runs two virtual lamps on one Linux computer that hear each other (`LAMPS_TO`), with scripted models, and plays the scenes of lamps together. It builds what it needs (`--no-build --bin DIR` to use programs already built with `pai-bus/sim-paths`). All of them, one after the other, about 20 minutes:
+
+```sh
+python3 os/tools/brain-v3-acceptance/run-lamps.py all
+```
+
+One scene by name instead of `all`: `tell`, `join`, `decline`, `both`, `light`, `light-blue`; `stop`, `stop-during`, `stop-ask` (and `-inviter` of the first two); `cut-stop`, `cut-name`, `cut-ask`, `off-light` (each with `-inviter`); `act-gone` (Linux only); `alive`.
+
+- **Expected to fail: `cut-name-inviter`** ("Not done" below), so `all` ends with exit 1. 2 means a run itself did not work, and ends `all` there.
+- **Each run's folder goes under `~/.lampsim`.** The lamp's mind makes a socket under it, so if your home folder's path is long, give a short `--root`.
+- **Times need a quiet computer.** "Told to heard" and "start together" fail on a loaded one.
+- **What it doesn't show:** whether a real model tells, joins or declines, and what Wi-Fi between two lamps does.
+
 ## Not done
 
 - **A plan far ahead.** Every "stop" said in the room counts while a plan waits. Plans are 9 s ahead today; before a mind can ask for `in_ms`, settle that one far ahead doesn't make every "stop" until then count.
