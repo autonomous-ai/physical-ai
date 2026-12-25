@@ -1837,10 +1837,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             name,
             args,
             priority,
+            said_us,
         } => {
-            let asked = json!({"op": "call", "name": name, "args": args, "id": id,
+            let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim(priority)});
             let (client, make): (_, fn(&Bus) -> io::Result<Client>) = if of_the_light(&name) {
+                asked["said_us"] = json!(said_us);
                 (clients.light, light_client)
             } else {
                 (clients.actions, actions_client)
@@ -2926,6 +2928,7 @@ mod tests {
             "action": {"kind": "call", "what": "light", "args": {"to": "blue"}}
         }))
         .unwrap();
+        act.turns.line_ended("l-1", 4);
         // An unheard gate holds everything, a person's too: here it is heard, and open.
         let gate = turns::Gate {
             senses_open: Some(true),
@@ -2955,6 +2958,8 @@ mod tests {
                 &json!("l-1")
             )
         );
+        // When they asked, for a stop to end only what was asked before it.
+        assert_eq!(call.body["said_us"], 4);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);

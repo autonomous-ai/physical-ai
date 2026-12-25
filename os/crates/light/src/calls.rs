@@ -13,7 +13,7 @@ use pai_bus::{
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
 };
 use pai_ipc::settled::Outcome;
-use pai_msgs::{Actor, Light, RobotOutcome, Went, is_code, is_id};
+use pai_msgs::{Actor, Light, LightPattern, PatternKind, RobotOutcome, Went, is_code, is_id};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -35,6 +35,18 @@ const STATE: &str = Light::TOPICS[1];
 /// What the ring last drew at rest, from its own write receipts.
 const DRAWN: &str = "light/drawn";
 
+/// A light asked for to end by itself, for [`crate::Asks::light_for`] to hold.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lit {
+    pub id: String,
+    pub cause: Option<String>,
+    pub light: Light,
+    pub pattern: Option<LightPattern>,
+    pub seconds: u64,
+    /// When a person asked for it, when that is known: a stop asked no later leaves it.
+    pub said_us: Option<u64>,
+}
+
 /// One ask, its answer waiting for the ring.
 struct Waiting {
     request: Request,
@@ -55,6 +67,8 @@ pub struct Calls {
     wanted: Publisher,
     outcomes: Outcomes,
     waiting: Option<Waiting>,
+    /// The newest light asked for a while, until it is taken.
+    lit: Option<Lit>,
     /// The number of the next act whose ask carried no id.
     next: u64,
     pub answered: u64,
@@ -88,9 +102,15 @@ impl Calls {
                 None => Outcomes::on(bus)?,
             },
             waiting: None,
+            lit: None,
             next: 0,
             answered: 0,
         })
+    }
+
+    /// The light asked for in the last look to end by itself, if one was.
+    pub fn for_a_while(&mut self) -> Option<Lit> {
+        self.lit.take()
     }
 
     /// The socket to wait on: the ring's word while an ask waits for it, and
@@ -141,7 +161,15 @@ impl Calls {
             self.answer(request, &failed, now_us, now_us);
             return false;
         }
-        match jobs::job(&request.body["args"], self.shown(), self.covered()) {
+        let args = &request.body["args"];
+        let job = jobs::job(args, self.shown(), self.covered());
+        if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
+            && let Some(seconds) = asked.seconds
+        {
+            self.begin(request, light.clone(), seconds, asked.pattern, now_us);
+            return false;
+        }
+        match job {
             Job::Ask { light, said } => {
                 if self.wanted.publish_json(now_us, &light).is_err() {
                     let failed = Outcome::Failed("I could not ask for my light to change.".into());
@@ -161,6 +189,48 @@ impl Calls {
                 false
             }
         }
+    }
+
+    /// Hand on a light that ends by itself, and answer at once: its one end is told as it is over.
+    fn begin(
+        &mut self,
+        request: Request,
+        light: Light,
+        seconds: u64,
+        kind: Option<PatternKind>,
+        now_us: u64,
+    ) {
+        let pattern = kind.map(|kind| jobs::pattern(kind, &light));
+        if pattern == Some(None) {
+            let failed = Outcome::Failed(jobs::NO_PATTERN.into());
+            self.answer(request, &failed, now_us, now_us);
+            return;
+        }
+        let (id, cause) = self.names(&request, now_us);
+        let mut line = Outcome::Done(jobs::for_a_while_line(&light, seconds)).line_for("light");
+        self.with_light(&mut line);
+        self.lit = Some(Lit {
+            id,
+            cause,
+            light,
+            pattern: pattern.flatten(),
+            seconds,
+            said_us: request.body["said_us"].as_u64(),
+        });
+        self.reply(request, line);
+    }
+
+    /// The ask's id, or one of this program's where it carries none, and its cause.
+    fn names(&mut self, request: &Request, began_us: u64) -> (String, Option<String>) {
+        let field = |name: &str| {
+            let text = request.body[name].as_str();
+            text.filter(|text| is_id(text)).map(str::to_owned)
+        };
+        let id = field("id").unwrap_or_else(|| {
+            self.next += 1;
+            format!("light.call.{began_us}.{}", self.next)
+        });
+        (id, field("cause"))
     }
 
     /// The light the ring says it shows, while it says it.
@@ -185,14 +255,11 @@ impl Calls {
     /// The answer to `request`, and the act's one end on `robot/outcome` under
     /// the asker's id and cause.
     fn answer(&mut self, request: Request, outcome: &Outcome, began_us: u64, now_us: u64) {
-        let field = |name: &str| request.body[name].as_str().map(str::to_owned);
         let to = (request.body["name"] == jobs::LIGHT)
             .then(|| jobs::asked(&request.body["args"]))
-            .flatten();
-        let id = field("id").filter(|id| is_id(id)).unwrap_or_else(|| {
-            self.next += 1;
-            format!("light.call.{began_us}.{}", self.next)
-        });
+            .flatten()
+            .map(|asked| asked.to);
+        let (id, cause) = self.names(&request, began_us);
         let (went, why) = match (&to, outcome) {
             (None, _) => (Went::Dropped, Some("unknown_operation")),
             (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain")),
@@ -200,7 +267,7 @@ impl Calls {
         };
         let told = self.outcomes.publish(now_us, |at_us| RobotOutcome {
             ask: id,
-            cause: field("cause").filter(|cause| is_id(cause)),
+            cause,
             who: Actor::Light,
             what: RobotOutcome::act(jobs::LIGHT, to.as_deref())
                 .unwrap_or_else(|| jobs::LIGHT.to_owned()),
@@ -219,12 +286,21 @@ impl Calls {
         }
         // The few words after it go by what was asked: "Brighter.", or "Done.".
         let mut line = outcome.line_for(&format!("light_{}", to.unwrap_or_default()));
+        self.with_light(&mut line);
+        self.reply(request, line);
+    }
+
+    /// The light now, beside what was done.
+    fn with_light(&self, line: &mut serde_json::Value) {
         let result = line
             .get_mut("result")
             .and_then(serde_json::Value::as_object_mut);
         if let (Some(now), Some(result)) = (self.shown(), result) {
             result.insert("light".to_owned(), serde_json::json!(now));
         }
+    }
+
+    fn reply(&mut self, request: Request, line: serde_json::Value) {
         self.answered += 1;
         if let Err(error) = self.server.reply(request, Ok(line)) {
             eprintln!("pai-light: {SERVICE}: an answer was not sent: {error}");
