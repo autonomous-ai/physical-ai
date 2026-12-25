@@ -31,16 +31,22 @@ FACTS = ("It is 10:42 on Thursday morning.", "Your light is on: warm white, at h
 
 # The same sixteen and the same inputs, some lines said more fully: what each miss of the first run asked for. No rule in it, only what the tool holds.
 WORDS = {"status": "Look up what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.",
- "timer": "Timers and reminders. `seconds` is how long from now, ten minutes is 600; `time` is a time of day; `every` with `hours` or `minutes` is for one that comes again and again.",
+ "timer": "Timers and reminders. `seconds` is how long from now, ten minutes is 600; `time` is a time of day; `every`, `every_hours` and `every_minutes` are for one that comes again and again.",
  "forget": "Forget something for good, by the one to three words that name it. Only when clearly asked.",
- "start_task": "Hand over a skill from your list, or longer work: research, writing, code. How it goes is told in the moment."}
-OFWORDS = {"accounts": "their linked accounts", "computer": "their computers and the agents on them", "reports": "the reports about how you run, that go to your makers", "settings": "camera, faces, volume, voice, language"}
+ "start_task": "Hand over a skill from your list, or longer work: research, writing, code. How it goes is told in the moment. `about` is the number of work under way, to add something to it."}
+OFWORDS = {"accounts": "their linked accounts", "computer": "their computers and the agents on them", "usage_reports": "the reports about how you run, that go to your makers", "settings": "camera, faces, volume, voice, language"}
 import copy
 WORDED = copy.deepcopy(TOOLS)
 for t in WORDED:
     f = t["function"]; f["description"] = WORDS.get(f["name"], f["description"])
     if f["name"] == "status": f["parameters"]["properties"]["of"]["description"] = "; ".join(f"{k}: {v}" for k, v in OFWORDS.items())
-SKILLWORDS = {"point-light": "Find a thing on the desk and put your light right on it.", "who-was-here": "Read your record of who was at the lamp while they were away: when, and for how long.", "desk-tutor": "Look at the paper they are working on, a page, sums, an exercise, and help them check it."}
+# The names as first-hey settled them after the first round (8053873758): a time that comes back says "every", and the reports that go to the makers are "usage reports".
+by = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in WORDED}
+by["timer"]["every_hours"], by["timer"]["every_minutes"] = by["timer"].pop("hours"), by["timer"].pop("minutes"); by["start_task"]["about"] = S()
+for p in (by["status"]["of"], by["set_setting"]["name"]): p["enum"] = ["usage_reports" if x == "reports" else x for x in p["enum"]]
+by["set_setting"]["value"]["description"] = by["set_setting"]["value"]["description"].replace("reports: off", "usage_reports: off")
+SETTLED = [(n, next(t["function"]["description"] for t in WORDED if t["function"]["name"] == n), by[n], r, own) for n, _, _, r, own in LIST]
+SKILLWORDS = {"ask-grok": "What people on X say about something, with their own linked account. Anything else to look up is web_search.", "point-light": "Find a thing on the desk and put your light right on it.", "who-was-here": "Read your record of who was at the lamp while they were away: when, and for how long.", "desk-tutor": "Look at the paper they are working on, a page, sums, an exercise, and help them check it."}
 TOLD_WORDED = "Your skills. Each is started with start_task, by its name:\n" + "\n".join(f"- {n}: {SKILLWORDS.get(n, d)}" for n, d in SKILLS)
 
 # For the thinking: what section 4 lets it do, and that a tool goes by its own name.
