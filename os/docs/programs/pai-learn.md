@@ -2,7 +2,7 @@
 
 ## What it owns
 
-When nobody has talked for a while, it asks a model for a short list of who each person is and what they like, from what they newly said, and one for the room, from what nobody known said and today's notes. `pai-memory` keeps them as the `learned` pages.
+When nobody has talked for a while, it asks a model for a short list of who each person is and what they like, from what they newly said, and one for the room, from all talk kept with the room and today's notes. The talker reads the room's list separately from the known addressee's own list. `pai-memory` keeps them as the `learned` pages.
 
 ## What it never does
 

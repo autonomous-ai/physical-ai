@@ -63,8 +63,10 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   left. Each round that made any is one journal line:
   how many entries, from how many lines and notes, in how many ms; never a
   word.
-- **Not yet:** a reader of a person's own list (the talk reads the room's; the thinking reads neither),
-  the lamp's feeling for each line, and the virtual lamp, which passes no settings.
+- **Who reads the lists.** The talker reads the room's list and, separately, the known addressee's
+  own list. An unidentified voice gets only the room's list even if a known person is in view.
+  The thinking reads neither. See [what the talker reads](mind.md).
+- The list does not yet include the lamp's feeling for each line. The virtual lamp passes no settings.
 
 **Off the lamp**, the engine runs once, off the bus:
 

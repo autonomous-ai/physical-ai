@@ -25,53 +25,172 @@ impl Senses for Given {
     }
 }
 
-/// Senses with a learned list.
-struct Learned;
+/// Mixed room notes beside two different people's lists.
+struct Learned(Vec<Value>);
+
+const BEN: &str = "p-1234567890abcdef";
 
 impl Senses for Learned {
     fn world(&self) -> Option<Value> {
-        None
+        let mut world = standing();
+        world["people"] = json!(self.0);
+        Some(world)
     }
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
     }
-    fn learned(&self) -> Vec<String> {
-        bus_door::learned_lines(&json!({"page": "learned", "day": null, "text":
-            "# What the lamp has learned\n\n- The person is called Sam.\n- Has a sister called Ana.\n"}))
+    fn learned(&self, person: Option<&str>) -> Vec<String> {
+        let note = match person {
+            None => "Somebody plays the piano.",
+            Some(ANA) => "Prefers tea.",
+            Some(BEN) => "Prefers coffee.",
+            _ => panic!("asked about an unknown person"),
+        };
+        vec![note.to_owned()]
+    }
+    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+        vec![impulse(
+            "hello",
+            "welcome-back",
+            pai_msgs::ImpulseKind::Moment,
+            true,
+        )]
     }
 }
 
-/// The PM's 23:28 point 4 on #12464, 23 Dec: the talker has the list at every line, and when it
-/// words the stream's remark.
-#[tokio::test]
-async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
-    let model = Scripted::new(vec![
-        Turn::says(&["Hi Sam!"]),
-        Turn::says(&["Is that tea?"]),
-    ]);
-    let kept = Arc::new(Kept::default());
+fn learned_desk(people: Vec<Value>) -> (Arc<Mind>, Arc<Scripted>) {
+    let model = Scripted::new((0..4).map(|_| Turn::says(&["Hello."])).collect());
     let mind = Mind::new(
         model.clone(),
-        Arc::new(Learned),
-        kept,
+        Arc::new(Learned(people)),
+        Arc::new(Kept::default()),
         Arc::new(Stage::default()),
     );
-    let (tx, mut rx) = mpsc::channel(16);
-    mind.hear(line("l-1", "hi"), tx).await;
-    while rx.recv().await.is_some() {}
-    let asked: pai_msgs::MindTalk =
-        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
-    let by = std::time::Instant::now() + Duration::from_secs(3);
-    mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
-    let asked = model.asked();
-    assert_eq!(asked.len(), 2);
-    for ask in asked {
-        let told =
-            "it is them who is speaking:\n- The person is called Sam.\n- Has a sister called Ana.";
-        assert!(ask.system.contains(told), "{}", ask.system);
+    (mind, model)
+}
+
+fn check_learned(system: &str, person: Option<&str>) {
+    assert!(system.contains("What you learned in this room"), "{system}");
+    assert!(system.contains("- Somebody plays the piano."), "{system}");
+    assert_eq!(
+        system.contains("from their own words"),
+        person.is_some(),
+        "{system}"
+    );
+    assert_eq!(
+        system.contains("- Prefers tea."),
+        person == Some(ANA),
+        "{system}"
+    );
+    assert_eq!(
+        system.contains("- Prefers coffee."),
+        person == Some(BEN),
+        "{system}"
+    );
+    assert!(!system.contains(ANA) && !system.contains(BEN), "{system}");
+}
+
+#[tokio::test]
+async fn learned_lists_follow_the_speaking_face_on_each_line() {
+    let (mind, model) = learned_desk(vec![
+        json!({"track":"a", "person":ANA, "face":{"n":1,"ids":["a"]}}),
+        json!({"track":"b", "person":BEN, "face":{"n":2,"ids":["b"]}}),
+        json!({"track":"c", "face":{"n":3,"ids":["c"]}}),
+    ]);
+    for (id, face, person) in [
+        ("first", Some("a"), Some(ANA)),
+        ("second", Some("b"), Some(BEN)),
+        ("third", Some("c"), None),
+        ("fourth", None, None),
+    ] {
+        let mut question = line(id, "What do I drink?");
+        question.face = face.map(str::to_owned);
+        hear(&mind, question).await;
+        check_learned(&model.asked().last().unwrap().system, person);
     }
-    assert_eq!(learned_note(&[]), "");
+    assert_eq!(model.asked().len(), 4);
+    assert_eq!(learned_note(&[], &[]), "");
+    assert!(!learned_note(&[], &["Prefers tea.".into()]).contains("this room"));
     assert!(bus_door::learned_lines(&json!({"text": ""})).is_empty());
+}
+
+/// Only the lamp's own remark may go by the sole known person in view. A reply to an
+/// unidentified voice beside them is still a reply to that voice.
+#[tokio::test]
+async fn learned_lists_for_a_remark_and_a_reply_have_different_addressees() {
+    let (mind, model) = learned_desk(vec![
+        json!({"track":"a", "person":ANA, "face":{"n":1,"ids":["a"]}}),
+    ]);
+    mind.moment(moment_ask(&["hello"], 2_000), |_| {}).await;
+    let mut talk: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(mind.talk_of(&talk), by(), |_| {}).await;
+    talk.id = "s-7-2".into();
+    talk.answers = Some("unseen".into());
+    mind.talk_by(mind.talk_of(&talk), by(), |_| {}).await;
+    hear(&mind, line("no-face", "Hi")).await;
+    let asks = model.asked();
+    assert_eq!(asks.len(), 4);
+    for (ask, person) in asks.iter().zip([Some(ANA), Some(ANA), None, None]) {
+        check_learned(&ask.system, person);
+    }
+}
+
+/// Receive both private asks before replying to either. Reading one must not wait behind the
+/// other's timeout. A missing page leaves the other intact, and nothing carries to the next line.
+#[tokio::test]
+async fn learned_lists_are_read_together_and_fresh_over_the_bus() {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+    let root = tempfile::Builder::new()
+        .prefix("ml")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mind = Mind::new(
+        Scripted::new(Vec::new()),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let callers = [pai_bus::Writer::new("pai-test.service", "root")];
+    let mut memory =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "memory", &callers, caller).unwrap();
+    let served = std::thread::spawn(move || {
+        for who in [Some(ANA), Some(BEN), None] {
+            let mut next = || memory.recv(Duration::from_secs(3)).unwrap().unwrap();
+            let mut requests = vec![next()];
+            if who.is_some() {
+                requests.push(next());
+            }
+            for request in requests {
+                let answer = match Page::asked(&request.body).unwrap() {
+                    Page::Learned => Ok(json!({"text": "- Somebody plays the piano."})),
+                    Page::LearnedOf(id) => {
+                        assert_eq!(Some(id.as_str()), who);
+                        if id == ANA {
+                            Ok(json!({"text":"- Prefers tea."}))
+                        } else {
+                            Err("none".to_owned())
+                        }
+                    }
+                    other => panic!("{other:?}"),
+                };
+                memory.reply(request, answer).unwrap();
+            }
+        }
+    });
+    for person in [Some(ANA), Some(BEN), None] {
+        let note = mind.learned(person.map(str::to_owned)).await;
+        check_learned(&note, person.filter(|id| *id == ANA));
+    }
+    served.join().unwrap();
 }
 
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.

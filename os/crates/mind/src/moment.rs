@@ -587,8 +587,8 @@ impl Mind {
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.remembered_and(person.clone(), self.recall(&id, &words, person)),
-            self.learned()
+            self.remembered_and(person.clone(), self.recall(&id, &words, person.clone())),
+            self.learned(person)
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false, knows_us);
@@ -601,7 +601,7 @@ impl Mind {
             time.as_deref(),
             &recalled.lines,
         );
-        system.push_str(&crate::learned_note(&learned));
+        system.push_str(&learned);
         system.push_str(&crate::own_lines_note(
             &own,
             &Sayer::default(),
@@ -764,8 +764,8 @@ impl Mind {
             self.time(),
             self.last_lines(&answering),
             self.aware(),
-            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
-            self.learned(),
+            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person.clone())),
+            self.learned(person),
             had
         );
         if had == Ok(true) {
@@ -820,7 +820,7 @@ impl Mind {
         if own_words && let Some(of) = &remembered.person {
             system.push_str(&self.last_note(of, world.as_ref()).await);
         }
-        system.push_str(&crate::learned_note(&learned));
+        system.push_str(&learned);
         system.push_str(&crate::own_lines_note(&own, &sayer, world.as_ref()));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
