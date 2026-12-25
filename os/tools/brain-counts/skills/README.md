@@ -13,6 +13,7 @@ Off the lamp, the bodies pretended; nothing here is the product's. The pages are
 | `find.py` | the first skill moved over as a page, "look for things", with the twelve tools: the page opened by the agent, or sent along with the words. Model calls, tokens in, seconds to the first look and the end |
 | `halt.py` | a run stopped halfway through a dance: when it ends, what the body still does, when the next run can act (a made-up model) |
 | `whose.py` | two sessions of one Hermes at once: whether a tool call says whose it is, as Hermes is and with a small hook (a made-up model) |
+| `picture.py` | whether the model sees the picture a robot tool answers with, by our settings and with the model told as one that sees (a made-up model) |
 | `task_start.py` | from a bus recording: how long `pai-tasks` takes from a start to its engine's first step |
 | `test_five.py` | their own tests: no route, no Hermes |
 
