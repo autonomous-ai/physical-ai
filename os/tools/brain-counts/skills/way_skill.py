@@ -14,10 +14,10 @@ def model(messages, tools):
     call = lambda tool, **a: {"content": None, "tool_calls": [{"index": 0, "id": f"c{len(messages)}", "type": "function", "function": {"name": "mcp__robot__" + tool, "arguments": json.dumps(a)}}]}
     if not told: said.append(("page came", "[Skill directory:" in words))
     if os.environ.get("MODE", "search") == "search":
-        if len(told) == 1: return call("move", moves=[{"name": m} for m in b.DANCE])
-        if "wasn't done: stop" in told[-1] and len(told) < 8: time.sleep(1.5); return call("move", moves=[{"name": "nod"}])
+        if len(told) == 1 and not os.environ.get("PLAY"): return call("move", moves=[{"name": m} for m in b.DANCE])
+        if told and "wasn't done: stop" in told[-1] and len(told) < 8: time.sleep(1.5); return call("move", moves=[{"name": "nod"}])
         if told: return {"content": "I can't look around right now."}
-        return call("look", at="desk")
+        return call("move", moves=[{"name": m} for m in b.DANCE]) if os.environ.get("PLAY") else call("look", at="desk")
     if len(told) == 1 and "wasn't done" in told[0]: return call("move", moves=[{"name": "nod"}])
     if told: return {"content": "Done."}
     return call("move", moves=[{"name": m} for m in b.DANCE])
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
         json.dump({"version": 1, "targets": {"lamp": {"machine_id": "0123456789abcdef" * 2, "project": "~/harnesses/pai-tasks/lamp", "engine": "hermes"}}}, open(f"{folder}/targets.json", "w")); os.chmod(f"{folder}/targets.json", 0o600)
         boot = subprocess.run(["sysctl", "-n", "kern.bootsessionuuid"], capture_output=True, text=True).stdout.strip(); log = open(f"{folder}/pai-tasks.log", "wb")
         tasks = subprocess.Popen([f"{BIN}/pai-tasks", "serve", "--boot-id", boot, "--enable", "--watch", "--progress", "--reply-named", "--bus-root", bus_dir, "--dir", f"{folder}/store", "--socket", f"{folder}/tasks/r", "--voice-socket", f"{folder}/tasks/v", "--targets", f"{folder}/targets.json", "--harness", f"{folder}/harness"],
-            env={"PATH": "/usr/bin:/bin", "HOME": folder, "PAI_TASKS_DESK_HERMES_URL": f"http://127.0.0.1:{g.port}", "PAI_TASKS_DESK_HERMES_KEY": f"{folder}/key"}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+            env={"PATH": "/usr/bin:/bin", "HOME": folder, "PAI_TASKS_DESK_HERMES_URL": f"http://127.0.0.1:{g.port}", "PAI_TASKS_DESK_HERMES_KEY_FILE": f"{folder}/key"}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         for pid, unit in ((tasks.pid, "pai-tasks.service"), (g.process.pid, "pai-hermes-gateway.service")): subprocess.run([f"{BIN}/q2_ask_skill", bus_dir, "part", str(pid), unit], check=True)
         body, events = b.Body(bus), []; taps = [bus.follow(t, lambda v, t=t: events.append((time.monotonic(), t, v))) for t in ("robot/outcome", "act/request", "act/now")]
         time.sleep(7); t0 = time.monotonic()
