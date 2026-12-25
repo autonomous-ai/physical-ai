@@ -845,11 +845,12 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
             // The one it takes the place of goes once the new one is there, so a failure loses neither.
             // A number that isn't on the list ([`TAKES`]) takes nobody's place.
-            if result["ok"] == true
-                && let Ok(old) = serde_json::from_value::<TakeBack>(call.args[TAKES].clone())
-                && told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)))["ok"] != true
-            {
-                result["the_old_one"] = "still_holds".into();
+            if result["ok"] == true && !call.args["number"].is_null() {
+                let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
+                let goes = |old| told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)));
+                if !old.is_ok_and(|old| goes(old)["ok"] == true) {
+                    result["the_old_one"] = "still_holds".into();
+                }
             }
             (None, result)
         }

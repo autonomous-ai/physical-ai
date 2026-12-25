@@ -13050,7 +13050,7 @@ async fn a_wish_that_changes_one_takes_its_place() {
             false,
         ),
         (json!(2), kept(), gone(), Some(TakeBack::of(None, 1)), false),
-        (json!(3), kept(), gone(), None, false),
+        (json!(3), kept(), gone(), None, true),
         (Value::Null, kept(), gone(), None, false),
         (json!(1), failed(), gone(), None, false),
         (
