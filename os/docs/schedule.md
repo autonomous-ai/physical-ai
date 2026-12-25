@@ -1636,8 +1636,13 @@ for the talk's first pause, no line said and no speech heard for
 `ON_TIME_PAUSE_US` (5 s, the news's own `LONG_PAUSE_US`), the same
 `TALK_PAUSE_WAIT_US` at most (the PM, #11876, 23 Dec 04:04: what it owes
 you is always said, but not over you); a timer on time rings at once, a
-bell set for that moment. One on time joins nothing. Test:
-`an_on_time_one_waits_for_the_first_pause_and_is_said_then`
+bell set for that moment. One on time joins nothing. The 3 min bound
+counts from the attempt's first wait: a pass that finds no talk (but where
+another gate holds the line) does not restart it, and only a new attempt
+waits afresh (#10162: Finn's steady room talk with short gaps held one
+reminder 10 min). Tests:
+`an_on_time_one_waits_for_the_first_pause_and_is_said_then`,
+`the_talk_pause_bound_counts_from_the_first_wait`
 (`reminders/tests.rs`). A line heard after a
 reminder was said is the person's answer: the voice tells the consumer
 (`ToWorker::Noticed`), which tells Schedule (`noticed`, above) once every

@@ -396,10 +396,12 @@ const _: () = assert!(ON_TIME_PAUSE_US < TALK_PAUSE_US);
 /// quiet and was cut again). A reminder's first ring on time waits for the
 /// talk's first pause ([`ON_TIME_PAUSE_US`]), the same bound at most. A
 /// timer's first ring on time does not wait: it is a bell the person set
-/// for that moment.
+/// for that moment. The bound counts from the attempt's first wait: a pass
+/// that finds no talk does not restart it, and only another attempt (a new
+/// [`PreparedToken`], a repeat's too) waits afresh.
 #[derive(Default)]
 pub(crate) struct TalkPause {
-    /// The attempt waiting, and since when.
+    /// The attempt that first waited, and since when.
     since: Option<(PreparedToken, u64)>,
 }
 impl TalkPause {
@@ -423,8 +425,11 @@ impl TalkPause {
         } else {
             said_at_us.is_some_and(|at| now_us.saturating_sub(at) < TALK_PAUSE_US)
         };
+        // A pass with no talk lets it begin but keeps its wait: when another
+        // gate holds it that pass and the talk comes back, the bound still
+        // counts from its first wait (Finn, #10162: a room's steady talk with
+        // short gaps restarted the bound on every gap, so it never came).
         if !talking {
-            self.since = None;
             return true;
         }
         let since = match &self.since {

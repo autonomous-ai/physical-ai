@@ -971,6 +971,48 @@ fn an_on_time_one_waits_for_the_first_pause_and_is_said_then() {
     assert!(!pause.may_begin(&timer, Some(now), Some(now), now));
 }
 
+/// #10162 (Finn): steady talk with gaps shorter than the pause, the offer
+/// held by another gate on each gap, still begins at the bound counted from
+/// its first wait; a real pause still lets it begin early; another attempt
+/// waits afresh.
+#[test]
+fn the_talk_pause_bound_counts_from_the_first_wait() {
+    use super::{ON_TIME_PAUSE_US, TALK_PAUSE_WAIT_US, TalkPause};
+    let mut on_time = offer();
+    on_time.late_by_ms = Some(0);
+    assert!(!on_time.late_line() && !on_time.again && !on_time.timer);
+    let first = 1_000_000_000;
+    let mut pause = TalkPause::default();
+    let step = ON_TIME_PAUSE_US / 2;
+    let mut now = first;
+    // Talk, then a gap the pass sees as quiet (another gate holds it), and
+    // talk again: the gap does not restart the bound.
+    while now < first + TALK_PAUSE_WAIT_US {
+        assert!(!pause.may_begin(&on_time, Some(now), Some(now), now), "{now}");
+        let quiet = now + ON_TIME_PAUSE_US;
+        assert!(pause.may_begin(&on_time, Some(now), Some(now), quiet));
+        now = quiet + step;
+    }
+    assert!(pause.may_begin(&on_time, Some(now), Some(now), now));
+    // A real pause still begins early.
+    let mut pause = TalkPause::default();
+    assert!(!pause.may_begin(&on_time, Some(first), Some(first), first));
+    assert!(pause.may_begin(
+        &on_time,
+        Some(first),
+        Some(first),
+        first + ON_TIME_PAUSE_US
+    ));
+    // Another attempt gets a fresh bound.
+    let mut next = on_time.clone();
+    next.token.attempt += 1;
+    let later = first + TALK_PAUSE_WAIT_US;
+    assert!(!pause.may_begin(&next, Some(later), Some(later), later));
+    let end = later + TALK_PAUSE_WAIT_US;
+    assert!(!pause.may_begin(&next, Some(end - 1), Some(end - 1), end - 1));
+    assert!(pause.may_begin(&next, Some(end), Some(end), end));
+}
+
 /// #8894: with Schedule speech off the consumer never starts, so the
 /// voice's start clears the reminders' clips; with it on, the consumer's
 /// start decides.
