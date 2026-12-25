@@ -2,7 +2,7 @@ mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, an
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
-mind/bus_door.rs READ_EVERY	plumbing	how often a thread that waits on a topic looks whether anyone still needs it; a message wakes it at once
+mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
 mind/care.rs If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs Never argue, lecture or diagnose;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs When a note says the lamp says that line itself, don't say it:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809

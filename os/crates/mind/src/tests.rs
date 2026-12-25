@@ -1806,6 +1806,43 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     assert_eq!(senses.aware(), None);
 }
 
+/// Nobody speaks to the lamp for many steps, more than a reader's queue holds: at the next line it
+/// still knows what it thought last, and that a step was withheld. So with the voice's verdicts.
+#[test]
+fn on_the_bus_what_came_in_a_quiet_spell_is_known_at_the_next_line() {
+    // Far more than a queue holds, at a pace that a reader who reads as they come keeps up with.
+    const STEPS: u64 = 700;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let step = pai_msgs::ThoughtStep::declaration();
+    let mut thought = bus
+        .publisher_declared(THOUGHT_TOPIC, &step, "thought")
+        .unwrap();
+    let turn = pai_msgs::VoiceTurn::declaration();
+    let mut voice = bus
+        .publisher_declared(pai_msgs::VoiceTurn::TOPIC, &turn, "voice")
+        .unwrap();
+    for n in 1..=STEPS {
+        let mut said = step_aware(&format!("Thought {n}."));
+        if n == STEPS - 1 {
+            said["withheld"] = json!("care");
+        }
+        thought
+            .publish_json(pai_bus::monotonic_us(), &said)
+            .unwrap();
+        let verdict = json!({"request": n, "verdict": "answered"});
+        voice
+            .publish_json(pai_bus::monotonic_us(), &verdict)
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let aware = senses.aware().expect("what it thought last");
+    assert!(aware.contains(&format!("Thought {STEPS}.")), "{aware}");
+    assert!(senses.step_withheld().is_some(), "that one was withheld");
+    assert!(senses.voice_verdict(STEPS).is_some(), "the last verdict");
+}
+
 /// A bus of its own under a short path: a socket's path must fit a Unix socket address.
 fn bus_root() -> tempfile::TempDir {
     tempfile::Builder::new()
