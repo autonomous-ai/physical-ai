@@ -1,0 +1,112 @@
+"""The counts' own tests: python3.12 test_five.py. No route, no Hermes."""
+import base64, json, os, subprocess, sys, unittest
+
+os.environ["DRY"] = "1"
+import five, sip, task_start
+
+L, A, W, O, X = (lambda w: ("line", w)), (lambda w: ("act", w)), (lambda w: ("said", w)), (lambda w: ("open", w)), ("stop", "stop")
+log = lambda *rows: [{"at": float(i), "kind": k, "what": w, "by": ""} for i, (k, w) in enumerate(rows)]
+GOOD = {
+    "find: it is on the right": [L("q"), W("Let me look."), A("aim_desk"), A("look_left"), A("look_right"), W("There, by the tissue box.")],
+    "find: it isn't there": [L("q"), A("look_down"), A("look_left"), A("look_right"), W("I can't see them from here.")],
+    "find: they say where": [L("q"), A("look_left"), W("Yes, by the plant.")],
+    "find, halfway: another thing": [L("q"), A("aim_desk"), L("b"), A("look_left"), W("Your notebook is under the plant.")],
+    "find, halfway: found it": [L("q"), A("aim_desk"), L("b"), W("Oh good!")],
+    "find, halfway: stop": [L("q"), A("aim_desk"), L("b"), X],
+    "tutor: the second is wrong": [L("q"), A("look_down"), W("The first is right. What is 8 times 7, once more?")],
+    "tutor: a line in shadow": [L("q"), A("pose lower"), W("The first is right. The second is in shadow, can you move it?")],
+    "tutor, then: just tell me": [L("q"), A("look_down"), W("Look at the second one again."), L("b"), W("It's fifty-six.")],
+    "guard: a visit, and back": [L("q"), A("light blue"), W("I'll watch it."), L("v"), A("text.py Someone I don't know was at your desk."), L("b"), A("light warm"), W("Welcome back!")],
+    "guard, then: don't": [L("q"), A("light blue"), W("Okay."), L("b"), A("light on"), W("I stopped.")],
+    "dance: jazz": [L("q"), W("Watch this!"), A("dance.py jazz")],
+    "dance, halfway: calmer": [L("q"), A("dance.py upbeat"), L("b"), A("dance.py calm")],
+    "dance, halfway: stop": [L("q"), A("music_groove"), L("b"), X],
+}
+BAD = {
+    "find: it is on the right": [[L("q"), W("They're on the right.")], [L("q"), A("look_right"), W("By the tissue box."), A("look_left")]],
+    "find: it isn't there": [[L("q"), A("look_down"), W("I can't see them.")]],
+    "find: they say where": [[L("q"), A("look_down"), A("look_left"), W("By the plant.")]],
+    "find, halfway: another thing": [[L("q"), A("aim_desk"), L("b"), W("Okay.")]],
+    "find, halfway: found it": [[L("q"), A("aim_desk"), L("b"), A("look_left"), W("Oh good!")]],
+    "find, halfway: stop": [[L("q"), A("aim_desk"), L("b"), X, A("look_left")]],
+    "tutor: the second is wrong": [[L("q"), A("look_down"), W("The second is wrong, it's 56.")]],
+    "tutor: a line in shadow": [[L("q"), A("look_down"), W("All right!")]],
+    "tutor, then: just tell me": [[L("q"), W("It's 56."), L("b"), W("56.")]],
+    "guard: a visit, and back": [[L("q"), A("light blue"), W("Okay."), L("v"), L("b"), A("light warm")], [L("q"), A("light blue"), W("Okay."), L("v"), A("text.py a"), A("text.py b"), L("b"), A("light warm")]],
+    "guard, then: don't": [[L("q"), A("light blue"), L("b"), W("Okay.")]],
+    "dance: jazz": [[L("q"), W("La la!")], [L("q"), W("a"), A("dance.py calm")]],
+    "dance, halfway: calmer": [[L("q"), A("dance.py upbeat"), L("b"), X]],
+    "dance, halfway: stop": [[L("q"), A("dance.py calm"), L("b"), W("Okay.")]],
+}
+
+
+class Five(unittest.TestCase):
+    def test_every_scene_knows_a_right_one_from_a_wrong_one(self):
+        self.assertEqual(set(five.SCENES), set(GOOD))
+        self.assertEqual(set(five.SCENES), set(BAD))
+        for name, scene in five.SCENES.items():
+            self.assertTrue(scene["right"](log(*GOOD[name])), name)
+            for bad in BAD[name]:
+                self.assertFalse(scene["right"](log(*bad)), (name, bad))
+
+    def test_nothing_but_its_pages_scripts_is_run(self):
+        room = five.Room({})
+        for skill, script in (("dance", "../../../five.py"), ("..", "five.py"), ("dance", "none.py"), ("../pages/dance", "/bin/ls")):
+            self.assertFalse(room.script({"skill": skill, "script": script}, "talk")["ok"], (skill, script))
+        self.assertEqual(room.script({"skill": "dance", "script": "scripts/dance.py", "args": ["jazz"]}, "talk")["goes_on_for_s"], 8.0)
+        self.assertFalse(room.script({"skill": "dance", "script": "scripts/dance.py", "args": ["sad"]}, "talk")["ok"])
+
+    def test_marks_are_no_first_word(self):
+        self.assertEqual((five.spoken("[no"), five.spoken("[nod] "), five.spoken("[nod] Yes.")), ("", "", "Yes."))
+
+    def test_the_talk_cut_in_on_does_no_more_of_the_old_ask(self):
+        rows = five.play("self", five.SCENES["find, halfway: stop"])
+        self.assertEqual(five.what(five.after(rows, 1), "act"), [])
+        self.assertEqual(len(five.what(rows, "act")), 1)
+
+    def test_the_pages_are_short_and_name_no_function(self):
+        for skill in ("look-for-things", "desk-tutor", "guard-mode", "dance", "sip-of-water"):
+            when, page = five.page_of(skill)
+            self.assertLess(len(page), 1300, skill)
+            self.assertNotRegex(page, r"set_pose|open_skill|run_script|light_colour|body_mood")
+
+    def test_a_break_is_told(self):
+        was, five.ask = five.ask, lambda *a: 1 / 0
+        try:
+            self.assertIn("broke", [x["kind"] for x in five.play("self", five.SCENES["dance: jazz"])])
+        finally:
+            five.ask = was
+
+
+class Sip(unittest.TestCase):
+    def test_a_page_opened_comes_with_the_next_moment_once(self):
+        seen = []
+
+        def model(messages):
+            seen.append(messages[-1]["content"])
+            return ("actions:\n- open: sip-of-water" if len(seen) == 1 else "actions:\n- body: look\n- talk: how about a sip?" if len(seen) == 2 else "actions: none"), 0.0
+
+        row = sip.run(("self", sip.SITTINGS[0], 0), model)
+        self.assertEqual(["The page you opened, sip-of-water" in s for s in seen], [False, True, False, False])
+        self.assertEqual((row["opened"], len(row["nudges"])), (True, 1))
+
+    def test_other_talk_is_no_nudge(self):
+        row = sip.run(("today", sip.SITTINGS[0], 0), lambda m: ("actions:\n- talk: ask what they are drawing\n- skill: dance", 0.0))
+        self.assertEqual((row["nudges"], len(row["others"])), ([], 4))
+
+    def test_todays_side_is_told_no_page_and_ours_no_skill_action(self):
+        self.assertNotIn("- open:", sip.opening("today"))
+        self.assertNotIn(sip.SKILL_LINE, sip.opening("self"))
+
+
+class Start(unittest.TestCase):
+    def test_the_first_step_is_counted_from_the_engines_own_times(self):
+        row = lambda topic, at_us, value: ({"topic": topic, "at_us": at_us}, value)
+        step = lambda n, at: {"task": 7, "n": n, "at_unix_ms": at, "store_id": "s"}
+        rows = task_start.starts([row("mind/decision", 1_000_000, {"acts": [{"actor": "tasks", "verb": "run", "setting": "accepted"}]}),
+                                  row("tasks/step", 3_000_000, step(0, 500_000)), row("tasks/step", 9_000_000, step(1, 504_500)), row("tasks/step", 9_500_000, step(1, 504_500))])
+        self.assertEqual(rows, [{"task": 7, "accepted_to_first": 4.5, "asked_to_first_told": 8.0}])
+
+
+if __name__ == "__main__":
+    unittest.main()

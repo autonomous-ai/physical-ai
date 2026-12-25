@@ -30,6 +30,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
+| [`skills/`](skills/README.md) | five skills told as a plain page the model opens: today, the talk itself, and Hermes as its hands |
 
 **Run the two versions side by side, and again half an hour later, before anybody acts on a gap.** One gap of 45 against 61
 of 64, side by side at 02:20, was gone at 03:05: 53 and 51.
