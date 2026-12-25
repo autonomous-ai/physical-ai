@@ -1,10 +1,12 @@
 # Finishing a holding-only answer (#1579)
 
+**Removed.** It went with the voice's own chat (24 Dec 2026): `pai-mind` answers
+every line, and no unit sets `PAI_HOLDING_ANSWER`. What follows is how it worked.
+
 With `PAI_HOLDING_ANSWER=on`, a Gemini reply to heard input that ends after
 saying only a short holding phrase can receive one written continuation on the same
-session: “Go on: you said you would, so say it now.” The switch is off
-unless set; the product's `pai-voice.service` sets it (#7458, the “Let me
-check.” dead-end). This repairs the conversation already in progress; it starts no
+session: “Go on: you said you would, so say it now.” The switch was off
+unless set; the product set it (#7458, the “Let me check.” dead-end). This repairs the conversation already in progress; it starts no
 independent skill or background conversation.
 
 ## What exists and what is reused

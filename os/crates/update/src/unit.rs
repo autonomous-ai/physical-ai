@@ -291,11 +291,10 @@ mod tests {
 
     /// The product's "who it answers" switches, and the bus they read the
     /// name and the faces from.
-    const WHO_IT_ANSWERS: [&str; 13] = [
+    const WHO_IT_ANSWERS: [&str; 12] = [
         "PAI_BUS",
         "PAI_BUS_AUDIO",
         "PAI_ATTENTION",
-        "PAI_ROOM_FACTS",
         "PAI_SPOKEN_TO",
         "PAI_ONE_AS_LAMP",
         "PAI_NAME_IN_PASSING",
@@ -307,13 +306,12 @@ mod tests {
         "PAI_SIMPLE_CALL",
     ];
 
-    /// The voice's clock, its zone database and the session's opening fact.
-    const CLOCK_AND_SESSION: [&str; 5] = [
+    /// The voice's clock and its zone database.
+    const CLOCK: [&str; 4] = [
         "PAI_TOOLS",
         "PAI_CLOCK",
         "PAI_TIME_PLACES",
         "PAI_KERNEL_CLOCK",
-        "PAI_SESSION_FACT",
     ];
 
     #[test]
@@ -323,7 +321,7 @@ mod tests {
             let value = environment(product, name);
             assert!(value.is_some(), "the product voice unit sets no {name}");
         }
-        for name in CLOCK_AND_SESSION {
+        for name in CLOCK {
             assert_eq!(environment(product, name).as_deref(), Some("on"), "{name}");
         }
         // Every switch attention.md names that the product voice sets is in the group above, or
@@ -337,13 +335,12 @@ mod tests {
         // `PAI_SAID_TO_ME` (docs/same-voice.md, "For the services only").
         // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 8] = [
+        const NOT_THE_GROUP: [&str; 7] = [
             "PAI_FIRST_OUTPUT",
             "PAI_HEAD_TOUCH",
             "PAI_REPORTS",
             "PAI_SAME_VOICE_FOR",
             "PAI_SAME_VOICE_MODEL",
-            "PAI_SECOND_LOOK",
             "PAI_TASKS_AFTER_NEWS",
             "PAI_THREAD_FILE",
         ];
@@ -363,7 +360,7 @@ mod tests {
             if named {
                 assert!(
                     WHO_IT_ANSWERS.contains(&name)
-                        || CLOCK_AND_SESSION.contains(&name)
+                        || CLOCK.contains(&name)
                         || NOT_THE_GROUP.contains(&name),
                     "{name} is named in attention.md and set in the product voice: add it to the group or leave it out on purpose"
                 );

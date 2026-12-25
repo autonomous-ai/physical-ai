@@ -498,7 +498,7 @@ flowchart LR
 - **Never leaves the lamp:** known faces (names and face prints, no pictures), voice prints, and memory's store (pai-memory runs with no network).
 - **Leaves, each for one job** (the full list with each path's switch is [core-loop.md, Communication](core-loop.md) and each program's own doc):
   - speech-to-text gets the sound of each line the voice transcribes: every line its detector opens, since the call is decided from the words afterwards. Limiting it to called lines (#9151) was closed on 9 Dec, not built;
-  - the chat model gets the line it answers with its context, and one picture when the person asks the lamp to look, only while the camera is open. It may search the web through DeepSeek's search (`PAI_SECOND_SEARCH=deepseek`) with the words a question needs. The nightly memory pass (`PAI_NIGHTLY_ANY_QUIET`: once a day has ended, at the first 20 quiet minutes, slide open) sends each known person's day before, as text;
+  - the chat model gets the line it answers with its context, and one picture when the person asks the lamp to look, only while the camera is open. It may search the web with the words a question needs. The nightly memory pass (`PAI_NIGHTLY_ANY_QUIET`: once a day has ended, at the first 20 quiet minutes, slide open) sends each known person's day before, as text;
   - Jev's service gets each heard line as text, in shadow;
   - pai-seen sends a desk frame, encrypted, for activity labels (eating, drinking, a break). Noticing is on by default, and "stop looking at my desk" keeps a no. The ring shows its mark before any frame goes out, as it does for a paired computer's camera ([seen.md](seen.md));
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
@@ -580,8 +580,8 @@ flowchart LR
 | `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
 | `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
-| `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
-| `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`) | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
+| `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-world (`signals.desk`) | a nudge to sit back, and the mind knows how long the person has been at the desk |
+| `air/state` (pai-air) | pai-world | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
 

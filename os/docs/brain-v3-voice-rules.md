@@ -356,7 +356,6 @@ The mind reads the world view itself, so the readers that tell the model state g
 | `AirTold::now_line` | `air_told.rs:122` | How the air is, beside every request | Mind: the world view's air | — | `PAI_AIR_FACTS=on` |
 | `HealthTold::seen` | `health_told.rs:70` | A part in error is told once a session, to say only if asked | Mind: the world view's health | — | `PAI_HEALTH_FACTS=on` |
 | `services_told::note_for` | `services_told.rs:80` | Only the owner's line is told which services are linked | Mind | 57 | `PAI_SERVICES_TOLD=on` |
-| `desk_time::told` | `desk_time.rs:104` | Sitting time is told only to a heard line with exactly one face in view | Mind; the one-face scope stays with the tool | — | `PAI_DESK_TIME=on` |
 | `with_character` | `chosen_voice.rs:76` | The owner's chosen character is added to the instruction | Mind | — | `PAI_CHOSEN_VOICE=on` |
 | `CALLED_NOTE` | `provider_worker.rs:6627` | A line that is only the name: say "Yes?" and wait | Mind | 110 | `PAI_SECOND_NAME_CARRIES=on` |
 | `STOPPED_NOTE` | `provider_worker.rs:6638` | After a touch stop, the next request is told what it was saying is over | Mind | 152, 161 | — |

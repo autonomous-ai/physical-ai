@@ -82,7 +82,6 @@ pub mod control_mute;
 pub mod control_turn;
 pub mod conversation_summary;
 pub mod day_tally;
-pub mod desk_time;
 pub mod diagnostic_control;
 pub mod diagnostics;
 pub mod early_words;
