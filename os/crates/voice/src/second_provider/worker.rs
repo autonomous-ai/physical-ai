@@ -1571,6 +1571,10 @@ pub fn serve(
     // The names the lamp knows, listened for beside the unit's words, with
     // `PAI_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
     crate::second_provider::net::key_terms::start_from_environment(&files.tools);
+    // The names of the acts the lamp can do, as `act/library` says them.
+    if let Some(root) = files.bus_root.as_deref() {
+        crate::second_provider::net::key_terms::follow_acts(root);
+    }
     // The owner's place's names too, with PAI_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
