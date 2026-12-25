@@ -2029,7 +2029,12 @@ mod tests {
             .flat_map(|said| code.split(said).skip(1))
             .filter_map(|rest| rest.split_once(')'))
             .flat_map(|(said, _)| asides(said));
-        let untold: Vec<_> = whys
+        // `held` gives its codes back, and they are passed over with further on.
+        let (_, held) = code.split_once("fn held(").unwrap();
+        let (held, _) = held.split_once("\n}\n").unwrap();
+        let of_held = held.split("Some(\"").skip(1);
+        let of_held = of_held.filter_map(|rest| rest.split_once('"').map(|(why, _)| why));
+        let untold: Vec<_> = (whys.chain(of_held))
             .filter(|why| *why != "not_for_lamp" && !pai_msgs::ActTurn::WHYS.contains(why))
             .collect();
         assert_eq!(untold, Vec::<&str>::new());
