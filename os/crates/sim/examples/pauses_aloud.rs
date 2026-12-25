@@ -196,39 +196,100 @@ impl listen::Recognizer for Words {
 /// An ask as it went: in one line, whole; when that line ended and when its answer began, from the last word.
 type Went = (bool, Option<f64>, Option<f64>);
 
-/// One address for the judge's two questions: at a pause it is asked for "done" or "middle", else whom a line was for.
-fn door(pause: SocketAddr, whom: SocketAddr) -> io::Result<SocketAddr> {
+/// The whole of one HTTP request, or what came of it before its sender went.
+fn request(asks: &mut TcpStream) -> io::Result<Vec<u8>> {
+    let (mut head, mut block) = (Vec::new(), [0; 16 * 1024]);
+    let length = |head: &[u8]| {
+        let end = head.windows(4).position(|four| four == b"\r\n\r\n")?;
+        let text = String::from_utf8_lossy(&head[..end]).to_lowercase();
+        let length = text
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .map_or(0, |n| n.trim().parse().unwrap_or(0));
+        Some(end + 4 + length)
+    };
+    while length(&head).is_none_or(|whole| head.len() < whole) {
+        match asks.read(&mut block)? {
+            0 => break,
+            n => head.extend_from_slice(&block[..n]),
+        }
+    }
+    Ok(head)
+}
+
+/// `answers` each connection to a new address, on a thread of its own.
+fn at_a_door(
+    answers: impl Fn(TcpStream) -> io::Result<()> + Clone + Send + 'static,
+) -> io::Result<SocketAddr> {
     let door = TcpListener::bind("127.0.0.1:0")?;
     let at = door.local_addr()?;
-    let through = move |mut asks: TcpStream| -> io::Result<()> {
-        let (mut head, mut block) = (Vec::new(), [0; 16 * 1024]);
-        let length = |head: &[u8]| {
-            let end = head.windows(4).position(|four| four == b"\r\n\r\n")?;
-            let text = String::from_utf8_lossy(&head[..end]).to_lowercase();
-            let length = text
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:"))
-                .map_or(0, |n| n.trim().parse().unwrap_or(0));
-            Some(end + 4 + length)
-        };
-        while length(&head).is_none_or(|whole| head.len() < whole) {
-            match asks.read(&mut block)? {
-                0 => return Ok(()),
-                n => head.extend_from_slice(&block[..n]),
-            }
-        }
-        let paused = String::from_utf8_lossy(&head).contains("middle");
-        let mut model = TcpStream::connect(if paused { pause } else { whom })?;
-        model.write_all(&head)?;
-        io::copy(&mut model, &mut asks)?;
-        Ok(())
-    };
     thread::spawn(move || {
         for asks in door.incoming().flatten() {
-            thread::spawn(move || through(asks));
+            let answers = answers.clone();
+            thread::spawn(move || answers(asks));
         }
     });
     Ok(at)
+}
+
+/// One address for the judge's two questions: at a pause it is asked for "done" or "middle", else whom a line was for.
+/// It is told how long they have been silent after each "middle". The real model let 195 of 200 whole lines go within
+/// 4 s, and half-said ones later (hear-m2): this one says "done" once it has said "middle" after 4 s.
+fn door(pause: SocketAddr, silent: SocketAddr, whom: SocketAddr) -> io::Result<SocketAddr> {
+    at_a_door(move |mut asks| {
+        let head = request(&mut asks)?;
+        let text = String::from_utf8_lossy(&head);
+        let long = text
+            .match_indices(" s you said middle")
+            .filter_map(|(at, _)| text[..at].rsplit(' ').next()?.parse::<f64>().ok())
+            .any(|quiet| quiet >= 4.0);
+        let to = match text.contains("middle") {
+            true if long => silent,
+            true => pause,
+            false => whom,
+        };
+        let mut model = TcpStream::connect(to)?;
+        model.write_all(&head)?;
+        io::copy(&mut model, &mut asks)?;
+        Ok(())
+    })
+}
+
+/// Speech to text's one address: whole sound comes as a WAV file in a POST, as the relay takes it, and all else is the
+/// live socket's.
+fn ear_door(live: SocketAddr, ear: Words) -> io::Result<SocketAddr> {
+    let ear = Arc::new(ear);
+    at_a_door(move |mut asks| {
+        let mut four = [0; 4];
+        while asks.peek(&mut four)? < 4 {
+            thread::sleep(Duration::from_millis(1));
+        }
+        if &four == b"POST" {
+            let asked = request(&mut asks)?;
+            let at = asked.windows(4).position(|four| four == b"data");
+            let sound = samples(&asked[at.map_or(asked.len(), |at| at + 8)..]);
+            let transcript = listen::Recognizer::words(&*ear, &sound)?;
+            // As long as a short line takes the relay, about.
+            thread::sleep(Duration::from_millis(500));
+            let body =
+                json!({"results": {"channels": [{"alternatives": [{"transcript": transcript}]}]}})
+                    .to_string();
+            return write!(
+                asks,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+        let mut to = TcpStream::connect(live)?;
+        let (mut from, mut back) = (to.try_clone()?, asks.try_clone()?);
+        thread::spawn(move || {
+            let _ = io::copy(&mut from, &mut back);
+            let _ = back.shutdown(std::net::Shutdown::Both);
+        });
+        let went = io::copy(&mut asks, &mut to);
+        let _ = to.shutdown(std::net::Shutdown::Both);
+        went.map(|_| ())
+    })
 }
 
 struct Tone(Arc<Mutex<Vec<String>>>);
@@ -484,14 +545,18 @@ fn main() -> io::Result<()> {
         "whom",
     )?;
     let pause = judge(answers(done, "done", "middle"), "pause")?;
-    let asked = door(pause.address(), whom.address())?;
+    let silent = judge(answers(Vec::new(), "done", "done"), "silent")?;
+    let asked = door(pause.address(), silent.address(), whom.address())?;
 
     // Speech to text and text to speech.
     let words = Arc::new(Mutex::new((Vec::new(), Vec::new())));
     let spoken = Arc::new(Mutex::new(Vec::new()));
     let hears = listen::bind(here)?;
     let speaks = speech::bind(here)?;
-    let (hears_at, speaks_at) = (hears.local_addr()?, speaks.local_addr()?);
+    let (hears_at, speaks_at) = (
+        ear_door(hears.local_addr()?, Words(words.clone()))?,
+        speaks.local_addr()?,
+    );
     let (one, two) = (token.clone(), token.clone());
     let recognizer = Arc::new(Words(words.clone()));
     let engine = Arc::new(Tone(spoken.clone()));
