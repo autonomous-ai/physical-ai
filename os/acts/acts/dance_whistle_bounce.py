@@ -6,7 +6,7 @@ import random
 from pai_act.flow import CHIN_UP, COIL, Flow, glow
 
 
-async def whistle_bounce(robot, size=1.0, speed=1.0):
+async def dance_whistle_bounce(robot, size=1.0, speed=1.0):
     """Rocks at the wheel, kicks up twice, then reaches high and tugs a whistle cord in a puff of gold."""
     side = random.choice((-1, 1))
 

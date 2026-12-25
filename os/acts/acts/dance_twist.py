@@ -14,7 +14,7 @@ def _heels(beat, pixel):
     return gold + pink, 0.68 * gold + 0.08 * pink, 0.46 * pink
 
 
-async def the_twist(robot, size=1.0, speed=1.0):
+async def dance_twist(robot, size=1.0, speed=1.0):
     """Twists from heel to heel, sinks low on bent knees and springs up to one side."""
     # One beat to wind up. The dancer crosses feet twice, sinks in two steps,
     # then turns almost in profile at 6.7 s. The head trails the hips.

@@ -7,7 +7,7 @@ import random
 from pai_act.flow import Flow, glow
 
 
-async def skeleton_dance(robot, size=1.0, speed=1.0):
+async def dance_skeleton(robot, size=1.0, speed=1.0):
     """Shuffles low, rattles up tall and kicks to either side as white ribs dance around a violet ring."""
     side = random.choice((-1, 1))
 
