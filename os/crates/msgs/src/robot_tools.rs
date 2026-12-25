@@ -154,7 +154,13 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "see",
-        line: |_| "What is in front of you now, with no move.",
+        line: |caller| match caller {
+            ToolCaller::Agent => {
+                "What is in front of you now, with no move, and where your head points. A move \
+                such as look_left brings your head back: to see another place, use look."
+            }
+            ToolCaller::Talk | ToolCaller::Thinking => "What is in front of you now, with no move.",
+        },
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ALL,
