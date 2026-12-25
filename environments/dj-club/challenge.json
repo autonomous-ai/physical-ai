@@ -540,11 +540,15 @@
       "level": "hard",
       "title": "Run the floor",
       "discover": true,
-      "brief": "Your lamp is the DJ at a packed club for one short night. Once the music starts, nobody can help it: it follows the program you made for it. No two nights are the same.",
+      "brief": "Your lamp is the DJ at a packed club for one short night. Once the music starts, nobody can help it: it follows the program you made for it. An official run is three nights you have not seen, and its score is their average. If the music stops, or a track plays twice, the score drops.",
       "happens": [
         [
           "Six tracks play.",
           "Your lamp picks each one from the crate."
+        ],
+        [
+          "Your own music counts.",
+          "Ten of the 100 points are for tracks you add to the crate in this room on the site, when they suit the floor as well as the best of the club's, or better. Three a night are enough."
         ],
         [
           "The crowd has a mind of its own.",
@@ -552,7 +556,7 @@
         ],
         [
           "People come up to the booth.",
-          "They want things. Who, what and when, nobody knows."
+          "They want things, and some change their minds. Who, what and when, nobody knows."
         ],
         [
           "Nadia runs the night.",
@@ -573,24 +577,24 @@
       ],
       "rubric": [
         {
-          "name": "No silence",
-          "say": "Six tracks play, one after another, and never the same one twice.",
-          "points": 10
-        },
-        {
           "name": "On the beat",
           "say": "In all six tracks, light or body keeps the beat, and something big lands on the big moments.",
-          "points": 12
+          "points": 10
         },
         {
           "name": "The floor",
           "say": "How the crowd danced over the whole night, against what this crowd had in it.",
-          "points": 22
+          "points": 25
         },
         {
           "name": "At the booth",
           "say": "Whether everybody who came to the booth got what was theirs to get, in time.",
           "points": 20
+        },
+        {
+          "name": "Your own music",
+          "say": "Your own tracks, played when they suit the floor as well as the best the club has left. Three a night count.",
+          "points": 10
         },
         {
           "name": "The show",
@@ -600,7 +604,7 @@
         {
           "name": "With people",
           "say": "What it was like to talk to this lamp: quick, warm, true, and somebody in particular.",
-          "points": 9
+          "points": 8
         },
         {
           "name": "The night",
