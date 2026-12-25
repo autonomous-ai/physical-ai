@@ -434,15 +434,34 @@ fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
     why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
 }
 
-/// What the model is told of a line called by the lamp's name when its words don't have it. Told
-/// nothing of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp,
-/// 25 Dec). Nothing for any other.
+/// What the model is told of a line said to the lamp when its words don't have its name. Told nothing
+/// of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp, 25 Dec).
+/// A line taken as said to it by its words alone may have the name in it too: "Hey Lamp" was written
+/// as another word 35 of 37 times (26 Dec). There it isn't sure, and is told so, as the judge is
+/// ([`for_me`]). That the word was written wrong is not enough: it is told that they never said it.
+/// This stands with the line being answered alone; beside an earlier one only the sure one does
+/// ([`MISNAMED`]), as told of each ordinary line it took their words for its name.
 fn name_note(line: &Line) -> &'static str {
-    if misnamed(line.why, &line.words) {
-        "\n\nThey called you by your name as they began this line: you know the sound of it. Its \
-         words have another word there, or none, because your name was written down wrong."
-    } else {
-        ""
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    match line.why {
+        Some(Name | ForMe) if call::names_the_lamp(&line.words) => "",
+        Some(Name) => {
+            "\n\nThey called you by your name as they began this line: you know the sound of it. \
+             It was written down wrong, so its words have another word there, or none. If the line \
+             is only such a word, they said \"Lamp\" and nothing more: they are calling you and \
+             want to hear that you're there. They never said the word that was written, so they'd \
+             be puzzled to be asked about it. Where you asked about such a word before, the \
+             writing was wrong, not they."
+        }
+        Some(ForMe) => {
+            "\n\nThis line was said to you, and your name isn't in its words. If it is only a \
+             name, a place or another short word that asks nothing, then most likely they said \
+             \"Lamp\" and it was written down wrong. They are calling you and want to hear that \
+             you're there. They never said the word that was written, so they'd be puzzled to be \
+             asked about it. Where you asked about such a word before, the writing was wrong, not \
+             they. If it says more, it means what it says, and a name in it is whoever they mean."
+        }
+        _ => "",
     }
 }
 
