@@ -36,7 +36,8 @@ SEA = ("The sea covers most of the world. It is salty, and it is deep, and most 
 
 
 def clock(seconds):
-    return f"{int(seconds) // 60}:{seconds - int(seconds) // 60 * 60:04.1f}"
+    tenths = round(seconds * 10)
+    return f"{tenths // 600}:{tenths % 600 // 10:02d}.{tenths % 10}"
 
 
 class Script:
