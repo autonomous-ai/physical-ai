@@ -362,6 +362,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod speaker_play;
+pub use speaker_play::*;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -3773,6 +3775,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
+        .chain(speaker_play_topics())
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
