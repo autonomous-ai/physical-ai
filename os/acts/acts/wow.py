@@ -7,12 +7,12 @@ async def wow(robot, size=1.0, speed=1.0):
     """Draws in, opens a bright halo in astonishment and floats closer for a look."""
     side = random.choice((-1, 1))
     breath = {"turn": 7 * side, "shoulder": 5, "elbow": -7, "nod": -6, "tilt": -5 * side}
-    wonder = {"turn": -11 * side, "shoulder": -12, "elbow": 24, "nod": 13, "tilt": 13 * side}
+    wonder = {"turn": -11 * side, "shoulder": 2, "elbow": 28, "nod": 13, "tilt": 13 * side}
     rise = Flow(
         body=[
             (1.25, breath), (2, breath),
             (4, wonder), (5, {"nod": 15, "tilt": 9 * side}),
-            (8, {"turn": 3 * side, "shoulder": 15, "elbow": 11, "nod": 10, "tilt": -8 * side}),
+            (8, {"turn": 3 * side, "shoulder": 17, "elbow": 12, "nod": 10, "tilt": -8 * side}),
             (9, {"tilt": -5 * side}), (11.5, {}),
         ],
         light=[

@@ -6,13 +6,13 @@ from pai_act.flow import Flow, breathe, burst, glow, over, run
 async def boat_at_sea(robot, size=1.0, speed=1.0):
     """Rides a swell, rolls over a crest of blue and white foam, then rocks gently to rest."""
     side = random.choice((-1, 1))
-    swell = {"turn": 9 * side, "tilt": -16 * side, "shoulder": -5, "elbow": 12, "nod": 6}
+    swell = {"turn": 9 * side, "tilt": -16 * side, "shoulder": -2, "elbow": 12, "nod": 6}
     trough = {"turn": 0, "tilt": 0, "shoulder": 8, "elbow": -12, "nod": -9}
     foam = run("cyan", beats=4, width=11, way=side)
     sea = Flow(
         body=[
             (2, swell), (4, trough),
-            (6.5, {"turn": -14 * side, "tilt": 24 * side, "shoulder": -12, "elbow": 23, "nod": 14}),
+            (6.5, {"turn": -14 * side, "tilt": 24 * side, "shoulder": 3, "elbow": 25, "nod": 14}),
             (7.3, {"tilt": 21 * side, "nod": 11}),
             (9.8, trough), (12, swell),
             (14, {"turn": -5 * side, "tilt": 8 * side, "shoulder": 4, "elbow": -6, "nod": -4}),

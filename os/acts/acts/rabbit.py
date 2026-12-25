@@ -23,7 +23,7 @@ async def rabbit(robot, size=1.0, speed=1.0):
             (3.5, hop), (5, crouch | {"turn": 11 * side}),
             (6.7, hop | {"elbow": 16, "turn": 15 * side}), (8.4, crouch | {"turn": 14 * side}),
             (9, {"nod": 2}), (9.6, {"nod": 10}), (10.2, {"nod": 2}),
-            (12.5, {"turn": -4 * side, "tilt": 9 * side, "shoulder": -5, "elbow": 24, "nod": 9}),
+            (12.5, {"turn": -4 * side, "tilt": 9 * side, "shoulder": -2, "elbow": 24, "nod": 9}),
             (13.3, {"tilt": 4 * side}), (15.5, {}),
         ],
         light=[

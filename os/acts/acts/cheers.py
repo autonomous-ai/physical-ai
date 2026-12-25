@@ -6,7 +6,7 @@ from pai_act.flow import Flow, burst, fill, glow, over, twinkle
 async def cheers(robot, size=1.0, speed=1.0):
     """Raises a golden light, reaches out to clink glasses, then tips its head back for a sip."""
     side = random.choice((-1, 1))
-    raised = {"turn": 14 * side, "tilt": 7 * side, "shoulder": 1, "elbow": 23, "nod": 6}
+    raised = {"turn": 14 * side, "tilt": 7 * side, "shoulder": 4, "elbow": 23, "nod": 6}
     bubbles = twinkle("white", low=0, high=0.8, beats=2, share=0.15)
     toast = Flow(
         body=[
@@ -14,7 +14,7 @@ async def cheers(robot, size=1.0, speed=1.0):
             (3.5, raised), (4.5, raised),
             (6.5, {"turn": 0, "tilt": -14 * side, "shoulder": 16, "elbow": 6, "nod": 9}),
             (7.5, {"tilt": -5 * side, "shoulder": 6, "elbow": 10}),
-            (10, {"turn": -8 * side, "tilt": 11 * side, "shoulder": -16, "elbow": 12, "nod": 16}),
+            (10, {"turn": -8 * side, "tilt": 11 * side, "shoulder": -5, "elbow": 14, "nod": 16}),
             (11, {"tilt": 7 * side, "nod": 13}), (13.5, {}),
         ],
         light=[
