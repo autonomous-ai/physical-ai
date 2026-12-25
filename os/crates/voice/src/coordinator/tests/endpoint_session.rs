@@ -547,6 +547,7 @@ fn privacy_peer(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn provider_peer(
     mut channels: WorkerChannels,
     seen: Arc<Mutex<Seen>>,

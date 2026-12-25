@@ -1678,7 +1678,8 @@ async fn a_pause_in_an_open_line_is_always_answered() {
         let answers = Arc::new(PauseAnswers::new(move || {
             Some(runs.then(|| (1, "mind-1".to_owned())).into_iter().collect())
         }));
-        let told: Arc<Mutex<Vec<(String, Option<u64>)>>> = Arc::default();
+        type Told = Vec<(String, Option<u64>)>;
+        let told: Arc<Mutex<Told>> = Arc::default();
         let (so_far, mind) = (told.clone(), answers.clone());
         let mut engine = engine
             .telling_words_so_far(Arc::new(move |_, words, until_us| {
