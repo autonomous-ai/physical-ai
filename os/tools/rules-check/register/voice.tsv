@@ -21,7 +21,6 @@ voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	the longest wait 
 voice/second_provider/talks.rs Hand::WITHIN	plumbing	The longest one of the voice's processes waits for the other to say a typed line on the bus.
 voice/second_provider/talks.rs LOOK_EVERY	plumbing	How often a waiting answer looks at which minds the bus lists; it ends by that fact, not by the time
 voice/second_provider/talks.rs serve_on::READ_EVERY	plumbing	How long the thread waits for a piece before it waits again; a piece is taken as it comes
-voice/second_provider/talks.rs typed::WITHIN	plumbing	How long an ask of the voice's own other process waits for its reply before it counts as failed
 voice/settings_asked.rs STOP_WAIT	plumbing	the thread's longest wait for one ask, so a stop of the voice is seen soon; an ask wakes it at once
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message
 voice/typed_line.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running voice to say it was taken.
