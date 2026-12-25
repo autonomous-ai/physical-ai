@@ -12,7 +12,7 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 ## What it never does
 
 - It does not move or fold the lamp. That is `pai-body`, which owns the servos.
-- It does not choose how high to stand. `pai-skills` passes on what a person asked (`body/stand_asked`); `pai-body` holds it; this program only repeats it.
+- It does not choose how high to stand. `pai-act` keeps what was asked, and what a person asked (`body/stand_asked`); `pai-body` holds it; this program only repeats a person's.
 - It does not feel a hand. `pai-body` does, and says so on `body/hand`.
 - It does not choose where to look. That is `pai-attention`.
 
