@@ -1,0 +1,60 @@
+name: Walk-ins on the virtual lamp
+on:
+  push:
+    branches: [results/walk-build-g]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: build dependencies
+        run: |
+          sudo timeout -k 10 180 apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: restore the registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
+          restore-keys: lampos-sim-registry-
+      - name: is the stream on this branch
+        id: stream
+        run: |
+          if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
+          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
+      - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
+        if: steps.stream.outputs.here == 'yes'
+        run: |
+          mkdir -m 700 -p "$HOME/.lampsim"
+          # Exit 1 is a failed check (the scene's own step below says it); exit 2 is a build or run that didn't happen.
+          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-step --root "$HOME/.lampsim" || [ $? -eq 1 ]
+      # The scenes play on two machines from this one build, no more, so release builds never wait for one (PM 23:18): 62 minutes one after another (run 51339927771), the build 10
+      # of them. Never side by side on one machine: their checks time the lamp to the second.
+      - name: keep the programs for the scenes
+        id: kept
+        if: steps.stream.outputs.here == 'yes'
+        run: |
+          cd os/target/release
+          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
+          echo ./builtin-skills >> "$RUNNER_TEMP/programs"
+          tar -czf "$RUNNER_TEMP/virtual-lamp.tgz" -T "$RUNNER_TEMP/programs"
+          echo "built=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.kept.outputs.built == 'yes'
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}/virtual-lamp.tgz
+          retention-days: 1
+          compression-level: 0

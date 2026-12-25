@@ -25,6 +25,10 @@
 //!   who sits down there, so a lamp that has to rise first still has somewhere to turn. `arrive left there` and
 //!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
+//! - `luma N`: a synthetic frame through the eyes' dark-picture path. In these scenes
+//!   only the detector is scripted: a face in a dark room needs the lift.
+//! - `cross UNTIL HEIGHT`: after a side arrival, cross the picture without looking
+//!   at the lamp. HEIGHT is the face's share in percent. Pair with `leave` at UNTIL.
 //! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
 //!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
@@ -365,6 +369,8 @@ impl ComesIn {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
     Arrive(ComesIn),
+    Luma(u8),
+    Cross(Duration, u8),
     /// A second face in the picture (true), or gone from it.
     Another(bool),
     Sit,
@@ -461,6 +467,21 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         let rest = rest.trim();
         let (word, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
         let act = match (word, text.trim()) {
+            ("luma", n) => Act::Luma(n.parse().map_err(|_| bad("luma takes 0 to 255"))?),
+            ("cross", args) => {
+                let (until, size) = args
+                    .split_once(' ')
+                    .ok_or_else(|| bad("cross needs UNTIL HEIGHT"))?;
+                let end = time_of(until)
+                    .filter(|t| *t > at)
+                    .ok_or_else(|| bad("cross until a later time"))?;
+                let height = size
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|n| (1..=100).contains(n))
+                    .ok_or_else(|| bad("height in percent"))?;
+                Act::Cross(end, height)
+            }
             ("arrive", "") => Act::Arrive(ComesIn::Middle),
             ("arrive", "left") => Act::Arrive(ComesIn::Left),
             ("arrive", "right") => Act::Arrive(ComesIn::Right),
@@ -1211,6 +1232,10 @@ pub fn play_with(
         .or(events.last())
         .map_or(Duration::ZERO, |event| event.at);
     let mut person = Person::default();
+    let mut crossing = None;
+    let mut frame = None;
+    let mut dark = pai_eyes::dark::Dark::new(Instant::now());
+    let mut light_said: Option<u64> = None;
     let mut played = Played {
         length,
         ..Played::default()
@@ -1230,6 +1255,29 @@ pub fn play_with(
         while let Some(event) = events.get(next).filter(|event| event.at <= elapsed) {
             next += 1;
             match &event.act {
+                Act::Luma(level) => {
+                    let light = stamped(bus.publisher_declared(
+                        pai_msgs::EyesLight::TOPIC,
+                        &pai_msgs::EyesLight::declaration(),
+                        "eyes",
+                    ))?;
+                    let image = pai_eyes::picture::Picture::from_rgb(
+                        &vec![*level; 320 * 240 * 3],
+                        320,
+                        240,
+                    )
+                    .map_err(io::Error::other)?;
+                    frame = Some((image, light));
+                    light_said = None;
+                }
+                Act::Cross(until, height) => {
+                    crossing = Some((
+                        now_us,
+                        start_us + until.as_micros() as u64,
+                        f32::from(*height) / 100.0,
+                    ));
+                    person.looking_away = true;
+                }
                 Act::Arrive(side) => {
                     person.came_in_at = *side;
                     person.yaw_at_arrival = None;
@@ -1320,6 +1368,9 @@ pub fn play_with(
                     person.sat_us = None;
                 }
                 Act::Leave => {
+                    if crossing.take().is_some() {
+                        person.looking_away = false;
+                    }
                     person.in_view = false;
                     person.arrived_us = None;
                     person.sat_us = None;
@@ -1416,8 +1467,51 @@ pub fn play_with(
             real.pass_on(now_us, body)?;
         }
         // The look: the face while in view, an empty list while not.
-        let tall = if person.far { FAR_SIZE } else { FACE_SIZE };
-        if person.in_view {
+        let tall = crossing.map_or(
+            if person.far { FAR_SIZE } else { FACE_SIZE },
+            |(_, _, height)| height,
+        );
+        let mut seen_here = person.in_view;
+        if let Some((image, light)) = &mut frame {
+            use pai_eyes::dark::{Looked, is_dark, luma};
+            let ambient = luma(image);
+            if light_said.is_none_or(|at| now_us.saturating_sub(at) >= 1_000_000) {
+                light.publish_json(now_us, &pai_msgs::EyesLight { luma: ambient })?;
+                light_said = Some(now_us);
+            }
+            // Supply a box only if the detector's input is bright enough. Use
+            // the actual lift schedule, pixel gain and minimum size filter.
+            let look = dark.look(
+                image,
+                ambient,
+                None,
+                false,
+                (Instant::now(), now_us),
+                |input| {
+                    let found = person.in_view && !is_dark(luma(input));
+                    Ok::<_, io::Error>(if found {
+                        vec![pai_eyes::faces::Face {
+                            x: 106.0,
+                            y: 48.0,
+                            width: 108.0,
+                            height: tall * 240.0,
+                            score: 0.99,
+                            marks: [(0.0, 0.0); 5],
+                        }]
+                    } else {
+                        vec![]
+                    })
+                },
+            )?;
+            seen_here = match look {
+                Looked::Plain(faces) | Looked::Lifted(faces) => !faces.is_empty(),
+                Looked::PassedOver => false,
+            };
+            if seen_here && person.last_us.is_none() {
+                eprintln!("scene: first detection at {now_us} us, ambient luma {ambient}");
+            }
+        }
+        if seen_here {
             person.last_us = Some(now_us);
             out.near.publish_json(now_us, &EyesNear { size: tall })?;
         }
@@ -1425,11 +1519,15 @@ pub fn play_with(
             .arrived_us
             .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
             .map_or(0.0, |_| person.came_in_at.side());
+        let side = crossing.map_or(side, |(from, until, _)| {
+            let fraction = now_us.saturating_sub(from) as f32 / (until - from) as f32;
+            person.came_in_at.side().signum() * (0.36 - 0.72 * fraction)
+        });
         let yaw = real_body.as_ref().and_then(|real| real.yaw);
         // Said with the look: a head that turns has gone on since the pose their place is from.
         let mut posed_us = None;
         let side = match yaw {
-            Some((now, read_us)) if person.in_view && person.came_in_at.there() => {
+            Some((now, read_us)) if seen_here && person.came_in_at.there() => {
                 let came = *person.yaw_at_arrival.get_or_insert(now);
                 posed_us = Some(read_us);
                 side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
@@ -1440,7 +1538,7 @@ pub fn play_with(
         // hardly find one more than half outside.
         let middle = 0.5 + side;
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
-        let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
+        let mut faces = if seen_here && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
                 looking: None,
@@ -1451,7 +1549,13 @@ pub fn play_with(
                 ymax: 0.5 + tall / 2.0,
                 confidence: 0.99,
                 // Turned away: about 45 degrees, past what the eyes call facing.
-                yaw: Some(if person.looking_away { 0.8 } else { 0.0 }),
+                yaw: Some(if crossing.is_some() {
+                    -0.8 * person.came_in_at.side().signum()
+                } else if person.looking_away {
+                    0.8
+                } else {
+                    0.0
+                }),
                 facing: Some(!person.looking_away),
                 // As the eyes say a face they judged by its lips (Face Mesh's
                 // inner lips: `yes` from 0.015).
@@ -1476,7 +1580,7 @@ pub fn play_with(
             Vec::new()
         };
         if let Some(known) = known.as_mut() {
-            let here = person.in_view.then(|| person.known.clone()).flatten();
+            let here = seen_here.then(|| person.known.clone()).flatten();
             known.look(here.map(|id| (format!("scene{}", person.face), id)));
         }
         if person.another {
@@ -1581,7 +1685,7 @@ pub fn play_with(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view {
+        let state = if seen_here {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -1593,16 +1697,12 @@ pub fn play_with(
                 |at: Option<u64>| at.map_or(0, |at| (now_us.saturating_sub(at) / 1_000_000) as u32);
             let value = RoomActivity {
                 state,
-                for_s: if person.in_view {
+                for_s: if seen_here {
                     since(person.arrived_us)
                 } else {
                     0
                 },
-                sitting_s: if person.in_view {
-                    since(person.sat_us)
-                } else {
-                    0
-                },
+                sitting_s: if seen_here { since(person.sat_us) } else { 0 },
                 baseline: false,
                 yawns: 0,
             };
@@ -2195,6 +2295,43 @@ mod tests {
             assert!((least..=most).contains(&gone), "{speed}: {gone} ms");
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn walk_inputs_lift_a_dark_frame_and_cross_without_facing() {
+        let events =
+            parse("0 luma 12\n0 arrive left there\n0 cross 2 18\n2 leave\n3 end\n").unwrap();
+        let dir = crate::test_root().join(format!("cross-dark-{}", std::process::id()));
+        fs::create_dir_all(dir.join("bus")).unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            let light = bus.latest(pai_msgs::EyesLight::TOPIC).unwrap().unwrap();
+            assert_eq!(
+                light.parse::<pai_msgs::EyesLight>().unwrap().luma.round(),
+                12.0
+            );
+            let look = bus
+                .latest(Faces::TOPIC)
+                .unwrap()
+                .unwrap()
+                .parse::<Faces>()
+                .unwrap();
+            if let Some(f) = look.faces.first() {
+                assert_eq!(f.facing, Some(false));
+                assert_eq!(((f.ymax - f.ymin) * 100.0).round(), 18.0);
+                seen.push((at.as_millis(), (f.xmin + f.xmax) / 2.0));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen.first().unwrap().0, 200);
+        assert!(seen.first().unwrap().1 < 0.3);
+        assert!(seen.last().unwrap().1 > 0.7);
+        assert!(seen.last().unwrap().0 < 2000);
+        assert!(parse("0 cross 0 30").is_err());
+        assert!(parse("0 luma 256").is_err());
     }
 
     /// Across the room their face is small, in the same place, until they are near again or come in anew.
