@@ -403,7 +403,7 @@ pub struct Turns {
     remark: Option<ActRequest>,
     /// What the stream asks for a line it heard, a talk that answers it or an
     /// act asked for in it, waiting for its verdict, each since when; and the turn to who called
-    /// while the gate holds the lamp still ([`waits_for_the_lift`]).
+    /// or is heard while a hold keeps the lamp still ([`waits_for_the_lift`]).
     waiting_verdict: VecDeque<(ActRequest, u64)>,
     seen: VecDeque<String>,
     /// The light last asked, while its claim holds: `dim` and `lift` go from it.
@@ -581,9 +581,9 @@ impl Turns {
         }
         if waits_for_the_lift(request, gate) && !self.seen.contains(&request.id) {
             self.saw(request);
-            // The newest call is who it turns to.
+            // It turns to the newest.
             let (older, kept): (Vec<_>, Vec<_>) =
-                (self.waiting_verdict.drain(..)).partition(|(waiting, _)| called(waiting));
+                (self.waiting_verdict.drain(..)).partition(|(waiting, _)| turns_to_a_line(waiting));
             self.waiting_verdict = kept.into();
             (self.passed_over).extend(older.into_iter().map(|(look, _)| (look, "withdrawn")));
             self.waiting_verdict.push_back((request.clone(), now_us));
@@ -1408,7 +1408,8 @@ impl Turns {
     }
 
     /// At `now_us`: turns past their claim let go; each talk whose verdict
-    /// came, or whose wait ran out, decided; the turn to who called given once the hold lifts; and the head's next waiting move
+    /// came, or whose wait ran out, decided; a turn that waits for the hold
+    /// given once it lifts; and the head's next waiting move
     /// sent if its turn lapsed. Returns each, with the request it answers
     /// when it was one that waited.
     pub fn poll(
@@ -2041,13 +2042,21 @@ fn called(request: &ActRequest) -> bool {
         && request.action.args.get("why").and_then(Value::as_str) == Some("called")
 }
 
-/// Whether a turn to who called waits for the gate to lift its hold. After a stop the call itself
-/// ends the quiet, but attention reads its verdict as soon as the gate does, and asks before the
-/// lift is said: the look was lost, and what played went on (the laptop team on #12831,
-/// 8066403812). The body keeps still by the same `gate/hold`, so the look goes after the lift, and
-/// not past the hold. It waits as long as a talk does for its line's verdict.
+/// Whether a turn to who called, or to who is heard, waits for the hold on the lamp's own moves to
+/// lift. After a stop the call itself ends the quiet, but attention reads its verdict as soon as the
+/// gate does, and asks before the lift is said, by the gate or by the world after it: the look was
+/// lost, and what played went on (the laptop team on #12831, 8066403812). One who called before the
+/// stop too is turned to as their new line is `heard`, before it has a verdict at all. The body
+/// keeps still by the same `gate/hold`, so the look goes after the lift, and not past the hold. It
+/// waits as long as a talk does for its line's verdict.
 fn waits_for_the_lift(request: &ActRequest, gate: &Gate) -> bool {
-    called(request) && held(request, gate) == Some("held")
+    turns_to_a_line(request) && held(request, gate).is_some()
+}
+
+/// Attention's turn to someone for what they say: their call, or their line as it is heard.
+fn turns_to_a_line(request: &ActRequest) -> bool {
+    let why = request.action.args.get("why").and_then(Value::as_str);
+    request.from == ActFrom::Attention && matches!(why, Some("called" | "heard"))
 }
 
 /// The speech a request is marked in: the line it answers, or the lamp's own say.
@@ -3812,8 +3821,9 @@ mod tests {
         }
     }
 
-    /// "Hey Lamp." after a stop: attention asks for the turn before the gate has said that the
-    /// quiet is over. It waits for that, and then goes. A turn to someone who only came is held.
+    /// "Hey Lamp." after a stop: attention asks for the turn before the gate, and the world after
+    /// it, have said that the quiet is over. It waits for both, and then goes. One who called
+    /// before the stop too is asked for as `heard`. A turn to someone who only came is held.
     #[test]
     fn the_turn_to_who_called_waits_for_the_hold_to_lift() {
         let no = &judged;
@@ -3822,6 +3832,11 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
             }),
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        let the_world_later = Gate {
+            world_holds: vec!["all".into()],
             ..open()
         };
         let stopped = || {
@@ -3834,25 +3849,38 @@ mod tests {
             look.at_us = 10;
             look
         };
-        let mut turns = stopped();
-        assert_eq!(
-            turns.request(&asked("a0", "arrived"), &quiet, no, 10),
-            Taken::Passed("held")
-        );
+        for why in ["arrived", "speaking"] {
+            for (gate, code) in [(&quiet, "held"), (&the_world_later, "world_holds")] {
+                assert_eq!(
+                    stopped().request(&asked("a0", why), gate, no, 10),
+                    Taken::Passed(code),
+                    "{why}"
+                );
+            }
+        }
         let look = asked("a1", "called");
-        assert_eq!(turns.request(&look, &quiet, no, 10), Taken::Waits);
-        assert_eq!(
-            turns.request(&look, &quiet, no, 11),
-            Taken::Passed("seen"),
-            "said again"
-        );
-        assert!(turns.poll(&quiet, no, 20).is_empty());
-        let done = turns.poll(&open(), no, 30);
-        assert!(
-            matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "a1"),
-            "{done:?}"
-        );
-        assert!(turns.poll(&open(), no, 40).is_empty(), "once");
+        for look in [look.clone(), asked("a1", "heard")] {
+            let mut turns = stopped();
+            assert_eq!(turns.request(&look, &quiet, no, 10), Taken::Waits);
+            assert_eq!(
+                turns.request(&look, &quiet, no, 11),
+                Taken::Passed("seen"),
+                "said again"
+            );
+            assert!(turns.poll(&quiet, no, 20).is_empty());
+            assert!(turns.poll(&the_world_later, no, 25).is_empty());
+            let done = turns.poll(&open(), no, 30);
+            assert!(
+                matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "a1"),
+                "{done:?}"
+            );
+            assert!(turns.poll(&open(), no, 40).is_empty(), "once");
+            // The gate has said it as the ask comes, and the world not yet.
+            assert_eq!(
+                stopped().request(&look, &the_world_later, no, 10),
+                Taken::Waits
+            );
+        }
 
         // A second call meanwhile: one turn, to the newer.
         let mut turns = stopped();
