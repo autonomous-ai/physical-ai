@@ -1,0 +1,233 @@
+use super::*;
+use pai_bus::caller::Caller;
+use pai_bus::{Publisher, Writer};
+use pai_ring::{EncodedFrame, FrameSink};
+use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
+use std::sync::Mutex;
+use std::time::Instant;
+
+/// A ring that keeps the brightest channel of each frame, and when it came.
+#[derive(Clone, Default)]
+struct Film(Arc<Mutex<Vec<(Instant, u8)>>>);
+
+impl FrameSink for Film {
+    fn write_frame(&mut self, frame: &EncodedFrame) -> io::Result<()> {
+        self.0.lock().unwrap().push((Instant::now(), frame.peak()));
+        Ok(())
+    }
+}
+
+/// What the lamp is told, by a test that has the gate's and the speaker's place.
+fn told(bus: &Bus) -> Told {
+    const TEST: &[Writer] = &[Writer::new("a-test.service", "root")];
+    let mut told = Told::on(bus).unwrap();
+    let from_the_test = |topic, kind| {
+        let test = |_: Option<&Caller>| {
+            Some(Caller {
+                unit: Some("a-test.service".into()),
+                uid: 0,
+                pid: std::process::id(),
+            })
+        };
+        bus.subscribe_from_naming(topic, "ring_test", kind, TEST, Box::new(test))
+            .unwrap()
+    };
+    told.played = from_the_test(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE);
+    told.senses = from_the_test(GateSenses::TOPIC, GateSenses::TYPE);
+    told
+}
+
+/// A lamp whose voice and gate the test is, and whose ring is a [`Film`].
+struct Lamp {
+    voice: Publisher,
+    played: Publisher,
+    gate: Publisher,
+    film: Film,
+    stop: Arc<AtomicBool>,
+    ring: Option<std::thread::JoinHandle<io::Result<()>>>,
+    _root: tempfile::TempDir,
+}
+
+impl Lamp {
+    fn on() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let named = |topic: &str| {
+            bus.publisher_declared(topic, &declared(topic), "test")
+                .unwrap()
+        };
+        let mut lamp = Self {
+            voice: named(VoiceState::TOPIC),
+            played: named(SpeakerPlayed::TOPIC),
+            gate: named(GateSenses::TOPIC),
+            film: Film::default(),
+            stop: Arc::default(),
+            ring: None,
+            _root: root,
+        };
+        let mut told = told(&bus);
+        lamp.may_hear(true, None);
+        let begun = Instant::now();
+        while told.hears(monotonic_us()) != Hears::Yes {
+            assert!(begun.elapsed().as_secs() < 5, "the gate was not heard");
+            told.look();
+        }
+        let (film, stop) = (lamp.film.clone(), Arc::clone(&lamp.stop));
+        lamp.ring = Some(std::thread::spawn(move || {
+            let boot = BootId::new([7; 16]).unwrap();
+            let link = Awake::new(&mut told, boot, 30, stop);
+            run_with_sink_senses(link, boot, film, Some(30), Senses::default())
+        }));
+        lamp
+    }
+
+    fn may_hear(&mut self, open: bool, why: Option<&str>) {
+        let why = why.map(str::to_owned);
+        let said = GateSenses { open, why };
+        self.gate.publish_json(monotonic_us(), &said).unwrap();
+    }
+
+    fn speaks(&mut self, state: Voice) {
+        let said = VoiceState { state };
+        self.voice.publish_json(monotonic_us(), &said).unwrap();
+    }
+
+    /// 20 ms of its voice sounded, this loud. The gate goes on saying that it may hear.
+    fn sounds(&mut self, from: u64, level: f32) {
+        if from.is_multiple_of(25) {
+            self.may_hear(true, None);
+        }
+        let end_us = monotonic_us();
+        let played = SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: from * 480,
+            to: (from + 1) * 480,
+            start_us: end_us - 20_000,
+            end_us,
+            level,
+            ended: None,
+        };
+        self.played.publish_json(end_us, &played).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    /// The brightest and the dimmest frame since `since`.
+    fn drawn(&self, since: Instant) -> (u8, u8) {
+        let film = self.film.0.lock().unwrap();
+        let peaks = || {
+            film.iter()
+                .filter(|(at, _)| *at >= since)
+                .map(|(_, peak)| *peak)
+        };
+        (peaks().max().unwrap_or(0), peaks().min().unwrap_or(0))
+    }
+}
+
+impl Drop for Lamp {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn declared(topic: &str) -> pai_bus::Declaration {
+    match topic {
+        VoiceState::TOPIC => VoiceState::declaration(),
+        SpeakerPlayed::TOPIC => SpeakerPlayed::declaration(),
+        _ => GateSenses::declaration(),
+    }
+}
+
+/// At rest it shows its light; while it speaks, the speaking face, which follows how loud its voice is; then its light
+/// again. All in one run of the loop.
+#[test]
+fn it_rests_in_its_light_and_its_face_follows_its_voice() {
+    let mut lamp = Lamp::on();
+    std::thread::sleep(Duration::from_millis(600));
+    let resting = Instant::now();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(lamp.drawn(resting).1 > 0, "it is lit at rest");
+
+    lamp.speaks(Voice::Speaking);
+    let mut said = 0..;
+    let mut say = |lamp: &mut Lamp, level| {
+        for n in said.by_ref().take(40) {
+            lamp.sounds(n, level);
+        }
+        let last = Instant::now();
+        for n in said.by_ref().take(10) {
+            lamp.sounds(n, level);
+        }
+        lamp.drawn(last)
+    };
+    let quiet = say(&mut lamp, 0.02);
+    let loud = say(&mut lamp, 0.9);
+    assert!(loud.1 > quiet.0, "loud {loud:?}, quiet {quiet:?}");
+
+    lamp.speaks(Voice::Resting);
+    lamp.may_hear(true, None);
+    std::thread::sleep(Duration::from_millis(600));
+    let after = Instant::now();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(lamp.drawn(after).1 > 0, "it is lit again");
+    assert!(!lamp.ring.as_ref().unwrap().is_finished());
+}
+
+/// The gate shuts the senses, and the light that says it hears is black within a moment, in the middle of a word too.
+#[test]
+fn a_shut_gate_ends_its_light_at_once() {
+    let mut lamp = Lamp::on();
+    lamp.speaks(Voice::Speaking);
+    (0..25).for_each(|n| lamp.sounds(n, 0.9));
+    let spoke = Instant::now();
+    lamp.sounds(25, 0.9);
+    assert!(lamp.drawn(spoke).1 > 0, "its face shows as it speaks");
+    let shut = Instant::now();
+    lamp.may_hear(false, Some("slide"));
+    lamp.ring.take().unwrap().join().unwrap().unwrap();
+    let film = lamp.film.0.lock().unwrap();
+    let (at, peak) = *film.last().unwrap();
+    assert_eq!(peak, 0, "black");
+    let took = at.saturating_duration_since(shut);
+    assert!(took < Duration::from_millis(250), "{took:?}");
+}
+
+/// Why the senses are shut chooses the face; with no word of the gate it never looks as if it heard.
+#[test]
+fn the_gates_word_says_which_face_shows() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    assert_eq!(
+        told.hears(monotonic_us()),
+        Hears::No,
+        "the gate said nothing"
+    );
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    for (open, why, shows) in [
+        (true, None, Hears::Yes),
+        (true, Some("no_slide"), Hears::Yes),
+        (false, Some("slide"), Hears::Slide),
+        (false, Some("put_to_sleep"), Hears::Asleep),
+        (false, Some("muted"), Hears::No),
+        (false, Some("controls_gone"), Hears::No),
+    ] {
+        let why = why.map(str::to_owned);
+        gate.publish_json(
+            monotonic_us(),
+            &GateSenses {
+                open,
+                why: why.clone(),
+            },
+        )
+        .unwrap();
+        let begun = Instant::now();
+        while told.hears(monotonic_us()) != shows && begun.elapsed().as_secs() < 5 {
+            told.look();
+        }
+        assert_eq!(told.hears(monotonic_us()), shows, "{why:?}");
+    }
+    let later = monotonic_us() + GateSenses::LASTS.as_micros() as u64 + 1;
+    assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
+}

@@ -1,0 +1,447 @@
+//! Draws the ring (`--draws CEILING`, `docs/light.md`): the loop of [`pai_ring_loop`], with the lamp's facts from the bus.
+//!
+//! The ring has one writer. It is this one only where the unit says so, once `pai-voice`, which drew it before, is gone;
+//! while another has the ring's device, this asks again each second and draws nothing.
+//!
+//! | The ring needs | From |
+//! |---|---|
+//! | whether the lamp speaks | `voice/state` |
+//! | how loud, as it sounds | `speaker/played` |
+//! | whether it may hear, and why not | `gate/senses`, from the gate alone |
+//!
+//! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
+use pai_bus::{Bus, Message, Subscriber};
+use pai_ipc::monotonic_us;
+use pai_msgs::{GateSenses, SpeakerPlayed, Voice, VoicePlayout, VoiceState};
+use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
+use pai_ring_loop::ring_worker::RingLink;
+use pai_turn_owner::{
+    AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MAX_INPUT_LEASE_US,
+    MAX_OUTPUT_LEASE_US, MonoTime, OutputKind, Permission, Snapshot, TurnOwner,
+};
+use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+/// Its name on the bus: its own, so that what the ring reads never waits behind what settles the light.
+const NAME: &str = "light_ring";
+/// The ring's authority is renewed, and a face asked for, this often: a frame of the ring.
+const FRAME_US: u64 = 20_000;
+
+/// What the ring is told of the lamp.
+pub struct Told {
+    voice: Subscriber,
+    played: Subscriber,
+    senses: Subscriber,
+    speaks_until_us: u64,
+    /// The newest stretch of its voice: how loud, and until when that is how loud it is.
+    loud: (f32, u64),
+    may_hear: Option<(GateSenses, u64)>,
+}
+
+/// Whether the lamp may hear, as the ring shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hears {
+    Yes,
+    /// The slide is closed: the red breath.
+    Slide,
+    /// Somebody put it to sleep: the asleep face, or the person's light.
+    Asleep,
+    /// Muted another way, or the gate says nothing: no light says that it hears.
+    No,
+}
+
+impl Told {
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        let mut told = Self {
+            voice: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
+            played: bus.subscribe_from(
+                SpeakerPlayed::TOPIC,
+                NAME,
+                SpeakerPlayed::TYPE,
+                SpeakerPlayed::WRITERS,
+            )?,
+            senses: bus.subscribe_from(
+                GateSenses::TOPIC,
+                NAME,
+                GateSenses::TYPE,
+                GateSenses::WRITERS,
+            )?,
+            speaks_until_us: 0,
+            loud: (0.0, 0),
+            may_hear: None,
+        };
+        // Said before it began. The gate says its own again each second.
+        if let Some(message) = told.voice.latest()?.filter(|message| !message.expired) {
+            told.take(&message, monotonic_us());
+        }
+        Ok(told)
+    }
+
+    /// Whatever came since the last look.
+    pub fn look(&mut self) {
+        let now_us = monotonic_us();
+        while let Some(message) = self.next() {
+            self.take(&message, now_us);
+        }
+    }
+
+    fn next(&mut self) -> Option<Message> {
+        [&mut self.voice, &mut self.played, &mut self.senses]
+            .into_iter()
+            .find_map(|from| from.recv(Duration::ZERO).ok().flatten())
+    }
+
+    fn take(&mut self, message: &Message, now_us: u64) {
+        let lasts = |long: Duration| now_us + long.as_micros() as u64;
+        match message.header.topic.as_str() {
+            VoiceState::TOPIC => {
+                if let Ok(said) = message.parse::<VoiceState>() {
+                    let speaks = said.state == Voice::Speaking;
+                    self.speaks_until_us = if speaks { lasts(VoiceState::LASTS) } else { 0 };
+                }
+            }
+            SpeakerPlayed::TOPIC => {
+                let played = message.parse::<SpeakerPlayed>().ok();
+                if let Some(played) = played.filter(|played| played.check().is_ok()) {
+                    // As long as the voice's own loudness was good for.
+                    let ms = VoicePlayout::declaration().lifespan_ms.unwrap_or_default();
+                    self.loud = (played.level, lasts(Duration::from_millis(ms)));
+                }
+            }
+            GateSenses::TOPIC => {
+                let senses = message.parse::<GateSenses>().ok();
+                self.may_hear = senses
+                    .filter(|senses| senses.check().is_ok())
+                    .map(|senses| (senses, lasts(GateSenses::LASTS)));
+            }
+            _ => {}
+        }
+    }
+
+    fn speaks(&self, now_us: u64) -> bool {
+        now_us < self.speaks_until_us
+    }
+
+    /// On the scale of the ring's face.
+    fn level(&self, now_us: u64) -> u8 {
+        let (level, until_us) = self.loud;
+        if now_us < until_us {
+            (level * 255.0).round() as u8
+        } else {
+            0
+        }
+    }
+
+    pub fn hears(&self, now_us: u64) -> Hears {
+        match &self.may_hear {
+            Some((senses, until_us)) if now_us < *until_us => match senses.why.as_deref() {
+                _ if senses.open => Hears::Yes,
+                Some("slide") => Hears::Slide,
+                Some("put_to_sleep") => Hears::Asleep,
+                _ => Hears::No,
+            },
+            _ => Hears::No,
+        }
+    }
+}
+
+/// What the loop is told while the lamp may hear: that it may show its light, and the speaking face while it speaks. It
+/// ends the loop once the lamp may hear no more, or this program stops.
+pub struct Awake<'a> {
+    told: &'a mut Told,
+    stop: Arc<AtomicBool>,
+    controller: Controller,
+    renewed_us: u64,
+    said: Option<Snapshot>,
+    speaking: Option<TurnOwner>,
+    asked_us: u64,
+    ceiling: u16,
+}
+
+impl<'a> Awake<'a> {
+    /// `ceiling` is the most a channel of the speaking face may be, as at rest.
+    pub fn new(told: &'a mut Told, boot: BootId, ceiling: u16, stop: Arc<AtomicBool>) -> Self {
+        Self {
+            told,
+            stop,
+            controller: Controller::new(boot, now()),
+            renewed_us: 0,
+            said: None,
+            speaking: None,
+            asked_us: 0,
+            ceiling,
+        }
+    }
+
+    /// The controller as the lamp is now: it may hear, and a turn is there while its voice sounds.
+    fn renew(&mut self) -> Result<Snapshot, pai_turn_owner::Error> {
+        let at = now();
+        let until = MonoTime::from_micros(at.as_micros() + MAX_INPUT_LEASE_US);
+        let controller = &mut self.controller;
+        controller.set_microphone_permission(at, Permission::Allowed)?;
+        controller.set_capture(at, CaptureState::RetainingUntil(until))?;
+        controller.set_admission(at, AdmissionState::OpenUntil(until))?;
+        match (self.told.speaks(at.as_micros()), self.speaking) {
+            (true, None) => {
+                let owner = controller.admit(at, AdmittedInput::NewTurn)?;
+                controller.input_ended(at, owner)?;
+                let words = controller.plan_output(at, owner, OutputKind::Speech, None)?;
+                let words = controller.issue_output(at, words, MAX_OUTPUT_LEASE_US)?;
+                controller.playback_started(at, words)?;
+                self.speaking = Some(owner);
+            }
+            (false, Some(owner)) => {
+                controller.complete_turn(at, owner)?;
+                self.speaking = None;
+            }
+            _ => {}
+        }
+        controller.snapshot(at)
+    }
+
+    fn face(
+        &mut self,
+        snapshot: Snapshot,
+        owner: TurnOwner,
+    ) -> Result<RingFrame, pai_turn_owner::Error> {
+        let at = now();
+        let light = self
+            .controller
+            .plan_output(at, owner, OutputKind::Light, None)?;
+        let permit = self
+            .controller
+            .issue_output(at, light, MAX_OUTPUT_LEASE_US)?;
+        Ok(RingFrame {
+            snapshot,
+            permit,
+            phase: RingPhase::Speaking,
+            ceiling: self.ceiling,
+            requested_at_us: at.as_micros(),
+            level: self.told.level(at.as_micros()),
+            attending: false,
+            offline: false,
+            listening: false,
+            accent: 0,
+            accent_at_us: 0,
+            own_light: false,
+        })
+    }
+}
+
+fn now() -> MonoTime {
+    MonoTime::from_micros(monotonic_us())
+}
+
+impl RingLink for Awake<'_> {
+    fn receive_control(&mut self) -> io::Result<Option<RingControl>> {
+        self.told.look();
+        let now_us = monotonic_us();
+        if self.stop.load(Ordering::Relaxed) || self.told.hears(now_us) != Hears::Yes {
+            return Ok(Some(RingControl::Stop));
+        }
+        let turned = self.told.speaks(now_us) != self.speaking.is_some();
+        if !turned && now_us.saturating_sub(self.renewed_us) < FRAME_US {
+            return Ok(None);
+        }
+        self.renewed_us = now_us;
+        let snapshot = self.renew().map_err(io::Error::other)?;
+        self.said = Some(snapshot);
+        Ok(Some(RingControl::Authority { snapshot }))
+    }
+
+    /// The speaking face, a frame at a time. At rest the loop draws the lamp's own light by itself.
+    fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
+        let now_us = monotonic_us();
+        let (Some(snapshot), Some(owner)) = (self.said, self.speaking) else {
+            return Ok(None);
+        };
+        if now_us.saturating_sub(self.asked_us) < FRAME_US {
+            return Ok(None);
+        }
+        self.asked_us = now_us;
+        self.face(snapshot, owner)
+            .map(Some)
+            .map_err(io::Error::other)
+    }
+
+    /// Its frames are drawn in the pass that asks for them, so a receipt tells nothing new. What ends the loop is its
+    /// error.
+    fn publish(&mut self, _event: RingEvent) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub use on_the_lamp::start;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(target_os = "linux")]
+mod on_the_lamp {
+    use super::*;
+    use pai_ring::PrivacyObservation;
+    use pai_ring_loop::{ring_asleep, ring_caps, ring_light, ring_sight, ring_worker};
+    use std::path::Path;
+    use std::thread::{JoinHandle, sleep};
+
+    /// How soon it asks for the ring again, while another writer has it or a write failed.
+    const AGAIN: Duration = Duration::from_secs(1);
+    /// Between two looks while the lamp may not hear.
+    const LOOK: Duration = Duration::from_millis(10);
+
+    /// Draws the ring from a thread of its own until `stop`: a write to the ring can wait on the kernel, and what is
+    /// asked of the light must not.
+    pub fn start(bus: &Bus, ceiling: u16, stop: Arc<AtomicBool>) -> io::Result<JoinHandle<()>> {
+        let boot = one_of_its_own()?;
+        let (bus, told) = (bus.clone(), Told::on(bus)?);
+        std::thread::Builder::new()
+            .name("light-ring".into())
+            .spawn(move || draw(&bus, told, ceiling, boot, &stop))
+    }
+
+    /// Names this start of the ring's one controller.
+    fn one_of_its_own() -> io::Result<BootId> {
+        use std::io::Read;
+        let mut bytes = [0; 16];
+        std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+        BootId::new(bytes).map_err(io::Error::other)
+    }
+
+    fn draw(bus: &Bus, mut told: Told, ceiling: u16, boot: BootId, stop: &Arc<AtomicBool>) {
+        let mut failed = None;
+        while !stop.load(Ordering::Relaxed) {
+            told.look();
+            let hears = told.hears(monotonic_us());
+            let drawn = match hears {
+                Hears::Yes => awake(bus, &mut told, ceiling, boot, stop),
+                Hears::Slide => slide(bus, &mut told, boot, stop),
+                Hears::Asleep | Hears::No => {
+                    muted(bus, &mut told, hears, ceiling, stop);
+                    Ok(())
+                }
+            };
+            // Once for each reason: another writer may have the ring for long.
+            let why = drawn.err().map(|error| error.to_string());
+            if let Some(why) = why.as_ref().filter(|why| failed.as_ref() != Some(*why)) {
+                eprintln!("pai-light: the ring is not drawn, tried again each second: {why}");
+            }
+            if why.is_some() {
+                sleep(AGAIN);
+            } else if failed.is_some() {
+                eprintln!("pai-light: the ring is drawn again");
+            }
+            failed = why;
+        }
+    }
+
+    /// The lamp's own light, and the speaking face.
+    fn awake(
+        bus: &Bus,
+        told: &mut Told,
+        ceiling: u16,
+        boot: BootId,
+        stop: &Arc<AtomicBool>,
+    ) -> io::Result<()> {
+        let said = |flags: Vec<String>| !flags.is_empty();
+        let eye = ring_sight::arguments_from_environment();
+        let keeps = said(ring_light::keep_arguments_from_environment());
+        ring_worker::run_continuous(
+            Awake::new(told, boot, ceiling, Arc::clone(stop)),
+            boot,
+            ring_worker::RingOptions {
+                resting: Some(ceiling),
+                bus_root: Some(bus.root()),
+                eye: !eye.is_empty(),
+                eye_strong: eye.iter().any(|flag| flag == ring_sight::STRONG_FLAG),
+                head_touch: head_touch(),
+                light_requests: said(ring_light::arguments_from_environment()),
+                light_keep: keeps.then(|| Path::new(ring_light::KEEP_PATH)),
+                output_caps: said(ring_caps::arguments_from_environment()),
+            },
+        )
+    }
+
+    fn head_touch() -> bool {
+        pai_env::var("PAI_HEAD_TOUCH").is_ok_and(|value| value == "on")
+    }
+
+    /// The person's light goes on being taken and said while the lamp is muted. Nothing of it is drawn.
+    fn taken(bus: &Bus) -> Option<ring_light::RingLight> {
+        ring_light::while_muted_from_environment(true, Some(bus.root()))
+    }
+
+    /// The slide is closed: the red breath, or the look the person chose for it, for as long as the gate says so.
+    fn slide(bus: &Bus, told: &mut Told, boot: BootId, stop: &AtomicBool) -> io::Result<()> {
+        let mut light = taken(bus);
+        let mut controller = Controller::new(boot, now());
+        let (mut ring, _) = pai_ring::linux::open_privacy(boot)?;
+        let chosen = pai_msgs::privacy_light::on_in_environment();
+        while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == Hears::Slide {
+            let at = now();
+            let shut = |error: pai_turn_owner::Error| io::Error::other(error);
+            controller
+                .set_microphone_permission(at, Permission::Denied)
+                .map_err(shut)?;
+            let snapshot = controller.snapshot(at).map_err(shut)?;
+            ring.install_authority(snapshot).map_err(io::Error::other)?;
+            let closed = PrivacyObservation {
+                controller_boot: boot,
+                microphone_generation: snapshot.microphone_generation(),
+                observed_at: at,
+                expires_at: MonoTime::from_micros(
+                    at.as_micros() + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
+                ),
+                permitted: false,
+                physical_muted: Some(true),
+            };
+            let look = match chosen
+                .then(|| pai_msgs::privacy_light::read(Path::new(pai_msgs::privacy_light::PATH)))
+            {
+                Some(pai_msgs::privacy_light::Look::Dim) => pai_ring::PrivacyLook::Dim,
+                Some(pai_msgs::privacy_light::Look::Off) => pai_ring::PrivacyLook::Off,
+                _ => pai_ring::PrivacyLook::Red,
+            };
+            ring.show_privacy_look(Some(closed), look)
+                .map_err(io::Error::other)?;
+            if let Some(light) = &mut light {
+                light.tick(monotonic_us());
+            }
+            sleep(LOOK);
+            told.look();
+        }
+        ring.shutdown().map_err(io::Error::other).map(|_| ())
+    }
+
+    /// Asleep: the person's light if one is on, else the asleep face. Muted another way: dark on a lamp with a slide,
+    /// the asleep face on one without.
+    fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
+        let kept = Path::new(ring_light::KEEP_PATH);
+        let off = ring_asleep::persons_light_off(Some(bus), kept);
+        let slide = pai_env::var("PAI_PRIVACY_CONTROLS").is_ok_and(|route| route == "on");
+        let face = match hears {
+            _ if off => None,
+            Hears::Asleep => {
+                ring_asleep::Asleep::sleeping(ceiling, ring_asleep::persons_light(bus))
+            }
+            _ if !slide && ring_asleep::enabled_from_environment() => {
+                ring_asleep::Asleep::start(ceiling)
+            }
+            _ => None,
+        };
+        let mut light = taken(bus);
+        while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
+            if let Some(light) = &mut light {
+                light.tick(monotonic_us());
+            }
+            sleep(LOOK);
+            told.look();
+        }
+        // Black, and the ring let go, before another face takes it.
+        if let Some(face) = face {
+            face.stop();
+        }
+    }
+}
