@@ -2576,6 +2576,13 @@ static ON_THE_LAMP: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     )
 });
 
+/// Whether it was a skill the lamp's agent does by its page (contract 0.200), with the lamp's own
+/// body and light: its end is the lamp's own words, not news of somebody's work. Told as news, "I
+/// did it here on the lamp" sounded like another lamp (the PM's test, 25 Dec).
+fn by_its_page(task: &Value) -> bool {
+    task["task"]["skill"].is_string() || task["skill"].is_string()
+}
+
 /// At most `most` characters of `text` on one line, with no double quotes
 /// to end the note's quotation early.
 pub(crate) fn quoted(text: &str, most: usize) -> (String, bool) {
@@ -2654,6 +2661,19 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     }
     let say = |asked: &str, answer: &str, more: &str| {
         let said = format!("{answer}{more}");
+        if by_its_page(task) && state != "needs-input" {
+            let last = match said.as_str() {
+                "" => String::new(),
+                said => format!(" What you have to say at its end: \"{said}\"."),
+            };
+            let how = match state {
+                "idle" => format!("You have {when} finished what they asked you for"),
+                _ => "You didn't get to the end of what they asked you for".to_owned(),
+            };
+            return unprompted(&format!(
+                "{how}: \"{asked}\". You did it yourself, with your own body and light.{last} Say it now, in one or two short spoken sentences."
+            ));
+        }
         let (line, no_question, waiting) = match state {
             // Cut: the gist first, from what is kept, then where the rest is.
             "idle" if !more.is_empty() => {
@@ -6054,6 +6074,42 @@ mod tests {
             assert!(!lamp.contains(name), "{lamp}");
             assert!(lamp.ends_with(&format!("{})", *ON_THE_LAMP)), "{lamp}");
             crate::agent_tasks::tests::lamp_engines_here(None);
+        }
+    }
+
+    /// A skill the agent did by its page ends in the lamp's own words, whole or not; other work
+    /// done here is news as before.
+    #[test]
+    fn a_skill_done_by_its_page_ends_as_the_lamps_own_doing() {
+        let done = json!({"state":"idle","truncated":false,
+            "answer":"That was me, a cat who slept too long."});
+        let work = |task: Value| {
+            json!({"text":"be a cat waking up","task":task,"target":{"engine":"openclaw"},
+                "target_alias":"lamp"})
+        };
+        let skill = work(json!({"skill":"act-it-out"}));
+        let own_words = note(&own(), &skill, &done, 0).unwrap();
+        for has in [
+            "be a cat waking up",
+            "That was me, a cat",
+            "with your own body and light",
+        ] {
+            assert!(own_words.contains(has), "{own_words}");
+        }
+        for not in [
+            "News from work",
+            "on the lamp",
+            crate::agent_tasks::OWN_ENGINE,
+        ] {
+            assert!(!own_words.contains(not), "{own_words}");
+        }
+        let other = note(&own(), &work(json!({})), &done, 0).unwrap();
+        assert!(other.contains(&*ON_THE_LAMP), "{other}");
+        for state in ["failed", "stopped"] {
+            let ended = json!({"state":state,"answer":"","truncated":false});
+            let told = note(&own(), &skill, &ended, 0).unwrap();
+            assert!(told.contains("You didn't get to the end"), "{told}");
+            assert!(!told.contains(crate::agent_tasks::OWN_ENGINE), "{told}");
         }
     }
 

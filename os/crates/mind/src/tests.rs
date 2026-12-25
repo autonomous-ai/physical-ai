@@ -3495,6 +3495,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
+        begun: Vec::new(),
         sent_chars: 0,
         marks_out: None,
         forgot: false,
@@ -4993,6 +4994,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             };
             assert_eq!((*verb, what.as_str()), ("skill", "find: Look for my keys."));
             assert_eq!(ask.cause.as_deref(), Some("line-1"));
+            // Told who does it, and with what, or it does it itself beside the agent.
+            let messages = &model.asked()[1].messages;
+            assert!(
+                messages.iter().any(|one| one["content"]
+                    .as_str()
+                    .is_some_and(|told| told.contains(crate::tasks::SKILL_BEGUN))),
+                "{messages:?}"
+            );
             // The bus takes the decision: one with a verb the contract hasn't is lost whole.
             let decision = kept.all().pop().unwrap();
             let run = Act::new("tasks", "run", Some("accepted".to_owned()));
@@ -9999,6 +10008,36 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     assert_eq!(heard.decision.acts.len(), 3);
     assert!(heard.decision.said);
     assert!(model.asked()[0].system.contains("square brackets"));
+}
+
+/// "[nod] Like this!" of the nod it has just called is that nod, not a second one. Another mark of
+/// it is one more, and so is the first when the call was refused, or was of another act.
+#[tokio::test]
+async fn the_first_mark_of_an_act_just_called_is_that_act() {
+    for (called, taken, left) in [
+        ("nod", true, vec!["nod", "warm"]),
+        ("nod", false, vec!["nod", "nod", "warm"]),
+        ("curious", true, vec!["nod", "nod", "warm"]),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::ACT, json!({"name": called})),
+            Turn::says(&["[nod] Like this! [nod] And again! [warm]"]),
+        ]);
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let reply = match taken {
+            true => Ok(json!({"accepted": true})),
+            false => Err("busy".to_owned()),
+        };
+        let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+        let heard = bare(&model, &stage).hear_aloud(line("l-1", "do it")).await;
+        assert!(heard.unwrap().decision.said);
+        assert_eq!(model.asked().len(), 2);
+        let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
+        assert_eq!(asked, left, "{called} {taken}");
+    }
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.
