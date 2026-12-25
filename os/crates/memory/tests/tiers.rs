@@ -437,9 +437,9 @@ fn person(id: &str) -> pai_memory::Person {
     pai_memory::Person::new(id).unwrap()
 }
 
-/// The days kept running out removes the exchange from the tiers too.
+/// What a known person said stays, in the tiers too.
 #[test]
-fn an_exchange_past_the_days_kept_leaves_the_tiers() {
+fn an_exchange_of_forty_days_ago_is_still_in_the_tiers() {
     let scratch = Scratch::new("expiry");
     let mut lamp = lamp(&scratch, Mode::Shadow, None);
     lamp.exchange(P1, "the old project was called Kestrel", "Nice");
@@ -450,7 +450,7 @@ fn an_exchange_past_the_days_kept_leaves_the_tiers() {
         later,
     );
     assert!(answer.line.contains("\"ok\":true"));
-    assert!(!lamp.view(P1).holds("Kestrel"));
+    assert!(lamp.view(P1).holds("Kestrel"));
 }
 
 /// The room's words, adopted by someone known, become theirs in the tiers;

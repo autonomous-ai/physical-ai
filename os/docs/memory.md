@@ -1577,9 +1577,8 @@ conversation beyond its exchanges, and for how long:
   person's remember in a room talk, nor a remember in a request that
   also forgets, or is a reminder, app call or care line. A talk ended by a
   forget still keeps no note.
-- **How long:** **until it is forgotten. Talk notes never expire**, not even
-  after their own exchanges age out at 30 days (the pai-memory owner's
-  decision 1a).
+- **How long:** **until it is forgotten. Talk notes never expire** (the pai-memory owner's
+  decision 1a), and nor do their own exchanges.
 - **Who finds it:** only a `recall` finds it (never a session's note, a hit
   or the observation pass's previous): the asker's own, marked theirs, and
   the room's, told as the room's. **The room's talk note can be found by
@@ -1978,12 +1977,8 @@ pattern's source (`INSERT OR IGNORE`), always, with no cap, so a forget of
 any record of any day it counted takes it; it is used now and the day joins
 its `detail.days`. It counts as an accepted pattern with its own id. Its
 day already there, the records are still linked and the answer is
-`restates`. What bounds the sources is what already bounds the records:
-only the person's own records of the job's day are linked (7 an item, at
-most a batch's 128), and exchanges expire at 30 days with their links, so
-a habit holds at most the cited records of its last 30 days (about 210 at
-one item of 7 a night; kept things, which never expire, are the person's
-own and few). The queries that read a pattern's sources go by
+`restates`. Only the person's own records of the job's day are linked, 7 an
+item and at most a batch's 128, and they stay as long as the talk does. The queries that read a pattern's sources go by
 `sources`' primary key (`child`) or its `sources_parent` index: the note's
 count (`days::note_habits`), the forget walk (`nightly::with_doomed`) and
 the fade check; a prepare's `existing` reads none. Known limit: the cites are not checked for
@@ -1992,9 +1987,7 @@ day cited with the pattern adds that day and keeps the habit told.
 It is never written again as a new row, and a cite of another person's
 pattern is an `unknown_source`. A forget of any record it gained takes it
 (`nightly::with_doomed`), as for its first cites; a record forgotten
-before the apply adds no day (`forgotten`). Exchanges expire at 30 days
-and their `sources` links with them, so without this a habit older than a
-month fell under the note's two-source bar.
+before the apply adds no day (`forgotten`).
 
 Told at session open as before (memory-days.md, "Habits in a person's
 note"), owner only, never spoken, listed or treated as an order. A pattern
@@ -2399,12 +2392,12 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
   Whitespace and control characters become single spaces first; an entry with
   nothing left is refused (`empty`).
 - 200 kept things for a person: the oldest is dropped as the next arrives.
-  With `--memory-days`, the next write is refused as `full` instead;
-  explicit memories are never silently evicted.
+  With `--memory-days` there is no such number: nothing is dropped and no
+  write is refused for want of room, neither a kept thing nor a line.
 - `--keep-days N` (default 30): a journal day is deleted once it is more than
   N days before today by the lamp's clock, at start and at the first request
-  of a new local day. Kept things have no age. A clock set far ahead empties
-  the journal.
+  of a new local day. Kept things have no age. With `--memory-days` this holds
+  only for what a guest said: the talk stays until it is forgotten.
 - `recall`: `limit` 8 unless given, at most 50; `max_bytes` 4096 unless given,
   at most 16384; more is lowered, not refused. Bytes are of text; the first
   entry that does not fit whole ends the answer. A query's words are those of
@@ -3476,7 +3469,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
 - **`forget` is not yet all of forgetting.** A bare `forget` removes the
   last kept thing, clears the note and the conversation thread, and that is
   what the lamp says ("it is off my list"). A later conversation in which the thing
-  came up is still in the journal until it is 30 days old. Forgetting that
+  came up is still in the journal. Forgetting that
   reaches everything derived from a thing needs each entry to say what it
   came from. The opt-in store supports those links and transitive deletion;
   the legacy client does not send them or use frozen snapshots.
@@ -5053,8 +5046,8 @@ night away).
   `memory-days.md`) at the thread's first look, when the local day turns
   and after each day read, so a restart or a busy week loses no day; with no
   answer (Days not listening yet, at boot) it asks again at each later look.
-  An older pai-memory answers `unknown_op`, and the list is this run's. An
-  exchange is kept 30 days: a day still unread then goes with it.
+  An older pai-memory answers `unknown_op`, and the list is this run's. The
+  talk stays until it is forgotten, so an unread day waits as long as it has to.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `pai_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
@@ -6866,7 +6859,7 @@ guest's, so a request id used again finds its own.
 (the 30-day raw exchange, and a room kept fact), now marked: the room's
 `append_linked` and `remember` carry `"speaker":"guest"`, a row of the
 memory's `speakers` table. A person's own write never carries it. A guest's
-kept fact expires after 30 days, with the exchanges. A guest's correction
+kept fact expires after 30 days, as a guest's lines do. A guest's correction
 retires only a guest's kept fact: the household's stays active, and the
 guest's words are kept beside it as the guest's (the Reviewer-lead's P2 on
 #8903). A household keep never reuses a guest's kept fact: with
