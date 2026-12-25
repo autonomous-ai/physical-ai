@@ -9200,11 +9200,11 @@ const MOOD_MOST_MS: u64 = 2 * 60 * 1_000;
 
 /// Each gesture a made skill may name, one a step, as the person hears it:
 /// the body's clips that `pai_skills::gesture_known` takes (all of
-/// `pai_body::clips::ALL` but `idle`, the body's own), said by what each
+/// `pai_body::clips::ALL` that an act plays), said by what each
 /// does (docs/body.md's tables). A clip with no saying here is refused, so
 /// one added to the body is never played unsaid; a test holds every clip
 /// to one.
-const GESTURES: [(&str, &str); 23] = [
+const GESTURES: [(&str, &str); 22] = [
     ("nod", "nods"),
     ("headshake", "shakes its head"),
     ("greeting", "lifts its head and arm in a greeting"),
@@ -9227,11 +9227,10 @@ const GESTURES: [(&str, &str); 23] = [
     ("dance_jazz", "bobs its head in a jazz dance"),
     ("listening", "leans in to listen"),
     ("scared", "flinches back, trembling"),
-    ("thinking", "looks up and aside, thinking"),
 ];
 
 /// A gesture as the person hears it, if a made skill may name it: one of
-/// the body's clips but `idle` (`pai_skills::gesture_known`, which this
+/// the body's clips that an act plays (`pai_skills::gesture_known`, which this
 /// crate can't call: pai-skills depends on it), with a saying.
 fn gesture_said(name: &str) -> Option<&'static str> {
     if name == "idle" || pai_body::clips::named(name).is_none() {
@@ -9246,7 +9245,7 @@ fn gesture_said(name: &str) -> Option<&'static str> {
 /// Gestures the body has and a made skill is not told of, on purpose: the
 /// make-skill prompt has no room; the owner decides whether made skills may
 /// name them. Each still has its saying, so one named anyway is said as it is.
-const NOT_OFFERED: [&str; 3] = ["listening", "scared", "thinking"];
+const NOT_OFFERED: [&str; 2] = ["listening", "scared"];
 
 /// The gestures a made skill may name, for the making model:
 /// "nod, headshake, …".
@@ -17078,12 +17077,12 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// The make-skill prompt has no room for them (its rules are held under
-    /// `MOST_RULES_BYTES`, the agents' limit), so `listening`, `scared` and
-    /// `thinking` are left out of what the making model is told, on purpose,
+    /// `MOST_RULES_BYTES`, the agents' limit), so `listening` and
+    /// `scared` are left out of what the making model is told, on purpose,
     /// until the prompt's owner decides; each keeps its saying.
     #[test]
-    fn three_body_gestures_are_left_out_of_the_prompt_on_purpose() {
-        assert_eq!(NOT_OFFERED, ["listening", "scared", "thinking"]);
+    fn two_body_gestures_are_left_out_of_the_prompt_on_purpose() {
+        assert_eq!(NOT_OFFERED, ["listening", "scared"]);
         for name in NOT_OFFERED {
             assert!(pai_body::clips::named(name).is_some(), "{name} is a clip");
             assert!(gesture_said(name).is_some(), "{name} keeps its saying");
@@ -17094,15 +17093,18 @@ light = { colour = "green", level = 3, for = "20s" }
         }
     }
 
-    /// Every gesture pai-skills plays for a skill (the body's clips but
-    /// `idle`) has a saying, one a step; a name the body hasn't, `idle`, or
+    /// Every gesture pai-skills plays for a skill (the body's clips
+    /// that an act plays) has a saying, one a step; a name the body hasn't, `idle`, or
     /// a table of clips is refused.
     #[test]
     fn every_gesture_of_the_body_is_said_and_no_other() {
         let clips: Vec<&str> = pai_body::clips::ALL
             .iter()
             .map(|clip| clip.name)
-            .filter(|name| *name != "idle")
+            .filter(|name| {
+                let mut acts = pai_body::v1_moves::NAMES.iter();
+                *name != "idle" && acts.any(|(_, clip)| clip == name)
+            })
             .collect();
         for name in &clips {
             assert!(gesture_said(name).is_some(), "{name} has no saying");
@@ -17131,7 +17133,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 format!("When someone comes to the desk, it {saying}. It starts on its own.")
             );
         }
-        for refused in ["moonwalk", "idle", "dip", "tilt_left", "Nod"] {
+        for refused in ["moonwalk", "idle", "thinking", "dip", "tilt_left", "Nod"] {
             match said(refused) {
                 Err(Refused(why, Some(lines))) => {
                     assert_eq!(why, UNSAID);
