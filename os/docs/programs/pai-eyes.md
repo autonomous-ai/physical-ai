@@ -60,7 +60,6 @@ From the hardware: the camera.
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
-| `humans/seems` | – | no program |
 | `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
@@ -82,7 +81,6 @@ From the hardware: the camera.
 | `npu/activity` | `pai-npu` |
 | `npu/asd` | `pai-npu` |
 | `npu/body` | `pai-npu` |
-| `npu/expression` | `pai-npu` |
 | `npu/look` | `pai-npu` |
 
 ## Its code and tests
@@ -101,8 +99,6 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 Look at these first. This is a reading of the code, not a ruling:
 
-- `FOCUS_US`, 30 s, and `TIRED_US`, 60 s (`friend.rs`): how long the signs must
-  last before a person is called focused or tired.
 - `CUE_SPEAKING_S`, 10 s of `CUE_WINDOW_US`, 20 s (`doing_now.rs`): how much
   speaking counts as "on a call".
 - `REGULAR_FROM`, 2.0, and `CLOSE_FROM`, 8.0 (`who.rs`): when a known person
