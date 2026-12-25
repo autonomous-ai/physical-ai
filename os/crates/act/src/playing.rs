@@ -23,6 +23,8 @@ pub(crate) struct Playing {
     /// One of its asks was done, or the body said that a move of its own plays: something of it was seen,
     /// however that move ended.
     did_some: bool,
+    /// The move its script was told of last, as the body began to play it.
+    begun: Option<String>,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
     /// Its moves that wait for the end of the body's look to someone who called, in the order asked.
@@ -212,6 +214,7 @@ impl Act {
                     undone: Vec::new(),
                     ends: Vec::new(),
                     did_some: false,
+                    begun: None,
                     let_go: false,
                     waits: Vec::new(),
                     with: Vec::new(),
@@ -241,8 +244,12 @@ impl Act {
             self.turns.moves_on(&id, now_us);
         }
         let plays = gate.head_plays.as_ref();
-        if playing.moves().any(|id| plays == Some(id)) {
+        let plays = playing.moves().find(|id| plays == Some(id)).cloned();
+        if plays.is_some() && plays != playing.begun {
             playing.did_some = true;
+            let name = plays.as_deref().map(|id| playing.name_of(id));
+            playing.script.begins(&name.unwrap_or_default());
+            playing.begun = plays;
         }
         let has = self.turns.has_head(&id);
         if !has
@@ -1177,6 +1184,43 @@ mod tests {
         assert_eq!(lamp.moves(), 0, "stopped");
         let moves = lamp.ended.iter().filter(|end| end.what == "move.nod");
         assert_eq!(moves.count(), 1, "its move has one end");
+    }
+
+    /// The body takes a move and first ends what it was at: the script hears when its move begins, once, and
+    /// what it times by that move goes from there.
+    #[test]
+    fn a_script_hears_when_the_body_begins_its_move() {
+        let script = r#"
+            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            read said; case "$said" in *begins*one*|*one*begins*) ;; *) echo '{"failed": "no begin"}'; exit;; esac
+            echo '{"id": "light", "action": {"kind": "light", "what": "red"}}'
+            read end; case "$end" in *one*did*) ;; *) echo '{"failed": "told twice"}'; exit;; esac
+            echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("g1", script);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        let plays = |lamp: &mut Lamp, what: Option<String>| {
+            let now = pai_ipc::monotonic_us();
+            lamp.act.plays_at = Some((now, what));
+            lamp.turn_at(now);
+        };
+        for _ in 0..20 {
+            plays(&mut lamp, Some("somebody-elses".into()));
+        }
+        assert!(lamp.lit.is_empty(), "before its move plays");
+        let its = lamp.move_id(0);
+        let from = Instant::now();
+        while lamp.lit.is_empty() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never told");
+            plays(&mut lamp, Some(its.clone()));
+        }
+        for _ in 0..20 {
+            plays(&mut lamp, Some(its.clone()));
+        }
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
     }
 
     /// A move that played and came up short was seen, so an act whose next one is dropped was cut. One the
