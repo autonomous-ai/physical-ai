@@ -335,7 +335,7 @@ const MOST_WORK: usize = 200;
 const THEM: &str = "them";
 const SOMEBODY: &str = "somebody";
 /// What a stop that was sent comes back with when no answer came in time.
-const UNSURE: [&str; 3] = ["uncertain", "unavailable", "timeout"];
+const UNSURE: [&str; 4] = ["uncertain", "unavailable", "timeout", "timed_out"];
 
 /// `once` tried with the time left before `until`, and again, as the voice's `ask_until_sure`,
 /// while pai-tasks answers one of [`ASK_AGAIN`] and more than [`AGAIN_AFTER`] is left after the
@@ -613,9 +613,18 @@ mod tests {
             "stop" => Err("uncertain"),
             _ => works(what, id, ["working", "idle", "idle"]),
         });
-        let not = Work::new(slow.bus.clone()).stop(&ask("s-2", "l-2"), Which::Only);
-        let not = not.unwrap_err();
-        assert_eq!((not.why.as_str(), not.sent), ("unconfirmed", true));
+        // The same from an agent that answers only once the ask has given up.
+        let late = Agent::new("late", |what, id| {
+            if what == "stop" {
+                std::thread::sleep(TASK_LIMIT);
+            }
+            works(what, id, ["working", "idle", "idle"])
+        });
+        for agent in [&slow, &late] {
+            let not = Work::new(agent.bus.clone()).stop(&ask("s-2", "l-2"), Which::Only);
+            let not = not.unwrap_err();
+            assert_eq!((not.why.as_str(), not.sent), ("unconfirmed", true));
+        }
     }
 
     /// An offer starts nothing. A start names it by its ask, with the yes's own line, and goes under
