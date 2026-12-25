@@ -1856,6 +1856,8 @@ fn a_disk_too_full_for_a_second_copy_is_refused_before_anything_is_written() {
         matches!(&outcome, Outcome::Refused(why) if why.starts_with("the disk has 256 MB free")),
         "{outcome:?}"
     );
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.detail.as_deref(), Some("disk_full"));
     assert_eq!(lamp.lamp_files(), before);
     assert!(lamp.calls().is_empty());
 }
@@ -4387,33 +4389,36 @@ fn a_level_16_climb_cannot_open_the_first_product_switch() {
     }
 }
 
-/// R12e (#12192, c7987985849): a lamp already on 23970's level-17 updater
-/// (lamp-bde1's case) climbs to a renamed build's own updater before
-/// anything else, as a level-16 lamp does, and switches no part on the way:
-/// so it takes #12550's fixes without waiting for a product switch.
+/// R12e (#12192, c7987985849): a lamp already on an older level's updater
+/// (lamp-bde1's case, on 23970's 17; 18 and 19 the same) climbs to a renamed
+/// build's own updater before anything else, as a level-16 lamp does, and
+/// switches no part on the way: so it takes that updater's fixes without
+/// waiting for a product switch. 20 is the hardware parts' level (#12862).
 #[test]
-fn a_level_17_lamp_climbs_to_the_renamed_builds_updater_first() {
-    let mut lamp = Lamp::installed_switching_itself();
-    let units = lamp.root.join("etc/systemd/system");
-    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
-    lamp.config.updater = 17;
-    let old = lamp.own_build();
-    let parts = parts_files(&lamp);
-    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    assert_eq!(build.min_updater, Some(18));
-    let new = sha("lamp-update 2");
-    assert_eq!(
-        lamp.round(),
-        Outcome::Climbs {
-            sequence: 2,
-            needed: 18,
-            from: old,
-            to: new
-        },
-        "{:?}",
-        lamp.said
-    );
-    assert_eq!(parts_files(&lamp), parts);
+fn a_level_17_to_19_lamp_climbs_to_the_renamed_builds_updater_first() {
+    for level in [17, 18, 19] {
+        let mut lamp = Lamp::installed_switching_itself();
+        let units = lamp.root.join("etc/systemd/system");
+        fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+        lamp.config.updater = level;
+        let old = lamp.own_build();
+        let parts = parts_files(&lamp);
+        let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+        assert_eq!(build.min_updater, Some(20));
+        let new = sha("lamp-update 2");
+        assert_eq!(
+            lamp.round(),
+            Outcome::Climbs {
+                sequence: 2,
+                needed: 20,
+                from: old,
+                to: new
+            },
+            "{:?}",
+            lamp.said
+        );
+        assert_eq!(parts_files(&lamp), parts);
+    }
 }
 
 /// Build 24132 on every 21233 start (#12192 c7950958280): a new updater
@@ -5757,6 +5762,7 @@ fn the_round_rejects_a_done_matching_a_rewritten_request_instead_of_its_own_requ
                 sequence,
                 image: false,
                 image_journal: false,
+                parts: Vec::new(),
             };
             let done = apply::Done {
                 version: apply::VERSION,
@@ -6176,7 +6182,16 @@ fn publish_image(lamp: &mut Lamp, sequence: u64, image: Vec<ImageFile>) {
         ],
         &[],
     );
-    manifest.min_updater = Some(manifest::IMAGE_UPDATER);
+    manifest.min_updater = Some(
+        if image
+            .iter()
+            .any(|file| pai_update::image::is_part(&file.variant))
+        {
+            manifest::PARTS_UPDATER
+        } else {
+            manifest::IMAGE_UPDATER
+        },
+    );
     manifest.image = image;
     let bytes = serde_json::to_vec(&manifest).unwrap();
     let envelope = manifest::seal(&bytes, &lamp.key).unwrap();
@@ -6284,6 +6299,109 @@ fn asound_waits_for_a_quiet_moment_within_the_bound_and_then_for_the_next_round(
             .iter()
             .any(|call| call == "restart lamp-voice.service")
     );
+}
+
+/// #12862: a build carrying a part's files reads which parts the lamp
+/// has, records them, and writes the part's file over the variant's. A part
+/// once recorded stays when a later read finds nothing; a lamp without one
+/// gets the variant's file and records none.
+#[test]
+fn a_part_the_lamp_has_is_recorded_its_file_written_and_it_stays() {
+    for hat in [false, true] {
+        let (mut lamp, _) = lamp_with_image();
+        let record = lamp.root.join("var/lib/lamp-test/factory.env");
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        if hat {
+            fs::write(&record, "HAT=v2 (PL4 wired, PL5 wired)\n").unwrap();
+        }
+        let build = |lamp: &mut Lamp, sequence: u64| {
+            let shipped = ["journal 1", "journal 2", "journal 3"];
+            publish_image(
+                lamp,
+                sequence,
+                vec![
+                    image_file(JOURNAL, &format!("journal {sequence}"), &shipped),
+                    ImageFile {
+                        variant: "hat-v2".into(),
+                        ..image_file(JOURNAL, &format!("journal hat {sequence}"), &["journal 1"])
+                    },
+                ],
+            )
+        };
+        let (want, parts) = if hat {
+            ("journal hat", serde_json::json!(["hat-v2"]))
+        } else {
+            ("journal", serde_json::Value::Null)
+        };
+        build(&mut lamp, 2);
+        assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+        assert_eq!(lamp.read(JOURNAL), format!("{want} 2"));
+        assert_eq!(lamp.state()["parts"], parts);
+        // The record gone: the part is kept, and its file still written.
+        fs::remove_file(&record).ok();
+        build(&mut lamp, 3);
+        assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+        assert_eq!(lamp.read(JOURNAL), format!("{want} 3"));
+        assert_eq!(lamp.state()["parts"], parts);
+    }
+}
+
+/// #12862, R16b: with `LAMP_UPDATE_IMAGE` off a build carrying a part's
+/// files has a lamp with that part write them, and nothing else of the
+/// image; a v1 lamp writes none of them, records no part and says nothing
+/// of them.
+#[test]
+fn with_image_off_a_lamp_writes_its_parts_files_and_a_v1_lamp_none() {
+    for hat in [false, true] {
+        let (mut lamp, ran) = lamp_with_image();
+        lamp.config.image = false;
+        let record = lamp.root.join("var/lib/lamp-test/factory.env");
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        if hat {
+            fs::write(&record, "HAT=v2 (PL4 wired, PL5 wired)\n").unwrap();
+        }
+        publish_image(
+            &mut lamp,
+            2,
+            vec![ImageFile {
+                variant: "hat-v2".into(),
+                ..image_file(SPEAKER, "speaker hat 2", &["speaker 1"])
+            }],
+        );
+        let outcome = lamp.round();
+        assert!(
+            matches!(outcome, Outcome::Switched(2) | Outcome::UpToDate(2)),
+            "{outcome:?} {:?}",
+            lamp.said
+        );
+        let speaker = if hat { "speaker hat 2" } else { "speaker 1" };
+        assert_eq!(lamp.read(SPEAKER), speaker);
+        assert_eq!(lamp.read(ASOUND), "asound 1");
+        assert_eq!(
+            lamp.state()["parts"],
+            if hat {
+                serde_json::json!(["hat-v2"])
+            } else {
+                serde_json::Value::Null
+            }
+        );
+        assert!(
+            !lamp.said.iter().any(|line| line.contains("image files")),
+            "{:?}",
+            lamp.said
+        );
+        assert!(
+            !lamp
+                .calls()
+                .iter()
+                .any(|call| call == "restart lamp-voice.service"),
+            "{:?}",
+            lamp.calls()
+        );
+        if !hat {
+            assert!(ran.borrow().is_empty(), "{:?}", ran.borrow());
+        }
+    }
 }
 
 #[test]

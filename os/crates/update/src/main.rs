@@ -40,7 +40,7 @@ lamp-update sdk-refresh
 lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
-                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR | --journal-image DIR]
+                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR | --journal-image DIR] [--parts-image DIR]
 lamp-update sign --key-file PRIVATE --manifest FILE --out FILE
 lamp-update public-key --key-file PRIVATE
 lamp-update --help
@@ -156,6 +156,9 @@ manifest  writes DIR/manifest.json for the binaries in --binaries, the units of
           variant's override), each listed in --deploy's image/shipped.json, are
           carried, and N is then at least 4.
           --journal-image DIR: carry only the journal files for each variant.
+          --parts-image DIR: carry each hardware part's own files of DIR (robots/lamp's
+          overrides/<part>, each listed in --deploy's image/parts.json), which a lamp
+          with that part writes with the image switch off too; N is then at least 20.
 sign      writes the signed envelope (lampos-manifest.json) for a manifest, with a
           private key: an unencrypted PKCS#8 Ed25519 key in base64.
 product-skills writes into --out the skill folders a lamp gets from --skills
@@ -422,13 +425,18 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
             "settings",
             "image",
             "journal-image",
+            "parts-image",
         ],
     )?;
     let journal = options.get("journal-image");
     if journal.is_some() && options.contains_key("image") {
         return Err("choose either --image or --journal-image".into());
     }
-    let image = match options.get("image").or(journal) {
+    let parts_alone = options.get("parts-image");
+    if parts_alone.is_some() && options.contains_key("image") {
+        return Err("--image carries the parts' files already: leave out --parts-image".into());
+    }
+    let mut image = match options.get("image").or(journal) {
         None => Vec::new(),
         Some(lamp) => {
             let deploy = Path::new(wanted(options, "deploy")?);
@@ -438,6 +446,18 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
                 .map_err(|error| format!("{}: {error}", shipped_path.display()))?;
             let mut files = pai_update::image::from_tree(Path::new(lamp), &shipped)
                 .map_err(|error| format!("{lamp}: {error}"))?;
+            if journal.is_none() {
+                // Each hardware part's own files (#12862), after the
+                // variants': a lamp with no part is given its variant's.
+                let parts_path = deploy.join("image/parts.json");
+                let parts = std::fs::read_to_string(&parts_path)
+                    .and_then(|text| pai_update::image::parts_from(&text))
+                    .map_err(|error| format!("{}: {error}", parts_path.display()))?;
+                files.extend(
+                    pai_update::image::parts_from_tree(Path::new(lamp), &parts)
+                        .map_err(|error| format!("{lamp}: {error}"))?,
+                );
+            }
             if journal.is_some() {
                 let paths = pai_update::manifest::JOURNAL_FILES;
                 files.retain(|file| paths.contains(&file.path.as_str()));
@@ -450,6 +470,18 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
             files
         }
     };
+    // The hardware parts' own files alone (#12862, R16b): a lamp writes
+    // those of its parts with the image switch off (image::carried_alone).
+    if let Some(lamp) = parts_alone {
+        let parts_path = Path::new(wanted(options, "deploy")?).join("image/parts.json");
+        let parts = std::fs::read_to_string(&parts_path)
+            .and_then(|text| pai_update::image::parts_from(&text))
+            .map_err(|error| format!("{}: {error}", parts_path.display()))?;
+        image.extend(
+            pai_update::image::parts_from_tree(Path::new(lamp), &parts)
+                .map_err(|error| format!("{lamp}: {error}"))?,
+        );
+    }
     // With the settings, setup's reset plan, in its own field (#806), and
     // the Skills Store's key when the repository has one (#3692).
     let deploy = Path::new(wanted(options, "deploy")?);
@@ -950,6 +982,7 @@ fn seconds(
 /// deferred ends `refused` for that build, its reason the step it reached
 /// ([`pai_update::migration::job::Said`]), never the deferral's text.
 fn tell_migration(
+    records: &std::path::Path,
     telling: &mut pai_update::status::Telling,
     tried: Result<(), String>,
     said: pai_update::migration::job::Said,
@@ -970,6 +1003,7 @@ fn tell_migration(
                 None,
             );
             result.sequence = said.build.map(|build| build.sequence);
+            pai_update::status::step_up_held(records, &mut result);
             telling.finish(&refused, result);
         }
     }
@@ -1498,7 +1532,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 pai_update::records::unix_ms(),
             );
         } else if let (Some(tried), Some(telling)) = (tried, migration_telling.as_mut()) {
-            tell_migration(telling, tried, said);
+            tell_migration(&config.on(&config.records), telling, tried, said);
         }
         eprintln!("lamp-update: {outcome}");
         // A namespace restart midway through the job must observe the
@@ -2532,5 +2566,111 @@ mod own_unit_line_tests {
             .to_str()
             .unwrap();
         assert!(!writable(&effective, openclaw_config), "{openclaw_config}");
+    }
+}
+
+#[cfg(test)]
+mod migration_detail_tests {
+    use super::*;
+    use pai_update::records::{Build, Records, State};
+
+    /// What `update/status` says after one deferred try on a lamp on 20540,
+    /// told of 25181 and deferred at switching for `why`; `held`: the records
+    /// hold 21233 as put back because a part was unwell.
+    fn deferred(why: &str, held: bool) -> pai_msgs::UpdateStatus {
+        let records = tempfile::tempdir().unwrap();
+        let bus_root = tempfile::tempdir().unwrap();
+        let refused = held.then(|| {
+            serde_json::from_value(serde_json::json!({
+                "sequence": 21233,
+                "commit": "c".repeat(40),
+                "why": "a part was not well",
+                "at_unix_ms": 1,
+                "kind": "part_unwell",
+            }))
+            .unwrap()
+        });
+        Records::new(records.path().to_owned())
+            .save_state(&State {
+                installed: Some(Build {
+                    sequence: 20540,
+                    commit: "a".repeat(40),
+                }),
+                refused: refused.into_iter().collect(),
+                ..State::default()
+            })
+            .unwrap();
+        let mut telling = pai_update::status::Telling::start(
+            bus_root.path(),
+            records.path(),
+            false,
+            None,
+            &mut |_| {},
+        );
+        let said = pai_update::migration::job::Said {
+            phase: Some("switching"),
+            build: Some(Build {
+                sequence: 25181,
+                commit: "b".repeat(40),
+            }),
+            ..Default::default()
+        };
+        tell_migration(records.path(), &mut telling, Err(why.into()), said);
+        pai_bus::Bus::new(bus_root.path())
+            .unwrap()
+            .latest(pai_msgs::UpdateStatus::TOPIC)
+            .unwrap()
+            .unwrap()
+            .parse::<pai_msgs::UpdateStatus>()
+            .unwrap()
+    }
+
+    /// The journal of a lamp on 20540 whose step to 21233 was put back
+    /// because a part is unwell (`automatic migration deferred: {why}`), in
+    /// order: the failed step is said as `part_unwell` about 21233, and the
+    /// setup walk's own deferral keeps its own name.
+    #[test]
+    fn a_20540_lamp_whose_step_up_has_a_part_unwell_says_so_about_21233() {
+        for (why, sequence, detail) in [
+            ("21233 did not finish healthy", Some(21233), "part_unwell"),
+            ("the setup walk is under way", Some(25181), "setup_walk"),
+            ("21233 previously refused", Some(21233), "part_unwell"),
+        ] {
+            let status = deferred(why, true);
+            assert_eq!(status.running.map(|b| b.sequence), Some(20540));
+            let last = status.last.unwrap();
+            assert_eq!(
+                (
+                    last.sequence,
+                    last.reason.as_deref(),
+                    last.detail.as_deref()
+                ),
+                (sequence, Some("switching"), Some(detail)),
+                "{why}"
+            );
+        }
+    }
+
+    /// Any other deferral is about the build the feed offers, and says a
+    /// fixed name, `other` for a reason with none, never the reason's text.
+    #[test]
+    fn a_deferred_migration_says_only_fixed_names() {
+        for (why, detail) in [
+            ("21233 did not finish healthy", "stepup_failed"),
+            (
+                "HAT v2 reset kit present; rename held for its handoff",
+                "hatv2_hold",
+            ),
+            ("/var/lib/x did something new", "other"),
+        ] {
+            let status = deferred(why, false);
+            let text = serde_json::to_string(&status).unwrap();
+            assert!(!text.contains(why), "{text}");
+            let last = status.last.unwrap();
+            assert_eq!(
+                (last.outcome.as_str(), last.sequence, last.detail.as_deref()),
+                ("refused", Some(25181), Some(detail))
+            );
+        }
     }
 }

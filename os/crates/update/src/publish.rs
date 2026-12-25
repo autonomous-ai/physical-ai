@@ -61,8 +61,10 @@ pub fn make(
 /// [`make`], with the product's `settings` carried too (#1680):
 /// `min_updater` is then at least [`manifest::SETTINGS_UPDATER`]; the
 /// image's own files (#1369, crate::image::from_tree), with it then at
-/// least [`manifest::IMAGE_UPDATER`]; and setup's reset plan (#806), with
-/// it then at least [`manifest::RESET_PLAN_UPDATER`].
+/// least [`manifest::IMAGE_UPDATER`], and [`manifest::PARTS_UPDATER`] with
+/// a hardware part's files (#12862, crate::image::parts_from_tree); and
+/// setup's reset plan (#806), with it then at least
+/// [`manifest::RESET_PLAN_UPDATER`].
 #[allow(clippy::too_many_arguments)]
 pub fn make_with(
     binaries: &Path,
@@ -92,6 +94,14 @@ pub fn make_with(
         min_updater
     } else {
         Some(min_updater.unwrap_or(1).max(manifest::IMAGE_UPDATER))
+    };
+    let min_updater = if image
+        .iter()
+        .any(|file| crate::image::is_part(&file.variant))
+    {
+        Some(min_updater.unwrap_or(1).max(manifest::PARTS_UPDATER))
+    } else {
+        min_updater
     };
     let mut min_updater = if reset_plan.is_none() {
         min_updater
@@ -917,7 +927,11 @@ mod tests {
         };
         let shipped =
             crate::image::shipped_from(include_str!("../../../deploy/image/shipped.json")).unwrap();
-        let image = crate::image::from_tree(&lamp, &shipped).unwrap();
+        let mut image = crate::image::from_tree(&lamp, &shipped).unwrap();
+        // With each hardware part's own files, as `manifest --image` adds.
+        let parts = crate::image::parts_from(crate::image::PARTS_SHIPPED).unwrap();
+        image.extend(crate::image::parts_from_tree(&lamp, &parts).unwrap());
+        assert!(image.iter().any(|file| file.variant == "hat-v2"));
         let commit = "d".repeat(40);
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make_with(
@@ -937,6 +951,7 @@ mod tests {
         .unwrap();
         assert_eq!(made.image, image);
         assert_eq!(made.min_updater, Some(crate::rollout::LEVEL));
+        const { assert!(manifest::PARTS_UPDATER <= crate::rollout::LEVEL) };
         let written = fs::read(out.join("manifest.json")).unwrap();
         assert!(
             written.len() < manifest::MOST_MANIFEST_BYTES,
@@ -947,6 +962,56 @@ mod tests {
         // An updater older than the field refuses it by min_updater, clearly.
         let too_old = manifest::too_old(&written, manifest::SETTINGS_UPDATER).unwrap();
         assert_eq!(too_old.needed, crate::rollout::LEVEL);
+    }
+
+    /// #12862, R16b: `manifest --parts-image` carries each part's own files
+    /// and nothing else of the image; the build asks updater 20, so a lamp
+    /// on 19 reads it as too new and climbs to the lamp-update it carries
+    /// before anything of it is written.
+    #[test]
+    fn the_parts_files_alone_ask_updater_20_so_a_lamp_on_19_climbs_first() {
+        let folder = tempfile::tempdir().unwrap();
+        let out = folder.path().join("out");
+        let deploy = folder.path().join("deploy");
+        fs::create_dir_all(&out).unwrap();
+        fs::create_dir_all(&deploy).unwrap();
+        fs::write(out.join("lamp-update"), b"update").unwrap();
+        // Renamed, as every release since the move: its image paths.
+        fs::write(out.join("pai-voice"), b"voice").unwrap();
+        let Some(lamp) = crate::repo_file::path("robots/lamp") else {
+            return;
+        };
+        let parts = crate::image::parts_from(crate::image::PARTS_SHIPPED).unwrap();
+        let image = crate::image::parts_from_tree(&lamp, &parts).unwrap();
+        assert!(!image.is_empty());
+        assert!(
+            image
+                .iter()
+                .all(|file| crate::image::is_part(&file.variant))
+        );
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let made = make_with(
+            &out,
+            &deploy,
+            &skills,
+            "lamp-voice",
+            10,
+            &"e".repeat(40),
+            "https://channel.test/build-10/",
+            None,
+            Vec::new(),
+            Vec::new(),
+            image.clone(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(made.image, image);
+        assert_eq!(made.min_updater, Some(manifest::PARTS_UPDATER));
+        let written = fs::read(out.join("manifest.json")).unwrap();
+        let too_old = manifest::too_old(&written, manifest::PARTS_UPDATER - 1).unwrap();
+        assert_eq!(too_old.needed, manifest::PARTS_UPDATER);
+        assert_eq!(too_old.carried.unwrap().name, "lamp-update");
+        assert!(manifest::too_old(&written, manifest::PARTS_UPDATER).is_none());
     }
 
     /// Every unit a build carries for a dev lamp by name (`deploy/lamp-*/`
