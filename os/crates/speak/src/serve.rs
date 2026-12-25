@@ -8,15 +8,15 @@ use crate::{
     voices::{Made, Making, News, runtime},
 };
 use pai_bus::{
-    Bus, Message, Publisher, Subscriber, Writer,
+    Bus, Message, Notice, Publisher, Subscriber, Writer,
     action::{Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, Diagnostic, GateHold, GateStop, HearingTurn, Level,
-    PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Voice, VoicePhrase, VoiceState,
-    Went,
+    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateStop,
+    HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
+    SpeakerPlayed, TurnState, Voice, VoicePhrase, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -56,6 +56,7 @@ pub struct Doors {
     pub stops: Subscriber,
     pub hold: Subscriber,
     pub turns: Subscriber,
+    pub verdicts: Subscriber,
 }
 
 impl Doors {
@@ -77,6 +78,12 @@ impl Doors {
             )?,
             hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
+            verdicts: bus.subscribe_from(
+                CallVerdict::TOPIC,
+                NAME,
+                CallVerdict::TYPE,
+                CallVerdict::WRITERS,
+            )?,
         })
     }
 }
@@ -111,11 +118,20 @@ pub struct Serve {
     state: Publisher,
     /// The state told last, and when.
     told: Option<(Voice, u64)>,
+    bus: Bus,
+    /// Until when the newest hold and the newest turn stand, if nobody says them again.
+    hold_until: Option<u64>,
+    turn_until: Option<u64>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
 }
 
 /// The messages that wait on `subscriber`.
+/// The end of what holds for `long` from now.
+fn lasts(long: Duration) -> u64 {
+    monotonic_us() + long.as_micros() as u64
+}
+
 fn waiting(subscriber: &mut Subscriber) -> impl Iterator<Item = Message> + '_ {
     std::iter::from_fn(|| subscriber.recv(Duration::ZERO).ok().flatten())
 }
@@ -144,6 +160,9 @@ impl Serve {
             lines: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), NAME)?,
             state: bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), NAME)?,
             told: None,
+            bus: bus.clone(),
+            hold_until: None,
+            turn_until: None,
             passed: None,
             recordings: Vec::new(),
         })
@@ -174,7 +193,13 @@ impl Serve {
         let most = if self.open.is_empty() { REST } else { STEP };
         let doors = &self.doors;
         ready_or(
-            [&doors.played, &doors.stops, &doors.hold, &doors.turns],
+            [
+                &doors.played,
+                &doors.stops,
+                &doors.hold,
+                &doors.turns,
+                &doors.verdicts,
+            ],
             Some(doors.goals.goal_fd()),
             most,
         )?;
@@ -183,19 +208,8 @@ impl Serve {
                 self.desk.stop(&stop);
             }
         }
-        // A gate that says nothing any more holds nothing.
-        let hold = self.doors.hold.recv(Duration::ZERO)?;
-        if let Some(message) = hold {
-            let hold = message.parse::<GateHold>().ok();
-            self.desk
-                .hold(hold.filter(|hold| !message.expired && hold.check().is_ok()));
-        }
-        // A turn that nobody renews is over.
-        if let Some(message) = self.doors.turns.recv(Duration::ZERO)? {
-            let turn = message.parse::<HearingTurn>().ok();
-            let turn = turn.filter(|turn| !message.expired && turn.check().is_ok());
-            self.desk.talks(turn);
-        }
+        self.holds();
+        self.hears();
         self.asked()?;
         for News { ask, nth, made } in self.news.1.try_iter() {
             let Some(talk) = self.desk.words(&ask) else {
@@ -398,6 +412,49 @@ impl Serve {
         Ok(())
     }
 
+    /// What the gate holds. One that says nothing any more holds nothing.
+    fn holds(&mut self) {
+        for message in waiting(&mut self.doors.hold) {
+            let hold = message.parse::<GateHold>().ok();
+            if let Some(hold) = hold.filter(|hold| hold.check().is_ok()) {
+                self.hold_until = Some(lasts(GateHold::LASTS));
+                self.desk.hold(Some(hold));
+            }
+        }
+        if self
+            .hold_until
+            .take_if(|by| *by <= monotonic_us())
+            .is_some()
+        {
+            self.desk.hold(None);
+        }
+    }
+
+    /// Who talks, and to whom. A turn that nobody renews is over, and nobody hears where no hearing is.
+    fn hears(&mut self) {
+        for message in waiting(&mut self.doors.turns) {
+            let turn = message.parse::<HearingTurn>().ok();
+            if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
+                let open = turn.state != TurnState::Ended;
+                self.turn_until = open.then(|| lasts(HearingTurn::LASTS));
+                self.desk.talks(Some(turn));
+            }
+        }
+        let lapsed = self
+            .turn_until
+            .take_if(|by| *by <= monotonic_us())
+            .is_some();
+        if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
+            self.desk.talks(None);
+        }
+        for message in waiting(&mut self.doors.verdicts) {
+            let verdict = message.parse::<CallVerdict>().ok();
+            if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
+                self.desk.judged(&verdict);
+            }
+        }
+    }
+
     /// Whether it speaks: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
@@ -411,6 +468,9 @@ impl Serve {
         };
         if self.told.is_none_or(again) {
             self.told = Some((state, now_us));
+            // The mind shows itself on this topic also while it has nothing to say.
+            let minds = self.bus.publishers(MindDecision::TOPIC)?;
+            self.desk.is_judged(!minds.is_empty());
             self.state.publish_json(now_us, &VoiceState { state })?;
         }
         Ok(())
