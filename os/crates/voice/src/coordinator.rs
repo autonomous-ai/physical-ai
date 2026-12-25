@@ -7203,12 +7203,8 @@ fn conversation_with_gate_inner(
             }
         }
         // The unplug authority lost, or the say's asker cancelled it on its
-        // own connection: only the turn that ticket rides on is cut.
-        if let Some(why) = reply
-            .as_ref()
-            .and_then(|current| current.say.as_ref())
-            .and_then(|ticket| ticket.cut_why(monotonic_us()))
-        {
+        // own connection, or a talk was taken back: only the turn that says it is cut.
+        if let Some(why) = asker_cut(reply.as_ref(), &phrases) {
             cancel_reply(owner, reply, trace, why)?;
             provider_queue.clear();
             speaker_pending = None;
@@ -7583,12 +7579,8 @@ fn conversation_with_gate_inner(
                         last_publish = monotonic_us();
                     }
                     // The unplug authority lost, or the say's asker cancelled it on its
-                    // own connection: only the turn that ticket rides on is cut.
-                    if let Some(why) = reply
-                        .as_ref()
-                        .and_then(|current| current.say.as_ref())
-                        .and_then(|ticket| ticket.cut_why(monotonic_us()))
-                    {
+                    // own connection, or a talk was taken back: only the turn that says it is cut.
+                    if let Some(why) = asker_cut(reply.as_ref(), &phrases) {
                         cancel_reply(owner, reply, trace, why)?;
                         provider_queue.clear();
                         speaker_pending = None;
@@ -9984,12 +9976,8 @@ fn conversation_with_gate_inner(
             )?;
         }
         // The unplug authority lost, or the say's asker cancelled it on its
-        // own connection: only the turn that ticket rides on is cut.
-        if let Some(why) = reply
-            .as_ref()
-            .and_then(|current| current.say.as_ref())
-            .and_then(|ticket| ticket.cut_why(monotonic_us()))
-        {
+        // own connection, or a talk was taken back: only the turn that says it is cut.
+        if let Some(why) = asker_cut(reply.as_ref(), &phrases) {
             cancel_reply(owner, reply, trace, why)?;
             provider_queue.clear();
             speaker_pending = None;
@@ -14224,6 +14212,20 @@ fn heard_of(current: &Reply) -> crate::said_as_heard::HeardOfCut {
             _ => current.handed,
         },
     }
+}
+
+/// Why the turn in hand is cut for its asker: what its ticket says ([`crate::say::Ticket::cut_why`]),
+/// or, for a talk that answers a line and so has none, that its asker took it back.
+fn asker_cut(reply: Option<&Reply>, phrases: &crate::phrases::Phrases) -> Option<&'static str> {
+    let current = reply?;
+    let ticket = current.say.as_ref();
+    ticket
+        .and_then(|ticket| ticket.cut_why(monotonic_us()))
+        .or_else(|| {
+            phrases
+                .asker_stopped(current.owner.turn())
+                .then_some(crate::say::ASKER_STOPPED)
+        })
 }
 
 /// What was not said whole of the mind's own line `reply`, as a newer line
@@ -18635,6 +18637,32 @@ mod tests {
                 .check(now(), old_permit, OutputKind::Speech)
                 .is_err()
         );
+    }
+
+    /// A talk that answers a line rides on no ticket: the turn that says it is cut once its asker
+    /// took it back, and no other turn.
+    #[test]
+    fn a_turn_is_cut_for_the_talk_its_asker_took_back() {
+        let (_owner, current, _permit) = active_reply();
+        let turn = current.owner.turn();
+        let phrases = crate::phrases::Phrases::default();
+        phrases.talk_opened("h-1", false, Some("a-1"));
+        phrases.observe(&crate::provider_worker::ProviderOutput::Answering {
+            request: turn,
+            of: "h-1".into(),
+        });
+        assert_eq!(asker_cut(Some(&current), &phrases), None);
+        phrases.take_back("h-1");
+        assert_eq!(
+            asker_cut(Some(&current), &phrases),
+            Some(crate::say::ASKER_STOPPED)
+        );
+        assert_eq!(asker_cut(None, &phrases), None);
+        phrases.observe(&crate::provider_worker::ProviderOutput::Answering {
+            request: turn + 1,
+            of: "h-1".into(),
+        });
+        assert_eq!(asker_cut(Some(&current), &phrases), None);
     }
 
     #[test]
