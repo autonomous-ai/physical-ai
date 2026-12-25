@@ -11456,10 +11456,10 @@ async fn the_memory_counts_requests() {
         };
         let of = |value: &Value| value.as_array().cloned().unwrap_or_default();
         let person = &house["person"];
-        let senses = House {
+        let house_with = |first: Found| House {
             known,
             time: crate::time::told(&zone, now),
-            first: told([of(&house["entries"]), of(&case["more"])].concat()),
+            first,
             back: told(of(&case["found"])),
             told: Remembered {
                 week: Some(MemoryWeek {
@@ -11491,6 +11491,7 @@ async fn the_memory_counts_requests() {
                 }),
             },
         };
+        let first = told([of(&house["entries"]), of(&case["more"])].concat());
         // The second round's words, as the program gives them back.
         let args = match case["calls"].as_str() {
             Some(name @ RECALL) => Some((name, json!({"words": "x"}))),
@@ -11502,12 +11503,26 @@ async fn the_memory_counts_requests() {
             Some((name, args)) => vec![Turn::says(&[]).calling(name, args), Turn::says(&["Yes."])],
             None => vec![Turn::says(&["Yes."])],
         };
+        // The same line without the found lines, for the side that has to ask for them.
+        let bare = Arc::new(Whole(
+            Scripted::new(vec![Turn::says(&["Yes."])]),
+            Mutex::default(),
+        ));
+        let kept = Arc::new(Kept::default());
+        let without = Arc::new(house_with(Found::default()));
+        let mind = Mind::new(bare.clone(), without, kept, Arc::new(Stage::default()));
+        hear(&mind, from("7", case["words"].as_str().unwrap())).await;
         let model = Arc::new(Whole(Scripted::new(turns), Mutex::default()));
         let stage = Stage::default()
             .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 90})))
             .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 2})));
         let kept = Arc::new(Kept::default());
-        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Arc::new(stage));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(house_with(first.clone())),
+            kept,
+            Arc::new(stage),
+        );
         hear(&mind, from("7", case["words"].as_str().unwrap())).await;
         let asked = model.1.lock().unwrap().clone();
         let own = json!(asked[0].tools);
@@ -11515,6 +11530,8 @@ async fn the_memory_counts_requests() {
         tools = own;
         let mut one = case.clone();
         one["messages"] = json!(asked[0].messages);
+        one["pages"] = json!(bare.1.lock().unwrap()[0].messages);
+        one["lines"] = json!(first.lines);
         one["result"] = match args_result(&asked) {
             Some(result) => result,
             None => Value::Null,

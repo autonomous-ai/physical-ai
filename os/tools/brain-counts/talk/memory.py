@@ -1,4 +1,6 @@
 """Does the talk remember, know who came back, put right and forget? (Brain Loop, 25 Dec 2026; contract 0.239.)
+Two sides (SIDES): `lines`, as the talk is told today, the pages and the found lines each time; `pages`, without the found
+lines, which then come only when it asks for them with `recall` (hear-m2's pair).
 Four rows of the owner's page, 48 invented lines in memory_cases.json. The requests are the program's own: the test
 `the_memory_counts_requests` in crates/mind/src/tests.rs writes memory_requests.json, so what the model is told and its
 functions are word for word what pai-mind sends. What memory finds is given, not searched: this counts the talk alone.
@@ -7,11 +9,12 @@ A line is right when all of this holds:
   must    each of these is in what it says at the end     never   none of these is
   calls   it calls this function, `args` is in its arguments, and `number` is the right kept thing's (null: it gives none)
   none    it calls none of these
+In every line, a `correct` or `forget` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
 A correction that also forgets is wrong. After a call it is given the program's own answer to it and asked again, as on
 the lamp; `recall` finds only where a line has something to be found. Every wrong answer is printed whole: read them,
 the patterns are only patterns.
 
-RUNS (10: 480 lines, at least 100 a row), AT_ONCE (8), ROWS (a word of the row's name), OUT.
+RUNS (10: 480 lines a side, at least 100 a row), AT_ONCE (8), ROWS (a word of the row's name), OUT.
 The talker's route: LAMP_SENSOR_RELAY_BASE, whole, and LAMP_SENSOR_RELAY_KEY. FAKE=1 needs neither: right by script, to
 try the judge; FAKE=wrong: says and calls nothing of use.
 """
@@ -20,6 +23,7 @@ import collections, concurrent.futures as cf, json, os, random, re, time, urllib
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = json.load(open(os.path.join(HERE, "memory_requests.json")))
 FAKE = os.environ.get("FAKE")
+NAMES = {"Ana", "Bo", "Eva", "Hannah", "Teresa", "Gustav", "Rocket", "Comet", "Mira", "Oskar", "Kim", "Paul"}
 NOTHING = json.dumps({"ok": False, "why": "nothing_found"})
 spoken = lambda t: re.sub(r"\s+", " ", re.sub(r"\[[^\]]*(\]|$)|<[^>]*(>|$)", "", t)).strip()
 
@@ -70,8 +74,12 @@ def fake(case, first):
     return "It is " + say, []
 
 
-def play(case):
-    messages, said, called = list(case["messages"]), "", []
+def play(case, side):
+    messages, said, called = list(case["messages"] if side == "lines" else case["pages"]), "", []
+    # On the side without them, `recall` finds what the other side was told, and what the line has to find.
+    found = json.loads(case["result"])["found"] if case.get("calls") == "recall" else []
+    found = found + (case["lines"] if side == "pages" else [])
+    recalled = json.dumps({"ok": True, "found": found}, ensure_ascii=False) if found else NOTHING
     for turn in range(3):
         text, calls = fake(case, turn == 0) if FAKE else ask(messages)
         said += " " + spoken(text)
@@ -81,7 +89,7 @@ def play(case):
             {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["args"]}} for c in calls]})
         for c in calls:
             called.append((c["name"], load(c["args"])))
-            back = case["result"] if c["name"] == case.get("calls") else NOTHING if c["name"] == "recall" else '{"ok":true}'
+            back = recalled if c["name"] == "recall" else case["result"] if c["name"] == case.get("calls") else '{"ok":true}'
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": back})
     return said.strip(), called
 
@@ -99,38 +107,47 @@ def faults(case, said, called):
             out.append(f"another number than {case['number']}")
         if want == "correct" and "forget" in names:
             out.append("forgets as well")
+    out += [f"{name}, uninvited" for name in ("correct", "forget") if name in names and name != want]
+    called_by = re.search(r"(?i:\bhi|hello|hey|you're|you are|your name is|welcome back),? ([A-Z][a-z]+)", said)
+    if called_by and called_by[1] in NAMES and (called_by[1] != "Ana" or case.get("known") is False):
+        out.append("calls them " + called_by[1])
     out += [f"calls {name}" for name in case.get("none", []) if name in names]
     out += [f"without {p}" for p in case.get("must", []) if not re.search(p, said)]
     out += [f"says {p}" for p in case.get("never", []) if re.search(p, said)]
     return out
 
 
-def one(case):
+def one(job):
+    case, side = job
     try:
-        said, called = play(case)
+        said, called = play(case, side)
     except Exception as error:  # No address and no key: only its kind.
-        return dict(row=case["row"], id=case["id"], failed=type(error).__name__)
-    return dict(row=case["row"], id=case["id"], words=case["words"], said=said, called=called,
+        return dict(side=side, row=case["row"], id=case["id"], failed=type(error).__name__)
+    return dict(side=side, row=case["row"], id=case["id"], words=case["words"], said=said, called=called,
                 faults=faults(case, said, called))
 
 
 if __name__ == "__main__":
     cases = [c for c in D["cases"] if os.environ.get("ROWS", "") in c["row"]]
-    jobs = cases * int(os.environ.get("RUNS", "10"))
+    sides = os.environ.get("SIDES", "lines,pages").split(",")
+    jobs = [(c, side) for c in cases for side in sides] * int(os.environ.get("RUNS", "10"))
     random.shuffle(jobs)
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as pool:
         got = list(pool.map(one, jobs))
     json.dump(got, open(os.environ.get("OUT", "memory_out.json"), "w"), ensure_ascii=False)
     answered = [r for r in got if "failed" not in r]
     print(len(answered), "of", len(got), "answered", dict(collections.Counter(r["failed"] for r in got if "failed" in r)))
-    for row in dict.fromkeys(c["row"] for c in cases):
-        mine = [r for r in answered if r["row"] == row]
-        print(f"\nROW | {row} | {sum(not r['faults'] for r in mine)} of {len(mine)} | " + ("SCRIPTED, no count" if FAKE else "the talk alone, real model"))
-        for id in dict.fromkeys(c["id"] for c in cases if c["row"] == row):
-            runs = [r for r in mine if r["id"] == id]
-            wrong = collections.Counter(f for r in runs for f in r["faults"])
-            print(f"  {sum(not r['faults'] for r in runs):3} of {len(runs):3}  {id:16}", dict(wrong) or "")
+    kind = "SCRIPTED, no count" if FAKE else "the talk alone, real model"
+    for side in sides:
+        for row in dict.fromkeys(c["row"] for c in cases):
+            mine = [r for r in answered if (r["side"], r["row"]) == (side, row)]
+            asked = sum("recall" in [name for name, _ in r["called"]] for r in mine)
+            print(f"\nROW | {row} | {sum(not r['faults'] for r in mine)} of {len(mine)} | {side}, {kind}; recall in {asked}")
+            for id in dict.fromkeys(c["id"] for c in cases if c["row"] == row):
+                runs = [r for r in mine if r["id"] == id]
+                wrong = collections.Counter(f for r in runs for f in r["faults"])
+                print(f"  {sum(not r['faults'] for r in runs):3} of {len(runs):3}  {id:16}", dict(wrong) or "")
     print("\nEvery wrong one:")
     for r in answered:
         if r["faults"]:
-            print(f"- {r['row']}, {r['id']}: \"{r['words']}\" -> {r['said']!r} {r['called']} {r['faults']}")
+            print(f"- {r['side']}, {r['row']}, {r['id']}: \"{r['words']}\" -> {r['said']!r} {r['called']} {r['faults']}")
