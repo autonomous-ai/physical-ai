@@ -2958,8 +2958,23 @@ mod tests {
                 &json!("l-1")
             )
         );
-        // When they asked, for a stop to end only what was asked before it.
+        // When they asked: a stop leaves the light that is theirs.
         assert_eq!(call.body["said_us"], 4);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // One in a line whose end nobody knows, as a written one's, is theirs too.
+        let written = ActRequest {
+            id: "c-2".into(),
+            at_us: 6,
+            asked_by: Some("l-2".into()),
+            ..request
+        };
+        let taken = act.weigh(&written, &gate, 8);
+        act.taken(&written, taken, 8);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], 6);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);
