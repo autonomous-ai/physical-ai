@@ -1295,7 +1295,7 @@ def first_minute_test():
     expect("first-hold-stop: no stop asked fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 
-    def mood_scene(felt_after_ms=300, drop_after_s=21, named="happy"):
+    def mood_scene(felt_after_ms=300, drop_after_s=1.8, named="happy"):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {"mood": named and named + ", big", "seeing": "someone came in"}})
@@ -1307,10 +1307,10 @@ def first_minute_test():
             r.add(at, "expression/state", {"mood": felt})
         r.world(140.0)
         return r.run("thought-mood")
-    expect("thought-mood: happy in 300 ms, ended by calm after 20 s, passes", mood_scene(), 0, "PASS calm-ends-it-after-20s")
+    expect("thought-mood: happy in 300 ms, ended by the next calm, passes", mood_scene(), 0, "PASS calm-ends-it")
     expect("thought-mood: happy 2 s late fails", mood_scene(felt_after_ms=2000), 1, "FAIL felt-within-1s")
-    expect("thought-mood: ended at once fails", mood_scene(drop_after_s=2), 1, "FAIL calm-ends-it-after-20s")
-    expect("thought-mood: never dropped fails", mood_scene(drop_after_s=None), 1, "FAIL calm-ends-it-after-20s")
+    expect("thought-mood: held on for 20 s past the calm fails", mood_scene(drop_after_s=21), 1, "FAIL calm-ends-it")
+    expect("thought-mood: never dropped fails", mood_scene(drop_after_s=None), 1, "FAIL calm-ends-it")
     expect("thought-mood: no feeling named doesn't make the case", mood_scene(named="calm"), 1, "FAIL named")
     expect("thought-mood: an old name doesn't make the case", mood_scene(named="glad"), 1, "FAIL named")
 

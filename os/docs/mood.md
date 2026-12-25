@@ -29,10 +29,9 @@ needs no model and no network once it is named.
 when its pace changes. A reader moves it on to its own now (`MoodBreath::phase_at`), so the
 head, the ring and the arm breathe as one with nothing said for each breath.
 
-**How long it lasts.** 90 s after it was last named (`FELT_HOLD_US`). Another takes its
-place only once it has stayed 5 s (`FELT_STAYS_US`), and `calm` ends it only once it has
-stayed 20 s (`CALM_WAITS_US`), since most steps say `calm`. Asked sooner, the answer is
-`too_soon` and nothing changes; `pai-act` puts that code in its journal.
+**How long it lasts.** 90 s after it was last named (`FELT_HOLD_US`). The next
+step that names another, or `calm`, ends it at once, so the lamp shows what its mind feels and no longer.
+The 90 s are for a mind that has stopped.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
 never leaves the lamp, and the numbers do, so `sad`, `scared`, `shy`, `sleepy`
@@ -67,9 +66,9 @@ pai-bus call expression/feel pai_msgs/ExpressionFeel '{"kind": "sad", "strength"
   name's own.
 - `{"kind": "calm"}` ends the feeling held at once.
 - It answers `{"ok": false, "code": …}`, and changes nothing, for a name (`no_such_feeling`)
-  or dials (`bad_dials`) that don't fit, and in the first 5 s of another feeling (`too_soon`).
-- It is held as a step's own is. The stream goes on, and a feeling it names takes
-  the test's place by the same rule. The test's is in no step, so the day's
+  or dials (`bad_dials`) that don't fit.
+- It is held as a step's own is. The stream goes on: a feeling it names takes
+  the test's place, and its `calm` doesn't end the test's. The test's is in no step, so the day's
   record has none of it.
 - Only `pai-act` and a person's own root shell (`Writer::by_hand`) may ask, and on
   the virtual lamp the developer's own processes.

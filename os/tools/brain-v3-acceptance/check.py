@@ -2663,10 +2663,8 @@ def scene_first_pause(messages, report, args, requests):
                  else "not speaking within 3 s of the go on")
 
 
-CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`held.rs`'s `CALM_WAITS_US`)
 # The names a step may answer, but `calm` (`pai_msgs::FeltKind::NAMED`).
 FEELINGS = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
-FELT_SLACK_US = 5_000_000   # a tick of the rule and a step's length
 
 
 def answer_of(step, label):
@@ -2704,7 +2702,7 @@ def feeling_of(step):
 
 def scene_thought_mood(messages, report, args, requests):
     """The feeling held (#12537, #12770, contract 0.175): a step naming `happy` puts it on `expression/state` within 1 s,
-    and the steps that say `calm` after it end it once it has shown for 20 s, not sooner."""
+    and the first step that says `calm` after it ends it."""
     named = [m for m in steps(messages) if feeling_of(m) in FEELINGS]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
@@ -2719,9 +2717,11 @@ def scene_thought_mood(messages, report, args, requests):
         return
     last = max(m.at_us for m in named if feeling_of(m) == feeling_of(first))
     gone = next((m for m in moods if m.at_us > felt.at_us and held(m) is None), None)
-    want = last + CALM_WAITS_US * args.speed
-    report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "calm-ends-it-after-20s",
-                 f"dropped {(gone.at_us - last) / 1e6:.0f} s after it was last named" if gone
+    calm = next((m for m in steps(messages) if m.at_us >= last and feeling_of(m) == "calm"), None)
+    if not need(report, [calm] if calm else [], "calmed", "a step that says `calm` after it"):
+        return
+    report.check(gone is not None and 0 <= gone.at_us - calm.at_us + ROUNDING_US <= 1_000_000 * args.speed + ROUNDING_US, "calm-ends-it",
+                 f"dropped {(gone.at_us - calm.at_us) / 1000:.0f} ms after the step that said calm" if gone
                  else f"still held at the end, {(messages[-1].at_us - last) / 1e6:.0f} s after it was last named")
 
 

@@ -12,12 +12,6 @@ use std::time::Duration;
 
 /// A feeling goes this long after the mind last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
-/// The least a feeling stays before another takes its place: time for its own move, whose longest
-/// is a wiggle of about four seconds. No longer, or joy waits behind a curious look.
-pub const FELT_STAYS_US: u64 = 5_000_000;
-/// A feeling stays at least this long before `calm` ends it: long enough for the people in the
-/// room to see it, since most steps say `calm`.
-pub const CALM_WAITS_US: u64 = 20_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: happy's are what a smile moved them
 /// by, and excited's gives the quickest breath. They leave the lamp and `felt` doesn't, so sad,
 /// scared, shy, sleepy and confused have calm's: no number may tell a program that someone
@@ -32,7 +26,6 @@ const CURIOUS: (f32, f32) = (0.45, 0.55);
 /// Why an ask was not taken.
 const NO_SUCH: &str = "no_such_feeling";
 const BAD_DIALS: &str = "bad_dials";
-const TOO_SOON: &str = "too_soon";
 
 /// The feeling and the lamp's one breath, on times it is given.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,11 +51,12 @@ impl Held {
     pub fn asked(&mut self, ask: &FeelAsk, now_us: u64) -> Result<Option<String>, &'static str> {
         let kind = FeelAsk::named(&ask.kind).ok_or(NO_SUCH)?;
         let taken = match (kind, &ask.id) {
-            (None, Some(_)) => self.calm(now_us).map(|()| None),
-            // A test's own waits for nothing.
-            (None, None) => {
-                self.felt = None;
-                Ok(None)
+            (None, id) => {
+                // The mind's calm ends what the mind feels: a test's own isn't its to end.
+                if id.is_none() || !self.of_a_test() {
+                    self.felt = None;
+                }
+                None
             }
             (Some(kind), id) => {
                 let dials = ask.dials.unwrap_or_else(|| kind.dials());
@@ -70,17 +64,21 @@ impl Held {
                 let step = id
                     .clone()
                     .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
-                self.named(kind, dials, ask.strength, step, id.is_none(), now_us)
-                    .map(Some)
+                Some(self.named(kind, dials, ask.strength, step, id.is_none(), now_us))
             }
         };
         self.pace(now_us);
-        taken
+        Ok(taken)
+    }
+
+    fn of_a_test(&self) -> bool {
+        let step = self.felt.as_ref().and_then(|felt| felt.step.as_deref());
+        step.is_some_and(|step| step.starts_with(FeelAsk::STEP))
     }
 
     /// Named again, a feeling goes on. Named stronger than it is, it begins anew at that; weaker, it
-    /// stays as it began: nothing is played twice for one feeling. A test's (`anew`) begins anew each
-    /// time, unless one has only just begun.
+    /// stays as it began: nothing is played twice for one feeling. Another takes its place at once.
+    /// A test's (`anew`) begins anew each time.
     fn named(
         &mut self,
         kind: FeltKind,
@@ -89,17 +87,15 @@ impl Held {
         step: String,
         anew: bool,
         now_us: u64,
-    ) -> Result<String, &'static str> {
+    ) -> String {
         let until_us = now_us.saturating_add(FELT_HOLD_US);
-        if let Some(felt) = &mut self.felt {
-            let same = felt.kind == kind && !anew;
-            if same && strength <= felt.strength {
-                felt.until_us = until_us;
-                return Ok(felt.step.clone().unwrap_or(step));
-            }
-            if !same && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
-                return Err(TOO_SOON);
-            }
+        if let Some(felt) = &mut self.felt
+            && felt.kind == kind
+            && !anew
+            && strength <= felt.strength
+        {
+            felt.until_us = until_us;
+            return felt.step.clone().unwrap_or(step);
         }
         self.felt = Some(Felt {
             kind,
@@ -109,18 +105,7 @@ impl Held {
             since_us: Some(now_us),
             step: Some(step.clone()),
         });
-        Ok(step)
-    }
-
-    /// The mind says `calm`: the feeling goes, once it has had its time.
-    fn calm(&mut self, now_us: u64) -> Result<(), &'static str> {
-        if let Some(felt) = &self.felt
-            && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US
-        {
-            return Err(TOO_SOON);
-        }
-        self.felt = None;
-        Ok(())
+        step
     }
 
     /// Time passes: one that nobody named for [`FELT_HOLD_US`] goes.
@@ -250,58 +235,35 @@ mod tests {
     }
 
     /// The mind's own, small unless it says.
-    fn mind(held: &mut Held, kind: &str, strength: &str, step: &str, now_us: u64) -> bool {
+    fn mind(held: &mut Held, kind: &str, strength: &str, step: &str, now_us: u64) {
         let ask = ask(json!({"id": step, "kind": kind, "strength": strength}));
-        let taken = held.asked(&ask, now_us).is_ok();
+        held.asked(&ask, now_us).unwrap();
         assert_eq!(held.mood().check(), Ok(()));
-        taken
     }
 
     fn kind(held: &Held) -> Option<FeltKind> {
         held.felt().map(|felt| felt.kind)
     }
 
+    /// It goes on while the mind names it, and ends as the mind says another or calm, however soon.
+    /// The ninety seconds are for a mind that has stopped.
     #[test]
-    fn a_feeling_stays_five_seconds_and_goes_ninety_after_its_last_name() {
+    fn a_feeling_lasts_as_long_as_the_mind_names_it() {
         let mut held = Held::new(S);
-        assert!(mind(&mut held, "happy", "small", "t-1", 10 * S));
-        assert!(!mind(&mut held, "sad", "small", "t-2", 14 * S));
-        assert_eq!(kind(&held), Some(FeltKind::Happy));
-        assert!(mind(&mut held, "happy", "small", "t-3", 14 * S));
-        held.tick(14 * S + FELT_HOLD_US - 1);
-        assert_eq!(
-            kind(&held),
-            Some(FeltKind::Happy),
-            "the same name holds it on"
-        );
-        assert!(mind(&mut held, "sad", "small", "t-4", 15 * S));
-        held.tick(15 * S + FELT_HOLD_US - 1);
-        assert_eq!(kind(&held), Some(FeltKind::Sad));
-        held.tick(15 * S + FELT_HOLD_US);
-        assert_eq!(kind(&held), None);
-    }
-
-    /// Most steps say calm: a feeling is seen for twenty seconds first, then calm ends it.
-    #[test]
-    fn calm_ends_a_feeling_once_it_has_been_seen() {
-        let mut held = Held::new(S);
-        assert!(mind(&mut held, "calm", "small", "t-1", 2 * S));
-        assert!(mind(&mut held, "happy", "small", "t-2", 10 * S));
-        assert!(!mind(
-            &mut held,
-            "calm",
-            "small",
-            "t-3",
-            10 * S + CALM_WAITS_US - 1
-        ));
-        assert_eq!(kind(&held), Some(FeltKind::Happy));
-        assert!(mind(
-            &mut held,
-            "calm",
-            "small",
-            "t-4",
-            10 * S + CALM_WAITS_US
-        ));
+        for (at, said, is) in [
+            (2, "calm", None),
+            (10, "happy", Some(FeltKind::Happy)),
+            (13, "happy", Some(FeltKind::Happy)),
+            (14, "sad", Some(FeltKind::Sad)),
+            (15, "calm", None),
+            (16, "excited", Some(FeltKind::Excited)),
+        ] {
+            mind(&mut held, said, "small", &format!("t-{at}"), at * S);
+            assert_eq!(kind(&held), is, "{at} {said}");
+        }
+        held.tick(16 * S + FELT_HOLD_US - 1);
+        assert_eq!(kind(&held), Some(FeltKind::Excited));
+        held.tick(16 * S + FELT_HOLD_US);
         assert_eq!(kind(&held), None);
     }
 
@@ -316,7 +278,7 @@ mod tests {
             (14, "big", FeltStrength::Big, 12),
             (16, "small", FeltStrength::Big, 12),
         ] {
-            assert!(mind(&mut held, "happy", said, &format!("t-{at}"), at * S));
+            mind(&mut held, "happy", said, &format!("t-{at}"), at * S);
             let felt = held.felt().unwrap();
             assert_eq!(
                 (felt.strength, felt.since_us, felt.step.clone()),
@@ -346,7 +308,7 @@ mod tests {
             ("sad", 1.0),
         ] {
             let mut held = Held::new(S);
-            assert!(mind(&mut held, name, "small", "t-1", 3 * S));
+            mind(&mut held, name, "small", "t-1", 3 * S);
             let breath = held.mood().breath;
             assert!((breath.pace - pace).abs() < 1e-6, "{name} {}", breath.pace);
             let was = calm.breath.phase_at(3 * S);
@@ -360,7 +322,7 @@ mod tests {
         for low in ["sad", "scared", "shy", "sleepy", "confused"] {
             let mut held = Held::new(S);
             let calm = held.mood();
-            assert!(mind(&mut held, low, "big", "t-1", 2 * S));
+            mind(&mut held, low, "big", "t-1", 2 * S);
             let said = held.mood();
             assert!(said.felt.is_some());
             assert_eq!(Mood { felt: None, ..said }, calm, "{low}");
@@ -383,10 +345,12 @@ mod tests {
             (FeltStrength::Big, 0.5)
         );
         assert_eq!(felt.step, Some(step));
-        assert!(!mind(&mut held, "happy", "small", "t-1", 14 * S));
-        assert!(mind(&mut held, "happy", "small", "t-2", 15 * S));
+        // The mind's calm is of its own feelings, so one that is being filmed goes on.
+        mind(&mut held, "calm", "small", "t-1", 11 * S);
+        assert_eq!(kind(&held), Some(FeltKind::Sad));
+        mind(&mut held, "happy", "small", "t-2", 15 * S);
         assert_eq!(held.felt().unwrap().dials(), FeltKind::Happy.dials());
-        // Its calm waits for nothing.
+        // A test's own calm ends any.
         assert_eq!(held.asked(&ask(json!({"kind": "calm"})), 16 * S), Ok(None));
         assert_eq!(kind(&held), None);
     }
@@ -394,7 +358,7 @@ mod tests {
     #[test]
     fn an_ask_that_is_not_taken_changes_nothing_and_says_why() {
         let mut held = Held::new(S);
-        assert!(mind(&mut held, "happy", "small", "t-1", 10 * S));
+        mind(&mut held, "happy", "small", "t-1", 10 * S);
         let before = held.clone();
         for (body, why) in [
             (json!({"kind": "wistful"}), NO_SUCH),
@@ -402,8 +366,6 @@ mod tests {
                 json!({"kind": "sad", "dials": {"energy": 2.0, "warmth": 0.0, "direction": 0.0}}),
                 BAD_DIALS,
             ),
-            (json!({"kind": "sad"}), TOO_SOON),
-            (json!({"id": "t-2", "kind": "calm"}), TOO_SOON),
         ] {
             assert_eq!(held.asked(&ask(body.clone()), 11 * S), Err(why), "{body}");
             assert_eq!(held, before);

@@ -74,7 +74,7 @@ The ruling is in [design-rules.md](../design-rules.md). Marked by the idle life'
 | Rule | What replaces it |
 |---|---|
 | The ring answers a look of 0.6 s (`LOOKED_US`) after 4 s away (`AWAY_US`), then rests 20 s (`LOOK_REST_US`), doubling up to 5 min (`LOOK_REST_MOST_US`) | Still a question: a named reflex, or the model's choice. The stream is already told "someone turned to you" |
-| A feeling is locked for 5 s (`FELT_STAYS_US`), outlasts "calm" for 20 s (`CALM_WAITS_US`) and ends after 90 s (`FELT_HOLD_US`) | The mind is told its own feeling and since when. An end by time stays only for when steps stop coming |
+| A feeling ends 90 s after it was last named (`FELT_HOLD_US`) | Kept for when steps stop coming |
 | No drift for 30 s after the body moved (`BODY_QUIET_US`) | Nothing. It goes when the breath, the drift and the body's shifts have one author |
 
 The same builder would keep the breath, the drift (every 30 to 90 s) and the body's small shifts: they are life, not judgment. They should all be in one program, this one. When to sit or stand is on [pai-body's page](pai-body.md).
