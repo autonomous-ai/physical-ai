@@ -13,12 +13,13 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// The most bytes one line of a script's has: several whole drawn moves.
 const LINE_MOST: u64 = 262_144;
@@ -46,48 +47,46 @@ pub struct Line {
     pub acts: Option<Vec<pai_msgs::NamedAct>>,
 }
 
-enum Held {
-    Socket(UnixStream),
-    Child(Box<Child>),
-}
+/// A line a script doesn't take in this time is one it can't: it reads nothing, and its buffer is full.
+const TAKES_IN: Duration = Duration::from_millis(1);
 
 /// A script under way. Dropped, it is stopped.
 pub struct Script {
-    input: Option<Box<dyn Write + Send>>,
+    stream: UnixStream,
     lines: Receiver<Result<Line, String>>,
-    held: Held,
+    child: Option<Child>,
+    /// It reads nothing of what it is told.
+    deaf: bool,
 }
 
 impl Runner {
     fn start(&self, folders: &[PathBuf], first: &Value) -> io::Result<Script> {
-        let (input, output, held): (Box<dyn Write + Send>, Box<dyn Read + Send>, _) = match self {
-            Self::Socket(path) => {
-                let stream = UnixStream::connect(path)?;
-                let (input, output) = (stream.try_clone()?, stream.try_clone()?);
-                (Box::new(input), Box::new(output), Held::Socket(stream))
-            }
+        let (stream, child) = match self {
+            Self::Socket(path) => (UnixStream::connect(path)?, None),
             Self::Command(words) => {
                 let (program, words) = words
                     .split_first()
                     .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no command"))?;
-                let mut child = Command::new(program)
+                // One socket both ways, as systemd gives it.
+                let (stream, its) = UnixStream::pair()?;
+                let child = Command::new(program)
                     .args(words)
                     .args(folders)
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
+                    .stdin(OwnedFd::from(its.try_clone()?))
+                    .stdout(OwnedFd::from(its))
                     .spawn()?;
-                let gone = || io::Error::from(io::ErrorKind::BrokenPipe);
-                let input = child.stdin.take().ok_or_else(gone)?;
-                let output = child.stdout.take().ok_or_else(gone)?;
-                let held = Held::Child(Box::new(child));
-                (Box::new(input), Box::new(output), held)
+                (stream, Some(child))
             }
         };
-        let (said, lines) = mpsc::channel();
+        stream.set_write_timeout(Some(TAKES_IN))?;
+        let output = stream.try_clone()?;
+        // It holds no line: a script that asks faster than its asks are taken waits itself.
+        let (said, lines) = mpsc::sync_channel(0);
         let mut script = Script {
-            input: Some(input),
+            stream,
             lines,
-            held,
+            child,
+            deaf: false,
         };
         thread::Builder::new()
             .name("act-script".into())
@@ -123,13 +122,17 @@ impl Runner {
 
 impl Script {
     fn tell(&mut self, line: &Value) -> io::Result<()> {
-        let Some(input) = &mut self.input else {
-            return Ok(());
-        };
         let mut bytes = line.to_string().into_bytes();
         bytes.push(b'\n');
-        input.write_all(&bytes)?;
-        input.flush()
+        let told = self.stream.write_all(&bytes);
+        let full = |error: &io::Error| {
+            matches!(
+                error.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+            )
+        };
+        self.deaf |= told.as_ref().is_err_and(full);
+        told
     }
 
     /// How the ask `id` ended. A script that is gone is told nothing: its own end says so.
@@ -143,6 +146,9 @@ impl Script {
 
     /// Its next line, if one came: `Err` once no other will.
     pub fn next(&self) -> Result<Option<Line>, String> {
+        if self.deaf {
+            return Err("it reads nothing of what it is told".into());
+        }
         match self.lines.try_recv() {
             Ok(line) => line.map(Some),
             Err(TryRecvError::Empty) => Ok(None),
@@ -153,15 +159,10 @@ impl Script {
 
 impl Drop for Script {
     fn drop(&mut self) {
-        self.input = None;
-        match &mut self.held {
-            Held::Socket(stream) => {
-                let _ = stream.shutdown(Shutdown::Both);
-            }
-            Held::Child(child) => {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+        let _ = self.stream.shutdown(Shutdown::Both);
+        if let Some(child) = &mut self.child {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
@@ -174,10 +175,15 @@ type File = (PathBuf, u64, Option<SystemTime>);
 pub struct Library {
     runner: Option<Runner>,
     folders: Vec<PathBuf>,
-    /// The files the list was last asked for.
+    /// The files the list was last read from.
     files: Option<Vec<File>>,
-    asking: Option<Script>,
+    /// The list, asked for, and the files as they were then.
+    asking: Option<(Script, Vec<File>)>,
+    /// Why the last one wasn't read, said once.
+    unread: Option<String>,
     pub list: ActLibrary,
+    /// The acts of that list whose name or line won't do, each with why: the others are there.
+    pub left_out: Vec<String>,
 }
 
 impl Library {
@@ -214,7 +220,7 @@ impl Library {
         files
     }
 
-    /// Asks for the list when a file has changed. One that can't be asked for now is asked for again
+    /// Asks for the list when a file has changed. One that wasn't read is asked for again
     /// at the next look.
     pub fn look(&mut self) -> io::Result<()> {
         let Some(runner) = &self.runner else {
@@ -224,31 +230,43 @@ impl Library {
         if self.asking.is_some() || self.files.as_ref() == Some(&files) {
             return Ok(());
         }
-        self.asking = Some(runner.start(&self.folders, &json!({"list": true}))?);
-        self.files = Some(files);
+        let script = runner.start(&self.folders, &json!({"list": true}))?;
+        self.asking = Some((script, files));
         Ok(())
     }
 
     /// Whether a new list came, or why it didn't.
     pub fn read(&mut self) -> Result<bool, String> {
-        let Some(script) = &self.asking else {
+        let Some((script, _)) = &self.asking else {
             return Ok(false);
         };
         let said = match script.next() {
             Ok(None) => return Ok(false),
             Ok(Some(Line {
                 acts: Some(acts), ..
-            })) => {
-                let list = ActLibrary { acts };
-                list.check().map(|()| list).map_err(|error| error.0)
-            }
+            })) => Ok(acts),
             Ok(Some(_)) => Err("no list in its answer".to_owned()),
             Err(why) => Err(why),
         };
-        self.asking = None;
-        let list = said?;
-        let new = list != self.list;
-        self.list = list;
+        let files = self.asking.take().map(|(_, files)| files);
+        let mut acts = match said {
+            Ok(acts) => acts,
+            Err(why) if self.unread.as_ref() == Some(&why) => return Ok(false),
+            Err(why) => {
+                self.unread = Some(why.clone());
+                return Err(why);
+            }
+        };
+        (self.files, self.unread) = (files, None);
+        let mut left_out = Vec::new();
+        acts.retain(|act| {
+            let bad = act.check().err();
+            left_out.extend(bad.iter().map(|why| format!("{:?}: {}", act.name, why.0)));
+            bad.is_none()
+        });
+        let list = ActLibrary { acts };
+        let new = list != self.list || left_out != self.left_out;
+        (self.list, self.left_out) = (list, left_out);
         Ok(new)
     }
 }

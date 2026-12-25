@@ -735,6 +735,9 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 /** One activity newly seen: an event, once each time, for Policy and logs. */
 export type DoingSeen = { what: Doing; confidence: number };
 
+/** A light over time, sent whole as a drawn move is, so that a script needn't send each picture in time: the ring at each step, blended from one to the next. */
+export type DrawnLight = { step_ms: number; frames: Array<Array<Array<number>>> };
+
 /** A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's pose at each step, in servo counts (pitch, roll, yaw, shoulder, elbow), beginning and ending at nothing. */
 export type DrawnMove = { step_ms: number; frames: Array<Array<number>>; hand_over_at_ms?: number | null };
 
@@ -955,7 +958,7 @@ export type LightPattern = { kind: PatternKind; period_ms: number; low: number }
 export type LightReached = { source: string; light: Light };
 
 /** A light asked for that lapses (`light/request`): a skill's glow, or anything else that must not leave the person's own light changed. */
-export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; id?: string | null; cause?: string | null };
+export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; drawn?: DrawnLight | null; id?: string | null; cause?: string | null };
 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
 export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };

@@ -249,18 +249,18 @@ impl ActLibrary {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        for act in &self.acts {
-            if RobotOutcome::act("act", Some(&act.name)).is_none() {
-                return invalid(format!("{:?} is no act's name", act.name));
-            }
-            check_text(
-                "an act's line",
-                &act.line,
-                crate::ThoughtStep::TEXT_MOST,
-                false,
-            )?;
+        self.acts.iter().try_for_each(NamedAct::check)
+    }
+}
+
+impl NamedAct {
+    /// A name an ask may give, and one line of words.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if RobotOutcome::act("act", Some(&self.name)).is_none() {
+            return invalid(format!("{:?} is no act's name", self.name));
         }
-        Ok(())
+        let most = crate::ThoughtStep::TEXT_MOST;
+        check_text("an act's line", &self.line, most, false)
     }
 }
 

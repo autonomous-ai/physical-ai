@@ -140,7 +140,8 @@ pub use memory_told::{
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
-/// which no list can name.
+/// which no list can name. `act/library` is here as an act somebody made on the lamp has a line of
+/// their own words.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
@@ -153,7 +154,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     ActRequest::TOPIC,
-    // An act somebody made on the lamp has a line of their own words.
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,

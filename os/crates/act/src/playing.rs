@@ -80,6 +80,9 @@ impl Act {
             Ok(true) => {
                 let acts = self.library.list.acts.iter();
                 self.turns.knows(acts.map(|act| act.name.clone()));
+                for why in &self.library.left_out {
+                    (self.note)(format!("act/library: left out, {why}"));
+                }
                 (self.note)(format!(
                     "act/library: {} acts",
                     self.library.list.acts.len()
@@ -94,8 +97,21 @@ impl Act {
         }
     }
 
+    /// The act under way ranks above `request`, another act: it stays, though it has let the head go.
+    pub(crate) fn plays_above(&self, request: &ActRequest) -> bool {
+        let playing = self.playing.as_ref();
+        request.action.kind == ActionKind::Act
+            && playing.is_some_and(|playing| turns::ranks_above(&playing.request, request))
+    }
+
     /// The act `request` has its turn: its script begins, in the place of the one under way.
     pub(crate) fn begin(&mut self, request: ActRequest, now_us: u64) {
+        if self.plays_above(&request) {
+            if let Some(ended) = Ended::of(&request) {
+                self.end(ended, Went::Dropped, "busy", now_us);
+            }
+            return;
+        }
         if let Some(older) = self.playing.take() {
             self.act_over(older, Went::Cut, "instead", now_us);
         }
@@ -140,9 +156,14 @@ impl Act {
             return;
         }
         playing.let_go = !has;
-        while !playing.done {
+        // One line a turn: whatever a script asks, the stops and everybody else's asks are read between.
+        if !playing.done {
             let line = match playing.script.next() {
-                Ok(None) => break,
+                Ok(None) => acts::Line::default(),
+                Ok(Some(line)) if line == acts::Line::default() => {
+                    (self.note)(format!("act {}: a line of nothing", playing.request.id));
+                    line
+                }
                 Ok(Some(line)) => line,
                 Err(why) => {
                     (self.note)(format!("act {}: its script: {why}", playing.request.id));
@@ -173,7 +194,7 @@ impl Act {
                         None => self.step(&mut playing, request, gate, now_us),
                     }
                 }
-                _ => (self.note)(format!("act {}: a line of nothing", playing.request.id)),
+                _ => {}
             }
         }
         // What goes with a move goes as the body says that one plays, or once it is over. It may be asked
@@ -524,6 +545,85 @@ mod tests {
         lamp.ask("n1", "body", "nod");
         lamp.until("the nod", |lamp| lamp.moves() == 2);
         assert!(lamp.act.playing.is_some());
+    }
+
+    /// A script that asks without end, and reads nothing, is one line a turn: everybody else's asks and
+    /// a stop are read as ever. One that is told more than it reads has failed.
+    #[test]
+    fn a_script_that_floods_neither_deafens_nor_blocks_the_lamp() {
+        let lights =
+            r#"while :; do echo '{"id": "l", "action": {"kind": "light", "what": "red"}}'; done"#;
+        let mut lamp = Lamp::new("a7", lights);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its lights", |lamp| lamp.lit.len() > 5);
+        lamp.ask("n1", "light", "blue");
+        lamp.until("another's light", |lamp| {
+            lamp.lit.iter().any(|lit| lit["light"]["colour"] == "blue")
+        });
+        let now = pai_ipc::monotonic_us();
+        let stop = json!({"id": "stop-1", "at_us": now, "from": "gate", "said_us": now,
+            "action": {"kind": "stop", "what": "said"}});
+        let request: ActRequest = serde_json::from_value(stop).unwrap();
+        lamp.act.stop(&GateStop::of(&request).unwrap(), now);
+        assert!(lamp.act.playing.is_none());
+
+        let refused =
+            r#"while :; do echo '{"id": "x", "action": {"kind": "body", "what": "fly"}}'; done"#;
+        let mut lamp = Lamp::new("a8", refused);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Failed, Some("script".into()))]);
+    }
+
+    /// One act whose name won't do is left out alone, and a list that breaks off is asked for again.
+    #[test]
+    fn one_bad_name_takes_no_other_act_away() {
+        let mut lamp = Lamp::new("a9", "exit");
+        let list = r#"read first; if [ ! -e "$0/tried" ]; then touch "$0/tried"; exit; fi
+            echo '{"acts": [{"name": "Wave", "line": "It waves."}, {"name": "bow", "line": "It bows."}]}'"#;
+        lamp.act.library(acts::Library::new(
+            acts::Runner::Command(vec!["sh".into(), "-c".into(), list.into()]),
+            vec![lamp.root.join("lib")],
+        ));
+        lamp.until("the list", |lamp| lamp.act.library.has("bow"));
+        assert!(!lamp.act.library.has("Wave"));
+        assert_eq!(lamp.act.library.left_out.len(), 1);
+    }
+
+    /// An act that has let the head go is still its asker's: a lower rank's act doesn't take its place,
+    /// and an agent's ends with its work.
+    #[test]
+    fn an_act_with_no_move_keeps_its_place_and_goes_with_its_work() {
+        let lights = r#"echo '{"id": "light", "action": {"kind": "light", "what": "red"}}'; cat > /dev/null"#;
+        let mut lamp = Lamp::new("b1", lights);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its light", |lamp| lamp.lit.len() == 1);
+        lamp.turn_at(pai_ipc::monotonic_us() + turns::MOVE_HOLDS_US + 1);
+        assert!(!lamp.act.turns.has_head("a1"));
+        let now = pai_ipc::monotonic_us();
+        let own = json!({"id": "s1-0", "at_us": now, "cause": "s1", "from": "thought",
+            "action": {"kind": "act", "what": "sway"}});
+        lamp.requests.publish_json(now, &own).unwrap();
+        lamp.until("the lamp's own", |lamp| !lamp.end_of("s1-0").is_empty());
+        assert_eq!(lamp.end_of("s1-0"), [(Went::Dropped, Some("busy".into()))]);
+        assert_eq!(lamp.end_of("a1"), []);
+
+        let mut lamp = Lamp::new("b2", lights);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let now = pai_ipc::monotonic_us();
+        let request: ActRequest = serde_json::from_value(json!({"id": "g1", "at_us": now,
+            "from": "agent", "task": 7, "action": {"kind": "act", "what": "sway"}}))
+        .unwrap();
+        lamp.act.begin(request.clone(), now);
+        lamp.until("its light", |lamp| lamp.lit.len() == 1);
+        lamp.act.end_work(&request, 7, pai_ipc::monotonic_us());
+        assert!(lamp.act.playing.is_none());
+        lamp.until("its end", |lamp| !lamp.end_of("g1").is_empty());
+        assert_eq!(lamp.end_of("g1"), [(Went::Cut, Some("withdrawn".into()))]);
+        assert_eq!(lamp.lit.len(), 2, "given back: {:?}", lamp.lit);
     }
 
     /// The build's own library, laid out and played by the real program: its list is read, and the 529

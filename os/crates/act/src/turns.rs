@@ -871,20 +871,17 @@ impl Turns {
     ) -> Taken {
         let kind = request.action.kind;
         let move_ = kind == ActionKind::Body;
-        if !matches!(
-            kind,
-            ActionKind::Body | ActionKind::Light | ActionKind::Call
-        ) {
+        if !matches!(kind, ActionKind::Body | ActionKind::Light) {
             return Taken::Passed("not_carried");
         }
         if request.action.check().is_err() || !pai_msgs::is_id(&request.id) {
             return Taken::Passed("empty");
         }
         let fits = |drawn: &Drawn| match drawn {
-            Drawn::Move(_) => move_,
-            Drawn::Light(_) => kind == ActionKind::Light,
+            Drawn::Move(drawn) => move_ && drawn.check().is_ok(),
+            Drawn::Light(drawn) => kind == ActionKind::Light && drawn.check().is_ok(),
         };
-        if (request.drawn.as_ref()).is_some_and(|drawn| !fits(drawn) || drawn.check().is_err()) {
+        if (request.drawn.as_ref()).is_some_and(|drawn| !fits(drawn)) {
             return Taken::Passed("unknown_move");
         }
         if let Some(why) = held(request, gate) {
@@ -1876,6 +1873,11 @@ fn settled(
 /// ask it came from, or it's the talk that answers a line.
 fn by_a_person(request: &ActRequest) -> bool {
     request.asked_by.is_some() || request.action.answers.is_some()
+}
+
+/// Whether `one` has a higher rank than `other`.
+pub(crate) fn ranks_above(one: &ActRequest, other: &ActRequest) -> bool {
+    rank_of(one) < rank_of(other)
 }
 
 /// The move its asker drew itself, if it did.

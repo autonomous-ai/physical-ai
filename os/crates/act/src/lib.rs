@@ -746,6 +746,9 @@ impl Act {
                 .find(|(id, _)| id == line)
                 .map(|(_, open)| *open)
         };
+        if self.plays_above(request) {
+            return turns::Taken::Passed("busy");
+        }
         self.turns.request(request, gate, &verdict, now_us)
     }
 
@@ -866,7 +869,7 @@ impl Act {
     /// The work `task` ended, or a person stopped it: everything it has under way or waiting is
     /// taken back, its light too, and it gets no turn any more. Whether the body still has to
     /// answer.
-    fn end_work(&mut self, request: &ActRequest, task: u64, now_us: u64) -> bool {
+    pub(crate) fn end_work(&mut self, request: &ActRequest, task: u64, now_us: u64) -> bool {
         let (over, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lit)
             .into_iter()
             .partition(|kept| self.turns.is_of(&kept.ask, task));
@@ -876,6 +879,11 @@ impl Act {
         let over = over.collect();
         self.give_back(&request.id, over);
         self.turns.work_over(task);
+        // Its act too, which may have let the head go.
+        if let Some(playing) = (self.playing).take_if(|playing| playing.request.task == Some(task))
+        {
+            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+        }
         let mut waits = false;
         for id in self.turns.acts_of(task) {
             waits |= self.take_back(request, &id, now_us) == Ok(true);
