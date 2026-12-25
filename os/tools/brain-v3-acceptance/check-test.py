@@ -3254,6 +3254,29 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
+def given_back_test():
+    def run(wish=True, back=True, another=True, steps=True):
+        """He asks it to speak only when asked, at 14 s, gives it back at 32 s with nothing called, and asks for something else at 50 s."""
+        r = Recording()
+        for n, (at, words) in enumerate(((14, "Hey Lamp, don't talk to me unless I ask you"), (32, "Hey Lamp, you can talk to me again"),
+                                         (50, "Hey Lamp, call me captain from now on"))):
+            r.add(at, "voice/heard", {"text": words, "line": f"l{n}", "finished": True})
+        told = "What they asked of you, until they take it back.\n"
+        if wish:
+            told += "- somebody here: Talk to them only when they ask you something. (asked on Saturday 2026-12-26 10:00)\n"
+        if back:
+            told += "  What they said to you since:\n  - Saturday 2026-12-26 10:00, somebody, you couldn't tell who: \"Hey Lamp, you can talk to me again\"\n"
+        if another:
+            told += "- somebody here: Call them captain. (asked on Saturday 2026-12-26 10:01)\n"
+        r.files = {"thought.jsonl": stream_asked([ask(40, "- somebody here: Talk to them.\n")] + ([ask(60, told)] if steps else []))}
+        return r.world(70.0).run("asked-given-back", "--thought-asked", "{dir}/thought.jsonl")
+    expect("asked-given-back: the wish with his giving it back under it passes", run(), 0, "PASS given-back-told")
+    expect("asked-given-back: the wish told bare fails", run(back=False), 1, "FAIL given-back-told")
+    expect("asked-given-back: the wish not told fails", run(wish=False), 1, "FAIL wish-told")
+    expect("asked-given-back: the other wish not told fails", run(another=False), 1, "FAIL another-told")
+    expect("asked-given-back: no step after it is no case", run(steps=False), 1, "FAIL steps")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -3490,6 +3513,7 @@ def main():
     forget_test()
     memory_test()
     asked_test()
+    given_back_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()

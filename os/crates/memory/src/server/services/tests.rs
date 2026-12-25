@@ -360,11 +360,16 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         Operation::Remember,
         keep(Some(&ana), "Call me Ana, not Banana."),
     );
-    let page = |store: &mut Days, owner| crate::asked::page(store, owner, NOW).unwrap().text;
-    let rooms = "- somebody here: Keep answers short.\n";
+    let page = |store: &mut Days, owner| {
+        crate::asked::page(store, owner, &LocalTime::Offset(0), NOW)
+            .unwrap()
+            .text
+    };
+    let when = "(asked on Tuesday 2026-10-13 12:00)";
+    let rooms = format!("- somebody here: Keep answers short. {when}\n");
     assert_eq!(
         page(&mut store, Some("Ana")),
-        format!("- the person you live with: Call me the person, not Banana.\n{rooms}")
+        format!("- the person you live with: Call me the person, not Banana. {when}\n{rooms}")
     );
     assert_eq!(page(&mut store, None), rooms);
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;

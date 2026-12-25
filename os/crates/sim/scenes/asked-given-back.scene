@@ -1,0 +1,11 @@
+# A wish he gives back in his own words, with nothing called for it (contract 0.263): the talk only says "Gladly." When he asks
+# something else of the lamp the stream's page is read again: it has the first wish with what he said since under it, for the
+# stream to judge by, and the new one with nothing under it.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script asked-given-back.model.json --thought-script
+# thought-note.thought.json`; what the stream was told is in `DIR/brain/thought.asked.jsonl`.
+0:05 arrive
+0:08 sit
+0:14 say Hey Lamp, don't talk to me unless I ask you
+0:32 say Hey Lamp, you can talk to me again
+0:50 say Hey Lamp, call me captain from now on
+1:10 end

@@ -452,7 +452,7 @@ impl Server {
                 (true, Some(page), Some(pages)) => match page {
                     pai_msgs::memory_page::Page::Asked => {
                         let owner = pages.owner_name();
-                        crate::asked::page(store, owner.as_deref(), clock())
+                        crate::asked::page(store, owner.as_deref(), pages.local(), clock())
                             .ok_or_else(|| "failed".to_owned())
                     }
                     page => pages

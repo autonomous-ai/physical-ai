@@ -85,6 +85,13 @@ pub struct Local {
     held: Vec<Made>,
 }
 
+/// A vector as its row holds it.
+fn floats(blob: &[u8]) -> Vec<f32> {
+    blob.chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect()
+}
+
 impl Local {
     pub fn new(model: impl Into<String>, embed: Embed) -> Self {
         Self::with_queue(model, embed, QUEUE)
@@ -213,6 +220,20 @@ impl Local {
         embed_caught(&self.embed, text)
             .and_then(|made| made.ok())
             .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))
+    }
+
+    /// `query`'s vector: the one a kept thing of the very same words has already, as what was asked
+    /// of the lamp from then on has, or [`Self::vector`]'s.
+    fn asked(&mut self, db: &Connection, query: &str) -> Result<Vec<f32>> {
+        let held = self.held.iter().find(|(_, text, _)| text == query);
+        if let Some(vector) = held.and_then(|(_, _, vector)| vector.clone()) {
+            return Ok(vector);
+        }
+        let had: Option<Vec<u8>> = db
+            .prepare("SELECT v.vector FROM entries e JOIN semantic_vectors v ON v.rid=e.rid WHERE e.kind='kept' AND e.text=?1 AND v.model=?2 LIMIT 1")?
+            .query_row(params![query, self.model], |r| r.get(0))
+            .optional()?;
+        had.map_or_else(|| self.vector(query), |blob| Ok(floats(&blob)))
     }
 
     /// [`Self::vector`] waited on at most `within` (a turn's hits): the
@@ -346,7 +367,7 @@ impl Semantic for Local {
         for scope in scopes {
             self.catch_up(db, scope)?;
         }
-        let asked = self.vector(query)?;
+        let asked = self.asked(db, query)?;
         (scopes.iter())
             .map(|scope| self.closest(db, scope, &asked, k, true))
             .collect()
@@ -401,7 +422,7 @@ impl Local {
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.catch_up(db, person)?;
         let asked = match within {
-            None => self.vector(query)?,
+            None => self.asked(db, query)?,
             Some(within) => match self.vector_within(query, within)? {
                 Some(asked) => asked,
                 None => return Ok(None),
@@ -459,11 +480,7 @@ impl Local {
             })?
             .map(|row| {
                 row.map(|(id, blob)| {
-                    let vector: Vec<f32> = blob
-                        .chunks_exact(4)
-                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                        .collect();
-                    (id, cosine(asked, &vector))
+                    (id, cosine(asked, &floats(&blob)))
                 })
             })
             .collect::<rusqlite::Result<_>>()?;

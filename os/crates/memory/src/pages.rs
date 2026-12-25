@@ -261,6 +261,11 @@ impl Pages {
         &self.root
     }
 
+    /// Where the lamp's day turns.
+    pub fn local(&self) -> &LocalTime {
+        &self.local
+    }
+
     /// The local day of `unix_ms`, as `YYYY-MM-DD`.
     pub fn day_name(&self, unix_ms: u64) -> String {
         day_name(self.local.day(unix_ms))

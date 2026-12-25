@@ -1,0 +1,10 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "unless i ask you", "first_ms": 400, "calls": [{"name": "from_now_on", "arguments": {"text": "Talk to them only when they ask you something."}}]},
+    {"when": "talk to me again", "first_ms": 400, "say": "Gladly."},
+    {"when": "call me captain", "first_ms": 400, "calls": [{"name": "from_now_on", "arguments": {"text": "Call them captain."}}]},
+    {"role": "tool", "first_ms": 300, "say": "Okay, I will."},
+    {"again": true, "first_ms": 300, "say": "Yes."}
+  ]
+}

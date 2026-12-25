@@ -140,6 +140,12 @@ fn findable(person: &Person) -> bool {
     known(person) || person.as_str() == Person::EVERYONE
 }
 
+/// Whose lines get a vector: those of [`findable`], and what was asked of the lamp from then on
+/// ([`Person::rules`]), which nobody finds: it is itself what is looked for ([`crate::asked`]).
+fn indexed(person: &Person) -> bool {
+    findable(person) || Person::is_rules(person.as_str())
+}
+
 /// [`Days::add`](crate::days::Days)'s call: a known person's kept thing (or,
 /// with exchange indexing, an exchange's `heard`) is indexed in its own write. A failure never costs the keep: a local
 /// vector missing is made at the next find.
@@ -152,7 +158,7 @@ pub(crate) fn index(
 ) {
     if let Some(backend) = backend
         && !text.is_empty()
-        && findable(person)
+        && indexed(person)
     {
         let _ = backend.index(db, person, id, text);
     }
@@ -288,7 +294,7 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?
             .iter()
             .filter_map(|person| Person::new(person))
-            .filter(findable)
+            .filter(indexed)
             .collect();
         backend.idle(&self.db, &scopes)
     }
@@ -1852,6 +1858,44 @@ mod tests {
             store.semantic_idle().unwrap();
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+    }
+
+    /// What was asked of the lamp from then on has its vector from memory's idle time, so the page
+    /// that looks for what was said since ([`crate::asked`]) waits for no embedding: one takes some
+    /// 180 ms on a lamp, and the thinking waits 500 ms for its page. Nobody finds a wish itself.
+    #[test]
+    fn a_wish_is_looked_for_with_the_vector_it_has() {
+        let (mut store, dir) = open("wish");
+        let made = Arc::new(Mutex::new(0));
+        let count = made.clone();
+        let embed = move |text: &str| {
+            *count.lock().unwrap() += 1;
+            fake(text)
+        };
+        let backend = Local::new("fake", Box::new(embed)).with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
+        store.enable_recall_fused();
+        let ana = pai_msgs::known::person_id("Ana");
+        let rules = Person::new(&ana).unwrap().rules().unwrap();
+        for ask in [
+            json!({"op": "remember", "person": rules.as_str(), "at_unix_ms": NOW, "text": "No pudding."}),
+            json!({"op": "append", "person": ana, "at_unix_ms": NOW + 1, "heard": "Cake again, please.", "said": "Okay."}),
+        ] {
+            assert_eq!(op(&mut store, ask)["ok"], true);
+        }
+        caught_up(&mut store);
+        let before = *made.lock().unwrap();
+        let local = LocalTime::Offset(0);
+        let page = crate::asked::page(&mut store, Some("Ana"), &local, NOW + 2).unwrap();
+        assert!(page.text.contains("Cake again, please."), "{}", page.text);
+        assert_eq!(*made.lock().unwrap(), before, "no new vector");
+        let found = op(
+            &mut store,
+            json!({"op": "recall", "person": ana, "query": "dessert", "fused": true, "with_room": true}),
+        );
+        assert!(!found.to_string().contains("No pudding"), "{found}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     const SAM: &str = "p-00000000000000aa";

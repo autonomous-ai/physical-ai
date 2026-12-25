@@ -59,7 +59,8 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 **The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
+to me unless I ask you", each line with whose it is and when, and under it what was said to the lamp since, so
+that "you can talk to me again" ends it with nothing called; what somebody else it knows asked is told to the talk
 alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. They go into the opening just before the record's first line, as
 "What you know of the person you live with:", "What they asked of you, until they take it
@@ -69,7 +70,8 @@ parts it holds, never their words (`src/day.rs`).
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
-it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
+it from `pai-memory.service` alone, and asks for the pages in the background when its own older exchanges have
+gone into the day so far (a line that gave a wish back is in its history until then), and when the count of the
 person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked. So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
 and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next

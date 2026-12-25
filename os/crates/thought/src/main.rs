@@ -1184,9 +1184,14 @@ fn run(args: Args) -> Result<(), String> {
                         "pai-thought: step {id}: {n} action(s) left to the talker: they answer what was \
                          said to the lamp"
                     ),
-                    Out::Summarised(older) => eprintln!(
-                        "pai-thought: the day so far now holds the {older} older exchanges"
-                    ),
+                    Out::Summarised(older) => {
+                        eprintln!(
+                            "pai-thought: the day so far now holds the {older} older exchanges"
+                        );
+                        // What was said in those isn't in its own words any more, and it may have
+                        // given a wish back: memory's page tells each wish with what was said since.
+                        pages_had = pai_thought::day::Follow::new();
+                    }
                     Out::ImagesRefused(id, count) => eprintln!(
                         "pai-thought: step {id}: images refused ({count} so far): it goes on \
                          without, and pictures rest 10 min"

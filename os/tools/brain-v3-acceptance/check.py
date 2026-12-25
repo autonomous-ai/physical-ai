@@ -51,7 +51,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked",)
 SCENES += ("memory-put-right",)
-SCENES += ("asked-from-then-on",)
+SCENES += ("asked-from-then-on", "asked-given-back")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5400,6 +5400,31 @@ def scene_asked_from_then_on(messages, report, args, requests):
         report.check(ok, name, f"{sum(map(holds, steps_asked))} of {len(steps_asked)} step(s) of the stream were told it")
     marks = {m.payload.get("forgot") for m in on(messages, "memory/pages") if m.n > lines["asked"].n}
     report.check(len(marks) == 1, "no-forget", "memory's mark of a forget stayed as it was" if len(marks) == 1 else f"{len(marks)} marks of a forget")
+
+
+def scene_asked_given_back(messages, report, args, requests):
+    """Contract 0.263: he gives a wish back in his own words and nothing is called for it. The next page the stream reads has the wish
+    with that line under it, said by somebody as the lamp didn't see who, and nothing he said before the wish or for another one."""
+    lines = {}
+    for name, words in (("asked", "unless i ask you"), ("given-back", "you can talk to me again"), ("another", "call me captain")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "he said it" if lines[name] else "that line never came"):
+            return
+    steps_asked = [r for r in args.thought_requests or [] if request_us(r) > lines["another"].at_us]
+    if not report.check(bool(steps_asked), "steps", f"{len(steps_asked)} step(s) of the stream after he asked for another"):
+        return
+    told = [line for text in texts(steps_asked[-1]) for line in text.replace("\\n", "\n").replace('\\"', '"').split("\n")]
+    at = next((n for n, line in enumerate(told) if line.startswith("- somebody here: talk to them only when they ask you something. (asked on ")), None)
+    if not report.check(at is not None, "wish-told", "the stream is told the wish and when it was asked" if at is not None else "the stream isn't told the wish"):
+        return
+    under = []
+    for line in told[at + 1:]:
+        if not line.startswith("  "):
+            break
+        under.append(line)
+    back = [line for line in under if "you can talk to me again" in line]
+    report.check(len(back) == 1, "given-back-told", f"under it: {back[0].strip()}" if back else f"{len(under)} line(s) under it, and not his giving it back")
+    report.check(any(line.startswith("- somebody here: call them captain. (asked on ") for line in told), "another-told", "and what he asked then")
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height

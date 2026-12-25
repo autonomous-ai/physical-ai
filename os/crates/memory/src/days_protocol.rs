@@ -732,7 +732,7 @@ fn ask<'a>(
 }
 /// The most days a span names, both ends counted (#2176): "last week" is
 /// seven.
-const SPAN_DAYS: u32 = 14;
+pub(crate) const SPAN_DAYS: u32 = 14;
 
 /// Nightly items a `search` or `recall` with `nightly:true` gives at most.
 const NIGHTLY_MOST: usize = 8;
