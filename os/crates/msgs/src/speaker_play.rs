@@ -1,14 +1,10 @@
 //! The way to the speaker (contract 0.252, `docs/hear-and-speak.md`): the sound of an ask that
 //! `pai-speak` was given (`speaker/play`), and what of it was heard (`speaker/played`), told by
 //! `pai-sound`, which owns the card. Both are private: the sound is the lamp's words.
-use crate::{Audio, Invalid, brain_thought::check_text};
-use pai_bus::{Declaration, Kind, Writer};
+use crate::{Audio, Invalid, VoicePlayout, expression::identifier};
+use pai_bus::{Declaration, Writer};
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::time::Duration;
-
-/// The most bytes an ask's name has.
-pub const OF_MOST: usize = 128;
 
 fn invalid<T>(why: &str) -> Result<T, Invalid> {
     Err(Invalid(why.to_owned()))
@@ -45,7 +41,11 @@ impl SpeakerPlay {
 
     /// Blocks of 20 ms, while something is to be played.
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event).every(Duration::from_millis(100))
+        Declaration {
+            type_name: Self::TYPE.into(),
+            version: Self::VERSION,
+            ..Audio::speaker_declaration()
+        }
     }
 
     /// A message's payload, checked.
@@ -71,7 +71,7 @@ impl SpeakerPlay {
 
     pub fn check(&self, samples: &[u8]) -> Result<(), Invalid> {
         match &self.of {
-            Some(of) => check_text("of", of, OF_MOST, false)?,
+            Some(of) => identifier(of, "of")?,
             None if self.drop => {}
             None => return invalid("sound says whose it is"),
         }
@@ -130,15 +130,18 @@ impl SpeakerPlayed {
     pub const TOPIC: &str = "speaker/played";
     pub const WRITERS: &[Writer] = &[Writer::new("pai-sound.service", "pai")];
 
+    /// As often as `voice/playout`, whose place it takes.
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-            .every(Duration::from_millis(20))
-            .lasting(Duration::from_millis(200))
+        Declaration {
+            type_name: Self::TYPE.into(),
+            version: Self::VERSION,
+            ..VoicePlayout::declaration()
+        }
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.of {
-            Some(of) => check_text("of", of, OF_MOST, false)?,
+            Some(of) => identifier(of, "of")?,
             None if self.ended == Some(PlayedEnd::Dropped) && self.from == self.to => {}
             None => return invalid("what was heard says whose it was"),
         }
@@ -267,7 +270,7 @@ mod tests {
         ] {
             let declared = crate::declaration_of(topic).unwrap();
             assert_eq!(declared.type_name, kind);
-            assert_eq!(declared.kind, Kind::Event);
+            assert_eq!(declared.kind, pai_bus::Kind::Event);
             assert_eq!(writers, [Writer::new(unit, "pai")]);
             assert!(!Audio::TOPICS.contains(&topic));
         }
