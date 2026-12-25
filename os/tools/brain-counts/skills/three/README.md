@@ -21,6 +21,7 @@ python3 robot.py light '{"to": "warm"}'                       # one act
 python3 robot.py serve                                        # the twelve as an MCP server, for Hermes's `mcp_servers`
 python3 robot.py times 10                                     # the acts' own time, with no model
 python3 pages/little-dance/scripts/dance.py                   # with ROBOT_PY=this folder, once the page is copied elsewhere
+BIN=os/target/debug python3 on_the_body.py 6                  # a search, a dance and a stop on running bodies, called as an agent calls
 python3 test_three.py                                         # their tests: no virtual lamp
 ```
 
