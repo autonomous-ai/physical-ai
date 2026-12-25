@@ -96,5 +96,6 @@ One scene by name instead of `all`: `tell`, `join`, `decline`, `held` (a lamp a 
 - **An invitation or a yes under way** when `pai-lamps` ends is forgotten: its ask gets no outcome.
 - **A dance a person here asked for,** as on the lamp that invites, is not cut by a call by name, nor by a move from the person's own app: both are asked as `conversation`, and the body holds that dance as `person`. A stop ends it. It is so for any move a person asked for, with other lamps or not. On an invited lamp both take the agreed move's place, by naming it in `instead`; the app's is by reading, not tried.
 - **How a body plays one recording isn't compared:** its energy level and variation, its speed limits, smoothing and tuning, nor anything about a move with no recording. `peek` and `tilt` take each side in turn on each lamp, so two lamps with the same version can still go to opposite sides.
+- **A lamp whose head a paired computer holds** (`body/lease`) is still told it can. A move it joins by itself is then passed over (`leased`), and it drops out of the plan, which between two lamps ends it.
 - **Who said yes too late** goes to the journal alone. The mind that invited isn't told; a `lamps/late` topic is a possible later addition.
 - **No lamp can prove who it is.** That needs keys, and the owners' yes to pairing.
