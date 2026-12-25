@@ -6,6 +6,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
+use crate::held::Cut;
 use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, clock,
@@ -50,13 +51,41 @@ struct Left {
     /// The person cut in on the last words.
     cut: bool,
     /// What they heard of them, and what they did not.
-    held: Option<String>,
+    held: Option<Held>,
     /// Work waited for a yes, and this line says no.
     declined: bool,
     /// Work waits for a yes, and this line may be one.
     waiting: Option<String>,
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
+}
+
+/// What the line is told of the last answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Held {
+    /// They heard nothing of it.
+    Unheard(String),
+    /// It was cut.
+    Cut(Cut),
+}
+
+impl Held {
+    /// A "wait" comes before what nobody heard, and that before any other cut.
+    fn of(cut: Option<Cut>, unheard: Option<String>) -> Option<Self> {
+        match (cut, unheard) {
+            (Some(Cut::Off { .. }), Some(unheard)) | (None, Some(unheard)) => {
+                Some(Self::Unheard(unheard))
+            }
+            (cut, _) => cut.map(Self::Cut),
+        }
+    }
+
+    fn told(&self) -> String {
+        match self {
+            Self::Unheard(note) => note.clone(),
+            Self::Cut(cut) => cut.told(),
+        }
+    }
 }
 
 /// A first ask already with the model.
@@ -218,7 +247,8 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let held = self.held.for_the_next(judged.as_ref()).or(unheard);
+        let stopped_us = self.senses.stopped_us();
+        let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
         let declined = self.tasks.is_some() && self.declined(line, answer);
         let which = self.asked_which(line);
         if !line.is_note()
@@ -247,14 +277,17 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let held = self
-            .held
-            .to_tell_next(cut.as_deref(), line.cut.as_ref(), judged.as_ref());
+        let held = self.held.to_tell_next(
+            cut.as_deref(),
+            line.cut.as_ref(),
+            judged.as_ref(),
+            self.senses.stopped_us(),
+        );
         let declined = self.tasks.is_some() && self.declines(line);
         Left {
             which: self.asked_which(line),
             cut: cut.is_some(),
-            held: held.or(unheard),
+            held: Held::of(held, unheard),
             declined,
             waiting: self
                 .tasks
@@ -302,7 +335,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(held);
+            system.push_str(&held.told());
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);

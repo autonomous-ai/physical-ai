@@ -6100,6 +6100,38 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     }
 }
 
+/// A line that cuts the answer, whatever its words, is answered knowing what of it was heard and
+/// what was not, once: "Fine." had the same story begun again from the top (25 Dec).
+#[tokio::test]
+async fn a_line_over_a_story_is_answered_knowing_where_it_stopped() {
+    for words in ["Fine.", "go on", "what time is it"] {
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["Then a ship came."]),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default(),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line("l-2", words)
+        };
+        hear(&mind, over).await;
+        hear(&mind, line("l-3", "thanks")).await;
+        let asked = model.asked();
+        let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+        assert!(asked[1].system.contains(note), "{words}");
+        assert!(!asked[1].system.contains(repair::CUT_NOTE), "{words}");
+        assert!(!asked[2].system.contains(note), "{words}: once");
+    }
+}
+
 /// A sound cut the answer and no words came of it: the model is asked, with what was heard and what
 /// was not and no functions, and its choice stands: the rest, or nothing. A quiet keeps the answer
 /// held, so the next sound is told of it too. A sound that cut nothing asks no model.
@@ -9119,6 +9151,49 @@ async fn a_talk_begun_for_a_line_that_was_not_for_the_lamp_leaves_nothing() {
     let next = &model.asked()[1];
     assert!(!next.system.contains("the salt"), "{}", next.system);
     assert!(!next.system.contains("Here you go"), "{}", next.system);
+}
+
+/// A line over a story: its early talk is told where the story stopped, and is still the answer when
+/// the yes comes later. A press before the yes, and the talk is asked anew, told nothing of it.
+#[tokio::test]
+async fn an_early_talk_told_where_a_story_stopped_is_the_answer_unless_a_stop_came() {
+    for pressed in [false, true] {
+        let turns = vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Then a ship came."]),
+            Turn::says(&["Yes?"]),
+        ];
+        let (mind, model, room, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line("l-2", "go on")
+        };
+        mind.begin(over.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 2).await;
+        tokio::time::sleep(Duration::from_millis(1_100)).await;
+        if pressed {
+            room.judged.keep_stop(&pai_msgs::GateStop {
+                id: "touch-1".into(),
+                by: pai_msgs::StopBy::Touch,
+                at_us: crate::clock::now_us(),
+                said_us: None,
+            });
+        }
+        hear(&mind, over).await;
+        let asked = model.asked();
+        let told = |at: usize| {
+            let system: &str = &asked[at].system;
+            system.contains("They did not yet hear: \"Then a ship came.\"")
+        };
+        assert!(told(1));
+        assert_eq!(asked.len(), if pressed { 3 } else { 2 }, "{pressed}");
+        assert!(!pressed || !told(2));
+    }
 }
 
 /// What the begun talk was told is no longer so: a forget, or the line itself is told another way.
