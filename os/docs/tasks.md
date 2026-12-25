@@ -8105,6 +8105,8 @@ used only to say it.
   look still reads idle twice, and neither `show` nor Harness's own `wait`
   (two looks about 3 s apart) can tell, so after an idle answer is kept the
   watch goes on looking every 2 minutes for 10 (`WATCH_FOLLOW_MS`).
+  Found at work again, it is said to be `started` on `tasks/progress` until its
+  next answer, and is looked at for as long as any work under way.
   From Harness 0.6.52 (openharness#4229) `show` says it: an idle agent
   carries `backgroundCommands`, and one idle with more than zero still
   running is read as `working` (#5689), so it is not kept, listed settled

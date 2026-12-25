@@ -1709,7 +1709,8 @@ impl Turns {
                     // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the
                     // step for its cause.
                     line: heard_line(request).or(cause),
-                    line_us,
+                    // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
+                    line_us: line_us.or(Some(request.at_us)),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
                     skill: action
