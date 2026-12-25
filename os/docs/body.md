@@ -1307,6 +1307,11 @@ when it is written, and that ends the whole run with the arm let go. It happened
 move asked the roll 4 counts past its window. A sent move any frame of which would roll the head past the window
 to either side, or bow it past, from where the head is as it begins, is dropped whole and said (`dropped: past
 this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it, and one a hand presses past the end of its range is held at that end (`hold_at`), standing, waking or at rest.
+Every goal written with the torque on is held to its window in one place (`bound_head`), said once each time it
+begins (`... is past its window ...: written as ...`), so the last guard no longer ends a run for a head goal past
+its window; it still does for the arm and for a count past the encoder's. After a slump, with the head's torque off,
+a joint is taken up at the end of its range only if it lies within 12 counts past it, else refused as it is. The
+start is as it was.
 
 ### Let go at rest (lamp body v2)
 
