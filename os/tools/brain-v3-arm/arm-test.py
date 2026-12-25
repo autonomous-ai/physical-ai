@@ -766,6 +766,20 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.run_script("back", **sets).returncode, 0)
         self.assertEqual(self.running(), before)
 
+    def test_the_new_hearing_gets_the_plain_microphone_from_the_builds_ears(self):
+        said = arm.own_settings(arm.ROOT, "pai-ears")
+        self.assertIn("\nEnvironment=PAI_BUS_AUDIO=on\n", said)
+        made = {}
+        make = arm.make
+        arm.make = lambda _artifact, _root, swap, new, _tools, stop, _own: made.update(swap=swap, new=new, stop=stop) or ""
+        try:
+            for more in ([], ["--new-voice"]):
+                self.assertEqual(arm.main([self.f.artifact, *more, "--out", os.path.join(self.f.dir, "made")]), 0)
+                self.assertEqual("pai-ears" in made["swap"], bool(more))
+                self.assertEqual("pai-voice" in made["stop"], bool(more))
+        finally:
+            arm.make = make
+
     def test_the_voice_is_given_the_bus_way_and_no_other(self):
         self.assertEqual(self.run_script("on").returncode, 0)
         checked = self.run_script("check")
