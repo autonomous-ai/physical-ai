@@ -2,11 +2,12 @@
 //! counted from its last word, with the real pai-voice (its end-of-turn model too), pai-mind, pai-act, pai-gate and
 //! pai-controls on one bus. Made from Hear 2's `answers_aloud`. CLIPS holds `clips.tsv`, a line for each ask:
 //! `KIND<TAB>FILE.wav|WORDS<TAB>SECONDS<TAB>FILE.wav|WORDS ...`: what is said, each part after that much silence,
-//! 16 kHz mono 16-bit.
+//! 16 kHz mono 16-bit. A line may begin with a voice behind it all, `behind<TAB>FILE.wav|WORDS`: it talks from 4 s
+//! before the ask to 12 s after it, as a radio does.
 //!
-//! Stood in for: speech to text (a part's words, to whoever sent its sound), text to speech (a tone as long as the
-//! words), the models (scripted: words that a part breaks off with are "middle", all others "done"; every line is for
-//! the lamp), pai-name (`name/heard` as "Hey Lamp" ends) and pai-world (one person near). No key, no speaker, no
+//! Stood in for: speech to text (word by word, by where in the ask the sound it got lies; the voice behind is heard
+//! where the asker is silent), text to speech (a tone as long as the words), the models (scripted: an ask's own words
+//! whole are "done" and for the lamp, anything else is "middle" and the radio's), pai-name (`name/heard` as "Hey Lamp" ends) and pai-world (one person near). No key, no speaker, no
 //! network.
 //!
 //! Prints a line for each ask and, for each kind, how long after the last word its line ended and its answer began.
@@ -45,6 +46,87 @@ struct Clip {
     parts: Vec<Part>,
     /// The silence before each part, the first's none.
     gaps: Vec<f64>,
+    /// Who talks behind it all.
+    behind: Option<Part>,
+}
+
+/// How long the voice behind talks before the ask and after it, in blocks.
+const BEHIND_BEFORE: usize = 4 * 50;
+const BEHIND_AFTER: usize = 12 * 50;
+
+/// An ask as it sounds, a word at a time.
+#[derive(Default)]
+struct Ask {
+    blocks: Vec<Vec<i16>>,
+    /// Each word and the block it is in the middle of.
+    words: Vec<(usize, String)>,
+    /// Where each part begins, and its last loud block.
+    parts: Vec<(usize, usize)>,
+}
+
+/// The words of `sound` by where they are said: its loud blocks shared out by the words' length.
+fn placed(sound: &[i16], words: &str) -> Vec<(usize, String)> {
+    let loud: Vec<usize> = (loudness(sound).iter().enumerate())
+        .filter(|(_, loud)| **loud > 300.0)
+        .map(|(at, _)| at)
+        .collect();
+    let whole: usize = words.split(' ').map(|word| word.len() + 1).sum();
+    let mut before = 0;
+    let words = words.split(' ').map(|word| {
+        let middle = before + word.len().div_ceil(2);
+        before += word.len() + 1;
+        (loud[loud.len() * middle / whole], word.to_owned())
+    });
+    words.collect()
+}
+
+impl Ask {
+    fn of(clip: &Clip) -> Self {
+        let mut ask = Self::default();
+        let mut sound: Vec<i16> = Vec::new();
+        let quiet =
+            |sound: &mut Vec<i16>, blocks: usize| sound.resize(sound.len() + blocks * 320, 0);
+        if clip.behind.is_some() {
+            quiet(&mut sound, BEHIND_BEFORE);
+        }
+        for (part, gap) in clip.parts.iter().zip(&clip.gaps) {
+            quiet(&mut sound, (gap * 50.0) as usize);
+            let from = sound.len() / 320;
+            let said = samples(&part.sound);
+            let words = placed(&said, &part.words);
+            let last = loudness(&said).iter().rposition(|loud| *loud > 300.0);
+            ask.parts.push((from, from + last.unwrap_or(0)));
+            ask.words
+                .extend(words.into_iter().map(|(at, word)| (from + at, word)));
+            sound.extend(said);
+            let over = sound.len().div_ceil(320) * 320;
+            sound.resize(over, 0);
+        }
+        if let Some(behind) = &clip.behind {
+            quiet(&mut sound, BEHIND_AFTER);
+            let voice = samples(&behind.sound);
+            let words = placed(&voice, &behind.words);
+            let (each, whole) = (voice.len() / 320, sound.len() / 320);
+            for (at, sample) in sound.iter_mut().enumerate() {
+                *sample = sample.saturating_add(voice[at % (each * 320)]);
+            }
+            let asks = |at: usize| {
+                ask.parts
+                    .iter()
+                    .any(|(from, last)| (*from..=*last).contains(&at))
+            };
+            let again = (0..=whole / each)
+                .flat_map(|n| words.iter().map(move |(at, word)| (n * each + at, word)));
+            let heard: Vec<_> = again
+                .filter(|(at, _)| *at < whole && !asks(*at))
+                .map(|(at, word)| (at, word.clone()))
+                .collect();
+            ask.words.extend(heard);
+            ask.words.sort_by_key(|(at, _)| *at);
+        }
+        ask.blocks = sound.chunks_exact(320).map(<[i16]>::to_vec).collect();
+        ask
+    }
 }
 
 /// How loud each 20 ms is.
@@ -75,34 +157,44 @@ fn alike(a: &[f64], b: &[f64]) -> f64 {
     ab / (aa.sqrt() * bb.sqrt())
 }
 
-/// The parts of the ask being said, their words and how loud they go: what is heard has a part's words when it holds
-/// its sound, as a real service hears it.
-struct Words(Arc<Mutex<Vec<Said>>>);
+/// The ask being said, and how loud each of its blocks is: what is heard is laid along it, and has the words that are
+/// said there, as a real service hears them.
+struct Words(Arc<Mutex<Saying>>);
 
-/// A part's words and how loud they go.
-type Said = (String, Vec<f64>);
-
-/// An ask as it went: in one line, whole; when that line ended and when its answer began, from the last word.
-type Went = (bool, Option<f64>, Option<f64>);
+/// How loud each block of an ask is, and its words by their blocks.
+type Saying = (Vec<f64>, Vec<(usize, String)>);
 
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
         let heard = loudness(samples);
-        let holds = |part: &[f64]| {
-            // Its beginning may have been cut a little by the voice.
-            let part = &part[part.len() / 6..];
-            heard
-                .windows(part.len())
-                .map(|at| alike(at, part))
-                .fold(-1.0, f64::max)
-                > 0.8
-        };
-        let parts = self.0.lock().unwrap();
-        let said = parts.iter().filter(|(_, loud)| holds(loud));
-        let words: Vec<&str> = said.map(|(words, _)| words.as_str()).collect();
-        Ok(words.join(" "))
+        let (ask, words) = &*self.0.lock().unwrap();
+        if heard.iter().all(|loud| *loud < 200.0) {
+            return Ok(String::new());
+        }
+        // Silence before the ask and after it, as far as what is heard may reach.
+        let quiet = vec![0.0; heard.len()];
+        let along: Vec<f64> = [&quiet, ask, &quiet]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        let likeness = along.windows(heard.len()).map(|at| alike(at, &heard));
+        let (at, _) = likeness
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap();
+        let said = words
+            .iter()
+            .filter(|(middle, _)| (at..at + heard.len()).contains(&(middle + quiet.len())));
+        Ok(said
+            .map(|(_, word)| word.as_str())
+            .collect::<Vec<_>>()
+            .join(" "))
     }
 }
+
+/// An ask as it went: in one line, whole; when that line ended and when its answer began, from the last word.
+type Went = (bool, Option<f64>, Option<f64>);
 
 /// One address for the judge's two questions: at a pause it is asked for "done" or "middle", else whom a line was for.
 fn door(pause: SocketAddr, whom: SocketAddr) -> io::Result<SocketAddr> {
@@ -165,11 +257,17 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
     };
     let read = |line: &str| {
         let mut of = line.split('\t');
-        let kind = of.next().ok_or_else(|| bad(line))?.to_owned();
+        let mut kind = of.next().ok_or_else(|| bad(line))?.to_owned();
+        let mut behind = None;
+        if kind == "behind" {
+            behind = Some(part(line, of.next().ok_or_else(|| bad(line))?)?);
+            kind = of.next().ok_or_else(|| bad(line))?.to_owned();
+        }
         let mut clip = Clip {
             kind,
             parts: vec![part(line, of.next().ok_or_else(|| bad(line))?)?],
             gaps: vec![0.0],
+            behind,
         };
         while let (Some(gap), Some(next)) = (of.next(), of.next()) {
             clip.gaps.push(gap.parse().map_err(|_| bad(line))?);
@@ -279,6 +377,28 @@ fn main() -> io::Result<()> {
     // One lamp's share of them, when several are run beside each other.
     let asks: Vec<&Clip> = asks.into_iter().skip(part.0).step_by(part.1).collect();
 
+    // The made ear first: an ask cut in two anywhere has each of its words once, whichever half it gets.
+    for clip in &clips {
+        let ask = Ask::of(clip);
+        let sound: Vec<i16> = ask.blocks.concat();
+        let saying = (loudness(&sound), ask.words.clone());
+        let ear = Words(Arc::new(Mutex::new(saying)));
+        let own: Vec<&str> = ask.words.iter().map(|(_, word)| word.as_str()).collect();
+        for cut in (1..8).map(|n| ask.blocks.len() * n / 8 * 320) {
+            let (one, two) = sound.split_at(cut);
+            let halves = [
+                listen::Recognizer::words(&ear, one)?,
+                listen::Recognizer::words(&ear, two)?,
+            ];
+            let heard = halves.join(" ");
+            if heard.split_whitespace().ne(own.iter().copied()) {
+                return Err(io::Error::other(format!(
+                    "the made ear: {own:?} was heard as {halves:?}"
+                )));
+            }
+        }
+    }
+
     let bus_root = dir.join("bus");
     fs::create_dir_all(&dir)?;
     units::open(&bus_root)?;
@@ -301,30 +421,45 @@ fn main() -> io::Result<()> {
         token.clone(),
         Some(dir.join("mind.asked.jsonl")),
     )?;
-    // 0.3 s to its one word, as the real one takes. A part that more follows, or that breaks off, is "middle".
+    // 0.3 s to its one word, as the real one takes. What an ask says whole, all of it or a part that is a call or the
+    // rest of one, is done and for the lamp. A part that breaks off is for the lamp too, and not done.
     let judge = |turns: Vec<Value>, name: &str| {
         let script = script(json!({"model": "lamp-asked", "turns": turns}))?;
         let record = Some(dir.join(format!("{name}.asked.jsonl")));
         Standin::start_at(script, here, token.clone(), record)
     };
+    let answers = |words: Vec<String>, yes: &str, no: &str| {
+        let said = |words: String| json!({"ends": format!("said: \"{words}\""), "again": true, "first_ms": 300, "say": yes});
+        let mut turns: Vec<Value> = words.into_iter().map(said).collect();
+        turns.push(json!({"again": true, "first_ms": 300, "say": no}));
+        turns
+    };
+    let whole = |clip: &Clip| {
+        clip.parts
+            .iter()
+            .map(|part| part.words.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let parts = || {
+        clips
+            .iter()
+            .flat_map(|clip| clip.parts.iter().map(|part| part.words.clone()))
+    };
+    let wholes = || clips.iter().map(whole);
+    let done = parts()
+        .chain(wholes())
+        .filter(|words| words.ends_with(['.', '?', '!']))
+        .collect();
     let whom = judge(
-        vec![json!({"again": true, "first_ms": 300, "say": "lamp"})],
+        answers(parts().chain(wholes()).collect(), "lamp", "radio"),
         "whom",
     )?;
-    let broken = clips.iter().filter(|clip| {
-        let words = &clip.parts.last().unwrap().words;
-        clip.parts.len() > 1 && clip.kind != "called" || !words.ends_with(['.', '?', '!'])
-    });
-    let mut pause: Vec<Value> = broken
-        .map(|clip| format!("said: \"{}\"", clip.parts[0].words))
-        .map(|cut| json!({"when": cut, "again": true, "first_ms": 300, "say": "middle"}))
-        .collect();
-    pause.push(json!({"again": true, "first_ms": 300, "say": "done"}));
-    let pause = judge(pause, "pause")?;
+    let pause = judge(answers(done, "done", "middle"), "pause")?;
     let asked = door(pause.address(), whom.address())?;
 
     // Speech to text and text to speech.
-    let words = Arc::new(Mutex::new(Vec::new()));
+    let words = Arc::new(Mutex::new((Vec::new(), Vec::new())));
     let spoken = Arc::new(Mutex::new(Vec::new()));
     let hears = listen::bind(here)?;
     let speaks = speech::bind(here)?;
@@ -471,6 +606,12 @@ fn main() -> io::Result<()> {
     });
 
     // As the lamp's own unit starts it.
+    launch.set.push((
+        "PAI_SAME_VOICE_MODEL".into(),
+        bin.join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
+            .display()
+            .to_string(),
+    ));
     launch.args.extend(
         ["--endpoint", "smart-turn-fast", "--call-wait-ms", "2000"].map(std::convert::Into::into),
     );
@@ -529,7 +670,8 @@ fn main() -> io::Result<()> {
         }
     });
 
-    let mut name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
+    let name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
+    let name = Arc::new(Mutex::new(name));
     let mut counts: std::collections::BTreeMap<String, Vec<Went>> =
         std::collections::BTreeMap::new();
     for (number, clip) in asks.iter().enumerate() {
@@ -541,44 +683,50 @@ fn main() -> io::Result<()> {
         }
         let from = Instant::now();
         let written_before = written(&mind);
-        *words.lock().unwrap() = clip
-            .parts
-            .iter()
-            .map(|part| (part.words.clone(), loudness(&samples(&part.sound))))
-            .collect();
-        let mut block_at = 0;
-        let give = |block: &[u8], block_at: &mut u32| {
-            feed.give(block.to_vec());
-            *block_at += 1;
-            thread::sleep(
-                (from + mic_feed::PERIOD * *block_at).saturating_duration_since(Instant::now()),
-            );
-        };
-        // When the last loud sound of each part was over.
-        let mut over = Vec::new();
-        for (at, (part, gap)) in clip.parts.iter().zip(&clip.gaps).enumerate() {
-            for _ in 0..(gap * 50.0) as u32 {
-                give(&[0; mic_feed::BLOCK_BYTES], &mut block_at);
-            }
-            let blocks: Vec<&[u8]> = part.sound.chunks_exact(mic_feed::BLOCK_BYTES).collect();
-            let loud = loudness(&samples(&part.sound));
-            let last = loud.iter().rposition(|loud| *loud > 300.0).unwrap_or(0);
-            for (n, block) in blocks.iter().enumerate() {
-                // "Hey Lamp" is over about 0.7 s in.
-                if n == 40 && at == 0 && part.words.starts_with("Hey Lamp") {
+        let ask = Ask::of(clip);
+        let sound: Vec<i16> = ask.blocks.concat();
+        *words.lock().unwrap() = (loudness(&sound), ask.words.clone());
+        // When the ask's last loud sound was over; a voice behind it goes on meanwhile.
+        let ended = Arc::new(Mutex::new(None));
+        let last = ask.parts.last().unwrap().1;
+        let called = clip.parts[0].words.starts_with("Hey Lamp");
+        // "Hey Lamp" is over about 0.7 s in.
+        let named = called.then_some(ask.parts[0].0 + 40);
+        let (of, feed) = (ended.clone(), feed.clone());
+        let names = name.clone();
+        thread::spawn(move || {
+            for (n, block) in ask.blocks.iter().enumerate() {
+                if Some(n) == named {
                     let heard = NameHeard {
                         score: 0.97,
-                        ago_ms: 500,
+                        ago_ms: 800,
                     };
-                    name.publish_json(pai_ipc::monotonic_us(), &heard)?;
+                    let _ = names
+                        .lock()
+                        .unwrap()
+                        .publish_json(pai_ipc::monotonic_us(), &heard);
                 }
-                give(block, &mut block_at);
+                feed.give(
+                    block
+                        .iter()
+                        .flat_map(|sample| sample.to_le_bytes())
+                        .collect(),
+                );
+                thread::sleep(
+                    (from + mic_feed::PERIOD * (n as u32 + 1))
+                        .saturating_duration_since(Instant::now()),
+                );
                 if n == last {
-                    over.push(Instant::now());
+                    *of.lock().unwrap() = Some(Instant::now());
                 }
             }
-        }
-        let ended = *over.last().unwrap();
+        });
+        let ended = loop {
+            if let Some(ended) = *ended.lock().unwrap() {
+                break ended;
+            }
+            thread::sleep(Duration::from_millis(5));
+        };
         // Until its answer is over and the speaker is quiet; whatever comes, 16 s.
         let mut began = None;
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
@@ -610,15 +758,16 @@ fn main() -> io::Result<()> {
             })
             .filter_map(|(at, _, value)| Some((after(at), value["words"].as_str()?.to_owned())))
             .collect();
-        let whole = finals.len() == 1
-            && clip
-                .parts
-                .iter()
-                .all(|part| finals[0].1.contains(&part.words));
-        let line = finals.last().map(|(at, _)| *at);
+        let own = whole(clip);
+        // Its line: the one with all its words and no other's; else the last that has any of them.
+        let line = finals.iter().find(|(_, words)| *words == own);
+        let whole = line.is_some();
+        let some = |words: &String| clip.parts.iter().any(|part| words.contains(&part.words));
+        let line = line.or_else(|| finals.iter().rev().find(|(_, words)| some(words)));
+        let line = line.map(|(at, _)| *at);
         println!(
             "{} {:3} {:7} line {} answer {} written {} heard {:?}",
-            if whole { "one  " } else { "PARTS" },
+            if whole { "one  " } else { "OTHER" },
             number + 1,
             clip.kind,
             line.map_or("none".into(), |at| format!("{at:.2} s")),
@@ -633,8 +782,14 @@ fn main() -> io::Result<()> {
             .entry(clip.kind.clone())
             .or_default()
             .push((whole, line, began));
-        // Past the voice's and the mind's wait for more of the same.
-        thread::sleep(Duration::from_secs(3));
+        // Past the voice behind it, and the voice's and the mind's wait for more of the same.
+        let behind = if clip.behind.is_some() { 12 } else { 0 };
+        let quiet = Duration::from_secs(behind + 3);
+        thread::sleep(quiet.saturating_sub(if behind > 0 {
+            ended.elapsed()
+        } else {
+            Duration::ZERO
+        }));
     }
     for (kind, of) in &counts {
         let times = |which: &dyn Fn(&Went) -> Option<f64>| {

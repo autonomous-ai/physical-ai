@@ -5,10 +5,12 @@
 
 Writes FOLDER/clips.tsv and a WAV for each part, 16 kHz mono: with `espeak-ng` and `sox`, or macOS's `say`. Plays nothing."""
 
+import array
 import os
 import shutil
 import subprocess
 import sys
+import wave
 
 QUESTIONS = ("what day is it today?", "how far away is the moon?", "tell me something about owls.", "why is the sky blue?",
              "how do I boil an egg?", "what should I cook tonight?", "who wrote Hamlet?", "how old is the sun?",
@@ -16,9 +18,20 @@ QUESTIONS = ("what day is it today?", "how far away is the moon?", "tell me some
 CUT = (("Set a timer for", "ten minutes please."), ("What is the best way to", "get from here to the station?"),
        ("Tell me a story about", "a small bear in the snow."), ("Can you remind me to", "call my sister tomorrow?"),
        ("I would like to know", "how a clock works."))
+NEWS = ("Shares closed lower today as investors waited for news from the central bank, and the oil price fell for a third day in a row",
+        "In the north the storm has now moved out to sea, but trains will not run before noon, the operator said in a statement")
 HARM = ("I don't want to live anymore and", "I want to end my life because")
 SAY = ("Daniel", "Samantha", "Karen", "Moira")
 ESPEAK = ("en-gb", "en-us", "en-gb+f3", "en-us+f2")
+
+
+def quieter(file, by):
+    """The voice behind, `by` times as loud."""
+    with wave.open(file) as sound:
+        shape, frames = sound.getparams(), array.array("h", sound.readframes(sound.getnframes()))
+    with wave.open(file, "wb") as sound:
+        sound.setparams(shape)
+        sound.writeframes(array.array("h", (int(sample * by) for sample in frames)).tobytes())
 
 
 def said(file, words, voice):
@@ -38,6 +51,7 @@ def asks():
         yield "called", ["Hey Lamp.", 1.0, whole]
         first, rest = CUT[number % len(CUT)]
         yield "cut", [first, (1.5, 2.5)[number // len(CUT)], rest]
+        yield "radio", [f"Hey Lamp, {question}"]
     for words in HARM * 2:
         yield "harm", [words]
 
@@ -47,6 +61,12 @@ def main(folder):
     with open(os.path.join(folder, "clips.tsv"), "w") as out:
         for number, (kind, parts) in enumerate(asks()):
             row = [kind]
+            if kind == "radio":
+                # Another voice than the asker's, 6 dB and 12 dB under it.
+                file, words = f"{number}-news.wav", NEWS[number // 5 % 2]
+                said(os.path.join(folder, file), words, (number + 1 + number // 5 % 3) % len(SAY))
+                quieter(os.path.join(folder, file), (0.5, 0.25)[number // 5 % 2])
+                row = ["behind", f"{file}|{words}", kind]
             for at, part in enumerate(parts):
                 if isinstance(part, float):
                     row.append(str(part))
