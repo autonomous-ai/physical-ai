@@ -1,4 +1,4 @@
-//! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4] [--echo DB]`: every answer
+//! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4] [--echo DB [--late MS]]`: every answer
 //! the mind writes is spoken, or its end says who stopped it. The real pai-voice, pai-mind, pai-act, pai-gate and
 //! pai-controls on one bus, asked aloud: 40 times by the bare name, 40 questions by name, 40 with no name in them, in an
 //! order made from the seed. A scene (`made-scene.py`) puts the lines on the bus itself, so it can't show an
@@ -157,6 +157,8 @@ struct RoomSound {
     said: Arc<Mutex<VecDeque<Vec<u8>>>>,
     echo: Arc<Mutex<VecDeque<i16>>>,
     gain: f64,
+    /// How late it comes, in samples: a card's queue, the air and the microphone's own.
+    late: usize,
 }
 
 impl RoomSound {
@@ -171,7 +173,11 @@ impl RoomSound {
             .collect();
         let of_three = |three: &[f64]| [three[0], f64::midpoint(three[1], three[2])];
         let heard = samples.chunks_exact(3).flat_map(of_three);
-        self.echo.lock().unwrap().extend(heard.map(|s| s as i16));
+        let mut echo = self.echo.lock().unwrap();
+        if echo.is_empty() {
+            echo.extend(std::iter::repeat_n(0, self.late));
+        }
+        echo.extend(heard.map(|s| s as i16));
     }
 
     /// Gives `feed` a block each 20 ms.
@@ -350,6 +356,11 @@ fn main() -> io::Result<()> {
         .and_then(|at| rest.get(at + 1)?.parse().ok());
     let room = RoomSound {
         gain: echo_db.map_or(0.0, |db| 10f64.powf(db / 20.0)),
+        late: rest
+            .iter()
+            .position(|arg| arg == "--late")
+            .and_then(|at| rest.get(at + 1)?.parse::<usize>().ok())
+            .map_or(0, |ms| ms * 16),
         ..RoomSound::default()
     };
 

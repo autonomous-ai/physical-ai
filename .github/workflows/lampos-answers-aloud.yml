@@ -82,7 +82,8 @@ jobs:
           mkdir -m 700 /dev/shm/al
           ln -s /dev/shm/al /tmp/al
           sudo renice -n -15 -p $$
-          E="--echo ${{ matrix.echo }}"
+          # As late as from a card and through the air: at once, no canceller could follow it.
+          E="--echo ${{ matrix.echo }} --late 40"
           [ "${{ matrix.echo }}" = none ] && E=
           bin/${{ matrix.voice }}/answers_aloud /dev/shm/al/run bin/${{ matrix.voice }} clips 1 --part ${{ matrix.part }}/3 $E
       - if: always()
