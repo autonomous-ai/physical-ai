@@ -9199,8 +9199,8 @@ fn body_plainly(body: &toml::Table) -> Option<String> {
 const MOOD_MOST_MS: u64 = 2 * 60 * 1_000;
 
 /// Each gesture a made skill may name, one a step, as the person hears it:
-/// the body's clips that `pai_skills::gesture_known` takes (all of
-/// `pai_body::clips::ALL` that an act plays), said by what each
+/// the clips of `pai_body::clips::ALL` that an act plays
+/// (`pai_skills::gesture_act`), said by what each
 /// does (docs/body.md's tables). A clip with no saying here is refused, so
 /// one added to the body is never played unsaid; a test holds every clip
 /// to one.
@@ -9230,7 +9230,7 @@ const GESTURES: [(&str, &str); 22] = [
 ];
 
 /// A gesture as the person hears it, if a made skill may name it: one of
-/// the body's clips that an act plays (`pai_skills::gesture_known`, which this
+/// the body's clips that an act plays (`pai_skills::gesture_act`, which this
 /// crate can't call: pai-skills depends on it), with a saying.
 fn gesture_said(name: &str) -> Option<&'static str> {
     if name == "idle" || pai_body::clips::named(name).is_none() {

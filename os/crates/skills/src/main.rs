@@ -6332,6 +6332,16 @@ struct Stopped {
 }
 
 impl Stopped {
+    /// The move `sent` that ended so, for the run's own end.
+    fn undone(self, sent: &Sent) -> Undone {
+        Undone {
+            what: sent.what.clone(),
+            outcome: self.cut.went,
+            why: self.cut.why,
+            by: self.cut.by,
+        }
+    }
+
     fn new(words: impl Into<String>, went: Went, why: &str) -> Self {
         Self {
             words: words.into(),
@@ -6402,6 +6412,8 @@ struct Sent {
     /// Its step in words, for the journal.
     words: String,
     what: String,
+    /// It only looks at who is there: nothing after it needs it done.
+    look: bool,
 }
 
 impl Sent {
@@ -6418,6 +6430,7 @@ impl Sent {
             layer: None,
             words: words.to_owned(),
             what: act_name(call),
+            look: matches!(call, Call::Gaze { .. }),
         }
     }
 
@@ -6768,12 +6781,7 @@ fn perform(
                 } else {
                     said.words.push(words);
                 }
-                said.went.undone.push(Undone {
-                    what: last.what.clone(),
-                    outcome: stopped.cut.went,
-                    why: stopped.cut.why,
-                    by: stopped.cut.by,
-                });
+                said.went.undone.push(stopped.undone(last));
             }
             None => said.went.begun = true,
         }
@@ -6866,9 +6874,17 @@ fn act(
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
-                    played.stopped = held_back(&mut last, bus);
+                    let ended = held_back(&mut last, bus);
                     // The move before it played.
-                    said.went.begun |= played.stopped.is_none();
+                    said.went.begun |= ended.is_none();
+                    match ended {
+                        // The body had no face to look at by then: the look alone is lost.
+                        Some(lost) if last.look && lost.cut.went == Went::Dropped => {
+                            said.words.push(lost.words.clone());
+                            said.went.undone.push(lost.undone(&last));
+                        }
+                        ended => played.stopped = ended,
+                    }
                 }
                 if let Some(why) = &played.stopped {
                     said.cut(why, format!("{}: not sent, {why}", move_words(call)));
@@ -11911,6 +11927,8 @@ mod tests {
             (Went::Dropped, "busy", true),
             (Went::Cut, "outranked", true),
             (Went::Cut, "outranked", false),
+            // The body went with the move: `pai-act` tells it.
+            (Went::Failed, "not_known", true),
         ] {
             let (_dir, bus, act, sockets) = with_an_act_layer();
             act.ends(Some((went, Some(why))));
@@ -11924,6 +11942,29 @@ mod tests {
                 ran.joined()
             );
         }
+    }
+
+    /// The body had no face to look at by the time the look came: the look is lost, and the gesture
+    /// after it is made.
+    #[test]
+    fn a_look_that_was_dropped_takes_nothing_after_it_away() {
+        let (_dir, bus, act, sockets) = with_an_act_layer();
+        act.ends(None);
+        let face = Some((0.25, -0.5, 0.2));
+        let calls = [Call::Gaze { face }, Call::Gesture("happy".into())];
+        let ran = std::thread::scope(|scope| {
+            let run = scope.spawn(|| performed(&calls, &sockets, &bus));
+            let look = act.next_move().unwrap();
+            act.end(&look, (Went::Dropped, Some("no_face")));
+            let wiggle = act.next_move().unwrap();
+            assert_eq!(wiggle.action.what, "happy_wiggle");
+            act.end(&wiggle, (Went::Did, None));
+            run.join().unwrap()
+        });
+        assert_eq!(ran.went.ended(), (Went::Did, None, None));
+        let undone = &ran.went.undone;
+        assert_eq!(undone.len(), 1, "{}", ran.joined());
+        assert_eq!(undone[0].why, "no_face");
     }
 
     /// The body pushed, or the lamp paused, while a move is under way: the next is not asked.

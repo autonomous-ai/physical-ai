@@ -579,6 +579,40 @@ mod tests {
         assert!(lamp.lit[1].get("id").is_none_or(Value::is_null));
     }
 
+    /// A body that dies tells no end. Once another one says `body/now`, the move it had ends as not
+    /// known, an act's as a move asked by itself, and the lamp's next move goes.
+    #[test]
+    fn a_move_whose_body_started_again_ends() {
+        let mut lamp = Lamp::new("b7", SWAYS);
+        let bus = Bus::new(lamp.root.join("bus")).unwrap();
+        let body = || {
+            let (now, plays) = (pai_ipc::monotonic_us(), pai_msgs::BodyNow::declaration());
+            let mut said = bus
+                .publisher_declared(pai_msgs::BodyNow::TOPIC, &plays, "body")
+                .unwrap();
+            let nothing = json!({"ask": null, "reflex": null, "since_us": now});
+            said.publish_json(now, &nothing).unwrap();
+        };
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        body();
+        for (id, kind, what, sent) in [("m1", "body", "nod", 1), ("a1", "act", "sway", 2)] {
+            lamp.ask(id, kind, what);
+            lamp.until("its move", |lamp| lamp.moves() == sent);
+            let its = lamp.move_id(sent - 1);
+            for _ in 0..20 {
+                lamp.turn();
+            }
+            assert_eq!(lamp.end_of(&its), [], "its body is there");
+            body();
+            lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
+            let not_known = (Went::Failed, Some("not_known".to_owned()));
+            assert_eq!(lamp.end_of(&its), [not_known], "told once");
+            lamp.until("the head is free", |lamp| {
+                lamp.act.turns.now().head.now.is_none()
+            });
+        }
+    }
+
     /// Two lamps that agreed on a moment begin together: the script is started at once, and what it asks
     /// first waits for that moment. A stop before it ends the act, and no move comes.
     #[test]

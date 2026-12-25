@@ -105,9 +105,10 @@ pub fn gesture_act(name: &str) -> Option<&'static str> {
         .map(|(act, _)| act)
 }
 
-/// Whether a skill may ask for the gesture `name`: any but `idle`, the body's own.
+/// Whether a skill may ask for the gesture `name`: any but `idle`, the body's own. One that no act
+/// plays ([`gesture_act`]) is left out of the run, and the rest of the skill goes on.
 pub fn gesture_known(name: &str) -> bool {
-    name != "idle" && pai_body::clips::named(name).is_some() && gesture_act(name).is_some()
+    name != "idle" && pai_body::clips::named(name).is_some()
 }
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
@@ -14124,9 +14125,9 @@ not a name!
         assert_eq!(climbing.kept.len(), MOST_RISE_READINGS);
     }
 
-    /// Every gesture a skill file may name but the body's own `idle` has the act that plays it.
+    /// The gestures of a skill file by the acts that play them.
     #[test]
-    fn every_gesture_of_a_skill_file_has_its_act() {
+    fn a_gesture_of_a_skill_file_is_played_by_its_act() {
         for (gesture, act) in [
             ("nod", "nod"),
             ("happy", "happy_wiggle"),
@@ -14136,9 +14137,11 @@ not a name!
             assert_eq!(gesture_act(gesture), Some(act));
             assert!(gesture_known(gesture));
         }
-        for unknown in ["idle", "thinking", "happy_wiggle", "wave"] {
+        for unknown in ["idle", "happy_wiggle", "wave"] {
             assert!(!gesture_known(unknown), "{unknown}");
         }
+        // A skill written with a clip no act plays still loads.
+        assert!(gesture_known("thinking") && gesture_act("thinking").is_none());
         let acts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
         for (act, clip) in pai_body::v1_moves::NAMES {
             assert!(acts.join(format!("{act}.py")).is_file(), "{clip}: {act}");
