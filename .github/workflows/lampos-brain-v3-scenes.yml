@@ -363,6 +363,14 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "short noises right after a question: the answer comes whole and at once, with its nod"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py answer-noise --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "two marks close together in one answer: the second act takes the place of the first"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-two-marks --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a nod asked for in a call, while the lamp still turns to who called: it waits the turn out and is made"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-nod-called --root "$HOME/.lampsim" --no-build
