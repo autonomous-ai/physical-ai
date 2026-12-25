@@ -293,6 +293,10 @@ impl Mind {
             owed.sent_with.clear();
             return Some(Wording::Plain(plain(&owed.item)));
         }
+        // Words nobody heard are still good while they tell all that is due by now.
+        let with: Vec<Occurrence> = owed.also.iter().filter_map(occurrence).collect();
+        owed.written
+            .take_if(|_| with.iter().any(|one| !owed.sent_with.contains(one)));
         if let Some(written) = &owed.written {
             return Some(Wording::Again(written.clone()));
         }
@@ -302,7 +306,7 @@ impl Mind {
             also.push_str(if also.is_empty() { ALSO } else { "" });
             also.push_str(&format!("\n{}", told_of(item)));
         }
-        owed.sent_with = owed.also.iter().filter_map(occurrence).collect();
+        owed.sent_with = with;
         let begun = if owed.cut > 0 && owed.heard.is_empty() {
             begun(owed.cut)
         } else {
@@ -639,6 +643,8 @@ mod tests {
         /// What `pai-schedule` was told.
         told: Mutex<Vec<Value>>,
         said: Mutex<Vec<String>>,
+        /// Under which ids.
+        says: Mutex<Vec<String>>,
         /// How the newest ask ended.
         end: Mutex<Option<(Went, Option<&'static str>)>>,
         /// How much of its words the voice says were heard.
@@ -707,6 +713,11 @@ mod tests {
             self.0.asked.lock().unwrap().push(request.clone());
         }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
+            // The mind waits for the end of a telling's words too ([`Mind::until_said`]): `end` is
+            // the telling's own, by the id it was asked under.
+            if self.0.says.lock().unwrap().iter().any(|say| say == ask) {
+                return None;
+            }
             let (went, why) = self.0.end.lock().unwrap().take()?;
             Some(
                 serde_json::from_value(json!({"ask": ask, "who": "voice", "what": "talk",
@@ -735,6 +746,7 @@ mod tests {
         ) -> Result<String, String> {
             let due = [acts::SaidFor::Due, acts::SaidFor::Ring];
             assert!(due.contains(&to), "what a person asked to be told of");
+            self.0.says.lock().unwrap().push(id.to_owned());
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
         }
@@ -902,6 +914,33 @@ mod tests {
         let next = room.asked.lock().unwrap().last().unwrap().clone();
         assert!(worded(&mind, &next).await.said);
         assert_eq!(model.asked().len(), 2, "nothing to ask of it");
+    }
+
+    /// Words kept for the next ask are written anew when another has fallen due since.
+    #[tokio::test]
+    async fn kept_words_that_miss_one_are_written_anew() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Time to call Ana."]).every(Duration::from_millis(200)),
+            Turn::says(&["Time to call Ana and to feed the cat."]),
+        ]);
+        mind.due(&several(4, 1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        let (kept, ()) = tokio::join!(worded(&mind, &first), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
+        });
+        let superseded = crate::moment::quiet::SUPERSEDED;
+        assert_eq!(kept.quiet.as_deref(), Some(superseded));
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(superseded)));
+        *room.line.lock().unwrap() = None;
+        mind.due(&several(4, 2));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(model.asked().len(), 2);
+        assert_eq!(
+            room.said.lock().unwrap()[..],
+            ["Time to call Ana and to feed the cat."]
+        );
     }
 
     /// A line said meanwhile is told of every one that is due.
