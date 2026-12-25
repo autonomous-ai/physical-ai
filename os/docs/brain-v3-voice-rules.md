@@ -20,7 +20,7 @@ From the final line to the answer's last word: `second_provider.rs` and `second_
 
 **Where the model is called.** `chat_for` (`second_provider.rs:18395`), inside `answer` (`:20719`). Before it, with `PAI_SECOND_CHAT=agent`, `answer` hands the whole turn to the mind's chat door (`second_provider/agent_reply.rs:5`, `handles`), and the coordinator then sets aside its holding, look-at-once and carried-look rules (`coordinator.rs:6434`, `agent_route`). The product runs `PAI_SECOND_CHAT=deepseek`, so every row below runs on a customer's lamp today, and on the B arm only those around the hand-over do.
 
-**One switch sets most of the old call rules aside.** With `PAI_SIMPLE_CALL=on` (the product's), whether a line is for the lamp is one rule, `simple_verdict` (`second_provider/worker.rs:8749`). Every switch read through `unless_simple` (`second_provider.rs:1183`) is then off, whatever the unit says: `PAI_CUT_IN_TOLD`, `PAI_CUT_IN_WORDLESS_ASKS`, `PAI_NAME_NOTE`, `PAI_NAME_NOTE_BUSY`, `PAI_OTHER_LANGUAGE` and the second look. The said-to-me, spoken-to and busy-room rules are worked out and then not used (`worker.rs:11588`). So the checklist's rows 120 and 161, marked "on", are off in the product today.
+**One switch sets most of the old call rules aside.** With `PAI_SIMPLE_CALL=on` (the product's), whether a line is for the lamp is `pai-call`'s to say, on `call/verdict`. Every switch read through `unless_simple` is then off, whatever the unit says. So the checklist's rows 120 and 161, marked "on", are off in the product today.
 
 ### Is it a line, and whose turn
 
@@ -37,8 +37,6 @@ The voice's own hearing. All kept.
 | `unfinished_words::trailing`, `WordsEnd` | `unfinished_words.rs:130`, `coordinator.rs:8677` | A line ending on a dangling word waits up to 1.3 s more | Kept: the voice's end of a turn | 114 | always |
 | `with_call_wait` | `coordinator.rs:6885` | A line that is only "Lamp" waits up to 2 s for the rest | Kept: the voice's end of a turn | 138 | `--call-wait-ms 2000` |
 | `EndedTurn::goes_on_in` | `coordinator.rs:602` | Speech within 1 s of a turn the lamp ended goes on with that turn | Kept: the voice's joining of a line | 144 | `PAI_CUT_KEEPS_NAME=on` |
-| `open_name::goes_on`, `open_name::called` | `coordinator/open_name.rs:69`, `:35` | A sound within 2.5 s after a bare name, or a line cut before its name, joins it | Kept: the voice's joining of a line | 111, 113 | `PAI_SECOND_NAME_CARRIES=on` |
-| `joined_with_cut`, `same_voice::SAME_FROM` | `second_provider.rs:13889`, `same_voice.rs:135` | Words cut short by this line, from the same voice or face, are asked as one line | Kept: the voice's joining of a line | 111 | `PAI_JOIN_CUT_WORDS=on`, `PAI_JOIN_SAME_VOICE=on` |
 | `Hearings::named_since` | `second_provider/wordless_call.rs:80` | Whether `pai-name` heard the name in the line's window | Kept: the voice's hearing (it becomes `called.why: name`) | 107 | — |
 
 ### Is it for the lamp
@@ -47,19 +45,19 @@ The voice keeps working out the signs and sends them as `called{open, why}` on `
 
 | Hook | File:line | What it decides | Fate | # | Switch |
 |---|---|---|---|---|---|
-| `simple_verdict` | `second_provider/worker.rs:8749` (asked at `:11506`) | A line is answered only after a name, "Hey Lamp", a tap or a computer's turn, or within 20 s of the lamp's words or 15 s of a call. A line with no words is held (`held`, `second_provider.rs:12828`) | Contract: `called{open, why}` | 2, 3, 16, 17, 107, 108 | `PAI_SIMPLE_CALL=on` |
+| `simple_verdict` | `second_provider/worker.rs:8749` (asked at `:11506`) | **Gone (26 Dec):** `pai-call` says it. A line is answered only after a name, "Hey Lamp", a tap or a computer's turn, or within 20 s of the lamp's words or 15 s of a call. A line with no words is held (`held`, `second_provider.rs:12828`) | Contract: `called{open, why}` | 2, 3, 16, 17, 107, 108 | `PAI_SIMPLE_CALL=on` |
 | `Attention::simple_called` | `attention.rs:3057` | The call signs themselves: a tap within 8 s, a computer's turn, `pai-name` at the line's start, a written "Hey Lamp" | Contract: `called.why` | 3, 16, 110 | `PAI_SIMPLE_CALL=on`, `PAI_HEAD_TOUCH=on` |
 | `follows_on::due` (`WITHIN_US`, 20 s) | `follows_on.rs:37` | A line begun within 20 s of the lamp's last words is the lamp's, and each answer renews it | Contract: `called.why: window` | 2, 17 | `PAI_SIMPLE_CALL=on` |
 | `QuietLine::holds` | `coordinator/quiet_line.rs:91` | A line with no call sign is kept off the ring and `voice/state` | Contract: `called.open` | 2, 3, 16, 17 | `PAI_SIMPLE_CALL=on` |
 | `call_note` | `coordinator.rs:18243` | The model is told the line was only the lamp's name | Mind | 110 | `--call-wait-ms 2000` |
-| `name_waits`, `name_alone_held` | `second_provider.rs:12556`, `:4788` | The name alone waits 2.5 s for the next line, which is then said by it; the lamp looks and doesn't reply | Mind (the look stays a reflex) | 110 | `PAI_SECOND_NAME_CARRIES=on` |
+| `name_waits`, `name_alone_held` | `second_provider.rs:12556`, `:4788` | **Gone (26 Dec):** no line waits for another. The name alone waits 2.5 s for the next line, which is then said by it; the lamp looks and doesn't reply | Mind (the look stays a reflex) | 110 | — |
 | `acknowledge_call` (`CALL_ACK`) | `second_provider.rs:13773` | A call heard only by the detector while a read-back waits gets "I'm here.", with no model | Mind | — | always |
 
 **Set aside today by the simple call.** Worked out, then not used. They go with the old deciding code. The mind sees the real room in the world view instead.
 
 | Hook | File:line | What it decided | Fate | # | Switch |
 |---|---|---|---|---|---|
-| `judged_verdict` (`busy_bar`, `lone_words_held`, `holds_call`, `holds_said_start`, `decline_offered`) | `second_provider/worker.rs:11491` (set aside at `:11588`) | The said-to-me and busy-room bars, lone words, follow-up notes, a "not for me" decline | Dropped: inert | — | `PAI_SAID_TO_ME=on`, `PAI_SPOKEN_TO=on`, `PAI_FOLLOW_UPS=on`, all set aside |
+| `judged_verdict` (`busy_bar`, `lone_words_held`, `holds_call`, `holds_said_start`, `decline_offered`) | `second_provider/worker.rs:11491` (set aside at `:11588`) | **Gone (26 Dec):** the voice judges no line. The said-to-me and busy-room bars, lone words, follow-up notes, a "not for me" decline | Dropped: inert | — | `PAI_SAID_TO_ME=on`, `PAI_SPOKEN_TO=on`, `PAI_FOLLOW_UPS=on`, all set aside |
 | `decide_called` | `attention.rs:2027` | A busy room's answer held unless quiet, a talk, the name, or a face turned | Dropped: inert | 3 | `PAI_ATTENTION=busy-near` |
 | `Attention::weigh_the_name` | `attention.rs:2655` | A name counts only with a second sign; stand-in names and "one" as the name | Dropped: inert; the name's sound is `pai-name`'s | 3, 24 | `PAI_NAME_IN_PASSING=ignored`, `PAI_ONE_AS_LAMP=on` |
 | `Attention::first_output_busy` (`addresses_someone_else`, short-sound verdict, `NEWS_REPLY_US`) | `attention.rs:3959`, `:3829`, `:327` | Holds a line said to someone named, a short sound, a reply to the lamp's own news | Dropped: inert | 2, 3, 13, 107 | `PAI_SPOKEN_TO=on`, `PAI_SHORT_SOUNDS=quiet-room-checked` |
@@ -86,7 +84,7 @@ All of it is the mind's now: it builds its own prompt from the world view, `memo
 | `facts` | `second_provider/worker.rs:3732` | Which state the system message carries: session, health, light, world, the known name, "nobody known" | Mind (the world view) | 56 | `PAI_SESSION_FACT`, `PAI_HEALTH_FACTS`, `PAI_LIGHT_TOLD`, `PAI_ROOM_FACTS`, all on |
 | `notes` | `second_provider.rs:14286` | Which notes go beside the line: stopped by hand, a push, a task or write waiting, skills, apps, air, services, place, memory hits | Mind | 46, 57, 58 | `PAI_SECOND_MEMORY_HITS`, `PAI_SERVICES_TOLD`, `PAI_KEEP_QUIETLY`, `PAI_AIR_FACTS`, all on |
 | `someone_else_by_ids` | `second_provider/worker.rs:3682` | The owner is named only when nobody else may be speaking | Contract: `who` (line 18) | — | always |
-| `line_sight` | `second_provider.rs:2848` (asked at `:11755`) | Who was seen saying the line decides whose memory is read and kept | Contract: `who` is null unless the eyes saw them say it; R12 in `pai-memory` | 132, 133 | `PAI_SESSION_PERSON=on`, `PAI_MEMORY_FOLLOWS_FACE=on` |
+| `line_sight` | `second_provider.rs:2848` (asked at `:11755`) | **Gone (26 Dec):** `pai-mind` writes who said a line. Who was seen saying the line decides whose memory is read and kept | Contract: `who` is null unless the eyes saw them say it; R12 in `pai-memory` | 132, 133 | `PAI_MEMORY_FOLLOWS_FACE=on` |
 | `thread_and_history`, `thread.rs` (`EXCHANGES`, `REMEMBERED_FOR`, `GOING_ON_FOR`) | `second_provider/worker.rs:13229`, `thread.rs:55` | The last 12 exchanges within 10 min, one person's only, results cut to notes, within a byte budget | Mind (its own thread) | — | `PAI_MEMORY_NOTE_RICH=on` |
 | `said_as_heard::heard` | `said_as_heard.rs:108` | Only the words actually played are kept as the lamp's, with "—" at a cut | Mind, told by the voice's `robot/outcome` | 161 | always |
 | `Start{after_stop, over_the_lamp}`, `StopToTell::take_for` | `coordinator.rs:17231`, `not_speech.rs:212` | The model is told a stop cut the last answer, within 2 min | Mind | 161 | always |
@@ -201,7 +199,7 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 
 | Hook | File:line | What it decides | Fate | # | Switch |
 |---|---|---|---|---|---|
-| `SessionPerson::line`, `ScopeLease::keeper_within` | `session_person.rs:139`, `memory_scope.rs:2055` | A known person's line stays theirs while a passer-by's face is in view; a room line's keep goes to the face named a moment later | Contract: `who` | — | `PAI_SESSION_PERSON=on` |
+| `SessionPerson::line`, `ScopeLease::keeper_within` | `session_person.rs:139`, `memory_scope.rs:2055` | **Gone (26 Dec):** the voice gives a line no memory scope. A known person's line stays theirs while a passer-by's face is in view; a room line's keep goes to the face named a moment later | Contract: `who` | — | — |
 | `gap_from_environment`, `sticky_on` | `memory_scope.rs:92`, `known_faces.rs:5321` | A known face lost from view for up to 2 min still counts as the line's person | Contract: `who` | — | `PAI_FACE_NO_FACE_HOLD=on`, `PAI_FACE_STICKY=on` |
 | `someone_elses`, `ScopeLease::narrow_to_room` | `speaking_faces.rs:1580`, `memory_scope.rs:1257` | Another face seen speaking sends the line to the room's memory | Contract: `who` | — | `PAI_SECOND_SPEAKING_FACE=on` |
 | `person::may_tell`, `known_faces::note` | `person.rs:223`, `known_faces.rs:5454` | The setup name is told only while the owner is alone in view; a known face's name and role go with the line | Contract: `who`; the mind words the name | — | `PAI_PERSON_NAME_OWNER_ONLY=on`, `PAI_PRIVATE_ROOM=on` |
@@ -357,7 +355,7 @@ The mind reads the world view itself, so the readers that tell the model state g
 | `HealthTold::seen` | `health_told.rs:70` | A part in error is told once a session, to say only if asked | Mind: the world view's health | — | `PAI_HEALTH_FACTS=on` |
 | `services_told::note_for` | `services_told.rs:80` | Only the owner's line is told which services are linked | Mind | 57 | `PAI_SERVICES_TOLD=on` |
 | `with_character` | `chosen_voice.rs:76` | The owner's chosen character is added to the instruction | Mind | — | `PAI_CHOSEN_VOICE=on` |
-| `CALLED_NOTE` | `provider_worker.rs:6627` | A line that is only the name: say "Yes?" and wait | Mind | 110 | `PAI_SECOND_NAME_CARRIES=on` |
+| `CALLED_NOTE` | `provider_worker.rs:6627` | **Gone (26 Dec):** the mind answers a bare name. A line that is only the name: say "Yes?" and wait | Mind | 110 | — |
 | `STOPPED_NOTE` | `provider_worker.rs:6638` | After a touch stop, the next request is told what it was saying is over | Mind | 152, 161 | — |
 | `look_told::turn_text`, `cant_tell_note` | `look_told.rs:167`, `:85` | The look turn carries the asker's question and memory's hits; say "can't tell" rather than guess | Mind | 65, 66, 149 | `PAI_LOOK_SAYS_CANT_TELL=on` |
 | `Look::turn`, `look_outlasts_wordless_on` | `sight.rs:341`, `:100` | A look waits 2.6 s at most for its picture, and outlasts wordless sound | Mind | 61, 65, 68, 69, 148 | `PAI_LOOK_OUTLASTS_WORDLESS=on`, `PAI_LOOK_CARRIES_STILL=on` |

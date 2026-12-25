@@ -43,6 +43,7 @@ fn sound_scores(class: &str, heard: bool, now_us: u64) -> SoundClasses {
         },
         own_voice: OwnVoiceEvidence::Clear,
         styles: Vec::new(),
+        kinds: Vec::new(),
     }
 }
 

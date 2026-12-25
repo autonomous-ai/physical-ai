@@ -184,3 +184,38 @@ fn what_goes_on_is_given_for_as_long_as_the_picture_has_it() {
     let late = world.going_on(stamp(1_290_000), &seen);
     assert!(late.iter().all(|input| input.stamp().at_us == 1_300_000));
 }
+
+/// A hand that strokes the head has no time any more, so it isn't among the held (`WorldSignals::held`): it is on the
+/// head all the same, and the lamp leans into it until the pet ends.
+#[test]
+fn a_hand_that_pets_the_head_is_on_it_until_the_pet_ends() {
+    let hands = |signals: Value| {
+        let mut seen = view(1, 1);
+        seen.signals = Some(serde_json::from_value(signals).unwrap());
+        let mut world = WorldIn::default();
+        world.head = true;
+        let stamp = ClockStamp {
+            clock_id: CLOCK.into(),
+            at_us: 1_000_000,
+            sequence: 1,
+        };
+        world
+            .going_on(stamp, &seen)
+            .into_iter()
+            .find_map(|input| match input {
+                Input::Held { value, .. } => Some(value),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let [hand] = &hands(json!({
+        "pat": {"contact_id": 7, "began_us": 500_000, "resting": false},
+    }))[..] else {
+        panic!("one hand");
+    };
+    assert_eq!(
+        (hand.source, hand.contact_id),
+        (pai_msgs::TouchSource::Head, Some(7))
+    );
+    assert!(hands(json!({})).is_empty());
+}

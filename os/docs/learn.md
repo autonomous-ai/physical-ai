@@ -28,11 +28,11 @@ things, their days, and what they like and don't like from the lamp. Its whole c
 **On the lamp** (contract 0.100), a thread of its own
 makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
 most once every 5 minutes, and once at the start, so it never holds up a reply:
-- **A list for each person** memory has an id for, made from that person's own lines alone, and
-  one for the room, from the lines of nobody known and the day's notes. Every one with
+- **A list for each person** memory has an id for, made from that person's own lines alone, found by who said them wherever they stand, and
+  one for the room, from all that stands with the room and the day's notes. Every one with
   something new is made in the same round, one after another, and one that fails holds up no other.
-- **What's new** is the talk `pai-memory` journalled under that person, or the room, after the last
-  exchange the last list read (`memory/recall`'s `exchanges_after`, 100 at a
+- **What's new** is what that person said, or what stands with the room, after the last
+  exchange the last list read (`memory/recall`'s `said_after`, 100 at a
   time, at most 6,400), each line with its time where the lamp stands, and
   for the room, today's page's notes not read yet (`memory/page`'s `today`, `- HH:MM what`
   lines). The first list after a start reads only the newest 200 lines: the

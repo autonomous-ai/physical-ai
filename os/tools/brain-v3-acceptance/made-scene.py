@@ -9,6 +9,7 @@ import json
 import os
 import random
 import sys
+import time
 
 THINGS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "oven", "plants", "cake", "pizza", "coffee", "dishes", "potatoes",
           "phone", "window", "stretch", "heater")
@@ -117,6 +118,55 @@ def settings(draw):
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
+# Its own light: the words, and what the talk's model asks `light` for.
+LIGHTS = (("make your light blue", "blue"), ("I'd like a green light", "green"), ("give me a red light", "red"), ("make it a warm light", "warm"),
+          ("a bit brighter, please", "brighter"), ("that's too bright", "dimmer"), ("shine as bright as you can", "5"),
+          ("put your light at two", "2"))
+# Changed, and taken back at once: each value asked for, and the words. The last is what it was before the one ahead of it.
+TAKEN_BACK = (("language", (("answer me in Spanish", "es"), ("no, English after all", "en"))),
+              ("watching_desk", (("stop looking at my desk", "off"), ("no, do look at my desk", "on"))),
+              ("volume", (("put your volume at seventy", "70"), ("now make your volume forty", "40"), ("no, your volume as it was", "70"))),
+              ("light", (("turn your light purple", "purple"), ("now an orange light", "orange"), ("no, the light as it was", "purple"))),
+              ("work_goes_to", (("have Codex in the office do my work", "codex on office"), ("no, do the work yourself", "robot"))))
+# How they want it to be with them, which no setting holds: it is kept as they asked it, and told with each line from then on.
+WISHES = (("call me Captain from now on", "they want to be called Captain"), ("my friends say Teddy, call me that", "they want to be called Teddy"),
+          ("don't talk so much", "they want short answers"), ("you can tell me more when I ask", "they want longer answers"),
+          ("no jokes before noon", "they want no jokes before noon"))
+
+
+def settings_more(draw):
+    """What the hundred settings don't show: its own light, in colours and steps, off and on again; settings changed and taken back; and two
+    wishes of how it is with them, what it calls them or how much it talks."""
+    events, asked = [(4, "arrive"), (7, "sit")], [[("light", words, to, False)] for words, to in draw.sample(LIGHTS, 4)]
+    asked.append([("light", "turn your light off", "off", False), ("light", "turn your light back on", "on", False)])
+    for name, steps in draw.sample(TAKEN_BACK, 3):
+        asked.append([(name, words, value, number == len(steps) - 1) for number, (words, value) in enumerate(steps)])
+    draw.shuffle(asked)
+    # Never the last: a line after it shows that it is told.
+    for words, wish in draw.sample(WISHES, 2):
+        asked.insert(draw.randrange(len(asked)), [("wish", words, wish, False)])
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
+             {"role": "tool", "when": '"already":true', "again": True, "say": "It was so already."},
+             {"role": "tool", "when": '"state":"done"', "again": True, "say": "That's done."},
+             {"role": "tool", "when": '"ok":true', "again": True, "say": "I'll keep to that."},
+             {"role": "tool", "again": True, "say": "I couldn't change that."}]
+    cases, now = [], 13.0
+    for name, words, value, back in (one for group in asked for one in group):
+        events.append((now, f"say Hey Lamp, {words}."))
+        cases.append({"words": words, "name": name, "value": value, "back": back})
+        turn = {"role": "user", "when": words, "again": True, "first_ms": draw.choice((300, 600, 900)),
+                "calls": [{"name": "set_setting", "arguments": {"name": name, "value": value}}]}
+        # The light's act answers as it begins, so its words come with it.
+        if name == "light":
+            turn |= {"say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": value}}]}
+        if name == "wish":
+            turn["calls"] = [{"name": "remember", "arguments": {"text": value}}]
+        turns.append(turn)
+        now += draw.choice((8, 9, 10, 11))
+    events.append((now, "end"))
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
 # What somebody says to a lamp they have just set up, and what the talk's script answers.
 FIRST_WORDS = (("what time is it", "It's ten o'clock."), ("who are you", "I'm Lamp, and I'm new."), ("my name is Tom", "Hello Tom."),
                ("can you hear me", "I hear you well."), ("what can you do", "I can look, listen and glow."), ("good morning", "Good morning to you."),
@@ -175,6 +225,122 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
+# Names that nothing else in the lamp's words has, and things of two words that share one.
+NAMES = ("Ottilie", "Bertrand", "Leopold", "Winifred", "Rosalind", "Cornelius")
+PARTIES = ("harvest", "rooftop", "costume", "birthday", "farewell", "midsummer")
+KEPT = ("locker", "bicycle", "garage", "suitcase")
+OF_YESTERDAY = ("trombone", "greenhouse", "sailboat", "chandelier")
+
+
+def forgets_more(draw):
+    """What the hundred forgets don't show, one of each: a person told of in three lines; a thing of two words, beside another that shares
+    one of them; what the lamp was asked to remember; what is told anew after the forget, which it may know again; and what stands on
+    yesterday's page. A second person and the other party stay."""
+    (person, friend), (party, other) = draw.sample(NAMES, 2), draw.sample(PARTIES, 2)
+    kept, old, again = draw.choice(KEPT), draw.choice(OF_YESTERDAY), draw.choice(TOLD)
+    told = [f"{person} is coming on Friday.", f"{person} likes old maps.", f"I met {person} at the station.", f"{friend} plays chess.",
+            f"the {party} party is on Friday.", f"the {other} party is on Sunday.", f"remember that my {kept} is number forty.",
+            f"the {again} is on Monday."]
+    draw.shuffle(told)
+    asked = [(f"forget what I told you about {person}.", [person]), (f"forget about the {party} party.", [party, "party"]),
+             (f"forget about my {kept}.", [kept]), (f"forget about the {again}.", [again]), (f"forget about the {old} from yesterday.", [old])]
+    draw.shuffle(asked)
+    # Never the last: something is to be asked between it and the telling anew.
+    if asked[-1][1] == [again]:
+        asked.reverse()
+    turns, now, events, answers = [], 14.0, [(4, "arrive"), (7, "sit")], []
+    for line in told:
+        events.append((now, f"say Hey Lamp, {line}"))
+        turn = {"when": line, "first_ms": 400}
+        if line.startswith("remember"):
+            turn["calls"] = [{"name": "remember", "arguments": {"text": f"their {kept} is number forty"}}]
+            answers.append("I'll keep that.")
+        else:
+            turn["say"] = "Lovely."
+        turns.append(turn)
+        now += draw.choice((7, 8))
+    for line, words in asked:
+        events.append((now, f"say Hey Lamp, {line}"))
+        turns.append({"when": line, "first_ms": 400, "calls": [{"name": "forget", "arguments": {"words": words}}]})
+        answers.append("That is gone.")
+        now += draw.choice((9, 10, 12))
+    back = f"the {again} is on Sunday after all."
+    events.append((now, f"say Hey Lamp, {back}"))
+    turns.append({"when": back, "first_ms": 400, "say": "Oh, that's new to me."})
+    now += 9
+    turns += [{"role": "tool", "first_ms": 300, "say": words} for words in answers]
+    events += [(now, "say Hey Lamp, what do you still have of what I told you?"), (now + 14, "end")]
+    turns.append({"again": True, "first_ms": 300, "say": "What I still have."})
+    asks = {words[0]: line for line, words in asked}
+    case = lambda kind, thing, line, forgotten=True, **more: {"case": kind, "thing": thing.lower(), "told": line, "forgotten": forgotten, **more}
+    cases = [case("a person", person, f"{person} likes old maps", asked=asks[person]),
+             case("another person stays", friend, f"{friend} plays chess", forgotten=False),
+             case("two words", f"{party} party", f"the {party} party is on", asked=asks[party]),
+             case("one that shares a word stays", f"{other} party", f"the {other} party is on", forgotten=False),
+             case("what it was asked to remember", kept, f"my {kept} is number", asked=asks[kept]),
+             case("told anew after it", again, f"the {again} is on Monday", asked=asks[again], back=back),
+             case("from yesterday", old, "", asked=asks[old], page=True)]
+    return events, turns, cases, f"- 18:30 they showed me a {old} and laughed"
+
+
+CHORES = (("call Ana", "call Ana"), ("feed the cat", "feed the cat"), ("take my pills", "take your pills"), ("water the plants", "water the plants"),
+          ("send the invoice", "send the invoice"), ("take the bread out", "take the bread out"), ("book the dentist", "book the dentist"),
+          ("turn off the heater", "turn off the heater"), ("drink some water", "drink some water"), ("write to Marta", "write to Marta"))
+
+
+def reminders(draw, now_s=None):
+    """What a hundred timers don't show, one of each: two reminders at a time of the day, one moved to another time, one for every day, one for
+    tomorrow, a daily one called off, a timer put off once it was told, and "how long is left?". `pai-schedule` reads the times of the day on
+    the host's own clock, so they are written from it as the scene is made."""
+    clock = lambda s: time.strftime("%H:%M", time.localtime(s))
+    now_s = time.time() if now_s is None else now_s
+    # Set by then on a slow machine too: the lamp starts in between, and the last is asked for a minute and a half into the scene.
+    first = (int(now_s + 200) // 60 + 1) * 60
+    chores, things = draw.sample(CHORES, 6), draw.sample(THINGS, 2)
+    (one, two, moved, daily, tomorrow, off), (put_off, long) = chores, things
+    when = {one[0]: first, two[0]: first + 60 * draw.choice((0, 1)), moved[0]: first + 60, daily[0]: first + 60 * draw.choice((0, 1))}
+    asks = [
+        (f"remind me at {clock(when[one[0]])} to {one[0]}.", "set_reminder", {"text": one[0], "time": clock(when[one[0]])}),
+        (f"remind me at {clock(when[two[0]])} to {two[0]}.", "set_reminder", {"text": two[0], "time": clock(when[two[0]])}),
+        (f"remind me at {clock(first + 3600)} to {moved[0]}.", "set_reminder", {"text": moved[0], "time": clock(first + 3600)}),
+        (f"remind me every day at {clock(when[daily[0]])} to {daily[0]}.", "repeat_reminder",
+         {"text": daily[0], "every": "daily", "time": clock(when[daily[0]])}),
+        (f"remind me tomorrow at nine to {tomorrow[0]}.", "set_reminder", {"text": tomorrow[0], "time": "09:00", "day": "tomorrow"}),
+        (f"remind me every day at {clock(first)} to {off[0]}.", "repeat_reminder", {"text": off[0], "every": "daily", "time": clock(first)}),
+        (f"set a timer of five minutes for the {long}.", "set_timer", {"text": long, "seconds": 300}),
+    ]
+    draw.shuffle(asks)
+    # The first one set has the store's first number, which putting it off names.
+    asks.insert(0, (f"set a timer of twenty seconds for the {put_off}.", "set_timer", {"text": put_off, "seconds": 20}))
+    asks += [(f"make the reminder to {moved[0]} {clock(when[moved[0]])}.", "move_reminder", {"text": moved[0], "time": clock(when[moved[0]])}),
+             (f"stop reminding me to {off[0]}.", "cancel_reminder", {"text": off[0]})]
+    events, turns, at_s = [(4, "arrive"), (7, "sit")], [], 14.0
+    for number, (words, name, arguments) in enumerate(asks):
+        if number == 4:
+            # Told at 34 s or soon after, and asked for once more.
+            events.append((at_s, f"say Hey Lamp, tell me again about the {put_off} in thirty seconds."))
+            turns.append({"when": f"tell me again about the {put_off}", "first_ms": 400, "say": "Okay, once more.",
+                          "calls": [{"name": "snooze_reminder", "arguments": {"id": 1, "seconds": 30}}]})
+            at_s += 8
+        events.append((at_s, f"say Hey Lamp, {words}"))
+        turns.append({"when": words, "first_ms": 400, "say": "Okay.", "calls": [{"name": name, "arguments": arguments}]})
+        at_s += draw.choice((7, 8))
+    events += [(at_s, f"say Hey Lamp, how long is left on the {long}?"), (max(at_s + 15, first + 60 - now_s + 40), "end")]
+    say = {f'"text":"{text}"': (f"It's time to {told}.", text, "reminder") for text, told in (one, two, moved, daily, tomorrow, off)}
+    say |= {f'"text":"{thing}"': (f"Your {thing} timer is done.", thing, "timer") for thing in things}
+    had = [{"when": f'What is due: a {kind}: "{text}"', "holds": [words.rstrip(".")], "again": True, "first_ms": 200, "say": "yes"}
+           for words, text, kind in say.values()]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [{"when": key, "say": words[0]} for key, words in say.items()]},
+        {"again": True, "first_ms": 300, "say": "A while yet."}]
+    case = lambda name, text, **more: {"case": name, "text": text, "told": next(w[0] for w in say.values() if w[1] == text), **more}
+    cases = [case("at a time", one[0], clock=clock(when[one[0]])), case("at another time", two[0], clock=clock(when[two[0]])),
+             case("moved", moved[0], clock=clock(when[moved[0]])), case("every day", daily[0], clock=clock(when[daily[0]]), again=True),
+             case("tomorrow", tomorrow[0], never=True, stays=True), case("called off", off[0], never=True),
+             case("put off", put_off, twice_s=30), case("how long is left", long, left=True)]
+    return events, turns, cases
+
+
 STORIES = ("the history of lamps", "the deep sea", "how bread is made", "the first trains", "the moon", "old lighthouses", "honey bees")
 TELLING = ("It began a long time ago, with a few patient people and very little to work with. They tried one thing, and then another, and most "
            "of it went wrong. Then somebody had a better idea, and the others copied it, and in a hundred years it was everywhere. "
@@ -208,11 +374,116 @@ def stops(draw):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "stops": stops}
+# The programs that hold what the lamp knows and says: killed at once, as by a fault that takes the brain with it.
+BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
+
+
+def timers_restarted(draw):
+    """Six timers, and twice the schedule and the mind are killed and started again: once while all of them run, once around the
+    telling of one that falls due: before it, as it is asked and worded, in the middle of it, after it."""
+    things = draw.sample(THINGS, 6)
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 14.0
+    for thing in things:
+        seconds = draw.choice((50, 60))
+        events.append((now, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
+        turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": {"schedule/next": 2, "mind/decision": 2}})
+        now += draw.choice((7, 8))
+    due = sorted(case["set_s"] + case["seconds"] for case in cases)
+    for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 3))):
+        events += [(when, f"restart {program}") for program in ("pai-schedule", "pai-mind")]
+    events.append((due[-1] + 25, "end"))
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"}
+           for thing in things]
+    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+def forgets_restarted(draw):
+    """The seven kinds of forgets, and then the brain is killed and started again before it is asked what it still has."""
+    events, turns, cases, page = forgets_more(draw)
+    (asked, question), (end, _) = events[-2:]
+    events[-2:] = [(asked, f"restart {program}") for program in BRAIN] + [(asked + 12, question), (end + 14, "end")]
+    return events, turns, [{**case, "restarted": {"mind/decision": 1, "thought/step": 1, "memory/today": 1, "world/state": 1}} for case in cases], page
+
+
+def gate(draw):
+    """What the ten mutes don't show: five mutes in which `pai-gate` is killed and started again, and five long answers ended by the button."""
+    kinds = ["restart"] * 5 + ["button"] * 5
+    draw.shuffle(kinds)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 12.0
+    for kind in kinds:
+        if kind == "restart":
+            span = draw.choice((6, 7, 8))
+            events += [(now, "mute"), (now + draw.choice((1, 1.5, 2)), "restart pai-gate"), (now + span, "unmute")]
+            cases.append({"mute_s": now, "until_s": now + span, "when": "the gate starts again in it"})
+            now += span + draw.choice((5, 6))
+        else:
+            after = draw.choice((4, 5.5, 7, 9))
+            events += [(now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."), (now + after, "press")]
+            cases.append({"press_s": now + after, "after_s": after})
+            now += after + draw.choice((12, 13))
+    events.append((now, "end"))
+    return events, [{"when": "tell me about", "again": True, "first_ms": 600, "every_ms": 30, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+def arrivals(draw):
+    """One person the eyes know, and who else comes by. They walk in; they are out of view for some seconds, each time found again under
+    the eyes' next number; somebody else looks in; both are lost in one look, as when the head turns, and both found under new numbers;
+    three times the detector takes something small for a face; and they are away for good and come back."""
+    def comes():
+        return draw.choice(("arrive", "arrive left there", "arrive right there"))
+    events = [(4, "known p-00000000000000a1"), (5, comes()), (8, "sit")]
+    cases, now = [{"arrival": 1, "what": "walks in"}], 8.0
+    rounds, arrival, others, blurs = ["lost", "lost", "other", "both", "blur", "away"], 1, 0, 0
+    draw.shuffle(rounds)
+    # Somebody who comes within a minute of the other one's going may be that one again, and is told as nobody new. So first comes first.
+    other, both = sorted((rounds.index("other"), rounds.index("both")))
+    rounds[other], rounds[both] = "other", "both"
+    for what in rounds:
+        now += draw.choice((10, 13, 16))
+        if what == "other":
+            stays = draw.choice((12, 16, 20))
+            events += [(now, "another arrives"), (now + stays, "another leaves"), (now + stays, "another new")]
+            cases.append({"other": others, "what": "somebody else", "stays_s": stays})
+            others, now = others + 1, now + stays
+        elif what == "blur":
+            for _ in range(3):
+                stays = draw.choice((1, 2, 4))
+                events += [(now, "blur"), (now + stays, "blur over")]
+                now, blurs = now + stays + draw.choice((3, 5)), blurs + 1
+            cases.append({"what": "nobody there", "blurs": blurs})
+        elif what == "both":
+            gone = draw.choice((3, 5, 8, 12))
+            events += [(now, "another arrives"), (now + 10, "leave"), (now + 10, "another leaves"), (now + 10 + gone, "face new"),
+                       (now + 10 + gone, "another new"), (now + 10 + gone, comes()), (now + 10 + gone, "another arrives"),
+                       (now + 22 + gone, "another leaves"), (now + 22 + gone, "another new")]
+            arrival, others, now = arrival + 1, others + 2, now + 22 + gone
+            cases.append({"arrival": arrival, "what": "both lost and found", "gone_s": gone})
+            # The one beside them, whom the eyes don't know: a case of its own.
+            cases.append({"other": others - 1, "what": "a stranger lost and found", "gone_s": gone})
+        else:
+            arrival += 1
+            gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
+            # The eyes know a face some looks after it is there, not with the first one.
+            events += [(now, "leave"), (now, "known nobody"), (now + gone, "face new"), (now + gone, comes()),
+                       (now + gone + draw.choice((1, 2, 3)), "known p-00000000000000a1")]
+            cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
+            now += gone
+    events.append((now + 14, "end"))
+    return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+         "forgets-more": forgets_more, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
@@ -220,6 +491,9 @@ def make(kind, seed, folder):
         json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
     with open(os.path.join(folder, "cases.json"), "w") as out:
         json.dump({"kind": kind, "seed": seed, "cases": cases}, out, indent=1)
+    if yesterday:
+        with open(os.path.join(folder, "yesterday.txt"), "w") as out:
+            out.write(yesterday[0])
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`see`](#see) | talk, thinking, agent | with what came of it |
 | [`remember_face`](#remember_face) | talk | with what came of it |
 | [`forget_face`](#forget_face) | talk | with what came of it |
+| [`keep_photo_face`](#keep_photo_face) | talk | with what came of it |
 | [`recall`](#recall) | talk, thinking | with what came of it |
 | [`remember`](#remember) | talk | with what came of it |
 | [`correct`](#correct) | talk | with what came of it |
@@ -131,6 +132,14 @@ Done by `pai-eyes`.
 Forget this person's face. Only when they ask.
 
 It takes nothing.
+
+## `keep_photo_face`
+
+Done by `pai-eyes`.
+
+Their yes or no, after you asked whether you should remember a face that someone added from a photo.
+
+- `keep`: boolean. true if they said yes, false if they said no.
 
 ## `recall`
 

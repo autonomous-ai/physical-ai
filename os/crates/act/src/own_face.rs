@@ -1,13 +1,14 @@
 //! What a person asks about their own face (contract 0.202), asked of `pai-eyes` on `eyes/who`, and what came of it as
-//! the eyes say it: `remember_face`, `forget_face`, and the setting `tell_others_i_was_here`.
+//! the eyes say it: `remember_face`, `forget_face`, `keep_photo_face`, and the setting `tell_others_i_was_here`.
 //!
 //! A forget and that setting are for whoever said the line, by memory's id as `world/state` has it. When nobody can tell
-//! who said it, nothing is asked. A remembering is of the one face at the lamp, under the name they said.
+//! who said it, nothing is asked. A remembering is of the one face at the lamp, under the name they said. A yes or no
+//! about a photo is for the face the eyes have asked about and see now.
 use crate::Replied;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::known::{WHO_SERVICE, WHO_TYPE};
-use pai_msgs::{FORGET_FACE, REMEMBER_FACE, TheirFace, TheirWish, Went};
+use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE, TheirFace, TheirWish, Went};
 use serde_json::{Value, json};
 use std::io;
 use std::time::Duration;
@@ -33,10 +34,16 @@ const NO_NAME: &str = "They haven't told you their name. Ask for it, then call t
 const NO_WORDS: &str = "You gave a name without the words they said it in. If they told you their name, call this again \
      with those words as said. If they haven't, ask for it.";
 
+const NO_PHOTO: &str = "Nobody whose face came from a photo is in front of you now. They should look at you and say it \
+     again.";
+const KNOWN_ALREADY: &str =
+    "You already know this face, by another name, so the photo changed nothing.";
+const NOT_ASKED: &str = "You haven't asked them yet whether to remember the face from the photo.";
+
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
 
-/// One call, `remember_face` or `forget_face`, for the line said by `person`.
+/// One call about a face, for the line said by `person`.
 pub(crate) fn call(
     bus: &Bus,
     eyes: &mut Option<Client>,
@@ -69,6 +76,7 @@ pub(crate) fn call(
             }
         }
         FORGET_FACE => theirs(bus, eyes, id, person, TheirWish::Forget, forgotten),
+        KEEP_PHOTO_FACE => photo(bus, eyes, id, args["keep"] == true),
         _ => failed("unknown_function", None),
     }
 }
@@ -121,6 +129,34 @@ fn theirs(
     });
     match asked(bus, eyes, id, &ask, ANSWERS_WITHIN) {
         Ok(answer) => told(&answer),
+        Err(error) => gone(&error),
+    }
+}
+
+/// Their yes or no about a face from a photo. The eyes name the one at the lamp and take the answer for that one only.
+fn photo(bus: &Bus, eyes: &mut Option<Client>, id: &str, keep: bool) -> Replied {
+    let here = match asked(bus, eyes, id, &json!({"photo_here": true}), ANSWERS_WITHIN) {
+        Ok(answer) => answer,
+        Err(error) => return gone(&error),
+    };
+    let Some(name) = here["photo_here"].as_str() else {
+        return match here["error"].is_string() {
+            true => not_done(&here),
+            false => failed("not_here", Some(NO_PHOTO)),
+        };
+    };
+    if here["asked"] != true {
+        return failed("not_asked", Some(NOT_ASKED));
+    }
+    let answer = match keep {
+        true => json!({"photo_yes": name}),
+        false => json!({"photo_no": name}),
+    };
+    match asked(bus, eyes, &format!("{id}-answer"), &answer, ANSWERS_WITHIN) {
+        Ok(told) if told["known_as"].is_string() => failed("known_as", Some(KNOWN_ALREADY)),
+        Ok(told) if keep => remembered(&told, false),
+        Ok(told) if told["let_go"] == true => did(json!({"forgotten": "the face from the photo"})),
+        Ok(told) => not_done(&told),
         Err(error) => gone(&error),
     }
 }
@@ -274,6 +310,52 @@ mod tests {
                 eyes.reply(call, Ok(answer)).unwrap();
             }
         })
+    }
+
+    /// A yes and a no reach the eyes for the face they name, and nothing is said as done that they didn't do.
+    #[test]
+    fn a_yes_or_no_about_a_photo_is_for_the_face_the_eyes_asked_about() {
+        let (bus, root) = a_bus("photo");
+        let here = || {
+            (
+                json!({"photo_here": true}),
+                json!({"photo_here": "Generated Person", "asked": true}),
+            )
+        };
+        let yes = || json!({"photo_yes": "Generated Person"});
+        let no = || json!({"photo_no": "Generated Person"});
+        let played = eyes(
+            &bus,
+            vec![
+                here(),
+                (yes(), json!({"remembered": "Generated Person"})),
+                here(),
+                (no(), json!({"let_go": true})),
+                here(),
+                (no(), json!({"let_go": false})),
+                here(),
+                (yes(), json!({"error": "not_here"})),
+                (json!({"photo_here": true}), json!({"photo_here": null})),
+                (
+                    json!({"photo_here": true}),
+                    json!({"photo_here": "Generated Person", "asked": false}),
+                ),
+            ],
+        );
+        let mut client = None;
+        let mut answer = |id: &str, keep: bool| {
+            let args = json!({"keep": keep});
+            call(&bus, &mut client, id, KEEP_PHOTO_FACE, &args, None)
+        };
+        let kept = answer("s-1", true);
+        assert_eq!(kept.ends, Some(Went::Did));
+        assert_eq!(kept.result, Some(json!({"name": "Generated Person"})));
+        assert_eq!(answer("s-2", false).ends, Some(Went::Did));
+        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true), ("s-6", true)] {
+            assert_eq!(answer(id, keep).ends, Some(Went::Failed), "{id}");
+        }
+        played.join().unwrap();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

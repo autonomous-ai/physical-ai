@@ -1,7 +1,5 @@
 """Acts: the poses and rhythms of the lamp's library, the motion between them, and one act's lines."""
 
-import asyncio
-import importlib.util
 import itertools
 import json
 import math
@@ -15,7 +13,6 @@ import pytest
 
 from pai_act import motion
 from pai_act.__main__ import acts
-from pai_act.robot import Robot
 
 ROOT = Path(__file__).resolve().parents[3]
 LAMP = ROOT / "os/acts"
@@ -299,6 +296,45 @@ def test_an_act_asks_line_by_line_and_a_light_goes_beside_a_move(tmp_path):
         assert script.run.wait(10) == 0
 
 
+MEOW = '''
+    async def cat(robot):
+        """It meows."""
+        stretch = robot.move("small")
+        robot.say("[sleepy, soft] Mrrrow?", beside=stretch)
+        end = await robot.say("Prrrr.")
+        robot.say(f"[quiet] {end}, {end.why}")
+'''
+
+
+def test_an_act_says_something_with_its_own_voice(tmp_path):
+    added(tmp_path, "cat", MEOW)
+    with Script(LAMP, tmp_path, act="cat") as script:
+        move, beside = script.hear(), script.hear()
+        assert beside == {"id": beside["id"], "with": move["id"],
+                          "action": {"kind": "talk", "what": "[sleepy, soft] Mrrrow?"}}
+        # One without a move comes after the one before it, and one left out leaves the act going.
+        script.say({"id": beside["id"], "went": "did"})
+        purr = script.hear()
+        assert purr == {"id": purr["id"], "action": {"kind": "talk", "what": "Prrrr."}}
+        script.say({"id": purr["id"], "went": "dropped", "why": "busy"})
+        last = script.hear()
+        assert last["action"]["what"] == "[quiet] dropped, busy"
+        # The act is over when its moves and its sounds are.
+        script.say({"id": move["id"], "went": "did"})
+        script.say({"id": last["id"], "went": "cut", "why": "cancelled"})
+        assert script.hear() == {"done": True}
+
+
+def test_the_list_has_what_an_act_says_itself(tmp_path):
+    added(tmp_path, "cat", MEOW)
+    added(tmp_path, "purr", 'VOICE = "purring"\nasync def purr(robot):\n    """It purrs."""\n    robot.say("Prr.")\n    robot.say("Prr.")\n')
+    told = {act["name"]: act for act in acts(motion.Library(LAMP, tmp_path))}
+    assert told["cat"]["says"] == ["[sleepy, soft] Mrrrow?", "Prrrr."]
+    # It has something to say, so it is played, though it waits for nothing.
+    assert told["purr"]["says"] == ["Prr."] and "voice_only" not in told["purr"]
+    assert "says" not in told["nod"]
+
+
 def test_a_recording_goes_straight_and_a_drawn_move_smoothly():
     for name, path in [("nod", "straight"), ("dance_529", None)]:
         with Script(LAMP, act=name) as script:
@@ -407,24 +443,70 @@ def test_a_light_over_time_is_sent_whole(tmp_path):
 
 
 @pytest.mark.parametrize(("name", "lasts"), [("light_show", 30), ("light_show_calm", 50), ("light_show_music", 48)])
-def test_a_light_show_holds_each_colour_two_seconds_or_more_and_ends_within_a_minute(monkeypatch, name, lasts):
-    sent, slept = [], []
+def test_a_light_show_moves_with_its_ring_for_the_whole_show(name, lasts):
+    elapsed = 0
+    previous = None
+    brightness = []
+    with Script(LAMP, act=name) as script:
+        while "done" not in (light := script.hear()):
+            assert light["action"]["kind"] == "light"
+            move = script.hear()
+            assert move["action"]["kind"] == "body" and light["with"] == move["id"]
+            frames, step = move["drawn"]["frames"], move["drawn"]["step_ms"]
+            taken_by_the_body(frames, step)
+            fits_every_lamp(frames)
+            assert all(frame[1] == 0 for frame in frames)
+            assert all(max(abs(frame[j]) for frame in frames) > 20 for j in (0, 2, 3, 4))
+            ring = light["drawn"]
+            duration = (len(frames) - 1) * step
+            assert duration == (len(ring["frames"]) - 1) * ring["step_ms"] >= 2000
+            if previous is not None:
+                assert previous == ring["frames"][0]
+            previous = ring["frames"][-1]
+            for i, pixels in enumerate(ring["frames"]):
+                assert len(pixels) == 32 and 0 <= min(map(min, pixels)) <= max(map(max, pixels)) <= 120
+                brightness.append((sum(map(sum, pixels)) / 96, elapsed + i * ring["step_ms"]))
+            elapsed += duration
+            script.say({"id": move["id"], "went": "did"})
+    assert elapsed == lasts * 1000
+    peak, when = max(brightness)
+    if name == "light_show":
+        assert peak > 100 and when == 24000
+        assert all(red > green > blue for red, green, blue in previous)
+    elif name == "light_show_calm":
+        assert brightness[0][0] < 3 and brightness[-1][0] < 8
+        assert 34000 <= when <= 36000 and peak > 35
+    else:
+        assert 24000 < when < 36000 and peak > 80
 
-    async def sleep(seconds):
-        slept.append(seconds)
 
-    spec = importlib.util.spec_from_file_location(name, LAMP / "acts" / f"{name}.py")
-    act = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(act)
-    monkeypatch.setattr(asyncio, "sleep", sleep)
-    asyncio.run(getattr(act, name)(Robot(motion.Library(LAMP), sent.append)))
-    assert len(sent) == len(slept) and min(slept) >= 2 and sum(slept) == lasts
-    # A light alone: the head is free.
-    assert {(line["id"], line["action"]["kind"]) for line in sent} == {("light", "light")}
-    assert all(a["action"]["what"] != b["action"]["what"] for a, b in zip(sent, sent[1:]))
+@pytest.mark.parametrize("name", ["light_show", "light_show_calm", "light_show_music"])
+def test_a_cut_stops_the_light_show_before_the_next_phrase(name):
+    with Script(LAMP, act=name) as script:
+        light, move = script.hear(), script.hear()
+        assert light["with"] == move["id"]
+        script.say({"id": move["id"], "went": "cut"})
+        assert script.hear() == {"failed": "cut", "id": move["id"]}
 
 
 def test_every_act_of_the_lamp_has_its_line(capsys):
     names = [act["name"] for act in acts(motion.Library(LAMP))]
     assert names == sorted(file.stem for file in (LAMP / "acts").glob("*.py"))
     assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["bob", "lean", "peek", "tilt"])
+def test_a_feelings_head_move_as_drawn_is_seen_and_fits_every_lamp(name):
+    """pai-expression asks for the drawn ones with no size of its own (moves.rs), so as drawn they have to do."""
+    farthest = 0
+    with Script(LAMP, act=name) as script:
+        while "done" not in (line := script.hear()):
+            assert "failed" not in line
+            if line["action"]["kind"] == "body":
+                taken_by_the_body(line["drawn"]["frames"], line["drawn"]["step_ms"])
+                fits_every_lamp(line["drawn"]["frames"])
+                farthest = max(farthest, *(abs(count) for frame in line["drawn"]["frames"] for count in frame))
+                script.say({"id": line["id"], "went": "did"})
+        assert script.run.wait(10) == 0
+    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872).
+    assert farthest * 360 / 4096 >= 11

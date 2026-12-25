@@ -50,10 +50,13 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
     }
     let own = person.level <= LOW;
     let more = Dials::along(felt.height(), LEVELS).round() as i8;
+    // Nothing is below the lowest light, so there it breathes up from it, by one: its pace still says
+    // what it feels. Kept at one, a curious, a shy or a confused lamp showed no light at all.
+    let least = if person.level == 1 { 2 } else { 1 };
     let level = person
         .level
         .saturating_add_signed(if own { more } else { more.clamp(0, 1) })
-        .clamp(1, Light::BRIGHTEST);
+        .clamp(least, Light::BRIGHTEST);
     // White and warm are nobody's choice of a colour: any other stays.
     let colour = match person.colour.as_str() {
         "white" if felt.warmth > 0.0 => "warm",
@@ -289,7 +292,8 @@ mod tests {
     }
 
     /// Over every light a person may have: each is a request the ring takes, a colour they chose
-    /// stays, and the ring is brighter where the head is up and dimmer where it hangs.
+    /// stays, and the ring is brighter where the head is up and dimmer where it hangs. The lowest
+    /// light has nothing under it: there every feeling breathes one up from it.
     #[test]
     fn every_feeling_has_a_light_that_goes_with_the_head() {
         for colour in Light::COLOURS {
@@ -311,13 +315,21 @@ mod tests {
                     }
                     let up = -crate::feeling::look(felt).pose.head_pitch;
                     let brighter = f64::from(made.level) - f64::from(level);
-                    assert!(up * brighter >= 0.0, "{name}: {up} and {brighter}");
+                    if level == 1 {
+                        let low = pattern.as_ref().map(|made| made.low);
+                        assert!(made.level > 1 && low == Some(1), "{name}: {made:?}");
+                    } else {
+                        assert!(up * brighter >= 0.0, "{name}: {up} and {brighter}");
+                    }
                     if level > LOW {
                         assert!(brighter >= 0.0 && pattern.is_none(), "{name} at work");
                         assert_eq!(asks.len(), 1, "{name}: once, for a moment");
                     }
                 }
             }
+        }
+        for (kind, name) in FeltKind::NAMED {
+            assert!(over(kind.dials(), &light("warm", 1)).is_some(), "{name}");
         }
         let off = Light {
             on: false,

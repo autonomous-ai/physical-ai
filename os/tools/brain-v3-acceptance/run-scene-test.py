@@ -12,6 +12,8 @@ import os
 import re
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -322,6 +324,51 @@ class Runs(Bench):
                                 os.path.join(self.temp.name, "a" * 80)])
         self.assertEqual(code, 2)
         self.assertIn("too long", out.getvalue())
+
+
+class Counts(unittest.TestCase):
+    """count-plays.py, on folders as the plays leave them."""
+
+    def test_a_play_that_died_is_told_and_not_counted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, log in (("a", "CASE ok tea: told\nCASE bad soup: never set\nFAIL made-timers"), ("b", "CASE ok tea: told\nPASS made-timers"), ("c", None)):
+                os.makedirs(os.path.join(folder, name))
+                with open(os.path.join(folder, name, "check.log" if log else "sim.log"), "w") as out:
+                    out.write(log or "it died")
+            count = lambda planned: subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "count-plays.py"), folder,
+                                                    "--planned", str(planned)], capture_output=True, text=True).stdout
+            self.assertIn("made-timers: 2 of 3 right, in 2 play(s)", count(3))
+            self.assertIn("NO RESULT: 1 of 3 play(s)", count(3))
+            self.assertNotIn("NO RESULT", count(2))
+            self.assertNotIn("PLANNED", count(2))
+            self.assertIn("MORE PLAYS THAN PLANNED: 2, not 1", count(1))
+
+
+class Gone(unittest.TestCase):
+    """gone-play.py: what counts as cut in the middle of something."""
+
+    def test_only_what_was_going_on_was_cut_in_its_middle(self):
+        gone, s = load("gone_play", "gone-play.py"), 1_000_000
+        dances = lambda at, what="dance_529": (at * s, "act/now", {"head": {"now": {"what": what}, "waiting": []}})
+        story = lambda begun, ended, end="whole": {"at_us": begun * s, "ended_us": ended * s, "end": end, "answer": gone.STORY[:80]}
+        for state, asked, messages, shown in (
+                ("rest", [], [], True),
+                ("dance", [], [dances(99)], True),
+                ("dance", [], [dances(98), dances(99, None)], False),   # over just before
+                ("dance", [], [dances(90)], False),                      # too old to be known
+                ("dance", [], [dances(101)], False),                     # begun after it went
+                ("dance", [], [], False),
+                ("talk", [story(97, 104)], [], True),
+                ("talk", [story(97, 100, "broken")], [], True),
+                ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "speaking"})], True),
+                ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "resting"})], False),
+                ("talk", [story(65, 70, "broken")], [(99 * s, "voice/state", {"state": "resting"})], False),   # it broke off by itself, long before
+                ("into", [], [(99 * s, "voice/state", {"state": "speaking"})], False),   # it said something, and no story
+        ):
+            with self.subTest(state=state, asked=asked, messages=messages):
+                missing = gone.going_on(state, 100 * s, asked, messages)
+                self.assertEqual(missing is None, shown, missing)
+                self.assertTrue(shown or missing.endswith("nothing shown"))
 
 
 if __name__ == "__main__":

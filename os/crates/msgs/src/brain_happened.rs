@@ -122,6 +122,10 @@ pub struct HappenedSaid {
     /// It answers a line with `care`, or is the voice's own care line.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Why no record may have `text`, as its decision said (contract 0.235): whoever keeps this
+    /// list anywhere leaves the words out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
 }
 
 /// How the lamp's words were cut.

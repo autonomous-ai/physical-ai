@@ -43,6 +43,10 @@ const ACT_OPS: &[&str] = &[
 /// The talker, for a person's question about their computers: this read alone (contract 0.188).
 const MIND: &str = "pai-mind.service";
 const MIND_READS: &[&str] = &["targets"];
+/// Signing a person's computer in by a spoken code ([`crate::sign_in`]), for the action layer alone:
+/// the code and the address it gives are for the talk that says them, and an answer needs a person's
+/// line (`yes`).
+const SIGN_IN: &[&str] = &["sign_in_start", "sign_in_state", "sign_in_confirm"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -132,7 +136,7 @@ impl Waiting {
 struct Confirmation {
     /// None for a skill, which is asked for on `tasks/request`.
     goal: Option<action::Goal>,
-    /// The offer it starts; a skill has none, and its number comes with the answer.
+    /// The work it starts; a skill has none, and its number comes with the answer.
     id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
@@ -173,7 +177,7 @@ pub(super) struct Bridge {
     outcomes: Option<Publisher>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
-    /// The action layer's offers and the lines called for the lamp, for its confirms' yes.
+    /// The sign-in being asked about and the lines called for the lamp, for its answer.
     yeses: yes::Yeses,
     /// The skills either mind asks for (`tasks/request`), when that could be read.
     starts: Option<Starts>,
@@ -246,7 +250,10 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         } else {
             Route::Public
         }),
-        Some(ACT) if !request.app() && ACT_OPS.contains(&request.name()) => {
+        Some(ACT)
+            if !request.app()
+                && (ACT_OPS.contains(&request.name()) || SIGN_IN.contains(&request.name())) =>
+        {
             Ok(if request.trusted() {
                 Route::Voice
             } else {
@@ -266,6 +273,9 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
 fn writers(op: &str) -> Vec<Writer> {
     if op == "answer" {
         return vec![Writer::new(SKILLS, "pai")];
+    }
+    if SIGN_IN.contains(&op) {
+        return vec![Writer::new(ACT, "pai")];
     }
     let mut writers = if APP.contains(&op) {
         vec![Writer::new(APP_CALLER_UNIT, "pai")]
@@ -349,6 +359,7 @@ impl Bridge {
         for &op in READS
             .iter()
             .chain(VOICE_OPS)
+            .chain(SIGN_IN)
             .chain(if app { APP } else { &[] })
             .chain(if port.is_some() { &["answer"][..] } else { &[] })
         {
@@ -387,13 +398,13 @@ impl Bridge {
         for i in (0..self.calls.len()).rev() {
             if let Some(result) = self.calls[i].2.take() {
                 let (index, req, _) = self.calls.swap_remove(i);
-                // An offer the action layer prepared: its confirm needs a yes after it (`yes`).
-                if self.services[index].op == "prepare"
-                    && req.caller.unit.as_deref() == Some(ACT)
-                    && let Ok(Some(id)) = result.as_ref().map(|answer| answer["id"].as_u64())
+                // Its question given to be asked: an answer to it needs a line after this.
+                if SIGN_IN.contains(&self.services[index].op)
+                    && let Ok(view) = &result
+                    && view["sign_in"] == "asking"
+                    && let Some(id) = view["id"].as_u64()
                 {
-                    let cause = req.body["cause"].as_str().map(str::to_owned);
-                    self.yeses.prepared(id, cause, Instant::now());
+                    self.yeses.asking(id, Instant::now());
                 }
                 let _ = self.services[index].server.reply(req, result);
             }
@@ -439,6 +450,9 @@ impl Bridge {
                 }
                 let request = parse(endpoint.op, &req.body)?;
                 let route = route(&request, req.caller.unit.as_deref())?;
+                if let Request::SignInConfirm { id, cause, .. } = &request {
+                    self.yeses.sign_in(*id, Some(cause), Instant::now())?;
+                }
                 Waiting::submit(owner, request, route, req.deadline)
             })();
             match result {
@@ -505,9 +519,9 @@ impl Bridge {
                 Request::Confirm { id, cause, .. } => (*id, cause.clone()),
                 _ => return Err("bad_request"),
             };
-            // The action layer's confirm starts work only on a person's yes, checked here.
+            // The action layer's confirm starts work only for a person's line, named here.
             if goal.caller.unit.as_deref() == Some(ACT) {
-                self.yeses.confirm(id, cause.as_deref(), Instant::now())?;
+                yes::asked(cause.as_deref())?;
             }
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == Some(id))
@@ -620,15 +634,6 @@ impl Bridge {
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
                 let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
-                // A refusal that shows nothing began leaves the offer for a later yes.
-                if let Some(id) = id
-                    && match &answer {
-                        Ok(v) => v["ok"] == true,
-                        Err(code) => may_have_begun(code),
-                    }
-                {
-                    self.yeses.spent(id);
-                }
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
@@ -881,6 +886,19 @@ mod tests {
         }
         assert_eq!(route(&read, Some(APP_CALLER_UNIT)), Ok(Route::App));
         assert!(route(&read, Some(VOICE)).is_err());
+        // Signing in is the action layer's alone on the bus: not the voice's, the app's or a mind's.
+        for op in SIGN_IN {
+            let body = match *op {
+                "sign_in_confirm" => json!({"id": 1, "answer": "yes", "cause": "line-1"}),
+                _ => json!({}),
+            };
+            let request = parse(op, &body).unwrap();
+            assert_eq!(route(&request, Some(ACT)), Ok(Route::Voice));
+            for unit in [CONTROL, MIND, SKILLS, APP_CALLER_UNIT] {
+                assert!(route(&request, Some(unit)).is_err(), "{op} {unit}");
+            }
+            assert_eq!(writers(op), [Writer::new(ACT, "pai")]);
+        }
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {
             assert!(!op.contains("sign_in"));
             assert!(stem(op).strip_prefix("pai_msgs/").unwrap().len() <= 25);

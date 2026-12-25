@@ -280,6 +280,7 @@ fn a_talks_piece_is_checked() {
     };
     for good in [
         json!({"talk": "t-1", "n": 1, "text": "Oh, "}),
+        json!({"talk": "t-1", "n": 1, "text": "Type 1 2", "withheld": "sign_in"}),
         json!({"talk": "t-1", "n": 2, "marks": [{"id": "m-1", "at": 4}], "ended": "whole"}),
         json!({"talk": "t-1", "n": 1, "ended": "whole"}),
         json!({"talk": "t-1", "n": 3, "ended": "failed", "why": "usage_limit", "back_at": 9}),
@@ -3133,6 +3134,7 @@ fn an_act_of_the_library_has_a_digest() {
         open: false,
         voice: None,
         voice_only: false,
+        says: Vec::new(),
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
@@ -3150,6 +3152,16 @@ fn an_act_of_the_library_has_a_digest() {
     for bad in [None, Some(""), Some(" "), Some("a] b"), Some("a\nb")] {
         assert!(voiced(bad).check().is_err(), "{bad:?}");
     }
+    // What it says itself (0.256): plain words with the voice's tags, and a list of before has none.
+    let says = |words: &str| pai_msgs::NamedAct {
+        says: vec![words.into()],
+        ..good.clone()
+    };
+    assert_eq!(says("[sleepy, soft] Mrrrow?").check(), Ok(()));
+    for bad in ["", " ", "a\nb", &"a".repeat(481)] {
+        assert!(says(bad).check().is_err(), "{bad:?}");
+    }
+    assert!(serde_json::to_value(&good).unwrap().get("says").is_none());
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
@@ -3196,38 +3208,34 @@ fn a_note_goes_to_the_mind_by_a_private_ask() {
     assert_eq!(taken.check(), Ok(()));
 }
 
-/// Work for the agent: an offer has it whole, a start names the offer's ask, and nothing else has
-/// either.
+/// Work for the agent goes whole, however long, for the line that asked; nothing else has any.
 #[test]
-fn a_task_offers_its_work_or_starts_what_was_offered() {
-    let ask = |kind: &str, args: serde_json::Value, work: Option<&str>| {
+fn a_task_has_its_work_whole_and_the_line_that_asked() {
+    let ask = |kind: &str, work: Option<&str>| {
         let mut ask = serde_json::json!({
-            "id": "d-1-a1", "cause": "l-1", "at_us": 5, "from": "talk",
-            "action": {"kind": kind, "what": "the garden plan", "args": args}
+            "id": "d-1-a1", "cause": "l-1", "asked_by": "l-1", "at_us": 5, "from": "talk",
+            "action": {"kind": kind, "what": "start"}
         });
         if let Some(work) = work {
             ask["work"] = work.into();
         }
         serde_json::from_value::<pai_msgs::ActRequest>(ask).unwrap()
     };
-    let none = serde_json::json!({});
     let long = "plan the garden ".repeat(60);
-    let offer = ask("task", none.clone(), Some(&long));
-    offer.check().unwrap();
-    assert_eq!(offer.work.as_deref(), Some(long.as_str()));
-    ask("task", none.clone(), None).check().unwrap();
-    ask("task", serde_json::json!({"start": "d-0-a1"}), None)
-        .check()
-        .unwrap();
-    for (kind, args, work) in [
-        ("task", serde_json::json!({"start": 4}), None),
-        ("task", serde_json::json!({"start": "two words"}), None),
-        ("talk", none, Some("water the plants")),
-    ] {
-        assert!(
-            ask(kind, args.clone(), work).check().is_err(),
-            "{kind} {args}"
-        );
+    let handed = ask("task", Some(&long));
+    handed.check().unwrap();
+    assert_eq!(handed.work.as_deref(), Some(long.as_str()));
+    let unasked = pai_msgs::ActRequest {
+        asked_by: None,
+        ..handed.clone()
+    };
+    let thought = pai_msgs::ActRequest {
+        from: pai_msgs::ActFrom::Thought,
+        ..handed
+    };
+    let refused = [unasked, thought, ask("task", None), ask("task", Some(" "))];
+    for ask in refused.into_iter().chain([ask("talk", Some(&long))]) {
+        assert!(ask.check().is_err(), "{ask:?}");
     }
 }
 
@@ -3477,6 +3485,11 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
         "gate/ask_stop/reply",
         pai_msgs::GateAskStopReply::declaration(),
     );
+    declared(
+        "gate/mute/request",
+        pai_msgs::GateMuteRequest::declaration(),
+    );
+    declared("gate/mute/reply", pai_msgs::GateMuteReply::declaration());
     let stop = |said: serde_json::Value| -> GateStop {
         let mut stop = json!({"id": "line-1", "by": "said", "at_us": 9});
         if !said.is_null() {
@@ -3515,8 +3528,11 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 #[test]
 fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
     let good = |from: &str, args: serde_json::Value| {
-        let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
-            "action": {"kind": "task", "what": "stop", "args": args}});
+        let mut ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
+            "asked_by": "l-1", "action": {"kind": "task", "what": "stop", "args": args}});
+        if ask["action"]["args"].get("stop").is_none() {
+            ask["work"] = json!("tidy my notes");
+        }
         serde_json::from_value::<pai_msgs::ActRequest>(ask)
             .unwrap()
             .check()
@@ -3531,7 +3547,6 @@ fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
         (json!({"stop": false}), false),
         (json!({"stop": 0}), false),
         (json!({"stop": "poem"}), false),
-        (json!({"stop": 7, "start": "a-0"}), false),
         (json!({"person": "Ana"}), false),
         (json!({"person": null}), false),
         (json!({"on": "robot", "person": ana}), true),
@@ -3540,16 +3555,11 @@ fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
         (json!({"on": "Office", "person": ana}), false),
         (json!({"on": "office", "stop": 7}), false),
         (json!({"skill": "look-for-things"}), false),
-        (
-            json!({"on": "office", "start": "a-0", "person": ana}),
-            false,
-        ),
     ] {
         assert_eq!(good("talk", args.clone()), taken, "{args}");
         assert!(!good("thought", args.clone()), "{args}");
         assert!(!good("skill", args.clone()), "{args}");
     }
-    assert!(good("thought", json!({"start": "a-0"})));
 }
 
 /// Contract 0.217: a skill is asked for by either mind alone, by its name and with its words; who

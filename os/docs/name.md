@@ -58,6 +58,7 @@ end it with 1 before it listens to anything.
 | `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
 | `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
 | `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone: `pai-mind` takes it with words that nearly open with the call |
+| `name/nearing` | `pai_msgs/NameHeard` | Publishes, with `--nearing` (0.85 on a lamp): the first sign of a hearing at that score, while the word is still being said. Never a call: `pai-world` passes it on, and the light lifts at it and lets go ([alive.md](alive.md)) |
 | `name/step` | `pai_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
 | `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
@@ -119,6 +120,14 @@ that was not there, and it is why it has a switch of its own.
 A hand's sleep closes the microphones. The voice stops publishing on
 `mic2/audio`, the only audio topic pai-name listens to. Neither service
 uses the legacy `mic2/sleep_audio` topic.
+
+## Its own words
+
+The canceller leaves some of the lamp's voice in the microphone, so a "Hey Lamp" the lamp says itself can reach the
+model. `pai-name` reads from the voice what the lamp says and when each word sounds, as `pai-stop` does (`src/own.rs`,
+one code for both). A hearing that falls in the time of the lamp's own "Hey Lamp", "Hi Lamp", "Hello Lamp" or "Lamp ơi"
+is told on none of its topics, and the journal has `its own name`. A person's call in that same moment is left to its
+words. A plain "lamp" isn't one, as the model doesn't take it for a call.
 
 ## How it hears
 

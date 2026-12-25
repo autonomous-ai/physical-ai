@@ -3,9 +3,9 @@
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture,
     ControlIntent, ControlsState, FacesAged, HandHeld, HeadPet, HearingLine, HearingTurn, Light,
-    MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp,
-    StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute,
-    WorldSignals,
+    MindState, NameHeard, NameSaid, NearlyNamed, PatNow, RoomActivity, SaidAt, ScheduleDue,
+    SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState,
+    TurnState, VoiceMute, WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -95,6 +95,13 @@ impl Signals {
             began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),
             at_us,
             sure,
+        });
+    }
+
+    pub fn nearly_name(&mut self, heard: &NameHeard, at_us: u64) {
+        self.now.nearly_name = Some(NearlyNamed {
+            began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),
+            at_us,
         });
     }
 

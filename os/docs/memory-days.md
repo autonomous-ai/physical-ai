@@ -1701,7 +1701,7 @@ On first opt-in start, recognized journal and kept files are imported in
 one transaction with an import-complete marker. Invalid lines are counted
 and skipped, as in the old store. Duplicate IDs, invalid dates and other
 constraints abort the transaction, preserving the old files for repair.
-Each input file is limited to 64 MiB, and each person to 50,000 records.
+Each input file is limited to 64 MiB.
 After commit, imported JSONL and unfinished `.tmp` files are removed and
 directories synced before serving. An interrupted cleanup resumes next
 start. Unrelated files are left alone and never searched.
@@ -1843,8 +1843,10 @@ person it is forgotten. The store cannot retract a prompt already sent
 to a provider. A late model result cannot repopulate the store after
 forgetting: its job has been removed, and apply fails as `stale`.
 
-Journal days older than `--keep-days` (default 30) expire as before.
-An exchange expires by its own day alone (#10186): linked to a row that
+The talk stays until it is forgotten (the PM's rule of 25 Dec 2026), and no
+number of lines or kept things makes memory refuse the next. Only what a guest
+said, a line or a kept thing, expires `--keep-days` (default 30) after its day.
+Such a line expires by its own day alone (#10186): one linked to a row that
 expires (an older exchange a recall gave, a plan past its end day, a thing
 noticed whose source aged out), it stays, and only its link goes by the
 foreign key; nor does expiry pass through it to what was noticed in it. A
@@ -1866,8 +1868,7 @@ versions age out too. Expiring an old source does not follow the correction
 link to a newer observation with independent evidence. Explicit kept
 facts have no expiry, even one remembered with its conversation (#1693):
 when those exchanges expire, the fact stays and only its link to them goes
-(#2176); forgetting it still removes them. At 200 items the next
-remember is refused, without dropping an earlier instruction. A forward clock jump can expire data;
+(#2176); forgetting it still removes them. A forward clock jump can expire data;
 a backward jump cannot move last use backward within a running process.
 No clock authority or persistent maximum clock across restart is added.
 
@@ -1901,14 +1902,7 @@ The memory owner's calls (asked in this session, posted on #8639):
   marked so and then taken as the known person's, while the one line the
   unknown face was seen speaking went to the room unmarked.
 
-A guest's line is one the voice admits for a known person, their face in
-view, that a face not theirs is seen speaking (the voice's
-`second_provider::guest_seen`, the memory owner's 30 Nov call); a line no
-such face was seen speaking stays the known person's, unmarked, and an
-unknown face alone is never one. When unsure, no guest: a held or sticky
-name, the known person's mouth not read still by the mesh, or anyone else
-enrolled marks nothing (the Reviewer-lead's P3s on #8903; the voice's
-memory.md says why).
+The voice marks no line as a guest's: it gives a heard line no memory scope.
 
 A guest's room line and kept fact carry a `speakers` row `guest`: no new
 column, table or migration, `user_version` unchanged, and never a person's
@@ -1917,7 +1911,7 @@ entry on every forget and on expiry (`ON DELETE CASCADE`), and `adopt`
 deletes it. `recall`, `search` and `kept` tell it as `"said_by":"guest"`,
 the room's `session_open` names the note's guest facts in `guest_ids`, and
 `guest:true` asks for only what a guest said (Request contract). A guest's
-kept fact expires on the same day as the exchanges, `--keep-days` (30 in the
+kept fact expires on the same day as their lines, `--keep-days` (30 in the
 product) after the day it was kept (`Days::maintain`); the household's kept
 facts never expire, as before. A guest's correction (`remember` with
 `replaces`, marked `guest`) retires only a guest's kept fact: one the
@@ -2587,7 +2581,7 @@ carries its `about`) are unchanged: their exchanges are asked once.
 
 **Forget marks** (El's option 2 on #5333). Before the above, a topic
 forget matched kept things and observations only, so an exchange said
-and never kept had nothing to match and stayed active for its 30 days; the
+and never kept had nothing to match and stayed active; the
 night would read it and keep it with a quote. The marks stay: an exchange
 whose words differ from the forget's (a paraphrase) still has nothing to
 match. So every forget a known
@@ -2659,7 +2653,7 @@ older build reading an item sees an observation of an unknown category,
 kept as stored, shown as a plain fact; #1680). No row exists until a pass
 runs, so with the switch off nothing changes.
 
-**Lifetimes.** An item never expires with its source exchanges' 30 days,
+**Lifetimes.** An item never expires with its source exchanges,
 unlike an observation. `maintain` closes it after its `expires` day: an
 `ahead` item after its `until`, or 14 days after its newest source without
 one; a `plan` fact 14 days after its newest source; a fact with

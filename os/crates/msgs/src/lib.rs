@@ -169,6 +169,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
     TasksRequest::TOPIC,
+    TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
 ];
@@ -190,6 +191,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
+    (WorldView::TOPIC, WorldView::SIGN_IN),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -360,6 +362,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod speaker_play;
+pub use speaker_play::*;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -526,6 +530,10 @@ impl Audio {
     pub const TYPE: &str = "pai_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
+    /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
+    /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
+    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
@@ -892,10 +900,30 @@ pub fn shows_someone(confidence: f32, tall: f32) -> bool {
     confidence >= SOMEONE_SURE || tall >= SOMEONE_TALL
 }
 
+/// How wide a whole face's box is by its height, both as shares of the camera's 4 by 3 picture: 0.755 in pixels, the
+/// middle one of 420 people's whole faces as YuNet boxes them (eight in ten from 0.71 to 0.81; docs/eyes.md, "A face
+/// half out of the picture").
+pub const FACE_WIDE_BY_TALL: f32 = 0.755 * 3.0 / 4.0;
+
 impl Face {
     /// [`shows_someone`], by its box in the picture.
     pub fn shows_someone(&self) -> bool {
         shows_someone(self.confidence, self.ymax - self.ymin)
+    }
+
+    /// How far across the picture the middle of this face is, from 0 to 1, and past them where it lies outside. The
+    /// picture's side cuts a face's box, never its height, so where a face this tall has no room between the box's
+    /// inner side and the picture's, the rest of it is out of the picture, and its middle is further out than the box's.
+    pub fn middle_across(&self) -> f32 {
+        let half = (self.ymax - self.ymin) * FACE_WIDE_BY_TALL / 2.0;
+        let (left, right) = (self.xmax - half, self.xmin + half);
+        if right + half > 1.0 && left - half >= 0.0 {
+            right.max((self.xmin + self.xmax) / 2.0)
+        } else if left - half < 0.0 && right + half <= 1.0 {
+            left.min((self.xmin + self.xmax) / 2.0)
+        } else {
+            (self.xmin + self.xmax) / 2.0
+        }
     }
 
     /// The box lies in the picture and has a size, and the confidence is
@@ -993,6 +1021,12 @@ pub struct FacesAged {
     /// may be on different clocks (the virtual lamp's). Absent is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// Which faces of this look were here before under another passing id, by
+    /// the eyes' own print of each: this look's id, and the one they had
+    /// (contract 0.267). The same person of this stay, and never who they
+    /// are: no name hangs on it, and nobody waits for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub again: BTreeMap<String, String>,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -1052,6 +1086,8 @@ impl VoiceState {
     pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
+    /// Said each second, it holds this long: a voice gone quiet thinks no more.
+    pub const LASTS: Duration = Duration::from_secs(3);
 
     /// The state now replaces the one before. When it changes, and once a
     /// second.
@@ -2234,6 +2270,10 @@ impl NameHeard {
     /// reached the listener's bar is said here too. Nothing reads it as
     /// the name alone.
     pub const NEAR_TOPIC: &str = "name/near";
+    /// The first sign of something so like the name that it may be it (`pai-name --nearing`,
+    /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
+    /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
+    pub const NEARING_TOPIC: &str = "name/nearing";
     /// One step's score of the listener, at `pai-name --steps`' score or
     /// over (#9697): said as it comes, about every 80 ms while the score is
     /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
@@ -3655,6 +3695,7 @@ pub fn name_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (NameHeard::RISING_TOPIC, NameHeard::declaration()),
         (NameHeard::NEAR_TOPIC, NameHeard::declaration()),
+        (NameHeard::NEARING_TOPIC, NameHeard::declaration()),
     ]
 }
 
@@ -3669,13 +3710,22 @@ pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![(Audio::SLEEP_TOPIC, Audio::declaration())]
 }
 
+/// Microphone 2 with a person over the lamp's voice kept (`mic2/over_voice`), separate from the
+/// original seventeen.
+pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
+    vec![(Audio::OVER_VOICE_TOPIC, Audio::declaration())]
+}
+
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
+/// And the lamp's own sound on its way there, with what of it was heard.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Audio::SPEAKER_TOPIC, Audio::speaker_declaration()),
         (Audio::PLAY_TOPIC, Audio::speaker_declaration()),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
     ]
 }
 
@@ -3699,6 +3749,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(name_topics())
         .chain(stop_topics())
         .chain(sleep_audio_topics())
+        .chain(over_voice_topics())
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
@@ -3759,6 +3810,36 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    /// A face half out of the picture is as far out as it was before the picture's side cut it, on either side; one in
+    /// the picture is where its box is, and so is one that fills the picture, cut on both.
+    #[test]
+    fn a_face_cut_by_the_pictures_side_has_its_middle_further_out_than_its_box() {
+        let tall = 0.3;
+        let wide = tall * FACE_WIDE_BY_TALL;
+        let seen = |middle: f32| {
+            let mut face: Face = serde_json::from_str(
+                r#"{"id":"f1","xmin":0,"ymin":0.3,"xmax":1,"ymax":0.6,"confidence":0.9}"#,
+            )
+            .unwrap();
+            face.xmin = (middle - wide / 2.0).max(0.0);
+            face.xmax = (middle + wide / 2.0).min(1.0);
+            face
+        };
+        for middle in [0.02, 0.05, 0.3, 0.5, 0.8, 0.95, 0.98] {
+            let told = seen(middle).middle_across();
+            assert!((told - middle).abs() < 1e-4, "{middle}: {told}");
+        }
+        // Three quarters of it outside: its middle is, too.
+        assert!((seen(1.04).middle_across() - 1.04).abs() < 1e-4);
+        // A broader face than most, whole beside the picture's side: its box says it.
+        let mut broad = seen(0.5);
+        (broad.xmin, broad.xmax) = (0.75, 0.99);
+        assert!((broad.middle_across() - 0.87).abs() < 1e-4);
+        let mut near = seen(0.5);
+        (near.xmin, near.xmax, near.ymin, near.ymax) = (0.0, 1.0, 0.0, 1.0);
+        assert!((near.middle_across() - 0.5).abs() < 1e-4);
+    }
+
     #[test]
     fn reset_clears_the_same_auto_update_choice_on_either_side_of_rollback() {
         let plan: serde_json::Value =
@@ -3821,6 +3902,7 @@ mod tests {
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,
                 super::TasksRequest::TOPIC,
+                super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
             ]
@@ -3857,6 +3939,7 @@ mod tests {
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
+                ("world/state", "self.sign_in"),
             ]
         );
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;
@@ -4108,6 +4191,7 @@ mod tests {
         let aged = FacesAged {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
+            again: BTreeMap::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -4117,6 +4201,7 @@ mod tests {
         let unknown = FacesAged {
             faces: faces.clone(),
             age_ms: None,
+            again: BTreeMap::new(),
         };
         round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
@@ -5044,7 +5129,11 @@ mod tests {
             declaration_of(NameHeard::RISING_TOPIC),
             Some(declared.clone())
         );
-        assert_eq!(declaration_of(NameHeard::NEAR_TOPIC), Some(declared));
+        assert_eq!(
+            declaration_of(NameHeard::NEAR_TOPIC),
+            Some(declared.clone())
+        );
+        assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
         // `name/step` (#9697) is in no list: only `pai-name --steps` says
         // it, declared by its publisher, for the voice's words rule alone.
         assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
@@ -5053,7 +5142,8 @@ mod tests {
             first_topics()
                 .iter()
                 .all(|(topic, _)| *topic != NameHeard::RISING_TOPIC
-                    && *topic != NameHeard::NEAR_TOPIC)
+                    && *topic != NameHeard::NEAR_TOPIC
+                    && *topic != NameHeard::NEARING_TOPIC)
         );
     }
 
@@ -5358,6 +5448,17 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == Audio::SLEEP_TOPIC)
         );
+    }
+
+    /// `mic2/over_voice` is a microphone's block like any other, and no program that asks for "the
+    /// microphones" by [`Audio::TOPICS`] gets it unasked.
+    #[test]
+    fn the_sound_with_a_person_over_the_lamp_is_declared_as_the_microphones() {
+        assert_eq!(
+            declaration_of(Audio::OVER_VOICE_TOPIC),
+            Some(Audio::declaration())
+        );
+        assert!(!Audio::TOPICS.contains(&Audio::OVER_VOICE_TOPIC));
     }
 
     /// `speaker1/play`: the voice's own sound put on the bus for a simulator, a

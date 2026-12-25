@@ -94,6 +94,7 @@ pub fn told_and_taken(
     while took.try_recv().is_ok() {}
     publish(AppTrigger {
         turn: request,
+        line: crate::hearing::line_of(request),
         app: app.clone(),
         phrase: trigger.clone(),
         trigger,

@@ -26,6 +26,11 @@ Khi chương trình bị chậm, `ago_ms` tính cả thời gian âm thanh nằm
 tên gọi được gắn đúng câu đã nói. Dòng nhật ký mỗi phút kết thúc bằng
 `behind_ms`, lần chờ lâu nhất trong phút.
 
+`pai-name` đọc từ giọng nói những gì đèn đang nói và lúc từng từ phát ra
+(`src/own.rs`, dùng chung với `pai-stop`). Tên gọi nghe được đúng lúc đèn tự
+nói "Hey Lamp", "Hi Lamp", "Hello Lamp" hoặc "Lamp ơi" không được báo trên
+chủ đề nào; nhật ký ghi `its own name`.
+
 [Xem tài liệu tiếng Anh](../name.md)
 
 Với `--step-ms 10`, tám lưới bước dùng chung phần việc của

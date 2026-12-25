@@ -539,7 +539,7 @@ fn told<'a>(model: &str, text: &'a str) -> std::borrow::Cow<'a, str> {
     }
 }
 
-pub(super) fn without_tags(text: &str) -> String {
+pub(crate) fn without_tags(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut depth = 0usize;
     for c in text.chars() {

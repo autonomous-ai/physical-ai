@@ -52,7 +52,7 @@ fn asked_before(request: u64) -> Option<(String, String)> {
     let lines = thread.asked_before(
         request,
         std::time::Instant::now(),
-        crate::said_to_me::QUESTION_WAITS,
+        crate::services::PENDING_FOR,
     )?;
     Some((lines, thread.lamp_question_said(request)?.to_owned()))
 }
