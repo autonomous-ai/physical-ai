@@ -125,6 +125,15 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
          # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
     ),
+    (
+        "product/pai-control.service",
+        "--bus-root /run/pai-bus\n",
+        "--bus-root /run/pai-bus\n\
+         # The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other\n\
+         # socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, \"The owner's developer\n\
+         # setting\"). It ends well only once the door is as the setting says.\n\
+         ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n",
+    ),
     // #11536 (#10751): with no setup account (a robot set up on the network it
     // is already on), pai-cloud runs the agents' forwarder alone with the
     // voice's key: no account condition, an empty account credential, and
