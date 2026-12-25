@@ -14583,6 +14583,39 @@ fn a_gesture_asked_at_the_stand_a_person_asked_for_plays() {
     assert!(steps.iter().any(|s| s.2 == Some("nod")));
 }
 
+/// Another height asked while a move plays ends the move, and the end says why. It was told as
+/// `interrupted`, by nobody: the acts' ends on the virtual lamp, 25 Dec.
+#[test]
+fn a_move_ended_by_another_height_says_so() {
+    let (_, began, ended) = nod_with_silence(None);
+    let middle = began + (ended - began) / 2;
+    let mut nod = once(Duration::from_secs(1), false);
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| Asked {
+            stand_share: (now >= middle).then_some(0.3),
+            ..nod(now)
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let last = steps.iter().rfind(|s| s.2 == Some("nod")).unwrap().0;
+    assert!(last < ended - Duration::from_millis(100), "{last:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", crate::moves::MOVED_UNDER),
+        ]
+    );
+    let told = |why| crate::claims::told_end(Some(why), None).0;
+    assert_eq!(told(crate::moves::MOVED_UNDER), "not_standing");
+    assert_eq!(told(crate::moves::ARM_TIRED), "servo");
+}
+
 /// A lamp kept asleep, never standing, plays no gesture asked of it: the lower stands a gesture
 /// may play from don't include none.
 #[test]
@@ -20653,19 +20686,18 @@ fn with_own_ranges_a_roll_resting_near_its_stop_is_taken_hold_of_at_start() {
 
 /// #3558: the head and base held where they are in one write (`send_holds`)
 /// are checked against their own ranges, as a hold of one joint is; the same
-/// goals sent as motion (`send_goals`) are still refused.
+/// goals sent as motion (`send_goals`) are held to their windows.
 #[test]
-fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_not() {
+fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_held_inside() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
     bus.windows = PAI_52E6_RANGES.map(own_window);
     bus.ranges = PAI_52E6_RANGES;
     let hold = [2_000, 2_410, 2_015];
-    assert!(bus.send_goals(hold, None).is_err());
-    assert!(matches!(
-        bus.refused.take(),
-        Some(Stop::Window { goal: 2_410, .. })
-    ));
+    let top = bus.window(Joint::WristRoll).1;
+    assert_eq!(bus.send_goals(hold, None), Ok([2_000, top, 2_015]));
+    assert_eq!(bus.goals[Joint::WristRoll.index()], Some(top));
+    assert_eq!(bus.refused, None);
     assert_eq!(bus.send_holds(hold, None), Ok(()));
     assert_eq!(bus.goals[Joint::WristRoll.index()], Some(2_410));
     assert_eq!(bus.refused, None);
@@ -21209,6 +21241,168 @@ fn a_lamp_that_wakes_with_a_hand_past_the_end_of_a_joints_range_goes_on() {
             assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
             assert!(least >= lowest, "{what}: asked for {least}");
         }
+    }
+}
+
+/// A standing lamp under `--limp on` that a hand on its base stops, so that it lets its head go and
+/// takes it up again, with a second hand holding the roll at `at` from `from` on, its servo's range
+/// beginning at `lowest`.
+fn slumped_under_a_hand(from: Duration, at: f32, lowest: u16) -> (BodyReport, Lamp) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(30_000));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, place) in [
+        (YAW, 2_035.0),
+        (1, 2_600.0),
+        (2, 2_550.0),
+        (ROLL, 2_035.0),
+        (PITCH, 1_900.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+    }
+    lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+    lamp.hand = Some((from, ms(60_000), ROLL, at));
+    lamp.strains = vec![
+        (ms(1_500), ms(3_000), YAW, 600),
+        (from, ms(60_000), ROLL, 116),
+    ];
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            limp: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    (report, lamp)
+}
+
+/// The take-up after a slump, with the head's torque off: a head joint up to `TAKE_HOLD_SLACK` past
+/// the end of its range is held at that end.
+#[test]
+fn a_head_joint_a_little_past_its_range_is_taken_up_again_after_a_slump() {
+    let ms = Duration::from_millis;
+    for from in [2_500, 3_000, 5_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+        assert!(!report.released.is_empty(), "no slump: {report:?}");
+    }
+}
+
+/// Farther past than that (13 counts, or far, as a bad read is), the goal at the end of the range
+/// would push it: it is refused as it is, and nothing is written there.
+#[test]
+fn a_head_joint_far_past_its_range_is_not_pushed_back_as_it_is_taken_up() {
+    let ms = Duration::from_millis;
+    for (at, lowest) in [(1_984.0, 1_997), (1_700.0, 1_990)] {
+        for from in [2_500, 3_000, 5_000] {
+            let (report, lamp) = slumped_under_a_hand(ms(from), at, lowest);
+            let what = format!("at {at}, the range from {lowest}, from {from} ms: {report:?}");
+            assert!(
+                matches!(report.stop, Stop::Window { joint: 4, .. }),
+                "{what}"
+            );
+            let pushed =
+                (lamp.goals.iter().flatten()).any(|(id, goal)| *id == 4 && *goal == lowest);
+            assert!(!pushed, "{what}");
+        }
+    }
+}
+
+/// The wake that brings a lamp back after a slump starts from where a hand holds a joint.
+#[test]
+fn a_wake_after_a_slump_with_a_hand_past_the_end_of_a_range_goes_on() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 7_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// A share of the sweep that found these paths: each head joint pressed 6 counts past either end of
+/// its range, on a lamp woken cold, standing, or let go by another hand, resting and listening. No
+/// run that wrote a goal ends on a head goal past its window.
+#[test]
+fn a_hand_past_either_end_of_a_head_joints_range_never_ends_a_run_that_has_begun() {
+    let ms = Duration::from_millis;
+    let mut cases = Vec::new();
+    for state in 0..3 {
+        for mood in [Mood::Resting, Mood::Listening] {
+            for (joint, home) in [(PITCH, 2_000.0), (ROLL, 2_044.0), (YAW, 2_015.0)] {
+                for side in [-26.0, 26.0] {
+                    for from in [0, 500, 7_000] {
+                        cases.push((state, mood, joint, home + side, side, from));
+                    }
+                }
+            }
+        }
+    }
+    for (state, mood, joint, at, side, from) in cases {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let places: Option<[f32; 5]> = match state {
+            0 => Some([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0]),
+            1 => Some([2_035.0, 2_600.0, 2_550.0, 2_035.0, 1_900.0]),
+            _ => None,
+        };
+        if let Some(places) = places {
+            lamp.may_take_hold = true;
+            for (servo, place) in lamp.servos.iter_mut().zip(places) {
+                (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+                if state == 0 {
+                    (servo.torque, servo.goal) = (0, 0);
+                }
+            }
+        }
+        if state == 1 {
+            lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+            lamp.strains.push((ms(1_500), ms(3_000), YAW, 600));
+        }
+        lamp.hand = Some((ms(from), ms(60_000), joint, at));
+        lamp.strains.push((ms(from), ms(60_000), joint, 116));
+        lamp.servos[joint].range = if side < 0.0 {
+            ((at + 6.0) as u16, 4_095)
+        } else {
+            (0, (at - 6.0) as u16)
+        };
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                wake: state == 0,
+                torque_on: state < 2,
+                limp: state == 1,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 8)),
+            move || Some((mood, 100)),
+            |_| {},
+        );
+        let head = matches!(
+            report.stop,
+            Stop::Window {
+                joint: 1 | 4 | 5,
+                ..
+            }
+        );
+        assert!(
+            !head || report.goal_writes == 0,
+            "state {state}, {mood:?}, joint {joint} at {at} from {from} ms: {:?}",
+            report.stop
+        );
     }
 }
 

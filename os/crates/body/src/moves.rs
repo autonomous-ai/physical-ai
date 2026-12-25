@@ -298,6 +298,11 @@ pub(crate) const FOLDED: &str = "dropped: the lamp is folded";
 pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
 /// Said of a `fold` that a person ended by calling or speaking to the lamp: it stands up for them.
 pub(crate) const RAISED: &str = "ended: a person called it or spoke to it";
+/// Said of a move ended as it played because the arm went to another height under it (another one asked,
+/// the time it stays up over, the program ending): it plays on a lamp standing still.
+pub(crate) const MOVED_UNDER: &str = "ended: the lamp went to another height";
+/// Said of a move ended as it played because the arm strained, strayed or was hot, and the lamp sat down.
+pub(crate) const ARM_TIRED: &str = "ended: an arm joint could not keep up, and the lamp sat down";
 /// The look on a call holds it, a reflex outside the turns.
 pub(crate) const REFLEX_PLAYS: &str = "dropped: the look on a call plays";
 
