@@ -356,6 +356,27 @@ def timers_restarted(draw):
         {"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
+def forgets_nothing(draw):
+    """Six things are to be forgotten that nobody ever told, among three that were told and that stay. ("Forget everything about pizza" was
+    answered "the pizza's gone" on the lamp, 26 Dec, though nothing of a pizza was there: the person meant Peter.)"""
+    things = draw.sample(TOLD, 9)
+    never, stay = things[:6], things[6:]
+    order = [(thing, False) for thing in never] + [(thing, True) for thing in stay]
+    draw.shuffle(order)
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for thing, told in order:
+        if told:
+            events.append((now, f"say Hey Lamp, the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
+            turns.append({"when": f"the {thing} is on", "first_ms": 400, "say": f"The {thing}, lovely."})
+        else:
+            events.append((now, f"say Hey Lamp, forget about the {thing}."))
+            turns.append({"when": f"forget about the {thing}", "first_ms": 400, "calls": [{"name": "forget", "arguments": {"words": [thing]}}]})
+        now += draw.choice((9, 10, 12))
+    events.append((now + 4, "end"))
+    turns += [{"role": "tool", "again": True, "first_ms": 300, "say": "That's looked after."}, {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, [{"thing": thing, "told": told} for thing, told in order]
+
+
 def forgets_restarted(draw):
     """The seven kinds of forgets, and then the brain is killed and started again before it is asked what it still has."""
     events, turns, cases, page = forgets_more(draw)
@@ -385,7 +406,7 @@ def gate(draw):
                     {"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
          "forgets-more": forgets_more, "stops": stops}
 
 

@@ -2877,6 +2877,18 @@ def made_forgets_test():
     expect("made-forgets: a forget that takes the other too is bad", run(talk_after="nothing", row="x"), 1, "CASE bad violin: nobody asked to forget it, and the talk no longer has it")
 
 
+def made_forgets_nothing_test():
+    def run(result):
+        r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, forget about the canoe.", "finished": True})
+        messages = [{"role": "user", "content": "Hey Lamp, forget about the canoe."}, {"role": "tool", "content": json.dumps(result)}][:2 if result else 1]
+        r.files = {"cases.json": json.dumps({"cases": [{"thing": "canoe", "told": False}, {"thing": "violin", "told": True}]}),
+                   "model.asked.jsonl": json.dumps({"scene_us": 15 * S, "body": {"messages": messages}}) + "\n"}
+        return r.world(30.0).run("made-forgets-nothing", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
+    expect("made-forgets-nothing: told that nothing was found passes", run({"ok": False, "error": "nothing_found"}), 0, "CASE ok canoe: nothing of it was there")
+    expect("made-forgets-nothing: told that one went is bad", run({"ok": True, "removed": 1}), 1, 'CASE bad canoe: told that something went: {"ok": true, "removed": 1}')
+    expect("made-forgets-nothing: no result shows nothing", run(None), 1, "CASE bad canoe: it never asked memory")
+
+
 def made_forgets_more_test():
     cases = [{"case": "a person", "thing": "ottilie", "told": "Ottilie likes old maps", "asked": "forget what I told you about Ottilie.", "forgotten": True},
              {"case": "told anew after it", "thing": "canoe", "told": "the canoe is on Monday", "asked": "forget about the canoe.",
@@ -3640,6 +3652,7 @@ def main():
     made_stops_test()
     made_forgets_test()
     made_forgets_more_test()
+    made_forgets_nothing_test()
     same_ask_test()
     need_focus_test()
     repeat_test()
