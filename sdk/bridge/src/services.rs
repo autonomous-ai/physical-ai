@@ -15,6 +15,7 @@
 //! `skills/check`, `skills/push`, `skills/list` and `skills/remove` put a
 //! skill folder on the lamp through the skills' manage helper, in developer
 //! mode: [`crate::skills`]'s.
+use pai_ipc::act_ask::{self, NotDone};
 use serde_json::{Map, Value, json};
 use std::{
     io,
@@ -262,8 +263,8 @@ pub(crate) async fn call(
         Service::VoiceSay => say(&sockets.say, request).await,
         Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
-        Service::ActionsCall => tool_call(&sockets.actions, request).await,
-        Service::ActionsTools => tools(&sockets.actions).await,
+        Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
+        Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
         Service::SkillsCall => tool_call(&sockets.skills, request).await,
         Service::SkillsTools => tools(&sockets.skills).await,
         Service::ScheduleCall => {
@@ -293,7 +294,7 @@ pub(crate) async fn call(
         // Admission returns task_id and store; progress and final words are
         // correlated on the separate think/slow/events channel.
         Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
-        Service::LampSocket => any_socket(sockets, &request).await,
+        Service::LampSocket => any_socket(shared.config.bus.root(), sockets, &request).await,
         // A skill folder put on the lamp, while the kit is on.
         Service::SkillsCheck => crate::skills::check(skills, &request).await,
         Service::SkillsPush => crate::skills::push(skills, &sockets.skills_manage, &request).await,
@@ -495,6 +496,177 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, 
     one_line(&folder.join("call.sock"), &Value::Object(line), LINE_WITHIN).await
 }
 
+/// The bridge's name as it asks on the bus for the speaker's volume.
+const VOLUME_SOURCE: &str = "bridge";
+
+/// `actions/call`: the speaker's volume is the voice's where the lamp has it so ([`volume`]),
+/// timers and reminders the schedule's ([`timers`]); any other, and every one on an older lamp,
+/// is `pai-actions`'.
+async fn actions_call(
+    root: &Path,
+    sockets: &Sockets,
+    request: Map<String, Value>,
+) -> Result<Value, String> {
+    if let Some(name) = request.get("name").and_then(Value::as_str) {
+        let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+        if let Some(reply) = moved(root, sockets, name, args).await? {
+            return Ok(reply);
+        }
+    }
+    tool_call(&sockets.actions, request).await
+}
+
+/// The answer to a function `pai-actions` no longer does, from whoever does it now; `None` for
+/// one it still does.
+async fn moved(
+    root: &Path,
+    sockets: &Sockets,
+    name: &str,
+    args: Value,
+) -> Result<Option<Value>, String> {
+    if let Some(reply) = volume(root, name, args.clone()).await? {
+        return Ok(Some(reply));
+    }
+    timers(root, sockets, name, args).await
+}
+
+/// Whether `pai-actions` lists `name` among its functions: on a lamp from before the timers and
+/// reminders became `pai-schedule`'s own (contract 0.173) it does.
+async fn actions_has(folder: &Path, name: &str) -> bool {
+    tools(folder).await.is_ok_and(|listed| {
+        listed["tools"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|tool| tool["name"] == name))
+    })
+}
+
+/// A timer's or reminder's function where `pai-schedule` does them; `None` for any other name,
+/// and on an older lamp, where `pai-actions` still does. The list is read from the schedule's
+/// socket; a change is asked of `act/ask` as a person's own app asks, for nobody by name, so what
+/// is set is the room's, as it was.
+async fn timers(
+    root: &Path,
+    sockets: &Sockets,
+    name: &str,
+    args: Value,
+) -> Result<Option<Value>, String> {
+    use pai_schedule::{door, tools as schedule};
+    if !schedule::is_tool(name) || actions_has(&sockets.actions, name).await {
+        return Ok(None);
+    }
+    if !schedule::changes(name) {
+        let line = json!({"op": "call", "name": name, "args": args});
+        return one_line(&sockets.schedule, &line, LINE_WITHIN)
+            .await
+            .map(Some);
+    }
+    let (root, name) = (root.to_path_buf(), name.to_owned());
+    tokio::task::spawn_blocking(move || {
+        let door = door::Door::new(root, VOLUME_SOURCE, pai_msgs::ActFrom::App);
+        door.call(&name, &args, door::For::default(), door::WITHIN)
+            .unwrap_or_else(|lost| lost.told())
+    })
+    .await
+    .map(Some)
+    .map_err(|_| "the ask for the timer was lost".to_owned())
+}
+
+/// `actions/tools`: `pai-actions`' functions, and the volume's where the voice has it, so a
+/// program that looks for `volume_up` still finds it.
+async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> {
+    let mut listed = tools(&sockets.actions).await?;
+    let level = volume(root, pai_ipc::volume_call::LEVEL, json!({})).await;
+    let none = || json!({"type": "object", "properties": {}});
+    let listing = |name: &str, description: &str, parameters: Option<Value>| {
+        let parameters = parameters.unwrap_or_else(none);
+        json!({"name": name, "description": description, "parameters": parameters})
+    };
+    let mut moved = Vec::new();
+    if level.is_ok_and(|level| level.is_some_and(|level| level["ok"] == true)) {
+        let volume = pai_volume::catalog().into_iter();
+        moved.extend(volume.map(|f| listing(f.name, f.description, f.parameters)));
+    }
+    if sockets.schedule.exists() {
+        let schedule = pai_schedule::tools::catalog().into_iter();
+        moved.extend(schedule.map(|f| listing(f.name, f.description, f.parameters)));
+    }
+    if let Some(list) = listed["tools"].as_array_mut() {
+        for function in moved {
+            if list.iter().all(|tool| tool["name"] != function["name"]) {
+                list.push(function);
+            }
+        }
+    }
+    Ok(listed)
+}
+
+/// One of the speaker's volume functions, on a lamp whose voice has the volume (contract 0.174);
+/// `None` for any other name, and on a lamp where nobody serves `volume/call`, which is how an
+/// older one is told: there `pai-actions` still does them. The level is read from the voice; a
+/// change is asked of `act/ask` as a person's own app asks, and the answer keeps the shape
+/// `pai-actions` gave it.
+async fn volume(root: &Path, name: &str, args: Value) -> Result<Option<Value>, String> {
+    use pai_ipc::volume_call::{LEVEL, SERVER, TYPE, VOLUME_CALL};
+    if name != LEVEL && !pai_msgs::Actor::VOLUME_CALLS.contains(&name) {
+        return Ok(None);
+    }
+    let (root, name) = (root.to_path_buf(), name.to_owned());
+    tokio::task::spawn_blocking(move || {
+        let read = json!({"op": "call", "name": LEVEL, "args": {}});
+        let level = match pai_ipc::private_call::ask(
+            &root,
+            VOLUME_CALL,
+            TYPE,
+            SERVER,
+            VOLUME_SOURCE,
+            &read,
+            LINE_WITHIN,
+        ) {
+            Ok(level) => level,
+            Err(error) => {
+                return match error.kind() {
+                    io::ErrorKind::NotConnected
+                    | io::ErrorKind::NotFound
+                    | io::ErrorKind::ConnectionRefused => Ok(None),
+                    _ => Err(format!("asking the voice for the volume: {error}")),
+                };
+            }
+        };
+        if name == LEVEL {
+            return Ok(Some(as_actions_said(level["ok"] == true, level)));
+        }
+        match act_ask::call(
+            &root,
+            VOLUME_SOURCE,
+            pai_msgs::ActFrom::App,
+            None,
+            (&name, &args),
+            LINE_WITHIN,
+        ) {
+            Ok(result) => Ok(Some(as_actions_said(true, json!({"result": result})))),
+            Err(NotDone::Said(why)) => Ok(Some(json!({"ok": false, "error": why}))),
+            Err(NotDone::NotAsked(why)) => Ok(Some(json!({
+                "ok": false, "code": why, "error": "the lamp can't change its volume now"
+            }))),
+            Err(NotDone::Unknown) => Err("the lamp did not say whether its volume changed".into()),
+        }
+    })
+    .await
+    .map_err(|_| "the ask for the volume was lost".to_owned())?
+}
+
+/// The voice's answer as `pai-actions` answered: a level in numbers beside `ok`, words under
+/// `result`, a refusal as it came.
+fn as_actions_said(ok: bool, mut reply: Value) -> Value {
+    match reply["result"].take() {
+        result if ok && result.get("level").is_some() => {
+            json!({"ok": true, "level": result["level"]})
+        }
+        result if ok => json!({"ok": true, "result": result}),
+        _ => reply,
+    }
+}
+
 /// `actions/tools`, `skills/tools`: the folder's `tools.json`.
 async fn tools(folder: &Path) -> Result<Value, String> {
     let path = folder.join("tools.json");
@@ -545,7 +717,11 @@ fn matches_stream(requested: &Path, configured: &Path) -> bool {
 /// is not JSON. A wait that runs out with no line fails the call; one that
 /// runs out after some says `"timed_out": true` with them. A reply over
 /// 1 MiB in all fails it.
-async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<Value, String> {
+async fn any_socket(
+    root: &Path,
+    sockets: &Sockets,
+    request: &Map<String, Value>,
+) -> Result<Value, String> {
     let Some(path) = request.get("path").and_then(Value::as_str) else {
         return Err("path is the socket's absolute path".into());
     };
@@ -572,6 +748,15 @@ async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<V
         Some(value) => value.to_string().into_bytes(),
         None => return Err("line is what to send: JSON, or a string sent as it is".into()),
     };
+    // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.
+    if *path == sockets.actions.join("call.sock")
+        && let Ok(asked) = serde_json::from_slice::<Value>(&line)
+        && asked["op"] == "call"
+        && let Some(name) = asked["name"].as_str()
+        && let Some(reply) = moved(root, sockets, name, asked["args"].clone()).await?
+    {
+        return Ok(json!({"lines": [reply]}));
+    }
     let within = Duration::from_millis(
         request
             .get("timeout_ms")
@@ -704,6 +889,100 @@ mod tests {
             )),
             Err("the eyes are not on the bus".to_owned())
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// On a lamp whose voice has the volume, a change goes to `act/ask` as an app's and comes
+    /// back in the shape `pai-actions` gave; with nobody on `volume/call`, an older lamp, the
+    /// call is left to `pai-actions`.
+    #[test]
+    fn the_volume_is_asked_of_the_lamp_it_is() {
+        use pai_ipc::{private_call::fake_server, volume_call};
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        assert_eq!(
+            runtime.block_on(volume(&root, "volume_up", json!({}))),
+            Ok(None)
+        );
+        assert_eq!(
+            runtime.block_on(volume(&root, "set_timer", json!({}))),
+            Ok(None)
+        );
+        let level = json!({"volume": 70, "raw": 70, "max_volume": 100});
+        let read = json!({"ok": true, "result": {"level": level}});
+        let voice = fake_server(
+            &root,
+            (volume_call::VOLUME_CALL, volume_call::TYPE),
+            "pai-voice.service",
+            3,
+            move |_| Some(read.clone()),
+        );
+        let mut answers = [
+            json!({"turn": "given", "result": {"result": "Louder."}}),
+            json!({"turn": "refused", "why": "refused", "result": {"error": "No."}}),
+        ]
+        .into_iter();
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            2,
+            move |_| answers.next(),
+        );
+        let ask = |name| runtime.block_on(volume(&root, name, json!({}))).unwrap();
+        assert_eq!(
+            ask("volume_level"),
+            Some(json!({"ok": true, "level": level}))
+        );
+        assert_eq!(
+            ask("volume_up"),
+            Some(json!({"ok": true, "result": {"result": "Louder."}}))
+        );
+        assert_eq!(ask("volume_up"), Some(json!({"ok": false, "error": "No."})));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["from"], "app");
+        assert_eq!(asked[0]["action"]["what"], "volume_up");
+        assert_eq!(voice.join().unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A timer's change goes to `act/ask` for nobody by name; on a lamp whose `pai-actions` still
+    /// lists it, it is left there.
+    #[test]
+    fn a_timer_is_asked_of_the_lamp_it_is() {
+        use pai_ipc::private_call::fake_server;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let sockets = Sockets::under(&root.join("run"));
+        std::fs::create_dir_all(&sockets.actions).unwrap();
+        let list = sockets.actions.join("tools.json");
+        std::fs::write(&list, r#"{"tools":[{"name":"set_timer"}]}"#).unwrap();
+        let args = json!({"text": "tea", "seconds": 60});
+        let ask = || runtime.block_on(timers(&root, &sockets, "set_timer", args.clone()));
+        assert_eq!(ask(), Ok(None));
+        std::fs::write(&list, r#"{"tools":[]}"#).unwrap();
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            |_| Some(json!({"turn": "given", "result": {"id": 1}})),
+        );
+        assert_eq!(ask(), Ok(Some(json!({"ok": true, "result": {"id": 1}}))));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["from"], "app");
+        assert_eq!(asked[0]["action"]["what"], "set_timer");
+        assert!(asked[0].get("caller").is_none());
         let _ = std::fs::remove_dir_all(root);
     }
 

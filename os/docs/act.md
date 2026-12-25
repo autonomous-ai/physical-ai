@@ -97,6 +97,9 @@ light and a paired computer's moves go as before.
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
+- **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
+  volume's, timers' and reminders' changes as an app's own, for nobody by name, and nothing else
+  (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`
   alone), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with

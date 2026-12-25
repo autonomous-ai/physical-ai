@@ -23,6 +23,7 @@ Until 25 December 2026 `pai-actions` did.
 | Asked | Way | Answered |
 |---|---|---|
 | A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 

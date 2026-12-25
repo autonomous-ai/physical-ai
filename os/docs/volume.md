@@ -10,6 +10,8 @@
 | The app, through `pai-cloud` | `volume_to` with `{"volume": 0..100}` | `act/ask` |
 | A paired computer, through `pai-control` | `volume_to`, `volume_step` with `{"step": "up" \| "down"}`, `volume_muted` with `{"muted": true \| false}` | `act/ask` |
 | `pai-cloud`, to show the level | `volume_level`: a read, no act | `volume/call` |
+| A developer's program, through `pai-bridge` | any change, as an app asks it | `act/ask` |
+| `pai-bridge`, the level | `volume_level`, and nothing else | `volume/call` |
 | `pai-skills`, the night's limits | `caps_get`, `caps_put`, `caps_remove` | `volume/call` |
 
 - **A change is taken from `pai-act` alone.** It gives the change its turn and weighs what holds the lamp, and the volume then does it. Each change ends with one `robot/outcome` under its ask's id.

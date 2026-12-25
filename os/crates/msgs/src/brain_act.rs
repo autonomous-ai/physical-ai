@@ -269,6 +269,8 @@ impl ActAskReply {
         pai_bus::Writer::new("pai-cloud.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
         pai_bus::Writer::new("pai-skills.service", "pai"),
+        // A developer's program's, which is a person's own app.
+        pai_bus::Writer::new("pai-bridge.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
