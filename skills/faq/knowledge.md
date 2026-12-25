@@ -62,7 +62,7 @@ To start over from scratch, push a paperclip into the hole marked RESET on the b
 Just ask: "turn the light on", "brighter", "dimmer", "make it warmer", or a colour.
 <!-- PAI_LIGHT_REQUESTS: on in the product -->
 Light scenes (`light-scenes`): ask for a reading, focus, relaxing, movie, night or energising light. It stays until you change it; for reading and focus I also lean over the desk for a minute.
-Light show: ask for a party, music or calm light show, under a minute; talk to me to stop it.
+Light show: ask for a party, music or calm light show, under a minute; say "stop" to end it.
 Point the light (`point-light`): "light my book", and I bend over the desk, light it and take a look; if it's off to my left or right I turn a little toward it. I come back up after two minutes. If I can't see it, move it in front of me: I don't search for it.
 I can't yet keep the light on until a set time.
 
