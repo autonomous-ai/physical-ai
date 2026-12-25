@@ -314,9 +314,9 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
   authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
   it for another feeling it sits at that feeling: `happy_wiggle` is excited's, `laugh` amused's,
-  `excited` and `playful` playful's and happy's, and `sad` sleepy's. Sadness and surprise have one
-  drawn for each (`droop` and `startle`, contract 0.164: `gesture::OURS`), as v1's were mostly read
-  as something else.
+  `excited` and `playful` playful's and happy's, and `sad` sleepy's. Sadness, surprise, joy and fright
+  have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's
+  for joy was read as a machine's, the others' as something else.
 - **Which, at `medium`:** one of the body's moves of the head, the nearest
   (`gesture::OF_THE_HEAD`, all authored): `look_up` for happy and excited (the arm makes the
   height: under a face it looks up at, the head has no room left for a `perk_up`), `lean` for

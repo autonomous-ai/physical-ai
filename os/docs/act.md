@@ -219,7 +219,9 @@ light and a paired computer's moves go as before.
     is `busy`, since after it the words have moved on;
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A phrase begun before the end keeps its move, so a mark at
-    the very end plays; a speech that is `cut` keeps none. Asked more than
+    the very end plays; a speech that is `cut` keeps none. One asked after that
+    end waits: it is for another answer to the same line, which the talker
+    writes after a cut. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
     order, so one asked just after still goes. With nothing more said of its
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
@@ -304,6 +306,14 @@ turn: `pai-tasks` keeps its own queue.
   and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
   work has to be offered again. One that may
   have started is spent, so no work starts twice.
+- **A stop**, when a person asks, is a `task` with `args.stop`: the work's number, or `true` for the
+  only one going. `tasks/tasks_now` says what is going, `tasks/get_task` what each is, then
+  `tasks/stop`. Given, `result: {stop, asked_by, work}`. With several going and none named, or a number that
+  isn't going, it is refused `which` with `result: {going: [{task, asked_by, work}]}`, and nothing is stopped.
+  `asked_by` is `them`, or `somebody` with no `work`: its words are for who asked for it
+  (`args.person`, memory's id, kept by `pai-tasks`; [0.185](contract/0.185.md)).
+  Its end is told by `pai-act`, `what: stop`: `failed`, `unconfirmed` when it was sent and isn't
+  known to have stopped anything.
 - **The target** is `PAI_TASKS_TARGET`, else `office`; a lamp with no computer paired refuses that,
   and its own (`lamp`) is asked from then on.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A

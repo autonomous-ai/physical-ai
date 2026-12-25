@@ -123,6 +123,7 @@ pub struct BusSenses {
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
+    care: Arc<Mutex<Care>>,
 }
 
 /// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
@@ -479,6 +480,60 @@ fn keep_said(said: &Arc<Mutex<SaidLately>>) {
     }
 }
 
+/// `voice/care`, and the newest it said. Read as a line is answered, and by a thread of its own
+/// ([`keep_care`]): it is said each second, and a full queue loses the newest.
+struct Care {
+    told: Option<pai_bus::Subscriber>,
+    newest: Option<pai_msgs::VoiceCare>,
+}
+
+impl Care {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            if let Ok(care) = message.parse::<pai_msgs::VoiceCare>()
+                && care.check().is_ok()
+            {
+                self.newest = Some(care);
+            }
+        }
+    }
+}
+
+/// Reads `care` for as long as anyone else holds it.
+fn keep_care(care: &Arc<Mutex<Care>>) {
+    let care = Arc::downgrade(care);
+    let reading = std::thread::Builder::new()
+        .name("mind-care".into())
+        .spawn(move || {
+            while let Some(care) = care.upgrade() {
+                if let Ok(mut care) = care.lock() {
+                    care.read();
+                }
+                drop(care);
+                std::thread::sleep(pai_msgs::VoiceCare::EVERY);
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: the care line is read only as a line is answered: {error}");
+    }
+}
+
+/// `voice/care`, from its one writer, checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::VoiceCare;
+    let (topic, kind) = (VoiceCare::TOPIC, VoiceCare::TYPE);
+    bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::VoiceCare;
+    bus.subscribe_typed(VoiceCare::TOPIC, "mind", VoiceCare::TYPE)
+}
+
 /// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
 #[cfg(target_os = "linux")]
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -561,6 +616,21 @@ impl BusSenses {
         }
     }
 
+    fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
+        let care = Arc::new(Mutex::new(Care { told, newest: None }));
+        keep_care(&care);
+        care
+    }
+
+    /// As [`Self::with_steps`], for `voice/care`.
+    #[cfg(test)]
+    pub(crate) fn with_care(self, told: pai_bus::Subscriber) -> Self {
+        Self {
+            care: Self::caring(Some(told)),
+            ..self
+        }
+    }
+
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
@@ -595,8 +665,14 @@ impl BusSenses {
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
+        let told = subscribe_care(&bus);
+        if let Err(error) = &told {
+            eprintln!("pai-mind: the voice's care line is not read: {error}");
+        }
+        let care = Self::caring(told.ok());
         Self {
             said,
+            care,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
@@ -877,6 +953,12 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
+        let mut care = self.care.lock().ok()?;
+        care.read();
+        care.newest.clone()
     }
 
     /// Asked anew at every line, so a forget is gone from the very next one.
