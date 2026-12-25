@@ -2,3 +2,6 @@ world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, 
 world/view.rs LIGHT_US	plumbing	the light topics' own LASTS, in microseconds
 world/view.rs MOTORS_US	plumbing	the topic's own LASTS, in microseconds
 world/view.rs TIMERS_US	plumbing	the topic's own LASTS, in microseconds
+world/view_tests/right_now.rs AFTERNOON	plumbing	a made page's own wall clock, for a count of questions
+world/view_tests/right_now.rs MIN	plumbing	a minute in seconds, in a test's made pages
+world/view_tests/right_now.rs MORNING	plumbing	a made page's own wall clock, for a count of questions
