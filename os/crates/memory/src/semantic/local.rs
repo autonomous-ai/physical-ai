@@ -41,9 +41,8 @@ const TABLE: &str = "CREATE TABLE IF NOT EXISTS semantic_vectors (
 pub const MODEL_FILE: &str = "model.onnx";
 pub const TOKENIZER_FILE: &str = "tokenizer.json";
 
-/// Tokens a line is padded or cut to.
-// ponytail: one fixed length, so the plan is optimized once; a short line
-// pays for 128 tokens. A symbolic length if the lamp's timings ask for it.
+/// Tokens a line is cut to. A shorter one is run at its own length: a question
+/// has some ten, and a person waits for it.
 pub const TOKENS: usize = 128;
 
 /// Turns a line into a vector. The model's own, or a test's.
@@ -721,10 +720,11 @@ impl Model {
             .iter()
             .map(|outlet| model.node(outlet.node).name.clone())
             .collect();
-        let shape: &[usize] = &[1, TOKENS];
+        // One plan for a line of any length.
+        let shape = [1.to_dim(), model.symbols.sym("tokens").to_dim()];
         for input in 0..inputs.len() {
             model
-                .set_input_fact(input, i64::fact(shape).into())
+                .set_input_fact(input, i64::fact(&shape).into())
                 .map_err(said)?;
         }
         let plan = model
@@ -749,21 +749,17 @@ impl Model {
             .tokenizer
             .encode(text, true)
             .map_err(|error| format!("{TOKENIZER_FILE}: {error}"))?;
-        let mut ids = [0i64; TOKENS];
-        let mut mask = [0i64; TOKENS];
-        for (at, (id, on)) in encoding
-            .get_ids()
-            .iter()
+        // Its own tokens, without those the tokenizer pads it with: the mask
+        // keeps them out of the vector, so they only cost time.
+        let ids: Vec<i64> = (encoding.get_ids().iter())
             .zip(encoding.get_attention_mask())
+            .filter(|(_, on)| **on == 1)
+            .map(|(id, _)| i64::from(*id))
             .take(TOKENS)
-            .enumerate()
-        {
-            ids[at] = i64::from(*id);
-            mask[at] = i64::from(*on);
-        }
-        let types = [0i64; TOKENS];
+            .collect();
+        let (mask, types) = (vec![1i64; ids.len()], vec![0i64; ids.len()]);
         let said = |error: TractError| format!("{MODEL_FILE}: {error}");
-        let shape: &[usize] = &[1, TOKENS];
+        let shape = [1, ids.len()];
         let inputs: TVec<TValue> = self
             .inputs
             .iter()
@@ -773,7 +769,7 @@ impl Model {
                     "token_type_ids" => &types,
                     _ => &ids,
                 };
-                Tensor::from_shape(shape, &values[..]).map(TValue::from)
+                Tensor::from_shape(&shape, &values[..]).map(TValue::from)
             })
             .collect::<TractResult<_>>()
             .map_err(said)?;
@@ -783,22 +779,13 @@ impl Model {
             .ok_or_else(|| format!("{MODEL_FILE}: no output"))?;
         let view = first.to_plain_array_view::<f32>().map_err(said)?;
         let mut vector = match view.shape() {
-            // Hidden states, [1, tokens, width]: the mean of the real tokens'.
-            [1, tokens, width] if *tokens == TOKENS => {
+            // Hidden states, [1, tokens, width]: their mean, which its length
+            // below makes of their sum.
+            [1, tokens, width] if *tokens == ids.len() => {
                 let mut sum = vec![0f32; *width];
-                let mut count = 0f32;
-                for (at, row) in view
-                    .as_slice()
-                    .unwrap_or_default()
-                    .chunks_exact(*width)
-                    .enumerate()
-                {
-                    if mask[at] == 1 {
-                        sum.iter_mut().zip(row).for_each(|(s, x)| *s += x);
-                        count += 1.0;
-                    }
+                for row in (view.as_slice().unwrap_or_default()).chunks_exact(*width) {
+                    sum.iter_mut().zip(row).for_each(|(s, x)| *s += x);
                 }
-                sum.iter_mut().for_each(|s| *s /= count.max(1.0));
                 sum
             }
             // Already pooled, [1, width].
