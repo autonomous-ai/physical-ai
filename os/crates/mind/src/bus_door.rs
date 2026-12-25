@@ -102,6 +102,8 @@ pub struct BusSenses {
     accounts: Mutex<Option<Client>>,
     /// `services/read`'s client, made at the first read.
     account_reads: Mutex<Option<Client>>,
+    /// `services/prepare`'s client, made at the first change.
+    account_changes: Mutex<Option<Client>>,
     /// `camera/glimpse`'s client, made at the first picture asked for.
     eyes: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
@@ -811,6 +813,7 @@ impl BusSenses {
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
             account_reads: Mutex::new(None),
+            account_changes: Mutex::new(None),
             eyes: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
@@ -909,25 +912,32 @@ impl BusSenses {
         client
     }
 
-    /// `services/read`'s client: replies taken only from `pai-services`' unit.
-    fn account_reads_client(&self) -> io::Result<Client> {
-        use pai_msgs::{ServicesReadReply, ServicesReadRequest as Ask};
+    /// One ask of `pai-services` on `service`: replies taken only from its unit.
+    fn asked_of_the_accounts(
+        &self,
+        kept: &Mutex<Option<Client>>,
+        (service, stem): (&str, &str),
+        ask: &Value,
+    ) -> Result<Value, &'static str> {
+        use crate::{accounts::WITHIN, search::why};
+        let writers = pai_msgs::ServicesReadReply::WRITERS;
         #[cfg(all(target_os = "linux", not(test)))]
-        let client = Client::new_private_from(
-            &self.asks,
-            Ask::SERVICE,
-            Ask::STEM,
-            SOURCE,
-            ServicesReadReply::WRITERS,
-        );
+        let made = || Client::new_private_from(&self.asks, service, stem, SOURCE, writers);
         // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
         // would never be taken.
         #[cfg(not(all(target_os = "linux", not(test))))]
-        let client = {
-            let _ = ServicesReadReply::WRITERS;
-            Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
+        let made = || {
+            let _ = writers;
+            Client::new_private(&self.asks, service, stem, SOURCE)
         };
-        client
+        lent(kept, made, |client| {
+            match client.call(&crate::new_id("account"), ask, WITHIN) {
+                Ok(reply) => Ok(reply),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(why::LATE),
+                Err(_) => Err(why::UNAVAILABLE),
+            }
+        })
+        .unwrap_or(Err(why::UNAVAILABLE))
     }
 
     /// The value `topic` keeps, while it is in date.
@@ -1490,24 +1500,24 @@ impl Senses for BusSenses {
         .unwrap_or_else(|| status::none(why::AWAY))
     }
 
-    fn account_reads(&self) -> Option<Value> {
+    fn account_tools(&self) -> Vec<Value> {
         self.kept(pai_msgs::ServicesOffered::TOPIC)
-            .and_then(crate::accounts::tool)
+            .map(crate::accounts::tools)
+            .unwrap_or_default()
     }
 
     fn read_account(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
-        use crate::{accounts, search::why};
+        use pai_msgs::ServicesReadRequest as Ask;
         let ask = json!({"line": line, "args": args});
-        lent(
-            &self.account_reads,
-            || self.account_reads_client(),
-            |client| match client.call(&crate::new_id("read"), &ask, accounts::WITHIN) {
-                Ok(reply) => Ok(accounts::told(reply)),
-                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(why::LATE),
-                Err(_) => Err(why::UNAVAILABLE),
-            },
-        )
-        .unwrap_or(Err(why::UNAVAILABLE))
+        self.asked_of_the_accounts(&self.account_reads, (Ask::SERVICE, Ask::STEM), &ask)
+            .map(crate::accounts::told)
+    }
+
+    fn prepare_change(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
+        use pai_msgs::ServicesPrepareRequest as Ask;
+        let ask = json!({"line": line, "args": args});
+        self.asked_of_the_accounts(&self.account_changes, (Ask::SERVICE, Ask::STEM), &ask)
+            .map(crate::accounts::prepared)
     }
 
     fn brief(&self, skill: &str) -> Option<String> {

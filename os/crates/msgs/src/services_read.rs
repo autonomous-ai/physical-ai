@@ -21,6 +21,10 @@ pub struct ServicesOffered {
     /// The function that reads them: what each has to read. Absent while nothing can be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read: Option<OfferedFunction>,
+    /// The function that makes a change in them ready (contract 0.280): a mail, an event. Absent while
+    /// nothing linked takes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<OfferedFunction>,
 }
 
 impl ServicesOffered {
@@ -36,7 +40,7 @@ impl ServicesOffered {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        (self.read.iter())
+        (self.read.iter().chain(&self.write))
             .all(|it| !it.description.is_empty() && it.parameters.is_object())
             .then_some(())
             .ok_or_else(|| Invalid("a function has its description and its parameters".into()))

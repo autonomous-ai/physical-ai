@@ -45,25 +45,27 @@ pub(crate) enum What {
     Web(String),
     /// These arguments of the function that reads the linked accounts, as a model is given it.
     Account { args: Value, tool: Value },
+    /// These of the one that makes a change in one ready: what comes is what waits for their yes.
+    Change { args: Value, tool: Value },
 }
 
 impl What {
     /// What a call of the function `tool` looks up; none if it names nothing.
-    fn of(call: &Call, tool: &Value) -> Option<Self> {
-        if call.name == search::NAME {
-            return search::query_of(&call.args).map(Self::Web);
+    pub(crate) fn of(call: &Call, tool: &Value) -> Option<Self> {
+        let (args, tool) = (call.args.clone(), tool.clone());
+        match call.name.as_str() {
+            search::NAME => search::query_of(&args).map(Self::Web),
+            accounts::NAME if args.is_object() => Some(Self::Account { args, tool }),
+            accounts::WRITE if args.is_object() => Some(Self::Change { args, tool }),
+            _ => None,
         }
-        (call.args.is_object()).then(|| Self::Account {
-            args: call.args.clone(),
-            tool: tool.clone(),
-        })
     }
 
     /// The function another look is made with.
     pub(crate) fn tool(&self) -> Value {
         match self {
             Self::Web(_) => search::tool(),
-            Self::Account { tool, .. } => tool.clone(),
+            Self::Account { tool, .. } | Self::Change { tool, .. } => tool.clone(),
         }
     }
 
@@ -71,6 +73,7 @@ impl What {
         match self {
             Self::Web(_) => search::NAME,
             Self::Account { .. } => accounts::NAME,
+            Self::Change { .. } => accounts::WRITE,
         }
     }
 
@@ -78,7 +81,7 @@ impl What {
     fn place(&self) -> &'static str {
         match self {
             Self::Web(_) => "on the web",
-            Self::Account { .. } => "in an account they linked to you",
+            Self::Account { .. } | Self::Change { .. } => "in an account they linked to you",
         }
     }
 
@@ -86,7 +89,7 @@ impl What {
     fn told(&self) -> String {
         match self {
             Self::Web(query) => json!(query).to_string(),
-            Self::Account { args, .. } => args.to_string(),
+            Self::Account { args, .. } | Self::Change { args, .. } => args.to_string(),
         }
     }
 }
@@ -130,6 +133,8 @@ pub(crate) struct Looked {
     what: What,
     /// What came, as the model is told it, once it has.
     found: Option<Value>,
+    /// When it came.
+    found_at: Option<Instant>,
     /// The ask for a turn to tell it.
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
@@ -191,6 +196,9 @@ impl Looked {
                 )
             })
             .collect();
+        if let What::Change { args, .. } = &self.what {
+            return self.read_back(&asked, args);
+        }
         let heard = (self.asked.before.iter()).any(|look| !look.said.is_empty());
         let again = if !self.reached() {
             String::new()
@@ -213,7 +221,7 @@ impl Looked {
         };
         let telling = match self.what {
             What::Web(_) => search::TELLING,
-            What::Account { .. } => accounts::TELLING,
+            What::Account { .. } | What::Change { .. } => accounts::TELLING,
         };
         format!(
             "You looked something up {} for the person: {}.{asked} {}{before}\nTell them \
@@ -224,11 +232,40 @@ impl Looked {
         )
     }
 
+    /// The model's ask that reads back what was made ready, or says why nothing was.
+    fn read_back(&self, asked: &str, args: &Value) -> String {
+        let found = self.found.as_ref().unwrap_or(&Value::Null);
+        let begins = format!("They wanted something done in an account they linked to you.{asked}");
+        match found["ready"]["read_back"].as_str() {
+            Some(read_back) => format!(
+                "{begins} It is ready, and nothing is done yet. This is what will be done: {}\n{}",
+                json!(read_back),
+                accounts::READ_BACK
+            ),
+            None => format!(
+                "{begins} You wanted to make it ready with {args}. Nothing is ready, and nothing was \
+                 done: {}\nTell them now, in one short spoken turn, in your own voice.{}",
+                json!(
+                    found["said"]
+                        .as_str()
+                        .unwrap_or("their account wasn't reached")
+                ),
+                match self.reached() {
+                    true => format!(" {} {}.", accounts::MAKE_AGAIN, accounts::WRITE),
+                    false => String::new(),
+                }
+            ),
+        }
+    }
+
     /// Whether the look reached the web, or the program that keeps the accounts, so that one with other
     /// words may find more.
     fn reached(&self) -> bool {
+        // What is ready waits for their word, and nothing is looked for again.
         self.found.as_ref().is_some_and(|it| {
-            it["ok"] == true || it["why"] == search::why::NOTHING_FOUND || it["said"].is_string()
+            it["ok"] == true && it["ready"].is_null()
+                || it["why"] == search::why::NOTHING_FOUND
+                || it["said"].is_string()
         })
     }
 }
@@ -289,6 +326,7 @@ impl Mind {
             asked,
             what: what.clone(),
             found: None,
+            found_at: None,
             request: None,
             told_in,
             waits_since: None,
@@ -304,6 +342,7 @@ impl Mind {
             let found = match &what {
                 What::Web(query) => senses.web_search(query),
                 What::Account { args, .. } => senses.read_account(&id, args),
+                What::Change { args, .. } => senses.prepare_change(&id, args),
             };
             let found = found.unwrap_or_else(|why| json!({"ok": false, "why": why}));
             // What was asked and what came are never logged: only how it went.
@@ -315,6 +354,7 @@ impl Mind {
                 && let Some(one) = looked.iter_mut().find(|one| one.begins == begins)
             {
                 one.found = Some(found);
+                one.found_at = Some(Instant::now());
             }
             mind.tell_found();
         });
@@ -459,6 +499,14 @@ impl Mind {
                 if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask))
                     && one.ended(&end)
                 {
+                    // Only what they heard whole waits for a yes.
+                    if end.outcome == Went::Did
+                        && let (Some(found), Some(at)) = (&one.found, one.found_at)
+                        && let Some(ready) = accounts::Waits::of(found, at)
+                        && let Ok(mut waits) = self.waits.lock()
+                    {
+                        *waits = Some(ready);
+                    }
                     return false;
                 }
             }
@@ -505,6 +553,27 @@ impl Mind {
             again
         });
         Some((Wording::Ask(one.ask(words.as_deref())), care, again))
+    }
+
+    /// What waits for their yes, as the model is told it beside a line of theirs.
+    pub(crate) fn waits_note(&self) -> Option<String> {
+        let mut waits = self.waits.lock().ok()?;
+        waits.take_if(|waits| waits.over());
+        waits.as_ref().map(accounts::Waits::note)
+    }
+
+    /// The model's `yes`, for what waits: the act names it by its id.
+    pub(crate) fn their_answer(&self, mut call: Call) -> Call {
+        let waits = self.waits.lock().ok();
+        let waits = waits.as_ref().and_then(|waits| waits.as_ref());
+        call.args = waits.map_or_else(|| json!({}), |waits| waits.answer(&call.args));
+        call
+    }
+
+    pub(crate) fn nothing_waits(&self) {
+        if let Ok(mut waits) = self.waits.lock() {
+            *waits = None;
+        }
     }
 
     /// Whether the talk `id` tells what was looked up, whether or not it still may.
@@ -598,10 +667,14 @@ mod tests {
         /// What the web says, once it says it.
         web: Mutex<Receiver<Result<Value, &'static str>>>,
         queries: Mutex<Vec<String>>,
-        /// The function that reads the linked accounts, while something can be read.
-        accounts: Mutex<Option<Value>>,
+        /// The functions for the linked accounts, while something is linked.
+        accounts: Mutex<Vec<Value>>,
         /// Each read: the line, and the arguments.
         reads: Mutex<Vec<(String, Value)>>,
+        /// Each change made ready, the same way.
+        changes: Mutex<Vec<(String, Value)>>,
+        /// Each act asked of `pai-act`.
+        acts: Mutex<Vec<ActRequest>>,
         asked: Mutex<Vec<ActRequest>>,
         said: Mutex<Vec<String>>,
         end: Mutex<Option<Value>>,
@@ -643,12 +716,17 @@ mod tests {
             self.0.queries.lock().unwrap().push(query.to_owned());
             self.0.web.lock().unwrap().recv().unwrap()
         }
-        fn account_reads(&self) -> Option<Value> {
+        fn account_tools(&self) -> Vec<Value> {
             self.0.accounts.lock().unwrap().clone()
         }
         fn read_account(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
             let read = (line.to_owned(), args.clone());
             self.0.reads.lock().unwrap().push(read);
+            self.0.web.lock().unwrap().recv().unwrap()
+        }
+        fn prepare_change(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
+            let change = (line.to_owned(), args.clone());
+            self.0.changes.lock().unwrap().push(change);
             self.0.web.lock().unwrap().recv().unwrap()
         }
     }
@@ -658,8 +736,10 @@ mod tests {
         fn ask(&self, _: acts::Service, _: &str, _: &Value) -> Result<Value, String> {
             unreachable!("nothing else is asked")
         }
-        fn act(&self, _: &ActRequest) -> Result<pai_msgs::ActAskReply, String> {
-            unreachable!("nobody asks an act of it")
+        fn act(&self, request: &ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+            request.check().unwrap();
+            self.0.acts.lock().unwrap().push(request.clone());
+            Ok(serde_json::from_value(json!({"turn": "given", "result": {"sent": true}})).unwrap())
         }
         fn settings(&self) -> Vec<Value> {
             Vec::new()
@@ -714,6 +794,8 @@ mod tests {
             queries: Mutex::default(),
             accounts: Mutex::default(),
             reads: Mutex::default(),
+            changes: Mutex::default(),
+            acts: Mutex::default(),
             asked: Mutex::default(),
             said: Mutex::default(),
             end: Mutex::default(),
@@ -807,14 +889,84 @@ mod tests {
         assert!(mind.looked.lock().unwrap().is_empty());
     }
 
-    /// `service_read` for one linked mail box, as the bus keeps it.
-    fn mail_box() -> Option<Value> {
-        accounts::tool(pai_msgs::ServicesOffered {
-            read: Some(pai_msgs::OfferedFunction {
-                description: "Read in the accounts they linked: gmail: search {query}.".into(),
+    /// The functions for one linked mail box, as the bus keeps them.
+    fn mail_box() -> Vec<Value> {
+        let function = |description: &str| {
+            Some(pai_msgs::OfferedFunction {
+                description: description.into(),
                 parameters: json!({"type": "object"}),
-            }),
+            })
+        };
+        accounts::tools(pai_msgs::ServicesOffered {
+            read: function("Read in the accounts they linked: gmail: search {query}."),
+            write: function("Change something in them: gmail: send_mail {to, text}."),
         })
+    }
+
+    /// "Write to Bo that I'm late": it is made ready and read back in a turn of its own, and nothing is
+    /// done. Only once they heard all of it is their next line offered the yes, which names it by its id.
+    #[tokio::test]
+    async fn a_mail_is_read_back_and_sent_only_once_they_heard_it_and_say_yes() {
+        let mail =
+            json!({"service": "gmail", "action": "send_mail", "to": ["bo"], "text": "I'm late."});
+        let yes = pai_msgs::SERVICE_SEND;
+        let offers = |model: &Scripted, at: usize| {
+            let tools = model.asked()[at].tools.clone();
+            tools.iter().any(|tool| tool == yes)
+        };
+        for heard in [true, false] {
+            let (room, account, mind, model) = lamp(vec![
+                Turn::says(&[]).calling(accounts::WRITE, mail.clone()),
+                Turn::says(&["One moment."]),
+                Turn::says(&["To Bo: I'm late. Shall I send it?"]),
+                Turn::says(&[]).calling(yes, json!({"yes": true, "id": "made-up"})),
+                Turn::says(&["Sent."]),
+                Turn::says(&["Hello."]),
+            ]);
+            *room.accounts.lock().unwrap() = mail_box();
+            let (decision, _) = asked(&mind).await;
+            assert!(decision.acts.is_empty(), "nothing is done yet");
+            assert!(!offers(&model, 0));
+            let ready = json!({"id": "w-1", "read_back": "To Bo: I'm late.", "waits_ms": 120_000});
+            account
+                .send(Ok(accounts::prepared(json!({"ready": ready}))))
+                .unwrap();
+            let ask = turn_asked(&room, 1).await;
+            assert!(
+                !json!(ask).to_string().contains("late"),
+                "none of it on the bus"
+            );
+            assert!(worded(&mind, &ask).await.said);
+            let told = model.asked()[2].clone();
+            assert!(told.tools.is_empty(), "{:?}", told.tools);
+            let told = told.messages.last().unwrap().to_string();
+            assert!(told.contains("To Bo: I'm late.") && told.contains("nothing is done yet"));
+            assert_eq!(
+                room.changes.lock().unwrap()[..],
+                [("l-1".to_owned(), mail.clone())]
+            );
+            match heard {
+                true => ends(&room, "did", None, None),
+                false => ends(&room, "cut", Some("person"), Some(3)),
+            }
+            mind.tell_found();
+            let mut said = line("l-2", "yes, send it");
+            said.face = Some("t-1".into());
+            let (decision, _) = hear(&mind, said).await;
+            assert_eq!(offers(&model, 3), heard);
+            if !heard {
+                assert!(room.acts.lock().unwrap().is_empty());
+                continue;
+            }
+            assert_eq!(decision.acts.len(), 1, "a send is an act");
+            let act = room.acts.lock().unwrap()[0].clone();
+            assert_eq!(act.asked_by.as_deref(), Some("l-2"));
+            assert_eq!(json!(act.action.args), json!({"id": "w-1", "yes": true}));
+            let mut said = line("l-3", "hello");
+            said.face = Some("t-1".into());
+            hear(&mind, said).await;
+            assert!(!offers(&model, 5), "sent once");
+        }
     }
 
     /// "What did Mom write?": a mail is found, then read by its id, and told in a turn of its own. What

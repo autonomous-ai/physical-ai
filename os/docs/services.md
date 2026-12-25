@@ -177,7 +177,7 @@ switch, and the voice then declares no services' functions.
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
-On the bus `pai-services` answers two things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). `services/read`: one read, with the same limits as on the tools' socket, asked by `pai-mind` alone, which is given what can be read now on `services/offered` ([0.273](contract/0.273.md)). In the private room whoever speaks is answered; without it nobody is.
+On the bus `pai-services` answers four things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). `services/read`: one read, with the same limits as on the tools' socket, asked by `pai-mind` alone, which is given what can be read now on `services/offered` ([0.273](contract/0.273.md)). `services/prepare`, asked by `pai-mind` alone, makes a write ready and gives its read-back; `services/send`, asked by `pai-act` alone, sends it for a line of theirs that began after that ([0.280](contract/0.280.md)). In the private room whoever speaks is answered; without it nobody is.
 
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and

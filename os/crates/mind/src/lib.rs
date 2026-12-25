@@ -769,14 +769,19 @@ pub trait Senses: Send + Sync + 'static {
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
-    /// The function that reads the accounts linked now ([`accounts`]): none by default, or while
-    /// nothing can be read.
-    fn account_reads(&self) -> Option<Value> {
-        None
+    /// The functions for the accounts linked now ([`accounts`]): none by default, or while nothing is
+    /// linked.
+    fn account_tools(&self) -> Vec<Value> {
+        Vec::new()
     }
     /// What a read in a linked account gives for `args`, asked for the person's line `line`, or why it
     /// gave nothing. Blocking.
     fn read_account(&self, _line: &str, _args: &Value) -> Result<Value, &'static str> {
+        Err(search::why::UNAVAILABLE)
+    }
+    /// Makes the change `args` in a linked account ready, asked for the person's line `line`: what waits
+    /// for their yes, or why nothing does. Blocking.
+    fn prepare_change(&self, _line: &str, _args: &Value) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
@@ -1038,6 +1043,8 @@ pub struct Mind {
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
+    /// The change in an account that was read back to them and waits for their yes ([`accounts`]).
+    waits: std::sync::Mutex<Option<accounts::Waits>>,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
     owed_line_us: AtomicU64,
 }
@@ -1483,6 +1490,7 @@ impl Mind {
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             looked: looked::LookedUp::default(),
+            waits: std::sync::Mutex::default(),
             person_line_us: AtomicU64::new(0),
         })
     }
@@ -2487,8 +2495,8 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
-            if call.name == accounts::NAME {
-                results.push(self.read_in_account(line, call).await);
+            if [accounts::NAME, accounts::WRITE].contains(&call.name.as_str()) {
+                results.push(self.look_in_account(line, call).await);
                 continue;
             }
             if call.name == see::NAME {
@@ -2534,6 +2542,7 @@ impl Mind {
                 results.push(result);
                 continue;
             }
+            let answered = call.name == pai_msgs::SERVICE_SEND;
             let actors = self.actors.clone();
             let (ask, cause, settings, call) = (
                 answer.ask_id(at),
@@ -2542,6 +2551,11 @@ impl Mind {
                 call.clone(),
             );
             let call = self.kept_for(call, answer).await;
+            let call = if answered {
+                self.their_answer(call)
+            } else {
+                call
+            };
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
@@ -2563,6 +2577,10 @@ impl Mind {
                             outcomes::OUTCOME_WAIT
                         };
                         awaited.push((results.len(), answer.ask_id(at), most));
+                    }
+                    // Only a line that is no answer to it leaves it waiting.
+                    if answered && result["why"] != "not_called" {
+                        self.nothing_waits();
                     }
                     if calls[at].name == acts::FORGET {
                         answer.forgot |= result["ok"] == true;
@@ -3068,14 +3086,15 @@ impl Mind {
         }
     }
 
-    /// A `service_read` the model called: begun, and told when it is there, as a search is.
-    async fn read_in_account(&self, line: &Line, call: &Call) -> Value {
-        match self.senses.account_reads() {
-            Some(tool) if !line.is_note() && call.args.is_object() => {
-                let args = call.args.clone();
-                self.look_up(line, looked::What::Account { args, tool })
-                    .await
-            }
+    /// A `service_read` or `service_write` the model called: begun, and told when it is there, as a
+    /// search is.
+    async fn look_in_account(&self, line: &Line, call: &Call) -> Value {
+        let offered = self.senses.account_tools().into_iter();
+        let tool = offered
+            .into_iter()
+            .find(|tool| tool["function"]["name"] == call.name);
+        match tool.and_then(|tool| looked::What::of(call, &tool)) {
+            Some(what) if !line.is_note() => self.look_up(line, what).await,
             _ => serde_json::json!({"ok": false, "why": search::why::UNAVAILABLE}),
         }
     }

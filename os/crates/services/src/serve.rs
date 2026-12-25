@@ -1329,6 +1329,12 @@ impl<H: Http, M: Mail> Services<H, M> {
         self.store.list(crate::now_secs())
     }
 
+    /// The change `id` names while it waits for its yes: its service, all of what it will do, and how
+    /// long it still waits.
+    pub(crate) fn waits(&self, id: &str) -> Option<(&'static str, String, Duration)> {
+        self.desk.peek(id, Instant::now())
+    }
+
     fn connected(&self) -> Value {
         let connected: Vec<Value> = (self.links().into_iter())
             .map(|linked| {
