@@ -1191,7 +1191,7 @@ mod tests {
         for (unit, uid, taken) in [
             ("pai-setup-settings.service", 0, true),
             ("pai-skills.service", 999, false),
-            ("pai-seen.service", 0, false),
+            ("pai-eyes.service", 0, false),
             ("pai-setup-settings.service", 999, false),
         ] {
             let (heard, refused) = yes_heard(&format!("{}{uid}", &unit[4..8]), |bus| {

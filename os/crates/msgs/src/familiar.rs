@@ -19,8 +19,8 @@ pub enum FamiliarLevel {
 
 /// The remembered person the eyes recognise at the lamp now, as a level, or
 /// `None`: nobody near, someone not remembered, or not recognised. Said
-/// only while the eyes count visits (the owner's opt-in on `seen/opt_in`,
-/// [`crate::SeenOptIn`]) and look, and `None` once, at once, when that
+/// only while the eyes count visits (while the owner's opt-in to seen
+/// activity stands) and look, and `None` once, at once, when that
 /// ends. A reader treats no fresh value as not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HumanFamiliar {

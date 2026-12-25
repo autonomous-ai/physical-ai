@@ -36,12 +36,12 @@ BIN = "/opt/pai-brain-trial/bin"
 # pai-control is swapped so B's gate for a computer's camera, microphone and speaker (the privacy slide
 # open and the lamp not muted, in place of the ring's red dot: the product owner's yes, #12464 c7973356651)
 # reaches the lamp; A's pai-control still asks for the dot.
-# pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
-# goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
+# pai-bridge is swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing goes with its last
+# askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
 # pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge",
         "pai-name", "pai-schedule"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
@@ -57,7 +57,8 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
 # pai-mood, whose feeling is pai-expression's (contract 0.175), and
 # pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood", "pai-call"]
+# pai-seen runs inside pai-eyes (24 Dec 2026): today's own beside it would send each frame twice.
+STOP = ["pai-policy", "pai-mood", "pai-call", "pai-seen"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -77,7 +78,11 @@ SOCKETS = {"pai-act": ["pai-act-run"]}
 OWN_SETTINGS = {"pai-voice": ["StateDirectory", "StateDirectoryMode", "PAI_OUTPUT_CAPS_DIR", "PAI_MIXER_CARD", "PAI_MIXER_CONTROL"],
                 "pai-actions": ["StateDirectory"],
                 # Who may ask it for a linked account: it has read this itself since it answers the talk.
-                "pai-services": ["PAI_PRIVATE_ROOM"]}
+                "pai-services": ["PAI_PRIVATE_ROOM"],
+                "pai-eyes": ["StateDirectory", "SetCredential", "LoadCredential", "PAI_SEEN_HOLDS_SITTING", "PAI_SEEN_BREAK_IS_STANDING"]}
+# The swapped programs that always start with the build's own arguments, as --own-line has others do:
+# pai-seen runs inside pai-eyes (24 Dec 2026), and an older lamp's line names none of its options.
+OWN_LINE = ["pai-eyes"]
 # How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
 # voice/say, the only way.
 HEAR = "bus:voice/say"
@@ -229,6 +234,7 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
     for name in own:
         if name not in swap:
             raise Refused("%s is not swapped, so it has no start line to choose" % name)
+    own = sorted({*own, *(name for name in swap if name in OWN_LINE)})
     for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
                       ("pai-thought", "the voice on the lamp may not say hearing/line")):
         if part in new and "pai-voice" not in swap:

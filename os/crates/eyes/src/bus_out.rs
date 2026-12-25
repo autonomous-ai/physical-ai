@@ -593,8 +593,8 @@ pub struct BusOut {
     /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
     presence: Option<Presence>,
     /// With the recogniser: how familiar the remembered person at the lamp
-    /// is (#1670), said only while visits are counted (the owner's opt-in
-    /// on `seen/opt_in`, `crate::visits`).
+    /// is (#1670), said only while visits are counted (the owner's opt-in,
+    /// `crate::visits`).
     familiar: Option<Publisher>,
     /// With `PAI_EYES_NPU`'s `,activity`: what the person at the desk is
     /// doing, as the activity read names it (#10529).
