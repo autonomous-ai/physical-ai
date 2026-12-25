@@ -2087,6 +2087,7 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
             json!({"name": "Anna Lee", "said": "I'm Anna Lee."}),
         ),
         (acts::FORGET_FACE, json!({})),
+        (acts::KEEP_PHOTO_FACE, json!({"keep": true})),
     ] {
         let (mind, _, _, stage) = acting(turns(name, &args), lamp());
         let (decision, _) = hear(&mind, line("l-1", "my face, please")).await;
@@ -6232,6 +6233,8 @@ fn every_setting_fits_an_act() {
                 json!({"name": "Anna", "said": "A, N, N, A.", "spelled": true}),
                 json!({"name": "Anna", "said": "I'm Anna.", "new_name": true, "spelled": true}),
             ]
+        } else if name == acts::KEEP_PHOTO_FACE {
+            vec![json!({"keep": true}), json!({"keep": false})]
         } else if name == pai_msgs::SET_SETTING {
             (pai_msgs::SETTINGS.iter())
                 .flat_map(|one| {
