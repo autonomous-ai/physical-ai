@@ -1,5 +1,5 @@
-voice/consent_ask.rs STOP_WAIT	plumbing	the thread's longest wait for one ask, so a stop of the voice is seen soon; an ask wakes it at once
 voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
+voice/language_asked.rs SET_WITHIN	plumbing	the longest wait for root's helper to keep a language or a voice; after it the ask is told as not confirmed
 voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
 voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
 voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts
@@ -18,4 +18,5 @@ voice/second_provider/net/tts.rs REFUSED_BY_HEYGEN	plumbing	a code for which ser
 voice/second_provider/net/tts.rs REFUSED_BY_NONE	plumbing	a code for which service refused
 voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	the longest wait for that service's first sound
 voice/second_provider/talks.rs serve_on::READ_EVERY	plumbing	How long the thread waits for a piece before it waits again; a piece is taken as it comes
+voice/settings_asked.rs STOP_WAIT	plumbing	the thread's longest wait for one ask, so a stop of the voice is seen soon; an ask wakes it at once
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message

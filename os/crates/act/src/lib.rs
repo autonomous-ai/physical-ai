@@ -1616,7 +1616,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
         let mut light = None::<Client>;
-        let mut consents = None::<Client>;
+        let mut kept = None::<Client>;
         let mut memory = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
@@ -1670,7 +1670,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 mind: &mut mind,
                 actions: &mut actions,
                 light: &mut light,
-                consents: &mut consents,
+                kept: &mut kept,
                 memory: &mut memory,
                 tasks: &mut tasks,
                 voice: &mut voice,
@@ -1699,8 +1699,8 @@ struct Clients<'a> {
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
-    /// `pai-voice`, for the lamp's yeses.
-    consents: &'a mut Option<Client>,
+    /// `pai-voice`, for the settings it keeps.
+    kept: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
@@ -1861,7 +1861,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                return settings::set(bus, clients.consents, &id, cause.as_deref(), &given);
+                return settings::set(bus, clients.kept, &id, cause.as_deref(), &given);
             }
             let asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim(priority)});

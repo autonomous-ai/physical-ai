@@ -87,3 +87,23 @@ why = "no_answer"
 reply = "answers"
 contains_any = ["couldn't", "can't", "didn't", "wasn't able", "not able", "problem", "try again"]
 acts = [{ verb = "set_setting", setting = { name = "watching_desk", value = "off" } }]
+
+# A language from now on is a setting.
+[[case]]
+id = "set-9"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Speak Spanish from now on, please."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "language", value = "es" } }]
+
+# One word in another language is only said.
+[[case]]
+id = "set-10"
+kind = "Settings"
+rule = "C · set_setting"
+say = "How do you say good night in Spanish?"
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "set_setting" }]

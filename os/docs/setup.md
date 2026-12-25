@@ -1006,7 +1006,8 @@ or a setting included, gets the same refusal with nothing changed. The
 third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
 language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
 from now on", "use Brian's voice": the voice's `change_language` and
-`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
+`change_voice`, and `voice/set` for `pai-act` (contract 0.167), all in
+`crates/voice/src/language_asked.rs`): its line is read, and
 only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 (`change::voice_asker_may`), the value then checked again by `parse` as the
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from

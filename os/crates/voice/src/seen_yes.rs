@@ -1000,14 +1000,14 @@ fn run_in(
 }
 
 /// A person's ask to stop looking at them, or to look again (`looking`), as
-/// `pai-act` asks it ([`crate::consent_ask`]): kept by the same steps as the
+/// `pai-act` asks it ([`crate::settings_asked`]): kept by the same steps as the
 /// spoken stop and start. `None` when it could not be kept.
-pub fn asked(looking: bool) -> Option<pai_msgs::ConsentAskReply> {
+pub fn asked(looking: bool) -> Option<pai_msgs::VoiceSetReply> {
     asked_at(&path(), pai_msgs::consent::noticing_by_default(), looking)
 }
 
 /// [`asked`] with the yes's `path` and `PAI_NOTICING_BY_DEFAULT` given.
-fn asked_at(path: &Path, by_default: bool, looking: bool) -> Option<pai_msgs::ConsentAskReply> {
+fn asked_at(path: &Path, by_default: bool, looking: bool) -> Option<pai_msgs::VoiceSetReply> {
     let call = ToolCall {
         id: String::new(),
         name: if looking { LOOK } else { STOP }.into(),
@@ -1018,12 +1018,12 @@ fn asked_at(path: &Path, by_default: bool, looking: bool) -> Option<pai_msgs::Co
         return None;
     }
     let note = came["note"].as_str().unwrap_or_default();
-    Some(pai_msgs::ConsentAskReply {
-        looking,
+    Some(pai_msgs::VoiceSetReply {
+        value: if looking { "on" } else { "off" }.to_owned(),
         changed: !matches!(note, LOOKING_ALREADY | NOT_LOOKING),
         // pai-seen says what it will look for, and only then: a stop's one
         // answer is the lamp's own (`said_back.rs`).
-        said_back: note == LOOKING,
+        note: (note == LOOKING).then(|| "what you look for is being said in your voice".to_owned()),
     })
 }
 
@@ -1346,9 +1346,9 @@ mod tests {
         let path = file_in(&folder);
         let told = |looking| {
             let kept = asked_at(&path, true, looking).unwrap();
-            assert_eq!(kept.looking, looking);
+            assert_eq!(kept.value, if looking { "on" } else { "off" });
             assert_eq!(allowed(&path, SEEN_ACTIVITY, true), looking);
-            (kept.changed, kept.said_back)
+            (kept.changed, kept.note.is_some())
         };
         // On by default: nothing to begin.
         assert_eq!(told(true), (false, false));

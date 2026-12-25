@@ -3,15 +3,15 @@
 //!
 //! - `reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
 //!   once its own `reports/state` says so.
-//! - `watching_desk`: `pai-voice`, on `consent/ask`, which keeps the lamp's yeses.
+//! - `watching_desk`, `language`, `voice`: `pai-voice`, on `voice/set`.
 //!
 //! The volume goes to `pai-actions` as every other call of its own does.
 use crate::Replied;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::{
-    ConsentAskReply, ConsentAskRequest, ConsentState, ReportsRequest, ReportsState, Setting,
-    SettingOwner, Went,
+    ConsentState, ReportsRequest, ReportsState, Setting, SettingOwner, VoiceSetReply,
+    VoiceSetRequest, Went,
 };
 use serde_json::{Value, json};
 use std::io;
@@ -21,7 +21,9 @@ use std::time::{Duration, Instant};
 /// How long `pai-cloud` has to say the reports stopped: it looks for an ask at each turn of its
 /// loop.
 const STOPPED_WITHIN: Duration = Duration::from_secs(2);
-/// How often its state is looked at meanwhile.
+/// How long `pai-voice` has to keep one: it asks root's helper for a language, up to 2 s.
+const KEPT_WITHIN: Duration = Duration::from_millis(2_500);
+/// How often `reports/state` is looked at meanwhile.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
 /// Whether the call `name` with `args` is a setting asked for here, not of `pai-actions`.
@@ -42,7 +44,12 @@ pub(crate) fn set(
     let came = match Setting::asked(args) {
         Some((setting, _)) if setting.owner == SettingOwner::Cloud => reports_off(bus),
         Some((setting, value)) if setting.owner == SettingOwner::Voice => {
-            let came = watching(bus, voice, id, cause.unwrap_or(id), value == "on");
+            let ask = VoiceSetRequest {
+                line: cause.unwrap_or(id).to_owned(),
+                name: setting.name.to_owned(),
+                value,
+            };
+            let came = of_the_voice(bus, voice, id, &ask);
             if came.is_err() {
                 *voice = None;
             }
@@ -101,36 +108,29 @@ fn stopped(bus: &Bus) -> Option<bool> {
     Some(!state.share)
 }
 
-/// The yes to be looked at, taken back or given again.
-fn watching(
+/// A setting `pai-voice` keeps, and what it is then.
+fn of_the_voice(
     bus: &Bus,
     voice: &mut Option<Client>,
     id: &str,
-    line: &str,
-    looking: bool,
+    ask: &VoiceSetRequest,
 ) -> io::Result<Value> {
-    let asked = json!(ConsentAskRequest {
-        line: line.to_owned(),
-        looking,
-    });
     let client = crate::held(voice, || {
         pai_ipc::private_call::client(
             bus,
-            ConsentAskRequest::SERVICE,
-            ConsentAskRequest::STEM,
+            VoiceSetRequest::SERVICE,
+            VoiceSetRequest::STEM,
             crate::BUS_NAME,
             ConsentState::WRITERS,
         )
     })?;
-    let kept: ConsentAskReply =
-        serde_json::from_value(client.call(id, &asked, crate::ACT_WAIT)?)?;
-    let value = if kept.looking { "on" } else { "off" };
-    let mut result = json!({"name": pai_msgs::WATCHING_DESK, "value": value});
+    let kept: VoiceSetReply = serde_json::from_value(client.call(id, &json!(ask), KEPT_WITHIN)?)?;
+    let mut result = json!({"name": ask.name, "value": kept.value});
     if !kept.changed {
         result["already"] = json!(true);
     }
-    if kept.said_back {
-        result["said"] = json!("what you look for is being said in your voice");
+    if let Some(note) = kept.note {
+        result["note"] = json!(note);
     }
     Ok(result)
 }
@@ -157,6 +157,10 @@ mod tests {
         let here = |name: &str, args: Value| is_asked_here(name, &args);
         assert!(here("set_setting", off("reports")));
         assert!(here("set_setting", off("watching_desk")));
+        assert!(here(
+            "set_setting",
+            json!({"name": "language", "value": "Spanish"})
+        ));
         assert!(!here(
             "set_setting",
             json!({"name": "volume", "value": "louder"})
@@ -214,10 +218,10 @@ mod tests {
         let (bus, root) = a_bus("watching");
         let mut keeper = Server::bind_private_for_test(
             &bus,
-            ConsentAskRequest::SERVICE,
-            ConsentAskRequest::STEM,
+            VoiceSetRequest::SERVICE,
+            VoiceSetRequest::STEM,
             "voice",
-            ConsentAskRequest::CALLERS,
+            VoiceSetRequest::CALLERS,
             pai_bus::caller::Caller {
                 pid: 1,
                 uid: 0,
@@ -227,11 +231,14 @@ mod tests {
         .unwrap();
         let voice = thread::spawn(move || {
             for reply in [
-                Ok(json!({"looking": false, "changed": true, "said_back": false})),
+                Ok(json!({"value": "off", "changed": true})),
                 Err("not_kept".to_owned()),
             ] {
                 let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
-                assert_eq!(call.body, json!({"line": "l-1", "looking": false}));
+                assert_eq!(
+                    call.body,
+                    json!({"line": "l-1", "name": "watching_desk", "value": "off"})
+                );
                 keeper.reply(call, reply).unwrap();
             }
         });

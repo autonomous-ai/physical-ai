@@ -1,6 +1,10 @@
 //! What a person can change by asking the lamp (`set_setting {name, value}`, contract 0.167): each
 //! setting's name, the values it takes and whose it is. `pai-mind` offers this table to its model,
 //! and `pai-act` asks each one's own program; both read it here, so neither keeps a list.
+use crate::Invalid;
+use crate::chosen_voice::ELEVENLABS_VOICES;
+use pai_bus::{Declaration, Kind, Writer};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// The tool's name.
@@ -13,7 +17,7 @@ pub enum SettingOwner {
     Actions,
     /// `pai-cloud`, on `reports/request`; `reports/state` says what came of it.
     Cloud,
-    /// `pai-voice`, on `consent/ask`: it keeps the lamp's yeses.
+    /// `pai-voice`, on `voice/set` ([`VoiceSetRequest`]).
     Voice,
 }
 
@@ -37,24 +41,53 @@ pub const VOLUME: &str = "volume";
 pub const REPORTS: &str = "reports";
 /// Whether the lamp looks at what the people here do, and at their faces.
 pub const WATCHING_DESK: &str = "watching_desk";
+/// The language the lamp speaks and hears.
+pub const LANGUAGE: &str = "language";
+/// Which of its voices the lamp speaks in.
+pub const VOICE: &str = "voice";
 
-pub const SETTINGS: [Setting; 3] = [
+/// The languages the lamp speaks: setup's codes, as `setup/language` says them, and their names.
+pub const LANGUAGES: [(&str, &str); 8] = [
+    ("en", "English"),
+    ("vi", "Vietnamese"),
+    ("ja", "Japanese"),
+    ("zh", "Chinese"),
+    ("ko", "Korean"),
+    ("fr", "French"),
+    ("da", "Danish"),
+    ("es", "Spanish"),
+];
+
+/// The first of each pair: the values of a setting whose names stand in a list of pairs.
+const fn firsts<const N: usize>(of: &[(&'static str, &'static str)]) -> [&'static str; N] {
+    let mut names = [""; N];
+    let mut at = 0;
+    while at < N {
+        names[at] = of[at].0;
+        at += 1;
+    }
+    names
+}
+
+const CODES: [&str; LANGUAGES.len()] = firsts(&LANGUAGES);
+const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
+
+pub const SETTINGS: [Setting; 5] = [
     Setting {
         name: VOLUME,
         owner: SettingOwner::Actions,
         words: &["louder", "quieter", "mute", "unmute"],
         level: true,
-        about: "your own voice: \"louder\" or \"quieter\" for a step (\"speak up\", \"turn \
-                yourself down\"), \"mute\", \"unmute\", or a level from 0 to 100. \"Softer\" alone, \
-                and turning the light up or down, are your light",
+        about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
+                alone, and turning the light up or down, are your light",
     },
     Setting {
         name: REPORTS,
         owner: SettingOwner::Cloud,
         words: &["off"],
         level: false,
-        about: "the health and crash reports you send to Autonomous: \"off\" stops them and \
-                deletes what was waiting. They are turned on in the app alone",
+        about: "the health and crash reports you send to Autonomous: stopped, and what was \
+                waiting is deleted. They are turned on in the app alone",
     },
     Setting {
         name: WATCHING_DESK,
@@ -64,6 +97,22 @@ pub const SETTINGS: [Setting; 3] = [
         about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
                 watching\", and you see no more pictures of the room until someone asks for \"on\". \
                 Your head may still turn to a voice. Turning your head away is a move",
+    },
+    Setting {
+        name: LANGUAGE,
+        owner: SettingOwner::Voice,
+        words: &CODES,
+        level: false,
+        about: "the language you speak from now on, only when asked for that. To say one thing in \
+                another language, just say it",
+    },
+    Setting {
+        name: VOICE,
+        owner: SettingOwner::Voice,
+        words: &VOICES,
+        level: false,
+        about: "which of your voices you speak in from now on, never how loud or how fast. Asked \
+                for another voice and no name, offer two or three of these first",
     },
 ];
 
@@ -83,14 +132,43 @@ impl Setting {
             let level = value.parse::<u8>().ok().filter(|level| *level <= 100);
             setting.level && level.is_some_and(|level| level.to_string() == value)
         };
-        (setting.words.contains(&value.as_str()) || level()).then_some((setting, value))
+        let named = LANGUAGES
+            .iter()
+            .find(|(_, language)| setting.name == LANGUAGE && language.eq_ignore_ascii_case(&value))
+            .map(|(code, _)| *code);
+        let word = (setting.words.iter())
+            .find(|word| word.eq_ignore_ascii_case(&value))
+            .copied()
+            .or(named);
+        match word {
+            Some(word) => Some((setting, word.to_owned())),
+            None => level().then_some((setting, value)),
+        }
+    }
+
+    /// Every value it takes, as the model is told them.
+    fn takes(&self) -> String {
+        let mut words: Vec<String> = match self.name {
+            LANGUAGE => LANGUAGES
+                .iter()
+                .map(|(code, language)| format!("{code} ({language})"))
+                .collect(),
+            _ => self.words.iter().map(|word| (*word).to_owned()).collect(),
+        };
+        if self.level {
+            words.push("0 to 100".to_owned());
+        }
+        words.join(", ")
     }
 
     /// The tool's line for the model.
     pub fn description() -> String {
         let each: Vec<String> = SETTINGS
             .iter()
-            .map(|setting| format!("\"{}\": {}.", setting.name, setting.about))
+            .map(|setting| {
+                let (name, about) = (setting.name, setting.about);
+                format!("\"{name}\": {about}. Values: {}.", setting.takes())
+            })
             .collect();
         format!(
             "Change one of your settings, only when a person asks for it. You are told what it is \
@@ -106,6 +184,66 @@ impl Setting {
                    "name": {"type": "string", "enum": names},
                    "value": {"type": "string"}},
                "required": ["name", "value"]})
+    }
+}
+
+/// One of the settings `pai-voice` keeps, asked for a person's line (`voice/set`, contract 0.167).
+/// Private, as it names who may ask.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceSetRequest {
+    /// The line it was asked in.
+    pub line: String,
+    /// One of [`SETTINGS`] that is [`SettingOwner::Voice`]'s.
+    pub name: String,
+    /// The value, as the table has it.
+    pub value: String,
+}
+
+impl VoiceSetRequest {
+    pub const SERVICE: &str = "voice/set";
+    pub const STEM: &str = "pai_msgs/VoiceSet";
+    pub const TYPE: &str = "pai_msgs/VoiceSetRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/set/request";
+    /// Its one asker, as the kernel names it.
+    pub const CALLERS: &'static [Writer] = &[Writer::new("pai-act.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        crate::brain_v3::check_id("line", &self.line)?;
+        match Setting::asked(&json!({"name": self.name, "value": self.value})) {
+            Some((setting, value))
+                if setting.owner == SettingOwner::Voice && value == self.value =>
+            {
+                Ok(())
+            }
+            _ => crate::invalid("no setting of the voice's, or not a value it takes".into()),
+        }
+    }
+}
+
+/// `voice/set`'s answer, once the setting is kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceSetReply {
+    /// What it is now.
+    pub value: String,
+    /// False when it was so already.
+    pub changed: bool,
+    /// What more the person will notice, in fixed words for the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl VoiceSetReply {
+    pub const TYPE: &str = "pai_msgs/VoiceSetReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/set/reply";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 }
 
@@ -125,6 +263,10 @@ mod tests {
             ("volume", json!(100), SettingOwner::Actions, "100"),
             ("reports", json!("off"), SettingOwner::Cloud, "off"),
             ("watching_desk", json!("on"), SettingOwner::Voice, "on"),
+            // A language by its code, or as a person says it.
+            ("language", json!("es"), SettingOwner::Voice, "es"),
+            ("language", json!("Spanish"), SettingOwner::Voice, "es"),
+            ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
         ] {
             assert_eq!(asked(name, value), Some((owner, word.to_owned())), "{name}");
         }
@@ -137,6 +279,8 @@ mod tests {
             ("reports", json!("on")),
             ("reports", json!("0")),
             ("watching_desk", json!("40")),
+            ("language", json!("Klingon")),
+            ("voice", json!("a woman's")),
             ("sleep", json!("on")),
         ] {
             assert_eq!(asked(name, value.clone()), None, "{name} {value}");
@@ -172,7 +316,7 @@ mod tests {
         for setting in &SETTINGS {
             assert!(told.contains(&format!("\"{}\": ", setting.name)));
             for word in setting.words {
-                assert!(told.contains(&format!("\"{word}\"")), "{word}");
+                assert!(told.contains(word), "{word}");
             }
         }
     }

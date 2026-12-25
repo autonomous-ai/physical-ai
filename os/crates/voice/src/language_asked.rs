@@ -229,6 +229,77 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
     told
 }
 
+/// How long [`set`] waits on the helper: whoever asked is waiting to answer a
+/// person. One that takes longer (an update holds its lock) is told as not
+/// confirmed, never as not done.
+const SET_WITHIN: Duration = Duration::from_secs(2);
+
+/// The language or the voice a person asked for by `voice/set`
+/// ([`crate::settings_asked`]), sent to the helper as [`answer`] sends its own:
+/// what it is now, or a short code why not.
+pub fn set(name: &str, value: &str) -> Result<pai_msgs::VoiceSetReply, &'static str> {
+    let now = if name == pai_msgs::VOICE {
+        crate::chosen_voice::voice(|key| pai_env::var_os(key)).unwrap_or_else(|| {
+            crate::language::from_environment()
+                .map_or(pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0, |language| {
+                    language.voice()
+                })
+                .to_owned()
+        })
+    } else {
+        crate::language::from_environment()
+            .map_or("en", crate::language::Language::code)
+            .to_owned()
+    };
+    let sent = Path::new(SENT_FILE);
+    let at = unix_now();
+    set_with(
+        name,
+        value,
+        &now,
+        crate::onboarding::under_way_now(),
+        sends_left(&read_sent(sent), at),
+        |line| {
+            record_sent(sent, at);
+            crate::tools::reached(Path::new(SOCKET), line, SET_WITHIN)
+        },
+    )
+}
+
+/// [`set`] with what it is `now`, the sends left in the window and the
+/// helper's exchange given.
+fn set_with(
+    name: &str,
+    value: &str,
+    now: &str,
+    onboarding: bool,
+    left: usize,
+    ask: impl FnOnce(&Value) -> Option<Option<Value>>,
+) -> Result<pai_msgs::VoiceSetReply, &'static str> {
+    let kept = |changed: bool| pai_msgs::VoiceSetReply {
+        value: value.to_owned(),
+        changed,
+        note: changed.then(|| {
+            "you begin with it in a few seconds, once you have finished speaking".to_owned()
+        }),
+    };
+    if now == value {
+        return Ok(kept(false));
+    }
+    if onboarding {
+        return Err("setup_under_way");
+    }
+    if left == 0 {
+        return Err("changed_too_often_just_now");
+    }
+    match Helper::of(ask(&json!({ name: value })).as_ref()) {
+        Helper::Done => Ok(kept(true)),
+        Helper::Refused => Err("not_kept"),
+        Helper::NoAnswer | Helper::AnsweredOddly => Err("not_confirmed"),
+        Helper::NotReached | Helper::NotAsked => Err("not_there"),
+    }
+}
+
 /// The journal's line for a voice call: the lamp's own voice name when the
 /// asked one is in its voices (a catalogue name, never a person's), else
 /// `other`, and fixed labels.
@@ -540,6 +611,50 @@ mod tests {
 
     fn never(_: &Value) -> Option<Option<Value>> {
         panic!("asked the helper")
+    }
+
+    /// Asked by `voice/set`: the helper gets the app's own line, and only its own word that it is
+    /// kept is told as a change.
+    #[test]
+    fn a_setting_asked_for_is_what_the_helper_kept() {
+        let set = |value: &str, onboarding: bool, left: usize, reply: Option<Option<Value>>| {
+            let mut asked = None;
+            let came = set_with("language", value, "en", onboarding, left, |line| {
+                asked = Some(line.clone());
+                reply
+            });
+            (came.map(|kept| (kept.value, kept.changed)), asked)
+        };
+        let done = || Some(Some(json!({"done": {"language": "es"}})));
+        let line = Some(json!({"language": "es"}));
+        assert_eq!(
+            set("es", false, 1, done()),
+            (Ok(("es".to_owned(), true)), line.clone())
+        );
+        // So already: nothing is sent.
+        assert_eq!(
+            set("en", false, 1, done()),
+            (Ok(("en".to_owned(), false)), None)
+        );
+        assert_eq!(set("es", true, 1, done()), (Err("setup_under_way"), None));
+        assert_eq!(
+            set("es", false, 0, done()),
+            (Err("changed_too_often_just_now"), None)
+        );
+        for (reply, why) in [
+            (Some(Some(json!({"refused": "no"}))), "not_kept"),
+            (Some(None), "not_confirmed"),
+            (None, "not_there"),
+        ] {
+            assert_eq!(set("es", false, 1, reply), (Err(why), line.clone()));
+        }
+    }
+
+    /// The table a model is offered names the languages and the voices this voice has.
+    #[test]
+    fn the_settings_table_has_the_languages_the_voice_speaks() {
+        let here = LANGUAGES.map(|(code, name, _)| (code, name));
+        assert_eq!(here, pai_msgs::LANGUAGES);
     }
 
     #[test]

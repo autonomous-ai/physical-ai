@@ -290,7 +290,8 @@ light and a paired computer's moves go as before.
   (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
   `light/call`, any other to `pai-actions` on `actions/call`. `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
-  reports to `pai-cloud` on `reports/request`, being looked at to `pai-voice` on `consent/ask`. It
+  reports to `pai-cloud` on `reports/request`, being looked at, the
+  language and the voice to `pai-voice` on `voice/set`. It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
