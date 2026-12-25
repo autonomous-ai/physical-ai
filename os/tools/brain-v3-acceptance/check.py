@@ -50,7 +50,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
-SCENES += ("memory-put-right",)
+SCENES += ("memory-put-right", "today-told")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5468,6 +5468,18 @@ def scene_memory_put_right(messages, report, args, requests):
         report.check(not held, "forgotten", "nothing of it is told after the forget" if not held else f"{len(held)} ask(s) still have it")
         there = any(page in text for text in texts(asks[0]))
         report.check(there, "page-after-the-forget", "today's page is told again" if there else "today's page is told no more")
+
+
+def scene_today_told(messages, report, args, requests):
+    """What was said today is before the talk with its hour."""
+    line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
+    asks = [r for r in requests or [] if "how are you" in line(r).lower()]
+    if not report.check(bool(asks), "asked", f"the talk's model was asked {len(asks)} time(s) on \"how are you\""):
+        return
+    told = "\n".join(texts(asks[0])).replace("\\n", "\n")
+    said = re.findall(r"(?m)^ *- (?:(\d\d:\d\d) )?(?:they|the person here now) said: [^\n]*small footbridge", told)
+    report.check(bool(said), "today-told", "it was told what she said earlier today" if said else "it was not told what she said earlier today")
+    report.check(bool(said) and said[0] in ("10:00", "10:01"), "with-its-hour", f"told with the hour {said[0] or 'left out'}" if said else "no hour")
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height

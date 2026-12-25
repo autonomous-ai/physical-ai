@@ -709,9 +709,7 @@ pub fn act(
             else {
                 return refused("nothing_to_keep");
             };
-            let at_unix_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_millis() as u64);
+            let at_unix_ms = crate::clock::wall_ms().unwrap_or(0);
             let mut body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
             if let Some(speaker) = call.args[SPEAKER].as_str() {
                 body[SPEAKER] = speaker.into();

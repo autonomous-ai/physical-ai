@@ -1,0 +1,20 @@
+{
+ "model": "lamp-mind",
+ "turns": [
+  {
+   "when": "small footbridge",
+   "first_ms": 400,
+   "say": "All done!"
+  },
+  {
+   "when": "how are you",
+   "first_ms": 400,
+   "say": "Good, thanks."
+  },
+  {
+   "again": true,
+   "first_ms": 300,
+   "say": "Yes."
+  }
+ ]
+}

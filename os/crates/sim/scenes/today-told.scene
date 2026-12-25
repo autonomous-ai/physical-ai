@@ -1,0 +1,10 @@
+# What was said earlier today is before the talk with its hour: she says that the footbridge is finished, and later asks how it is.
+# So little is kept here that her line would be found anyway; that today's lines come whatever is found is a test of `pai-mind`
+# (`what_was_said_today_comes_with_what_a_line_finds`).
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script today-told.model.json --thought-script
+# thought-note.thought.json`; what the model was told is in `DIR/brain/model.asked.jsonl`.
+0:05 arrive
+0:08 sit
+0:14 say Hey Lamp, I finished the small footbridge
+0:32 say Hey Lamp, how are you?
+0:46 end

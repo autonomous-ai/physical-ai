@@ -946,8 +946,8 @@ pub fn recall_ask(asked: &Asked) -> Value {
 }
 
 /// What memory found for a line, and with it what was said `today`: beside the last ten minutes the
-/// model had of today only what the line's own words found, so it asked again what it had been
-/// answered in the afternoon (core-loop-m2, 26 Dec). By time, each once by memory's number.
+/// model had of today only what the line itself found: over a month of talk "I'm a bit tired today" found
+/// the wish to finish the bridge today, not that it was finished, and it asked again (26 Dec). By time, each once by memory's number.
 pub fn with_today(mut found: Value, today: Value) -> Value {
     let number = |entry: &Value| entry["id"].as_u64();
     let Some(entries) = found["entries"].as_array_mut() else {
