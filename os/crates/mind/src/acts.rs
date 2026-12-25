@@ -660,6 +660,7 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
         work: None,
         piece: None,
         said_us: None,
+        task: None,
     }
 }
 
