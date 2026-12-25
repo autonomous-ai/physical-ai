@@ -4960,7 +4960,7 @@ def scene_memory_put_right(messages, report, args, requests):
     """Contract 0.239, both halves: what he told is kept and recalled by a number, what he puts right takes its place, and a forget
     leaves nothing of it. Today's page, which the thinking wrote, stands before the talk from then on, after the forget too."""
     wrong, right, page = "birthday is on sunday.", "birthday is on monday.", "came back from the dentist"
-    kept = lambda request: [part for text in texts(request) for part in text.replace('",', "\n").split("\n") if "kept (number" in part]
+    kept = lambda request: [part for text in texts(request) for part in text.replace("\\n", "\n").replace('",', "\n").split("\n") if "kept (number" in part]
     def of(name, words):
         line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
         asks = [r for r in requests or [] if words in line(r).lower()]

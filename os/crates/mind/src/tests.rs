@@ -1311,14 +1311,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     assert_eq!(
         entry(json!("this")),
         [
-            "earlier, from the person here now, they said: I'm Sam (you answered then: Hi.)",
+            "earlier, the person here now said: I'm Sam (you answered then: Hi.)",
             "kept (number 2), from the person here now: has a cat"
         ]
     );
     assert_eq!(
         entry(json!("other")),
         [
-            "earlier, from somebody else, they said: I'm Sam (you answered then: Hi.)",
+            "earlier, somebody else said: I'm Sam (you answered then: Hi.)",
             "kept (number 2), from somebody else: has a cat"
         ]
     );
@@ -1333,26 +1333,28 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     }
 }
 
-/// With the lamp's zone and clock, a recalled exchange says the day it was said, the day before
-/// and the day after it, so "yesterday" or "tomorrow" in it reads from that day; a kept thing as
-/// before.
+/// With the lamp's zone and clock, what was said and kept stands under its day, which is told once,
+/// with the day before and the day after it, so "yesterday" or "tomorrow" in it reads from that day.
 #[test]
-fn a_recalled_exchange_says_its_day_and_the_days_before_and_after() {
+fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
     const NOW: u64 = 1_797_769_920_000;
     let reply = json!({"entries": [
-        {"kind": "exchange", "id": 1, "at_unix_ms": NOW - 3 * 86_400_000,
-            "heard": "my sister came over yesterday", "said": "Nice."},
-        {"kind": "kept", "id": 2, "at_unix_ms": 1_796_059_800_000_u64, "text": "sister visits often"}
+        {"kind": "kept", "id": 2, "at_unix_ms": NOW - 19 * 86_400_000, "text": "sister visits often"},
+        {"kind": "exchange", "id": 3, "at_unix_ms": NOW - 3 * 86_400_000,
+            "heard": "my sister came over yesterday", "said": "Nice.", "speaker": "this"},
+        {"kind": "other", "at_unix_ms": NOW},
+        {"kind": "exchange", "id": 5, "at_unix_ms": NOW - 3 * 86_400_000 + 1, "heard": "good night"}
     ]});
     assert_eq!(
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
-            "earlier, on Thursday 17 December (the day before was Wednesday 16 December; the day \
-             after was Friday 18 December), they said: my sister came over yesterday (you \
-             answered then: Nice.)",
-            "kept (number 2): sister visits often"
+            "on Tuesday 1 December (the day before was Monday 30 November; the day after was \
+             Wednesday 2 December):\n  - kept (number 2): sister visits often",
+            "on Thursday 17 December (the day before was Wednesday 16 December; the day after was \
+             Friday 18 December):\n  - the person here now said: my sister came over yesterday (you \
+             answered then: Nice.)\n  - they said: good night"
         ]
     );
 }
