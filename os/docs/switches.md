@@ -1103,8 +1103,9 @@ An explicit `PAI_CONTROL=off` drop-in closes access. Invalid settings also
 close access. Bridge uses read-only `pai-setup kit check` as ExecCondition.
 
 The transition holds the updater lock, stops Bridge first, changes the setting,
-reloads and restores active Eyes/Tasks, restarts Control, then starts Bridge
-last for On. Off closes Bridge and the local-agent door before replying.
+reloads systemd, has Control read it again without a restart, then starts Bridge
+last for On (Control and active Eyes/Tasks are restarted only where that fails or
+something is left from before). Off closes Bridge and the local-agent door before replying.
 Durable developer.pending recovery remains; reset removes both setting and
 debt. Installation preserves the existing app choice and creates no shared
 unit links. Camera permits, physical privacy and actuator bounds still apply.

@@ -90,6 +90,15 @@ type Socket =
 
 /// A client trusting only the lamp's own certificate.
 async fn connect(lamp: &Lamp, path: &str) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+    let tcp = tokio::net::TcpStream::connect(lamp.address).await.unwrap();
+    connect_over(lamp, tcp, path).await
+}
+
+async fn connect_over(
+    lamp: &Lamp,
+    tcp: tokio::net::TcpStream,
+    path: &str,
+) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(rustls::pki_types::CertificateDer::from(
@@ -102,7 +111,6 @@ async fn connect(lamp: &Lamp, path: &str) -> Result<Socket, tokio_tungstenite::t
         .unwrap()
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let tcp = tokio::net::TcpStream::connect(lamp.address).await.unwrap();
     let name = rustls::pki_types::ServerName::try_from("lamp-test.local").unwrap();
     let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
         .connect(name, tcp)
@@ -2725,6 +2733,90 @@ async fn agent_hello(socket: &mut AgentSocket) -> Value {
         .await
         .unwrap();
     agent_next(socket).await.expect("hello's answer")
+}
+
+/// The owner turns Connect SDK off and on. Once the switch is answered the
+/// network's door is as it says: shut with no computer left, one still
+/// shaking hands included, or open to the paired one again. The robot's own
+/// agent is connected all the while.
+#[tokio::test]
+async fn the_owners_switch_shuts_the_networks_door_alone_and_opens_it_again() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut lamp = lamp("switch").await;
+    assert!(admin(&lamp, json!({"reread": true})).await["error"].is_string());
+    let free = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    lamp.address = free.local_addr().unwrap();
+    drop(free);
+    let on = Arc::new(AtomicBool::new(true));
+    let setting = on.clone();
+    let network = server::Network::new(
+        lamp.address.to_string(),
+        server::acceptor(&lamp.identity).unwrap(),
+        move || setting.load(Ordering::SeqCst),
+    );
+    assert_eq!(lamp.shared.open_network(network).await, Ok(true));
+
+    let mut computer = paired(&lamp, json!(["body"]), 31).await;
+    let (path, _) = agent_socket(&lamp, "agent", my_uid(&lamp)).await;
+    let mut agent = agent_connect(&path).await.unwrap();
+    assert_eq!(agent_hello(&mut agent).await["ok"], true);
+    // Asked again with nothing changed, nobody is cut off.
+    assert_eq!(
+        admin(&lamp, json!({"reread": true})).await,
+        json!({"listening": true})
+    );
+    assert_eq!(
+        send(
+            &mut computer,
+            json!({"id": 3, "op": "get", "state": ["lamp"]})
+        )
+        .await["ok"],
+        true
+    );
+
+    let half = tokio::net::TcpStream::connect(lamp.address).await.unwrap();
+    on.store(false, Ordering::SeqCst);
+    assert_eq!(
+        admin(&lamp, json!({"reread": true})).await,
+        json!({"listening": false})
+    );
+    assert_eq!(
+        admin(&lamp, json!({"clients": true})).await["listening"],
+        false
+    );
+    assert!(tokio::net::TcpStream::connect(lamp.address).await.is_err());
+    let told = tokio::time::timeout(Duration::from_secs(3), computer.next())
+        .await
+        .expect("the computer is told");
+    match told {
+        Some(Ok(Message::Close(Some(frame)))) => assert_eq!(frame.reason, "connect_sdk_off"),
+        other => panic!("{other:?}"),
+    }
+    if let Ok(mut late) = connect_over(&lamp, half, "/v1").await {
+        let ended = async {
+            while let Some(Ok(message)) = late.next().await {
+                let welcome = message.to_text().is_ok_and(|text| text.contains("welcome"));
+                assert!(welcome || message.is_close(), "{message:?}");
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(3), ended)
+            .await
+            .expect("the late one is closed too");
+    }
+    agent
+        .send(Message::text(
+            json!({"id": 4, "op": "get", "state": ["lamp"]}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(agent_next(&mut agent).await.unwrap()["ok"], true);
+
+    on.store(true, Ordering::SeqCst);
+    assert_eq!(
+        admin(&lamp, json!({"reread": true})).await,
+        json!({"listening": true})
+    );
+    hello_again(&lamp, 31).await;
 }
 
 /// Exercise the shipped link with a client that knows only the previous name:

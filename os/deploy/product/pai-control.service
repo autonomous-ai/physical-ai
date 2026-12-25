@@ -66,6 +66,10 @@ Environment=PAI_CONTROL_RUN_SOCKET_USER=pai
 # grant, the ring's blink drawn, never while private; tested): that read waits on the PM's ruling, asked on its PR.
 # Hidden again, the folder leaves pai-control no camera at all (docs/control.md, "The camera").
 ExecStart=/opt/pai/control/current/pai-control serve --state-dir /var/lib/pai-control --admin-socket /run/pai-control/admin.sock --mood-socket /run/pai-body/mood.sock --lease-socket /run/pai-body/lease.sock --say-socket /run/pai-say/say.sock --actions-socket /run/pai-actions/call.sock --manage-socket /run/pai-skills-manage/manage.sock --apps-manage-socket /run/pai-apps-manage/manage.sock --bus-root /run/pai-bus
+# The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other
+# socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, "The owner's developer
+# setting"). It ends well only once the door is as the setting says.
+ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock
 Restart=on-failure
 RestartSec=5s
 # The local agent's socket file (docs/control.md, "The local agent") is made by pai-control while the owner's switch is on,
