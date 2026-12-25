@@ -111,7 +111,40 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets}
+STORIES = ("the history of lamps", "the deep sea", "how bread is made", "the first trains", "the moon", "old lighthouses", "honey bees")
+TELLING = ("It began a long time ago, with a few patient people and very little to work with. They tried one thing, and then another, and most "
+           "of it went wrong. Then somebody had a better idea, and the others copied it, and in a hundred years it was everywhere. "
+           "Today hardly anyone thinks about it, but it is still there, every morning and every evening, a little better than before.")
+
+
+def stops(draw):
+    """Eight long answers, each cut by a person: "stop" alone, with the lamp's name, or heard in the sound before its word is known, and "wait",
+    after which it goes on when asked to. Early in the answer or late in it."""
+    hows = ["word", "name", "sound", "wait"] * 2
+    draw.shuffle(hows)
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 12.0
+    for how in hows:
+        story = draw.choice(STORIES)
+        events.append((now, f"say Hey Lamp, tell me about {story}."))
+        after = draw.choice((5, 6.5, 8, 10, 12, 14))
+        now += after
+        if how == "sound":
+            events.append((now, "stop sound"))
+            now += draw.choice((0.6, 1, 1.4))
+        events.append((now, {"name": "say Hey Lamp, stop.", "wait": "say wait"}.get(how, "say stop")))
+        if how == "wait":
+            now += draw.choice((5, 7, 9))
+            events += [(now, "say go on"), (now + 6, "say Hey Lamp, stop.")]
+            now += 6
+        cases.append({"how": how, "after_s": after})
+        now += draw.choice((12, 13, 14))
+    events.append((now, "end"))
+    turns = [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+             {"again": True, "first_ms": 300, "say": TELLING}]
+    return events, turns, cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "stops": stops}
 
 
 def make(kind, seed, folder):

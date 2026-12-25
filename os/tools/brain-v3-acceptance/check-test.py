@@ -2534,6 +2534,40 @@ def made_mutes_test():
     expect("made-mutes: a mute that wasn't played is no count", run(mutes=()), 1, "FAIL every-mute-played")
 
 
+def made_stops_test():
+    def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
+        r = Recording().world(4.0)
+        r.add(12.0, "voice/heard", {"text": "Hey Lamp, tell me about the moon.", "finished": True})
+        if speaking:
+            r.add(13.0, "voice/state", {"state": "speaking"})
+        if how == "sound":
+            r.add(20.0, "stop/heard", {"score": 0.9})
+        def cut():
+            r.add(quiet, "voice/state", {"state": "resting"})
+        def word():
+            if heard:
+                r.add(21.0 if how == "sound" else 20.0, "voice/heard", {"text": {"name": "Hey Lamp, stop.", "wait": "wait"}.get(how, "stop"), "finished": True})
+        for step in ((cut, word) if how == "sound" and quiet < 21 else (word, cut)):
+            step()
+        if again:
+            r.add(again, "voice/state", {"state": "speaking"})
+        if how == "wait":
+            r.add(26.0, "voice/heard", {"text": "go on", "finished": True})
+            if on_at:
+                r.add(on_at, "voice/state", {"state": "speaking"})
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "after_s": 8}]})}
+        return r.world(40.0).run("made-stops", "--cases", "{dir}/cases.json")
+    for how in ("word", "name", "sound", "wait"):
+        expect(f"made-stops: {how}, quiet at once passes", run(how), 0, f"CASE ok stop-1: {how}, 8 s after the ask: quiet after 0.3 s")
+    expect("made-stops: quiet late is bad", run(quiet=22.0), 1, "CASE bad stop-1: word: quiet only after 2.0 s")
+    expect("made-stops: a sound's quiet counts from the sound", run("sound", quiet=21.5), 1, "CASE bad stop-1: sound: quiet only after 1.5 s")
+    expect("made-stops: speaking again is bad", run(again=24.0), 1, "CASE bad stop-1: word: spoke again before it was asked to")
+    expect("made-stops: not speaking shows nothing", run(speaking=False), 1, "CASE bad stop-1: word: the lamp wasn't speaking")
+    expect("made-stops: speaking during a wait is bad", run("wait", again=24.0), 1, "CASE bad stop-1: wait: spoke again before it was asked to")
+    expect("made-stops: not going on is bad", run("wait", on_at=None), 1, "CASE bad stop-1: wait: didn't go on within 3 s")
+    expect("made-stops: a stop never heard is bad", run(heard=False), 1, "CASE bad stop-1: word: never heard")
+
+
 def made_forgets_test():
     cases = [{"thing": "canoe", "forgotten": True}, {"thing": "violin", "forgotten": False}]
 
@@ -3235,6 +3269,7 @@ def main():
     power_gone_test()
     made_timers_test()
     made_mutes_test()
+    made_stops_test()
     made_forgets_test()
     same_ask_test()
     need_focus_test()

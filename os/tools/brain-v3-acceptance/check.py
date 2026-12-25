@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-stops", "made-forgets",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4607,6 +4607,44 @@ def scene_made_mutes(messages, report, args, requests):
         one_case(report, f"mute-{number}", wrong, f"{case['when']}, {(end - start) / 1e6:.1f} s: shut, silent, and open again")
     if shut_after:
         report.say("INFO", "shut-after", f"longest {max(shut_after):.1f} s")
+
+
+def scene_made_stops(messages, report, args, requests):
+    """Each stop and each wait finds the lamp speaking and has it quiet within a second. After a stop it says nothing for ten seconds; after a
+    wait nothing until "go on", and then it speaks again within three."""
+    cases, lines, states = the_cases(report, args), heard_lines(messages), voice_says(messages)
+    sounds = [m for m in on(messages, "stop/heard") if not m.payload.get("word")]
+    asks = [m for m in lines if "tell me about" in m.payload["text"].lower()]
+    if not report.check(len(asks) == len(cases), "every-answer-asked-for", f"{len(asks)} of {len(cases)} asks heard"):
+        return
+    ends, slowest = [m.at_us for m in asks[1:]] + [float("inf")], 0
+    for number, (case, ask, end) in enumerate(zip(cases, asks, ends), 1):
+        how, wrong = case["how"], []
+        mine = [m for m in lines if ask.at_us < m.at_us < end]
+        word = next((m for m in mine if re.search(r"\b(stop|wait)\b", m.payload["text"].lower())), None)
+        cut = next((m for m in sounds if ask.at_us < m.at_us < end), None) if how == "sound" else word
+        if cut is None or word is None:
+            one_case(report, f"stop-{number}", [f"{how}: never heard, so nothing is shown"], "")
+            continue
+        before = [m for m in states if m.n < cut.n]
+        if not before or before[-1].payload.get("state") != "speaking":
+            wrong.append("the lamp wasn't speaking, so nothing is shown")
+        quiet = next((m for m in states if m.n > cut.n and m.payload.get("state") != "speaking"), None)
+        took = (quiet.at_us - cut.at_us) / 1e6 if quiet else None
+        if took is None or took > STOP_WITHIN_US / 1e6:
+            wrong.append("it talked on" if took is None else f"quiet only after {took:.1f} s")
+        else:
+            slowest = max(slowest, took)
+        go = next((m for m in mine if m.at_us > word.at_us and "go on" in m.payload["text"].lower()), None) if how == "wait" else None
+        if how == "wait" and go is None:
+            wrong.append("no \"go on\" heard")
+        until = go.at_us if go else min(end, word.at_us + UNANSWERED_FOR_US)
+        if quiet and any(m.payload.get("state") == "speaking" for m in states if quiet.n < m.n and m.at_us < until):
+            wrong.append("spoke again before it was asked to")
+        if go and not any(m.payload.get("state") == "speaking" for m in states if go.at_us < m.at_us <= go.at_us + GO_ON_WITHIN_US):
+            wrong.append("didn't go on within 3 s of \"go on\"")
+        one_case(report, f"stop-{number}", [f"{how}: {what}" for what in wrong], f"{how}, {case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
+    report.say("INFO", "quiet-after", f"longest {slowest:.1f} s")
 
 
 def scene_made_forgets(messages, report, args, requests):
