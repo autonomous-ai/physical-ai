@@ -1,1 +1,2 @@
 tasks/runtime/bus_tasks.rs ACT_OPS	plumbing	which of pai-tasks' doors pai-act may use; was MIND_OPS
+tasks/runtime/bus_tasks.rs MIND_READS	plumbing	who may ask pai-tasks what: the talker reads the computers and nothing else
