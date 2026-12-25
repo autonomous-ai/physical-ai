@@ -60,6 +60,7 @@ fn world(lines: u64) -> serde_json::Value {
         picture: None,
         n: lines,
         entries: entries.collect(),
+        forgot_us: None,
     };
     serde_json::json!({ "happened": happened })
 }

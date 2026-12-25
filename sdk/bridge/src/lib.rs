@@ -34,10 +34,14 @@ mod apps;
 pub mod camera_topic;
 mod channels;
 mod client;
+mod dance;
 mod feeds;
+mod gestures;
 mod http;
 mod light;
+mod names;
 pub mod origin;
+mod ring;
 pub mod services;
 pub mod skills;
 pub mod slow;
@@ -153,6 +157,10 @@ pub(crate) struct Shared {
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
     pub slow: slow::Jobs,
+    /// A program's dance under way.
+    pub dancing: dance::Dancing,
+    /// The program's gesture that plays now ([`gestures`]).
+    pub(crate) gestures: Arc<gestures::Book>,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     /// The deployed apps.
@@ -174,6 +182,8 @@ impl Shared {
             changed: watch::Sender::new(0),
             feeds: feeds::Feeds::default(),
             slow: slow::Jobs::default(),
+            dancing: dance::Dancing::default(),
+            gestures: Arc::default(),
             session,
             apps: apps::Apps::default(),
             lamp,

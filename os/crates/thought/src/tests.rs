@@ -2122,6 +2122,10 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         act.check().unwrap();
     }
     assert_eq!(acts[1].action.what, "greet him, one word");
+    // The talk says when its step began: what the lamp said since, the step didn't know.
+    let chosen = |act: &pai_msgs::ActRequest| act.action.args.get("chosen_us").cloned();
+    let when: Vec<_> = acts.iter().map(chosen).collect();
+    assert_eq!(when, [None, Some(json!(step.at_us)), None]);
     // The wire shape `pai-act` reads.
     let wire = serde_json::to_value(&acts[0]).unwrap();
     assert_eq!(wire["from"], "thought");

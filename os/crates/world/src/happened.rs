@@ -2,8 +2,9 @@
 //! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
 //! what was said before it.
 use pai_msgs::{
-    Actor, CallVerdict, Called, Happened, HappenedAct, HappenedLine, HappenedSaid, HearingLine,
-    LineSource, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind, WorldHappened, WorldPicture,
+    Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedLine, HappenedSaid,
+    HearingLine, LineSource, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind, WorldHappened,
+    WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -31,9 +32,14 @@ pub(crate) struct List {
     /// came first may be read last.
     new: Vec<Happened>,
     lines: VecDeque<Line>,
-    /// The asks whose words were told as cut short.
+    /// The cut ends of the lamp's words, told before those words: the voice says the end at once.
+    ends: VecDeque<(String, u64, HappenedCut)>,
+    /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
+    /// What was said by then goes: when the last forget was read here.
     forgot_us: u64,
+    /// The forget this knows of, by the time memory gave it ([`WorldHappened::forgot_us`]).
+    knows_us: Option<u64>,
     picture: Option<WorldPicture>,
 }
 
@@ -49,6 +55,10 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         said: None,
         went: None,
     }
+}
+
+fn is_say(what: &str) -> bool {
+    what == "say" || what.starts_with("say.")
 }
 
 impl List {
@@ -156,31 +166,68 @@ impl List {
         if text.is_empty() && !own_care {
             return;
         }
+        let ended = line.ask.as_ref().filter(|_| line.cut).and_then(|ask| {
+            let at = self.ends.iter().position(|(of, _, _)| of == ask)?;
+            self.ends.remove(at)
+        });
+        let (ended, at_us) = match ended {
+            Some((ask, cut_us, ended)) => {
+                self.told_with_its_words(ask);
+                (Some(ended), cut_us.min(at_us))
+            }
+            None => (None, at_us),
+        };
         let said = HappenedSaid {
             text: text.to_owned(),
             answers: line.answers.clone(),
             cut: line.cut,
+            ended,
             by: line.by,
             app: line.app.clone(),
             own: line.own,
             care: own_care,
         };
-        if line.cut
-            && let Some(ask) = &line.ask
-        {
-            if self.cut.len() == LINES_KEPT {
-                self.cut.pop_front();
-            }
-            self.cut.push_back(ask.clone());
-        }
         self.new.push(Happened {
             said: Some(said),
             ..entry(WorldEventKind::Said, at_us, at_us, line.ask.clone())
         });
     }
 
+    fn told_with_its_words(&mut self, ask: String) {
+        if self.cut.len() == LINES_KEPT {
+            self.cut.pop_front();
+        }
+        self.cut.push_back(ask);
+    }
+
+    /// The lamp's words were cut: how, for the entry that tells them. Its words not here yet, the end
+    /// waits for them; told already, it is an entry of its own, as nothing told is changed.
+    fn words_cut(&mut self, outcome: &RobotOutcome) {
+        let ended = HappenedCut::from(outcome);
+        let its = self.new.iter_mut().find(|new| {
+            new.r#ref.as_ref() == Some(&outcome.ask) && new.said.as_ref().is_some_and(|s| s.cut)
+        });
+        if let Some(new) = its {
+            new.at_us = new.at_us.min(outcome.at_us);
+            new.since_us = new.at_us;
+            if let Some(said) = &mut new.said {
+                said.ended = Some(ended);
+            }
+            self.told_with_its_words(outcome.ask.clone());
+            return;
+        }
+        if self.ends.len() == LINES_KEPT {
+            self.ends.pop_front();
+        }
+        let end = (outcome.ask.clone(), outcome.at_us, ended);
+        self.ends.push_back(end);
+    }
+
     /// What an act came to.
     pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
+        if is_say(&outcome.what) && outcome.outcome == Went::Cut {
+            self.words_cut(outcome);
+        }
         self.new.push(Happened {
             went: Some(HappenedAct::from(outcome)),
             ..entry(
@@ -199,6 +246,11 @@ impl List {
     /// lamp's from before goes, and an answer to such a line when it comes.
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
+    }
+
+    /// The forget told at `told_us` is one of those let go for.
+    pub(crate) fn knows(&mut self, told_us: u64) {
+        self.knows_us = self.knows_us.max(Some(told_us));
     }
 
     fn known(&self, id: Option<&String>) -> Option<&Line> {
@@ -227,13 +279,12 @@ impl List {
         if matches!(went.outcome, Went::Did | Went::Cut) && of_a_line() {
             return true;
         }
-        let say = went.what == "say" || went.what.starts_with("say.");
         let cut = || {
             told.r#ref
                 .as_ref()
                 .is_some_and(|ask| self.cut.contains(ask))
         };
-        say && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
+        is_say(&went.what) && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
     /// The list now: what is new is numbered in the order of its time.
@@ -271,6 +322,7 @@ impl List {
             picture: self.picture,
             n: self.n,
             entries: self.entries.iter().cloned().collect(),
+            forgot_us: self.knows_us,
         }
     }
 }

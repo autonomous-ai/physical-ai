@@ -65,6 +65,8 @@ struct Line {
 /// The veto, with the second voice's speech to text only.
 pub(super) struct LiteVeto {
     ears: Box<dyn Ears>,
+    /// The language the stream kept ready hears.
+    language: Option<crate::language::Language>,
     held: Option<Line>,
     /// On the ReSpeaker Lite: every line begun with the lamp quiet is held.
     lite: bool,
@@ -78,6 +80,7 @@ impl LiteVeto {
         ears.ready();
         Self {
             ears,
+            language: crate::language::now(),
             held: None,
             lite: true,
             awaited: false,
@@ -88,6 +91,7 @@ impl LiteVeto {
     pub(super) fn while_awaited(ears: Box<dyn Ears>) -> Self {
         Self {
             ears,
+            language: crate::language::now(),
             held: None,
             lite: false,
             awaited: false,
@@ -102,6 +106,7 @@ impl LiteVeto {
         }
         self.awaited = awaited;
         if awaited {
+            self.language = crate::language::now();
             self.ears.ready();
         } else {
             self.ears.rest();
@@ -219,6 +224,14 @@ impl LiteVeto {
     /// Hold the line `line` the admission just accepted: None, kept or let
     /// go as the room's, or the line back to be admitted now.
     pub(super) fn hold(&mut self, line: u64, accepted: Accepted) -> Option<Accepted> {
+        self.another_line();
+        // Another language chosen since: a stream that hears it.
+        let language = crate::language::now();
+        if language != self.language {
+            self.language = language;
+            self.ears.rest();
+            self.ears.ready();
+        }
         for frame in &accepted.audio {
             self.ears.hear(frame.captured_at_us, &frame.samples);
         }
@@ -259,6 +272,26 @@ impl LiteVeto {
         }
     }
 
+    /// Whether a sound begun now is judged beside the line held: under the
+    /// lamp's voice it may be that voice alone. Only once it is a line does it
+    /// take the held one's place ([`Self::another_line`]).
+    fn judged_beside(&self) -> bool {
+        self.held.as_ref().is_some_and(|held| held.under_the_voice)
+    }
+
+    /// Another sound is a line now. One held beside it is none of its own: the
+    /// line opens with its sound.
+    pub(super) fn another_line(&mut self) {
+        if self.held.take().is_none() {
+            return;
+        }
+        self.ears.forget();
+        if self.lite || self.awaited {
+            self.ears.ready();
+        }
+        eprintln!("pai-voice: the held line's sound opens the one begun after it (#12837)");
+    }
+
     /// What becomes of the line held now; `late` when another line has
     /// begun while it waits for its words, and `named` when the lamp's name
     /// was last heard to begin.
@@ -267,7 +300,6 @@ impl LiteVeto {
             return Held::Kept;
         };
         let ended = held.accepted.ended || held.end.is_some();
-        let under_the_voice = held.under_the_voice;
         let called = named.is_some_and(|began| began >= held.opened_us);
         let worded = |words: &str| !words.trim().is_empty();
         let heard = std::iter::from_fn(|| self.ears.result()).any(|said| worded(&said.words));
@@ -282,10 +314,6 @@ impl LiteVeto {
                     (false, "no word by its end, and speech to text said none")
                 }
                 Some(Answer::Lost) => (true, "speech to text gave no answer"),
-                // That one opens with this one's sound, or came after it.
-                _ if late && under_the_voice => {
-                    (false, "another sound began over the lamp's voice")
-                }
                 _ if late => (true, "another line began before speech to text answered"),
                 _ => return Held::Kept,
             }
@@ -323,7 +351,8 @@ impl LiteVeto {
 /// released and not yet taken, is a candidate deciding now
 /// (`lite_released`); the room's is drained as an accepted line not sent.
 /// A new line's candidate while one is held lets the held one go to be
-/// admitted. With no line held or released, `step` as it was. `voice` is
+/// admitted; under the lamp's voice that candidate is judged first, as it may
+/// be that voice. With no line held or released, `step` as it was. `voice` is
 /// whether the lamp's voice can be heard, `named` when its name was last
 /// heard to begin. As the voice begins, a sound still going on is ended here,
 /// and the detector is given it back for the next line to open with.
@@ -355,7 +384,10 @@ pub(super) fn lite_step(
         return Ok(step);
     };
     // The admission only has a new candidate once the held line has ended.
-    let late = matches!(step, Step::Candidate(_));
+    let next = match &step {
+        Step::Candidate(candidate) => Some(*candidate),
+        _ => None,
+    };
     match step {
         Step::Audio(frame) if !veto.ended() => veto.heard(frame, false),
         Step::End(frame) if !veto.ended() => veto.heard(frame, true),
@@ -365,8 +397,11 @@ pub(super) fn lite_step(
         admission.let_go(super::monotonic_us())?;
         detector.hold_back(&sound);
     }
-    let under_the_voice = veto.held.as_ref().is_some_and(|held| held.under_the_voice);
-    Ok(match veto.decide(late, named) {
+    let under_the_voice = veto.judged_beside();
+    if under_the_voice && let Some(next) = next {
+        return Ok(Step::Candidate(next));
+    }
+    Ok(match veto.decide(next.is_some(), named) {
         Held::Kept => Step::None,
         Held::Admit(accepted, its_end) => {
             // Its sound is this line's, not the next one's too.
@@ -748,18 +783,44 @@ mod tests {
         }
     }
 
-    /// Another sound begins over the voice before its words have come: that
-    /// one opens with its sound, and is judged as over any answer.
+    /// Another sound begins over the voice before the held words have come: it
+    /// is judged first, and the held line goes only when that one is a line.
+    /// Found to be the lamp's own voice, it leaves the held words to decide.
     #[test]
-    fn a_sound_over_the_lamps_voice_takes_the_held_lines_place() {
-        let mut veto = LiteVeto::while_awaited(Box::new(Scripted::hearing([Heard::Never])));
-        veto.awaits(true);
-        assert!(veto.hold(30, accepted()).is_none());
-        assert!(veto.voice_begins().is_some());
-        assert!(matches!(
-            veto.decide(true, None),
-            Held::Dropped { ended: true }
-        ));
+    fn a_sound_over_the_lamps_voice_takes_the_held_lines_place_only_as_a_line() {
+        for is_a_line in [false, true] {
+            let ears = Scripted::hearing([Heard::Said("stop")]);
+            let mut veto = LiteVeto::while_awaited(Box::new(ears));
+            veto.awaits(true);
+            assert!(veto.hold(30, accepted()).is_none());
+            veto.heard(frame(31), true);
+            let (mut released, mut end) = (None, None);
+            let mut step = |veto: &mut LiteVeto, step| {
+                lite_step(
+                    step,
+                    Some(veto),
+                    &mut released,
+                    &mut end,
+                    &mut InputAdmission::default(),
+                    &mut crate::activity::TurnDetector::default(),
+                    (true, None),
+                )
+                .unwrap()
+            };
+            let judged = step(&mut veto, Step::Candidate(candidate(2)));
+            assert!(matches!(judged, Step::Candidate(next) if next.id == CandidateId::for_test(2)));
+            assert!(veto.holding());
+            if is_a_line {
+                veto.another_line();
+                assert!(!veto.holding());
+                assert!(matches!(step(&mut veto, Step::None), Step::None));
+            } else {
+                let cut = step(&mut veto, Step::None);
+                assert!(
+                    matches!(cut, Step::Candidate(held) if held.id == CandidateId::for_test(1))
+                );
+            }
+        }
     }
 
     /// A cycle that ends with a line held leaves nothing of it, and no stream.
