@@ -28,7 +28,7 @@ use std::sync::atomic::AtomicUsize;
 #[derive(Default)]
 struct Script {
     /// Each second reading told to the mind, and whether it is of a care turn.
-    read_again: Mutex<Vec<(u64, String, bool)>>,
+    read_again: Mutex<Vec<(u64, ReadAgain, bool)>>,
     /// What each line handed to the mind said was cut before it.
     cuts: Mutex<Vec<Option<(u64, u32)>>>,
     /// Whether each was told that none of that answer was played.
@@ -289,8 +289,8 @@ impl Services for Script {
         self.splits
     }
 
-    fn read_again(&self, request: u64, words: String, care: bool) {
-        self.read_again.lock().unwrap().push((request, words, care));
+    fn read_again(&self, request: u64, read: ReadAgain, care: bool) {
+        self.read_again.lock().unwrap().push((request, read, care));
     }
 
     fn listen_as(
@@ -5267,8 +5267,12 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         "the mind is asked with Nova's words"
     );
     let told = |script: &Script| script.read_again.lock().unwrap().clone();
-    let better = (1, "What's the weather?".to_owned(), false);
-    assert_eq!(told(&script), [better], "told once, though the turn ends");
+    let better = ReadAgain {
+        words: "What's the weather?".to_owned(),
+        none_heard: false,
+    };
+    let once = [(1, better, false)];
+    assert_eq!(told(&script), once, "told once, though the turn ends");
 
     let script = Arc::new(Script {
         splits: true,
@@ -5302,8 +5306,35 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         request: 9,
         told: false,
         novas: false,
+        none_heard: false,
     });
-    assert_eq!(told(&script), [(9, String::new(), false)]);
+    assert_eq!(told(&script), [(9, ReadAgain::default(), false)]);
+}
+
+/// Under the split a near silence in which the first reader wrote a word is asked with that word,
+/// and the mind is told when Nova read the whole of it and found none; one Nova couldn't read is
+/// told as not read.
+#[tokio::test]
+async fn under_the_split_a_reading_that_found_no_words_is_told_apart_from_none_made() {
+    let failed = || Err(net::Error::Transport("speech-to-text stream"));
+    for (nova, none_heard) in [(Ok(String::new()), true), (failed(), false)] {
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new([Ok("Yeah.".to_owned()), nova].into()),
+            chats: Mutex::new([vec![text("Hm?"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (mut engine, _) = scripted(script.clone());
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        let asked = script.asked.lock().unwrap()[0].clone();
+        assert_eq!(asked, vec![Message::user("Yeah.".to_owned())]);
+        let words = String::new();
+        let read = ReadAgain { words, none_heard };
+        assert_eq!(*script.read_again.lock().unwrap(), [(1, read, false)]);
+    }
 }
 
 /// The sound with no words that cut the mind's answer says on its line that it

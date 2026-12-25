@@ -123,7 +123,7 @@ mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
-pub use agent_line::AgentLine;
+pub use agent_line::{AgentLine, ReadAgain};
 #[cfg(test)]
 pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Services};
@@ -813,6 +813,8 @@ struct ReadingOwed {
     /// The line's words are Nova's own: with any of the person's among them
     /// the mind waits for no reading.
     novas: bool,
+    /// Nova took the line over as it was said, and heard no words in it.
+    none_heard: bool,
 }
 
 impl Shared {
@@ -839,8 +841,8 @@ impl Shared {
             if said.is_some_and(|said| said.called.open && said.kind.is_none()) {
                 let shared = reading.shared.clone();
                 let sound = (&sound[..], from_us);
-                let words = reread(&shared, reading.request, sound, &window, &marks).await;
-                reading.tell(words.as_deref());
+                let read = reread(&shared, reading.request, sound, &window, &marks).await;
+                reading.tell(read);
             }
         });
         if let Ok(mut kept) = self.may_be_called.lock() {
@@ -868,22 +870,27 @@ impl ReadingOwed {
         self.told |= self.novas && !words.trim().is_empty();
     }
 
-    fn tell(&mut self, words: Option<&str>) {
+    /// No words, and whether Nova, which took the line over, heard none.
+    fn none_of_novas(&self) -> ReadAgain {
+        ReadAgain {
+            words: String::new(),
+            none_heard: self.none_heard,
+        }
+    }
+
+    fn tell(&mut self, read: ReadAgain) {
         if std::mem::replace(&mut self.told, true) {
             return;
         }
-        let words = words.unwrap_or_default();
         let care = self.shared.care.as_ref();
-        let care = care.is_some_and(|care| care.take(words, Instant::now()).turn);
-        self.shared
-            .services
-            .read_again(self.request, words.to_owned(), care);
+        let care = care.is_some_and(|care| care.take(&read.words, Instant::now()).turn);
+        self.shared.services.read_again(self.request, read, care);
     }
 }
 
 impl Drop for ReadingOwed {
     fn drop(&mut self) {
-        self.tell(None);
+        self.tell(self.none_of_novas());
     }
 }
 
@@ -3386,7 +3393,15 @@ impl Engine {
                 self.privacy.is_some_and(|was| was != now),
             );
         }
-        if self.privacy.replace(now).is_some_and(|was| was != now) {
+        let changed = self.privacy.replace(now).is_some_and(|was| was != now);
+        // Then the sound kept for a late call goes too. Not as a turn is over:
+        // a line nobody called has none left by the time it is settled.
+        if (changed || !(now.0 && now.2))
+            && let Ok(mut kept) = self.shared.may_be_called.lock()
+        {
+            kept.clear();
+        }
+        if changed {
             // Nor is a line over before its words were in heard to its end.
             self.heard_out.clear();
             self.shared.overtaken.let_go(u64::MAX);
@@ -5624,10 +5639,6 @@ impl Engine {
     /// it (a reviewer's P2 on the join, 22 Oct: "Lamp, play some jazz", a
     /// hand stop, then "what time is it?" was asked as one line).
     pub fn stop_through(&mut self, through: u64) {
-        // A mute, or a stop: the sound kept for a late call is let go.
-        if let Ok(mut kept) = self.shared.may_be_called.lock() {
-            kept.clear();
-        }
         // `PAI_SIMPLE_CALL`: with no owner the lamp is quiet. A hand or head
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
@@ -6447,49 +6458,52 @@ pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
 /// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
 /// with the line's pre-roll). Its words without the lamp's own ([`persons_words`]), or none, and
 /// then the line's own words answer: Nova
-/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
+/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`]. Whether it
+/// heard nothing or wasn't there to say is told apart ([`ReadAgain::none_heard`]).
 async fn reread(
     shared: &Shared,
     request: u64,
     (sound, from_us): (&[i16], Option<u64>),
     said: &Mutex<(u64, u64)>,
     marks: &Marks,
-) -> Option<String> {
+) -> ReadAgain {
     // Kept to its limit, its end is missing: its own words are the whole line.
     if sound.is_empty() || sound.len() >= REREAD_MOST_SAMPLES {
-        return None;
+        return ReadAgain::default();
     }
     let started = Instant::now();
     let read = async {
         // Told on `voice/stt` from here to its end, a wait run out included.
         let mut open = crate::hearing::SttOpen::reread(request, from_us);
         let read = shared.services.read_whole(request, sound.to_vec());
-        let words = match read.await {
-            Ok(words) => persons_words(shared, request, &words, said, marks),
+        let read = match read.await {
+            Ok(words) => ReadAgain {
+                words: persons_words(shared, request, &words, said, marks),
+                none_heard: words.trim().is_empty(),
+            },
             Err(error) => {
                 eprintln!("pai-voice second: request {request}: not re-read by nova: {error}");
-                return None;
+                return ReadAgain::default();
             }
         };
-        if !words.trim().is_empty() {
+        if read.found() {
             open.used();
         }
-        Some(words)
+        read
     };
-    let words = tokio::time::timeout(REREAD_WITHIN, read)
+    let read = tokio::time::timeout(REREAD_WITHIN, read)
         .await
-        .ok()
-        .flatten();
-    let words = words.filter(|words| !words.trim().is_empty());
+        .unwrap_or_default();
     eprintln!(
         "pai-voice second: request {request}: re-read by nova: {} in {} ms",
-        match &words {
-            Some(words) => format!("{} words", words.split_whitespace().count()),
-            None => "none, its own words answer".to_owned(),
+        match read.found() {
+            true => format!("{} words", read.words.split_whitespace().count()),
+            false if read.none_heard => "no words in it, its own words answer".to_owned(),
+            false => "none, its own words answer".to_owned(),
         },
         started.elapsed().as_millis()
     );
-    words
+    read
 }
 
 /// Nova taking over a line that Parakeet began to hear, once the lamp is
@@ -6553,7 +6567,7 @@ impl TakesOver {
     /// When it took the line over: Nova's words of the whole of it, or none
     /// if it is down, late or heard nothing, waited for as a re-read is.
     /// `kept` is the line's sound, for a listener that is open only now.
-    async fn finish(self, request: u64, kept: &[i16]) -> Option<Option<String>> {
+    async fn finish(self, request: u64, kept: &[i16]) -> Option<ReadAgain> {
         if matches!(self, Self::No | Self::Failed) {
             return None;
         }
@@ -6569,7 +6583,10 @@ impl TakesOver {
         };
         let words = tokio::time::timeout(REREAD_WITHIN, words).await;
         let words = words.ok().flatten();
-        Some(words.filter(|words| !words.trim().is_empty()))
+        Some(ReadAgain {
+            none_heard: words.as_ref().is_some_and(|words| words.trim().is_empty()),
+            words: words.unwrap_or_default(),
+        })
     }
 }
 
@@ -6672,6 +6689,7 @@ async fn spoken(
         request,
         told: false,
         novas: false,
+        none_heard: false,
     });
     let mut listener = match connected {
         Ok(listener) => listener,
@@ -6959,9 +6977,11 @@ async fn spoken(
             .as_ref()
             .is_ok_and(|words| !words.trim().is_empty());
     let keep_sound = keep_sound && novas.is_none();
-    let novas = novas.flatten();
+    let none_heard = novas.as_ref().is_some_and(|novas| novas.none_heard);
+    let novas = novas.filter(ReadAgain::found).map(|novas| novas.words);
     if let Some(reading) = &mut reading {
         reading.novas = novas_own || novas.is_some();
+        reading.none_heard = none_heard;
     }
     let finished = match novas {
         Some(words) => {
@@ -8046,7 +8066,7 @@ async fn spoken(
     // was lost. Which, nobody can tell from here, so it is the mind's to
     // answer, told just that (contract 0.198). Not in the setup's practice, nor
     // asleep for the night, whose calls only stir the lamp.
-    let mut found = None;
+    let mut found = ReadAgain::default();
     if heard_none
         && told.trim().is_empty()
         && line_words.is_none()
@@ -8061,9 +8081,9 @@ async fn spoken(
             found = reread(&shared, request, sound, &said, &marks).await;
         }
         if let Some(reading) = &mut reading {
-            reading.tell(found.as_deref());
+            reading.tell(found.clone());
         }
-        if found.is_none() {
+        if !found.found() {
             eprintln!(
                 "pai-voice second: request {request}: the lamp was called, and no words of it came: the mind is asked, and told so"
             );
@@ -8081,11 +8101,11 @@ async fn spoken(
             return;
         }
     }
-    let called_by_sound = found.is_some();
+    let called_by_sound = found.found();
     let keep_sound = keep_sound && !called_by_sound;
-    let (text, agent_words, heard_own, heard_none) = match found {
-        Some(words) => (words.clone(), words.clone(), words, false),
-        None => (text, agent_words, heard_own, heard_none),
+    let (text, agent_words, heard_own, heard_none) = match called_by_sound {
+        true => (found.words.clone(), found.words.clone(), found.words, false),
+        false => (text, agent_words, heard_own, heard_none),
     };
     // Only the lamp's name, and its words came back empty, as a lone name
     // often does: asked as the name the coordinator heard, or it would go
@@ -9264,12 +9284,18 @@ async fn spoken(
             let sound = (&kept_sound[..], kept_from_us);
             reread(&shared, request, sound, &said, &marks).await
         }
-        false => None,
+        false => ReadAgain {
+            words: String::new(),
+            none_heard,
+        },
     };
     if let Some(reading) = &mut reading {
-        reading.tell(again.as_deref());
+        reading.tell(again.clone());
     }
-    let words = again.unwrap_or(agent_words);
+    let words = match again.found() {
+        true => again.words,
+        false => agent_words,
+    };
     // Words of self-harm in either reading.
     let harm = care_caught || harm_said(&shared, &words);
     ask_with_older(&shared, (request, scope), words, times, harm).await;

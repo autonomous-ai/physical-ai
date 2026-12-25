@@ -116,6 +116,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
+  With `none_heard` it found none in the sound: a line only the stream took as for the lamp is then none
+  (0.232), unless it is of a care turn; any other keeps its first words.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
@@ -369,7 +371,7 @@ the model has written by then.
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), `a_forget`, `another_line` (an older line waits with it now) or `something_said` (the lamp or a person said more
-meanwhile). After the last three the line is asked anew:
+meanwhile; the oldest of the last lines falling out, by number or by age, is no news). After the last three the line is asked anew:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago

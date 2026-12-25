@@ -1,6 +1,6 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
-use super::agent_line::{AgentLine, Notes, line_heard};
+use super::agent_line::{AgentLine, Notes, ReadAgain, line_heard};
 use super::net::{
     self, ChatEvent, GeminiTts, PcmTts, SttStream, Tts,
     routes::{self, Routes},
@@ -21,11 +21,11 @@ pub trait Services: Send + Sync + 'static {
     /// side-effecting request.
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>>;
 
-    /// The second reading of the person's line `request` is over, with its
-    /// `words` or none: the mind, which waits for it, answers the line.
-    /// `care`: those words belong to a care turn.
-    fn read_again(&self, request: u64, words: String, care: bool) {
-        let _ = (request, words, care);
+    /// The second reading of the person's line `request` is over, as `read`
+    /// has it: the mind, which waits for it, answers the line.
+    /// `care`: its words belong to a care turn.
+    fn read_again(&self, request: u64, read: ReadAgain, care: bool) {
+        let _ = (request, read, care);
     }
 
     /// The words of the talk kept as `name`, as they come: for a turn opened
@@ -1265,7 +1265,7 @@ impl Services for Net {
         .boxed()
     }
 
-    fn read_again(&self, request: u64, words: String, care: bool) {
+    fn read_again(&self, request: u64, read: ReadAgain, care: bool) {
         if let Agent(talks, Some(bus), notes) = self.agent.clone()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
@@ -1276,7 +1276,7 @@ impl Services for Net {
                 };
                 let of = line.clone();
                 let told = tokio::task::spawn_blocking(move || {
-                    notes.read_again(&bus, of, words, care)
+                    notes.read_again(&bus, of, read, care)
                 });
                 if !matches!(told.await, Ok(Ok(()))) {
                     // The mind keeps the line until it is told, so it never will.

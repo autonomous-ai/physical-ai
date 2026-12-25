@@ -430,9 +430,15 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         .and_then(|online| online.online);
     (known.online, known.world) = (online, world.is_some());
     let mut view = stream::view(world.as_ref(), online);
-    let act = fresh_latest(bus, pai_msgs::ActNow::TOPIC)
-        .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
-    if let Some(act) = act.filter(|act| act.check().is_ok()) {
+    let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())
+        .filter(|act| !act.expired)
+        .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
+    if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
+        let voice = act.voice.now.iter().chain(&act.voice.waiting);
+        view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
+        // Its own are told by their words (`Stream::not_said_yet`).
+        let own = pai_msgs::ActFrom::Thought;
+        act.voice.waiting.retain(|held| held.from != own);
         view.now.chosen(&act);
         view.now.waits(&act);
     }
