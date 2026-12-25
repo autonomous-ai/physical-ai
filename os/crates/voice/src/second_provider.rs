@@ -124,7 +124,7 @@ pub(crate) use talks::{Hand, Handed};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(crate) use tests::{failed_by_the_mind, whole_turn_engine};
+pub(crate) use tests::failed_by_the_mind;
 
 /// A turn's first chat round that has not begun (no word, no call) this
 /// long after it was asked, which is as soon as speech to text gave the
@@ -279,13 +279,6 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 /// Live route (`tools::run_call_routed`).
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
-
-#[derive(Clone, Copy)]
-struct SpokenTurn {
-    request: u64,
-    session: u64,
-    privacy_generation: u64,
-}
 
 /// The system message for a turn, built when the turn's chat begins.
 pub type System = Arc<dyn Fn() -> Told + Send + Sync>;
@@ -2707,11 +2700,7 @@ impl Engine {
                 let task = tokio::spawn(spoken(
                     self.shared.clone(),
                     (
-                        SpokenTurn {
-                            request,
-                            session,
-                            privacy_generation,
-                        },
+                        request,
                         marks.clone(),
                         WordsOwed {
                             request,
@@ -3611,15 +3600,11 @@ impl TakesOver {
 /// What the line was is `pai-call`'s to say.
 async fn spoken(
     shared: Arc<Shared>,
-    context: (SpokenTurn, Arc<Marks>, WordsOwed),
+    context: (u64, Arc<Marks>, WordsOwed),
     mut heard: mpsc::Receiver<LinePart>,
     said: Arc<Mutex<(u64, u64)>>,
 ) {
-    let (turn, marks, mut owed) = context;
-    // Captured at Start-arm entry, before begin or any other callbacks:
-    // neither a delayed callback nor a task first polled after forgetting
-    // may adopt the new generation for this already-processing line.
-    let request = turn.request;
+    let (request, marks, mut owed) = context;
     let begun = Instant::now();
     let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
     // The listener kept ready for this line, if one is, of this privacy

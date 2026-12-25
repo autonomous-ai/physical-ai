@@ -155,11 +155,6 @@ struct Script {
     /// Speech to text had listened to none of the line's newer speech when
     /// `answer_ready` said so.
     listened_behind: bool,
-    /// The rig's `open_name` (#2135): always on a lamp, off unless a test
-    /// asks.
-    open_name: bool,
-    /// The call taking the next line in the rig.
-    call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
     /// does when its speech to text or chat cannot be reached.
     second_fails: Option<Fault>,
@@ -1266,10 +1261,6 @@ fn hand_stop_state(at_us: u64) -> pai_msgs::ControlsState {
 mod whole_turn;
 
 fn run(script: Script) -> Run {
-    run_with_engine(script, None)
-}
-
-fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine>) -> Run {
     let limit = script.limit;
     let notices = if script.notices {
         FailureNotices::synthetic_offline().line_again(script.repeat_outage)
@@ -1397,17 +1388,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();
-    let mut talk = engine.map(|engine| {
-        let at = peers.iter().position(|peer| peer.role == "second").unwrap();
-        whole_turn::start(
-            peers.remove(at),
-            &mut rig.provider,
-            boot,
-            engine,
-            &mut startup,
-        )
-    });
-    if talk.is_none() && !script.link_never_ready {
+    if !script.link_never_ready {
         startup
             .cloud
             .observe(ready_link(1, 1), monotonic_us())
@@ -1476,9 +1457,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
                             code: "second route scenario limit".into(),
                         });
                 }
-            }
-            if let Some(worker) = &mut talk {
-                worker(deadline, &state.seen)?;
             }
             privacy.tick(Some(deadline))?;
             state.tick(Some(deadline))

@@ -28,7 +28,6 @@ struct Script {
     unheard: Mutex<Vec<bool>>,
     /// Whether each line was given to the mind as a care turn.
     care: Mutex<Vec<bool>>,
-    recording: Option<Arc<Mutex<Vec<i16>>>>,
     listen_error: Option<net::Error>,
     /// How long each stream takes to open, in the order they are asked for.
     listen_after: Mutex<VecDeque<Option<Duration>>>,
@@ -136,7 +135,6 @@ struct FinishGate {
 }
 
 struct ScriptListener {
-    recording: Option<Arc<Mutex<Vec<i16>>>>,
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
     finish_after: Option<Duration>,
@@ -205,9 +203,6 @@ impl Listener for ScriptListener {
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
         if self.drops_after.is_some_and(|after| sent > after) {
             return Err(net::Error::Transport("speech-to-text stream"));
-        }
-        if let Some(recording) = &self.recording {
-            recording.lock().unwrap().extend_from_slice(samples);
         }
         self.samples.fetch_add(samples.len(), Ordering::Relaxed);
         // A result comes only once the sound it is about was sent.
@@ -350,7 +345,6 @@ impl Services for Script {
                     .pop_front()
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
-                recording: self.recording.clone(),
                 finish_after: self.finish_after,
                 finish_gate: self.finish_gate.clone(),
                 closed: self.closed.clone(),
@@ -2449,7 +2443,7 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
 #[tokio::test]
 async fn a_hand_stop_ends_the_lamps_words_when_it_is_delivered() {
     let _thread = thread_held();
-    let (engine, _) = scripted(Arc::default());
+    let (mut engine, _) = scripted(Arc::default());
     let stopped_at = pai_ipc::monotonic_us();
     engine
         .shared

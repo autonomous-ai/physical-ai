@@ -8233,7 +8233,6 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
-                    keep_rest_of_line(&phrases, reply.as_ref());
                     let stopped_its_voice = stopped_by.take().is_some_and(|last| {
                         let first = accepted.audio.first();
                         first.is_some_and(|block| block.sequence <= last)
