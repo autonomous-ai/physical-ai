@@ -81,7 +81,9 @@ async function play(n,browsers) {
       if(!lamp.error || result.error!==lamp.error || fs.statSync(dir+'/test-radio').size!==0 ||
           fs.existsSync(path('credential'))) issue('bad rollback or message');
       await button('Try again').tap();
-      await page.getByLabel('Wi-Fi network').selectOption({label:ssid});
+      await page.locator('#ssid option').nth(1).waitFor({state:'attached'});
+      result.resetNetwork=await page.getByLabel('Wi-Fi network').inputValue()!==ssid;
+      if(result.resetNetwork) issue('network changed');
       await page.getByLabel('Wi-Fi password').fill(pass);
       await send('retry');
       await delay(2800);
@@ -110,13 +112,19 @@ async function play(n,browsers) {
         issue('no recovery after 83s');
         await page.reload(); // diagnostic only, never turn a miss into a pass
       }
-      await fill();
+      if(result.issues.length) await fill();
       await send('after restart');
     }
-    await page.getByRole('heading',{name:'Your lamp is set up',exact:true}).waitFor();
-    const lamp=await step('end','Your lamp is set up','connected');
-    if(lamp.share_reports!==share || read('name')!==person || read('timezone')!==zone ||
-       read('credential')!=='fiction-only-'+n || read('jev.key')!==read('credential')) issue('saved settings');
+    await page.locator('#again:visible, #progress-title:text-is("Your lamp is set up")').first().waitFor();
+    if(await button('Try again').isVisible()) {
+      result.afterPasswordChange=await page.getByRole('alert').innerText();
+      await step('second rejection','The lamp could not join','failed');
+      issue('corrected password rejected');
+    } else {
+      const lamp=await step('end','Your lamp is set up','connected');
+      if(lamp.share_reports!==share || read('name')!==person || read('timezone')!==zone ||
+         read('credential')!=='fiction-only-'+n || read('jev.key')!==read('credential')) issue('saved settings');
+    }
   } catch(e) {
     issue('aborted '+e.message.split('\n')[0].split('?')[0]);
     result.aborted=true;

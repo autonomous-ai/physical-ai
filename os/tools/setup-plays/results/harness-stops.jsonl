@@ -1,0 +1,35 @@
+{"n": 3, "kind": "iPhone", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 3, "kind": "iPhone", "profile": "iPhone 13 Mini", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 375, "aborted": true}
+{"n": 4, "kind": "iPhone", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 6, "kind": "iPhone", "profile": "iPhone SE", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 320, "aborted": true}
+{"n": 9, "kind": "iPhone", "profile": "iPhone 13", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 390, "aborted": true}
+{"n": 11, "kind": "iPhone", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 12, "kind": "iPhone", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 12, "kind": "iPhone", "profile": "iPhone 13 Mini", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 375, "aborted": true}
+{"n": 15, "kind": "iPhone", "profile": "iPhone 14 Pro Max", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 430, "aborted": true}
+{"n": 18, "kind": "iPhone", "profile": "iPhone 13", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 390, "aborted": true}
+{"n": 19, "kind": "iPhone", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 20, "kind": "iPhone", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 43, "kind": "password", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 45, "kind": "password", "profile": "iPhone SE", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 320, "aborted": true}
+{"n": 51, "kind": "password", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 51, "kind": "password", "profile": "iPhone 13 Mini", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 375, "aborted": true}
+{"n": 57, "kind": "password", "profile": "iPhone 13", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 390, "aborted": true}
+{"n": 59, "kind": "password", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 63, "kind": "power", "profile": "iPhone 14 Pro Max", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 430, "aborted": true}
+{"n": 67, "kind": "power", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 69, "kind": "power", "profile": "iPhone SE", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 320, "aborted": true}
+{"n": 75, "kind": "power", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 75, "kind": "power", "profile": "iPhone 13 Mini", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 375, "aborted": true}
+{"n": 81, "kind": "join", "profile": "iPhone 13", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 390, "aborted": true}
+{"n": 83, "kind": "join", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 87, "kind": "join", "profile": "iPhone 14 Pro Max", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 430, "aborted": true}
+{"n": 91, "kind": "join", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 93, "kind": "join", "profile": "iPhone SE", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 320, "aborted": true}
+{"n": 99, "kind": "join", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 99, "kind": "join", "profile": "iPhone 13 Mini", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 375, "aborted": true}
+{"n": 105, "kind": "face", "profile": "iPhone 13", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 390, "aborted": true}
+{"n": 107, "kind": "face", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 111, "kind": "face", "profile": "iPhone 14 Pro Max", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 430, "aborted": true}
+{"n": 115, "kind": "face", "profile": "iPhone 13 mini", "steps": [], "issues": ["aborted missing device profile"], "aborted": true}
+{"n": 117, "kind": "face", "profile": "iPhone SE", "steps": [["start", "Set up your lamp", "idle", 0, false]], "issues": ["aborted locator.setChecked: Timeout 14000ms exceeded."], "width": 320, "aborted": true}
