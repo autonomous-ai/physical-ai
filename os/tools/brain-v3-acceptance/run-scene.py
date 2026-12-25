@@ -770,6 +770,9 @@ def play_gone(argv):
 
 
 def main(argv):
+    if argv and argv[0] == "light-at-call":
+        # A player of its own (os/tools/light-at-call): a person sets the light while the scene plays, which no scene word does.
+        return subprocess.run([sys.executable, "-B", "-I", os.path.join(os.path.dirname(HERE), "light-at-call", "play.py"), *argv[1:]]).returncode
     if argv and argv[0] in GONE:
         return play_gone(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
