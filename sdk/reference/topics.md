@@ -4065,7 +4065,7 @@ Fields of `ActionCoverage` (`crates/msgs/src/action_evidence.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `version` | integer | — | — |
-| `server` | one of `actions`, `body_mood`, `body_gaze`, `tasks`, `say`, `control`, `controls`, `voice` | — | — |
+| `server` | string, see [`ActionServer`](#type-actionserver) | — | — |
 | `producer_boot` | string | — | — |
 | `capabilities` | list of one of `volume`, `button_gestures`, `head_gestures`, `strip_gestures`, `privacy_slide`, `playback_stop`, `speech_context`, `microphone_mute` | — | — |
 | `start_us` | integer | µs | — |
@@ -4114,7 +4114,7 @@ Fields of `ActionDone` (`crates/msgs/src/action_done.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `server` | one of `actions`, `body_mood`, `body_gaze`, `tasks`, `say`, `control`, `controls`, `voice` | — | — |
+| `server` | string, see [`ActionServer`](#type-actionserver) | — | — |
 | `caller` | string, see [`ActionCaller`](#type-actioncaller) | — | — |
 | `operation` | string | — | Selected from the server's fixed operation vocabulary, never copied from an unknown operation supplied by a caller. |
 | `outcome` | one of `done`, `refused`, `failed` | — | — |
@@ -6361,7 +6361,7 @@ Topics no group above takes.
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
 | [`act/ask/reply`](#topic-act-ask-reply) | `pai_msgs/ActAskReply` | event | as it happens | not seen on the lamp read | `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. |
-| [`act/ask/request`](#topic-act-ask-request) | `pai_msgs/ActAskRequest` | event | as it happens | not seen on the lamp read | The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind` to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. |
+| [`act/ask/request`](#topic-act-ask-request) | `pai_msgs/ActAskRequest` | event | as it happens | not seen on the lamp read | The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… |
 | [`act/now`](#topic-act-now) | `pai_msgs/ActNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… |
 | [`act/request`](#topic-act-request) | `pai_msgs/ActRequest` | event | as it happens | not seen on the lamp read | One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service`, `pai-attention.service` and `pai-expression.service` as `pai`; e… |
 | [`act/turns`](#topic-act-turns) | `pai_msgs/ActTurn` | event | as it happens | not seen on the lamp read | What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… |
@@ -6432,7 +6432,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ActAskRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind` to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. Private, as it and its answer may hold words. Not a talk, a task, a note or a marked act
+The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. Private, as it and its answer may hold words. Not a talk, a task, a note or a marked act
 
 <a id="topic-act-now"></a>
 
@@ -6542,13 +6542,14 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `at_us` | integer | µs | — |
 | `cause` | string (may be absent) | — | What it is for: the step's id, or a reflex's own cause; none for an act with no cause to name (the PM's 10:46 on #12464). |
 | `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. |
-| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate` | — | — |
+| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate`, `agent` | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
 | `when` | object, see [`ActWhen`](#type-actwhen) (may be absent) | — | When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the talker marks in its words. |
 | `drawn` | object, see [`DrawnMove`](#type-drawnmove) (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
 | `work` | string (may be absent) | — | The work for the agent, whole and in the person's words, for a task longer than `what` holds: `what` then only names it. |
 | `piece` | object, see [`TalkPiece`](#type-talkpiece) (may be absent) | — | The words themselves, for a talk its asker writes: a piece of it, as it is written (contract 0.153). |
 | `said_us` | integer (may be absent) | µs | With a stop: when the person asked it (`crate::GateStop::said_us`). |
+| `task` | integer (may be absent) | — | The work an agent's act is for: its number in `pai-tasks`. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6599,7 +6600,8 @@ Example values (made up from the type, not from a lamp):
     "why": "example",
     "back_at": 1
   },
-  "said_us": 1
+  "said_us": 1,
+  "task": 1
 }
 ```
 
@@ -6617,7 +6619,7 @@ Fields of `ActTurn` (`crates/msgs/src/brain_act.rs`):
 |---|---|---|---|
 | `id` | string | — | The request's id. |
 | `cause` | string (may be absent) | — | — |
-| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate` | — | — |
+| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate`, `agent` | — | — |
 | `kind` | string, see [`ActionKind`](#type-actionkind) | — | — |
 | `turn` | string | — | One of `ActTurn::TURNS`: `given` (sent to its part), `follows` (waits for the move before it), `waits` (a talk waiting for its line's verdict, or a person's ask waiting for its device), or `passed`… |
 | `why` | string (may be absent) | — | Why it was passed over, one of `ActTurn::WHYS`. |
@@ -7774,7 +7776,7 @@ One act that holds a device, or waits for it.
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `id` | string | — | The request's own id. |
-| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate` | — | — |
+| `from` | one of `thought`, `attention`, `expression`, `talk`, `app`, `skill`, `gate`, `agent` | — | — |
 | `asked_by` | string (may be absent) | — | The line, touch or app's ask in which a person asked for it; none is the lamp's own idea. |
 | `cause` | string (may be absent) | — | — |
 | `what` | string (may be absent) | — | The move's or the skill's name. |
@@ -7868,6 +7870,24 @@ Fixed codes only: neither an error's Display nor a refusal's words go here.
 | `io` | — |
 | `internal` | — |
 | `uncertain` | — |
+
+<a id="type-actionserver"></a>
+
+### `ActionServer`
+
+The boundary which answered, not necessarily the final actuator.
+
+| Value | Meaning |
+|---|---|
+| `actions` | — |
+| `light` | The lamp's own light, by its one tool (`light/call`). |
+| `body_mood` | — |
+| `body_gaze` | — |
+| `tasks` | — |
+| `say` | — |
+| `control` | — |
+| `controls` | Physical input observations only; never a fabricated socket receipt. |
+| `voice` | Playback-owner observations only; never a fabricated socket receipt. |
 
 <a id="type-aim"></a>
 

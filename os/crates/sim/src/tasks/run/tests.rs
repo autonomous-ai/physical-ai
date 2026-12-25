@@ -123,7 +123,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         std::thread::sleep(Duration::from_millis(2));
     }
     let (ran, again) = asker.join().unwrap().expect("prepared");
-    assert_eq!(ran, Ok(()));
+    assert_eq!(ran, Ok(1), "the number its offer had");
     let again = again.unwrap_err();
     assert_eq!((again.why.as_str(), again.sent), ("not_offered", false));
     // Each run ask ends once; the run that was taken once its news has ended.

@@ -1061,6 +1061,7 @@ impl Attention {
             work: None,
             piece: None,
             said_us: None,
+            task: None,
         })
     }
 
