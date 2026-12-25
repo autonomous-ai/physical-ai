@@ -246,8 +246,6 @@ class topics:
     """Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold."""
     name_rising = Topic("name/rising")
     """The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar."""
-    onboarding_pending = Topic("onboarding/pending")
-    """The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
     peek_monitor = Topic("peek/monitor")

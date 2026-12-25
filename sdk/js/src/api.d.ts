@@ -239,8 +239,6 @@ export declare const topics: {
   readonly name_near: Topic<"name/near", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;
-  /** The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis… */
-  readonly onboarding_pending: Topic<"onboarding/pending", OnboardingPending>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
@@ -1062,22 +1060,6 @@ export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
 
 /** When the self-test ran. */
 export type Occasion = "factory" | "first_boot" | "on_demand";
-
-/** The runner owns these identities. */
-export type OnboardingInvitation = { invitation: number; generation: number; attempt: number; step: OnboardingStep; ready: boolean };
-
-export type OnboardingPending = { invitations: Array<OnboardingInvitation>; walk?: boolean; done_at_unix_ms?: number | null; walk_id?: number | null; steps_ended?: Array<OnboardingStepEnded>; walk_steps?: Array<string>; asking?: OnboardingStepAsked | null };
-
-export type OnboardingStep = "privacy" | "how_you_sound" | "giving_way" | "unknown";
-
-/** The walk step asked (#8871): its name and when, in Unix ms; for "how you sound", when its last accepted call was and the calls counted, so the app shows how many are left. */
-export type OnboardingStepAsked = { step: string; at: number; tries?: OnboardingTries | null };
-
-/** One walk step's end (#5979): its name, its outcome as the walk keeps it (`done`, `skipped`, `failed` or `not_available`) and when, in Unix ms. */
-export type OnboardingStepEnded = { step: string; outcome: string; at: number; tries?: OnboardingTries | null };
-
-/** A step's tries counted (#8871 phase 2): `ok` of `need` accepted. */
-export type OnboardingTries = { ok: number; need: number };
 
 export type Online = { online?: boolean | null; from: string; down_for_s?: number | null };
 
