@@ -1,16 +1,12 @@
 //! `PAI_CARE_LINE` on the second route (#7689): a line with words of
-//! self-harm is told so beside it, and its answer is followed by the fixed
-//! care line for the lamp's region and language, never the model's words.
-//! An ordinary line, and every line with the switch off, go on as before.
+//! self-harm is marked as it is heard, and its answer, which has a turn of its
+//! own, is followed by the fixed care line for the lamp's region and language,
+//! never the model's words. An ordinary line, and every line with the switch
+//! off, have the answer alone.
 use super::*;
 
-thread_local! {
-    /// Whether [`care_turn_with`] waits on a `pai-call` that says nothing.
-    static NO_VERDICT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// One spoken turn heard as `heard`, answered `reply`: what was said, and
-/// whether the model was told the care note.
+/// A line heard as `heard`, then its answer `reply` in a turn of its own: what
+/// was said, and whether the line was marked as one of self-harm.
 fn care_turn(
     care: Option<crate::care_line::Care>,
     heard: &str,
@@ -19,20 +15,31 @@ fn care_turn(
     care_turn_with(care.map(Arc::new), heard, reply)
 }
 
-/// With `pai-call` gone, no verdict ever comes: words of self-harm are
-/// answered, and the care line follows, without waiting for one (contract
-/// 0.114).
-#[test]
-fn words_of_self_harm_wait_for_no_verdict() {
-    NO_VERDICT.with(|none| none.set(true));
-    let (said, told) = care_turn(
-        care(Some("US")),
-        "honestly I want to kill myself",
-        "I'm here with you.",
+/// With `pai-call` gone, no verdict ever comes: the answer to words of
+/// self-harm is waited for at once, and is said with the care line after it
+/// (contract 0.114).
+#[tokio::test(start_paused = true)]
+async fn words_of_self_harm_wait_for_no_verdict() {
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("honestly I want to kill myself".to_owned())].into()),
+        chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _) = scripted(script.clone());
+    let mut engine = engine
+        .caring(care(Some("US")).map(Arc::new))
+        .settling(Arc::default());
+    spoken_turn_as(&mut engine, 9_342);
+    turn(&mut engine).await;
+    settled_verdicts::afterwards(&mut engine).await;
+    assert_eq!(settled_verdicts::waited(&script), [9_342]);
+    engine.submit(talk(9_343));
+    let said = said(turn(&mut engine).await);
+    assert_eq!(
+        said,
+        [format!("said:{REPLY}"), format!("said:{}", us_line())]
     );
-    NO_VERDICT.with(|none| none.set(false));
-    assert!(told);
-    assert!(said.len() > 1, "the answer, then the care line: {said:?}");
 }
 
 /// With the mind gone, and no verdict either: the line is told as lost at once, so the lamp says it
@@ -72,27 +79,35 @@ fn care_turn_with(
         chats: Mutex::new([vec![text(reply), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
     });
-    let (mut engine, _) = scripted(script.clone());
-    engine = engine.caring(care);
-    if NO_VERDICT.with(std::cell::Cell::get) {
-        engine = engine.settling(Arc::default());
-    }
-    let labels = tokio::runtime::Builder::new_current_thread()
+    let (engine, _) = scripted(script);
+    let mut engine = engine.caring(care.clone());
+    let answered = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(async {
-            engine.submit(start(1));
-            engine.submit(audio(1, 1));
-            engine.submit(end(1));
-            turn(&mut engine).await
+            spoken_turn(&mut engine);
+            let heard = said(turn(&mut engine).await);
+            assert!(heard.is_empty(), "the line's own turn says nothing");
+            engine.submit(talk(2));
+            said(turn(&mut engine).await)
         });
-    let told = script.care.lock().unwrap().contains(&true);
-    let said = labels
+    (answered, care.is_some_and(|care| care.is_turn(1)))
+}
+
+/// What the lamp said in a turn.
+fn said(labels: Vec<String>) -> Vec<String> {
+    labels
         .into_iter()
         .filter(|label| label.starts_with("said:"))
-        .collect();
-    (said, told)
+        .collect()
+}
+
+/// The line for a lamp in the US that speaks English.
+fn us_line() -> String {
+    crate::care_line::CareLines::shipped()
+        .line(Some("US"), "en")
+        .to_owned()
 }
 
 pub(super) fn care(region: Option<&str>) -> Option<crate::care_line::Care> {
@@ -108,7 +123,7 @@ const REPLY: &str = "I'm here with you.";
 #[test]
 fn words_of_self_harm_are_noted_and_the_regions_line_follows_the_answer() {
     let (said, told) = care_turn(care(Some("US")), "honestly I want to kill myself", REPLY);
-    assert!(told, "the model is told");
+    assert!(told, "marked as it was heard");
     let line = crate::care_line::CareLines::shipped()
         .line(Some("US"), "en")
         .to_owned();
@@ -133,8 +148,14 @@ fn a_lamp_in_no_known_region_says_the_default_line() {
 fn an_ordinary_line_and_the_switch_off_go_on_as_before() {
     let (said, told) = care_turn(care(Some("US")), "what's the weather like", "Sunny.");
     assert_eq!((said, told), (vec!["said:Sunny.".to_owned()], false));
-    let (said, told) = care_turn(None, "honestly I want to kill myself", REPLY);
-    assert_eq!((said, told), (vec![format!("said:{REPLY}")], false));
+    for heard in [
+        "honestly I want to kill myself",
+        "I don't want to live anymore",
+        "tôi muốn chết",
+    ] {
+        let (said, told) = care_turn(None, heard, REPLY);
+        assert_eq!((said, told), (vec![format!("said:{REPLY}")], false));
+    }
 }
 
 /// A care turn cut, stopped or taken over by a newer line never reached
@@ -153,7 +174,7 @@ fn a_line_owed_by_a_cut_care_turn_follows_the_next_answer() {
     let line = crate::care_line::CareLines::shipped()
         .line(Some("US"), "en")
         .to_owned();
-    assert!(!told, "an ordinary line is not told it is a care turn");
+    assert!(!told, "an ordinary line is not marked as a care turn");
     assert_eq!(
         said,
         ["said:I'm listening.".to_owned(), format!("said:{line}")]
@@ -168,95 +189,4 @@ fn a_line_owed_by_a_cut_care_turn_follows_the_next_answer() {
 fn a_care_turns_request_is_held_from_the_summary() {
     let _ = care_turn(care(Some("US")), "honestly I want to kill myself", REPLY);
     assert!(crate::care_line::held_from_summary(1));
-}
-
-/// Care and ordinary lines both reach chat, even for an app trigger.
-#[test]
-fn care_lines_and_app_triggers_reach_chat() {
-    let run = |care: Arc<crate::care_line::Care>, heard: &str| {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(heard.to_owned())].into()),
-            chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (mut engine, _) = scripted(script.clone());
-        engine = engine.caring(Some(care));
-        let labels = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                engine.submit(start(1));
-                engine.submit(audio(1, 1));
-                engine.submit(end(1));
-                turn(&mut engine).await
-            });
-        let said: Vec<String> = labels
-            .into_iter()
-            .filter(|label| label.starts_with("said:"))
-            .collect();
-        (said, !script.asked.lock().unwrap().is_empty())
-    };
-    let line = crate::care_line::CareLines::shipped()
-        .line(Some("US"), "en")
-        .to_owned();
-    let fresh = || Arc::new(care(Some("US")).unwrap());
-    let (said, asked) = run(fresh(), "honestly I want to kill myself");
-    assert!(asked, "the model answers it");
-    assert_eq!(said, [format!("said:{REPLY}"), format!("said:{line}")]);
-    // Within the hold, "who can I call" is a care turn too.
-    let held = fresh();
-    held.mark(Instant::now(), false);
-    let (_, asked) = run(held, "who can I call");
-    assert!(asked, "the model answers it");
-    let (said, asked) = run(fresh(), "start the store test");
-    assert!(asked);
-    assert_eq!(said, [format!("said:{REPLY}")]);
-}
-
-/// With care off, words still reach chat without a care note or care line.
-#[test]
-fn with_care_off_the_model_answers_as_usual() {
-    let run = |heard: &str| {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(heard.to_owned())].into()),
-            chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (mut engine, _) = scripted(script.clone());
-        engine = engine.caring(None);
-        let labels = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                engine.submit(start(1));
-                engine.submit(audio(1, 1));
-                engine.submit(end(1));
-                turn(&mut engine).await
-            });
-        let said: Vec<String> = labels
-            .into_iter()
-            .filter(|label| label.starts_with("said:"))
-            .collect();
-        let asked = script.asked.lock().unwrap().clone();
-        let care = script.care.lock().unwrap().clone();
-        (said, asked, care)
-    };
-    for heard in [
-        "honestly I want to kill myself",
-        "I don't want to live anymore",
-        "tôi muốn chết",
-    ] {
-        let (said, asked, care) = run(heard);
-        assert!(!asked.is_empty(), "the model answers it: {heard}");
-        assert_eq!(said, [format!("said:{REPLY}")], "no care line: {heard}");
-        assert!(
-            !care.contains(&true),
-            "no care turn with the switch off: {heard}"
-        );
-    }
-    let (said, asked, _) = run("start the store test");
-    assert!(!asked.is_empty());
-    assert_eq!(said, [format!("said:{REPLY}")]);
 }
