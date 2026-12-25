@@ -17,7 +17,8 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
 if (process.env.ARM_IS_SHUT !== '1') {
-  const env = { ...process.env, ARM_IS_SHUT: '1', MASTRA_TELEMETRY_DISABLED: '1' }
+  // What it writes itself takes the machine's own clock, so the record's zone is given before node starts.
+  const env = { ...process.env, TZ: process.env.BENCH_ZONE ?? 'Asia/Ho_Chi_Minh', ARM_IS_SHUT: '1', MASTRA_TELEMETRY_DISABLED: '1' }
   const run = spawnSync('sandbox-exec', ['-f', process.env.SANDBOX, process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env })
   process.exit(run.status ?? 1)
 }
