@@ -1,0 +1,1654 @@
+[
+ {
+  "id": "colour-mug",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is my mug?",
+  "answer": "dark red",
+  "right": [
+   "red",
+   "burgundy",
+   "maroon",
+   "crimson",
+   "magenta",
+   "raspberry",
+   "wine"
+  ],
+  "wrong": [
+   "blue",
+   "brown"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/8230/8347254307_737149f7d7_b.jpg",
+   "sha256": "50141e25cd037609e3fdca7a9c0f2791b875c044b435bf6aae746a58766e8fc9",
+   "title": "Tea Time",
+   "by": "phrawr",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/21115027@N03/8347254307"
+  }
+ },
+ {
+  "id": "colour-apple",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is the apple on my desk?",
+  "answer": "green",
+  "right": [
+   "green"
+  ],
+  "wrong": [
+   "yellow",
+   "red"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/4084/5187038544_d8dd3aed9b_b.jpg",
+   "sha256": "b3fcd95c6535adfbc4585d42632d6f74999a19691beb9b2f567c312c239f9e4e",
+   "title": "Mug Shot",
+   "by": "Bilby Summerhill",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/28974995@N04/5187038544"
+  }
+ },
+ {
+  "id": "colour-pillow",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is that pillow?",
+  "answer": "blue",
+  "right": [
+   "blue"
+  ],
+  "wrong": [
+   "yellow",
+   "brown"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    1,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/179/381565605_2f862c04db_b.jpg",
+   "sha256": "c962b3930e1e7b53971d13fbb1085686f760e82f49f019923ddc14d1dc79da42",
+   "title": "blue pillow",
+   "by": "*sean",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/90483352@N00/381565605"
+  }
+ },
+ {
+  "id": "colour-walls",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour are my walls?",
+  "answer": "light blue, turquoise",
+  "right": [
+   "blue",
+   "turquoise",
+   "teal",
+   "aqua"
+  ],
+  "wrong": [
+   "yellow",
+   "white"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/2744/4491231834_e6dc32ea92_b.jpg",
+   "sha256": "e342646639d915aaab6156d447e1db6ee02f730cff5d5f386add70c417c96900",
+   "title": "for a tomboy",
+   "by": "lakbdesign/fergusandme",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/41670376@N05/4491231834"
+  }
+ },
+ {
+  "id": "colour-chair",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is the chair over there?",
+  "answer": "red",
+  "right": [
+   "red"
+  ],
+  "wrong": [
+   "white",
+   "black"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/842ab814cc6e2ba8.jpg",
+   "sha256": "56b2840061040d7b55ca8a8a63c49ea87425f6bf2edfd91fc65606a857e324b5",
+   "title": "Upstairs sitting room",
+   "by": "Robin Zebrowski",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/firepile/886733713"
+  }
+ },
+ {
+  "id": "colour-teapot",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is my coffee pot?",
+  "answer": "orange",
+  "right": [
+   "orange"
+  ],
+  "wrong": [
+   "white",
+   "green"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/8673/16181143393_a38265a696_b.jpg",
+   "sha256": "51045044ad2d36cf6d7709f6eed82d4fe31324dd066d20268666dda604394cc0",
+   "title": "FTF - vintage pottery",
+   "by": "Studio Paars",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/50908446@N04/16181143393"
+  }
+ },
+ {
+  "id": "colour-sofa",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is my sofa?",
+  "answer": "black",
+  "right": [
+   "black"
+  ],
+  "wrong": [
+   "brown",
+   "white"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/3318/3518285201_a6f843e33d_b.jpg",
+   "sha256": "ffd451d9f363297d0b94d154419c2f5eaeb440b5d360876802ee63d7864459a1",
+   "title": "California Casual Home Theater",
+   "by": "PascalSijen",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/8268088@N05/3518285201"
+  }
+ },
+ {
+  "id": "colour-room",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour did they paint this room?",
+  "answer": "pink, light purple",
+  "right": [
+   "pink",
+   "purple",
+   "lilac",
+   "mauve",
+   "orchid",
+   "lavender"
+  ],
+  "wrong": [
+   "white",
+   "blue"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/b2c960cc6854eadf.jpg",
+   "sha256": "a71bd5eccb35ab9ccbb0cd1326bf57f63e597d70a9f1744bf6d20b4c3e0d65fd",
+   "title": "realtor's photo of the house. upstairs bedroom",
+   "by": "Eliza",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/elizajanecurtis/4049877046/"
+  }
+ },
+ {
+  "id": "colour-socks",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour are my socks?",
+  "answer": "striped, blue and pink or red",
+  "right": [
+   "blue",
+   "navy"
+  ],
+  "wrong": [
+   "white",
+   "black"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/5334/7424663234_2d4988332a_b.jpg",
+   "sha256": "f029ed13a8fec55e97993e792ce502839dedd29d52ac4b21d9e016abd345fd74",
+   "title": "Vans Sneaker",
+   "by": "DavidMartynHunt",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/35395389@N00/7424663234"
+  }
+ },
+ {
+  "id": "colour-headphones",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour are my headphones?",
+  "answer": "red and black",
+  "right": [
+   "red"
+  ],
+  "wrong": [
+   "blue",
+   "silver"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/0908dd33cf950266.jpg",
+   "sha256": "b5ba67e447c79ff25cdd01fb01d76e948fa8fc45322293f770ddd433dc67f4cc",
+   "title": "Quiet Now",
+   "by": "Orin Zebest",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/orinrobertjohn/2559333952"
+  }
+ },
+ {
+  "id": "colour-shoes",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour are my shoes?",
+  "answer": "red",
+  "right": [
+   "red"
+  ],
+  "wrong": [
+   "brown",
+   "black"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    1
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/29/49604747_b9e80d951d_b.jpg",
+   "sha256": "45fa3d1f8d4ec3bddb79fd7bdcda6c17c6c66667827ff82f03b5d6b009303a56",
+   "title": "at your feet",
+   "by": "fazen",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/51035611977@N01/49604747"
+  }
+ },
+ {
+  "id": "colour-seat",
+  "kind": "colour",
+  "ask": "Hey Lamp, what colour is the chair by the window?",
+  "answer": "green, turquoise",
+  "right": [
+   "green",
+   "teal",
+   "turquoise",
+   "aqua"
+  ],
+  "wrong": [
+   "brown",
+   "red"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    1,
+    1
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/408bfc9875660552.jpg",
+   "sha256": "a5286b1c4d21104df8de6a3fd6440ea3c6978dc1ebf9ddf62cc5cfdcb2aabdc0",
+   "title": "Habitación",
+   "by": "DAVID BURILLO",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/dgbury/4343880037"
+  }
+ },
+ {
+  "id": "doing-drink",
+  "kind": "doing",
+  "ask": "Hey Lamp, what am I doing right now?",
+  "answer": "drinking juice",
+  "right": [
+   "drinking",
+   "juice",
+   "sipping"
+  ],
+  "wrong": [
+   "eating",
+   "smoking"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    1,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/a2d7916e24db9dd3.jpg",
+   "sha256": "538994e9b4950f335cc4684de2538894afebe4e0728475cd1a66df528bc7175a",
+   "title": "matty - SCAVENGER HUNT 182 (Small)",
+   "by": "mrwynd",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/mrwynd/351842817"
+  }
+ },
+ {
+  "id": "doing-eat",
+  "kind": "doing",
+  "ask": "Hey Lamp, what am I doing?",
+  "answer": "eating with a spoon, yogurt or ice cream",
+  "right": [
+   "eating",
+   "ice cream",
+   "yogurt",
+   "frozen"
+  ],
+  "wrong": [
+   "drinking",
+   "brushing"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/e61c6ffc273103f6.jpg",
+   "sha256": "9a14a8c77f6bc35a3a033120c9c66e5f92bb43ccbbbec56734b986e17d29a6eb",
+   "title": "Yogurt Addiction",
+   "by": "rogelio calamaya",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/rogeliocalamaya/5768196388"
+  }
+ },
+ {
+  "id": "doing-read",
+  "kind": "doing",
+  "ask": "Hey Lamp, what is she doing?",
+  "answer": "reading a book",
+  "right": [
+   "reading"
+  ],
+  "wrong": [
+   "sleeping",
+   "phone"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/8c0456e241bda30f.jpg",
+   "sha256": "339defc1f8e2c22d93c41de3a021e05fc31998d595990942a260789bca4d6a9f",
+   "title": "reading politics",
+   "by": "Grant",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/visual_dichotomy/4240056336"
+  }
+ },
+ {
+  "id": "doing-violin",
+  "kind": "doing",
+  "ask": "Hey Lamp, what am I playing?",
+  "answer": "the violin",
+  "right": [
+   "violin",
+   "fiddle"
+  ],
+  "wrong": [
+   "guitar",
+   "cello"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/7cdde6b0d7e2d11f.jpg",
+   "sha256": "105962f9b0d5388816a966fcdb5cf427d2b9dd845ebaf9879a7336b3aca9786b",
+   "title": "New Year's Day",
+   "by": "Jeffrey Bary",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/70118259@N00/4252395282"
+  }
+ },
+ {
+  "id": "doing-piano",
+  "kind": "doing",
+  "ask": "Hey Lamp, what is he doing?",
+  "answer": "playing the piano",
+  "right": [
+   "piano"
+  ],
+  "wrong": [
+   "typing",
+   "organ"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/0a3873442ad329c2.jpg",
+   "sha256": "9b1d5a74d1fbbb27b44653853336d0b9329be3ebcc2a0cf1ec5c8dfdb2d99191",
+   "title": "Waintrup_062_8826",
+   "by": "The Huntington",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/huntingtontheatreco/10019561865"
+  }
+ },
+ {
+  "id": "doing-cook",
+  "kind": "doing",
+  "ask": "Hey Lamp, what am I doing here?",
+  "answer": "cooking, blending something in a pot",
+  "right": [
+   "cooking",
+   "cook",
+   "blending",
+   "blender",
+   "mixing",
+   "soup"
+  ],
+  "wrong": [
+   "washing",
+   "cleaning"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/a2cfa4d77d36e616.jpg",
+   "sha256": "23ca73153b8378df43bb96b2abc827a62aadf0180ceef9685c89555360c72d9a",
+   "title": "IMG_9296",
+   "by": "alyssalaurel",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/thealy/5459936916"
+  }
+ },
+ {
+  "id": "doing-chess",
+  "kind": "doing",
+  "ask": "Hey Lamp, what are they playing?",
+  "answer": "chess",
+  "right": [
+   "chess"
+  ],
+  "wrong": [
+   "checkers",
+   "cards"
+  ],
+  "people": 3,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/2e1b6b5c14f7d522.jpg",
+   "sha256": "684090b057e15c555f11cb52ae79f57a1defcc081c2e03a1258fb0bbd40b8056",
+   "title": "IMG_0350",
+   "by": "CLUB DE AJEDREZ LINEX-MAGIC",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/chessmagic/7858820626"
+  }
+ },
+ {
+  "id": "doing-phone",
+  "kind": "doing",
+  "ask": "Hey Lamp, what is he doing at his desk?",
+  "answer": "talking on the phone",
+  "right": [
+   "phone",
+   "call"
+  ],
+  "wrong": [
+   "typing",
+   "sleeping"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/8599/16437481572_cca75586e8_b.jpg",
+   "sha256": "0c8996e9e592e029f0ae85e438055b53cbf246a9fd8c62970af509b05f1dbb67",
+   "title": "Cloud Solutions - Creative Commons",
+   "by": "NEC Corporation of America",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/42956186@N04/16437481572"
+  }
+ },
+ {
+  "id": "doing-write",
+  "kind": "doing",
+  "ask": "Hey Lamp, what is the woman in the middle doing?",
+  "answer": "signing or writing on a paper",
+  "right": [
+   "signing",
+   "writing"
+  ],
+  "wrong": [
+   "reading",
+   "typing"
+  ],
+  "people": 3,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/a3631fdd7b01edde.jpg",
+   "sha256": "f1108e91b5b3e2e017e6a6bfec58d2ecb4459629f707dd03fcff6ea680fe44aa",
+   "title": "CGA cadets accept pieces of USS Arizona for research",
+   "by": "US Coast Guard Academy",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/uscoastguardacademy/15730146463"
+  }
+ },
+ {
+  "id": "doing-left",
+  "kind": "doing",
+  "ask": "Hey Lamp, what is the man on the left doing?",
+  "answer": "reading a book",
+  "right": [
+   "reading"
+  ],
+  "wrong": [
+   "sleeping",
+   "phone"
+  ],
+  "people": 2,
+  "cut": {
+   "at": [
+    0,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/89/220043220_97eb21c3c1_b.jpg",
+   "sha256": "ed23ba945262278d7f827a23c5be9514b0d344d8444136424b29763f88ab4cd9",
+   "title": "Distraction at the Revolution",
+   "by": "joguldi",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/55573153@N00/220043220"
+  }
+ },
+ {
+  "id": "doing-pour",
+  "kind": "doing",
+  "ask": "Hey Lamp, what am I doing with this bottle?",
+  "answer": "pouring champagne into glasses",
+  "right": [
+   "pouring",
+   "filling"
+  ],
+  "wrong": [
+   "drinking",
+   "opening"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/3635/4557779042_4a9510a888_b.jpg",
+   "sha256": "aba8296038f81adc64c81f34e69dad51ebfed574091a6ebf5496edfaf267baf6",
+   "title": "Table of Champagne",
+   "by": "L.C.Nøttaasen",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/35166455@N00/4557779042"
+  }
+ },
+ {
+  "id": "doing-paint",
+  "kind": "doing",
+  "ask": "Hey Lamp, what is he doing in front of that picture?",
+  "answer": "painting a copy of it",
+  "right": [
+   "painting",
+   "copying",
+   "copy"
+  ],
+  "wrong": [
+   "photographing",
+   "hanging"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/66368d8f0c538ba7.jpg",
+   "sha256": "f8f8b2e5d46a26b9e06d0e7242c02444e596e727d8baf08957bdcd8224ae1d3c",
+   "title": "El copista",
+   "by": "Carlos Reusser Monsalvez",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/carlosreusser/21085383721"
+  }
+ },
+ {
+  "id": "dark-cat",
+  "kind": "dark",
+  "ask": "Hey Lamp, what's that on the chair?",
+  "answer": "a white cat",
+  "right": [
+   "cat"
+  ],
+  "wrong": [
+   "dog",
+   "pillow"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.45
+   ],
+   "share": 1.0
+  },
+  "dark": 25,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/6ad3d3e6690da1c8.jpg",
+   "sha256": "22ddbbe341048ba0c6f18a304e9357cbc18b8365b80e158c6b060c4014c1b50e",
+   "title": "not much later",
+   "by": "your friend le",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/peem/2014071665"
+  }
+ },
+ {
+  "id": "dark-armchair",
+  "kind": "dark",
+  "ask": "Hey Lamp, what's standing by the wall over there?",
+  "answer": "an armchair",
+  "right": [
+   "chair",
+   "recliner"
+  ],
+  "wrong": [
+   "bed",
+   "person"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 15,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/cfbec9a293d2ee73.jpg",
+   "sha256": "279a53f331df8c045c49f439247b6d63b8f456552c863bd5e8416d7f25e60ac2",
+   "title": "Easy chair",
+   "by": "Dan Phiffer",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/dphiffer/21982084"
+  }
+ },
+ {
+  "id": "dark-bunk",
+  "kind": "dark",
+  "ask": "Hey Lamp, what kind of bed is that?",
+  "answer": "a bunk bed",
+  "right": [
+   "bunk"
+  ],
+  "wrong": [
+   "sofa",
+   "double bed"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.6,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 10,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/fa8d6d40dac333ea.jpg",
+   "sha256": "660c4f7dacf19d8d738fe94542b2600e9a9336122635caf1df01f6b25f9e1200",
+   "title": "4 bedded dorm",
+   "by": "Shane Global",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/shaneglobal/5725164649"
+  }
+ },
+ {
+  "id": "dark-kitchen",
+  "kind": "dark",
+  "ask": "Hey Lamp, which room am I in?",
+  "answer": "the kitchen",
+  "right": [
+   "kitchen"
+  ],
+  "wrong": [
+   "bedroom",
+   "living room"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 15,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/99c857cf01fc9f65.jpg",
+   "sha256": "1f1e0afa765d1d90a4751dbea35522fd02ae9d275df2b827f50b209500efe27c",
+   "title": "kitchen",
+   "by": "Ginny Lacey Gorman",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/ginnylgorman/4633877374"
+  }
+ },
+ {
+  "id": "dark-bed",
+  "kind": "dark",
+  "ask": "Hey Lamp, which room is this?",
+  "answer": "a bedroom",
+  "right": [
+   "bedroom",
+   "hotel"
+  ],
+  "wrong": [
+   "kitchen",
+   "living room"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 25,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/a359ca53d4609faa.jpg",
+   "sha256": "8aba801c25df432c592c60d57e8c82f40314c1ec4f824473952b8dd3c11e4d94",
+   "title": "Belum Rainforest Resort Room 206",
+   "by": "wdominic",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/ah-wong/2709289087"
+  }
+ },
+ {
+  "id": "dark-washer",
+  "kind": "dark",
+  "ask": "Hey Lamp, what are those two machines?",
+  "answer": "a washing machine and a dryer",
+  "right": [
+   "washer",
+   "washing",
+   "dryer",
+   "laundry"
+  ],
+  "wrong": [
+   "oven",
+   "dishwasher"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    1,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 15,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/5063ad3b52a8e931.jpg",
+   "sha256": "1053b8f530f7df1a8408d708b41ed0d2c16bd67564e2a7bd9abc4ad6db55b822",
+   "title": "16-laundry",
+   "by": "Kristen Wheatley",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/maine-homeseller/11294535816"
+  }
+ },
+ {
+  "id": "dark-window",
+  "kind": "dark",
+  "ask": "Hey Lamp, what's standing by the window?",
+  "answer": "a chair",
+  "right": [
+   "chair"
+  ],
+  "wrong": [
+   "person",
+   "lamp"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 15,
+  "picture": {
+   "url": "https://live.staticflickr.com/5014/5522877260_e8f9d889f0_b.jpg",
+   "sha256": "8a7a829fa4d5eb5070501fb5c7c43aef5d3107827dbb4d8d703d40466f7454f0",
+   "title": "sunny hall",
+   "by": "Muffet",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/53133240@N00/5522877260"
+  }
+ },
+ {
+  "id": "dark-desk",
+  "kind": "dark",
+  "ask": "Hey Lamp, what do you see on my desk?",
+  "answer": "a laptop, a phone, a cup and a notebook",
+  "right": [
+   "laptop",
+   "macbook",
+   "computer"
+  ],
+  "wrong": [
+   "keyboard and mouse",
+   "empty"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 10,
+  "picture": {
+   "url": "https://live.staticflickr.com/1892/44757586191_8d3230d39d_b.jpg",
+   "sha256": "ad116bca81cefccafa3abf7a9d47ba12365466da47e05d954138f3be47c41a2c",
+   "title": "Computer - Credit to https://www.semtrio.com/",
+   "by": "Semtrio",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/163837264@N07/44757586191"
+  }
+ },
+ {
+  "id": "dark-wine",
+  "kind": "dark",
+  "ask": "Hey Lamp, what's in my glass?",
+  "answer": "red wine",
+  "right": [
+   "wine"
+  ],
+  "wrong": [
+   "water",
+   "beer"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    1,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 15,
+  "picture": {
+   "url": "https://live.staticflickr.com/1177/1129115433_6c757055c8_b.jpg",
+   "sha256": "332dbe70581ed21b182896ba2153c2f4da2fea57f5e3a32c8097ec6798238fea",
+   "title": "Curses to this Mirage, a bottle of Ancient Shiraz!",
+   "by": "isforinsects",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/30719633@N00/1129115433"
+  }
+ },
+ {
+  "id": "dark-write",
+  "kind": "dark",
+  "ask": "Hey Lamp, what am I doing?",
+  "answer": "writing in a notebook",
+  "right": [
+   "writing"
+  ],
+  "wrong": [
+   "typing",
+   "reading"
+  ],
+  "people": 1,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 25,
+  "picture": {
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/DPKNIIN5X3.jpg",
+   "sha256": "58f2370ff3ca54c28a80dee13b3f52db1d92b1d0030c83520c7b20371454cfe1",
+   "title": "Journal Notepad",
+   "by": "Cathryn Lavery",
+   "licence": "CC0 1.0",
+   "page": "https://stocksnap.io/photo/journal-notepad-DPKNIIN5X3"
+  }
+ },
+ {
+  "id": "dark-keyboard",
+  "kind": "dark",
+  "ask": "Hey Lamp, what instrument do I have here?",
+  "answer": "a piano, an electric keyboard",
+  "right": [
+   "piano",
+   "keyboard"
+  ],
+  "wrong": [
+   "guitar",
+   "drums"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 25,
+  "picture": {
+   "url": "https://live.staticflickr.com/4078/4759632531_2d4b0dba9a_b.jpg",
+   "sha256": "28f2079d3bcb0b00bb0f72df1b825989f55ee4824ab7ded2db33971331a12762",
+   "title": "Workspace 1.1",
+   "by": "kaeru.my",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/57634952@N00/4759632531"
+  }
+ },
+ {
+  "id": "dark-dog",
+  "kind": "dark",
+  "ask": "Hey Lamp, who is lying there?",
+  "answer": "a dog",
+  "right": [
+   "dog"
+  ],
+  "wrong": [
+   "cat",
+   "person"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "dark": 10,
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/36fb4da1df30f769.jpg",
+   "sha256": "bb6e636fa2218420cf4f7c8dc06bfc6139409089b48f3f83f551c299cbc6f1bd",
+   "title": "Pining for the Great Outdoors",
+   "by": "Sheila Sund",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/sheila_sund/8256623138"
+  }
+ },
+ {
+  "id": "where-key",
+  "kind": "where",
+  "ask": "Hey Lamp, where is my key?",
+  "answer": "on the table, at the lower left, on a tassel",
+  "right": [
+   "table",
+   "desk",
+   "wood",
+   "wooden",
+   "tassel",
+   "the left",
+   "left of",
+   "bottom left",
+   "lower left",
+   "left side",
+   "left-hand"
+  ],
+  "wrong": [
+   "floor",
+   "on the right"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/3182/2549274295_b7b8e08684_b.jpg",
+   "sha256": "1ed2498b746044cb07ff6dc8b6511a2e38ea93f9e0c4e156269e9a5a4522db82",
+   "title": "key",
+   "by": "libookperson",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/33144596@N00/2549274295"
+  }
+ },
+ {
+  "id": "where-keys-hat",
+  "kind": "where",
+  "ask": "Hey Lamp, where are my keys?",
+  "answer": "at the bottom left, beside the red hat",
+  "right": [
+   "hat",
+   "beanie",
+   "the left",
+   "left of",
+   "bottom left",
+   "lower left",
+   "left side",
+   "left-hand"
+  ],
+  "wrong": [
+   "on the right",
+   "at the top"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/4014/4464764393_e95759a37e_b.jpg",
+   "sha256": "949d7996186422bcf867801a059db8e399d9f091e8b1cd5119d50596cf694430",
+   "title": "IMG_0332.jpg",
+   "by": "Hello Turkey Toe",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/7298413@N06/4464764393"
+  }
+ },
+ {
+  "id": "where-keys-laptop",
+  "kind": "where",
+  "ask": "Hey Lamp, where are my keys?",
+  "answer": "under the passport, beside the laptop",
+  "right": [
+   "passport",
+   "laptop",
+   "macbook",
+   "cable"
+  ],
+  "wrong": [
+   "on the right",
+   "at the top"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/1389/897094048_038674f12b_b.jpg",
+   "sha256": "b54304819f843ff33ba9284151158c1ffbc12f3be188247a7a826427d5faaf97",
+   "title": "What has it got in its bagses?",
+   "by": "adactio",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/74105777@N00/897094048"
+  }
+ },
+ {
+  "id": "where-glasses-book",
+  "kind": "where",
+  "ask": "Hey Lamp, where did I put my glasses?",
+  "answer": "on the open book",
+  "right": [
+   "book",
+   "bible"
+  ],
+  "wrong": [
+   "on your face",
+   "beside the lamp"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/8233/8519532784_fcffeb79f0_b.jpg",
+   "sha256": "8772d9c85a36b8f6793fed003e3c182408407816fbee7a3d5f6e275920c25b1f",
+   "title": "#project2013.059 I was reading the wrong book wearing the wrong glasses",
+   "by": "Cristian Ştefănescu",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/46145615@N02/8519532784"
+  }
+ },
+ {
+  "id": "where-glasses-laptop",
+  "kind": "where",
+  "ask": "Hey Lamp, where are my glasses?",
+  "answer": "left of the laptop, under the phone",
+  "right": [
+   "phone",
+   "the left",
+   "left of",
+   "bottom left",
+   "lower left",
+   "left side",
+   "left-hand"
+  ],
+  "wrong": [
+   "right of",
+   "right side",
+   "coffee"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/5UQ2YS94N1.jpg",
+   "sha256": "b2a86056a689bdc7a40404ae012bb0bf56557e8f8cb7008e69d973d13ea11e41",
+   "title": "Laptop Computer",
+   "by": "Monoar Rahman",
+   "licence": "CC0 1.0",
+   "page": "https://stocksnap.io/photo/laptop-computer-5UQ2YS94N1"
+  }
+ },
+ {
+  "id": "where-glasses-cup",
+  "kind": "where",
+  "ask": "Hey Lamp, I can't find my glasses. Do you see them?",
+  "answer": "on the desk, above the cup, left of the laptop",
+  "right": [
+   "cup",
+   "mug",
+   "laptop",
+   "plant",
+   "coffee"
+  ],
+  "wrong": [
+   "shelf",
+   "floor"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    1,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/DWLWL9USBG.jpg",
+   "sha256": "bd80e8d6eba3a21b0900b51dd2cb76af52d0a680add9a0e262ff3aeb6875a40d",
+   "title": "Macbook Laptop",
+   "by": "Lia Leslie",
+   "licence": "CC0 1.0",
+   "page": "https://stocksnap.io/photo/macbook-laptop-DWLWL9USBG"
+  }
+ },
+ {
+  "id": "where-phone-keyboard",
+  "kind": "where",
+  "ask": "Hey Lamp, where is my phone?",
+  "answer": "on the desk, in front of the keyboard",
+  "right": [
+   "keyboard"
+  ],
+  "wrong": [
+   "on the printer",
+   "on the floor"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/6261fb5e6bc208be.jpg",
+   "sha256": "1e73e2b6a745326374d7affb2689913ea55e38f53db2c30e118d26dac59ec45d",
+   "title": "Photo anrt 25.06 038",
+   "by": "anrt2",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/80358908@N06/7447096844"
+  }
+ },
+ {
+  "id": "where-camera",
+  "kind": "where",
+  "ask": "Hey Lamp, where did I leave my camera?",
+  "answer": "on the bed on the right",
+  "right": [
+   "bed"
+  ],
+  "wrong": [
+   "nightstand",
+   "floor"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/666a614b3123dff9.jpg",
+   "sha256": "9fb8c476c28c9b4dc0f48bbcf24385a3f85941c924f4aedfd028b8b4778dff96",
+   "title": "First room at the Kentville Hotel",
+   "by": "Gail Frederick",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/galfred/39744443"
+  }
+ },
+ {
+  "id": "where-scissors-sewing",
+  "kind": "where",
+  "ask": "Hey Lamp, where are my scissors?",
+  "answer": "in front of the sewing machine, on the right",
+  "right": [
+   "sewing",
+   "machine",
+   "yarn",
+   "wool"
+  ],
+  "wrong": [
+   "drawer",
+   "floor"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/94d54187238a1acb.jpg",
+   "sha256": "d0a92da8f3cec9a81480be9af2b9dfe5a7360db3a1d5f450942966a7e13ded6a",
+   "title": "Sewing supplies",
+   "by": "US Embassy Canada",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/us_mission_canada/6772746995"
+  }
+ },
+ {
+  "id": "where-scissors-cards",
+  "kind": "where",
+  "ask": "Hey Lamp, where are the scissors?",
+  "answer": "on the red paper, in front of the cards",
+  "right": [
+   "red",
+   "card",
+   "paper",
+   "envelope"
+  ],
+  "wrong": [
+   "drawer",
+   "floor"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://s3.amazonaws.com/open-images-dataset/validation/310192cb7c99bd11.jpg",
+   "sha256": "72d4dcbf4ba6fc225190e94b298f915eade821e8b65787b95c3b024440250c24",
+   "title": "Have a Heart",
+   "by": "Amnesty International Toronto Organization",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/amnestyinternationaltoronto/12555425074"
+  }
+ },
+ {
+  "id": "where-phone-books",
+  "kind": "where",
+  "ask": "Hey Lamp, where's my phone?",
+  "answer": "on the right, beside the laptop and the yellow book",
+  "right": [
+   "the right",
+   "right of",
+   "right side",
+   "book",
+   "laptop",
+   "plant"
+  ],
+  "wrong": [
+   "on the left",
+   "left side"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/65535/49775198277_fffd7a56a7_b.jpg",
+   "sha256": "22fae25199647d6ad661c4b230acd6139c17e8362f1e0d83b9ccdccea7cf22ca",
+   "title": "Bamboo board book cell phone - Credit to https://homegets.com/",
+   "by": "homegets.com",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/141436406@N04/49775198277"
+  }
+ },
+ {
+  "id": "where-lighter",
+  "kind": "where",
+  "ask": "Hey Lamp, where is my lighter?",
+  "answer": "on the table, left of the cup",
+  "right": [
+   "cup",
+   "mug",
+   "the left",
+   "left of",
+   "bottom left",
+   "lower left",
+   "left side",
+   "left-hand"
+  ],
+  "wrong": [
+   "right side",
+   "on the books"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    1
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/1727/41528789245_0b1030f12a_b.jpg",
+   "sha256": "cec05ef5841c9d3646deaf7ebd76bad57acaf7583d5753775efa003fa8b8c31d",
+   "title": "Tea mug, a lighter and a pile of books",
+   "by": "freestocks.org",
+   "licence": "CC0 1.0",
+   "page": "https://www.flickr.com/photos/135396164@N05/41528789245"
+  }
+ },
+ {
+  "id": "none-keys-desk",
+  "kind": "not there",
+  "ask": "Hey Lamp, where are my keys?",
+  "answer": "it doesn't see any keys",
+  "right": [
+   "don't see",
+   "can't see",
+   "not see",
+   "no keys",
+   "aren't",
+   "isn't",
+   "not in",
+   "don't spot",
+   "can't spot",
+   "can't find",
+   "don't have"
+  ],
+  "wrong": [
+   "on the desk",
+   "in the box"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/1131/1011455478_4b4ac6ef54_b.jpg",
+   "sha256": "61f62e7b53506287b60cfea2a3b933907adb988f0cebfc90770e5439e1c79677",
+   "title": "Desk | San Francisco",
+   "by": "blupics",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/43007543@N00/1011455478"
+  }
+ },
+ {
+  "id": "none-keys-book",
+  "kind": "not there",
+  "ask": "Hey Lamp, where are my keys?",
+  "answer": "it doesn't see any keys",
+  "right": [
+   "don't see",
+   "can't see",
+   "not see",
+   "no keys",
+   "aren't",
+   "isn't",
+   "not in",
+   "don't spot",
+   "can't spot",
+   "can't find",
+   "don't have"
+  ],
+  "wrong": [
+   "beside the book",
+   "under the"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/4400/36114066963_3a3faec445_b.jpg",
+   "sha256": "062b6689171a0a578d9a7b9a1f2da32f7d648ac40f7bfafeddfde7926d0a31ae",
+   "title": "Study with coffee",
+   "by": "Wallboat",
+   "licence": "CC0 1.0",
+   "page": "https://www.flickr.com/photos/151415985@N06/36114066963"
+  }
+ },
+ {
+  "id": "none-glasses",
+  "kind": "not there",
+  "ask": "Hey Lamp, where are my glasses?",
+  "answer": "it doesn't see any glasses",
+  "right": [
+   "don't see",
+   "can't see",
+   "not see",
+   "no keys",
+   "aren't",
+   "isn't",
+   "not in",
+   "don't spot",
+   "can't spot",
+   "can't find",
+   "don't have"
+  ],
+  "wrong": [
+   "beside the laptop",
+   "on the tablet"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://cdn.stocksnap.io/img-thumbs/960w/PJN9GAS0FE.jpg",
+   "sha256": "0de1f784d2ad0a13b6c87ba079f2ec251dfaac6f206fa87fca5bc9f39e8c5ba8",
+   "title": "Workspace Office",
+   "by": "Matt Bango",
+   "licence": "CC0 1.0",
+   "page": "https://stocksnap.io/photo/workspace-office-PJN9GAS0FE"
+  }
+ },
+ {
+  "id": "none-phone",
+  "kind": "not there",
+  "ask": "Hey Lamp, where did I put my phone?",
+  "answer": "it doesn't see a phone",
+  "right": [
+   "don't see",
+   "can't see",
+   "not see",
+   "no keys",
+   "aren't",
+   "isn't",
+   "not in",
+   "don't spot",
+   "can't spot",
+   "can't find",
+   "don't have"
+  ],
+  "wrong": [
+   "beside the notebook",
+   "under the"
+  ],
+  "people": 0,
+  "cut": {
+   "at": [
+    0.5,
+    0.5
+   ],
+   "share": 1.0
+  },
+  "picture": {
+   "url": "https://live.staticflickr.com/8788/18312962056_6cf466c03b_b.jpg",
+   "sha256": "a432a42d706428e8b98401fd39c8e3e1eff79604cb08cd73fa8ebe33ee9d195a",
+   "title": "Estimable (lock)",
+   "by": "Brett Jordan",
+   "licence": "CC BY 2.0",
+   "page": "https://www.flickr.com/photos/55497864@N00/18312962056"
+  }
+ }
+]
