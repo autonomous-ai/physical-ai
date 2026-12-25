@@ -325,7 +325,108 @@ def stops(draw):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
+# The programs that hold what the lamp knows and says: killed at once, as by a fault that takes the brain with it.
+BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
+
+
+def timers_restarted(draw):
+    """Six timers, and twice the schedule and the mind are killed and started again: once while all of them run, once just as one falls due."""
+    things = draw.sample(THINGS, 6)
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 14.0
+    for thing in things:
+        seconds = draw.choice((50, 60))
+        events.append((now, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
+        turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": {"schedule/next": 2, "mind/decision": 2}})
+        now += draw.choice((7, 8))
+    due = sorted(case["set_s"] + case["seconds"] for case in cases)
+    for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 1))):
+        events += [(when, f"restart {program}") for program in ("pai-schedule", "pai-mind")]
+    events.append((due[-1] + 25, "end"))
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"}
+           for thing in things]
+    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+def forgets_restarted(draw):
+    """The seven kinds of forgets, and then the brain is killed and started again before it is asked what it still has."""
+    events, turns, cases, page = forgets_more(draw)
+    (asked, question), (end, _) = events[-2:]
+    events[-2:] = [(asked, f"restart {program}") for program in BRAIN] + [(asked + 12, question), (end + 14, "end")]
+    return events, turns, [{**case, "restarted": {"mind/decision": 1, "thought/step": 1, "memory/today": 1, "world/state": 1}} for case in cases], page
+
+
+def gate(draw):
+    """What the ten mutes don't show: five mutes in which `pai-gate` is killed and started again, and five long answers ended by the button."""
+    kinds = ["restart"] * 5 + ["button"] * 5
+    draw.shuffle(kinds)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 12.0
+    for kind in kinds:
+        if kind == "restart":
+            span = draw.choice((6, 7, 8))
+            events += [(now, "mute"), (now + draw.choice((1, 1.5, 2)), "restart pai-gate"), (now + span, "unmute")]
+            cases.append({"mute_s": now, "until_s": now + span, "when": "the gate starts again in it"})
+            now += span + draw.choice((5, 6))
+        else:
+            after = draw.choice((4, 5.5, 7, 9))
+            events += [(now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."), (now + after, "press")]
+            cases.append({"press_s": now + after, "after_s": after})
+            now += after + draw.choice((12, 13))
+    events.append((now, "end"))
+    return events, [{"when": "tell me about", "again": True, "first_ms": 600, "every_ms": 30, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+def arrivals(draw):
+    """One person the eyes know, and who else comes by. They walk in; they are out of view for some seconds, each time found again under
+    the eyes' next number; somebody else looks in; both are lost in one look, as when the head turns, and both found under new numbers;
+    three times the detector takes something small for a face; and they are away for good and come back."""
+    def comes():
+        return draw.choice(("arrive", "arrive left there", "arrive right there"))
+    events = [(4, "known p-00000000000000a1"), (5, comes()), (8, "sit")]
+    cases, now = [{"arrival": 1, "what": "walks in"}], 8.0
+    rounds, arrival, others, blurs = ["lost", "lost", "other", "both", "blur", "away"], 1, 0, 0
+    draw.shuffle(rounds)
+    # Somebody who comes within a minute of the other one's going may be that one again, and is told as nobody new. So first comes first.
+    other, both = sorted((rounds.index("other"), rounds.index("both")))
+    rounds[other], rounds[both] = "other", "both"
+    for what in rounds:
+        now += draw.choice((10, 13, 16))
+        if what == "other":
+            stays = draw.choice((12, 16, 20))
+            events += [(now, "another arrives"), (now + stays, "another leaves"), (now + stays, "another new")]
+            cases.append({"other": others, "what": "somebody else", "stays_s": stays})
+            others, now = others + 1, now + stays
+        elif what == "blur":
+            for _ in range(3):
+                stays = draw.choice((1, 2, 4))
+                events += [(now, "blur"), (now + stays, "blur over")]
+                now, blurs = now + stays + draw.choice((3, 5)), blurs + 1
+            cases.append({"what": "nobody there", "blurs": blurs})
+        elif what == "both":
+            gone = draw.choice((3, 5, 8, 12))
+            events += [(now, "another arrives"), (now + 10, "leave"), (now + 10, "another leaves"), (now + 10 + gone, "face new"),
+                       (now + 10 + gone, "another new"), (now + 10 + gone, comes()), (now + 10 + gone, "another arrives"),
+                       (now + 22 + gone, "another leaves"), (now + 22 + gone, "another new")]
+            arrival, others, now = arrival + 1, others + 2, now + 22 + gone
+            cases.append({"arrival": arrival, "what": "both lost and found", "gone_s": gone})
+        else:
+            arrival += 1
+            gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
+            # The eyes know a face some looks after it is there, not with the first one.
+            events += [(now, "leave"), (now, "known nobody"), (now + gone, "face new"), (now + gone, comes()),
+                       (now + gone + draw.choice((1, 2, 3)), "known p-00000000000000a1")]
+            cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
+            now += gone
+    events.append((now + 14, "end"))
+    return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops}
 
 
