@@ -3159,9 +3159,22 @@ fn a_note_goes_to_the_mind_by_a_private_ask() {
     let none = MindHearRequest {
         words: String::new(),
         again: true,
+        ..ask.clone()
+    };
+    assert_eq!((none.check(), none.none_heard), (Ok(()), false));
+    // Or was made, and there were none: said of nothing else.
+    let none_heard = |ask: MindHearRequest| MindHearRequest {
+        none_heard: true,
         ..ask
     };
-    assert_eq!(none.check(), Ok(()));
+    assert_eq!(none_heard(none.clone()).check(), Ok(()));
+    let words = "And tomorrow?".to_owned();
+    assert!(
+        none_heard(MindHearRequest { words, ..none })
+            .check()
+            .is_err()
+    );
+    assert!(none_heard(ask).check().is_err());
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
 }

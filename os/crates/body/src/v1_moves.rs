@@ -137,18 +137,23 @@ mod tests {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/recordings")
     }
 
+    /// The names an act still plays as recorded: the others' acts are drawn as poses since.
+    fn kept() -> Vec<&'static str> {
+        let names = NAMES.iter().map(|(name, _)| *name);
+        names.filter(|name| recording(name).is_some()).collect()
+    }
+
     fn recording(name: &str) -> Option<Recording> {
         let text = std::fs::read_to_string(recordings().join(format!("{name}.json"))).ok()?;
         Some(serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}")))
     }
 
-    /// Writes each recording's file from what the lamp plays by its name:
+    /// Writes again each recording's file there is, from what the lamp plays by its name:
     /// `cargo test -p pai-body --lib write_the_recordings -- --ignored`.
     #[test]
     #[ignore = "writes os/acts/recordings"]
     fn write_the_recordings() {
-        std::fs::create_dir_all(recordings()).unwrap();
-        for (name, _) in NAMES {
+        for name in kept() {
             let clip = played(name, None).unwrap();
             let rows: Vec<_> = clip
                 .frames
@@ -164,13 +169,13 @@ mod tests {
         }
     }
 
-    /// Each of the 28 is a file that holds, frame by frame, what the lamp plays by its name, and there
-    /// is no other. Each has an act that plays it and says in one line of its own what it shows.
+    /// Each file holds, frame by frame, what the lamp plays by its name, and none is of another name.
+    /// Each has an act that plays it and says in one line of its own what it shows.
     #[test]
     fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
         let mut lines = std::collections::BTreeSet::new();
-        for (name, _) in NAMES {
-            let file = recording(name).unwrap_or_else(|| panic!("{name}: no file"));
+        for name in kept() {
+            let file = recording(name).unwrap();
             let clip = played(name, None).unwrap();
             assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
             assert_eq!(file.frames, clip.frames, "{name}");
@@ -186,12 +191,12 @@ mod tests {
         }
         assert_eq!(
             std::fs::read_dir(recordings()).unwrap().count(),
-            NAMES.len()
+            kept().len()
         );
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
-    /// the mood socket's stricter check takes three of them.
+    /// the mood socket's stricter check takes two of them.
     #[test]
     fn the_body_takes_every_recording_sent_to_it_as_positions() {
         let as_sent = |name: &str| {
@@ -207,13 +212,13 @@ mod tests {
         let straight = pai_msgs::DrawnPath::Straight;
         let mut sent = crate::moves::Sent::within(250);
         let mut strict = 0;
-        for (name, _) in NAMES {
+        for name in kept() {
             let clip = sent.keep_positions(as_sent(name), straight, false).unwrap();
             assert_eq!(clip.path(), straight, "{name}");
             assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
             strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
         }
-        assert_eq!(strict, 3);
+        assert_eq!(strict, 2);
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;

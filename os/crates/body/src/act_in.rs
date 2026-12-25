@@ -8,18 +8,47 @@
 
 use pai_bus::{Bus, Message};
 use pai_msgs::ActNow;
+use std::io;
 use std::time::{Duration, Instant};
 
 /// One file read ten times a second at most, as `crate::presence_in`.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
+/// Whether `act/now`, as `read` gives it, is of a `pai-act` that runs; else why it isn't. The time is
+/// read after the message: one said in between isn't from the future.
+fn found(
+    read: impl FnOnce() -> io::Result<Option<Message>>,
+    now_us: impl FnOnce() -> u64,
+    scene: Option<&Bus>,
+) -> Result<(), String> {
+    let mut message = read()
+        .map_err(|error| format!("act/now not read: {error}"))?
+        .ok_or("no act/now")?;
+    let mut now_us = now_us();
+    if let Some(scene) = scene
+        && message.header.clock.is_some()
+        && message.header.clock.as_deref() == scene.this_boot()
+    {
+        let now = scene.now();
+        message.expired = message.header.expired_by(&now);
+        now_us = now.monotonic_us;
+    }
+    fresh(&message, now_us)
+}
+
 /// Whether `message`, read at `now_us` (this boot's monotonic clock), is of a
-/// `pai-act` that runs.
-fn fresh(message: &Message, now_us: u64) -> bool {
-    !message.expired
-        && now_us
-            .checked_sub(message.header.at_us)
-            .is_some_and(|age| age <= ActNow::LASTS.as_micros() as u64)
+/// `pai-act` that runs; else why it isn't.
+fn fresh(message: &Message, now_us: u64) -> Result<(), String> {
+    let at_us = message.header.at_us;
+    let age = now_us.checked_sub(at_us);
+    if !message.expired && age.is_some_and(|age| age <= ActNow::LASTS.as_micros() as u64) {
+        return Ok(());
+    }
+    let expired = if message.expired { ", expired" } else { "" };
+    Err(match age {
+        Some(age) => format!("act/now {} ms old{expired}", age / 1_000),
+        None => format!("act/now {} us ahead{expired}", at_us - now_us),
+    })
 }
 
 /// The body's end of `act/now`.
@@ -29,6 +58,8 @@ pub struct ActIn {
     scene: Option<Bus>,
     looked: Option<Instant>,
     gone: bool,
+    /// Why, as last read.
+    why: String,
     /// It was there when [`Self::left`] last looked.
     there: bool,
 }
@@ -40,6 +71,7 @@ impl ActIn {
             scene,
             looked: None,
             gone: true,
+            why: String::new(),
             there: false,
         }
     }
@@ -50,20 +82,20 @@ impl ActIn {
         let now = Instant::now();
         if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
             self.looked = Some(now);
-            let mut now_us = pai_ipc::monotonic_us();
-            let mut said = self.bus.latest(ActNow::TOPIC).ok().flatten();
-            if let Some(scene) = &self.scene
-                && let Some(message) = said.as_mut()
-                && message.header.clock.is_some()
-                && message.header.clock.as_deref() == scene.this_boot()
-            {
-                let now = scene.now();
-                message.expired = message.header.expired_by(&now);
-                now_us = now.monotonic_us;
-            }
-            self.gone = !said.is_some_and(|message| fresh(&message, now_us));
+            let found = found(
+                || self.bus.latest(ActNow::TOPIC),
+                pai_ipc::monotonic_us,
+                self.scene.as_ref(),
+            );
+            self.gone = found.is_err();
+            self.why = found.err().unwrap_or_default();
         }
         self.gone
+    }
+
+    /// Why it is gone, as last read: empty while it is there.
+    pub fn why(&self) -> &str {
+        &self.why
     }
 
     /// Whether `pai-act` went since the last look: it was there, and is gone.
@@ -94,9 +126,34 @@ mod tests {
         assert!(!ActIn::on(bus.clone(), None).gone());
         let message = bus.latest(ActNow::TOPIC).unwrap().unwrap();
         let lasts = ActNow::LASTS.as_micros() as u64;
-        assert!(fresh(&message, at + lasts));
-        assert!(!fresh(&message, at + lasts + 1));
-        assert!(!fresh(&message, at - 1), "from the future");
+        assert_eq!(fresh(&message, at + lasts), Ok(()));
+        assert_eq!(
+            fresh(&message, at + lasts + 1),
+            Err("act/now 3000 ms old".into())
+        );
+        assert_eq!(fresh(&message, at - 1), Err("act/now 1 us ahead".into()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// One said while it is being read is there: read at a time from before it was said, it was from the
+    /// future, and every move and word under way ended.
+    #[test]
+    fn act_that_speaks_as_it_is_read_is_there() {
+        let root = std::env::temp_dir().join(format!("body-act-says-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let clock = std::cell::Cell::new(1_000_000);
+        let read = || {
+            clock.set(clock.get() + 500);
+            out.publish_json(clock.get(), &serde_json::json!({}))
+                .unwrap();
+            bus.latest(ActNow::TOPIC)
+        };
+        assert_eq!(found(read, || clock.get(), None), Ok(()));
         let _ = std::fs::remove_dir_all(root);
     }
 

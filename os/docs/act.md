@@ -41,6 +41,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     had the body for ends as that move did, for its reason and with its `by`: `dropped` when nothing of the act was seen. An act that only lights has the head too.
     One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
     `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
+    A move that `failed` (the body played it and it came up short) is one of those, and the act goes on; one `cut` or
+    `dropped` ends the act, as the body is no longer its own. An act none of whose moves was made has `failed`.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
     two lamps that agreed on one begin together. The act has its turn meanwhile, and a stop ends it.
     One whose moment is past when its turn comes asks for nothing and ends `dropped`, `late`.
