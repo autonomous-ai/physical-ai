@@ -3274,6 +3274,8 @@ name = "pai-hear"
 version = "0.1.0"
 dependencies = [
  "pai-turn-end-wire",
+ "serde",
+ "serde_json",
  "sonora-agc2",
  "sonora-simd",
 ]
