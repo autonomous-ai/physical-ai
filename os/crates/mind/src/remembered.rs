@@ -134,8 +134,8 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub lines: Vec<String>,
-    /// Memory's numbers of the kept ones among them: what [`CORRECT`] may name.
-    pub kept: Vec<u64>,
+    /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
+    pub kept: Vec<(u64, String)>,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -234,7 +234,7 @@ impl Mind {
         line: &Line,
         person: Option<String>,
         args: &Value,
-        kept: &mut Vec<u64>,
+        kept: &mut Vec<(u64, String)>,
     ) -> Value {
         let asked = match asked_for(&line.line, person, args) {
             Ok(asked) => asked,

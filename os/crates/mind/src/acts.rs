@@ -396,6 +396,9 @@ pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
 /// asker was told. The mind writes both ([`crate::Mind`]); a model's own are written over.
 pub(crate) const SPEAKER: &str = "speaker";
 pub(crate) const SHOWN: &str = "shown";
+/// What a correction took the place of, told with what came of it: here its number, to the model its
+/// words ([`crate::Mind`]).
+pub(crate) const PUT_ASIDE: &str = "put_aside";
 
 /// Whether `name` has something kept in a person's words.
 pub(crate) fn keeps(name: &str) -> bool {
@@ -455,7 +458,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         function(
             CORRECT,
             "Keep what is right, when someone tells you that a thing you said or keep is wrong or has \
-             changed. It takes the old one's place.",
+             changed. It takes the old one's place, and you are told which one it put aside \
+             (put_aside). If that was about something else, keep that one again with remember.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, as one whole sentence"},
                 "number": {"type": "integer", "description": "the number of the kept thing it \
@@ -734,11 +738,14 @@ pub fn act(
             let mut linked = body.clone();
             linked["replaces"] = old.into();
             linked[SHOWN] = call.args[SHOWN].clone();
-            let result = told(actors.ask(MEMORY_REMEMBER, ask, &linked));
+            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &linked));
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
             if result["error"] == "refused" {
                 return (None, plainly(&format!("{ask}-n")));
+            }
+            if result["ok"] == true {
+                result[PUT_ASIDE] = old.into();
             }
             (None, result)
         }

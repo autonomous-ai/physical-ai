@@ -52,8 +52,8 @@ pub(crate) struct First {
     pub person: Option<String>,
     /// The newest forget as that was read.
     pub forgot_us: u64,
-    /// Memory's numbers of the kept things it tells.
-    pub kept: Vec<u64>,
+    /// The kept things it tells, by memory's number.
+    pub kept: Vec<(u64, String)>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],

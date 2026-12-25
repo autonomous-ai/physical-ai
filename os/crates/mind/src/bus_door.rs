@@ -1019,14 +1019,14 @@ fn number(entry: &Value) -> String {
     id.map_or_else(String::new, |id| format!(" (number {id})"))
 }
 
-/// Memory's answer to a recall: its lines, and the numbers of the kept ones.
+/// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
     let entries = reply["entries"].as_array().into_iter().flatten();
     Found {
         lines: recalled_lines(reply, now),
         kept: entries
             .filter(|entry| entry["kind"] == "kept")
-            .filter_map(|entry| entry["id"].as_u64())
+            .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
     }
 }
