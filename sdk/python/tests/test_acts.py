@@ -1,5 +1,7 @@
 """Acts: the poses and rhythms of the lamp's library, the motion between them, and one act's lines."""
 
+import asyncio
+import importlib.util
 import itertools
 import json
 from pathlib import Path
@@ -12,6 +14,7 @@ import pytest
 
 from pai_act import motion
 from pai_act.__main__ import acts
+from pai_act.robot import Robot
 
 ROOT = Path(__file__).resolve().parents[3]
 LAMP = ROOT / "os/acts"
@@ -261,6 +264,37 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
             script.say({"id": line["id"], "went": "did"})
         assert parts[:2] == [5.5, 6.5] and len(parts) == 3
         assert sum(lights) == 14
+
+
+def test_a_light_over_time_is_sent_whole(tmp_path):
+    added(tmp_path, "glow", '''
+        async def glow(robot):
+            """It glows."""
+            robot.light("red", frames=[[(0, 0, 0)], [(200, 0, 0)] * 32], step_ms=500)
+    ''')
+    with Script(LAMP, tmp_path, act="glow") as script:
+        light = script.hear()
+        assert light["action"] == {"kind": "light", "what": "red", "args": {}}
+        assert light["drawn"] == {"step_ms": 500, "frames": [[[0, 0, 0]], [[200, 0, 0]] * 32]}
+        assert script.hear() == {"done": True}
+
+
+@pytest.mark.parametrize(("name", "lasts"), [("light_show", 30), ("light_show_calm", 50), ("light_show_music", 48)])
+def test_a_light_show_holds_each_colour_two_seconds_or_more_and_ends_within_a_minute(monkeypatch, name, lasts):
+    sent, slept = [], []
+
+    async def sleep(seconds):
+        slept.append(seconds)
+
+    spec = importlib.util.spec_from_file_location(name, LAMP / "acts" / f"{name}.py")
+    act = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(act)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    asyncio.run(getattr(act, name)(Robot(motion.Library(LAMP), sent.append)))
+    assert len(sent) == len(slept) and min(slept) >= 2 and sum(slept) == lasts
+    # A light alone: the head is free.
+    assert {(line["id"], line["action"]["kind"]) for line in sent} == {("light", "light")}
+    assert all(a["action"]["what"] != b["action"]["what"] for a, b in zip(sent, sent[1:]))
 
 
 def test_every_act_of_the_lamp_has_its_line(capsys):

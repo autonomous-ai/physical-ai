@@ -62,15 +62,20 @@ class Robot:
         colour: str,
         *,
         pixels: list[tuple[int, int, int]] | None = None,
+        frames: list[list[tuple[int, int, int]]] | None = None,
+        step_ms: int = 100,
         beside: asyncio.Task[None] | None = None,
         **args: Any,
     ) -> None:
         """The act's light, until its next one or its end: a colour by name with its ``level``,
-        ``pattern`` or ``fade_ms``, or all 32 ``pixels`` with the colour nearest to them. ``beside`` a
-        move it begins as that move begins, and otherwise now."""
+        ``pattern`` or ``fade_ms``, or all 32 ``pixels`` with the colour nearest to them. ``frames`` is a
+        light over time: 2 to 101 pictures ``step_ms`` apart, each one colour or all 32 pixels, blended
+        from one to the next. ``beside`` a move it begins as that move begins, and otherwise now."""
         if pixels is not None:
             args["pixels"] = [list(pixel) for pixel in pixels]
         ask = {"id": LIGHT, "action": {"kind": "light", "what": colour, "args": args}}
+        if frames is not None:
+            ask["drawn"] = {"step_ms": step_ms, "frames": [[list(pixel) for pixel in one] for one in frames]}
         self._send(ask if beside is None else ask | {"with": beside.get_name()})
 
     # ---- how it goes
