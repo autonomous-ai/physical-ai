@@ -371,7 +371,7 @@ the model has written by then.
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), `a_forget`, `another_line` (an older line waits with it now) or `something_said` (the lamp or a person said more
-meanwhile). After the last three the line is asked anew:
+meanwhile; the oldest of the last lines falling out, by number or by age, is no news). After the last three the line is asked anew:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
