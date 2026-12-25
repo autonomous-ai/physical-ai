@@ -9,7 +9,7 @@ use crate::{
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActRequest, Actor, Claim, GateStop, Light, LightOutranked, LightReached, LightRequest,
-    LightShow, Priority, RobotOutcome, is_code,
+    LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -429,7 +429,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
 mod tests {
     use super::*;
     use pai_bus::{Writer, caller::Caller};
-    use pai_msgs::{StopBy, Went};
+    use pai_msgs::{Priority, StopBy, Went};
 
     const S: u64 = 1_000_000;
     const GATE_AS_ROOT: &[Writer] = &[Writer::new("pai-gate.service", "root")];
