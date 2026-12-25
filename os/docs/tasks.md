@@ -3506,7 +3506,13 @@ forwarded on the lamp").
   `default_model: "deepseek-flash"`; and `approvals.mode: "manual"`, so
   Hermes asks before a dangerous command (pai-tasks never says yes to it
   by itself). The values are quoted: PyYAML would read a bare `off` or `on`
-  as a boolean.
+  as a boolean. Three more, unquoted: `model.supports_vision: true`, as
+  Hermes takes a model it doesn't know for one that can't see and gives it a
+  file's path in place of a tool's picture; and
+  `skills.creation_nudge_interval: 0` and `memory.nudge_interval: 0`, so
+  Hermes doesn't look back at its own skills and memory after some turns,
+  which asks the model beside the person's work. A `memory:` that can't be
+  merged is left as it is, and said in the journal.
 - `.env`: one `PAI_HERMES_TOKEN=<token>` line, the forwarder's local
   token, never the relay's key. Provider keys are taken out
   (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,

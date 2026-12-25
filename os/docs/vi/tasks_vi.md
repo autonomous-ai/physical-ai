@@ -719,7 +719,13 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   được (flow style, anchor) được để nguyên và ghi journal, phần còn lại
   vẫn được gộp; terminal của Hermes source file đó trước snapshot đăng nhập, và
   file chỉ đặt SDK lên đầu `PYTHONPATH` khi có `PAI_CONTROL_SOCKET`, tức
-  chỉ trong lần chạy kỹ năng), quy tắc chạy
+  chỉ trong lần chạy kỹ năng; cùng lần gộp đó đặt
+  `model.supports_vision: true`, vì Hermes coi một mô hình nó không biết là
+  không xem được ảnh và đưa đường dẫn file thay cho ảnh mà một tool trả về,
+  cùng `skills.creation_nudge_interval: 0` và `memory.nudge_interval: 0`, để
+  Hermes không tự xem lại kỹ năng và bộ nhớ của nó sau vài lượt, việc này hỏi
+  mô hình song song với việc của người dùng; một `memory:` không gộp được thì
+  để nguyên và ghi journal), quy tắc chạy
   script đúng như nó là, không bao giờ sửa, chép hay viết lại file của kỹ
   năng, và đường duy nhất tới đèn (`SkillRun::prompt`), qua trait `Runner`, trait này chờ lần chạy kết thúc.
   Việc của kỹ năng được đưa vào như dữ liệu (một chuỗi JSON, "as data, not
