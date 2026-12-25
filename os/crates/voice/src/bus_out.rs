@@ -1346,6 +1346,8 @@ pub struct BusOut {
     /// The reply whose line was told as the line that cut it began: words of
     /// it still on their way were never said, and make no second line.
     told_cut: Option<u64>,
+    /// The latest reply of which some was played ([`Self::sounded`]).
+    sounded: Option<u64>,
     /// The request whose words are one of the voice's own lines, and which.
     own: Option<(u64, OwnLine)>,
     /// The request whose answer the care line followed.
@@ -1459,6 +1461,7 @@ impl BusOut {
             last_now: None,
             replying: None,
             told_cut: None,
+            sounded: None,
             own: None,
             care_after: None,
             answering: None,
@@ -1520,12 +1523,19 @@ impl BusOut {
         }
     }
 
+    /// Some of the reply to `request` was played.
+    pub fn sounded(&mut self, request: u64) {
+        self.sounded = Some(request);
+    }
+
     /// The service began to take in the person's words for turn `request`.
     /// The reply before it is over, if its line wasn't told yet: cut by this
-    /// one, and told so now, before anybody asks what the lamp said last.
+    /// one, and told so now, before anybody asks what the lamp said last. One
+    /// of which nothing was played waits as before: the line is told that
+    /// nobody heard it (contract 0.131), and may yet say it in its own place.
     pub fn input_started(&mut self, request: u64, now_us: u64) {
         let before = self.replying.as_ref().map(|(held, _, _)| *held);
-        if before.is_some_and(|held| held != request) {
+        if before.is_some_and(|held| held != request) && before == self.sounded {
             self.flush_reply(true, now_us);
             self.told_cut = before;
         }
@@ -3432,6 +3442,7 @@ mod tests {
         };
         out.input_started(1, 1);
         out.said(1, "Once there was", false, 2);
+        out.sounded(1);
         out.settle(true, 3);
         assert_eq!(told(), None, "still being said");
         out.input_started(2, 4);
@@ -3443,7 +3454,14 @@ mod tests {
         out.said(2, "Noon.", true, 6);
         out.reply_ended(2, false, 7);
         assert_eq!(told(), Some(("Noon.".to_owned(), Some(2), false)));
+        // Cut before its first sound: not said, as far as the line that cut it
+        // knows. Told as before, once the next reply begins.
+        out.input_started(3, 8);
+        out.said(3, "Unheard.", true, 9);
+        out.input_started(4, 10);
         assert_eq!(told(), None);
+        out.said(4, "Yes?", true, 11);
+        assert_eq!(told(), Some(("Unheard.".to_owned(), Some(3), true)));
         std::fs::remove_dir_all(root).unwrap();
     }
 
