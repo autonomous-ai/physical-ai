@@ -479,6 +479,8 @@ fn note(line: &str) -> String {
 /// way since the bus program data goal (the PM's 09:45 on the Queue).
 pub const SAY_ACTION: &str = pai_msgs::SAY_ACTION;
 pub(crate) const SAY_STEM: &str = "pai_msgs/Say";
+/// How long the voice or the mind may take to say whether it takes a line.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(5);
 /// How this part names itself on the bus.
 pub(crate) const SAY_SOURCE: &str = "cloud";
 
@@ -511,7 +513,7 @@ fn worded(bus: &pai_bus::Bus, line: &str) -> Result<(), String> {
     let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
     let mut mind = pai_bus::service::Client::new_private(bus, name, stem, SAY_SOURCE)
         .map_err(|error| error.to_string())?;
-    let taken = mind.call(&ask.line, &body, Duration::from_secs(5));
+    let taken = mind.call(&ask.line, &body, ANSWERS_WITHIN);
     taken.map(drop).map_err(|error| error.to_string())
 }
 
@@ -529,7 +531,7 @@ fn asked_on_bus(bus: &pai_bus::Bus, request: &Value) -> Result<String, String> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
-    let goal = match client.goal(&call, request, Duration::from_secs(5)) {
+    let goal = match client.goal(&call, request, ANSWERS_WITHIN) {
         Ok(Ok(goal)) => goal,
         Ok(Err(reason)) => return Ok(format!("refused ({reason})")),
         Err(error) => return Err(format!("the say action: {error}")),
