@@ -153,6 +153,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     ActRequest::TOPIC,
+    // An act somebody made on the lamp has a line of their own words.
+    ActLibrary::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,

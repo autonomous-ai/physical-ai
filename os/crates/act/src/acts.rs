@@ -20,7 +20,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::SystemTime;
 
-/// The most bytes one line of a script's has: a whole drawn move is a tenth of it.
+/// The most bytes one line of a script's has: several whole drawn moves.
 const LINE_MOST: u64 = 262_144;
 
 /// What starts a script.
