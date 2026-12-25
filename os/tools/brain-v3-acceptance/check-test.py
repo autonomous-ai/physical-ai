@@ -1841,7 +1841,7 @@ def act_sounds_test():
         if said:
             r.add(said[0], "voice/heard", {"text": said[1], "finished": True})
         if answer:
-            r.add(answer[0], "voice/line", {"text": "A game.", "by": "lamp", "ask": "t1"}, source="voice").outcome(answer[1], "t1", "l1")
+            r.add(answer[0], "voice/line", {"text": "A game.", "by": "lamp", "source": "reply", "ask": "t1"}, source="voice").outcome(answer[1], "t1", "l1")
         at, n, end = 10.0, 0, "did"
         for act in range(acts):
             ident = f"skill-moves-{act}"
@@ -1857,7 +1857,7 @@ def act_sounds_test():
                     r.outcome(at + 0.01, sound, ident, outcome="dropped", why="busy")
                 else:
                     real(at + after_ms / 1000)
-                    r.add(at + after_ms / 1000, "voice/line", {"text": text, "by": "lamp", "ask": sound}, source="voice")
+                    r.add(at + after_ms / 1000, "voice/line", {"text": text, "by": "lamp", "source": "cached", "ask": sound}, source="voice")
                     r.outcome(done, sound, ident, outcome=end)
                 at, n = at + 1.5, n + 1
                 if end == "cut":
