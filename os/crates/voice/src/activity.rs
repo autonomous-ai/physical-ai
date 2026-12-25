@@ -509,6 +509,25 @@ impl TurnDetector {
             .map(|(first, last)| (first.sequence, last.sequence));
     }
 
+    /// The sound through block `sequence` is another line's: the next one opens
+    /// with what came after it. Nothing with an utterance in hand.
+    pub(crate) fn taken_through(&mut self, sequence: u64) {
+        if self.active {
+            return;
+        }
+        self.held_sound = None;
+        self.start_held = false;
+        while self
+            .prefix
+            .front()
+            .is_some_and(|block| block.sequence <= sequence)
+        {
+            self.prefix.pop_front();
+            self.scores.pop_front();
+            self.lamp_silent.pop_front();
+        }
+    }
+
     /// The sound a line begun now would open with, as far back as a yield's
     /// ([`Self::begin`]). None of it with an utterance in hand, which has it.
     pub fn sound_before(&self) -> Vec<ObservedAudio> {
@@ -1824,6 +1843,46 @@ mod tests {
         let heard: Vec<_> = blocks.iter().map(|block| block.sequence).collect();
         assert_eq!(heard, (said[0].sequence..=121).collect::<Vec<_>>());
         assert!(detector.sound_before().is_empty(), "the line has it");
+    }
+
+    /// The sound held back became a line of its own: the next one opens with the
+    /// first block after it, though a few of its own had been heard by then.
+    #[test]
+    fn what_came_after_a_sound_taken_opens_the_next_line_whole() {
+        for first_words in [false, true] {
+            let mut detector = TurnDetector::default();
+            detector.keep_first_words(first_words);
+            let block = |sequence: u64| ObservedAudio {
+                sequence,
+                captured_at_us: sequence * 10_000,
+                samples: [0; CAPTURE_SAMPLES],
+            };
+            for sequence in 1..=40 {
+                assert!(matches!(
+                    detector.push(block(sequence), 0.05),
+                    Activity::Quiet
+                ));
+            }
+            let held: Vec<_> = (10..=40).map(block).collect();
+            detector.hold_back(&held);
+            let some = u64::from(START_BLOCKS) - 2;
+            for sequence in 41..=40 + some {
+                assert!(matches!(
+                    detector.push(block(sequence), 0.95),
+                    Activity::Quiet
+                ));
+            }
+            detector.taken_through(40);
+            assert!(matches!(
+                detector.push(block(41 + some), 0.95),
+                Activity::Quiet
+            ));
+            let Activity::Start(blocks) = detector.push(block(42 + some), 0.95) else {
+                panic!("speech begins a line");
+            };
+            let heard: Vec<_> = blocks.iter().map(|block| block.sequence).collect();
+            assert_eq!(heard, (41..=42 + some).collect::<Vec<_>>());
+        }
     }
 
     #[test]
