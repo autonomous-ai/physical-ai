@@ -161,6 +161,37 @@ async fn a_line_with_no_name_is_called_when_the_model_says_it_was_for_the_lamp()
     assert!(asked[0].words.ends_with("said: \"And tomorrow?\""));
 }
 
+/// A sound near the name, not near enough to call, is told to the model with the line it opened, and
+/// with no other.
+#[tokio::test]
+async fn how_near_its_name_was_heard_is_told_with_the_question() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("near", Some(model.clone()));
+    lamp.room();
+    let mut nears = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::NameHeard::NEAR_TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    nears
+        .publish_json(monotonic_us(), &json!({"score": 0.59, "ago_ms": 0}))
+        .unwrap();
+    // Read first in each look: 100 ms is ten of them.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.says("l-1", "Calen, how many people live in India?");
+    let called = lamp.settled("l-1").await.called;
+    assert_eq!(called.why, Some(CalledWhy::ForMe));
+    lamp.says("l-2", "Can you pass me that?");
+    lamp.settled("l-2").await;
+    let near = "sounded much like your name: 59 of 100";
+    let told: Vec<bool> = (model.asked().iter())
+        .map(|ask| ask.words.contains(near))
+        .collect();
+    assert_eq!(told, [true, false]);
+}
+
 /// The name decides at once, with nobody asked, while the model still thinks about the line before.
 #[tokio::test]
 async fn a_line_with_the_name_waits_for_no_answer_and_asks_nobody() {
@@ -483,4 +514,40 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         lamp.stop.store(true, Ordering::Relaxed);
         answering.join().unwrap().unwrap();
     }
+}
+
+/// At a pause as well the sound near its name is told with whom the line was said to. Whether they
+/// have finished has nothing to do with it (hear-m2, #12964, 26 Dec: told there too, it made two of
+/// 80 whole questions look cut).
+#[tokio::test]
+async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
+    let to_whom = Scripted::new(vec![Turn::says(&["lamp"])]);
+    let finished = Scripted::new(vec![Turn::says(&["done"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: finished.clone(),
+    });
+    let mut lamp = Lamp::new("pause-near", Some(model));
+    let mut nears = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::NameHeard::NEAR_TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    nears
+        .publish_json(monotonic_us(), &json!({"score": 0.59, "ago_ms": 0}))
+        .unwrap();
+    // Read first in each look: 100 ms is ten of them.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    paused(&mut lamp, &mut pauses).await;
+    lamp.says("l-1", "What time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    let told = |model: &Scripted| -> Vec<bool> {
+        (model.asked().iter())
+            .map(|ask| ask.words.contains("sounded much like your name: 59 of 100"))
+            .collect()
+    };
+    assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
 }

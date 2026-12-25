@@ -1129,6 +1129,31 @@ order is kept. A written turn is the same from the chat on.
   the query; `a_filler_ended_line_is_held_and_joined_with_what_follows` on
   the detector; `words_end_holds_the_lines_end_only_with_the_switch`
   through the coordinator.
+- **A pause is judged by the words, and the sound waits for that** (contract 0.249, #12964; no
+  switch). It is the first thing asked at a pause; the two bullets around this one, Smart Turn's
+  verdict and its waits decide only when nobody can be asked.
+  1. The detector tells a pause the moment its sound would go to Smart Turn
+     (`TurnDetector::pause_to_ask`): `ProviderInput::Paused` with `until_us`, when the last speech
+     before it was read.
+  2. The worker asks speech to text for all it has (`Finalize`), and says those words on
+     `hearing/line` with the same `until_us`.
+  3. `pai-mind` answers on `call/pause`, and `ProviderOutput::PauseJudged` brings that to the
+     detector. **`yes`**: the line ends with the next block (`basis: "words_finished"`). **`no`**: it
+     stays open, however sure the sound is; the mind asks itself again while they stay quiet, and
+     may still say yes. **`not_known`**: the sound decides, as before.
+     A `no` or `yes` that comes after a `not_known` still counts.
+  4. Speech makes an answer about the pause before it say nothing.
+  5. Answered `no` to the last, a line is over at the longest one may be, as today (120 s).
+
+  Every pause taken gets an answer. The worker says `not_known` itself when the line has no words,
+  or words of self-harm (they are answered at once, contract 0.153, so nothing may put off the line's end),
+  speech to text doesn't answer in as long as it is given for a line's end, the bus lists no
+  `pai-mind`, or no longer the one that was asked (it stopped, crashed or began anew), or the hearing didn't say the words after all
+  (`pause_judged::nobody_asked`); the coordinator, when the line's session is gone or its
+  end was sent already. All in `pause_judged.rs`, but for the detector's part (`activity.rs`).
+
+  **A voice that goes on talking behind them** (a radio) leaves no pause, so nothing is asked and
+  the line ends as before: when that voice stops, or at the longest a line may be.
 - **A line that opens by naming a phrase is unfinished too** (#10046, no switch of its own: the product
   owner's yes on #9961). The line's words so far (all its segments: a
   pause of 300 ms or more starts a new one; a result not yet final is

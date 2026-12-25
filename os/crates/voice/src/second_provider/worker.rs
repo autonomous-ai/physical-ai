@@ -255,6 +255,7 @@ impl Gate {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::StopWords {
                 request,
@@ -2128,7 +2129,9 @@ pub fn serve(
                 if let Ok(mut heeding) = heeding.lock() {
                     heeding.following_pai_call(settled.clone());
                 }
-                engine = engine.settling(settled);
+                engine = engine
+                    .settling(settled)
+                    .judging_pauses(crate::pause_judged::start(root)?);
             }
         }
         // The words beside the hearing at a line's start, as counts

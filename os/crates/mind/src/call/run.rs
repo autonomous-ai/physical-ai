@@ -156,10 +156,12 @@ impl Asking {
         now_us: u64,
         told: &mpsc::Sender<Told>,
         talk: Option<Line>,
+        nearly: Option<f32>,
     ) -> bool {
         let Some(heard) = heard_in_the_room(bus, line, now_us) else {
             return false;
         };
+        let heard = Heard { nearly, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let talk = self.talk.clone().zip(talk);
@@ -524,12 +526,14 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         let verdicts = call.take(now_us);
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
+            let nearly = call.nearly_named(&line.line);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
                 .filter(|_| pause.waited.is_empty())
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
-            if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone()))
+            if pause.to_whom
+                && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone(), nearly))
             {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             } else if let Some((asking, talk)) = asking.zip(talk)
@@ -562,9 +566,10 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let asked = asking
-                .zip(line)
-                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told, talk.clone()));
+            let nearly = call.nearly_named(&id);
+            let asked = asking.zip(line).filter(|(asking, line)| {
+                asking.ask(bus, line, now_us, &told, talk.clone(), nearly)
+            });
             if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
                     mind.begin(talk, &asking.runtime);

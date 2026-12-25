@@ -321,9 +321,14 @@ pub enum ProviderInput {
     /// (`PAI_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
     /// the second route asks its speech to text for the words so far, the
     /// stream kept open. The Live worker takes nothing from it.
+    /// With `until_us`, when the last speech before the pause was read: the
+    /// mind is asked whether they have finished, and
+    /// [`ProviderOutput::PauseJudged`] answers, whatever comes of it.
     Paused {
         request: u64,
         privacy_generation: u64,
+        #[serde(default)]
+        until_us: Option<u64>,
     },
     /// The request in hand is a cut-in whose yield committed before its
     /// words came, and they came a stop phrase while the commit waited
@@ -597,6 +602,14 @@ pub enum ProviderOutput {
     WordsEnd {
         request: u64,
         unfinished: Option<crate::unfinished_words::Trailing>,
+    },
+    /// The second route only: what is known of the pause `request`'s line has
+    /// been in since `until_us` ([`ProviderInput::Paused`]). Said again when
+    /// the mind's answer about the same pause changes.
+    PauseJudged {
+        request: u64,
+        until_us: u64,
+        finished: pai_msgs::Finished,
     },
     /// The second route only: `request` is a sound with no words so far, or one
     /// over and not answered, and the answer to the line before it can be said.

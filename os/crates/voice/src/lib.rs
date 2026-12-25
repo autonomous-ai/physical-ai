@@ -138,6 +138,7 @@ pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
 pub mod pause_in;
+pub mod pause_judged;
 pub mod person;
 pub mod photo_faces;
 pub mod setup_journal;
