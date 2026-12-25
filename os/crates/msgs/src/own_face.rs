@@ -87,7 +87,7 @@ mod tests {
             let ask: crate::ActRequest = serde_json::from_value(ask).unwrap();
             ask.check().is_ok()
         };
-        let named = || json!({"name": "Anna Lee"});
+        let named = || json!({"name": "Anna Lee", "said": "I'm Anna Lee."});
         assert!(ask("talk", Some("l-1"), REMEMBER_FACE, named()));
         assert!(ask("talk", Some("l-1"), FORGET_FACE, json!({})));
         assert!(!ask("talk", None, FORGET_FACE, json!({})));

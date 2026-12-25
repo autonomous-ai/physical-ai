@@ -181,17 +181,23 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {
-            object(
+            let mut inputs = object(
                 json!({
                     "name": {"type": "string", "description": "Their own name, as they said it. Leave it out if they \
                              haven't said it."},
+                    "said": {"type": "string", "description": "The words they said their name in, just as they said \
+                             them. If they haven't said it, leave out both, and you'll be told to ask."},
                     "spelled": {"type": "boolean", "description": "Only after you were told to ask them to spell it, \
                                 and they did."},
                     "new_name": {"type": "boolean", "description": "Only after you were told to ask whether they want \
                                  to be called by the new name, and they said yes."},
                 }),
                 &[],
-            )
+            );
+            // A model fills in a name it remembers less often when it has to give these words too. A name without them
+            // is no broken call: `pai-act` answers it with what to ask.
+            inputs["dependentRequired"] = json!({"name": ["said"]});
+            inputs
         },
     },
     RobotTool {
@@ -696,6 +702,20 @@ mod tests {
         );
     }
 
+    /// A face's name without the words it was said in is still a call, for `pai-act` to answer.
+    #[test]
+    fn a_name_without_its_words_goes_on_to_be_answered() {
+        for args in [
+            json!({"name": "Tom"}),
+            json!({"name": "Tom", "said": "I'm Tom."}),
+        ] {
+            assert_eq!(may("remember_face", args, ToolCaller::Talk), Ok(()));
+        }
+        let tool = RobotTool::named("remember_face").unwrap();
+        let inputs = tool.inputs(ToolCaller::Talk).unwrap();
+        assert_eq!(inputs["dependentRequired"], json!({"name": ["said"]}));
+    }
+
     /// Each move a model may name is asked for by one of the body's own names.
     #[test]
     fn the_moves_are_the_bodys() {
@@ -740,6 +760,9 @@ mod tests {
                     "maximum",
                     "minItems",
                     "items",
+                    // `pai-act` checks it, and answers with what to ask the person: a call refused here says only that
+                    // its inputs don't fit.
+                    "dependentRequired",
                 ];
                 assert!(known.contains(&key.as_str()), "{at}: {key}");
             }

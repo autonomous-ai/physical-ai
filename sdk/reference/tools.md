@@ -107,6 +107,7 @@ Know this person again. When they ask, or said yes when you asked if you may. Wh
 
 - `name` (may be left out): string. Their own name, as they said it. Leave it out if they haven't said it.
 - `new_name` (may be left out): boolean. Only after you were told to ask whether they want to be called by the new name, and they said yes.
+- `said` (may be left out): string. The words they said their name in, just as they said them. If they haven't said it, leave out both, and you'll be told to ask.
 - `spelled` (may be left out): boolean. Only after you were told to ask them to spell it, and they did.
 
 ## `forget_face`

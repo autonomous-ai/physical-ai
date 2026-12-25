@@ -29,6 +29,9 @@ const NOT_LIKE_THEM: &str = "You cannot keep this face under that name. Do not s
 
 /// A face is kept under the name its person says, never under one a model fills in.
 const NO_NAME: &str = "They haven't told you their name. Ask for it, then call this again with it.";
+/// A name comes with the words it was said in.
+const NO_WORDS: &str = "You gave a name without the words they said it in. If they told you their name, call this again \
+     with those words as said. If they haven't, ask for it.";
 
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
@@ -50,6 +53,12 @@ pub(crate) fn call(
             let Some(called) = args["name"].as_str().filter(|name| !name.trim().is_empty()) else {
                 return failed("no_name", Some(NO_NAME));
             };
+            if !args["said"]
+                .as_str()
+                .is_some_and(|said| !said.trim().is_empty())
+            {
+                return failed("no_name", Some(NO_WORDS));
+            }
             // Two questions, and a yes to each of its own.
             let spelled = args["spelled"] == true;
             let ask = json!({"remember": called, "one_face": true,
@@ -312,11 +321,14 @@ mod tests {
         let mut client = None;
         let mut remember =
             |id: &str, args: Value| call(&bus, &mut client, id, REMEMBER_FACE, &args, None);
-        let first = remember("s-1", json!({"name": "Anna"}));
+        let first = remember("s-1", json!({"name": "Anna", "said": "I'm Anna."}));
         assert_eq!((first.accepted, first.why.as_str()), (false, "known_as"));
         let words = first.result.unwrap()["error"].as_str().unwrap().to_owned();
         assert!(words.contains("as Ana. Ask whether"), "{words}");
-        let then = remember("s-2", json!({"name": "Anna", "new_name": true}));
+        let then = remember(
+            "s-2",
+            json!({"name": "Anna", "said": "I'm Anna.", "new_name": true}),
+        );
         assert_eq!((then.accepted, then.ends), (true, Some(Went::Did)));
         let result = then.result.unwrap();
         assert_eq!(result["name"], "Anna");
@@ -350,16 +362,20 @@ mod tests {
         let mut remember =
             |id: &str, args: Value| call(&bus, &mut client, id, REMEMBER_FACE, &args, None);
         let words = |told: Replied| told.result.unwrap()["error"].as_str().unwrap().to_owned();
-        let first = words(remember("s-1", json!({"name": "Bram"})));
+        let first = words(remember("s-1", json!({"name": "Bram", "said": "Bram."})));
         assert!(first.ends_with("and spelled true."), "{first}");
-        let then = remember("s-2", json!({"name": "Bram", "spelled": true}));
+        let then = remember(
+            "s-2",
+            json!({"name": "Bram", "said": "B, R, A, M.", "spelled": true}),
+        );
         assert_eq!((then.accepted, then.why.as_str()), (false, "known_as"));
         let then = words(then);
         assert!(
             then.ends_with("with the same name, new_name true and spelled true."),
             "{then}"
         );
-        let both = json!({"name": "Bram", "new_name": true, "spelled": true});
+        let both =
+            json!({"name": "Bram", "said": "B, R, A, M.", "new_name": true, "spelled": true});
         assert!(remember("s-3", both).accepted);
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
@@ -370,11 +386,17 @@ mod tests {
     fn a_face_is_kept_under_no_name_until_they_say_theirs() {
         let (bus, root) = a_bus("no-name");
         let mut client = None;
-        for args in [json!({}), json!({"name": " "})] {
+        for (args, words) in [
+            (json!({}), NO_NAME),
+            (json!({"name": " ", "said": "Yes, sure."}), NO_NAME),
+            (json!({"said": "Yes, sure."}), NO_NAME),
+            (json!({"name": "Tom"}), NO_WORDS),
+            (json!({"name": "Tom", "said": " "}), NO_WORDS),
+        ] {
             let told = call(&bus, &mut client, "s-1", REMEMBER_FACE, &args, None);
             assert_eq!((told.accepted, told.why.as_str()), (false, "no_name"));
             assert_eq!(told.ends, Some(Went::Failed));
-            assert_eq!(told.result, Some(json!({"error": NO_NAME})));
+            assert_eq!(told.result, Some(json!({"error": words})));
         }
         assert!(client.is_none(), "the eyes were asked");
         let _ = std::fs::remove_dir_all(&root);

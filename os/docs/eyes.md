@@ -2828,12 +2828,14 @@ separate gates.
 
 What a person asks about their own face goes from the mind through `pai-act`
 to the eyes (contract 0.202, `crates/act/src/own_face.rs`): `remember_face
-{name?, spelled?, new_name?}`, `forget_face` and the setting
+{name?, said?, spelled?, new_name?}`, `forget_face` and the setting
 `tell_others_i_was_here`. The eyes judge the face and the name; `pai-act`
 gives the model their answer, and with a refusal the words for what to ask.
 
 - **No name, no face.** `remember_face` with no name asks the eyes nothing:
-  the model is told to ask for it.
+  the model is told to ask for it. A name comes with `said`, the words they
+  said it in, so that a model fills in a name it remembers less often; a name
+  without them asks the eyes nothing either.
 - **One name for one face.** `pai-act` asks the eyes
   `{"remember":"Jim","one_face":true}`. Prints already someone's under
   another name are refused with `{"error":"known_as","known_as":"A"}`
