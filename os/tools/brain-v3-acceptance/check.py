@@ -754,6 +754,9 @@ def common(messages, report, speed=1.0):
         # `pai-actions` and `pai-schedule` (a timer's) end an ask on the host's clock: they take no scene clock (World, 24 Dec). A lamp has one clock.
         if m.topic == "robot/outcome" and m.source in ("actions", "schedule"):
             continue
+        # So does the volume, a setting's end of the voice's own.
+        if m.topic == "robot/outcome" and m.payload.get("what") == "set_setting.volume":
+            continue
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
     report.check(len(clocks) <= 1, "one-clock",
                  f"every timed topic is stamped on one clock ({next(iter(clocks), 'none')})" if len(clocks) <= 1
