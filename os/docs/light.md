@@ -8,7 +8,7 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 | | Topic | What |
 |---|---|---|
 | in | `light/call` (a private service) | the `light` tool: on, off, a colour, a level, a step; from `pai-act` alone |
-| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool, `pai-actions` and `pai-cloud` |
+| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool and the app, and `pai-actions` |
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses: a skill's, a paired computer's, the app's preview |
 | in | `light/reached` | the voice's word that the ring showed a request's light |
@@ -48,9 +48,10 @@ was from the voice), with the SDK placed in it:
    | 1 | `skill` |
    | 0 | `idle` |
 
-   Only pai-control may name a paired computer: a request whose source
+   Only pai-control and pai-act, which checks who asks it, may name a
+   paired computer: a request whose source
    begins `control:` is taken from no service of the lamp's but
-   `pai-control.service`, as the kernel names its sender
+   `pai-control.service` and `pai-act.service`, as the kernel names its sender
    (`requests::sent_by_its_own`). One from any other `pai-*` service, a part
    or an installed app (`pai-app@….service`), is refused, `dropped`, why
    `refused`, and counted as `not_theirs` in pai-light's diagnostic, so a
@@ -155,6 +156,13 @@ claim}`, and answers its asker with what comes back
   it). On and off keep the colour and the level, a colour or a level switches
   the light on, a step is one level or one shade and stops at the ends. Anything
   else is refused. It stays as the person's own light.
+- **Over time:** a `light/request` may carry `drawn: {step_ms, frames}`, sent whole as a drawn move is
+  (contract 0.197), on `act/ask` and `act/request` too, beside the action. `pai-light` plays it, blending from each frame to the next, and gives the ring `pixels`
+  alone, every 40 ms. A frame is one colour for the whole ring, or its 32 pixels. 2 to 101 frames, steps
+  of 40 ms or more, 30 s at most. The last frame stays while the claim holds; the same `drawn` asked
+  again goes on, another begins at its first. It has no `pixels` or `pattern` beside it.
+- **Whole:** the app's Light row sets colour and level at once, `{light: {on, colour, level}}`,
+  from the app alone, and it stays.
 - **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,
   and the person's own is there again after it. `pattern` (`breathe`, `candle`,
   `pulse`) goes with it. It is answered as it begins. Its time counts from when
@@ -162,10 +170,15 @@ claim}`, and answers its asker with what comes back
   that begins after that still covers a part of it), and one
   not shown within a claim's 30 s is dropped. `pai-light` renews its claim, at
   the rank `pai-act` gave the ask, a
-  newer one takes its place, and the person's own light ends it. So does a
-  person's stop (`act/request` from `pai-gate`, read here itself) said after
-  they asked for it (`said_us`, which `pai-act` sends along): `cut`, `stop`, by `person`.
-- **Without `seconds` it is refused to the thinking** (`not_theirs`, by
+  newer one of the same asker's (`claim.source`) takes its place, and the person's own light ends it. A
+  person's stop (`act/request` from `pai-gate`, read here itself) ends one the
+  lamp asked for itself, or a skill or an agent did, in work a person asked for too (`cut`, `stop`,
+  by `person`). One a person asked for (`said_us`, which `pai-act` sends along for those alone) stays, as their own light does, and so does a computer's.
+- **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
+  person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and
+  as the work ends or is stopped, whichever it has. It ends `cut`, or `dropped` if it was never shown,
+  why `withdrawn`. One that is over is refused `over` (contract 0.199).
+- **Without `seconds` it is refused to the thinking and an agent** (`not_theirs`, by
   `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),
   beside what was done, in words.

@@ -2919,6 +2919,25 @@ fn only_a_skill_sends_a_drawn_move_to_be_given_its_turn() {
     }
 }
 
+/// A light over time goes beside the action, as a drawn move does: an action's own args hold 1 KB,
+/// and one of all its frames is over 40.
+#[test]
+fn a_drawn_light_is_sent_whole_with_a_light() {
+    let ask = |from: &str, kind: &str, frames: usize| -> pai_msgs::ActRequest {
+        serde_json::from_value(
+            json!({"id": "run-1-1", "at_us": 9, "cause": "run-1", "from": from,
+            "action": {"kind": kind, "what": "red"},
+            "drawn": {"step_ms": 100, "frames": vec![vec![[255; 3]; 32]; frames]}}),
+        )
+        .unwrap()
+    };
+    let most = pai_msgs::DrawnLight::MOST_FRAMES;
+    assert_eq!(ask("skill", "light", most).check(), Ok(()));
+    assert!(ask("skill", "light", most + 1).check().is_err());
+    assert!(ask("skill", "body", most).check().is_err());
+    assert!(ask("thought", "light", most).check().is_err());
+}
+
 /// An act may name the line in which a person asked for it. One without is the lamp's own idea, and
 /// is as it was on the wire.
 #[test]
