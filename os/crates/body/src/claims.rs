@@ -42,8 +42,6 @@ fn tag(source: Option<Source>) -> Option<MoveTag> {
 /// it by who sends there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Asker {
-    /// Nobody asked just now ([`crate::body::Asked::lively`]).
-    pub lively: bool,
     /// A program's outside the lamp, or an agent's ([`crate::body::Asked::program`]).
     pub program: bool,
     /// The lamp's height waits for its end ([`crate::body::Asked::app`]): any computer's, as
@@ -55,7 +53,6 @@ pub struct Asker {
 pub fn asker(source: Option<Source>) -> Asker {
     use pai_msgs::ActFrom::{Agent, Computer};
     tag(source).map_or_else(Asker::default, |tag| Asker {
-        lively: tag.lively,
         program: matches!(tag.from, Some(Computer | Agent)),
         app: tag.from == Some(Computer),
     })
@@ -342,7 +339,7 @@ fn admitted(
     };
     if !permitted
         // Who asked comes from the one part that knows its own caller by the kernel's word.
-        || ((ask.from.is_some() || ask.lively) && unit != Some("pai-act.service"))
+        || (ask.from.is_some() && unit != Some("pai-act.service"))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
@@ -385,7 +382,6 @@ fn admitted(
         // The door knows which asks are open, and says which one this names.
         instead: Instead::Unsaid,
         from: ask.from,
-        lively: ask.lively,
     });
     Ok((clip, c.priority, source))
 }
@@ -1448,7 +1444,6 @@ mod person_tests {
             asked_at_us: None,
             instead: crate::moves::Instead::Unsaid,
             from: None,
-            lively: false,
         });
         Some(source)
     }
@@ -1506,7 +1501,6 @@ mod person_tests {
             twice: false,
             level: None,
             from: None,
-            lively: false,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
             let (moves, mut sent) = (Loaded::default(), Sent::default());

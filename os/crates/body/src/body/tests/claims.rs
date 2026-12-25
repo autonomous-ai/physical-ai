@@ -307,23 +307,19 @@ fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
         ask
     };
     let mut act = Fixture::new("pai-act.service");
-    // Each as (lively, a program's, the height waits).
+    // Each as (a program's, the height waits).
     for (id, more, told) in [
-        ("plain", json!({}), (false, false, false)),
-        ("thought", json!({"from": "thought"}), (false, false, false)),
-        (
-            "skill",
-            json!({"from": "skill", "lively": true}),
-            (true, false, false),
-        ),
-        ("computer", json!({"from": "computer"}), (false, true, true)),
-        ("agent", json!({"from": "agent"}), (false, true, false)),
+        ("plain", json!({}), (false, false)),
+        ("thought", json!({"from": "thought"}), (false, false)),
+        ("skill", json!({"from": "skill"}), (false, false)),
+        ("computer", json!({"from": "computer"}), (true, true)),
+        ("agent", json!({"from": "agent"}), (true, false)),
     ] {
         let reply = act.draw(id, "nod", &Value::Null, ask(more));
         assert!(reply.accepted, "{id}: {reply:?}");
         let (_, _, source) = act.door.borrow().take().unwrap();
         let asker = crate::claims::asker(Some(source));
-        assert_eq!((asker.lively, asker.program, asker.app), told, "{id}");
+        assert_eq!((asker.program, asker.app), told, "{id}");
     }
     let long = ask(json!({"twice": true, "level": 2}));
     let reply = act.draw("long", "music_jazz", &Value::Null, long.clone());
@@ -333,10 +329,8 @@ fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
     assert!(std::ptr::eq(clip, both));
     assert!(!act.draw("no", "nod", &Value::Null, long).accepted);
     let mut skills = Fixture::new("pai-skills.service");
-    for more in [json!({"from": "computer"}), json!({"lively": true})] {
-        let named = ask(more);
-        assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
-    }
+    let named = ask(json!({"from": "computer"}));
+    assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
 }
 
 #[test]

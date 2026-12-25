@@ -17581,7 +17581,6 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                     asked_at_us: None,
                     instead: crate::moves::Instead::Unsaid,
                     from: None,
-                    lively: false,
                 });
                 source
             })
@@ -25666,7 +25665,6 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                             asked_at_us: None,
                             instead: crate::moves::Instead::Unsaid,
                             from: None,
-                            lively: false,
                         });
                         source
                     })
@@ -31015,7 +31013,6 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                         asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
                         from: None,
-                        lively: false,
                     });
                     source.said_us = said_us;
                     source
