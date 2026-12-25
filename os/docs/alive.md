@@ -248,7 +248,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
   it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
   at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
-  conversation unless the last line judged was for somebody else. The line is `signals.turn`'s and not a
+  conversation unless the last line judged was for somebody else, or
+  everybody in view has their head turned from the lamp: then it lifts only for its name, or as soon as one turns to it. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
   no hold on the lamp's own light is on it: the first call after a stop is answered. One level up; at the two brightest, where one
   more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the

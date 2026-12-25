@@ -37,7 +37,8 @@
 //! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
 //! it is still being said, or that of something so like it that it may be it (`name/nearing`),
 //! for a moment; and for as long as a line is said that calls it, or that is said in an open
-//! conversation with it and not after one to somebody else ([`call`]). It takes no face for that:
+//! conversation with it, not after one to somebody else ([`call`]) nor by people who are all turned
+//! from it. It takes no face for that:
 //! who calls from behind it, or with the camera shut, is answered like anyone. At the two brightest, where one level more is
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
@@ -104,6 +105,8 @@ pub struct Said {
     pub line: Option<String>,
     /// The line that calls the lamp, while it is said ([`call`]).
     pub call: Option<String>,
+    /// Whether that line is taken for the lamp's by the talk alone: its verdict hasn't said that it calls.
+    pub by_talk: bool,
     /// When its name was last heard, or something that may be it, from the first sign on.
     pub name: Option<u64>,
     /// Whether the newest line is over and may well have been for somebody else ([`to_others`]).
@@ -115,6 +118,7 @@ impl Said {
         Self {
             line: line_for_it(view).map(str::to_owned),
             call: call(view).map(str::to_owned),
+            by_talk: !calls(view),
             to_others: to_others(view),
             name: view.signals.as_ref().and_then(|now| {
                 let nearly = now.nearly_name.map(|near| near.at_us);
@@ -128,14 +132,23 @@ impl Said {
 /// needn't see them. By its verdict it is called by its name, a hand or its words; or a conversation
 /// is open and the last line judged wasn't for somebody else.
 pub fn call(view: &WorldView) -> Option<&str> {
-    let signals = view.signals.as_ref()?;
-    let turn = (signals.turn.as_ref()).filter(|turn| turn.state != TurnState::Ended)?;
-    let called = signals.verdict.as_ref().is_some_and(|verdict| {
+    let turn = (view.signals.as_ref()?.turn.as_ref())?;
+    let calls = calls(view) || view.state.conversation_open && !last_to_others(view);
+    (turn.state != TurnState::Ended && calls).then_some(turn.line.as_str())
+}
+
+/// Whether the newest line calls the lamp by its own verdict.
+fn calls(view: &WorldView) -> bool {
+    let signals = view.signals.as_ref();
+    let line = signals
+        .and_then(|now| now.turn.as_ref())
+        .map(|turn| &turn.line);
+    let verdict = signals.and_then(|now| now.verdict.as_ref());
+    verdict.is_some_and(|verdict| {
         // One that only came in the window after its words was called by nothing.
         let by_itself = verdict.called.why != Some(CalledWhy::Window);
-        verdict.line == turn.line && verdict.called.open && by_itself
-    });
-    (called || view.state.conversation_open && !last_to_others(view)).then_some(turn.line.as_str())
+        Some(&verdict.line) == line && verdict.called.open && by_itself
+    })
 }
 
 /// Whether the last line judged was for somebody else.
@@ -251,6 +264,13 @@ pub fn at_its_name(person: &Light) -> Option<Light> {
 /// its head turned to it. Unknown is no look.
 fn looks(face: &pai_msgs::Face) -> bool {
     face.looking.or(face.facing).unwrap_or(false)
+}
+
+/// Whether everybody in view has their head turned from the lamp. A turn that can't be told, as of a small face, is
+/// not away.
+fn all_turned_away<'a>(mut faces: impl Iterator<Item = &'a pai_msgs::Face>) -> bool {
+    let away = |face: &pai_msgs::Face| face.facing == Some(false);
+    faces.next().is_some_and(away) && faces.all(away)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -439,6 +459,24 @@ impl Notice {
         May { answer, lift: may }: May,
         person: Option<&Light>,
     ) -> Option<(Why, ActRequest)> {
+        let fresh = faces.filter(|(at, _)| now_us.saturating_sub(*at) <= FACES_STALE_US);
+        let seen = || {
+            let faces = fresh.into_iter().flat_map(|(_, faces)| &faces.faces);
+            faces.filter(|face| face.confidence >= confident)
+        };
+        // In an open talk the next line may be for each other. Said by people all turned from the lamp it isn't taken for
+        // its own, unless it calls or was taken already; it is as soon as one turns to it.
+        let to_each_other = all_turned_away(seen());
+        let mut own = said.cloned();
+        if let Some(said) = own.as_mut().filter(|said| to_each_other && said.by_talk) {
+            let heard = self.hearing.as_ref().map(|now| &now.line);
+            let taken = said.call == self.called && said.line.as_ref() == heard;
+            let called = said.call.is_some() && said.call == self.called;
+            if !(called || taken) {
+                (said.call, said.line) = (None, None);
+            }
+        }
+        let said = own.as_ref();
         // First, and alone in its tick: the rest is as due in the next one.
         if let Some(said) = said
             && let Some(ask) = self.answers_a_call(now_us, clock_id, said, answer, person)
@@ -451,13 +489,7 @@ impl Notice {
             // They left: the next stay's looks start from the shortest rest.
             self.lifts = 0;
         }
-        let fresh = faces.filter(|(at, _)| now_us.saturating_sub(*at) <= FACES_STALE_US);
-        let looking = fresh.is_some_and(|(_, faces)| {
-            faces
-                .faces
-                .iter()
-                .any(|face| face.confidence >= confident && looks(face))
-        });
+        let looking = seen().any(looks);
         if looking {
             if self.looking_since.is_none() {
                 self.looking_since = Some(now_us);
@@ -780,6 +812,72 @@ mod tests {
                 "{why:?} {state}"
             );
         }
+    }
+
+    /// The talk with the lamp is open, and two people who look at each other say the next line: no lift, over a low light
+    /// neither. It lifts for one who turns to it, also in the middle of their line, and then for all of it; for its name
+    /// whoever faces whom; and with nobody in view, or a face whose turn can't be told.
+    #[test]
+    fn a_line_in_an_open_talk_by_people_all_turned_away_is_not_for_it() {
+        let [to, away, unknown] = [Some(true), Some(false), None].map(|facing| face(None, facing));
+        let lifts = |notice: &mut Notice,
+                     (from, end): (u64, u64),
+                     said: &Said,
+                     faces: &[&Face],
+                     person: &Light| {
+            let faces = seen(faces.iter().map(|face| (*face).clone()).collect());
+            let asks = (from..end).step_by(20_000).filter_map(|now| {
+                let faces = Some((now, &faces));
+                notice.step(
+                    now,
+                    "boot",
+                    Some(said),
+                    None,
+                    faces,
+                    0.5,
+                    all(true),
+                    Some(person),
+                )
+            });
+            asks.map(|(why, _)| why).collect::<Vec<_>>()
+        };
+        let next = Said {
+            call: Some("l2".to_owned()),
+            by_talk: true,
+            ..line_said("l2")
+        };
+        for person in [white(1), white(3), white(5)] {
+            let talk = |said: &Said, faces: &[&Face]| {
+                let mut notice = Notice::default();
+                lifts(&mut notice, (0, S), &Said::default(), faces, &person);
+                lifts(&mut notice, (S, 3 * S), said, faces, &person)
+            };
+            assert_eq!(talk(&next, &[&away, &away]), [], "{person:?}");
+            assert_eq!(
+                talk(&line_said("l2"), &[&away]).is_empty(),
+                person.level > glow::LOW
+            );
+            for faces in [&[][..], &[&unknown], &[&away, &unknown], &[&away, &to]] {
+                assert_eq!(talk(&next, faces)[0], Why::Called, "{person:?} {faces:?}");
+            }
+            let by_name = Said {
+                by_talk: false,
+                ..next.clone()
+            };
+            assert_eq!(talk(&by_name, &[&away, &away])[0], Why::Called);
+        }
+        let mut notice = Notice::default();
+        let person = white(3);
+        lifts(&mut notice, (0, S), &Said::default(), &[&away], &person);
+        assert_eq!(lifts(&mut notice, (S, 2 * S), &next, &[&away], &person), []);
+        assert_eq!(
+            lifts(&mut notice, (2 * S, 2 * S + 1), &next, &[&to], &person),
+            [Why::Called]
+        );
+        assert_eq!(
+            lifts(&mut notice, (2 * S + 1, 4 * S), &next, &[&away], &person),
+            [Why::Called; 3]
+        );
     }
 
     /// The voice says it thinks of a line two people said to each other: no point for that. One that
