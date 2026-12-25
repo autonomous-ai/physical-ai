@@ -350,9 +350,26 @@ A skill that carries code (a `do.task` run, pai-tasks) reaches the lamp's hardwa
 (contract 0.188, #12831) A task a person says aloud runs in Hermes's standing gateway, which holds no run's token: no owner's yes is asked for it. pai-control knows that peer by its unit, `pai-hermes-gateway.service`, read from its cgroup straight after the accept (`robot_agent.rs`), as it knows an installed app. Everything in that unit is the agent, a shell command it started too.
 
 - **`hello` needs no token** from it, and answers `"agent": true` and `"grants": []`. With a run's token it is that run, as any peer is.
-- **It asks by the robot's tools for an agent alone.** Every other op is refused `no_grant` "the robot's own agent asks by its tools alone", those that need no grant (`stop`, `get`, `subscribe`) too. The tools themselves are not in yet, so today it can say `hello` and nothing more.
+- **It asks by the robot's tools for an agent alone** (`tool.call`, below). Every other op is refused `no_grant` "the robot's own agent asks by its tools alone", those that need no grant (`stop`, `get`, `subscribe`) too.
 - **Connect SDK off does not close it:** this socket is a local one.
 - It is kept in memory only, never in the owner's list of computers. A skill's run is not in that unit (pai-tasks runs it) and still needs its token.
+
+#### `tool.call`: the robot's tools
+
+For the robot's agent and for a skill's run, by this socket alone; a computer or an app is refused `no_grant` (`tools.rs`). The list, its inputs and who may call what are `pai_msgs::robot_tools`.
+
+```
+{"id": 1, "op": "hello", "client": "c_0", "sig": "...", "task": 7}
+{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}, {"name": "sit"}]}}
+{"re": 2, "ok": true, "answer": {"ok": true, "result": {"done": ["nod", "sit"]}}}
+{"re": 2, "ok": true, "answer": {"ok": false, "why": "stopped", "result": {"done": ["nod"], "at": "sit"}}}
+```
+
+- **`hello` names the work** (`task`, its number in `pai-tasks`): one session for each work. The door puts it beside every act, with `from: agent`. A call that names one is refused, as is a call in a session that named none. The number gives no right.
+- **Read `answer.ok`.** The reply's own `ok` only says that the door took the call. A tool an agent may not call, or inputs that do not fit, are refused `bad_request`.
+- **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other and ends at the first that does not come off. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. A light is answered as the lamp takes it, with the light now.
+- **`stop` takes back what this work asked for itself,** and nothing of anyone else's. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.
+- **In today:** `move`, `light` and `stop`. `look`, `see`, `web_search`, `timer` and `status` answer `why: away`.
 
 ### A make's tried run
 

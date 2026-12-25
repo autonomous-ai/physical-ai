@@ -614,6 +614,23 @@ pub enum Op {
         sig: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// The work an agent's session is for, its number in `pai-tasks`:
+        /// one session for each work. It names the work and gives no right.
+        /// Read on the run socket alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<u64>,
+    },
+    /// One of the robot's tools (`pai_msgs::robot_tools`), for an agent at
+    /// its work or a script it runs, answered when it is over
+    /// (docs/control.md, "The robot's own agent").
+    #[serde(rename = "tool.call")]
+    ToolCall {
+        name: String,
+        #[serde(default)]
+        args: Map<String, Value>,
+        /// The session's own work, put in by the door; never on the wire.
+        #[serde(skip)]
+        task: Option<u64>,
     },
     #[serde(rename = "subscribe")]
     Subscribe {
@@ -876,6 +893,8 @@ impl Op {
         let mut needs: Vec<Grant> = match self {
             Self::Pair { .. }
             | Self::Hello { .. }
+            // Asked of whoever it is, not of a grant (`Door::handle`).
+            | Self::ToolCall { .. }
             | Self::Unsubscribe { .. }
             | Self::LeaseRelease { .. }
             | Self::LeaseRenew { .. }
@@ -983,7 +1002,11 @@ impl Op {
                     return Err("proof: an HMAC-SHA256, 32 bytes as base64".to_owned());
                 }
             }
-            Self::Hello { client, sig, token } => {
+            // Its inputs are the shared list's to judge (`crate::tools`).
+            Self::ToolCall { .. } => {}
+            Self::Hello {
+                client, sig, token, ..
+            } => {
                 if let Some(token) = token
                     && !crate::runs::token_shape(token)
                 {

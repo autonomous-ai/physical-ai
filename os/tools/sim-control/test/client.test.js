@@ -64,7 +64,9 @@ test('proofs name what they are for', async () => {
 });
 
 test('every op has a call and every error code a class', () => {
-  const plumbing = new Set(['pair', 'hello', 'subscribe', 'unsubscribe', 'get', 'lease.take', 'lease.renew', 'lease.release']);
+  const plumbing = new Set(['pair', 'hello', 'subscribe', 'unsubscribe', 'get', 'lease.take', 'lease.renew', 'lease.release',
+    // The robot's own tools, for its agent: `pai.agent_tools` calls them, not this SDK.
+    'tool.call']);
   // The clips' and skills' calls read as English, not as their ops, and a
   // dotted op that is a program's own action is a call named for what it does
   // (the Python SDK's test has the same); any other is its camelCase.

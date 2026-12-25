@@ -136,7 +136,12 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 (hợp đồng 0.188, #12831) Việc một người nói ra thành lời chạy trong gateway thường trực của Hermes. Gateway này không giữ token của lượt chạy nào, vì việc đó không cần hỏi chủ đèn. pai-control nhận ra nó qua unit `pai-hermes-gateway.service`, đọc từ cgroup ngay sau khi nhận kết nối (`robot_agent.rs`), như cách nhận ra một ứng dụng đã cài. Mọi thứ trong unit đó đều là agent, kể cả lệnh shell nó chạy.
 
 - **`hello` của nó không cần token**, và trả về `"agent": true` cùng `"grants": []`. Nếu có token của một lượt chạy thì nó là lượt chạy đó, như mọi bên khác.
-- **Nó chỉ được dùng các công cụ của robot dành cho agent.** Mọi op khác bị từ chối `no_grant` "the robot's own agent asks by its tools alone", kể cả các op không cần quyền (`stop`, `get`, `subscribe`). Các công cụ chưa có ở đây, nên hiện nó chỉ `hello` được.
+- **Nó chỉ được dùng các công cụ của robot dành cho agent.** Mọi op khác bị từ chối `no_grant` "the robot's own agent asks by its tools alone", kể cả các op không cần quyền (`stop`, `get`, `subscribe`).
+- **Gọi công cụ bằng `tool.call`:** `{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}]}}`. Chỉ agent của robot và lượt chạy của skill được gọi, qua socket này; máy tính hay ứng dụng bị từ chối `no_grant`.
+- **`hello` nêu việc đang làm** (`task`, số của việc trong `pai-tasks`): mỗi việc một phiên. Số này không cho thêm quyền nào. Phiên không nêu việc thì không gọi được công cụ.
+- **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`. Đèn được trả lời khi đèn nhận lệnh.
+- **`stop` chỉ rút lại những gì chính việc này đã yêu cầu;** việc vẫn tiếp tục và có thể yêu cầu lại.
+- **Hiện có:** `move`, `light` và `stop`. `look`, `see`, `web_search`, `timer` và `status` trả lời `why: away`.
 - **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
 - Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.
 

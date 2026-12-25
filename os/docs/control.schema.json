@@ -284,6 +284,9 @@
           "$ref": "#/$defs/speaker.stream"
         },
         {
+          "$ref": "#/$defs/tool.call"
+        },
+        {
           "$ref": "#/$defs/agent.task"
         }
       ]
@@ -343,6 +346,11 @@
           "description": "The client key's Ed25519 signature over \"lampos/v1/hello\" and a zero byte, then the welcome's 32 nonce bytes; base64 (64 bytes).",
           "type": "string",
           "pattern": "^[A-Za-z0-9+/]{86}==$"
+        },
+        "task": {
+          "description": "On the control socket only: the number in pai-tasks of the work this session is for, which goes beside each tool.call. One session for each work. It gives no right.",
+          "type": "integer",
+          "minimum": 1
         },
         "token": {
           "description": "On the control socket only (/run/pai-control/control.sock): the one-run token a skill's run holds, 43 characters of base64url; the client is then c_0 and the sig 64 zero bytes. A secret: never logged.",
@@ -1198,6 +1206,32 @@
       "required": [
         "id",
         "op"
+      ],
+      "additionalProperties": false
+    },
+    "tool.call": {
+      "description": "One of the robot's tools (sdk/reference/tools.md), for the robot's own agent and the scripts it runs, by the control socket alone; hello names the work. Answered when the act has ended, with answer: {ok: true, result} or {ok: false, why, result?}; the reply's own ok says only that the door took the call. Refused with bad_request for a tool an agent may not call or inputs that do not fit, and with no_grant for anyone else.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "tool.call"
+        },
+        "name": {
+          "description": "The tool's name in the list.",
+          "type": "string"
+        },
+        "args": {
+          "description": "Its inputs, as the list has them for an agent.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
       ],
       "additionalProperties": false
     },
