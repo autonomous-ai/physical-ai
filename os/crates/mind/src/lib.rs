@@ -922,18 +922,19 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
 
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
 /// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
-/// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
-/// that name alone in 0 of 144 answers, in 12 without the sentence on their name, and in 36 of 48
-/// with a heading that didn't say the list is the newer (24 Dec). Nothing when there is no list.
+/// its heading is core-loop-m2's: said to be about one person, who may not be the one speaking, a
+/// voice nobody saw is called by that person's name in 4 of 48 answers and not 22, the person seen
+/// saying the line as often as before, and an older memory's wrong name in 0 of 48 (25 Dec).
+/// Nothing when there is no list.
 pub fn learned_note(learned: &[String]) -> String {
     if learned.is_empty() {
         return String::new();
     }
     let mut text = String::from(
-        "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
-Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
-is gone. You bring one up when it fits what they just said. Their name is the one here, whatever \
-an older memory called them. Someone who gives another name is a guest:",
+        "\n\nWhat you know of one person, from talking with them, kept up to date. It is about them \
+alone; whoever speaks to you now may be them or somebody else. Where an older memory says \
+otherwise, even in your own words, this is right, and what it replaced is gone. You bring one up \
+when it fits and you know it is them who is speaking:",
     );
     for line in learned {
         text.push_str("\n- ");
