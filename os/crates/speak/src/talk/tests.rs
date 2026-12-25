@@ -307,3 +307,32 @@ fn a_long_story_is_asked_for_as_its_sound_comes() {
     talk.sounded(0);
     assert_eq!(asked(&mut talk), 2);
 }
+
+/// Whoever listens for a word knows when the lamp says it itself: each part is told before any of it
+/// is heard, and with its end once all its sound is there.
+#[test]
+fn what_it_says_is_told_with_its_place_before_it_sounds() {
+    let mut talk = Talk::new("say-1");
+    let text = "The owl said stop. Then it slept.";
+    talk.take(piece(1, text, WHOLE)).unwrap();
+    assert!(talk.saying("say-1").is_empty());
+    let mut parts = Vec::new();
+    while let Some((nth, words)) = talk.to_ask() {
+        talk.sound(nth, &[1; 480]);
+        parts.push((nth, words));
+    }
+    let told = talk.saying("say-1");
+    assert_eq!(told.len(), 1, "where the second begins isn't known yet");
+    assert_eq!((told[0].from, told[0].to), (0, None));
+    assert_eq!(talk.way.heard(), 0);
+    for (nth, _) in &parts {
+        talk.sounded(*nth);
+    }
+    let told = talk.saying("say-1");
+    let places: Vec<_> = told.iter().map(|one| (one.from, one.to)).collect();
+    assert_eq!(places, [(0, Some(480)), (480, Some(960))]);
+    let words: String = told.iter().map(|one| one.words.as_str()).collect();
+    assert_eq!(words, text);
+    assert_eq!(told[1].at as usize, told[0].words.chars().count());
+    assert!(talk.saying("say-1").is_empty(), "nothing is told twice");
+}

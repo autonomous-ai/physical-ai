@@ -106,6 +106,8 @@ impl Room {
                     end.by.unwrap_or("-".to_owned()),
                     end.heard
                 ),
+                // What it says is the talk's own test.
+                Tell::Saying(_) => continue,
             });
         }
     }

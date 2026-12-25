@@ -174,6 +174,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     TasksRequest::TOPIC,
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
+    VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
 ];
 
@@ -3910,6 +3911,7 @@ mod tests {
                 super::TasksRequest::TOPIC,
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
+                super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
             ]
         );
