@@ -1256,7 +1256,7 @@ mod timed_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 },
             )
             .unwrap();
@@ -1301,7 +1301,7 @@ mod timed_tests {
                         quoted: false,
                         news: false,
                         look_of: None,
-                        typed: false,
+                        typed: None,
                     },
                 )
                 .is_err()

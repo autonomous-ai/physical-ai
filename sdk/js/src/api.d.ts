@@ -360,11 +360,11 @@ export declare const topics: {
   readonly voice_link: Topic<"voice/link", VoiceLink>;
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   readonly voice_mute: Topic<"voice/mute", VoiceMute>;
-  /** Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. */
+  /** Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
   readonly voice_now: Topic<"voice/now", VoiceNow>;
   /** voice/permission */
   readonly voice_permission: Topic<"voice/permission", unknown>;
-  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
+  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… */
   readonly voice_phrase: Topic<"voice/phrase", VoicePhrase>;
   /** Committed speaker interval and its level, with cancellation identity */
   readonly voice_playout: Topic<"voice/playout", VoicePlayout>;

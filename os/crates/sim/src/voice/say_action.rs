@@ -12,7 +12,9 @@
 //!
 //! A talk comes in pieces (`talk`, `n`; contract 0.153). The stand-in has no
 //! streaming voice: it gathers them and says the talk once its last piece is
-//! in, as it says an answer it asked the mind for ([`crate::brain`]).
+//! in ([`crate::brain`]). One with no `answers_line` is a remark, under its
+//! own name. Which line is being answered is told on `voice/now`, as the real
+//! voice tells it: from the line's settled verdict until its talk ends.
 //!
 //! Who asks is not told apart as on a lamp: every part of a virtual lamp
 //! runs as its developer, so the door lets in that user, and a claim is held
@@ -26,7 +28,8 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    Actor, AnswerEnd, Claim, Priority, RobotOutcome, Speech, TalkPiece, VoicePhrase, Went,
+    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, Priority, RobotOutcome, Speech,
+    TalkPiece, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,6 +51,9 @@ pub const TYPE: &str = "pai_msgs/Say";
 const WHAT: &str = "say";
 /// Why a say a person stopped ended, as the real voice says it.
 const INTERRUPTED: &str = "user_interrupted";
+/// How long a called line waits for its talk before the stand-in takes the
+/// mind for gone.
+const ANSWER_WAIT: Duration = Duration::from_secs(20);
 /// How long the door waits for a goal before it looks at its cancels and
 /// ends again.
 const POLL: Duration = Duration::from_millis(20);
@@ -177,8 +183,9 @@ struct TalkTopics {
 #[derive(Clone, Debug, Default)]
 struct Talk {
     id: String,
-    /// The heard line it answers.
+    /// The heard line it answers, or its own name for a remark.
     line: String,
+    remark: bool,
     /// The number its next piece has.
     next: u32,
     words: crate::brain::Answer,
@@ -351,6 +358,7 @@ fn speak_talk(
     let marks = crate::brain::marks_of_trimmed(&talk.words);
     let answer = crate::brain::Said {
         of: &talk.line,
+        remark: talk.remark,
         words,
         marks: &marks,
         request: *request,
@@ -414,6 +422,68 @@ impl Door {
     }
 }
 
+/// Which line the voice answers now (`voice/now`): the one whose talk is
+/// being said, or else the newest called one still to be answered.
+struct Now {
+    bus: Bus,
+    verdicts: pai_bus::Subscriber,
+    out: Publisher,
+    waits: Option<(String, Instant)>,
+    told: Option<VoiceNow>,
+}
+
+impl Now {
+    fn on(bus: &Bus) -> io::Result<Self> {
+        let mut out = bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")?;
+        out.stamp_monotonic_clock();
+        Ok(Self {
+            bus: bus.clone(),
+            verdicts: bus.subscribe_typed(CallVerdict::TOPIC, "sim_say", CallVerdict::TYPE)?,
+            out,
+            waits: None,
+            told: None,
+        })
+    }
+
+    /// The talk that answers `line` is over.
+    fn over(&mut self, line: &str) {
+        self.waits.take_if(|(waits, _)| waits == line);
+    }
+
+    /// Tells it, on a change and once a second. `said`: the lines whose talks
+    /// are taken, the oldest first.
+    fn tell<'a>(&mut self, mut said: impl Iterator<Item = &'a str>) {
+        while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
+            let Ok(verdict) = message.parse::<CallVerdict>() else {
+                continue;
+            };
+            if matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause)) {
+                self.waits = None;
+            } else if verdict.settled
+                && verdict.called.open
+                && verdict.called.why != Some(CalledWhy::ForMe)
+            {
+                self.waits = Some((verdict.line, Instant::now()));
+            }
+        }
+        self.waits
+            .take_if(|(_, since)| since.elapsed() >= ANSWER_WAIT);
+        let waits = self.waits.as_ref().map(|(line, _)| line.as_str());
+        let answers = said.next().or(waits).map(str::to_owned);
+        let at_us = self.bus.now().monotonic_us;
+        if self.told.as_ref().is_some_and(|last| {
+            last.answers == answers && at_us.saturating_sub(last.at_us) < 1_000_000
+        }) {
+            return;
+        }
+        let now = VoiceNow { answers, at_us };
+        if self.out.publish_json(at_us, &now).is_err() {
+            eprintln!("pai-sim: the line answered was not told");
+        }
+        self.told = Some(now);
+    }
+}
+
 /// Serves `voice/say` on `asks`, forever: each line said in its turn with the
 /// say socket's, told on `voice/line` and `voice/state` as theirs are, and
 /// ended on `robot/outcome`, on `bus`. The goals are taken on `asks`, the
@@ -458,6 +528,7 @@ fn serve_on(
         phonon,
         talks: Arc::new(Mutex::new(talk_topics(bus)?)),
     };
+    let mut now = Now::on(bus)?;
     let (done, ended) = mpsc::channel::<(String, Ended)>();
     let mut active: Vec<Taken> = Vec::new();
     loop {
@@ -475,6 +546,9 @@ fn serve_on(
                 continue;
             };
             let taken = active.remove(at);
+            if let Some(talk) = &taken.talk {
+                now.over(&talk.line);
+            }
             let (result, body) = match how {
                 Ended { stopped: None, .. } => (Outcome::Succeeded, json!({"outcome": "spoken"})),
                 Ended {
@@ -493,6 +567,12 @@ fn serve_on(
                 door.tell(ask, went(how, ask), taken.asked_us, how.heard);
             }
         }
+        let talks = active.iter().filter_map(|taken| taken.talk.as_ref());
+        now.tell(
+            talks
+                .filter(|talk| !talk.remark)
+                .map(|talk| talk.line.as_str()),
+        );
         match door.server.recv_goal(POLL) {
             Ok(Some(goal)) => {
                 if let Some(taken) = take(&mut door, goal, &mut active, &done, &voices) {
@@ -532,16 +612,20 @@ fn take(
             let _ = door.server.refuse(goal, "cut");
             return None;
         }
-        let line = body["answers_line"]
-            .as_str()
-            .filter(|line| pai_msgs::is_id(line));
-        let Some(line) = line else {
+        let remark = body["answers_line"].is_null();
+        let line = if remark {
+            Some(piece.talk.as_str())
+        } else {
+            body["answers_line"].as_str()
+        };
+        let Some(line) = line.filter(|line| pai_msgs::is_id(line)) else {
             let _ = door.server.refuse(goal, "invalid_line");
             return None;
         };
         let mut begun = Talk {
             id: piece.talk.clone(),
             line: line.to_owned(),
+            remark,
             next: 1,
             ..Talk::default()
         };
