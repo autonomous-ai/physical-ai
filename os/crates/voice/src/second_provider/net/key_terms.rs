@@ -10,11 +10,16 @@
 //! A name misheard is a wrong answer: on lamp-4ace on 19 Oct "Hanoi" came
 //! back tangled, and on lamp-52e6 on 15 Oct "Hey Lamp" as "Palin".
 //!
+//! Last come the names of the lamp's acts, from `act/library`, so that a move asked for by its name
+//! is heard, one added on the lamp too. Only the names leave the lamp, never an act's line: that can
+//! be a person's own words.
+//!
 //! The names are read now and every minute after, on a thread of their own,
 //! so no line waits on a file. The lamp's zone is not one of
 //! them: `Asia/Ho_Chi_Minh` is Hanoi's too, so a place belongs in the unit's
 //! words.
-use std::sync::OnceLock;
+use pai_msgs::ActLibrary;
+use std::sync::{Mutex, OnceLock};
 
 /// The lamp's own name, which the query always gives first.
 pub const NAME: &str = "Lamp";
@@ -28,6 +33,57 @@ pub const MOST_CHARS: usize = 64;
 // Registered only in the normal voice worker. The separate interruption listener keeps its
 // own hints. Read the effective catalogs at connection time, including after a kit push/remove.
 static SKILLS: OnceLock<crate::tools::Settings> = OnceLock::new();
+
+/// The names of the acts the lamp can do, as last told: none before [`hear_acts`] has heard any.
+static ACTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// `act/library` on `bus`, from its one writer, checked by the kernel on a lamp.
+fn library(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    #[cfg(all(target_os = "linux", not(test)))]
+    return bus.subscribe_from(
+        ActLibrary::TOPIC,
+        "voice_acts",
+        ActLibrary::TYPE,
+        ActLibrary::WRITERS,
+    );
+    // Off Linux no sender is named, and a test on Linux is no `pai-act`.
+    #[cfg(not(all(target_os = "linux", not(test))))]
+    bus.subscribe_typed(ActLibrary::TOPIC, "voice_acts", ActLibrary::TYPE)
+}
+
+/// Follows the lamp's acts on a thread of its own while the voice runs, for the streams opened after.
+pub fn hear_acts(root: &std::path::Path) -> std::io::Result<()> {
+    follow(root, &ACTS)
+}
+
+fn follow(root: &std::path::Path, names: &'static Mutex<Vec<String>>) -> std::io::Result<()> {
+    let mut told = library(&pai_bus::Bus::new(root)?)?;
+    std::thread::Builder::new()
+        .name("voice-acts".into())
+        .spawn(move || {
+            loop {
+                match told.recv(pai_msgs::ActNow::EVERY) {
+                    Ok(Some(message)) => {
+                        if let Ok(now) = message.parse::<ActLibrary>()
+                            && now.check().is_ok()
+                            && let Ok(mut names) = names.lock()
+                        {
+                            *names = said(&now);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(_) => std::thread::sleep(pai_msgs::ActNow::EVERY),
+                }
+            }
+        })
+        .map(drop)
+}
+
+/// The acts' names as a person says them: `music_chill` is "music chill".
+fn said(library: &ActLibrary) -> Vec<String> {
+    let name = |act: &pai_msgs::NamedAct| act.name.replace('_', " ");
+    library.acts.iter().map(name).collect()
+}
 
 /// How many key terms the last stream asked for beside the name, so the
 /// journal says the count once each time it changes (#12464: the main test
@@ -54,7 +110,25 @@ pub(super) fn tell_count(terms: &[String]) {
 
 pub(super) async fn with_current_catalog(terms: Vec<String>) -> Vec<String> {
     let settings = SKILLS.get().filter(|_| crate::skill_named::speech_on());
-    with_catalog(terms, settings.cloned()).await
+    let terms = with_catalog(terms, settings.cloned()).await;
+    with_acts(
+        terms,
+        ACTS.lock().map(|acts| acts.clone()).unwrap_or_default(),
+    )
+}
+
+/// `terms`, then the acts' names, as far as the list has room.
+fn with_acts(mut terms: Vec<String>, acts: Vec<String>) -> Vec<String> {
+    extend(&mut terms, acts, spoken);
+    terms
+}
+
+/// Words of letters and digits, as a skill's phrases and an act's name are.
+fn spoken(term: &str) -> bool {
+    term.chars().count() <= MOST_CHARS
+        && term
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '’'))
 }
 
 async fn with_catalog(
@@ -68,12 +142,7 @@ async fn with_catalog(
         .await
         .unwrap_or_default();
     extend(&mut terms, asks, |term| {
-        // Skill manifests accept digits in spoken phrases as well as letters and apostrophes.
-        (2..=8).contains(&term.split_whitespace().count())
-            && term.chars().count() <= MOST_CHARS
-            && term
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '’'))
+        (2..=8).contains(&term.split_whitespace().count()) && spoken(term)
     });
     terms
 }
@@ -201,6 +270,59 @@ mod tests {
         assert_eq!(count_line(&told, &terms(3)), None);
         assert!(count_line(&told, &terms(0)).is_some_and(|line| line.contains("and 0 more")));
         assert_eq!(count_line(&told, &terms(0)), None);
+    }
+
+    /// The acts' names come last, as a person says them, each once, as far as there is room; an
+    /// act's line never does.
+    #[test]
+    fn a_stream_listens_for_the_acts_by_name_and_never_for_their_lines() {
+        let act = |name: &str| pai_msgs::NamedAct {
+            name: name.into(),
+            line: "Grandma's silly wave".into(),
+            digest: "0".repeat(64),
+            open: false,
+        };
+        let library = ActLibrary {
+            acts: ["cower", "dance_529", "music_chill"].map(act).into(),
+        };
+        let asked = with_acts(vec!["Hanoi".into(), "Cower".into()], said(&library));
+        assert_eq!(asked, ["Hanoi", "Cower", "dance 529", "music chill"]);
+        let full: Vec<String> = (0..MOST).map(|i| format!("word {i}")).collect();
+        assert_eq!(with_acts(full.clone(), said(&library)), full);
+    }
+
+    /// Told on the bus, the names are in the next stream's list, and one added later is too.
+    #[test]
+    fn an_act_added_on_the_lamp_is_listened_for_by_the_next_stream() {
+        let root = std::env::temp_dir().join(format!("lamp-voice-acts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut acts = bus
+            .publisher_declared(ActLibrary::TOPIC, &ActLibrary::declaration(), "act")
+            .unwrap();
+        let names: &'static Mutex<Vec<String>> = Box::leak(Box::default());
+        follow(&root, names).unwrap();
+        let mut library = ActLibrary::default();
+        for name in ["zigzag_wave", "bumblebee"] {
+            library.acts.push(pai_msgs::NamedAct {
+                name: name.into(),
+                line: "One of its moves.".into(),
+                digest: "0".repeat(64),
+                open: false,
+            });
+            let asked = name.replace('_', " ");
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                acts.publish_json(pai_ipc::monotonic_us(), &library)
+                    .unwrap();
+                if with_acts(Vec::new(), names.lock().unwrap().clone()).contains(&asked) {
+                    break;
+                }
+                assert!(std::time::Instant::now() < until, "{asked} never came");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[tokio::test]

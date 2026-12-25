@@ -444,7 +444,11 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   before. `CloseStream` is sent in
   every case to close the socket, but waited on only in that fallback.
 
-  Nova-3 receives the configured key terms and language. For Vietnamese
+  Nova-3 receives the configured key terms and language. After the unit's own
+  words and the phrases skills are asked by, the list has the names of the
+  lamp's acts (`act/library`, `music_chill` as "music chill"), as far as it
+  has room (49 beside the lamp's name); an act added on the lamp is in it from
+  the next stream. An act's line never leaves the lamp. For Vietnamese
   it receives `language=vi`. English is the default. This route's language is `stt_language`
   (Fourth and the first builder on #1722, 22:52 and 22:54).
 

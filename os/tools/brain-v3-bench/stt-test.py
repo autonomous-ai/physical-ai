@@ -18,6 +18,7 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stt_acts  # noqa: E402
 import stt_arm_deepgram  # noqa: E402
 import stt_common  # noqa: E402
 import stt_score  # noqa: E402
@@ -195,6 +196,24 @@ class Tests(unittest.TestCase):
                                        "--key-file", str(d / "key")])
             rows = list(csv.DictReader(open(out, encoding="utf-8"), delimiter="\t"))
             self.assertEqual([r["file"] for r in rows], ["l000.wav"])
+
+
+class Acts(unittest.TestCase):
+    KNOWN = ["cower", "light show", "light show calm", "music chill"]
+
+    def test_a_name_is_the_longest_one_said_and_one_word_or_two(self):
+        self.assertEqual(stt_acts.said("Light show calm, please.", self.KNOWN), {"light show calm"})
+        self.assertEqual(stt_acts.said("The Lightshow!", self.KNOWN), {"light show"})
+
+    def test_a_name_lost_and_a_name_nobody_said_are_told_apart(self):
+        lines = [{"file": str(i), "text": t} for i, t in enumerate(
+            ("Do your cower act.", "Do your light show calm act.", "Power down the screen."))]
+        heard = {"0": "Do your power act.", "1": "Do your light show act.", "2": "Cower down the screen."}
+        self.assertEqual(stt_acts.score(lines, heard, self.KNOWN),
+                         (2, 0, ["cower"], ["cower", "light show calm"]))
+
+    def test_no_line_of_the_rooms_talk_says_an_acts_name(self):
+        self.assertEqual([t for t in stt_acts.ROOM if stt_acts.said(t, stt_acts.names())], [])
 
 
 if __name__ == "__main__":

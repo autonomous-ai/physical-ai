@@ -349,6 +349,7 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
     python stt_arm_parakeet.py eou120m|tdt06b SET_DIR parakeet.tsv "" mps    # NeMo, torch 2.7
     python stt_arm_whisper.py SET_DIR whisper.tsv "" cpu             # openai-whisper
     python3 -I stt_score.py SET_DIR LEAD_S deepgram.tsv kyutai.tsv ...
+    python3 stt_acts.py make SET_DIR; python3 stt_acts.py score SET_DIR without.tsv with.tsv   # the acts' names in the list: won, and heard wrongly
 
 - **The Deepgram arm** uses Python's own library only. It streams each clip in real time, in 20 ms frames,
   with the voice's own query (`second_provider/net/stt.rs`: `nova-3-general`, `smart_format`, interim
