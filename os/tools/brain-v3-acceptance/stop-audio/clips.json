@@ -698,5 +698,75 @@
   "speaker": 215,
   "samples": 7784,
   "gain_db": -12
+ },
+ {
+  "file": "00-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 7,
+  "samples": 37225,
+  "gain_db": 0
+ },
+ {
+  "file": "02-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 695,
+  "samples": 40935,
+  "gain_db": 0
+ },
+ {
+  "file": "04-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 479,
+  "samples": 37209,
+  "gain_db": 0
+ },
+ {
+  "file": "06-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 263,
+  "samples": 39844,
+  "gain_db": 0
+ },
+ {
+  "file": "08-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 47,
+  "samples": 37101,
+  "gain_db": 0
+ },
+ {
+  "file": "10-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 735,
+  "samples": 35397,
+  "gain_db": 0
+ },
+ {
+  "file": "12-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 519,
+  "samples": 36260,
+  "gain_db": 0
+ },
+ {
+  "file": "14-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 303,
+  "samples": 47390,
+  "gain_db": 0
+ },
+ {
+  "file": "16-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 87,
+  "samples": 33403,
+  "gain_db": 0
+ },
+ {
+  "file": "18-story.pcm",
+  "text": "Hey Lamp, tell me a story about a lighthouse.",
+  "speaker": 775,
+  "samples": 42346,
+  "gain_db": 0
  }
 ]
