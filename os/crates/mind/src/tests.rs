@@ -2102,7 +2102,7 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
 }
 
 /// A setting that was refused is told as not done, with why and what it still is, and the words come
-/// after. One whose answer nobody has is told as not known, never as not done.
+/// after. So is one whose answer nobody has.
 #[tokio::test]
 async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
     let still = json!({"name": "language", "value": "es"});
@@ -2132,7 +2132,7 @@ async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
     for reply in [Ok(unsure), Err("no_answer".to_owned())] {
         let (mind, model, _, _) = acting(turns(), lamp(reply));
         hear(&mind, line("l-1", "speak English from now on")).await;
-        assert_eq!(told_of(&model)[0]["state"], "not_known");
+        assert_eq!(told_of(&model)[0]["state"], "not_done");
     }
 }
 

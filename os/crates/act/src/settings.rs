@@ -92,23 +92,30 @@ pub(crate) fn set(
             ..Replied::taken()
         },
         Err(error) => {
-            let not = Replied::failed(&error);
+            let still = still(bus, args);
+            // Only the answer was lost: setup says that it is kept.
+            if still.as_ref().is_some_and(|(_, asked)| *asked) {
+                return Replied {
+                    result: still.map(|(is, _)| is),
+                    ends: Some(Went::Did),
+                    ..Replied::taken()
+                };
+            }
             Replied {
                 ends: Some(Went::Failed),
-                result: still(bus, args, &not.why),
-                ..not
+                result: still.map(|(is, _)| is),
+                ..Replied::failed(&error)
             }
         }
     }
 }
 
-/// What a language or a voice still is when it wasn't changed, as setup keeps it, so that the lamp
-/// can say it. None when it may have changed after all, or nobody says it.
-fn still(bus: &Bus, args: &Value, why: &str) -> Option<Value> {
-    if [crate::NO_ANSWER, "not_confirmed"].contains(&why) {
-        return None;
-    }
-    let name = Setting::asked(args)?.0.name;
+/// What a language or a voice is now, as setup keeps it, when its keeper didn't say that it was
+/// changed, so that the lamp can say it, and whether that is what was asked. None when nobody
+/// says it.
+fn still(bus: &Bus, args: &Value) -> Option<(Value, bool)> {
+    let (setting, asked) = Setting::asked(args)?;
+    let name = setting.name;
     let latest = |topic: &str| bus.latest(topic).ok().flatten();
     let value = match name {
         pai_msgs::LANGUAGE => {
@@ -121,7 +128,8 @@ fn still(bus: &Bus, args: &Value, why: &str) -> Option<Value> {
         }
         _ => return None,
     };
-    Some(json!({"name": name, "value": value}))
+    let is_asked = value == asked;
+    Some((json!({"name": name, "value": value}), is_asked))
 }
 
 /// The reports stopped, once `pai-cloud` says so.
@@ -333,14 +341,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A language or a voice that wasn't changed is told as what it still is, by setup's own word,
-    /// and as nothing when it may have changed after all.
+    /// A language or a voice that wasn't changed is told as what it still is, by setup's own word.
+    /// One that setup says is what was asked is done: only its keeper's answer was lost.
     #[test]
     fn one_that_was_not_changed_says_what_it_still_is() {
         let (bus, root) = a_bus("still");
-        let asked = |name: &str, value: &str| json!({"name": name, "value": value});
-        let (language, voice) = (asked("language", "en"), asked("voice", "Brian"));
-        assert_eq!(still(&bus, &language, "not_kept"), None, "nobody says it");
+        let of = |name: &str, value: &str| json!({"name": name, "value": value});
+        // With no voice there to take it.
+        let ask = |args: &Value| {
+            set(
+                &bus,
+                &mut Kept::default(),
+                &mut None,
+                "s-1",
+                the_line(),
+                args,
+            )
+        };
+        let not = ask(&of("language", "en"));
+        assert_eq!((not.accepted, not.why.as_str()), (false, "not_there"));
+        assert_eq!(not.result, None, "nobody says it");
         let mut kept = bus
             .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
             .unwrap();
@@ -352,28 +372,20 @@ mod tests {
         speaks
             .publish_json(1, &json!({"voice": null, "own": "HeyGen"}))
             .unwrap();
-        for why in ["not_kept", "not_there", "setup_under_way"] {
-            assert_eq!(still(&bus, &language, why), Some(asked("language", "es")));
+        for (asked, is) in [
+            (of("language", "en"), Some(of("language", "es"))),
+            (of("voice", "Brian"), Some(of("voice", "HeyGen"))),
+            (off("watching_desk"), None),
+        ] {
+            let not = ask(&asked);
+            assert!(!not.accepted, "{asked}");
+            assert_eq!(not.ends, Some(Went::Failed), "{asked}");
+            assert_eq!(not.result, is, "{asked}");
         }
-        assert_eq!(
-            still(&bus, &voice, "not_kept"),
-            Some(asked("voice", "HeyGen"))
-        );
-        for why in ["not_confirmed", "no_answer"] {
-            assert_eq!(still(&bus, &language, why), None, "{why}");
-        }
-        assert_eq!(still(&bus, &off("watching_desk"), "not_kept"), None);
-        // The whole ask, with no voice there to take it.
-        let not = set(
-            &bus,
-            &mut Kept::default(),
-            &mut None,
-            "s-1",
-            the_line(),
-            &language,
-        );
-        assert_eq!((not.accepted, not.why.as_str()), (false, "not_there"));
-        assert_eq!(not.result, Some(asked("language", "es")));
+        let after_all = ask(&of("language", "Spanish"));
+        assert!(after_all.accepted);
+        assert_eq!(after_all.ends, Some(Went::Did));
+        assert_eq!(after_all.result, Some(of("language", "es")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -155,8 +155,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    second call goes when the first round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
-   An act that was refused is told as not done: `state: not_done` beside its code `why`, or `not_known`
-   for `no_answer` and `not_confirmed`, where it may still be done (contract 0.226).
+   An act that was refused is told as not done: `state: not_done` beside its code `why`
+   (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`).

@@ -525,19 +525,11 @@ fn closed(args: &Value) -> Option<String> {
     (text.len() <= MOST_SETTING).then_some(text)
 }
 
-/// The answers that say only that nobody knows what became of an ask: it may still be done.
-const UNKNOWN: [&str; 2] = ["no_answer", "not_confirmed"];
-
-/// An ask that wasn't taken, as the model is told it: that nothing was done, beside the short code
-/// why. With the code alone the talk said it was done in 34 of 60 answers, and in none with this
-/// (contract 0.226).
+/// An ask that wasn't taken, as the model is told it: not done as far as anyone knows, beside the
+/// short code why. With the code alone the talk said it was done in 34 of 60 answers, and in none
+/// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
-    let state = if UNKNOWN.contains(&why) {
-        "not_known"
-    } else {
-        "not_done"
-    };
-    json!({"ok": false, "state": state, "why": why})
+    json!({"ok": false, "state": "not_done", "why": why})
 }
 
 /// An act's answer as the model is told it: taken, or not and a short code why ([`not_taken`]),
