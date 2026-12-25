@@ -2704,6 +2704,41 @@ def made_forgets_more_test():
     expect("made-forgets-more: still on yesterday's page is bad", run(page="a trombone"), 1, "CASE bad from yesterday, trombone: yesterday's page still has it")
 
 
+def made_power_test():
+    def run(answer=1, told=1, repeated=False, moved=False, pending=0, due=True, cut="one already told", speaking=True):
+        done = ["canoe"] if cut == "one already told" else []
+        case = {"question": "what colour is grass", "answer": "Green", "cut": cut, "waiting": ["violin"], "done": done}
+        item = {"text": "violin", "id": 1, "due_unix_ms": 70000}
+        past = Recording().add(5, "schedule/next", {"items": [item] + [{"text": name, "id": 2} for name in done]})
+        if done:
+            past.add(12, "voice/line", {"by": "lamp", "text": "Time for the canoe."})
+        past.add(20, "voice/state", {"state": "speaking" if speaking else "resting"})
+        r = Recording().world(0).add(2, "schedule/next", {"items": [dict(item, due_unix_ms=72000) if moved else item]})
+        r.add(11, "voice/heard", {"text": "Hey Lamp, what colour is grass?"})
+        for n in range(answer):
+            r.add(12 + n, "voice/line", {"by": "lamp", "text": "Green."})
+        if due:
+            r.add(25, "schedule/due", {"pending": 1, "oldest": {"id": 1}})
+        for n in range(told):
+            r.add(26 + n, "voice/line", {"by": "lamp", "text": "Time for the violin."})
+        if repeated:
+            r.add(30, "voice/line", {"by": "lamp", "text": "Time for the canoe."})
+        r.add(40, "schedule/due", {"pending": pending})
+        r.files = {"cases.json": json.dumps({"cases": [case]}), "before/rec.jsonl": "".join(json.dumps(row) + "\n" for row in past.rows)}
+        return r.world(50).run("made-power", "--cases", "{dir}/cases.json")
+    expect("made-power: an earlier telling stays done", run(), 0, "CASE ok one already told")
+    expect("made-power: cuts off an answer", run(cut="answering"), 0, "CASE ok answering")
+    expect("made-power: missed its cut", run(cut="answering", speaking=False), 1, "the cut missed")
+    expect("made-power: no new answer", run(answer=0), 1, "answered 0 time(s)")
+    expect("made-power: new answer twice", run(answer=2), 1, "answered 2 time(s)")
+    expect("made-power: old reminder repeats", run(repeated=True), 1, "canoe told 1 before, 1 after")
+    expect("made-power: new reminder repeats", run(told=2), 1, "violin told 0 before, 2 after")
+    expect("made-power: delivery missing", run(told=0), 1, "violin told 0 before, 0 after")
+    expect("made-power: deadline changed", run(moved=True), 1, "missing or moved")
+    expect("made-power: never due", run(due=False), 1, "never fell due")
+    expect("made-power: still outstanding", run(pending=1), 1, "no settled schedule")
+
+
 def power_gone_test():
     def run(answer="It's Friday.", due=True, told=1, pending=0):
         r = Recording().world(4.0)
@@ -3379,6 +3414,7 @@ def main():
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()
+    made_power_test()
     power_gone_test()
     made_timers_test()
     made_mutes_test()
