@@ -86,11 +86,6 @@ pub const NAME_IN_LINE_ENVIRONMENT: &str = "PAI_SAID_TO_ME_NAME_IN_LINE";
 /// frames, "looking away" in 40 of 40 while the owner looked at the lamp).
 pub const FOLLOW_UPS: &str = "PAI_FOLLOW_UPS";
 
-/// Whether `PAI_FOLLOW_UPS` is on in this process's environment.
-pub fn follow_ups_on() -> bool {
-    pai_env::var(FOLLOW_UPS).ok().as_deref() == Some("on")
-}
-
 /// Where the second route's worker reads `PAI_FOLLOW_UPS_AFTER_THE_ANSWER`:
 /// `on` only. With [`FOLLOW_UPS`], a line begun over the lamp's own answer
 /// takes no follow-up pass ([`Line::follow_ups`] is off for it), and it is
@@ -103,12 +98,6 @@ pub fn follow_ups_on() -> bool {
 /// follow-ups, and 40 were answered. Their talk was left alone 11 times in
 /// 29, against 74.7% in October.
 pub const FOLLOW_UPS_AFTER_THE_ANSWER: &str = "PAI_FOLLOW_UPS_AFTER_THE_ANSWER";
-
-/// Whether `PAI_FOLLOW_UPS_AFTER_THE_ANSWER` is on in this process's
-/// environment.
-pub fn follow_ups_after_the_answer_on() -> bool {
-    pai_env::var(FOLLOW_UPS_AFTER_THE_ANSWER).ok().as_deref() == Some("on")
-}
 
 /// A line of this many words or fewer is a short line.
 pub const SHORT_WORDS: usize = 2;
@@ -504,31 +493,6 @@ pub fn judge(line: Line<'_>) -> Said {
     }
 }
 
-/// For the journal: which input let a short line ([`SHORT_WORDS`] words or
-/// fewer) in a conversation's window stand, the first in [`judge`]'s order;
-/// `None` for a longer line, one out of the window, or one held (#7698).
-pub fn short_stood_by(line: Line<'_>) -> Option<&'static str> {
-    if !line.going_on
-        || line.heard.split_whitespace().count() > SHORT_WORDS
-        || matches!(judge(line), Said::Held(_))
-    {
-        return None;
-    }
-    Some(if named(line) {
-        "named"
-    } else if yes_awaited() {
-        "yes awaited"
-    } else if judge(line) == Said::FollowUp {
-        "follow_ups"
-    } else if line.asked_lets_in() {
-        "lamp_asked"
-    } else if line.seen_speaking {
-        "seen_speaking"
-    } else {
-        "read_silent false"
-    })
-}
-
 /// A line of [`SHORT_WORDS`] words or fewer that is a plain yes or a plain
 /// no and nothing else (`services::plain_yes`, `services::plain_no`: the
 /// read-back's own deterministic test, no question).
@@ -633,7 +597,6 @@ mod tests {
         };
         assert_eq!(judge(out), Said::Held(Held::LookingAway));
         // A short line let out so says which input let it stand.
-        assert_eq!(short_stood_by(on(short_silent)), Some("follow_ups"));
     }
 
     /// #7891 (lamp-74ff, 19 Nov, request 151): out of the window, meeting
@@ -859,10 +822,6 @@ mod tests {
         );
         // A short line standing by its look is not said to stand by the
         // question.
-        assert_eq!(
-            short_stood_by(line("Okay.", Some(true), false, true)),
-            Some("seen_speaking")
-        );
         // Off: the question lets any line in, as before.
         for first in [true, false] {
             assert_eq!(
@@ -988,56 +947,6 @@ mod tests {
         };
         assert_eq!(judge(between), Said::Held(Held::NotSeenSpeaking));
         assert_eq!(judge(facing("Yes.", true)), Said::Held(Held::Short));
-    }
-
-    /// #7698: the journal says which input let a short line in the window
-    /// stand; nothing for a held one, a longer one or one out of the window.
-    #[test]
-    fn a_short_line_standing_in_the_window_says_which_input_let_it() {
-        let short = Line {
-            heard: "Yes.",
-            going_on: true,
-            ..Line::default()
-        };
-        let named = Line {
-            name_heard: true,
-            read_silent: true,
-            ..short
-        };
-        assert_eq!(short_stood_by(named), Some("named"));
-        let asked = Line {
-            lamp_asked: true,
-            read_silent: true,
-            ..short
-        };
-        assert_eq!(short_stood_by(asked), Some("lamp_asked"));
-        let seen = Line {
-            seen_speaking: true,
-            read_silent: true,
-            ..short
-        };
-        assert_eq!(short_stood_by(seen), Some("seen_speaking"));
-        assert_eq!(short_stood_by(short), Some("read_silent false"));
-        let silent = Line {
-            read_silent: true,
-            ..short
-        };
-        assert_eq!(
-            awaiting_yes(true, || short_stood_by(silent)),
-            Some("yes awaited")
-        );
-        // Held, longer, or out of the window: nothing.
-        assert_eq!(short_stood_by(silent), None);
-        let longer = Line {
-            heard: "Turn the light on",
-            ..short
-        };
-        assert_eq!(short_stood_by(longer), None);
-        let late = Line {
-            going_on: false,
-            ..short
-        };
-        assert_eq!(short_stood_by(late), None);
     }
 
     /// #8092, the first builder's ruling 3 (12:45): lamp-74ff, build 14967,

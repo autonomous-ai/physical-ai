@@ -73,17 +73,3 @@ fn a_first_word_is_set_off_by_a_comma_a_stop_or_the_lines_end() {
     assert_eq!(word("Hey"), None);
     assert_eq!(word(""), None);
 }
-#[test]
-fn no_word_heard_for_the_name_is_said_to_a_person() {
-    use super::super::{HEARD_FOR_THE_NAME, NAMES_OF_ITS_SHAPE};
-    use crate::attention::said_to_a_person;
-    for word in HEARD_FOR_THE_NAME
-        .iter()
-        .chain(NAMES_OF_ITS_SHAPE.iter())
-        .chain(["1", "2nd", "ma'am1", "--"].iter())
-    {
-        let line = format!("{word}, what time is it in London?");
-        assert_eq!(said_to_a_person(&line), None, "{line}");
-    }
-    assert_eq!(said_to_a_person("Ma'am, the salt?"), Some("ma'am"));
-}

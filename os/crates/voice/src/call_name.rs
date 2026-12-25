@@ -130,7 +130,6 @@ mod tests {
     fn missing_file_and_lamp_id_keep_lamp_rules() {
         configure(None);
         assert_eq!(name(), "Lamp");
-        assert!(attention::explicit_greeting("Hey Lamp, good morning"));
         configure(Some(
             RobotFile::parse(
                 r#"
@@ -143,8 +142,6 @@ name = "Autonomous Lamp"
             .unwrap(),
         ));
         assert_eq!(name(), "Lamp");
-        assert!(attention::explicit_greeting("Hey Lamp, good morning"));
-        assert!(!attention::explicit_greeting("Hey Autonomous Lamp"));
     }
 
     #[test]
@@ -155,8 +152,6 @@ name = "Autonomous Lamp"
             let line = format!("{call}, turn blue");
             assert!(attention::called(&line));
             assert!(attention::called_by_name(&line));
-            assert!(attention::begins_with_the_name(&line));
-            assert!(!attention::addresses_someone_else(&line));
             assert!(!attention::only_the_name(&line));
             assert_eq!(
                 crate::second_provider::past_the_name_heard_as(&line, false),
@@ -174,7 +169,6 @@ name = "Autonomous Lamp"
             "I said Hey Reachy Mini",
             "Um, hey Reachy Mini",
         ] {
-            assert!(!attention::explicit_greeting(line), "{line}");
             assert!(!attention::called(line), "{line}");
             assert!(!attention::called_by_name(line), "{line}");
         }

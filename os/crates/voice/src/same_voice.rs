@@ -586,14 +586,6 @@ fn answer(line: &str, request: u64) -> Result<Vec<f32>, String> {
     Ok(print)
 }
 
-/// What the check says at a line's verdict ([`Voices::at_verdict`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AtVerdict {
-    pub likeness: Option<f32>,
-    pub unjudged: Option<&'static str>,
-    pub late_other: Option<u64>,
-}
-
 /// The line being heard.
 struct Clip {
     request: u64,
@@ -720,11 +712,6 @@ impl<P: Printer> Voices<P> {
         self
     }
 
-    /// Whether the conversation's voice is its caller's only.
-    pub fn is_callers_only(&self) -> bool {
-        self.caller_only
-    }
-
     /// [`Self::new`], its lines said to `journal` (#1444); the second
     /// route's tests read it too.
     #[cfg(test)]
@@ -733,15 +720,6 @@ impl<P: Printer> Voices<P> {
             journal,
             ..Self::new(printer)
         }
-    }
-
-    /// Say that `request`, long enough to know, was judged without the
-    /// voice check, and `why` (#829, the reviewer on #1435): the worker
-    /// calls it at the verdict.
-    pub fn judged_without(&self, request: u64, why: &str) {
-        (self.journal)(&format!(
-            "pai-voice provider: request {request}: judged without the voice check: {why}"
-        ));
     }
 
     /// The line `request` began; it is judged only if it was said with the
@@ -1019,49 +997,6 @@ impl<P: Printer> Voices<P> {
         self.asker = None;
         self.late_other = None;
         self.answered = None;
-    }
-
-    /// What the check says at the verdict of the line `request`, all at
-    /// once:
-    /// - how like the conversation's voice it is, and if it is long enough
-    ///   to know but has no likeness, why ([`Self::unjudged`]), both only
-    ///   when a conversation is going on for it (`going_on`);
-    /// - a line before it, let out as the conversation going on, known since
-    ///   for another voice's ([`Self::take_late_other`]). Never for a line
-    ///   that called the lamp for itself (`called`): that one begins a
-    ///   conversation of its own, and a late voice of the one before ends
-    ///   nothing of it (Eighth on #829). In a strict busy room a named call
-    ///   that nobody faces plays only as the conversation going on, so a
-    ///   late voice taken at it would hold the call.
-    pub fn at_verdict(&mut self, request: u64, going_on: bool, called: bool) -> AtVerdict {
-        let likeness = going_on.then(|| self.likeness(request)).flatten();
-        let unjudged = (going_on && likeness.is_none())
-            .then(|| self.unjudged(request))
-            .flatten();
-        let late_other = (!called).then(|| self.take_late_other()).flatten();
-        AtVerdict {
-            likeness,
-            unjudged,
-            late_other,
-        }
-    }
-
-    /// A line let out as the conversation going on, known since for another
-    /// voice's: the conversation is over, as for one held (#1415). Taken at
-    /// the next line's verdict, once the lamp's answer to that line, which
-    /// began the count afresh, has been spoken.
-    pub fn take_late_other(&mut self) -> Option<u64> {
-        self.poll();
-        self.late_other.take()
-    }
-
-    /// With [`Self::callers_only`]: the line `request`, going on, was seen
-    /// spoken by the caller's face and no other. If the conversation has no
-    /// voice yet (its call was too short to print), this line's print becomes
-    /// it (the first builder on #2602, 21 Oct 21:19). Told before
-    /// [`Self::decided`].
-    pub fn seen_from_the_caller(&mut self, request: u64) {
-        self.caller_seen = Some(request);
     }
 
     /// The answer to the line `request` was judged: let out (`played`) or
@@ -1353,15 +1288,6 @@ mod tests {
         assert_eq!(starts(&file), MOST_UNREADY as usize);
     }
 
-    /// A journal that keeps what is said to it, for a test to read.
-    fn kept_journal() -> (Journal, Arc<std::sync::Mutex<Vec<String>>>) {
-        let kept = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let into = Arc::clone(&kept);
-        let journal: Journal =
-            Arc::new(move |line: &str| into.lock().unwrap().push(line.to_owned()));
-        (journal, kept)
-    }
-
     /// These fixtures own their actual constructor's worker. A journal line
     /// or a restart is not evidence that the worker's child was reaped.
     struct FixtureWorker {
@@ -1407,58 +1333,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// #1444: each of the check's three journal lines is said, word for
-    /// word, through the journal it was given. Removing any of them fails
-    /// here: the busy child's, the verdict's "judged without", and the
-    /// timing of a print, from the child's own thread.
-    #[test]
-    fn each_line_the_check_says_is_said_to_its_journal() {
-        // A child too busy to take the line.
-        let (journal, kept) = kept_journal();
-        let mut voices = Voices::journaled(
-            StandIn {
-                busy: true,
-                ..StandIn::default()
-            },
-            journal,
-        );
-        said(&mut voices, 7, 1, ASKED_AT);
-        assert_eq!(
-            *kept.lock().unwrap(),
-            [
-                "pai-voice provider: request 7: no voice print: the same-voice child was busy (loading its model or printing another line)"
-            ]
-        );
-        // The worker's line at a verdict without a print.
-        kept.lock().unwrap().clear();
-        voices.judged_without(8, "no voice of the conversation is known");
-        assert_eq!(
-            *kept.lock().unwrap(),
-            [
-                "pai-voice provider: request 8: judged without the voice check: no voice of the conversation is known"
-            ]
-        );
-        // A real child that answers one print: its time, once.
-        let (path, _) = program(
-            "timed",
-            r#"printf '{"ready":true,"loaded_ms":1}\n'
-dd bs=332 count=1 of=/dev/null 2>/dev/null
-printf '{"request":1,"print":[1.0,0.0]}\n'
-exec sleep 30"#,
-        );
-        let (journal, kept) = kept_journal();
-        let mut worker = FixtureWorker::start(path, journal);
-        ask_until(worker.prints.as_mut().unwrap(), |answer| answer.is_ok());
-        let timed: Vec<String> = kept.lock().unwrap().clone();
-        assert_eq!(timed.len(), 1, "{timed:?}");
-        assert!(
-            timed[0].starts_with("pai-voice provider: request 1: its voice print came ")
-                && timed[0].ends_with(" ms after it was asked (0.01 s of sound)"),
-            "{timed:?}"
-        );
-        worker.finish();
     }
 
     /// The reviewer on #1030: a child that hangs after "ready" is killed
@@ -1653,7 +1527,6 @@ exec sleep 30"#,
         // B calls the lamp by name: hers is a conversation of its own.
         said(&mut voices, 3, -1, 48_000);
         voices.decided(3, true, false);
-        assert_eq!(voices.take_late_other(), None);
         // A's line let out as B's conversation going on, its print late,
         // then A calls by name before that print comes.
         voices.printer.slow = true;
@@ -1662,41 +1535,8 @@ exec sleep 30"#,
         said(&mut voices, 5, 1, 48_000);
         voices.decided(5, true, false);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), None);
         said(&mut voices, 6, 1, 48_000);
         assert_eq!(voices.likeness(6), Some(1.0));
-    }
-
-    /// The reviewer on #1467: at the verdict of a line that called the lamp
-    /// for itself, no late "another voice" from before it is taken. In a
-    /// strict busy room a named call nobody faces plays only as the
-    /// conversation going on, so taking it there would hold the call. Let
-    /// out, the call drops it. A line that didn't call takes it.
-    #[test]
-    fn a_call_takes_no_late_voice_from_before_it_at_its_verdict() {
-        let late_before = |voices: &mut Voices<StandIn>| {
-            said(voices, 1, 1, 48_000);
-            voices.decided(1, true, false);
-            voices.printer.slow = true;
-            said(voices, 2, -1, 48_000);
-            voices.decided(2, true, true);
-            voices.printer.slow = false;
-            said(voices, 3, 1, 48_000);
-        };
-        let mut voices = Voices::new(StandIn::default());
-        late_before(&mut voices);
-        assert_eq!(voices.at_verdict(3, true, true).late_other, None);
-        voices.decided(3, true, false);
-        said(&mut voices, 4, 1, 48_000);
-        assert_eq!(voices.at_verdict(4, true, false).late_other, None);
-        let mut voices = Voices::new(StandIn::default());
-        late_before(&mut voices);
-        let at = voices.at_verdict(3, true, false);
-        assert_eq!(at.late_other, Some(2));
-        assert_eq!(at.likeness, Some(1.0));
-        // With no conversation going on for it, no likeness is asked.
-        said(&mut voices, 5, 1, 48_000);
-        assert_eq!(voices.at_verdict(5, false, false).likeness, None);
     }
 
     /// The Seventh on #1445: the print of a line let out as the
@@ -1714,8 +1554,6 @@ exec sleep 30"#,
         assert_eq!(voices.likeness(2), None);
         voices.decided(2, true, true);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), Some(2));
-        assert_eq!(voices.take_late_other(), None);
         // A's voice is still the conversation's.
         said(&mut voices, 3, 1, 48_000);
         assert_eq!(voices.likeness(3), Some(1.0));
@@ -1726,13 +1564,11 @@ exec sleep 30"#,
         assert_eq!(voices.likeness(4), None);
         voices.decided(4, true, true);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), None);
         // B let out for her name, late: hers is the conversation's now.
         voices.printer.slow = true;
         said(&mut voices, 5, -1, 48_000);
         voices.decided(5, true, false);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), None);
         said(&mut voices, 6, -1, 48_000);
         assert_eq!(voices.likeness(6), Some(1.0));
     }
@@ -1759,7 +1595,6 @@ exec sleep 30"#,
             assert_eq!(voices.likeness(3), None, "its print not back");
             voices.decided(3, true, true);
             voices.printer.slow = false;
-            assert_eq!(voices.take_late_other(), None, "over the bar");
             said(&mut voices, 4, 4, 48_000);
             let likeness = voices.likeness(4).unwrap();
             if caller_only {
@@ -1770,49 +1605,6 @@ exec sleep 30"#,
             said(&mut voices, 5, 1, 48_000);
             assert_eq!(voices.likeness(5), Some(1.0), "the caller goes on");
         }
-    }
-
-    /// The first builder on #2602 (21 Oct 21:19): with the caller's voice
-    /// only, a call too short to print leaves the conversation with none,
-    /// until a follow-up the eyes saw spoken by the caller alone: its print
-    /// becomes the voice, and the next other voice is another. A follow-up
-    /// not so seen leaves it with none; once there is a voice, a later one
-    /// seen so adds nothing.
-    #[test]
-    fn a_short_call_takes_its_voice_from_the_callers_first_follow_up_seen_spoken() {
-        for seen in [true, false] {
-            let mut voices = Voices::new(StandIn::default()).callers_only(true);
-            said(&mut voices, 1, 1, 8_000);
-            voices.decided(1, true, false);
-            said(&mut voices, 2, 1, 48_000);
-            assert_eq!(voices.likeness(2), None, "no voice yet");
-            if seen {
-                voices.seen_from_the_caller(2);
-            }
-            voices.decided(2, true, true);
-            said(&mut voices, 3, -1, 48_000);
-            // The line seen from the caller is the asker's too (#4306).
-            if seen {
-                assert_eq!(voices.like_asker(3), Some(0.0), "unlike the caller");
-                assert_eq!(voices.likeness(3), Some(0.0), "another voice");
-            } else {
-                assert_eq!(voices.like_asker(3), None, "no asker known");
-                assert_eq!(voices.likeness(3), None, "still no voice");
-            }
-        }
-        // A voice known: a later line seen from the caller is never added.
-        let mut voices = Voices::new(StandIn::default()).callers_only(true);
-        said(&mut voices, 1, 1, 48_000);
-        voices.decided(1, true, false);
-        said(&mut voices, 2, 5, 48_000);
-        voices.seen_from_the_caller(2);
-        voices.decided(2, true, true);
-        said(&mut voices, 3, 4, 48_000);
-        assert!(
-            voices
-                .likeness(3)
-                .is_some_and(|likeness| likeness < DIFFERENT_BELOW)
-        );
     }
 
     /// A voice at 0.20 against the conversation's is another, whether its
@@ -1834,7 +1626,6 @@ exec sleep 30"#,
         said(&mut voices, 3, 4, 48_000);
         voices.decided(3, true, true);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), Some(3));
         said(&mut voices, 4, 4, 48_000);
         assert!(
             voices
@@ -1863,7 +1654,6 @@ exec sleep 30"#,
         said(&mut voices, 3, 5, 48_000);
         voices.decided(3, true, true);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), None);
     }
 
     #[test]
@@ -1982,7 +1772,6 @@ exec sleep 30"#,
         said_by(&mut voices, 2, -1);
         voices.decided(2, true, true);
         voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), None);
         assert_eq!(voices.likeness_so_far(2), Some(0.0));
         assert_eq!(voices.conversation.len(), 1, "B's print not kept");
         assert!(
