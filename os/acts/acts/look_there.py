@@ -37,8 +37,13 @@ async def look_there(robot, size=1.0, speed=1.0):
         size=size * random.uniform(0.93, 1.04),
     )
     going = point.play(robot, "yellow")
-    await point.at(4.8)
-    robot.say(random.choice(("[whispers] Psst!", "[curious] Hmm?")))
-    await point.at(7.6)
-    robot.say(random.choice(("[excited] There!", "[excited whisper] Over there!")))
+    if random.choice((True, False)):
+        await point.at(5.2)
+        if going.done():
+            return
+        robot.say("[whispers] Psst!")
+    await point.at(8)
+    if going.done():
+        return
+    robot.say("[excited whisper] There!")
     await going

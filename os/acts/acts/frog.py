@@ -34,8 +34,13 @@ async def frog(robot, size=1.0, speed=1.0):
         size=size * random.uniform(0.93, 1.04),
     )
     going = hops.play(robot, "green")
-    await hops.at(1.6)
-    robot.say(random.choice(("[low, throaty] Ribbit!", "[croaking] Brrrup!")))
+    if random.choice((True, False)):
+        await hops.at(1.8)
+        if going.done():
+            return
+        robot.say("[low, throaty] Brrrup!")
     await hops.at(7)
+    if going.done():
+        return
     robot.say("[playful, rising] Ribbit!")
     await going

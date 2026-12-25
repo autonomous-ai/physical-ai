@@ -32,8 +32,13 @@ async def cheeky(robot, size=1.0, speed=1.0):
         size=size * random.uniform(0.92, 1.04),
     )
     going = tease.play(robot, "pink")
-    await tease.at(2)
-    robot.say(random.choice(("[mischievous whisper] Hmm?", "[teasing] Oh?")))
-    await tease.at(5.7)
-    robot.say(random.choice(("[giggles] Hee hee!", "[chuckles] Ha!")))
+    if random.choice((True, False)):
+        await tease.at(2)
+        if going.done():
+            return
+        robot.say("[teasing] Oh?")
+    await tease.at(5.9)
+    if going.done():
+        return
+    robot.say("[giggles] Hee hee!")
     await going

@@ -32,8 +32,13 @@ async def elephant(robot, size=1.0, speed=1.0):
         size=size * random.uniform(0.92, 1.03),
     )
     going = trunk.play(robot, "cyan")
-    await trunk.at(4.4)
-    robot.say(random.choice(("[deep, inhaling] Hrrrmmm.", "[snorts] Hrumph!")))
-    await trunk.at(8.7)
-    robot.say(random.choice(("[brassy, rising] Prrrraaaah!", "[trumpeting] Brrraaaap!")))
+    if random.choice((True, False)):
+        await trunk.at(5.1)
+        if going.done():
+            return
+        robot.say("[deep, inhaling] Hrrrmmm.")
+    await trunk.at(9.6)
+    if going.done():
+        return
+    robot.say("[trumpeting, rising] Prrrraaaah!")
     await going

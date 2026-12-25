@@ -34,8 +34,13 @@ async def lighthouse(robot, size=1.0, speed=1.0):
         size=size * random.uniform(0.95, 1.05),
     )
     going = beacon.play(robot, "white")
-    await beacon.at(5)
-    robot.say(random.choice(("[deep, sustained] Bwoooooom.", "[low, resonant] Hoooooonk.")))
-    await beacon.at(11)
+    if random.choice((True, False)):
+        await beacon.at(5.6)
+        if going.done():
+            return
+        robot.say("[low, resonant] Bwoooooom.")
+    await beacon.at(11.6)
+    if going.done():
+        return
     robot.say("[deep, fading] Bwooom.")
     await going

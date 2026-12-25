@@ -31,6 +31,13 @@ async def well_done(robot, size=1.0, speed=1.0):
         size=size * random.uniform(0.93, 1.04),
     )
     going = praise.play(robot, "yellow")
-    await praise.at(4.2)
-    robot.say(random.choice(("[warm, proud] Well done!", "[delighted] You did it!", "[proud] Bravo!")))
+    if random.choice((True, False)):
+        await praise.at(4.9)
+        if going.done():
+            return
+        robot.say("[impressed] Ooh!")
+    await praise.at(9.4)
+    if going.done():
+        return
+    robot.say("[proud] Bravo!")
     await going
