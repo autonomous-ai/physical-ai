@@ -2941,6 +2941,7 @@ def scene_thought_said(messages, report, args, requests):
 CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
 LIMIT_SLACK = 8   # counts past `body/limits` a servo may settle by, about 0.7°
 GESTURE_REACH = 220   # counts either side of the middle a playing move may reach (`pai-body`; `body/limits` is a look's, Mood c7989773614)
+OWN_YAW_REACH = 480   # and the base in the body's own moves (`pai-body`'s `YAW_WITHOUT_MAP`; the PM on #12464)
 
 
 def move_spans(messages):
@@ -2972,7 +2973,8 @@ def within_limits(messages, report, since_us=0):
             low, high = bounds[name]
             if playing:
                 middle = (low + high) / 2
-                low, high = min(low, middle - GESTURE_REACH), max(high, middle + GESTURE_REACH)
+                reach = OWN_YAW_REACH if name == "base_yaw" else GESTURE_REACH
+                low, high = min(low, middle - reach), max(high, middle + reach)
             if not low - LIMIT_SLACK <= count <= high + LIMIT_SLACK:
                 out.append(f"{name} {count} at n={m.n} (limits {bounds[name][0]}–{bounds[name][1]})")
     report.check(not out, "within-limits", "every joint inside its limits; went " + ", ".join(

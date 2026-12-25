@@ -815,7 +815,7 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0):
+    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {**ANSWERS, "selection": "perk up and have a look"}})
@@ -827,14 +827,15 @@ def first_minute_test():
                       outcome="dropped" if name == dropped else "did", took_ms=took)
             t = start + took / 1000 + 0.1
         lim = [{"name": n, "min": lo, "max": hi, "home": 2048, "folded": None, "stand": None}
-               for n, lo, hi in (("base_yaw", 1000, 3000), ("shoulder", 1800, 2900), ("elbow", 1800, 2900),
+               for n, lo, hi in (("base_yaw", *((1798, 2298) if yaw_at is not None else (1000, 3000))), ("shoulder", 1800, 2900), ("elbow", 1800, 2900),
                                  ("head_roll", 1900, 2200), ("head_pitch", 1700, 2400))]
         r.add(4.5, "body/limits", {"joints": lim, "speed": 2000, "acceleration": 8000, "force": None, "heat_stop": 70, "stands": True})
         for k in range(8):
             pitch = 2600 if (past and k == 4) else 2000 + 40 * k
             roll = 2250 if roll_at is not None and int(roll_at) == 6 + k else 2048
+            base = yaw if yaw_at == 6 + k else 2048
             r.add(6.0 + k + host_ahead_s, "body/joint_states", {"name": [j["name"] for j in lim],
-                  "position": [(c - 2048) * 2 * math.pi / 4096 for c in (2048, 2600, 2600, roll, pitch)],
+                  "position": [(c - 2048) * 2 * math.pi / 4096 for c in (base, 2600, 2600, roll, pitch)],
                   "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5}, recv_us=int((6.0 + k) * S))
         r.world(40.0)
         return r.run("thought-curious")
@@ -931,6 +932,9 @@ def first_minute_test():
            0, "PASS within-limits")
     expect("thought-curious: joints on the host's clock, a roll with no move playing still fails",
            curious_scene(roll_at=13, host_ahead_s=900), 1, "FAIL within-limits")
+    expect("thought-curious: the base turned 480 in a move of the body's own passes", curious_scene(yaw=1568, yaw_at=7), 0, "PASS within-limits")
+    expect("thought-curious: the base turned past 480 fails", curious_scene(yaw=1500, yaw_at=7), 1, "FAIL within-limits")
+    expect("thought-curious: the base turned 480 with no move playing fails", curious_scene(yaw=1568, yaw_at=13), 1, "FAIL within-limits")
     expect("thought-curious: two moves at once are named", curious_scene(overlap=True), 1, "tilt 400 ms before peek ended")
 
     def saw_scene(before=False, during=True, after=False, goes_on=True, shuts=True, first=12.0):
