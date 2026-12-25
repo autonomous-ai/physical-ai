@@ -207,6 +207,27 @@ async fn an_answer_whose_mind_is_gone_fails_at_once() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The end of a line's second reading that never reached the mind fails the line's answer at once,
+/// whether its turn waits already or comes to it after.
+#[tokio::test]
+async fn a_second_reading_the_mind_never_had_is_a_failed_answer() {
+    for turn_first in [true, false] {
+        let talks = Talks::default();
+        let failed = [Err(net::Error::Status(502))];
+        let said: Vec<Event> = if turn_first {
+            let (said, ()) = tokio::join!(answer(&talks).collect(), async {
+                tokio::task::yield_now().await;
+                talks.no_answer("h-1.2-3");
+            });
+            said
+        } else {
+            talks.no_answer("h-1.2-3");
+            answer(&talks).collect().await
+        };
+        assert_eq!(said, failed, "turn first: {turn_first}");
+    }
+}
+
 /// A line typed on the lamp comes from the voice's other process, and is said on `hearing/line` by
 /// this one, which hears: its id goes back, beside a talk's pieces from another of its threads.
 #[test]

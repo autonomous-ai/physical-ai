@@ -321,6 +321,24 @@ impl Talks {
         Ok(())
     }
 
+    /// The mind will not answer `line`, as what it waits for never reached it:
+    /// the turn that waits for its answer, or begins to within
+    /// [`net::STALL`], has a failed one.
+    pub(crate) fn no_answer(&self, line: &str) {
+        let now_us = pai_ipc::monotonic_us();
+        let stall_us = u64::try_from(net::STALL.as_micros()).unwrap_or(u64::MAX);
+        let failed = TalkPiece {
+            talk: format!("{line}-lost"),
+            n: 1,
+            text: String::new(),
+            marks: Vec::new(),
+            ended: Some(AnswerEnd::Failed),
+            why: None,
+            back_at: None,
+        };
+        let _ = self.take(failed, Some(line), Some(now_us + stall_us), now_us);
+    }
+
     /// Its writer stops the talk `id`: nothing more of it is said.
     pub(crate) fn stop(&self, id: &str) {
         let mut open = self.open();

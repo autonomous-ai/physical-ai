@@ -38,6 +38,13 @@ pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
     line_with(heard, verdict.called.why, Some(verdict.into()))
 }
 
+/// `heard`, whose words say a person might harm themselves: the voice has a turn open for it, as for
+/// a line it knows is the lamp's.
+fn line_of_harm(heard: HearingLine) -> Option<Line> {
+    let why = heard.called.why.unwrap_or(CalledWhy::Window);
+    line_with(heard, Some(why), None)
+}
+
 fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -> Option<Line> {
     let words = heard.words.filter(|words| !words.trim().is_empty())?;
     Some(Line {
@@ -81,8 +88,15 @@ pub fn serve(
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
         let sound = mind.senses.heard_sound(&verdict.line);
         let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
-        // Answered already, at once ([`serve_harm`]).
-        if heard.as_ref().is_some_and(|heard| heard.harm) {
+        // Answered already, at once ([`serve_harm`]); or now, if that reader never had it.
+        if let Some(harm) = heard.as_ref().filter(|heard| heard.harm) {
+            let id = &harm.line;
+            if !mind.has_begun(id)
+                && !mind.waits(id)
+                && let Some(line) = line_of_harm(harm.clone())
+            {
+                runtime.spawn(async move { mind.hear_aloud(line).await });
+            }
             continue;
         }
         if let Some(sound) = heard
@@ -137,9 +151,7 @@ pub fn serve_harm(
         };
         let harm = heard.filter(|heard| heard.harm && heard.check().is_ok());
         let Some(heard) = harm else { continue };
-        // The voice has a turn open for it, as for a line it knows is the lamp's.
-        let why = heard.called.why.unwrap_or(CalledWhy::Window);
-        let Some(line) = line_with(heard, Some(why), None) else {
+        let Some(line) = line_of_harm(heard) else {
             continue;
         };
         let mind = Arc::clone(&mind);

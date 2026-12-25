@@ -1699,7 +1699,7 @@ impl Services for Net {
     }
 
     fn read_again(&self, request: u64, words: String, care: bool) {
-        if let Some(Agent(_, Some(bus), notes)) = self.agent.clone()
+        if let Some(Agent(talks, Some(bus), notes)) = self.agent.clone()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
             drop(runtime.spawn(async move {
@@ -1707,10 +1707,13 @@ impl Services for Net {
                 let Some(line) = crate::hearing::line_known(request).await else {
                     return;
                 };
+                let of = line.clone();
                 let told = tokio::task::spawn_blocking(move || {
-                    notes.read_again(&bus, line, words, care)
+                    notes.read_again(&bus, of, words, care)
                 });
                 if !matches!(told.await, Ok(Ok(()))) {
+                    // The mind keeps the line until it is told, so it never will.
+                    talks.no_answer(&line);
                     eprintln!(
                         "pai-voice second: request {request}: the mind wasn't told its second reading is over"
                     );

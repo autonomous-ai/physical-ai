@@ -7988,6 +7988,11 @@ struct OnABus {
 
 impl OnABus {
     async fn new(stage: Stage, turns: Vec<Turn>) -> Self {
+        Self::with(stage, turns, true).await
+    }
+
+    /// `harm`: with the reader of the words of harm.
+    async fn with(stage: Stage, turns: Vec<Turn>, harm: bool) -> Self {
         use pai_msgs::{CallVerdict, HearingLine, MindHearRequest};
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -8009,7 +8014,7 @@ impl OnABus {
                 (bus.clone(), mind.clone(), handle.clone(), stop.clone());
             std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop));
         }
-        {
+        if harm {
             let (bus, mind, handle, stop) =
                 (bus.clone(), mind.clone(), handle.clone(), stop.clone());
             std::thread::spawn(move || aloud::serve_harm(&bus, mind, handle, &stop));
@@ -8122,6 +8127,18 @@ async fn words_of_harm_are_answered_whoever_they_were_said_to() {
         lamp.settled("h-1.2-4", None);
         assert_eq!(lamp.asks_after_a_while().await, 1);
     }
+}
+
+/// Words of harm their own reader never had are answered as the line is settled, though it is
+/// settled as said to nobody.
+#[tokio::test]
+async fn words_of_harm_the_first_reader_missed_are_answered_as_they_are_settled() {
+    let turns = vec![Turn::says(&["I'm here."])];
+    let mut lamp = OnABus::with(says_all(), turns, false).await;
+    let harm = json!({"words": "I wish I was dead", "care": true, "harm": true});
+    lamp.heard("h-1.2-3", harm);
+    lamp.settled("h-1.2-3", None);
+    assert!(lamp.asked(1).await.contains("I wish I was dead"));
 }
 
 /// Under the speech split a called line is answered once its second reading is over, by the better
