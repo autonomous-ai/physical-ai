@@ -162,11 +162,13 @@ def judge(messages):
     # What it feels is `pai-expression`'s to say since contract 0.175, and was `pai-thought`'s on `mood/state`.
     by["its mood"] = by["mood/state"] if "mood/state" in by else tuple(map(list, zip(
         *((t, p["mood"]) for t, p in zip(*by["expression/state"]) if p.get("mood"))))) or ([], [])
+    # An act is one thing: the world tells its own end, not each move and light in it (contract 0.197).
+    acts = {p["id"] for p in by["act/turns"][1] if p.get("kind") == "act" and p.get("turn") == "given"} if "act/turns" in by else set()
     # The body's own small moves at rest are no acts of the lamp (`pai-world`, `REST_MOVES`), when nobody asked for them.
     if "robot/outcome" in by:
         kept = [(t, p) for t, p in zip(*by["robot/outcome"])
                 if not (p.get("who") == "body" and not p.get("cause") and p.get("outcome") in ("did", "cut")
-                        and p.get("what", "").removeprefix("move.") in REST)]
+                        and p.get("what", "").removeprefix("move.") in REST) and p.get("cause") not in acts]
         by["robot/outcome"] = ([t for t, _ in kept], [p for _, p in kept])
     # The first 5 s after a start tell little: the senses are still coming up.
     states = [s for s in states if s[0] - states[0][0] > 5_000_000]
