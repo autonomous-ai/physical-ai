@@ -29,6 +29,14 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
                              light of yours hides its own";
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
+
+/// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
+/// picture or thought back, none does: the person is asked first, and their yes is a line of its own.
+pub fn hands_over(name: &str) -> bool {
+    [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
+}
+/// Why it didn't, as the model is told it.
+pub const ASK_FIRST: &str = "ask_them_first";
 /// The action layer, the one server whose answers about work are taken
 /// (`deploy/product/pai-act.service`).
 const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];

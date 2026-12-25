@@ -139,7 +139,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 6. Nếu đã hành động, mô hình được hỏi tiếp, được cho biết hành động ra sao và vẫn có các hàm: nó nói kết quả, hoặc làm
    bước kế ("hủy hẹn giờ" thì đọc các hẹn giờ, rồi hủy một cái). Lượt không gọi hàm nào là lượt cuối; mô hình gọi mãi thì
    dừng sau 8 lượt (`MOST_ROUNDS`). Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
-   không lượt nào có hàm nữa: lời của app không bao giờ gọi được hàm. Một lần gọi hàm viết ra thành chữ (`<｜DSML｜…`)
+   không lượt nào có hàm nữa: lời của app không bao giờ gọi được hàm. Sau một tấm ảnh hay một lần `recall`, không giao việc và
+   không đăng nhập máy nào (`tasks::hands_over`): đèn hỏi trước. Một lần gọi hàm viết ra thành chữ (`<｜DSML｜…`)
    không phải lời nói và không bao giờ được đọc lên: câu trả lời coi như hỏng ở đó (`model::Words`).
    Những lời đầu tiên sau hành động được cách với lời trước đó; mọi mảnh khác giữ nguyên như viết.
    Lượt kế bỏ đi khi lời của lượt này đã đến giọng nói trước các hành động và mọi hành

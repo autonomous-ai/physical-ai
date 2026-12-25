@@ -3971,6 +3971,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         also: Vec::new(),
         told_acts: None,
         called: 0,
+        ask_first: false,
         first: None,
         rounds: Vec::new(),
         reads: None,
@@ -7755,6 +7756,75 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(rows.iter().any(|row| row.contains("after they said it")));
     assert!(rows.iter().any(|row| row.contains("a picture")));
     assert!(!rows.iter().any(|row| row.contains(bytes)), "{rows:?}");
+}
+
+/// After a picture, or what memory brought, a reminder may still be set in the same answer, and no
+/// work is handed over: it isn't offered, and one called all the same isn't asked. The person's next
+/// line may ask it.
+#[tokio::test]
+async fn after_a_picture_or_a_memory_work_waits_for_the_persons_word() {
+    let given = || Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let recall = json!({"words": "sister"});
+    let cases: [(&str, Value, Arc<dyn Senses>, bool); 3] = [
+        (
+            see::NAME,
+            json!({}),
+            Arc::new(Eyed(given(), Ok(b"a note"), AtomicU64::new(0))),
+            false,
+        ),
+        (
+            see::NAME,
+            json!({}),
+            Arc::new(Eyed(given(), Err(see::why::CLOSED), AtomicU64::new(0))),
+            true,
+        ),
+        (
+            crate::remembered::RECALL,
+            recall,
+            Arc::new(Remembers::default()),
+            false,
+        ),
+    ];
+    for (first, args, senses, hands) in cases {
+        let work = json!({"task": "tidy the notes"});
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(first, args),
+            Turn::says(&[]).calling(START_TASK, work.clone()),
+            Turn::says(&["Shall my agent do it?"]),
+            Turn::says(&[]).calling(START_TASK, work),
+            Turn::says(&["My agent's on it."]),
+        ]);
+        let timers = pai_schedule::tools::catalog();
+        let stage = Arc::new(Stage {
+            settings: timers.iter().map(|tool| json!(tool)).collect(),
+            ..Stage::default()
+        });
+        let handed = Handed::answering(Ok(()));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::with_tasks(model.clone(), senses, kept, stage, handed.clone());
+        hear(&mind, line("l-1", "what does this say?")).await;
+        let asked = model.asked();
+        let offers = |at: usize, name: &str| asked[at].tools.iter().any(|tool| tool == name);
+        assert!(offers(0, START_TASK) && offers(0, crate::sign_in::SIGN_IN));
+        assert!(
+            offers(1, "set_timer") && offers(1, "set_reminder"),
+            "{first}"
+        );
+        for name in [START_TASK, crate::sign_in::SIGN_IN] {
+            assert_eq!(offers(1, name), hands, "{first}: {name}");
+        }
+        assert_eq!(handed.asks().len(), usize::from(hands), "{first}");
+        if !hands {
+            let told = asked[2].messages.last().unwrap()["content"].clone();
+            assert!(told.as_str().unwrap().contains(crate::tasks::ASK_FIRST));
+        }
+        hear(&mind, line("l-2", "yes, do")).await;
+        assert_eq!(handed.asks().len(), usize::from(hands) + 1, "{first}");
+    }
 }
 
 /// "What's on your left?": a turn and a picture in one answer. The picture is one taken after the

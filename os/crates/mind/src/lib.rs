@@ -1557,6 +1557,7 @@ impl Mind {
             also: line.also(),
             told_acts: None,
             called: 0,
+            ask_first: false,
             first: None,
             rounds: Vec::new(),
             reads: None,
@@ -1796,6 +1797,11 @@ impl Mind {
                     "function": {"name": call.name, "arguments": call.args.to_string()},
                 })).collect::<Vec<_>>(),
             }));
+            let brought = |(call, result): (&Call, &Value)| {
+                [see::NAME, remembered::RECALL].contains(&call.name.as_str())
+                    && result["ok"] == true
+            };
+            answer.ask_first |= calls.iter().zip(&results).any(brought);
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
                 let content = match pictures.remove(&call.id) {
@@ -1805,6 +1811,14 @@ impl Mind {
                 ask.messages.push(serde_json::json!({
                     "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
+            }
+            // Nor is work handed over on what a picture showed or memory brought.
+            if answer.ask_first {
+                let kept = |tool: &Value| {
+                    let name = tool["function"]["name"].as_str();
+                    !name.is_some_and(tasks::hands_over)
+                };
+                ask.tools.retain(kept);
             }
             // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
             if calls
@@ -2269,6 +2283,8 @@ impl Mind {
                 Some(rules::why::CUT)
             } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
+            } else if answer.ask_first && tasks::hands_over(&call.name) {
+                Some(tasks::ASK_FIRST)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
@@ -2940,6 +2956,8 @@ struct Answer {
     told_acts: Option<usize>,
     /// How many calls its rounds before made: the next one's ask goes on counting from there.
     called: usize,
+    /// It has seen a picture or thought back: no work is handed over in it ([`tasks::hands_over`]).
+    ask_first: bool,
     /// Each ask of the model, in order.
     rounds: Vec<Round>,
     /// How long each read before the first ask of the model took, as [`READS`] names them.
