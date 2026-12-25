@@ -204,6 +204,8 @@ pub(crate) struct Grown {
     hand_raised_at: Option<u64>,
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
+    /// The room's sudden sounds: what each was like, and what the lamp's joints did.
+    pub(crate) sudden: crate::sudden::Sudden,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
@@ -859,7 +861,8 @@ impl World {
     /// told: it may be its motors, and a step on it could move the lamp
     /// again. The ears say a sound `ago_ms` after it began, so a gesture's
     /// last click comes after its end. One
-    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event. Returns
+    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event; each stands in
+    /// `heard.sudden`, with what it sounded like. Returns
     /// what became of it, for the journal: `told`, or why it wasn't.
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) -> &'static str {
         let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
@@ -869,6 +872,7 @@ impl World {
         if self.grown.outcomes.gesturing(began, at_us) {
             return "not told: the lamp's own move";
         }
+        self.grown.sudden.heard(sound, at_us);
         let apart = self
             .grown
             .sudden_at
@@ -1390,6 +1394,7 @@ impl World {
                 .map(ago),
             spoke_ms_ago: grown.spoke_at.map(ago),
             called_ms_ago: grown.called_at.map(ago),
+            sudden: grown.sudden.list(now_us),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
             music_style_guess_best_first: music
                 .map(|music| music.styles.clone())
@@ -1602,8 +1607,10 @@ fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
 /// what order the music's styles come.
 fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
     let kinds = |heard: Option<&WorldHeard>| {
-        heard.map_or((false, false, false, false), |heard| {
+        heard.map(|heard| {
+            let sudden = heard.sudden.iter().map(|one| one.sounded_like.clone());
             (
+                sudden.collect::<Vec<_>>(),
                 heard.laughed_ms_ago.is_some(),
                 heard.spoke_ms_ago.is_some(),
                 heard.called_ms_ago.is_some(),

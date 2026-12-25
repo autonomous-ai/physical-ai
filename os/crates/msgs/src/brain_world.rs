@@ -470,9 +470,39 @@ pub struct WorldHeard {
     /// long ago; absent until it has been called since `pai-world` began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called_ms_ago: Option<u64>,
+    /// The sudden sounds of the last minute, the newest first (contract 0.253).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sudden: Vec<WorldSudden>,
+}
+
+/// One sudden sound in the room (`ears/sudden`): when, what it sounded like, and what the lamp
+/// itself did meanwhile.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldSudden {
+    pub ms_ago: u64,
+    /// What the sound model made of the second it began in (`ears/classes`' `kinds`), surest
+    /// first: guesses, each with how sure it is, and often wrong about which. Empty until the
+    /// model has heard that second, and when room sounds have no names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounded_like: Vec<WorldGuess>,
+    /// How fast the fastest of the lamp's own joints turned while it sounded, in degrees a second:
+    /// a sound then may be its own motors. None when the body did not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_joints_deg_s: Option<u16>,
+}
+
+/// A kind of sound by the model's own name for it, and how sure the model is, of 100.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldGuess {
+    pub name: String,
+    pub sure_percent: u8,
 }
 
 impl WorldHeard {
+    /// A sudden sound is told this long after it.
+    pub const SUDDEN_KEPT_MS: u64 = 60_000;
+    /// The most sudden sounds told: a bound on the message's size.
+    pub const SUDDEN_MOST: usize = 5;
     /// A laugh is told this long after it.
     pub const LAUGH_KEPT_MS: u64 = 60_000;
     /// Music is told once it has played this long: not a ringtone, nor a

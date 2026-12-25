@@ -117,6 +117,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.186 | `voice/care`: the voice's line with a place to turn, and whether it says it after the next answer, for the talk's model | words that may mean self-harm (#7689, #12831) | Builder #3 | built, not yet tested on a lamp | no |
 | 0.195 | the thinking's tools by their own names in its record: `look`, a `light` with `seconds` as the `light` tool's call, `web_search`; `thought/step`'s kinds stay | the one tool list (0.188, #12831) | Brain Loop | built, not yet counted or tested on a lamp | no |
 | 0.251 | `ears/classes` has `kinds`: the likeliest five of all the model's 521 kinds of sound, by name, surest first, each with its score; no bar on them | sounds in the room (#12964) | Sounds | built, not yet tested on a lamp | no |
+| 0.253 | `world/state`'s `heard.sudden`: each sudden sound with what the sound model made of it and how fast the lamp's own joints turned meanwhile; `pai-world` reads `body/joint_states` for it | sounds in the room (#12964) | Sounds | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

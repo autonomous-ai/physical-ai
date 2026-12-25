@@ -3280,6 +3280,118 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert_eq!(told(&mut run).len(), 1);
 }
 
+/// A sudden sound stands in `heard` with what the model made of the second it began in: as soon as
+/// that second is scored, before the sound is told or after. No other second, and none the lamp
+/// spoke into.
+#[test]
+fn a_sudden_sound_says_what_it_sounded_like() {
+    use pai_msgs::OwnVoiceEvidence::{Present, Unknown};
+    let mut run = Replay::new();
+    let window = |run: &mut Replay, end: u64, own, kinds: &[(&str, f64)]| {
+        let mut window = sound(end, 0.0, own);
+        let kinds = kinds
+            .iter()
+            .map(|(name, score)| json!({"name": name, "score": score}));
+        window["kinds"] = kinds.collect();
+        run.feed(Input::Sound, "ears", end, window);
+    };
+    let sudden = |run: &mut Replay, at: u64| {
+        let heard = json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": 60, "short": true,
+                           "ago_ms": 300});
+        run.feed(Input::Sudden, "ears", at, heard);
+    };
+    let list = |run: &mut Replay, at: u64| {
+        let sounds = run.world.view(at, false).heard.unwrap().sudden;
+        let told = |one: &pai_msgs::WorldSudden| {
+            let like = (one.sounded_like.iter()).map(|like| (like.name.clone(), like.sure_percent));
+            (one.ms_ago, like.collect::<Vec<_>>())
+        };
+        sounds.iter().map(told).collect::<Vec<_>>()
+    };
+    let like = |names: &[(&str, u8)]| {
+        let own = names.iter().map(|(name, sure)| ((*name).to_owned(), *sure));
+        own.collect::<Vec<_>>()
+    };
+    // A knock begins at T0. The window that ended before it isn't its own; the next has its first
+    // half, and is there before the ears tell the knock.
+    window(&mut run, T0 - 100 * MS, Unknown, &[("Speech", 0.9)]);
+    window(
+        &mut run,
+        T0 + 200 * MS,
+        Unknown,
+        &[("Wood", 0.31), ("Wind", 0.004)],
+    );
+    sudden(&mut run, T0 + 300 * MS);
+    let first = run.world.view(T0 + 300 * MS, false);
+    assert_eq!(
+        list(&mut run, T0 + 300 * MS),
+        [(300, like(&[("Wood", 31)]))]
+    );
+    // The one after has all of it.
+    window(
+        &mut run,
+        T0 + 700 * MS,
+        Unknown,
+        &[("Knock", 0.72), ("Wood", 0.2)],
+    );
+    let knock = like(&[("Knock", 72), ("Wood", 31)]);
+    assert_eq!(list(&mut run, T0 + 700 * MS), [(700, knock.clone())]);
+    let named = run.world.view(T0 + 700 * MS, false);
+    assert!(!same_view(&first, &named), "its name is told at once");
+    // Glass a second later is another in the list, though no event of its own.
+    window(&mut run, T0 + 1_600 * MS, Present, &[("Speech", 0.99)]);
+    sudden(&mut run, T0 + 1_800 * MS);
+    window(&mut run, T0 + 2_100 * MS, Unknown, &[("Glass", 0.6)]);
+    assert_eq!(
+        list(&mut run, T0 + 2 * S + 100 * MS),
+        [(600, like(&[("Glass", 60)])), (2_100, knock)]
+    );
+    let events = run.world.take_events().into_iter();
+    let told = events.filter(|event| event.kind == WorldEventKind::SuddenSound);
+    assert_eq!(told.count(), 1);
+    assert_eq!(list(&mut run, T0 + 61 * S).len(), 1);
+    assert!(run.world.view(T0 + 62 * S, false).heard.is_none());
+}
+
+/// A sound while the lamp's own joints turn may be its motors, also in a look or a breath, which
+/// are no gestures: how fast they turned stands beside it, from the body alone.
+#[test]
+fn a_sudden_sound_says_how_fast_the_lamps_own_joints_turned() {
+    let turning = |run: &mut Replay, source: &str, at: u64, radians: &[f64]| {
+        let five = json!(["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]);
+        let joints = json!({"name": five, "position": [0, 0, 0, 0, 0], "velocity": radians,
+                            "effort": [], "commanded": []});
+        run.feed(Input::Joints, source, at, joints);
+    };
+    let speed = |run: &mut Replay, at: u64| {
+        let sound = json!({"peak_db": -30.0, "floor_db": -52.7, "loud_ms": 60, "short": true,
+                           "ago_ms": 300});
+        run.feed(Input::Sudden, "ears", at, sound);
+        run.world.view(at, false).heard.unwrap().sudden[0].my_joints_deg_s
+    };
+    let mut run = Replay::new();
+    assert_eq!(speed(&mut run, T0), None, "the body says nothing");
+    turning(&mut run, "app", T0 + 9 * S, &[1.0; 5]);
+    turning(&mut run, "body", T0 + 9 * S, &[]);
+    assert_eq!(speed(&mut run, T0 + 9 * S), None, "nor is it told so");
+    // It turns its head from 1.2 s to 1.6 s: a sound before, as it turned, just as it stopped, after.
+    let later = |ms: u64| {
+        let mut run = Replay::new();
+        for tenth in 0..=ms / 100 {
+            let fast = if (12..=16).contains(&tenth) {
+                -1.0
+            } else {
+                0.0
+            };
+            let turn = [0.0, 0.0, 0.0, 0.0, fast];
+            turning(&mut run, "body", T0 + tenth * 100 * MS, &turn);
+        }
+        speed(&mut run, T0 + ms * MS)
+    };
+    let all = [later(1_000), later(1_400), later(1_900), later(2_600)];
+    assert_eq!(all, [Some(0), Some(57), Some(57), Some(0)]);
+}
+
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
 /// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]

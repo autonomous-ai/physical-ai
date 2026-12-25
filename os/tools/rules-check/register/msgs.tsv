@@ -20,6 +20,8 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_world.rs WorldHeard::SUDDEN_KEPT_MS	plumbing	a bound on the list's age, as a laugh's and a raised hand's minute; each sound says how long ago it was, and who reads it decides
+msgs/brain_world.rs WorldHeard::SUDDEN_MOST	plumbing	the message's size: the newest five sounds, none held back for what it is
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said

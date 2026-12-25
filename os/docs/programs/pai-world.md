@@ -33,6 +33,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `attention/focus` | kept | `pai-attention` |
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
+| `body/joint_states` | – | `pai-body` |
 | `body/motors` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
