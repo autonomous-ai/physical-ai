@@ -166,9 +166,11 @@ const SET_REMINDER_ASKS: &str = "Set one reminder at a requested local clock tim
 pub fn catalog_with(every: bool) -> Vec<Function> {
     let text = json!({"type":"string","description":"A short label: 1 to 300 UTF-8 bytes, without control characters."});
     let seconds = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS});
-    // Not required: a length the call must have is made up when the person said none ("Set a tea
-    // timer." set 3 minutes or 4). Without one, [`Failure::NoLength`] answers.
+    // Not required, nor a reminder's time: what the call must have is made up when the person said
+    // none ("Set a tea timer." set 3 minutes or 4, "Remind me to call my mum." ten o'clock). Without
+    // it [`Failure::NoLength`] and [`Failure::NoTime`] answer.
     let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
+    let their_time = json!({"type":"string","description":"The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time."});
     let time =
         json!({"type":"string","description":"Local time in exact HH:MM, 00:00 through 23:59."});
     let zone = json!({"type":"string","description":"An IANA time-zone name, only if specified; otherwise use the lamp's configured zone."});
@@ -188,8 +190,8 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[1],
             "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
-            json!({"text":text,"time":time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
-            json!(["text", "time"]),
+            json!({"text":text,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
+            json!(["text"]),
         ),
         if every {
             function(
@@ -1009,6 +1011,8 @@ enum Failure {
     BadArguments,
     /// A timer whose asker gave no length.
     NoLength,
+    /// A reminder whose asker gave no time.
+    NoTime,
     Unavailable,
     Uncertain,
     Conflict,
@@ -1032,6 +1036,10 @@ fn failure(why: Failure) -> Value {
         Failure::NoLength => (
             "no_length",
             "They gave no length, so no timer is set. Ask them for how long, in a few words.",
+        ),
+        Failure::NoTime => (
+            "no_time",
+            "They gave no time, so no reminder is set. Ask them what time, in a few words.",
         ),
         Failure::Unavailable => (
             "unavailable",
@@ -1141,7 +1149,7 @@ struct Timer {
 #[serde(deny_unknown_fields)]
 struct Reminder {
     text: String,
-    time: String,
+    time: Option<String>,
     day: Option<String>,
     zone: Option<String>,
     fold: Option<Fold>,
@@ -1290,14 +1298,15 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
         }
         "set_reminder" => {
             let a: Reminder = decode(value)?;
-            calendar(&a.time, a.zone.as_deref())?;
+            let time = a.time.ok_or(Failure::NoTime)?;
+            calendar(&time, a.zone.as_deref())?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
                 return Err(Failure::BadArguments);
             }
             Call::Set {
                 text: a.text,
                 when: When::At {
-                    time: a.time,
+                    time,
                     day: a.day,
                     zone: a.zone,
                     fold: a.fold,

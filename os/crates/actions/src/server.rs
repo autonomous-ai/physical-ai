@@ -226,7 +226,7 @@ fn answer<L: Light>(
             (State::Refused, Some(Reason::UnknownOperation))
         }
         Ok((_, response, _)) => match response["code"].as_str() {
-            Some("bad_arguments" | "bad_request" | "no_length") => {
+            Some("bad_arguments" | "bad_request" | "no_length" | "no_time") => {
                 (State::Refused, Some(Reason::BadRequest))
             }
             Some("conflict" | "not_found") => (State::Refused, Some(Reason::Conflict)),
