@@ -118,6 +118,44 @@ def settings(draw):
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
+# Its own light: the words, and what the talk's model asks `light` for.
+LIGHTS = (("make your light blue", "blue"), ("I'd like a green light", "green"), ("give me a red light", "red"), ("make it a warm light", "warm"),
+          ("a bit brighter, please", "brighter"), ("that's too bright", "dimmer"), ("shine as bright as you can", "5"),
+          ("put your light at two", "2"))
+# Changed, and taken back at once: each value asked for, and the words. The last is what it was before the one ahead of it.
+TAKEN_BACK = (("language", (("answer me in Spanish", "es"), ("no, English after all", "en"))),
+              ("watching_desk", (("stop looking at my desk", "off"), ("no, do look at my desk", "on"))),
+              ("volume", (("put your volume at seventy", "70"), ("now make your volume forty", "40"), ("no, your volume as it was", "70"))),
+              ("light", (("turn your light purple", "purple"), ("now an orange light", "orange"), ("no, the light as it was", "purple"))),
+              ("work_goes_to", (("have Codex in the office do my work", "codex on office"), ("no, do the work yourself", "robot"))))
+
+
+def settings_more(draw):
+    """What the hundred settings don't show: its own light, in colours and steps, off and on again; and settings changed and taken back."""
+    events, asked = [(4, "arrive"), (7, "sit")], [[("light", words, to, False)] for words, to in draw.sample(LIGHTS, 4)]
+    asked.append([("light", "turn your light off", "off", False), ("light", "turn your light back on", "on", False)])
+    for name, steps in draw.sample(TAKEN_BACK, 3):
+        asked.append([(name, words, value, number == len(steps) - 1) for number, (words, value) in enumerate(steps)])
+    draw.shuffle(asked)
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
+             {"role": "tool", "when": '"already":true', "again": True, "say": "It was so already."},
+             {"role": "tool", "when": '"state":"done"', "again": True, "say": "That's done."},
+             {"role": "tool", "again": True, "say": "I couldn't change that."}]
+    cases, now = [], 13.0
+    for name, words, value, back in (one for group in asked for one in group):
+        events.append((now, f"say Hey Lamp, {words}."))
+        cases.append({"words": words, "name": name, "value": value, "back": back})
+        turn = {"role": "user", "when": words, "again": True, "first_ms": draw.choice((300, 600, 900)),
+                "calls": [{"name": "set_setting", "arguments": {"name": name, "value": value}}]}
+        # The light's act answers as it begins, so its words come with it.
+        if name == "light":
+            turn |= {"say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": value}}]}
+        turns.append(turn)
+        now += draw.choice((8, 9, 10, 11))
+    events.append((now, "end"))
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
 # What somebody says to a lamp they have just set up, and what the talk's script answers.
 FIRST_WORDS = (("what time is it", "It's ten o'clock."), ("who are you", "I'm Lamp, and I'm new."), ("my name is Tom", "Hello Tom."),
                ("can you hear me", "I hear you well."), ("what can you do", "I can look, listen and glow."), ("good morning", "Good morning to you."),
@@ -426,7 +464,7 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops}
 
 
