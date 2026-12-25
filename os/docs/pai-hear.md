@@ -19,7 +19,6 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
-| `act/library`, `skills/tools` | `pai-act`, `pai-skills` | the names speech to text is told to listen for |
 
 ## What it says
 
@@ -110,8 +109,9 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 - **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
   `pai-mind` sees that who wrote `coming` is gone. The line is then answered by its first words, as with `not_read`.
 
-**The words speech to text is told to listen for** are the lamp's name and its acts' names, as many as the service takes
-(100), and the journal says how many it had no room for.
+**The words speech to text is told to listen for** are "Lamp" and "Hey Lamp" alone. With the 44 names of its acts
+beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
+came out nearly as well (the PM's count, 26 Dec).
 
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but

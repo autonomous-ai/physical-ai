@@ -1,7 +1,7 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, NamedAct, ReadAgain, TurnState};
+use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
 use tokio::{
@@ -98,7 +98,6 @@ struct Room {
     ear: Option<thread::JoinHandle<()>>,
     senses: Publisher,
     sound: Publisher,
-    acts: Publisher,
     verdicts: Publisher,
     pauses: Publisher,
     lines: Subscriber,
@@ -160,7 +159,6 @@ impl Room {
             sound: says(SOUND, &Audio::declaration()),
             verdicts: says(CallVerdict::TOPIC, &CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, &CallPause::declaration()),
-            acts: says(ActLibrary::TOPIC, &ActLibrary::declaration()),
             root,
             runtime,
             stop,
@@ -543,33 +541,4 @@ fn lost_sound_ends_the_line_with_what_it_has() {
     let over = room.over();
     assert_eq!(over.line, "run-line-1");
     assert_eq!(over.words.as_deref(), Some("words"));
-}
-
-#[test]
-fn a_new_act_is_listened_for_from_the_next_line_on() {
-    let mut room = Room::new("acts");
-    room.senses(true);
-    let library = library(&["music_chill"]);
-    room.acts.publish_json(monotonic_us(), &library).unwrap();
-    // Another connection, told of it.
-    room.opens();
-}
-
-fn library(names: &[&str]) -> ActLibrary {
-    let act = |name: &&str| serde_json::json!({"name": name, "line": "it does this", "digest": "a".repeat(64)});
-    let acts: Vec<_> = names.iter().map(act).collect();
-    serde_json::from_value(serde_json::json!({ "acts": acts })).unwrap()
-}
-
-#[test]
-fn acts_are_listened_for_as_they_are_said_and_those_left_out_are_counted() {
-    let (terms_of, left_out) = terms(&library(&["music_chill", "bow"]));
-    assert_eq!(terms_of, ["music chill", "bow", "Lamp", "Hey Lamp"]);
-    assert_eq!(left_out, 0);
-    let act = NamedAct::clone(&library(&["bow"]).acts[0]);
-    let many = ActLibrary {
-        acts: vec![act; TERMS + 3],
-    };
-    let (terms_of, left_out) = terms(&many);
-    assert_eq!((terms_of.len(), left_out), (TERMS + 2, 3));
 }
