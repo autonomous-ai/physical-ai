@@ -2600,11 +2600,11 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None):
+    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking"):
         r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
         for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
                                      (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
-                                     (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": "speaking"}, 0),
+                                     (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": talks}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
             if boot:
@@ -2618,6 +2618,8 @@ def restarts_test():
         return r.world(60.0).run("made-gate", "--cases", "{dir}/cases.json")
     expect("made-gate: shut through the restart passes", gate(), 0, "CASE ok mute-1: the gate starts again in it, 6.0 s")
     expect("made-gate: quiet after the button passes", gate(), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.4 s")
+    expect("made-gate: quiet in the press's own step of the clock passes", gate(quiet=40.0), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.0 s")
+    expect("made-gate: a lamp at rest shows nothing", gate(talks="resting"), 1, "CASE bad button-1: the lamp wasn't speaking")
     expect("made-gate: no restart shows nothing", gate(boots=(1, 1)), 1, "CASE bad mute-1: the gate never started again")
     expect("made-gate: open after its restart is bad", gate(slip=True), 1, "CASE bad mute-1: open again while muted")
     expect("made-gate: a press nobody made a stop of is bad", gate(asked=0), 1, "CASE bad button-1: 0 stops asked")

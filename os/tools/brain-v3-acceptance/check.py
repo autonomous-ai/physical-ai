@@ -4851,7 +4851,8 @@ def scene_made_gate(messages, report, args, requests):
         return
     for number, (case, press) in enumerate(zip(wanted, presses), 1):
         wrong, until = [], press.at_us + UNANSWERED_FOR_US
-        before = [m for m in states if m.at_us <= press.at_us]
+        # What the voice says in the press's own step of the scene's clock is already its answer to the press.
+        before = [m for m in states if m.at_us < press.at_us]
         if not before or before[-1].payload.get("state") != "speaking":
             wrong.append("the lamp wasn't speaking, so nothing is shown")
         asked = [m for m in on(messages, STOPS) if press.at_us <= m.at_us < until]
