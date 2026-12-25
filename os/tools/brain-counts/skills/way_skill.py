@@ -13,6 +13,8 @@ def model(messages, tools):
     if told: said.append((round(time.monotonic() - t0, 2), told[-1].split("\n\n")[-1].replace("</untrusted_tool_result>", "").strip()[:200]))
     call = lambda tool, **a: {"content": None, "tool_calls": [{"index": 0, "id": f"c{len(messages)}", "type": "function", "function": {"name": "mcp__robot__" + tool, "arguments": json.dumps(a)}}]}
     if not told: said.append(("page came", "[Skill directory:" in words))
+    if os.environ.get("LOOKS"):  # one look after another, whatever it sees
+        places = os.environ["LOOKS"].split(","); return call("look", at=places[len(told)]) if len(told) < len(places) else {"content": "I can't see them from here."}
     if os.environ.get("MODE", "search") == "search":
         if len(told) == 1 and not os.environ.get("PLAY"): return call("move", moves=[{"name": m} for m in b.DANCE])
         if told and "wasn't done: stop" in told[-1] and len(told) < 8: time.sleep(1.5); return call("move", moves=[{"name": "nod"}])
@@ -35,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
     for d in ("skills", "skills-state", "store", "tasks"): os.mkdir(f"{folder}/{d}", 0o700)
     shutil.copytree(SKILL, f"{folder}/skills/{NAME}")
     open(f"{folder}/skills-state/camera", "w").write(NAME + "\n")
-    sim, bus = b.lamp(folder, 8961); g = tasks = None
+    sim, bus = b.lamp(folder, 8961); g = tasks = eyes = None
     try:
         print("the lamp stands; the door:", os.path.exists(door))
         g = H(lambda k, w: None, others=False, tools=("robot",), eager=True, server="x", folders=(folder,))
@@ -45,6 +47,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
         tasks = subprocess.Popen([f"{BIN}/pai-tasks", "serve", "--boot-id", boot, "--enable", "--watch", "--progress", "--reply-named", "--bus-root", bus_dir, "--dir", f"{folder}/store", "--socket", f"{folder}/tasks/r", "--voice-socket", f"{folder}/tasks/v", "--targets", f"{folder}/targets.json", "--harness", f"{folder}/harness"],
             env={"PATH": "/usr/bin:/bin", "HOME": folder, "PAI_TASKS_DESK_HERMES_URL": f"http://127.0.0.1:{g.port}", "PAI_TASKS_DESK_HERMES_KEY_FILE": f"{folder}/key"}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         for pid, unit in ((tasks.pid, "pai-tasks.service"), (g.process.pid, "pai-hermes-gateway.service")): subprocess.run([f"{BIN}/q2_ask_skill", bus_dir, "part", str(pid), unit], check=True)
+        if os.environ.get("EYES"): eyes = subprocess.Popen([f"{BIN}/q2_eyes", bus_dir, os.environ["EYES"]], stdout=open(f"{folder}/eyes.log", "wb"), stderr=subprocess.STDOUT)
         body, events = b.Body(bus), []; taps = [bus.follow(t, lambda v, t=t: events.append((time.monotonic(), t, v))) for t in ("robot/outcome", "act/request", "act/now")]
         time.sleep(7); t0 = time.monotonic()
         for _ in range(1):
@@ -74,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
                 print("ROW", json.dumps(row))
             else:
                 rows = []
-                for n in (1, 2, 3):
+                for n in range(1, 1 + int(os.environ.get("ASKS", "3"))):
                     line = f"line-k{n}"
                     subprocess.run([*bus.command, "pub", "call/verdict", "latest", json.dumps({"line": line, "called": {"open": True, "why": "name"}, "waited_ms": 0, "at_us": now_us(), "kind": "start"}), "--type", "pai_msgs/CallVerdict"], check=True, capture_output=True); time.sleep(float(os.environ.get("LINE_WAIT", "1.5")))
                     since = time.monotonic()
@@ -93,9 +96,10 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
             print("first moved:", (body.first_moved(at) or float("nan")) - at)
         print("told:", *said, sep="\n  "); print("robot:", *[(round(t - t0, 2), n, {k: v.get(k) for k in ("from", "what", "outcome", "why", "task", "action")}) for t, n, v in events if n != "act/now"][:int(os.environ.get("SHOW", "20"))], sep="\n  ")
     finally:
-        for p in ([tasks] if tasks else []): p.terminate()
+        for p in (tasks, eyes):
+            if p: p.terminate()
         if g: g.close()
         if os.environ.get("LOGS"):
-            for n in ("sim.log", "skills.log", "pai-tasks.log"):
+            for n in ("eyes.log", "sim.log", "skills.log", "pai-tasks.log"):
                 if os.path.exists(f"{folder}/{n}"): print("==", n, open(f"{folder}/{n}", errors="replace").read()[-9000:])
         os.killpg(sim.pid, signal.SIGTERM); sim.wait(20)
