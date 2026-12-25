@@ -128,11 +128,27 @@ fact("each task: its goal, how it goes, whose it is (0.184)", lambda w: at(w, "s
 fact("each timer and reminder ahead, and whose (0.189)", lambda w: at(w, "self.timers"), "schedule/next", lambda p: p or NONE)
 
 
+REST = ("idle", "tilt_left", "tilt_right", "look_up", "dip", "settle")
+
+
 def judge(messages):
     by = collections.defaultdict(lambda: ([], []))
     for t, topic, payload in messages:
         by[topic][0].append(t); by[topic][1].append(payload)
     states = list(zip(*by["world/state"]))
+    # The voice says a line again when `pai-call` comes back: it was heard once.
+    if "hearing/line" in by:
+        first, kept = set(), []
+        for t, p in zip(*by["hearing/line"]):
+            if p.get("line") not in first:
+                first.add(p.get("line")); kept.append((t, p))
+        by["hearing/line"] = tuple(map(list, zip(*kept)))
+    # The body's own small moves at rest are no acts of the lamp (`pai-world`, `REST_MOVES`), when nobody asked for them.
+    if "robot/outcome" in by:
+        kept = [(t, p) for t, p in zip(*by["robot/outcome"])
+                if not (p.get("who") == "body" and not p.get("cause") and p.get("outcome") in ("did", "cut")
+                        and p.get("what", "").removeprefix("move.") in REST)]
+        by["robot/outcome"] = ([t for t, _ in kept], [p for _, p in kept])
     # The first 5 s after a start tell little: the senses are still coming up.
     states = [s for s in states if s[0] - states[0][0] > 5_000_000]
     out = {}
