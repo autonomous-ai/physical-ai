@@ -1125,6 +1125,7 @@ impl Senses for BusSenses {
             status::SETTINGS => status::settings(
                 self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
                 self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                self.open(),
                 self.consents().as_ref(),
             ),
             status::COMPUTER => lent(

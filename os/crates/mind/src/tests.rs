@@ -7138,14 +7138,16 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
 /// no `pai-tasks` there.
 #[test]
 fn what_is_set_up_is_read_from_the_bus() {
-    use pai_msgs::{Consent, ConsentState, ReportsState, SetupLanguage, SpeakerVolume};
+    use pai_msgs::{Consent, ConsentState, GateSenses, ReportsState, SetupLanguage, SpeakerVolume};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     let away = status::none(status::why::AWAY);
-    for of in status::OF {
+    for of in [status::COMPUTER, status::REPORTS] {
         assert_eq!(senses.status(of), away, "{of}");
     }
+    // With no gate heard the senses are shut, and that is told.
+    assert_eq!(senses.status(status::SETTINGS)["camera"], "shut");
     let now = pai_bus::monotonic_us();
     let mut volume = bus
         .publisher_declared(
@@ -7196,13 +7198,23 @@ fn what_is_set_up_is_read_from_the_bus() {
     };
     assert_eq!(
         settings,
-        json!({"ok": true, "volume": 40, "language": "vi", "looks_at_people": true})
+        json!({"ok": true, "volume": 40, "language": "vi", "camera": "shut",
+            "may_notice_what_people_do": true, "may_read_faces": false})
     );
     assert_eq!(
         senses.status(status::REPORTS),
         json!({"ok": true, "sending": true})
     );
     assert_eq!(senses.status(status::COMPUTER), away);
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let open = GateSenses {
+        open: true,
+        why: None,
+    };
+    gate.publish_json(pai_bus::monotonic_us(), &open).unwrap();
+    assert_eq!(senses.status(status::SETTINGS)["camera"], "open");
 }
 
 /// A call with no query is told so, and asks no search.

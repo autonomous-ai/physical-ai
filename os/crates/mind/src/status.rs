@@ -5,14 +5,14 @@
 //!
 //! - `reports`: `pai-cloud`'s kept `reports/state`.
 //! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language (`setup/language`,
-//!   setup) and whether it looks at people (`consent/state`, `pai-voice`), all kept.
+//!   setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
+//!   looking (`consent/state`, `pai-voice`), each as what it allows.
 //! - `computer`: asked of `pai-tasks` ([`COMPUTERS`]), which knows the sign-in and each computer.
 //!
 //! The facts alone go to the model, and it words them.
 use pai_bus::service::Writer;
 use pai_msgs::{ConsentState, ReportsBy, ReportsState, SetupLanguage, SpeakerVolume};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 /// The function's name, as the model calls it.
@@ -32,8 +32,8 @@ pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 
 /// The robot's own target, which is no computer.
 const OWN_TARGET: &str = "lamp";
-/// Computers told at most; how many more there are is told beside them.
-const COMPUTERS_TOLD: usize = 3;
+/// The first computer's alias, the one made from no name.
+const OFFICE: &str = "office";
 
 /// Why there is nothing to tell.
 pub mod why {
@@ -53,8 +53,9 @@ pub fn tool() -> Value {
         "name": NAME,
         "description": "Read what is set up, when someone asks about it. \"computer\": whether \
             Harness is signed in, and the computers work can go to. \"reports\": whether you send \
-            health and crash reports to Autonomous. \"settings\": your volume, your language, and \
-            whether you look at the people here.",
+            health and crash reports to Autonomous. \"settings\": your volume, your language, \
+            whether your camera is open, and whether you may notice what people do and read their \
+            faces.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string", "enum": OF}},
             "required": ["of"]},
     }})
@@ -89,13 +90,14 @@ pub fn reports(state: Option<&ReportsState>, now_s: u64) -> Value {
 }
 
 /// The settings as their programs say them; one that isn't said, or not as the contract has it, is
-/// named in `away`.
+/// named in `away`. `camera` is whether it is open now: the slide or a mute shuts it.
 pub fn settings(
     volume: Option<&SpeakerVolume>,
     language: Option<&SetupLanguage>,
+    camera: bool,
     consents: Option<&ConsentState>,
 ) -> Value {
-    let mut told = json!({"ok": true});
+    let mut told = json!({"ok": true, "camera": if camera { "open" } else { "shut" }});
     let mut away = Vec::new();
     match volume.filter(|volume| volume.check().is_ok()) {
         Some(volume) => told["volume"] = json!(volume.volume),
@@ -108,13 +110,10 @@ pub fn settings(
     }
     match consents.filter(|consents| consents.check().is_ok()) {
         Some(consents) => {
-            told["looks_at_people"] =
-                json!(consents.seen_activity.allowed || consents.face_expressions.allowed);
+            told["may_notice_what_people_do"] = json!(consents.seen_activity.allowed);
+            told["may_read_faces"] = json!(consents.face_expressions.allowed);
         }
-        None => away.push("looks_at_people"),
-    }
-    if away.len() == 3 {
-        return none(why::AWAY);
+        None => away.extend(["may_notice_what_people_do", "may_read_faces"]),
     }
     if !away.is_empty() {
         told["away"] = json!(away);
@@ -122,9 +121,10 @@ pub fn settings(
     told
 }
 
-/// `pai-tasks`' targets as the model is told them: whether Harness is signed in, and each computer
-/// once, with the agents on it and whether it is online, when that is known. A computer is told by the first of its aliases, never by its own
-/// name, which often holds a person's name.
+/// `pai-tasks`' targets as the model is told them: whether Harness is signed in, and each computer,
+/// with the agents on it and whether it is online, when that is known. The first is `office`; the
+/// others are numbered after it. Their aliases are made from their names, and neither is told: a
+/// computer's name often holds a person's.
 pub fn computer(answer: &Value) -> Value {
     let mut told = json!({"ok": true, "signed_in": match answer["signed_in"].as_str() {
         Some("yes") => "yes",
@@ -132,55 +132,40 @@ pub fn computer(answer: &Value) -> Value {
         Some("offline") => "yes, but Harness can't be reached just now",
         _ => "not known yet",
     }});
-    let mut computers: Vec<(&str, Vec<&str>, Option<bool>)> = Vec::new();
-    // Where each computer is in `computers`, by its own name, or by its alias when it has none.
-    let mut at = BTreeMap::new();
     let targets = answer["targets"].as_array().into_iter().flatten();
-    for target in targets.filter(|target| target["installed"] != false) {
-        let (Some(alias), Some(agent)) = (word(&target["alias"]), word(&target["engine"])) else {
-            continue;
-        };
-        if alias == OWN_TARGET {
-            continue;
-        }
-        let name = target["name"].as_str().map(str::trim);
-        let name = name.filter(|name| !name.is_empty()).unwrap_or(alias);
-        let known = *at.entry(name).or_insert_with(|| {
-            computers.push((alias, Vec::new(), None));
-            computers.len() - 1
-        });
-        let (_, agents, online) = &mut computers[known];
+    let mut targets: Vec<&Value> = targets
+        .filter(|target| target["alias"] != OWN_TARGET)
+        .collect();
+    targets.sort_by_key(|target| target["alias"] != OFFICE);
+    let mut computers = Vec::new();
+    for (at, target) in targets.into_iter().enumerate() {
+        // Its default agent, unless it isn't installed there, then the others known on it.
+        let first = word(&target["engine"]).filter(|_| target["installed"] != false);
         let others = target["agents"].as_array().into_iter().flatten();
-        for agent in [agent].into_iter().chain(others.filter_map(word)) {
+        let mut agents: Vec<&str> = Vec::new();
+        for agent in first.into_iter().chain(others.filter_map(word)) {
             if !agents.contains(&agent) {
                 agents.push(agent);
             }
         }
-        *online = online.or(match target["status"].as_str() {
-            Some("online") => Some(true),
-            Some("offline") => Some(false),
-            _ => None,
-        });
+        let name = if target["alias"] == OFFICE {
+            OFFICE.to_owned()
+        } else {
+            format!("computer {}", at + 1)
+        };
+        let mut computer = json!({"computer": name, "agents": agents});
+        match target["status"].as_str() {
+            Some("online") => computer["online"] = json!(true),
+            Some("offline") => computer["online"] = json!(false),
+            _ => {}
+        }
+        computers.push(computer);
     }
-    let more = computers.len().saturating_sub(COMPUTERS_TOLD);
-    computers.truncate(COMPUTERS_TOLD);
-    told["computers"] = computers
-        .into_iter()
-        .map(|(computer, agents, online)| {
-            let mut told = json!({"computer": computer, "agents": agents});
-            if let Some(online) = online {
-                told["online"] = json!(online);
-            }
-            told
-        })
-        .collect();
-    if more > 0 {
-        told["more_computers"] = json!(more);
-    }
+    told["computers"] = json!(computers);
     told
 }
 
-/// An alias or an engine as `pai-tasks` has them: one short word.
+/// An engine as `pai-tasks` has it: one short word.
 fn word(value: &Value) -> Option<&str> {
     value.as_str().filter(|word| {
         (1..=64).contains(&word.len())
@@ -228,48 +213,63 @@ mod tests {
         };
         let mut consents = ConsentState::default();
         assert_eq!(
-            settings(Some(&volume), Some(&vietnamese), Some(&consents)),
-            json!({"ok": true, "volume": 40, "language": "vi", "looks_at_people": false})
+            settings(Some(&volume), Some(&vietnamese), true, Some(&consents)),
+            json!({"ok": true, "volume": 40, "language": "vi", "camera": "open",
+                "may_notice_what_people_do": false, "may_read_faces": false})
         );
         consents.face_expressions = Consent {
             allowed: true,
             ..Consent::default()
         };
+        // The yes stands with the slide shut, and both are told.
         assert_eq!(
-            settings(None, Some(&SetupLanguage::default()), Some(&consents)),
-            json!({"ok": true, "language": "en", "looks_at_people": true, "away": ["volume"]})
+            settings(
+                None,
+                Some(&SetupLanguage::default()),
+                false,
+                Some(&consents)
+            ),
+            json!({"ok": true, "language": "en", "camera": "shut",
+                "may_notice_what_people_do": false, "may_read_faces": true, "away": ["volume"]})
         );
         // Not as the contract has it: not told.
         let odd = SpeakerVolume {
             volume: 0,
             muted: false,
         };
-        assert_eq!(settings(Some(&odd), None, None), none(why::AWAY));
+        assert_eq!(
+            settings(Some(&odd), None, true, None),
+            json!({"ok": true, "camera": "open", "away": ["volume", "language",
+                "may_notice_what_people_do", "may_read_faces"]})
+        );
     }
 
     #[test]
-    fn a_computer_is_told_once_by_its_alias_and_never_by_its_own_name() {
+    fn each_computer_is_told_and_never_by_its_name_or_what_is_made_of_it() {
         let told = computer(&json!({"signed_in": "yes", "targets": [
-            {"alias": "office", "engine": "claude", "name": "Sam's MacBook"},
-            {"alias": "office-codex", "engine": "codex", "name": "Sam's MacBook"},
-            {"alias": "office-devin", "engine": "devin", "name": "Sam's MacBook",
-             "installed": false},
             {"alias": "lamp", "engine": "hermes"},
-            {"alias": "studio", "engine": "claude", "agents": ["claude", "opencode"],
+            {"alias": "macbook-air", "engine": "claude", "name": "MacBook Air",
              "status": "offline"},
-            {"alias": "Bad Alias!", "engine": "claude"},
-            {"alias": "third", "engine": "claude"},
-            {"alias": "fourth", "engine": "claude"},
+            {"alias": "macbook-air-2", "engine": "claude", "name": "MacBook Air",
+             "agents": ["claude", "opencode"], "status": "online"},
+            {"alias": "office", "engine": "codex", "name": "Studio"},
+            {"alias": "sam-s-macbook", "engine": "codex", "name": "Sam's MacBook",
+             "installed": false, "agents": ["claude"]},
         ]}));
+        // Two with one name are two computers.
         assert_eq!(
             told,
-            json!({"ok": true, "signed_in": "yes", "more_computers": 1, "computers": [
-                {"computer": "office", "agents": ["claude", "codex"]},
-                {"computer": "studio", "agents": ["claude", "opencode"], "online": false},
-                {"computer": "third", "agents": ["claude"]},
+            json!({"ok": true, "signed_in": "yes", "computers": [
+                {"computer": "office", "agents": ["codex"]},
+                {"computer": "computer 2", "agents": ["claude"], "online": false},
+                {"computer": "computer 3", "agents": ["claude", "opencode"], "online": true},
+                {"computer": "computer 4", "agents": ["claude"]},
             ]})
         );
-        assert!(!told.to_string().contains("Sam"));
+        let told = told.to_string().to_lowercase();
+        for name in ["sam", "macbook", "studio"] {
+            assert!(!told.contains(name), "{name}");
+        }
     }
 
     #[test]
