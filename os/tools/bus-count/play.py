@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
 PICTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "sdk", "python", "tests", "jpeg", "camera-320x240-420.jpg")
 # No more than the count needs: each call asked about waits for `strace`, which is one process, and what that is late with, all are.
-CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,execve,clone,clone3,fork,vfork"
+CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,unlinkat,execve,clone,clone3,fork,vfork"
 # The programs started anew, in turn: writers and readers of the page's rows. pai-control and pai-bridge are the kit's doors, whose end is
 # the virtual lamp's end.
 ANEW = ("pai-world", "pai-posture", "pai-act", "pai-mind", "pai-thought", "pai-schedule", "pai-memory", "pai-gate", "pai-light",

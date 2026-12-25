@@ -108,6 +108,7 @@ class Count(unittest.TestCase):
         self.program(10, 91, "pai-world")
         self.program(20, 91, "pai-act")
         self.send(10, 110, "act.20.0.sock", words("world/state", 1, kind="latest"))
+        self.send(10, 110.0001, "the file", words("world/state", 1, kind="latest"))
         self.threads[20].append("110.050000 +++ killed by SIGTERM +++\n")
         row = self.play([("world/state", "act.20.0.sock")])["world/state"]
         self.assertEqual(row["by"], {"no reader": [1, 1]})

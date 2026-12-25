@@ -39,6 +39,7 @@ ROWS = re.compile(r'\{\\"topic\\":\\"(?:' + "|".join((*TOPICS, *SERVICES, SPEAKS
 FIELD = {name: re.compile(r'\\"' + name + r'\\":\\?"?([^\\",}]+)') for name in ("source", "boot", "seq", "expires_ms")}
 TO = re.compile(r'\\"to\\":\{\\"source\\":\\"(\w+)\\",\\"boot\\":\\"(\w+)\\",\\"seq\\":(\d+)\}(?:,\\"ok\\":(\w+))?')
 BOUND = re.compile(r'(\w+\.\d+\.\d+)\.new"')
+GONE = re.compile(r'"(\w+\.\d+\.\d+\.sock)"')
 SOCKET = re.compile(r'(\w+)\.(\d+)\.(\d+)\.sock$')
 
 
@@ -109,6 +110,8 @@ def read(play):
             elif call == "bind" and result == 0 and (name := BOUND.search(given)):
                 # A reader's socket is bound as `<name>.new`, and called `<name>.sock` once it can be sent to.
                 events.append((at, thread, "bound", (int(given.split(",", 1)[0]), name[1] + ".sock")))
+            elif call == "unlinkat" and result == 0 and (name := GONE.search(given)):
+                events.append((at, thread, "gone", name[1]))
             elif call == "execve" and result == 0:
                 words = re.findall(r'"((?:[^"\\]|\\.)*)"', given)
                 events.append((at, thread, "program", words))
@@ -137,7 +140,8 @@ class Play:
         self.took = collections.defaultdict(dict)          # message -> {socket, or (process, descriptor) for a service's: when}
         self.order = collections.defaultdict(list)         # (process, descriptor, topic, boot) -> [seq]
         self.answers = collections.defaultdict(list)       # (source, boot, seq) of a question -> [(time, process, ok)]
-        self.bound = {}                                    # socket -> when
+        self.bound, self.gone = {}, {}                     # socket -> when
+        takers = self.takers = collections.defaultdict(set)  # message -> processes
         socket_at, self.speaks = {}, []
         for at, thread, call, rest in events:
             its = process(thread)
@@ -156,6 +160,8 @@ class Play:
             elif call == "bound":
                 socket_at[its, rest[0]] = rest[1]
                 self.bound[rest[1]] = at
+            elif call == "gone":
+                self.gone[rest] = at
             else:
                 header = rest[1]
                 fields = {name: found[1] for name, pattern in FIELD.items() if (found := pattern.search(header[3]))}
@@ -170,6 +176,7 @@ class Play:
                                               "answers": (to[1], to[2], int(to[3])) if to else None}
                     self.to[message].append(rest[2])
                 else:
+                    takers[message].add(its)
                     self.took[message].setdefault(socket_at.get((its, rest[0]), (its, rest[0])), at)
                     self.order[its, rest[0], message.topic, message.boot].append(message.seq)
                     to = TO.search(header[3])
@@ -188,6 +195,10 @@ class Play:
                 self.listens[topic][name] = [min(float(at), self.bound.get(name, float("inf"))), float("inf")]
             elif name in self.listens[topic]:
                 self.listens[topic][name][1] = float(at)
+        # The folder is looked at ten times a second: a reader that let go of its socket itself says when to the microsecond.
+        for names in self.listens.values():
+            for name, times in names.items():
+                times[1] = min(times[1], self.gone.get(name, float("inf")))
 
     def situations(self):
         """When it talked, by its voice's own word, when it danced, by the ends and starts told on `act/progress`, and when each program
@@ -218,6 +229,10 @@ class Play:
                     self.spans.append((began, at, kind))
         self.anew = {}
         marks = [json.loads(line) for line in self.others["marks.jsonl"]]
+        for mark in marks:
+            # Ended by a signal, which `strace` was asked not to tell.
+            if "was" in mark:
+                self.ended.setdefault(mark["was"], mark["at"] - mark["took_s"])
         self.begins = next((mark["began"] for mark in marks if mark.get("scene") == 0), 0.0)
         # A program that had an earlier process: the same one, started again (the second scene's senses are one too).
         first = {}
@@ -274,7 +289,8 @@ class Play:
         # Who took it was sent it. What the other sends returned is said of those who didn't, in turn.
         returned = self.to[message]
         full = sum(error in ("EAGAIN", "ENOBUFS") for error in returned)
-        left = sum(error is None for error in returned) - len(took)
+        # (A `latest` topic's value is written once more, into its file.)
+        left = sum(error is None for error in returned) - len(took) - (said["kind"] == "latest")
         of_the_lamp = [(socket, found) for socket, found in found_all if found[1] not in OWN]
         if not of_the_lamp and any(SOCKET.search(name) and SOCKET.search(name)[1] not in OWN for name in self.listens[message.topic]):
             # The lamp reads this topic, though nothing of it did just now.
@@ -323,7 +339,7 @@ class Play:
 
     def question(self, message, said, row):
         asker = self.program.get(said["by"], "?")
-        served = [socket[0] for socket in self.took[message] if isinstance(socket, tuple)]
+        served = sorted(self.takers[message])
         row["writers"] = sorted({*row["writers"], *(self.program.get(its, "?") for its in served)})
         reader = row["readers"].setdefault(asker, collections.Counter())
         if self.last - said["at"] < 1.0 or self.ends(said["by"]) - said["at"] < LOOKS_WITHIN_S:
