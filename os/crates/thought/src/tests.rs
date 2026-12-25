@@ -3581,6 +3581,16 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
         Now::of(&looks_down).words(now),
         "Someone has been here with you for 12 min.\n"
     );
+    // With nobody at the desk by the eyes, a voice that has someone here leaves the face gone (a
+    // lamp's hour of 24 Dec: "my eyes are on him", to an empty chair).
+    let mut voice_alone = looks_down.clone();
+    voice_alone["signals"] = json!({"desk": {"state": "away", "since_us": 1}});
+    voice_alone["seen"] = json!({"face_ms_ago": 5 * 60 * 1_000});
+    assert_eq!(
+        Now::of(&voice_alone).words(now),
+        "Someone has been here with you for 12 min.\n\
+         You see no face now. The last one you saw was 5 min ago.\n"
+    );
     // The picture keeps whether someone is here and the line's state, never their times.
     let seen = view(Some(&world), Some(true), Some(false));
     let picture: serde_json::Value = serde_json::from_str(&seen.picture).unwrap();

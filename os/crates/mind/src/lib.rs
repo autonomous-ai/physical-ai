@@ -778,18 +778,15 @@ my desk. Is it raining?\"\n\
 /// thinking is told it too ([`now::Now::words`]), after a view that may be cut. Facts only; nothing
 /// for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
-    let mut told = now::Now::of(world);
-    told.unseen = unseen(world);
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
-    let words = told.words(now_us);
+    let words = now::Now::of(world).words(now_us);
     words.lines().map(|line| format!("\n{line}")).collect()
 }
 
 /// With no face in view: the last one, and the last words and touch, each with how long ago
-/// (contract 0.123). Someone's voice alone makes `here.someone` true, so who asks "who is at the
-/// desk?" from out of its sight is here and still not seen: both are told. Never that nobody is
-/// here: a camera that is closed, or a person out of its sight, looks the same. The stream
-/// is told this by the same words, only with nobody here; `None` with a face in view, or with nothing known.
+/// (contract 0.123). [`now::Now`] says when it is told. Never that nobody is here: a camera that is
+/// closed, or a person out of its sight, looks the same. `None` with a face in view, or with
+/// nothing known.
 pub fn unseen(world: &Value) -> Option<String> {
     let in_view = match world["people_in_view"].as_u64() {
         Some(faces) => faces > 0,

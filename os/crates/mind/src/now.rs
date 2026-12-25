@@ -16,10 +16,8 @@ const MOST_ACTS: usize = 12;
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
-    /// With nobody here: when it last saw a face, and when someone last spoke or touched it, by the
-    /// talker's words ([`crate::unseen`], contract 0.123). Not while someone is here and only
-    /// their face is out of view, as they look down or the head turns: told so, the model took the
-    /// face's coming back for their coming back, and greeted them.
+    /// With nobody at the desk, by the eyes: when it last saw a face, and when someone last spoke
+    /// or touched it ([`crate::unseen`], contract 0.123).
     pub unseen: Option<String>,
     /// The person's line to the lamp, its state, and since when.
     pub turn: Option<(String, u64)>,
@@ -114,9 +112,7 @@ impl Now {
             .flatten();
         Self {
             here,
-            unseen: (world["here"]["someone"] == false)
-                .then(|| crate::unseen(world))
-                .flatten(),
+            unseen: face_gone(world).then(|| crate::unseen(world)).flatten(),
             turn,
             doing,
             posture,
@@ -242,6 +238,17 @@ impl Now {
             ));
         }
         text
+    }
+}
+
+/// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks
+/// down or the head turns: told so then, the model took the face's coming back for a person's, and
+/// greeted them. The eyes say it (`signals.desk`, contract 0.170), also while a voice alone has
+/// someone here. While they say nothing, nobody being here says it.
+fn face_gone(world: &Value) -> bool {
+    match world["signals"]["desk"]["state"].as_str() {
+        Some(state) => state == "away",
+        None => world["here"]["someone"] == false,
     }
 }
 

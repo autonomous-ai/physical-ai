@@ -6052,10 +6052,18 @@ fn with_nobody_seen_the_talker_is_told_the_last_face_and_the_last_words() {
     here["people_in_view"] = json!(0);
     here["seen"]["face_ms_ago"] = json!(136_000);
     here["heard"]["spoke_ms_ago"] = json!(2_000);
+    here["signals"] = json!({"desk": {"state": "away", "since_us": 1}});
     assert_eq!(
         now_note(&here),
         "\nSomeone has been here with you for 1 min.\nYou see no face now. The last one you saw \
          was 2 min ago. Someone last spoke here 2 s ago."
+    );
+    // Someone at the desk whose face is out of view for a moment is still there: not told as gone,
+    // or its coming back reads as theirs.
+    here["signals"]["desk"] = json!({"state": "head_down", "since_us": 1});
+    assert_eq!(
+        now_note(&here),
+        "\nSomeone has been here with you for 1 min."
     );
 }
 
