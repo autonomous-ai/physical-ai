@@ -176,7 +176,8 @@ giờ chào hai lần.
 nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đến giọng nói dưới dạng `talk` một mảnh, nên khi
 kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi: giọng nói nói
 nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và mô hình được cho biết những từ nào đã
-được nghe. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết.
+được nghe. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết,
+trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng.
 Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay.
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.
