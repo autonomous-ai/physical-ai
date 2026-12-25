@@ -33,7 +33,8 @@ Until 25 December 2026 `pai-actions` did.
   `pai-voice` (root).
 - **The voice, the app and a skill's step** ask through `pai_schedule::door`, which picks the way. It
   asks once: when no answer comes, the change may have been made, and it says so.
-- **`schedule_change`** is for such programs alone: an app's ask, never a model's, and without a `caller`
+- **`schedule_change`** is for such programs alone: `pai-act` takes it from `pai-bridge` and nobody else, it is
+  never a model's, and it comes without a `caller`
   beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
   (`status`, `list`, `list_set`, `get`, `list_reminders`) is refused with `bad_request`.
 - **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
