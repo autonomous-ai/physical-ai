@@ -5074,6 +5074,8 @@ fn conversation_with_gate_inner(
     let mut floor_held_for: Option<u64> = None;
     // The turn ended for an answer that is ready, till that answer begins.
     let mut answer_ready: Option<u64> = None;
+    // That answer's own turn, once it is opened.
+    let mut answer_turn: Option<u64> = None;
     // The newest line that waits for the mind's answer (`ProviderOutput::AnswersOwed`).
     let mut answer_owed: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
@@ -7925,7 +7927,8 @@ fn conversation_with_gate_inner(
                     let for_the_answer = answer_ready.is_some()
                         && match reply.as_ref() {
                             Some(current) => {
-                                answer_ready == Some(current.owner.turn())
+                                let turn = Some(current.owner.turn());
+                                (answer_ready == turn || answer_turn == turn)
                                     && current.local_input_ended
                                     && current.playback.is_none()
                             }
@@ -10148,6 +10151,7 @@ fn conversation_with_gate_inner(
             // A sound with no words was ended for an answer: that answer waits
             // for no pause in it.
             if answer_ready.is_some() && reply.is_none() {
+                answer_turn = None;
                 if says.mind_answers() {
                     now_is.talked_over = false;
                 } else {
@@ -10188,6 +10192,11 @@ fn conversation_with_gate_inner(
                 bus_out.as_mut(),
                 |state| rig.publish(state),
             )? {
+                // Its first sound is still to come.
+                answer_turn = reply
+                    .as_ref()
+                    .map(|current| current.owner.turn())
+                    .filter(|_| answer_ready.is_some());
                 snapshot = now_state;
                 last_publish = monotonic_us();
             } else if let Some(now_state) = play_skill_sound(
