@@ -34,7 +34,9 @@ impl Voice {
         let client = match self.client.take() {
             Some(client) => client,
             // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
-            None => Client::asking_private(bus, "voice/say", "pai_msgs/Say", BUS_NAME)?,
+            None => {
+                Client::asking_private(bus, pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE, BUS_NAME)?
+            }
         };
         Ok(self.client.insert(client))
     }
@@ -210,8 +212,8 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut voice = Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             pai_bus::caller::Caller {

@@ -10,7 +10,7 @@ so that the three can be written side by side. When they do what this page says,
      speaker ◀────┘     └── speaker/played ──┐     │ hearing/turn
                   ▲                          ▼     ▼
                   └───── speaker/play ───── pai-speak ◀── voice/say ── pai-act, and who else asks
-                                  └─ voice/phrase, voice/sentence, voice/line, voice/state, robot/outcome
+                                  └─ voice/phrase, voice/line, voice/state, robot/outcome
 ```
 
 Three things hold for all of them:
@@ -39,8 +39,8 @@ It says what it is given, at once, stops when told, and tells what was heard.
 |---|---|
 | `speaker/play` | The sound, and "drop the rest" |
 | `voice/say`'s feedback and result, `robot/outcome` and `act/progress` with `who: voice` | Each ask ends once: whole, or cut, by whom, and how much was heard |
-| `voice/said`, `voice/line` | The words as they begin, and the line once it is over |
-| `voice/sentence`, `voice/phrase` | Where each sentence and each marked phrase sounds |
+| `voice/line` | A line said as written as it begins, a talk once it is over |
+| `voice/phrase` | Where each marked phrase sounds |
 | `voice/state` | `speaking` or `resting`, and nothing else: whether somebody is heard is on `hearing/turn` |
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who talks over them. Each end names which.

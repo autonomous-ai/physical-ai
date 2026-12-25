@@ -1035,6 +1035,12 @@ pub struct FacesAged {
     pub again: BTreeMap<String, String>,
 }
 
+/// Where the lamp is asked to say something (`speak/say`, a private action of `pai-speak`): a line as
+/// it is written, a talk in pieces ([`TalkPiece`]) or a recording.
+pub const SAY_ACTION: &str = "speak/say";
+/// Its type.
+pub const SAY_TYPE: &str = "pai_msgs/Say";
+
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
 /// `text` field. The `finished` flag tells readers when the words
