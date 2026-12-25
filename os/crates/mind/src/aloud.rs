@@ -291,10 +291,11 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound: it is no line, as by a first reading ([`line_of`]). The same words in
+/// were none in its sound: it is no line, as by a first reading ([`line_of`]); one of a care turn is
+/// answered all the same. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
 pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
-    if read.none_heard && line.why == Some(CalledWhy::ForMe) {
+    if read.none_heard && line.why == Some(CalledWhy::ForMe) && !line.care {
         return None;
     }
     line.care |= read.care;
@@ -304,20 +305,26 @@ pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line>
     Some(line)
 }
 
-/// Whether `one` and `other` differ in case and marks alone. A question mark is told: it asks.
+/// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
+/// "15"), but for an apostrophe, and any that says something is told: a question's, a "%".
 fn same_words(one: &str, other: &str) -> bool {
     let words = |text: &str| {
-        text.split_whitespace()
-            .map(|word| {
-                word.chars()
-                    .filter(|char| char.is_alphanumeric() || *char == '?')
-                    .flat_map(char::to_lowercase)
-                    .collect::<String>()
-            })
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
+        let mut plain = String::new();
+        for char in text.chars() {
+            match char {
+                '\'' | '’' => {}
+                '?' | '？' | '؟' => plain.push_str(" ? "),
+                '.' | ',' | '!' | '…' | '"' | '“' | '”' | '。' | '，' | '、' | '！' | '،' => {
+                    plain.push(' ')
+                }
+                _ => plain.extend(char.to_lowercase()),
+            }
+        }
+        plain
     };
-    words(one) == words(other)
+    words(one)
+        .split_whitespace()
+        .eq(words(other).split_whitespace())
 }
 
 /// Words the voice took whole: the ask, when, and how long they are.
@@ -1055,6 +1062,20 @@ fn earlier(line: &Line) -> EarlierLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_words_in_another_spelling_and_no_others() {
+        for (one, other, same) in [
+            ("yeah", "Yeah.", true),
+            ("lets go", "Let\u{2019}s go!", true),
+            ("15 minutes", "1.5 minutes", false),
+            ("5", "5%", false),
+            ("you are here", "You are here?", false),
+            ("\u{4f60}\u{597d}", "\u{4f60}\u{597d}\u{ff1f}", false),
+        ] {
+            assert_eq!(super::same_words(one, other), same, "{one} / {other}");
+        }
+    }
 
     #[test]
     fn a_line_settled_as_said_to_the_lamp_is_started_on() {

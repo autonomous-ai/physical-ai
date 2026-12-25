@@ -9633,20 +9633,27 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
 
 /// A second reading that found no words in a line's sound: one only the stream took as for the lamp
 /// is no line, whichever of the two comes first; one the person called the lamp by keeps its first
-/// words, and so does any that was not read again.
+/// words, and so does one of a care turn, and any that was not read again.
 #[tokio::test]
 async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
-    let turns = (0..2).map(|_| Turn::says(&["Yes."])).collect();
+    let turns = (0..4).map(|_| Turn::says(&["Yes."])).collect();
     let mut lamp = OnABus::new(says_all(), turns).await;
     let first = json!({"words": "Yeah.", "sound": {"for_ms": 80, "heard_by": "parakeet"}});
     let mut asks = 0;
-    for (n, why, none_heard, settled_first, answered) in [
-        (1, "for_me", true, true, false),
-        (2, "for_me", true, false, false),
-        (3, "for_me", false, true, true),
-        (4, "name", true, true, true),
+    for (n, why, care, none_heard, settled_first, answered) in [
+        (1, "for_me", false, true, true, false),
+        (2, "for_me", false, true, false, false),
+        (3, "for_me", false, false, true, true),
+        (4, "name", false, true, true, true),
+        // "Who can I call?", faintly, soon after words of harm.
+        (5, "for_me", true, true, true, true),
+        (6, "for_me", true, true, false, true),
     ] {
         let id = format!("h-1.2-{n}");
+        let mut first = first.clone();
+        if care {
+            first["care"] = json!(true);
+        }
         let mut read = json!({"line": id, "words": "", "again": true});
         if none_heard {
             read["none_heard"] = json!(true);
