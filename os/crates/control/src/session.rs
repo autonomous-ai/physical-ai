@@ -239,6 +239,9 @@ pub struct Session {
     /// hold a one-run token (`crate::runs`), and says nothing else of who it
     /// is.
     run_socket: bool,
+    /// Set beside `run_socket` for the robot's own agent, known by its unit
+    /// ([`crate::robot_agent`]): its `hello` needs no token.
+    robot_agent: bool,
     /// Set for a connection that came by the app socket: the installed app
     /// whose cgroup the socket read (`crate::app_socket`). Its `hello` takes
     /// any well-formed client and signature; the grants are the manifest's.
@@ -836,6 +839,7 @@ impl Door {
             connection: None,
             local: None,
             run_socket: false,
+            robot_agent: false,
             app: None,
         };
         use base64::Engine as _;
@@ -861,6 +865,14 @@ impl Door {
     pub fn open_run(&mut self) -> (Session, Value) {
         let (mut session, welcome) = self.open();
         session.run_socket = true;
+        (session, welcome)
+    }
+
+    /// [`Door::open_run`] for a peer the socket knows as the robot's own
+    /// agent. With a run's token it is that run, as anyone is.
+    pub fn open_robot_agent(&mut self) -> (Session, Value) {
+        let (mut session, welcome) = self.open_run();
+        session.robot_agent = true;
         (session, welcome)
     }
 
@@ -1307,6 +1319,13 @@ impl Door {
         let Some(client) = session.client.clone() else {
             return refuse(ErrorCode::NoHello, "say hello first".to_owned());
         };
+        // Said here and not left to its having no grant: some ops need none.
+        if session.robot_agent && client == crate::robot_agent::client() {
+            return refuse(
+                ErrorCode::NoGrant,
+                crate::robot_agent::ONLY_TOOLS.to_owned(),
+            );
+        }
         // A skill run's linked services: off, nothing else is looked at.
         // A make's tried run's ops are done live within its grants, as its
         // real run's (#8180), but for its `say`: answered at once, below,
@@ -2051,6 +2070,28 @@ impl Door {
                 );
                 outcome.close = true;
                 return outcome;
+            }
+            if session.robot_agent && token.is_none() {
+                let client = crate::robot_agent::client();
+                // Known to the door as an app is: in memory only, never in
+                // the owner's list of computers.
+                self.clients.add_run(
+                    &client,
+                    crate::robot_agent::NAME,
+                    BTreeSet::new(),
+                    now_us / 1_000_000,
+                );
+                *self.open.entry(client.clone()).or_default() += 1;
+                session.client = Some(client);
+                return ok(
+                    re,
+                    json!({
+                        "lamp": self.lamp,
+                        "grants": [],
+                        "limits": limits(None),
+                        "agent": true,
+                    }),
+                );
             }
             let run = token.and_then(|token| self.run_of(token, now_us));
             let Some(run) = run else {
@@ -4575,6 +4616,59 @@ mod tests {
         let outcome = door.handle(&mut session, &hello, &mut fake, S, 1);
         assert_eq!(reply(&outcome)["ok"], true, "{outcome:?}");
         (door, session, fake)
+    }
+
+    /// The robot's own agent needs no token and gets no op of the door's, one
+    /// that needs no grant (`stop`, `get`) neither. With a run's token it is
+    /// that run; a peer that is not the agent still needs one.
+    #[test]
+    fn the_robots_agent_is_known_without_a_token_and_given_no_older_op() {
+        let (mut door, _, mut fake) = run_door(&[Grant::Light], None);
+        let hello = |token: Option<String>| {
+            let mut hello = json!({"id": 1, "op": "hello", "client": crate::runs::HELLO_CLIENT,
+                "sig": crate::runs::hello_sig()});
+            if let Some(token) = token {
+                hello["token"] = json!(token);
+            }
+            hello.to_string()
+        };
+        let (mut agent, _) = door.open_robot_agent();
+        let early = door.handle(&mut agent, r#"{"id":9,"op":"stop"}"#, &mut fake, S, 1);
+        assert_eq!(reply(&early)["error"]["code"], "no_hello", "{early:?}");
+        let said = door.handle(&mut agent, &hello(None), &mut fake, S, 1);
+        assert_eq!(reply(&said)["ok"], true, "{said:?}");
+        assert_eq!(reply(&said)["agent"], true, "{said:?}");
+        assert_eq!(reply(&said)["grants"], json!([]), "{said:?}");
+        for op in [
+            json!({"id": 2, "op": "stop"}),
+            json!({"id": 3, "op": "get", "state": ["lamp"]}),
+            json!({"id": 4, "op": "subscribe", "events": ["touch"]}),
+            json!({"id": 5, "op": "gesture", "name": "nod"}),
+            json!({"id": 6, "op": "camera.snapshot"}),
+        ] {
+            let refused = door.handle(&mut agent, &op.to_string(), &mut fake, S, 2);
+            assert_eq!(
+                reply(&refused)["error"]["code"],
+                "no_grant",
+                "{op}: {refused:?}"
+            );
+            assert_eq!(
+                reply(&refused)["error"]["why"],
+                crate::robot_agent::ONLY_TOOLS,
+                "{op}: {refused:?}"
+            );
+        }
+        let (mut run, _) = door.open_robot_agent();
+        let said = door.handle(&mut run, &hello(Some("T".repeat(43))), &mut fake, S, 3);
+        assert_eq!(reply(&said)["run"], "r1", "{said:?}");
+        let (mut other, _) = door.open_run();
+        let refused = door.handle(&mut other, &hello(None), &mut fake, S, 4);
+        assert_eq!(
+            reply(&refused)["error"]["why"],
+            crate::runs::NO_TOKEN,
+            "{refused:?}"
+        );
+        assert!(refused.close);
     }
 
     fn read_frame(service: &str) -> String {
