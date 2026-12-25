@@ -6,7 +6,7 @@
 //! microphone or speaker is opened.
 use pai_bus::Bus;
 use pai_msgs::{
-    Audio, ClockStamp, MicrophonePrivacy, SoundClasses, SuddenSound, Voice, VoiceState,
+    Audio, ClockStamp, JointState, MicrophonePrivacy, SoundClasses, SuddenSound, Voice, VoiceState,
 };
 use std::{
     io::{self, Write},
@@ -115,6 +115,12 @@ fn count(ears: &Path, models: &Path, out: &Path, file: &Path) -> io::Result<Stri
     let silence = [0; BLOCK_BYTES];
     let mut classes = bus.subscribe_typed(SoundClasses::TOPIC, "count", SoundClasses::TYPE)?;
     let mut sudden = bus.subscribe_typed(SuddenSound::TOPIC, "count", SuddenSound::TYPE)?;
+    // With EARS_COUNT_WORLD, the real pai-world on the same bus, and a body whose head turns
+    // every other ten seconds.
+    let world = std::env::var_os("EARS_COUNT_WORLD");
+    let mut state = bus.subscribe("world/state", "count")?;
+    let mut body = bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")?;
+    let mut looked = String::new();
     let mut program = Command::new(ears)
         .args(["--device", "bus:mic1", "--bus-root"])
         .arg(root.join("bus"))
@@ -140,6 +146,16 @@ fn count(ears: &Path, models: &Path, out: &Path, file: &Path) -> io::Result<Stri
             return Err(io::Error::other("pai-ears scored nothing for 30 s"));
         }
     }
+    let mut watching = world
+        .map(|program| {
+            Command::new(program)
+                .arg("--bus-root")
+                .arg(root.join("bus"))
+                .stdin(Stdio::null())
+                .stderr(std::fs::File::create(out.join(format!("{name}.world")))?)
+                .spawn()
+        })
+        .transpose()?;
     let mut lines = io::BufWriter::new(std::fs::File::create(out.join(format!("{name}.jsonl")))?);
     let (mut said, mut unscored) = (0, 0);
     let (began, began_us) = (Instant::now(), pai_ipc::monotonic_us());
@@ -152,6 +168,18 @@ fn count(ears: &Path, models: &Path, out: &Path, file: &Path) -> io::Result<Stri
             latest = latest.max(began.elapsed() - PERIOD * u32::try_from(given).unwrap_or(0));
             send(sound.get(given).copied().unwrap_or(&silence))?;
             given += 1;
+            if watching.is_some() && given % 4 == 0 {
+                let turning = f64::from(u8::from(given / 500 % 2 == 1));
+                let joints = JointState {
+                    name: ["base_yaw", "head_pitch"].map(str::to_owned).to_vec(),
+                    position: vec![0.0; 2],
+                    velocity: vec![0.0, turning],
+                    effort: Vec::new(),
+                    commanded: Vec::new(),
+                };
+                // Its own clock, as pai-body's is.
+                body.publish_json(given as u64, &joints)?;
+            }
         }
         for topic in [&mut classes, &mut sudden] {
             while let Some(message) = topic.recv(Duration::ZERO)? {
@@ -169,7 +197,31 @@ fn count(ears: &Path, models: &Path, out: &Path, file: &Path) -> io::Result<Stri
                 writeln!(lines, "{line}")?;
             }
         }
+        while let Some(message) = state.recv(Duration::ZERO)? {
+            let Ok(view) = message.parse::<serde_json::Value>() else {
+                continue;
+            };
+            let list = &view["heard"]["sudden"];
+            let told = list
+                .as_array()
+                .map(|all| all.iter().map(|one| one["sounded_like"].to_string()));
+            let told = told.map_or(String::new(), |all| all.collect::<Vec<_>>().join("|"));
+            if told != looked {
+                looked = told;
+                let line = serde_json::json!({
+                    "topic": "world/state",
+                    "came_s": began.elapsed().as_secs_f64(),
+                    "at_s": (message.header.at_us as f64 - began_us as f64) / 1e6,
+                    "body": list,
+                });
+                writeln!(lines, "{line}")?;
+            }
+        }
         std::thread::sleep(Duration::from_millis(2));
+    }
+    if let Some(watching) = &mut watching {
+        let _ = watching.kill();
+        let _ = watching.wait();
     }
     let _ = program.kill();
     let _ = program.wait();

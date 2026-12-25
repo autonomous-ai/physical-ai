@@ -40,14 +40,15 @@ jobs:
           PY
           cd os
           rustup toolchain install 1.96.0 --profile minimal
-          cargo +1.96.0 build --release --locked -p pai-ears --bin pai-ears --example ears_count
+          cargo +1.96.0 build --release --locked -p pai-ears -p pai-world --bin pai-ears --bin pai-world --example ears_count
           wait; cat "$RUNNER_TEMP/mix.txt"; test -s "$RUNNER_TEMP/mix/plays.csv"
       - name: the count
         run: |
           set -o pipefail; cd "$RUNNER_TEMP"; mkdir -m 700 -p run /dev/shm/run; B="$GITHUB_WORKSPACE/os/target/release"
-          ls mix/*.wav | sed "s#^#$PWD/#" | xargs -n 7 "$B/examples/ears_count" "$B/pai-ears" "$PWD/models" /dev/shm/run # in memory, as /run is on a lamp
+          export EARS_COUNT_WORLD="$B/pai-world"
+          ls mix/a20-0[0-5].wav mix/quiet-0.wav | sed "s#^#$PWD/#" | xargs -n 7 "$B/examples/ears_count" "$B/pai-ears" "$PWD/models" /dev/shm/run # in memory, as /run is on a lamp
           cp /dev/shm/run/*.jsonl /dev/shm/run/*.err run/
-          venv/bin/python "$GITHUB_WORKSPACE/os/tools/ears-count/table.py" mix run models | tee -a "$GITHUB_STEP_SUMMARY"
+          cp /dev/shm/run/*.world run/; venv/bin/python "$GITHUB_WORKSPACE/os/tools/ears-count/world.py" run | tee -a "$GITHUB_STEP_SUMMARY"
       - name: keep what it said
         if: always()
         uses: actions/upload-artifact@v4
@@ -56,5 +57,6 @@ jobs:
           path: |
             ${{ runner.temp }}/run/*.jsonl
             ${{ runner.temp }}/run/*.err
+            ${{ runner.temp }}/run/*.world
             ${{ runner.temp }}/mix/plays.csv
           retention-days: 7
