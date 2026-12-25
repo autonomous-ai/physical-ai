@@ -6,7 +6,9 @@ use pai_bus::{
     Bus as TestBus, Writer,
     service::{Caller, Client, Server},
 };
-use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went};
+use pai_msgs::{
+    ActProgress, ActStatus, Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went,
+};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -236,6 +238,22 @@ fn a_look_up_is_made_by_the_arm() {
 #[test]
 fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
     let mut f = Fixture::new("pai-act.service");
+    let (topic, kind) = (ActProgress::TOPIC, ActProgress::TYPE);
+    let mut progress = f
+        ._cleanup
+        .0
+        .subscribe_typed(topic, "progress", kind)
+        .unwrap();
+    let mut told = |wait| -> Option<ActProgress> {
+        let message = progress.recv(Duration::from_millis(wait)).unwrap()?;
+        let act: ActProgress = message.parse().unwrap();
+        act.check().unwrap();
+        assert_eq!(
+            (act.id.as_str(), act.what.as_str()),
+            ("lean-1", "move.lean")
+        );
+        Some(act)
+    };
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 10_000_000;
     let at = |step, gesture, source| crate::body::Glimpse {
@@ -267,6 +285,14 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
         (done.ask.as_str(), done.what.as_str(), done.outcome),
         ("lean-1", "move.lean", Went::Did)
     );
+    // Told to have started once, as it began to play, then its one end.
+    let (started, done) = (told(2_000).unwrap(), told(2_000).unwrap());
+    assert_eq!(
+        (started.status, done.status),
+        (ActStatus::Started, ActStatus::Done)
+    );
+    assert!(started.at_us <= done.at_us && started.took_ms <= done.took_ms);
+    assert!(told(40).is_none());
     // The look takes over the lean's way back, and plays to its end.
     assert!(f.ask("look-1", "look_right", Priority::Conversation, boot, until));
     let (_, _, look) = f.door.borrow().take().unwrap();

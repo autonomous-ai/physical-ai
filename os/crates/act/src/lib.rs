@@ -47,8 +47,8 @@ use pai_bus::{
     service::{Client, Request, Server},
 };
 use pai_msgs::{
-    ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow, GateHold, LeaseState,
-    Priority, TasksProgress, Went, body_command, memory_note,
+    ActAskReply, ActNow, ActProgress, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow,
+    GateHold, LeaseState, Priority, TasksProgress, Went, body_command, memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -311,7 +311,7 @@ pub struct Act {
     now: pai_bus::Publisher,
     said: Option<(ActNow, u64)>,
     /// `robot/outcome`, for an act no part will tell the end of.
-    ended: pai_bus::Publisher,
+    ended: pai_ipc::act_ends::ActEnds,
     /// `policy/decisions`, written until 10 January for the SDK's apps.
     decisions: pai_bus::Publisher,
     parts: Parts,
@@ -489,11 +489,7 @@ impl Act {
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
             now: bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), BUS_NAME)?,
             said: None,
-            ended: bus.publisher_declared(
-                pai_msgs::RobotOutcome::TOPIC,
-                &pai_msgs::RobotOutcome::declaration(),
-                BUS_NAME,
-            )?,
+            ended: pai_ipc::act_ends::ActEnds::on(bus, BUS_NAME)?,
             decisions: bus.publisher_declared(
                 pai_msgs::Decision::TOPIC,
                 &pai_msgs::Decision::declaration(),
@@ -1170,18 +1166,32 @@ impl Act {
         }
     }
 
-    /// The one end of an act no part will tell: `robot/outcome` under its id.
+    /// The one end of an act no part will tell: `act/progress` and `robot/outcome` under its id.
     fn end(&mut self, ended: Ended, went: Went, why: &str, now_us: u64) {
         self.tell_end(&ended.outcome(went, why, now_us), now_us);
     }
 
     fn tell_end(&mut self, outcome: &pai_msgs::RobotOutcome, now_us: u64) {
+        let task = self.turns.task_of(&outcome.ask);
         let said = match outcome.check() {
-            Ok(()) => self.ended.publish_json(now_us, outcome).map(|_| ()),
+            Ok(()) => self.ended.tell_for(now_us, outcome, task),
             Err(error) => Err(io::Error::new(io::ErrorKind::InvalidData, error.0)),
         };
         if let Err(error) = said {
             (self.note)(format!("robot/outcome {}: not said: {error}", outcome.ask));
+        }
+    }
+
+    /// An act taken that can't go yet: only here is it known.
+    fn waits(&mut self, act: Ended, now_us: u64) {
+        let task = self.turns.task_of(&act.ask);
+        let ask = (act.ask.as_str(), act.cause.as_deref());
+        let Some(told) = ActProgress::waits(ask, act.who, act.what, now_us) else {
+            return;
+        };
+        let told = ActProgress { task, ..told };
+        if told.check().is_err() || self.ended.goes_on(&told).is_err() {
+            (self.note)(format!("act/progress {}: not said to wait", told.id));
         }
     }
 
@@ -1196,6 +1206,11 @@ impl Act {
             && let Some(ended) = Ended::of(request)
         {
             self.end(ended, Went::Dropped, why, now_us);
+        }
+        if ["waits", "follows"].contains(&turn)
+            && let Some(ended) = Ended::of(request)
+        {
+            self.waits(ended, now_us);
         }
         self.record.turn(request, turn, why, now_us);
         let told = ActTurn {

@@ -5488,5 +5488,6 @@ reserved result slots. Each ends with its id and cause, `who=body`,
 `what=move.<clip>` and one of `did`, `dropped`, `failed` or `cut`. The
 winner's source appears in `by` when a claim interrupts another. Socket
 gestures, idle shifts, the glance at a call and yielding to a hand get local
-ids. The servo loop never waits for the bus. The existing `body/gesture`
+ids. The same end is on `act/progress`, by the same call, and before it `started`, once for each ask
+as its move begins to play. The servo loop never waits for the bus. The existing `body/gesture`
 and `robot/did` formats stay unchanged.

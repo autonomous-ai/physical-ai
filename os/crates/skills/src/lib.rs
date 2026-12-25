@@ -204,7 +204,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work.
 /// `voice/care` (contract 0.186) is for the mind alone.
-pub const NEVER_READ: [&str; 31] = [
+pub const NEVER_READ: [&str; 32] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -225,6 +225,7 @@ pub const NEVER_READ: [&str; 31] = [
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
     pai_msgs::RobotOutcome::TOPIC,
+    pai_msgs::ActProgress::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
