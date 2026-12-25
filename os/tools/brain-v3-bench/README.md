@@ -188,7 +188,7 @@ The PM's (c) on #11876 (21 Dec): a retrained name model goes in place of the ins
   - `ok_lamp` ("OK Lamp") is counted apart: the rule refuses it, but the model heard the name where a person said it.
   - Anything else is a false wake, and so is a wake with no shadow line (`no_line`: no line was judged with it at its start).
   - One known overcount: the voice's rule takes a filler before the greeting ("uh, hey Lamp") as a call, but the shadow has no class for it (`other`), so it counts as false. Such lines were rare in the 7 Dec probe.
-  - This needs `PAI_NAME_WORDS_SHADOW=on` for `pai-voice`, an existing switch that only writes counts to the journal. Without it, every such wake counts as false, and the reader says so.
+  - This needed `PAI_NAME_WORDS_SHADOW=on` for `pai-voice`, which build 3 no longer has. So from build 3 on every such wake counts as false, and the reader says so, until it reads `call/verdict` instead.
 - **The verdict, over the hours seen:** heard under 95% is a no-go. Within a day, a second false wake is a no-go. Over more than a day, the rate decides. Short of a day seen with neither, it's "not yet". The 95% bounds are printed beside each number (Wilson's for the share heard, Poisson's for false wakes a day).
 - **The comparison:** run one loop with the installed model's tally until the swap, then one with the candidate's, `--from` the swap. If `pai-name` restarted inside a span, the reader says so.
 - **On the lamp:** `wake_side.py` runs as `lamp_side.py` does (`sudo -n python3 -I -`). It reads only the journal of `pai-name` and `pai-voice`, keeps nothing, and returns times, scores, classes and the running model's SHA-256.
