@@ -1,0 +1,301 @@
+//! What the lamp remembers, as the talk has it (contract 0.239). A person has the last days and
+//! whoever stands before them in mind before a word is said, and thinks back for the rest.
+//!
+//! - **Before every line:** the last seven days, the one who speaks, and today, as `pai-memory`
+//!   answers them in one reply (`pai_msgs::MemoryTold`). They stand right after who the lamp is, the one that changes least first,
+//!   so a model that keeps the start of what it read doesn't read them again.
+//! - **For the line:** what memory finds by its words and by its meaning ([`Asked`]).
+//! - **[`RECALL`]:** the one look more, by the model's own words or by days.
+//! - **[`CORRECT`]:** what is right in place of what was kept, as one step.
+//!
+//! A person's page is read only for the one whose face said the line, or who alone is in view and
+//! known. All of it is asked anew each time and none is kept here, so a forget is gone from the very
+//! next line; an answer under way is let go by the forget itself.
+use crate::{Line, Mind};
+use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
+use serde_json::{Value, json};
+
+/// The function that thinks back.
+pub const RECALL: &str = "recall";
+/// The function that keeps what is right in place of what was kept.
+pub const CORRECT: &str = "correct";
+
+/// What memory told. All none when it didn't answer in time.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Remembered {
+    pub week: Option<MemoryWeek>,
+    pub person: Option<MemoryOfPerson>,
+    pub today: Option<MemoryToday>,
+}
+
+impl Remembered {
+    /// As the model is told it; empty for a lamp that remembers nothing yet.
+    pub fn told(&self) -> String {
+        let mut text = String::new();
+        let days = self.week.iter().flat_map(|week| &week.days);
+        let days: Vec<String> = days
+            .filter(|day| !day.text.trim().is_empty())
+            .map(|day| format!("{}:\n{}", day.day, day.text.trim()))
+            .collect();
+        if !days.is_empty() {
+            text.push_str("\n\nThe last days, as you wrote them down:\n");
+            text.push_str(&days.join("\n"));
+        }
+        if let Some(person) = self.person.as_ref().filter(|one| !one.nothing_known()) {
+            text.push_str("\n\nWho is with you now, from before");
+            if let Some(name) = &person.name {
+                text.push_str(&format!(": {name}"));
+            }
+            text.push('.');
+            if !person.about.trim().is_empty() {
+                text.push('\n');
+                text.push_str(person.about.trim());
+            }
+            if let Some(week) = &person.week {
+                let (from, to) = (&week.from, &week.to);
+                text.push_str(&format!("\nTheir week from {from} to {to}: {}", week.text));
+            }
+            text.push_str(&asked("They asked of you, from then on", &person.asked));
+        }
+        if let Some(today) = &self.today {
+            if !today.text.trim().is_empty() {
+                text.push_str("\n\nToday so far, as you wrote it down:\n");
+                text.push_str(today.text.trim());
+            }
+            let asked = asked("Somebody here asked of you, from then on", &today.asked);
+            if !asked.is_empty() {
+                text.push('\n');
+                text.push_str(&asked);
+            }
+        }
+        text
+    }
+}
+
+fn asked(whose: &str, asked: &[pai_msgs::memory_asked::Asked]) -> String {
+    if asked.is_empty() {
+        return String::new();
+    }
+    let each: String = asked
+        .iter()
+        .map(|one| format!("\n- {}", one.text))
+        .collect();
+    format!("\n{whose}:{each}")
+}
+
+/// What memory is asked to find.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// The line it is for.
+    pub line: String,
+    pub words: String,
+    /// Memory's id of who speaks, when the lamp knows: theirs are found beside the room's.
+    pub person: Option<String>,
+    /// The first and the last day, `YYYY-MM-DD`.
+    pub days: Option<(String, String)>,
+}
+
+/// What it found, one line each for the model, oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    pub lines: Vec<String>,
+    /// Memory's numbers of the kept ones among them: what [`CORRECT`] may name.
+    pub kept: Vec<u64>,
+}
+
+/// Why nothing came of a [`RECALL`], as the model is told it.
+pub mod why {
+    pub const NOTHING_NAMED: &str = "nothing_named";
+    pub const NOTHING_FOUND: &str = "nothing_found";
+    pub const AWAY: &str = "your memory doesn't answer just now";
+    /// Memory answers for at most two weeks at once.
+    pub const DAYS: &str = "days are YYYY-MM-DD, oldest first, at most 14 of them";
+}
+
+/// [`RECALL`] as the model is given it.
+pub fn tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": RECALL,
+        "description": "Think back, when what someone asks about isn't in what you were told here: \
+            what they said, what you did together, how a day was. Give the words it would have been \
+            said in, the days, or both.",
+        "parameters": {"type": "object", "properties": {
+            "words": {"type": "string"},
+            "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
+            "to": {"type": "string", "description": "the last day, YYYY-MM-DD; the first alone when left out"}}},
+    }})
+}
+
+/// The [`RECALL`] the model asked for at `line` by `args`; why not, when it names nothing.
+pub fn asked_for(line: &str, person: Option<String>, args: &Value) -> Result<Asked, &'static str> {
+    let named = |field: &str| {
+        let value = args[field].as_str().map(str::trim);
+        value.filter(|value| !value.is_empty()).map(str::to_owned)
+    };
+    let words = named("words").unwrap_or_default();
+    let from = named("from").or_else(|| named("to"));
+    let days = from.map(|from| (from.clone(), named("to").unwrap_or(from)));
+    if words.is_empty() && days.is_none() {
+        return Err(why::NOTHING_NAMED);
+    }
+    Ok(Asked {
+        line: line.to_owned(),
+        words,
+        person,
+        days,
+    })
+}
+
+/// Memory's id of the one person in view, when it knows them: with somebody else there, nobody can
+/// say whom the lamp's own words are for.
+pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
+    let people = world?["people"].as_array()?;
+    let [one] = people.as_slice() else {
+        return None;
+    };
+    let id = one["person"].as_str()?;
+    pai_msgs::known::is_person_id(id).then(|| id.to_owned())
+}
+
+impl Mind {
+    /// What the lamp remembers before a word is said, of `person` too when the lamp knows who it is.
+    pub(crate) async fn remembered(&self, person: Option<String>) -> Remembered {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.remembered(person.as_deref()))
+            .await
+            .unwrap_or_default()
+    }
+
+    /// What it remembers, and then what `recall` finds: one after the other, since memory answers
+    /// one ask at a time and the search by meaning is the long one.
+    pub(crate) async fn remembered_and<T>(
+        &self,
+        person: Option<String>,
+        recall: impl Future<Output = T>,
+    ) -> (Remembered, T) {
+        let remembered = self.remembered(person).await;
+        (remembered, recall.await)
+    }
+
+    /// A [`RECALL`] the model called at `line`, which `person` said. A read: nothing joins the decision's acts.
+    pub(crate) async fn think_back(
+        &self,
+        line: &Line,
+        person: Option<String>,
+        args: &Value,
+        kept: &mut Vec<u64>,
+    ) -> Value {
+        let asked = match asked_for(&line.line, person, args) {
+            Ok(asked) => asked,
+            Err(why) => return json!({"ok": false, "why": why}),
+        };
+        let senses = self.senses.clone();
+        let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
+        let found = found.unwrap_or(Err(why::AWAY));
+        // Its words are never logged: only how many came.
+        let how = found.as_ref().map(|found| found.lines.len());
+        eprintln!("pai-mind: line {}: recall: {how:?}", line.line);
+        match found {
+            Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
+            Ok(found) => {
+                kept.extend(found.kept);
+                json!({"ok": true, "found": found.lines})
+            }
+            Err(why) => json!({"ok": false, "why": why}),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::memory_asked::Asked as OnTheList;
+    use pai_msgs::memory_told::{Chapter, WeekDay};
+
+    fn list(text: &str) -> Vec<OnTheList> {
+        vec![OnTheList {
+            id: 7,
+            text: text.into(),
+        }]
+    }
+
+    /// The days first, then the person, then today: what changes least stands at the top.
+    #[test]
+    fn it_is_told_with_what_changes_least_first_and_no_number_of_memorys() {
+        let day = |day: &str, text: &str| WeekDay {
+            day: day.into(),
+            text: text.into(),
+        };
+        let all = Remembered {
+            week: Some(MemoryWeek {
+                days: vec![
+                    day("2026-12-23", "- 09:00 rain"),
+                    day("2026-12-24", "- 10:00 a cake"),
+                ],
+                ..MemoryWeek::default()
+            }),
+            person: Some(MemoryOfPerson {
+                name: Some("Ana".into()),
+                about: "- likes tea".into(),
+                week: Some(Chapter {
+                    from: "2026-12-14".into(),
+                    to: "2026-12-20".into(),
+                    text: "She painted.".into(),
+                }),
+                asked: list("never tell me the weather"),
+                ..MemoryOfPerson::default()
+            }),
+            today: Some(MemoryToday {
+                day: "2026-12-25".into(),
+                text: "- 08:00 good morning".into(),
+                asked: list("speak softly"),
+                ..MemoryToday::default()
+            }),
+        };
+        assert_eq!(
+            all.told(),
+            "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
+             - 10:00 a cake\n\nWho is with you now, from before: Ana.\n- likes tea\nTheir week from \
+             2026-12-14 to 2026-12-20: She painted.\nThey asked of you, from then on:\n- never tell \
+             me the weather\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\n\
+             Somebody here asked of you, from then on:\n- speak softly"
+        );
+    }
+
+    #[test]
+    fn a_lamp_that_remembers_nothing_is_told_nothing() {
+        let empty = Remembered {
+            week: Some(MemoryWeek::default()),
+            person: Some(MemoryOfPerson::default()),
+            today: Some(MemoryToday::default()),
+        };
+        assert_eq!(empty.told(), "");
+        assert_eq!(Remembered::default().told(), "");
+    }
+
+    #[test]
+    fn a_recall_names_words_or_days() {
+        let of = |args: Value| asked_for("l-1", None, &args);
+        assert_eq!(of(json!({})), Err(why::NOTHING_NAMED));
+        assert_eq!(of(json!({"words": " "})), Err(why::NOTHING_NAMED));
+        assert_eq!(
+            of(json!({"words": " the cake "})).unwrap().words,
+            "the cake"
+        );
+        let days = |args: Value| of(args).unwrap().days.unwrap();
+        let one = ("2026-12-24".to_owned(), "2026-12-24".to_owned());
+        assert_eq!(days(json!({"from": "2026-12-24"})), one);
+        assert_eq!(days(json!({"to": "2026-12-24"})), one);
+    }
+
+    #[test]
+    fn only_one_who_is_alone_in_view_and_known_is_taken_for_the_one_it_speaks_to() {
+        let ana = json!({"person": "p-0123456789abcdef"});
+        let of = |people: Value| alone_in_view(Some(&json!({"people": people})));
+        assert_eq!(of(json!([ana])).as_deref(), Some("p-0123456789abcdef"));
+        assert_eq!(of(json!([ana, {"track": "2"}])), None);
+        assert_eq!(of(json!([{"track": "2"}])), None);
+        assert_eq!(of(json!([])), None);
+        assert_eq!(alone_in_view(None), None);
+    }
+}

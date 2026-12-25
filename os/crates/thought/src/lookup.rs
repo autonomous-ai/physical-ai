@@ -51,8 +51,8 @@ pub mod why {
     pub const NOTHING: &str = "nothing found";
     pub const LATE: &str = "no answer in time";
     pub const AWAY: &str = "it can't be asked now";
-    /// The talk's look-ups come first.
-    pub const BUSY: &str = "your voice was looking something up";
+    /// Its one place was taken.
+    pub const BUSY: &str = "something else was being looked up";
     /// [`super::Ask::withheld`].
     pub const STAYS: &str = "not asked: what was said here stays here";
     pub const MANY: &str = "not asked: you are still looking other things up";

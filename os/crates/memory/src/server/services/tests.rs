@@ -909,7 +909,11 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
     // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
     // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
-    for (unit, uid, answered) in [(THOUGHT.unit, 0, true), (VOICE.unit, 0, false)] {
+    for (unit, uid, answered) in [
+        (THOUGHT.unit, 0, true),
+        (MIND.unit, 0, true),
+        (VOICE.unit, 0, false),
+    ] {
         let root = PathBuf::from(format!(
             "/tmp/lmg{}{}{}",
             std::process::id(),
@@ -987,6 +991,9 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
             );
             let place = page.call("place", &json!({"page": "place"}), WAIT).unwrap();
             assert_eq!(place["text"], "");
+            // All that is told before a talk is the talk's alone.
+            let told = pai_msgs::MemoryTold::ask(None);
+            assert_eq!(page.call("told", &told, WAIT).is_ok(), unit == MIND.unit);
         } else {
             // Anyone but the stream is refused, with nothing said.
             assert!(page.call("v1", &today, WAIT).is_err());
@@ -1725,4 +1732,29 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
         (pai_msgs::routines::SERVICE, pai_msgs::routines::TYPE)
     );
     assert_eq!(callers, &[TASKS]);
+}
+
+/// Contract 0.239: `pai-mind` puts a thing right by the number a recall gave it. It is the only one
+/// of its writes that reaches past the room, and nobody else's `replaces` changes its meaning.
+#[test]
+fn only_the_minds_correction_goes_by_the_number_of_a_line() {
+    let ask = json!({"op": "remember", "at_unix_ms": NOW, "text": "she is called Hannah",
+        "replaces": 7, "shown": [7]});
+    let op_of = |unit: &str, ask: &Value| {
+        let line = Operation::Remember.line(Some(unit), ask.clone()).unwrap();
+        serde_json::from_slice::<Value>(&line).unwrap()["op"].clone()
+    };
+    assert_eq!(op_of(MIND.unit, &ask), "correct");
+    assert_eq!(op_of(VOICE.unit, &ask), "remember");
+    let plain = json!({"at_unix_ms": NOW, "text": "she is called Hannah"});
+    assert_eq!(op_of(MIND.unit, &plain), "remember");
+    let itself =
+        json!({"op": "correct", "at_unix_ms": NOW, "text": "x", "replaces": 7, "shown": [7]});
+    for unit in [MIND.unit, VOICE.unit] {
+        assert!(
+            Operation::Remember
+                .line(Some(unit), itself.clone())
+                .is_err()
+        );
+    }
 }

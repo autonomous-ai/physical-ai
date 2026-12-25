@@ -36,8 +36,9 @@ use std::{
 /// `pai-search`'s service, and who answers it.
 const SEARCH: (&str, &str) = ("search/ask", "pai_msgs/SearchAsk");
 const SEARCH_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-search.service", "pai")];
-/// How long `pai-search` has: its own 1.5 s, and the way there and back.
-const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
+/// Longer than `pai-cloud`'s proxy ever takes, which ends each search by itself, as the mind's own
+/// (`pai_mind::search::WITHIN`).
+const SEARCH_WAIT: Duration = Duration::from_secs(15);
 /// `pai-schedule`'s service, which the list is read of: a change goes by
 /// `act/ask`. And who answers it.
 const SCHEDULE: (&str, &str) = ("schedule/call", "pai_msgs/ScheduleCall");

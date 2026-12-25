@@ -74,6 +74,11 @@ pub trait Memory {
         None
     }
 
+    /// Nobody asks anything now: work that no ask should wait for.
+    fn idle(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
     /// What the night wrote of the person memory knows by `id` (`crate::told`); nothing from a
     /// store the night doesn't write in.
     fn written_of(&mut self, _id: &str) -> io::Result<crate::told::Written> {
@@ -99,6 +104,10 @@ impl Memory for crate::days::Days {
 
     fn health_counts(&self) -> Option<io::Result<crate::health_counts::Counts>> {
         Some(self.health_counts().map_err(io::Error::other))
+    }
+
+    fn idle(&mut self) -> io::Result<()> {
+        self.semantic_idle().map_err(io::Error::other)
     }
 
     fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
@@ -513,7 +522,12 @@ impl Server {
                         self.tell_what_is_known(store, clock(), log);
                     }
                 }
-                Ready::Nobody => self.tell_what_is_known(store, clock(), log),
+                Ready::Nobody => {
+                    self.tell_what_is_known(store, clock(), log);
+                    if store.idle().is_err() {
+                        log("memory's idle work failed");
+                    }
+                }
                 Ready::Socket(Ok((stream, _)), door) => {
                     self.serve(&stream, door == Door::Forget, store, clock, log, health);
                 }
