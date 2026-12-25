@@ -83,6 +83,13 @@ pub fn played(name: &str, level: u8) -> Option<&'static Clip> {
     played_on(name, level, &SIDES)
 }
 
+/// [`played`] at level 1 with the side fixed, for the move's digest.
+#[cfg(test)]
+pub(crate) fn one_side(name: &str) -> Option<&'static Clip> {
+    let sides: Sides = [AtomicBool::new(false), AtomicBool::new(false)];
+    played_on(name, 1, &sides)
+}
+
 fn played_on(name: &str, level: u8, sides: &Sides) -> Option<&'static Clip> {
     let (index, side) = match name {
         "peek" => (0, side(&sides[0])),

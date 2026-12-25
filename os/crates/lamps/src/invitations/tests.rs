@@ -191,6 +191,22 @@ fn both_invite_at_once_and_the_lower_code_stays() {
 }
 
 #[test]
+fn a_moves_version_is_its_recordings_digest() {
+    let act = |value: Value| Named.version(&serde_json::from_value(value).unwrap());
+    let nod = act(json!({"kind": "body", "what": "nod"})).unwrap();
+    assert_eq!(nod.len(), 8);
+    assert_eq!(BodyMoveRequest::digest("nod"), Some(nod.as_str()));
+    // No frames of its own, and a light: nothing to compare.
+    for one in [
+        json!({"kind": "body", "what": "stand"}),
+        json!({"kind": "light", "what": "warm"}),
+    ] {
+        assert_eq!(act(one), Some("1".into()));
+    }
+    assert_eq!(act(json!({"kind": "body", "what": "jump"})), None);
+}
+
+#[test]
 fn unknown_actions_and_other_versions_are_told_and_cannot_be_joined() {
     let mut l = pair();
     let jump: Vec<LampsAct> =

@@ -332,15 +332,7 @@ fn admitted(
             eprintln!("pai-body: {}: {why}", moves::REFUSED);
             UNPLAYABLE
         })?,
-        None => clips::posture(&ask.r#move)
-            .or_else(|| clips::look(&ask.r#move, ask.level))
-            .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
-            .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
-            .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
-            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
-            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
-            .or_else(|| crate::aim_run::marker(&ask.r#move))
-            .or_else(|| clips::named(&ask.r#move))
+        None => built_in(&ask.r#move, ask.level)
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
     };
@@ -356,6 +348,19 @@ fn admitted(
         instead: Instead::Unsaid,
     });
     Ok((clip, c.priority, source))
+}
+
+/// The body's own clip for a move asked by `name` at `level`.
+fn built_in(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    clips::posture(name)
+        .or_else(|| clips::look(name, level))
+        .or_else(|| (name == "look_at_face").then_some(&clips::FACE_LOOK))
+        .or_else(|| (name == clips::LEAN.name).then_some(&clips::LEAN))
+        .or_else(|| (name == clips::SHIFT.name).then_some(&clips::SHIFT))
+        .or_else(|| crate::curious::played(name, level.unwrap_or(1)))
+        .or_else(|| crate::v1_moves::played(name, level))
+        .or_else(|| crate::aim_run::marker(name))
+        .or_else(|| clips::named(name))
 }
 
 /// The clip of a move sent whole, held to what the mood socket holds one to
@@ -1294,6 +1299,9 @@ impl Drop for Door {
         }
     }
 }
+
+#[cfg(test)]
+mod digest_tests;
 
 #[cfg(test)]
 mod simulated_tests {

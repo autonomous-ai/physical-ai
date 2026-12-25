@@ -815,6 +815,58 @@ impl BodyMoveRequest {
         "aim_right",
     ];
 
+    /// Of each [`Self::NAMED`] move that has frames of its own, the first four bytes of the SHA-256
+    /// of its step and frames as the body takes it when no level is asked (before its energy level
+    /// and variation). `pai-body`'s test fails,
+    /// with the new table, when a clip changes. A move made from the lamp's own pose has none.
+    pub const DIGESTS: [(&str, &str); 37] = [
+        ("nod", "908976eb"),
+        ("headshake", "7bab5120"),
+        ("look_left", "bc098b2e"),
+        ("look_right", "3c741c5f"),
+        ("look_up", "8f00bf66"),
+        ("look_down", "72e530eb"),
+        ("lean", "82ee8c4d"),
+        ("peek", "f16ca00a"),
+        ("tilt", "3076a46a"),
+        ("perk_up", "b06fa608"),
+        ("bob", "f0cbf999"),
+        ("acknowledge", "b7c017e1"),
+        ("confused", "437a5a37"),
+        ("curious", "cb4a1799"),
+        ("excited", "d818859e"),
+        ("fear", "79a3b478"),
+        ("greeting", "43bb607a"),
+        ("happy_wiggle", "32718af0"),
+        ("laugh", "99e5c7b0"),
+        ("listening", "b13c6838"),
+        ("sad", "7f22a08c"),
+        ("scanning", "f053e0f7"),
+        ("shock", "84413a84"),
+        ("shy", "69b8b5f2"),
+        ("sleepy", "5357bec6"),
+        ("stretching", "4307efef"),
+        ("goodbye", "a01c35db"),
+        ("playful", "92faf03c"),
+        ("idle", "94594066"),
+        ("music_chill", "aaaa3729"),
+        ("music_classical", "0642ad25"),
+        ("music_groove", "a8150067"),
+        ("music_hiphop", "3356cb47"),
+        ("music_hype", "a779d158"),
+        ("music_jazz", "3b8b1f82"),
+        ("music_rock", "8704f836"),
+        ("music_waltz", "715bf645"),
+    ];
+
+    /// The digest of the move of this name, if it has one.
+    pub fn digest(name: &str) -> Option<&'static str> {
+        Self::DIGESTS
+            .iter()
+            .find(|(of, _)| *of == name)
+            .map(|(_, digest)| *digest)
+    }
+
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
     }
