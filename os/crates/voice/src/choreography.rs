@@ -154,7 +154,8 @@ impl RingChoreographer {
     }
 
     /// Whether the turn in hand is one the ring does not show: a skill's
-    /// sound (`crate::say`). No frame is asked for while it is.
+    /// sound (`crate::say`), a line no one called it for. Its frames are the
+    /// lamp's own light.
     pub fn set_unshown(&mut self, unshown: bool) {
         self.unshown = unshown;
     }
@@ -167,8 +168,7 @@ impl RingChoreographer {
 
     /// The face the next frame would be drawn with in `current`, for
     /// `voice/progress` (contract 0.23), as [`RingFrame::mood`] picks it.
-    /// None whenever no frame is asked for: no turn, or a line or a sound
-    /// the ring does not show.
+    /// None whenever the ring is in the lamp's own light ([`Self::own_light`]).
     pub fn shown(&self, current: Snapshot, now_us: u64) -> RingTurn {
         let Some(phase) = RingPhase::from_snapshot(current) else {
             return RingTurn::default();
@@ -187,7 +187,7 @@ impl RingChoreographer {
             RingPhase::Speaking => RingFace::Speaking,
         };
         RingTurn {
-            face: Some(face),
+            face: (!self.own_light(phase)).then_some(face),
             offline: self.offline && !self.listening && phase == RingPhase::Listening,
             hidden: false,
             tapped: self.listening,
@@ -201,6 +201,13 @@ impl RingChoreographer {
                     at_us: self.accent_at_us,
                 }),
         }
+    }
+
+    /// Whether a frame in `phase` is the lamp's own light: in a turn that shows
+    /// nothing, and while the lamp listens. `pai-expression` alone lifts it for
+    /// a call; the voice draws no face of its own for one.
+    fn own_light(&self, phase: RingPhase) -> bool {
+        self.unshown || phase == RingPhase::Listening && !self.listening && !self.offline
     }
 
     /// Whether the internet cannot be reached. Like the level, it changes
@@ -241,7 +248,7 @@ impl RingChoreographer {
         self.deadlines(now)?;
         let current = controller.snapshot(now).map_err(io::Error::other)?;
         self.install_current(current, now)?;
-        if self.pending.is_some() || self.held.is_some() || self.unshown {
+        if self.pending.is_some() || self.held.is_some() {
             return Ok(None);
         }
         let Some(phase) = RingPhase::from_snapshot(current) else {
@@ -293,6 +300,7 @@ impl RingChoreographer {
             listening: self.listening,
             accent: self.accent,
             accent_at_us: self.accent_at_us,
+            own_light: self.own_light(phase),
         };
         self.pending = Some(frame);
         self.last_frame = Some(frame);
@@ -806,6 +814,13 @@ mod tests {
             .mood(),
             Mood::Listening
         );
+        // With the internet there, the voice draws no face for a line: the lamp's own light, which
+        // `pai-expression` lifts.
+        policy.set_offline(false);
+        acknowledge(&mut policy, &mut controller, listening, 12);
+        let online = policy.prepare(&mut controller, t(40_000)).unwrap().unwrap();
+        assert_eq!(online.phase, RingPhase::Listening);
+        assert_eq!(online.mood(), Mood::Resting);
         let mut written = serde_json::to_value(listening).unwrap();
         written.as_object_mut().unwrap().remove("offline");
         let read: RingFrame = serde_json::from_value(written).unwrap();
@@ -814,8 +829,10 @@ mod tests {
         let mut older = serde_json::to_value(listening).unwrap();
         older.as_object_mut().unwrap().remove("accent");
         older.as_object_mut().unwrap().remove("accent_at_us");
+        older.as_object_mut().unwrap().remove("own_light");
         let read: RingFrame = serde_json::from_value(older).unwrap();
         assert_eq!((read.accent, read.accent_at_us), (0, 0));
+        assert!(!read.own_light);
     }
 
     /// What `voice/progress` says is the frame's own face, whatever is set.
@@ -850,13 +867,15 @@ mod tests {
                 policy.set_listening(drawn.listening);
                 policy.set_attending(drawn.attending);
                 policy.set_offline(drawn.offline);
+                drawn.own_light = policy.own_light(phase);
                 let said = policy.shown(current, 20);
                 said.check().unwrap();
-                let mood = match (said.face.unwrap(), said.offline) {
-                    (RingFace::Listening, true) => Mood::Offline,
-                    (RingFace::Listening, false) => Mood::Listening,
-                    (RingFace::Thinking, false) => Mood::Thinking,
-                    (RingFace::Speaking, false) => Mood::Speaking,
+                let mood = match (said.face, said.offline) {
+                    (None, false) => Mood::Resting,
+                    (Some(RingFace::Listening), true) => Mood::Offline,
+                    (Some(RingFace::Listening), false) => Mood::Listening,
+                    (Some(RingFace::Thinking), false) => Mood::Thinking,
+                    (Some(RingFace::Speaking), false) => Mood::Speaking,
                     face => panic!("no such face: {face:?}"),
                 };
                 assert_eq!(mood, drawn.mood(), "{phase:?} {flags:03b}");
@@ -884,8 +903,14 @@ mod tests {
             ..RingTurn::default()
         };
         assert_eq!(policy.shown(current, 10), hidden);
+        // The ring is asked on all the same, for the lamp's own light: else it stands still.
+        let frame = policy.prepare(&mut controller, t(10)).unwrap().unwrap();
+        assert_eq!(frame.mood(), crate::ring_face::Mood::Resting);
         policy.set_unshown(false);
+        assert_eq!(policy.shown(current, 10), RingTurn::default());
+        policy.set_offline(true);
         assert_eq!(policy.shown(current, 10).face, Some(RingFace::Listening));
+        policy.set_offline(false);
 
         for gesture in [
             RingAccentKind::Happy,
@@ -944,7 +969,7 @@ mod tests {
         let mut policy = RingChoreographer::new(40).unwrap();
         policy.set_attending(true);
         let listening = policy.prepare(&mut controller, t(10)).unwrap().unwrap();
-        assert_eq!(listening.mood(), Mood::Listening);
+        assert_eq!(listening.mood(), Mood::Resting);
         acknowledge(&mut policy, &mut controller, listening, 12);
         controller.input_ended(t(13), owner).unwrap();
         let waiting = policy.prepare(&mut controller, t(13)).unwrap().unwrap();

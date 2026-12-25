@@ -882,7 +882,7 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let someone = view.and_then(|view| view.here).map(|here| here.someone);
-        let line = view.and_then(crate::notice::line_for_it).map(str::to_owned);
+        let said = view.map(crate::notice::Said::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
         self.engine.set_felt(felt.clone());
@@ -960,7 +960,7 @@ impl Service {
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,
-                line.as_deref(),
+                said.as_ref(),
                 someone,
                 self.engine.faces_seen(),
                 self.engine.face_confidence(),
@@ -973,6 +973,7 @@ impl Service {
                         crate::notice::Why::Arrival => "an arrival",
                         crate::notice::Why::Look => "a look",
                         crate::notice::Why::Heard => "a line heard",
+                        crate::notice::Why::Called => "a call",
                     },
                     ask.action.args["level"]
                 );
