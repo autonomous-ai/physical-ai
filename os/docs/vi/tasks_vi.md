@@ -3804,6 +3804,12 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
   lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
   trò chuyện duy nhất mà bản trước giữ cũng vậy.
+- **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
+  (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
+  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Mô hình
+  thấy ngay từng tool (`tools.tool_search` là `off`): nếu để mặc định, Hermes
+  giấu tool của server và bắt mô hình phải tìm trước. Hermes riêng của một
+  make không có cả hai: lượt chạy của nó không có số của việc.
 - **Lời gọi tool là của việc nào.** Hermes giữ một server tool cho mọi phiên
   và không nói cho nó biết lời gọi là của ai. Vì vậy pai-tasks ghi một plugin
   nhỏ vào Hermes (`plugins/lamp-task`, bật trong `plugins.enabled`): hook của

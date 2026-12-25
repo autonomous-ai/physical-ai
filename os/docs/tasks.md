@@ -7162,6 +7162,12 @@ same as OpenClaw's skills. What is Hermes's own:
   `direct::KEPT_FILE`) from before the hand-over until the delete: a session
   left behind by a drop or a restart is deleted at a later look, at most 30 s
   apart while idle, and so is the one conversation an earlier version kept.
+- **The robot's own tools.** Hermes's settings name a server `robot`
+  (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
+  `/usr/local/lib/pai/sdk-python`), started once for all its work. The model
+  sees each tool at once (`tools.tool_search` is `off`): left alone, Hermes
+  keeps a server's tools back and has the model search for them. A make's own
+  Hermes gets neither: its run has no task's number.
 - **Whose a tool call is.** Hermes keeps one server of tools for all its
   sessions and tells it nothing of whose a call is. So pai-tasks writes a
   small plugin into Hermes (`plugins/lamp-task`, switched on under
