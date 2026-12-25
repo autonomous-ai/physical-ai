@@ -1,53 +1,45 @@
 import math
 import random
 
-from pai_act.flow import Flow, burst, fill, glow, over
+from pai_act.flow import Flow, glow
 
 
 async def candle(robot, size=1.0, speed=1.0):
-    """A candle catches, leans in a draught, flares upright and bows as the last ember fades."""
+    """A candle flickers upright, gutters in a breeze and settles back into a steady golden flame."""
     side = random.choice((-1, 1))
-    breeze = random.uniform(0.8, 1.2)
+    flutter = random.uniform(0.92, 1.08)
 
-    def wick(t, pixel):
-        # The hot core bends towards the same side as the shade, almost going out.
-        draught = max(0, 1 - abs(t - 6.3) / 2.8)
-        tip = side * (7 * draught + 2 * math.sin(4 * t))
-        core = ((1 + math.cos((pixel - tip) * math.pi / 16)) / 2) ** 3
-        heat = (0.83 + 0.12 * math.sin(6 * t) + 0.05 * math.sin(11 * t * breeze)) * (1 - 0.8 * draught)
-        return (heat, heat * (0.12 + 0.62 * core), heat * 0.12 * core)
+    def flame(t, pixel):
+        # The flame grows from the base of the ring. Its bright tip moves with the shade.
+        height = (1 + math.cos(pixel * math.pi / 16)) / 2
+        wind = math.exp(-((t - 8.4) / 1.6) ** 2)
+        still = min(1, max(0, (13 - t) / 2))
+        flicker = (0.09 * math.sin(4 * t) + 0.05 * math.sin(7 * t * flutter)) * still
+        reach = min(1, t / 3) * (1.13 + flicker - 0.99 * wind)
+        bent = side * math.sin(pixel * math.pi / 16) * wind
+        hot = min(1, max(0, (reach - height + 0.17 * bent) * 4))
+        return (0.09 + 0.91 * hot, hot * (0.7 - 0.49 * height + flicker), hot * 0.055)
 
-    bent = {"turn": 16 * side, "tilt": 20 * side, "shoulder": 13, "elbow": 4, "nod": -6}
-    flame = Flow(
+    upright = {"shoulder": 18, "elbow": 26, "nod": -4, "turn": 0, "tilt": 0}
+    gutter = {"shoulder": 11, "elbow": 15, "nod": -4, "turn": 7 * side, "tilt": 14 * side}
+    wick = Flow(
         body=[
-            (1.6, {"turn": -4 * side, "shoulder": -10, "elbow": -14, "nod": 3}),
-            (3.8, {"turn": 3 * side, "tilt": -5 * side, "shoulder": 14, "elbow": 25, "nod": -7}),
-            (5, {"turn": -6 * side, "tilt": 8 * side, "elbow": 20, "nod": -4}),
-            (6, {"turn": 2 * side, "tilt": -4 * side, "elbow": 27, "nod": -8}),
-            (7.9, bent), (8.6, bent),
-            (10.6, {"turn": -9 * side, "tilt": -12 * side, "shoulder": 17, "elbow": 30, "nod": 7}),
-            (11.5, {"turn": 0, "tilt": 0, "nod": 3}),
-            (13.6, {"turn": 4 * side, "tilt": 6 * side, "shoulder": 10, "elbow": -8, "nod": -15}),
-            (15.4, {}),
+            (1, {"elbow": 3, "nod": -2}),
+            (3.4, upright), (4.3, {"turn": 3 * side, "tilt": -5 * side, "elbow": 23}),
+            (5.4, {"turn": -3 * side, "tilt": 5 * side, "elbow": 27}),
+            (6.3, upright), (8.1, gutter), (8.7, gutter),
+            (11.4, upright | {"elbow": 30, "tilt": -3 * side}),
+            (12.5, upright), (13.2, upright), (16, {}),
         ],
-        light=[
-            (0, glow("warm", 0.32)), (0.2, glow("red", 0.09), 1.3),
-            (1.5, fill("orange", 2), 0.5), (2, wick, 2),
-            (9.6, over(burst("white", 2.5, start=16), wick), 0.6),
-            (11.6, fill("orange", 1.7, down=True, back=0.02), 0.6),
-            (13.7, glow("warm", 0.32), 2),
-        ],
-        beat=random.uniform(0.44, 0.48) / speed, size=size * random.uniform(0.93, 1),
+        light=[(0, flame), (12, glow((1, 0.54, 0.06)), 1.5), (13.7, glow("warm", 0.63), 2.4)],
+        beat=random.uniform(0.43, 0.47) / speed, size=size * random.uniform(0.94, 1),
     )
-    going = flame.play(robot, "warm")
-    await flame.at(1.5)
+    going = wick.play(robot, "warm")
+    await wick.at(1)
     if side > 0:
-        robot.say("[whispers] Fsssh.")
+        robot.say("[soft, striking a match] Fssst.")
     else:
-        robot.say("[soft, breathy] Whoosh.")
-    await flame.at(11.6)
-    if side > 0:
-        robot.say("[blows softly] Pffff.")
-    else:
-        robot.say("[soft exhale] Foooo.")
+        robot.say("[whispers, a match striking] Tsssh.")
+    await wick.at(8.4)
+    robot.say("[very soft, airy] Fffff...")
     await going
