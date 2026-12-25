@@ -85,6 +85,17 @@ the lamp's own voice), left out until 5 s were heard, and begun again after
 needs its readers (`pai-world`, `pai-skills`) from the same build. The
 only publisher is Ears behind its switch, below.
 
+`kinds` was added to version 1 the same way (contract 0.251): the likeliest
+kinds of sound in the window of all 521 the model knows, by AudioSet's own
+names, at most five, surest first, each `{"name": "Dog", "score": 0.93}`. No
+bar is put on them, so a quiet room has some too, all with scores near 0; the
+reader weighs the score. A cough, a sneeze and laughter are among them while the
+lamp is being built (the PM, 25 Dec 2026, #12964); whether a customer's lamp may
+tell them is the product owner's to settle before any customer has this. Left
+out, whatever it scores: what the model says of the place and not of a sound
+(Silence, Inside, Outside, Echo; `named.rs`). The names are `named_kinds.txt`,
+the order of YAMNet's class map.
+
 There is no `safe_to_act` field. Consumer gates also require fresh voice state,
 no active conversation/input, no hand/pause fence, and the relevant skill's
 cooldown. Skills must recheck at the final output boundary and cancel when
