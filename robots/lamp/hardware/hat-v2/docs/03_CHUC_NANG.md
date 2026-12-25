@@ -261,7 +261,8 @@ Code: [`code/drivers/hat_inputs.py`](../code/drivers/hat_inputs.py) → sự ki�
 
 **Khác bản cũ:**
 - Bản cũ claim 4 line `[96, 97, 98, 99]` với PULL_DOWN và active‑HIGH. Trên v2, **96 = FAN_TACHO và 97 = ENA_PWR**, nên giữ code cũ là **sai và nguy hiểm**.
-- Net TOUCH2 (PD4, line 100) không dùng.
+- Net TOUCH2 (PD4, line 100) không dùng. Trên mạch, net này vẫn nối ra đầu đèn và bị ngõ ra IC touch kéo xuống LOW theo xung (~94 Hz, xung ~0,25 ms, đo ngày 7/12/2026, kể cả khi bật pull‑down). Phần mềm không đọc và không lái chân này (để mặc định input). Giữ PD4 ở output HIGH open‑drain bằng overlay gpio‑hog đã làm cả 2 board thử nghiệm **không boot lên được**.
+- **Nhiễu khi LED sáng tối đa** (đo ngày 8/12/2026): ring 32 LED trắng 100 % làm Touch 2 nháy LOW khoảng 6 xung/giây, mỗi xung ≤ 1,2 ms; tắt LED thì hết. Phần mềm nên chỉ tính là chạm khi LOW liên tục 80 ms, và là nhả khi HIGH 100 ms.
 
 ---
 

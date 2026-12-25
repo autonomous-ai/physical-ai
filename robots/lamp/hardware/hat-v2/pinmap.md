@@ -37,9 +37,9 @@ In the kernel's global numbering (`/sys/kernel/debug/gpio`) gpiochip1 starts at 
 | 32 | PD5 | pwm0 channel 5 | FAN_PWM | PWM | 25 kHz, **inverted** (duty 100 % = off) | 4-wire 5 V fan |
 | 33 | PD2 | chip0 / **98** | TOUCH3 → "**Touch 2**" | in | **internal pull-up**, LOW = touched | Touch pad 2 |
 | 35 | PD3 | chip0 / **99** | TOUCH1 → "**Touch 1**" | in | **internal pull-up**, LOW = touched | Touch pad 1 |
-| 37 | PD4 | chip0 / 100 | TOUCH2 | — | | **dropped, unused** |
-| 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | | EC11 encoder: **dropped, unused** |
-| 40 | PL13 | chip1 / 13 | ENC SW | — | | **dropped, unused** |
+| 37 | PD4 | chip0 / 100 | TOUCH2 | — | leave it an input | **not used, and never to be driven**: the head's touch chip still pulls this net low, about 94 short pulses a second. Don't read it either. Holding it with a gpio-hog overlay kept two boards from booting |
+| 36, 38 | PD6, PD7 | chip0 / 102, 103 | ENC OUTA/OUTB | — | 10k pull-up and an RC filter on the HAT | EC11 encoder: **dropped, not fitted**, free |
+| 40 | PL13 | chip1 / 13 | ENC SW | — | 10k pull-up on the HAT | EC11 encoder's button: **dropped, not fitted**, free |
 | 6, 9, 14, 20, 25, 30, 34, 39 | — | — | GND | | | |
 
 Slide switch (PL9 + PL4, middle pin to GND, 10k pull-ups on the HAT):
