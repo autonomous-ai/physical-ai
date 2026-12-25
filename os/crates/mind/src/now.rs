@@ -177,7 +177,10 @@ impl Now {
                 long(since)
             ));
             if let Some(alone) = self.alone {
-                text.push_str(&format!("; before that nobody for {}", for_how_long(alone)));
+                text.push_str(&format!(
+                    "; before that you saw nobody for {}",
+                    for_how_long(alone)
+                ));
             }
             text.push_str(".\n");
         }

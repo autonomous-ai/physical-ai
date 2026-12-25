@@ -171,7 +171,7 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
-    /// While `here` says nobody: the last sign of the last one it saw leave.
+    /// While `here` says nobody, after somebody left: the last sign of anyone.
     left_us: Option<u64>,
     /// When the stay before this one ended: a face from before it is no lost one.
     stay_over: u64,
@@ -348,6 +348,7 @@ impl Grown {
     /// A hand on the lamp or its name called: someone is there, seen or not.
     fn shown(&mut self, at_us: u64) {
         self.unseen_since = self.unseen_since.map(|_| at_us);
+        self.left_us = self.left_us.map(|_| at_us);
         self.shown_at = Some(at_us);
     }
 

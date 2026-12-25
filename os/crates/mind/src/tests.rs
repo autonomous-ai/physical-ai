@@ -6711,8 +6711,9 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         back["at_ms"] = json!(came_us / 1_000);
         back["here"] = json!({"someone": true, "since_us": came_us,
             "nobody_since_us": came_us - gone_min * 60_000_000_u64});
-        let told =
-            format!("\nSomeone has been here with you for 0 s; before that nobody for {long}.\n");
+        let told = format!(
+            "\nSomeone has been here with you for 0 s; before that you saw nobody for {long}.\n"
+        );
         assert!(now_note(&back).starts_with(&told), "{long}");
     }
     let nobody = json!({"at_ms": 9, "here": {"someone": false, "since_us": 1}});

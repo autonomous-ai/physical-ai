@@ -4844,3 +4844,25 @@ fn the_timers_still_to_come_are_in_the_view_while_the_schedule_says_them() {
     assert_eq!(left["self"].get("timers"), None);
     assert_eq!(timers(&mut run, T0 + 6 * S), None);
 }
+
+/// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
+/// then on nobody can be said to be away. Who sits down next is told with that as the last sign.
+#[test]
+fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
+    for hand in [true, false] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=600 {
+            run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+            if s == 500 && hand {
+                let touch = touch_event(TouchGesture::Tap, true);
+                run.feed(Input::Touch, "controls", T0 + s * S, touch);
+            } else if s == 500 {
+                run.world.grown.called(T0 + s * S);
+            }
+        }
+        run.presence(T0 + 601 * S, true, 0);
+        let here = run.world.view(T0 + 601 * S, false).here.unwrap();
+        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
+    }
+}
