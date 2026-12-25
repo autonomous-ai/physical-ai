@@ -30,8 +30,8 @@
 //!   [`WAITS_ENVIRONMENT`] (#8773), a say under [`URGENT_FROM`] nobody
 //!   asked for also waits out a talk with the lamp, as `voice/state` says
 //!   it, and [`HOLD_AFTER_TALK_US`] after it ends ([`Talk`],
-//!   [`Says::hold_for_talk`]), told nothing meanwhile, its life paused, and
-//!   never past [`LONGEST_EXPIRY_MS`] from when it was asked.
+//!   [`Says::hold_for_talk`]), told nothing meanwhile, and no longer than its
+//!   asker gave it.
 //! - **Spoken** only on the proof a reminder's acknowledgement takes: the
 //!   turn completed with the model's audio played whole. Anything else once
 //!   begun is `dropped`, never tried again here: the asker decides.
@@ -1789,10 +1789,6 @@ struct Waiting {
     /// When a conversation first held it ([`Says::hold_for_talk`]), if one
     /// did: named once for the journal then, and again as it ends.
     held_since_us: Option<u64>,
-    /// While a conversation holds it now, since when this hold has
-    /// ([`Says::hold_for_talk`], #8773): its life is paused meanwhile, and
-    /// let go, its expiry is put later by the time held.
-    paused_since_us: Option<u64>,
 }
 
 impl Waiting {
@@ -1802,20 +1798,6 @@ impl Waiting {
         self.gone
             .as_ref()
             .is_some_and(|gone| gone.load(Ordering::Acquire))
-    }
-
-    /// The latest a conversation's hold may keep it waiting (#8773):
-    /// [`LONGEST_EXPIRY_MS`] after its line was read, however long it was
-    /// held, or its asker's own `start_before_us` if sooner; never before
-    /// its own expiry, which a hold never shortens.
-    fn latest_us(&self) -> u64 {
-        let longest = self
-            .asked_at_us
-            .saturating_add(LONGEST_EXPIRY_MS.saturating_mul(1_000));
-        self.request
-            .start_before_us
-            .map_or(longest, |deadline| longest.min(deadline))
-            .max(self.expires_at_us)
     }
 }
 
@@ -2765,7 +2747,6 @@ impl Says {
                 order: self.order,
                 asked_at_us: asked.read_at_us,
                 held_since_us: None,
-                paused_since_us: None,
             });
         }
         self.expire(now_us);
@@ -2787,7 +2768,6 @@ impl Says {
             order: self.order,
             asked_at_us: now_us,
             held_since_us: None,
-            paused_since_us: None,
         });
     }
 
@@ -2796,9 +2776,7 @@ impl Says {
     /// whose asker went while it waited `dropped` ([`ASKER_GONE`]): a
     /// computer gone or revoked before its turn opens gets no cue and no
     /// window. A turn already begun is out of the queue and not affected:
-    /// its computer's `turn.end` and the person still end it. One a
-    /// conversation holds now has its life paused: only the latest it may
-    /// be held to ends it ([`Waiting::latest_us`], #8773). Held for a
+    /// its computer's `turn.end` and the person still end it. Held for a
     /// conversation, each that ends here is named for the journal once, as
     /// it ends ([`HeldEnd`]).
     fn expire(&mut self, now_us: u64) {
@@ -2813,11 +2791,7 @@ impl Says {
                 held.dropped(waiting, STOPPED_BY_ASKER);
                 return false;
             }
-            let expires_at_us = match waiting.paused_since_us {
-                Some(_) => waiting.latest_us(),
-                None => waiting.expires_at_us,
-            };
-            if now_us >= expires_at_us {
+            if now_us >= waiting.expires_at_us {
                 let _ = waiting.answer.send(Answer::Done(Outcome::Expired));
                 // Held for a conversation, it expired waiting: the journal
                 // says so (#8773), and its asker is told as for any say.
@@ -3013,9 +2987,8 @@ fn waits_out_talk(request: &Request, now: std::time::Instant) -> bool {
 pub enum HeldEnd {
     /// Begun at last, the talk and the minute after it over.
     Begun { skill: String, held_since_us: u64 },
-    /// Not begun in time: the life it had left once let go ran out, or
-    /// [`LONGEST_EXPIRY_MS`] since it was asked passed, held or not
-    /// ([`Says::hold_for_talk`]). Answered `expired`, as any say.
+    /// Not begun in the time its asker gave it. Answered `expired`, as any
+    /// say.
     Expired { skill: String, held_since_us: u64 },
     /// Let go before it was begun, never said, with the why its asker was
     /// told: `dropped` as its asker cancelled it ([`STOPPED_BY_ASKER`]) or
@@ -3266,36 +3239,19 @@ impl Says {
     /// a skill's say under [`URGENT_FROM`] that nobody asked for. While it
     /// holds, such a say stays waiting, unanswered, as one waiting for its
     /// quiet does, until the talk and its minute are over; everything else
-    /// is taken past it, in its usual order. Its life is paused while held
-    /// (the P1 on #9078: Stuffy air's 30 s ran out inside the minute, and
-    /// its line was never said): let go, it has the life it had left as the
-    /// hold caught it, its expiry put later by the time held, and a new talk
-    /// before it is begun pauses it again. Held or not, it waits at most
-    /// until [`Waiting::latest_us`], [`LONGEST_EXPIRY_MS`] after it was
-    /// asked; it is `expired` then, or once its life runs out
-    /// ([`Outcome::Expired`], as any say not begun in time). Never told
-    /// `true` without the switch, and a say never held keeps its expiry.
+    /// is taken past it, in its usual order. It lives as long as
+    /// its asker gave it, held or not: the asker counts on that time, and
+    /// asks again after it. With its life paused here, each ask of one that
+    /// did was kept through the talk, and all were said after it (eight in
+    /// ten minutes, 25 Dec). Never told `true` without the switch.
     pub fn hold_for_talk(&mut self, holds: bool, now_us: u64) {
         self.held.now = holds;
         let now = Instant::now();
         for waiting in &mut self.waiting {
             let held = holds && waits_out_talk(&waiting.request, now);
-            match waiting.paused_since_us {
-                None if held => {
-                    waiting.paused_since_us = Some(now_us);
-                    if waiting.held_since_us.is_none() {
-                        waiting.held_since_us = Some(now_us);
-                        self.held.named.push(waiting.request.skill.clone());
-                    }
-                }
-                Some(since) if !held => {
-                    waiting.expires_at_us = waiting
-                        .expires_at_us
-                        .saturating_add(now_us.saturating_sub(since))
-                        .min(waiting.latest_us());
-                    waiting.paused_since_us = None;
-                }
-                _ => {}
+            if held && waiting.held_since_us.is_none() {
+                waiting.held_since_us = Some(now_us);
+                self.held.named.push(waiting.request.skill.clone());
             }
         }
     }
@@ -6452,17 +6408,12 @@ mod tests {
         assert!(says.newly_held().is_empty() && says.held_ended().is_empty());
     }
 
-    /// #8773: pai-skills counts a run unsaid when its say ends with no
-    /// `begun` (`Runs::unsaid`, then `Engine::unsaid` and its 30 s retry).
-    /// While a talk holds a say it is told nothing at all, on any pass:
-    /// never `dropped`, `refused`, `unsaid` or `expired`, not even past what
-    /// was its own expiry (130 s, inside the minute): the hold pauses its
-    /// life (the P1 on #9078, where Stuffy air's 30 s ran out inside the
-    /// minute). Once the minute is over each is `begun`, then `spoken`, in
-    /// its order, the one whose expiry fell in the hold within the 30 s it
-    /// had left as the hold caught it; the journal says both were held.
+    /// #8773: while a talk holds a say whose asker gave it long enough, it is
+    /// told nothing on any pass, and is `begun`, then `spoken`, once the
+    /// minute is over. One whose time ends inside the minute (130 s) is
+    /// `expired` then, held or not: its asker counts on that time.
     #[test]
-    fn a_held_say_is_told_nothing_while_held_and_is_begun_once_the_minute_is_over() {
+    fn a_held_say_waits_only_as_long_as_its_asker_gave_it() {
         let (talk, last_turn) = talk_ended_at_100();
         let (mut says, ask) = Says::by_hand();
         let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
@@ -6473,12 +6424,10 @@ mod tests {
             let now = second * S;
             assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
             assert!(answered.try_recv().is_err(), "{now}: told nothing");
-            assert!(
-                short_answered.try_recv().is_err(),
-                "{now}: told nothing, its life paused"
-            );
+            let told = short_answered.try_recv().ok();
+            let expired = (second == 130).then_some(Answer::Done(Outcome::Expired));
+            assert_eq!(told, expired, "{now}");
         }
-        assert!(says.held_ended().is_empty(), "none ended while held");
         assert_eq!(
             pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
             Some("stuffy-air")
@@ -6487,24 +6436,15 @@ mod tests {
             answered.try_iter().collect::<Vec<_>>(),
             [Answer::Begun(160 * S), Answer::Done(Outcome::Spoken)]
         );
-        // Caught at 100 s with 30 s left, let go at 160 s: alive to 190 s.
-        assert_eq!(
-            pass(&mut says, &talk, true, last_turn, 190 * S - 1).as_deref(),
-            Some("seen-drink")
-        );
-        assert_eq!(
-            short_answered.try_iter().collect::<Vec<_>>(),
-            [Answer::Begun(190 * S - 1), Answer::Done(Outcome::Spoken)]
-        );
         assert_eq!(
             says.held_ended(),
             [
-                HeldEnd::Begun {
-                    skill: "stuffy-air".into(),
+                HeldEnd::Expired {
+                    skill: "seen-drink".into(),
                     held_since_us: 100 * S
                 },
                 HeldEnd::Begun {
-                    skill: "seen-drink".into(),
+                    skill: "stuffy-air".into(),
                     held_since_us: 100 * S
                 }
             ]
@@ -6556,205 +6496,47 @@ mod tests {
         says.hold_for_talk(waits && talk.holds(now_us), now_us);
     }
 
-    /// #8773, the P1 on #9078: Stuffy air names no `expires`, so pai-skills
-    /// asks its line with a 30 s life ([`SKILLS_LIFE_MS`]), once the voice
-    /// has rested 5 s (its `[[while]]`): at 105 s, the talk over at 100 s.
-    /// Held from then, its life is paused: it is not `expired` at 135 s,
-    /// inside the minute, never said, as it was, but begun as the hold lets
-    /// it go at 160 s, and the journal says it was held and begun.
+    /// 25 Dec, on a lamp: one line said eight times in ten minutes. Its
+    /// asker gives it two minutes and asks again 130 s after each ask; every
+    /// ask was kept through the talk, and all were said after it. Through ten
+    /// minutes of talk one ask at most waits now, and after it the line is
+    /// said once.
     #[test]
-    fn a_held_say_with_its_default_life_is_begun_as_the_hold_lets_it_go() {
-        let (talk, last_turn) = talk_ended_at_100();
+    fn a_line_asked_again_through_a_long_talk_is_said_once_after_it() {
+        use pai_msgs::Voice;
+        let mut talk = Talk::default();
+        talk.voice(Voice::Listening, true, 10 * S);
         let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("stuffy-air", SKILLS_LIFE_MS, 105 * S);
-        assert_eq!(line.expires_at_us, 135 * S, "its own life: 30 s");
-        ask.send(line).unwrap();
-        for second in 105..160 {
-            let now = second * S;
-            assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
-            assert!(
-                answered.try_recv().is_err(),
-                "{now}: told nothing, never expired"
+        let mut answers = Vec::new();
+        let mut asks = |second: u64| {
+            if (second - 20) % 130 == 0 {
+                let (line, answered) = skills_ask("seen", 120_000, second * S);
+                ask.send(line).unwrap();
+                answers.push(answered);
+            }
+        };
+        for second in 20..620 {
+            asks(second);
+            assert_eq!(pass(&mut says, &talk, true, 10 * S, second * S), None);
+            assert!(says.waiting() <= 1, "{second} s: {} wait", says.waiting());
+        }
+        // Its asker goes on after the talk.
+        talk.voice(Voice::Resting, false, 620 * S);
+        let said: Vec<_> = (620..760)
+            .filter_map(|second| {
+                asks(second);
+                pass(&mut says, &talk, true, 620 * S, second * S)
+            })
+            .collect();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(answers.len(), 6);
+        for (n, answered) in answers.iter().enumerate().take(4) {
+            assert_eq!(
+                answered.try_iter().collect::<Vec<_>>(),
+                [Answer::Done(Outcome::Expired)],
+                "ask {n}"
             );
         }
-        assert_eq!(pass(&mut says, &talk, true, last_turn, 160 * S - 1), None);
-        assert_eq!(
-            pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
-            Some("stuffy-air"),
-            "as the hold lets it go"
-        );
-        assert_eq!(
-            answered.try_iter().collect::<Vec<_>>(),
-            [Answer::Begun(160 * S), Answer::Done(Outcome::Spoken)]
-        );
-        assert_eq!(says.newly_held(), ["stuffy-air"]);
-        assert_eq!(
-            says.held_ended(),
-            [HeldEnd::Begun {
-                skill: "stuffy-air".into(),
-                held_since_us: 105 * S
-            }]
-        );
-    }
-
-    /// #8773: a say asked while a person's talk is open, here for five
-    /// minutes, is held from then to a minute after the talk ends, its life
-    /// paused all the while: it keeps the 30 s it had when the hold caught
-    /// it and is begun as the hold lets it go, at 370 s, nearly six minutes
-    /// after it was asked with a life of 30 s.
-    #[test]
-    fn a_say_asked_in_a_long_talk_keeps_its_life_and_is_begun_after_it() {
-        use pai_msgs::Voice;
-        let mut talk = Talk::default();
-        talk.voice(Voice::Listening, true, 10 * S);
-        let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("posture", SKILLS_LIFE_MS, 20 * S);
-        ask.send(line).unwrap();
-        // The person and the lamp take turns for five minutes, to 310 s.
-        let mut last_turn = 10 * S;
-        for second in 20..310 {
-            let now = second * S;
-            if second % 15 == 0 {
-                let state = if second % 30 == 0 {
-                    Voice::Listening
-                } else {
-                    Voice::Speaking
-                };
-                talk.voice(state, true, now);
-                last_turn = now;
-            }
-            assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
-            assert!(answered.try_recv().is_err(), "{now}: told nothing");
-        }
-        talk.voice(Voice::Resting, false, 310 * S);
-        let last_turn = 310 * S;
-        for second in 310..370 {
-            let now = second * S;
-            assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
-            assert!(answered.try_recv().is_err(), "{now}: told nothing");
-        }
-        assert_eq!(
-            pass(&mut says, &talk, true, last_turn, 370 * S).as_deref(),
-            Some("posture"),
-            "a minute after the talk's end"
-        );
-        assert_eq!(
-            answered.try_iter().collect::<Vec<_>>(),
-            [Answer::Begun(370 * S), Answer::Done(Outcome::Spoken)]
-        );
-        assert_eq!(
-            says.held_ended(),
-            [HeldEnd::Begun {
-                skill: "posture".into(),
-                held_since_us: 20 * S
-            }]
-        );
-    }
-
-    /// #8773: let go by the hold, a say has the life it had left as the
-    /// hold caught it, and only that: its gates shut meanwhile (the lamp
-    /// busy), it is `expired` once that runs out. A new talk before then
-    /// holds it again, and that time is paused too. The journal names it
-    /// held once, though held twice, and then expired.
-    #[test]
-    fn a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out() {
-        use pai_msgs::Voice;
-        let (mut talk, _) = talk_ended_at_100();
-        let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("stuffy-air", SKILLS_LIFE_MS, 105 * S);
-        ask.send(line).unwrap();
-        // Held from 105 s with 30 s left, let go at 160 s: alive to 190 s.
-        for second in 105..170 {
-            shut_pass(&mut says, &talk, true, second * S);
-        }
-        assert!(answered.try_recv().is_err(), "170 s: 20 s of it left");
-        // A person's new line at 170 s, resting at 180 s: held again to
-        // 240 s, its 20 s kept, so alive to 260 s.
-        talk.voice(Voice::Listening, true, 170 * S);
-        for second in 170..180 {
-            shut_pass(&mut says, &talk, true, second * S);
-        }
-        talk.voice(Voice::Resting, false, 180 * S);
-        for second in 180..260 {
-            let now = second * S;
-            shut_pass(&mut says, &talk, true, now);
-            assert!(answered.try_recv().is_err(), "{now}: told nothing");
-        }
-        shut_pass(&mut says, &talk, true, 260 * S - 1);
-        assert!(
-            answered.try_recv().is_err(),
-            "alive to its last microsecond"
-        );
-        shut_pass(&mut says, &talk, true, 260 * S);
-        assert_eq!(
-            answered.try_iter().collect::<Vec<_>>(),
-            [Answer::Done(Outcome::Expired)]
-        );
-        assert_eq!(says.newly_held(), ["stuffy-air"], "named once");
-        assert_eq!(
-            says.held_ended(),
-            [HeldEnd::Expired {
-                skill: "stuffy-air".into(),
-                held_since_us: 105 * S
-            }]
-        );
-        assert_eq!(says.waiting(), 0);
-    }
-
-    /// #8773: however long a talk holds a say, it waits at most an hour from
-    /// when it was asked ([`LONGEST_EXPIRY_MS`], the longest any say may
-    /// wait): a talk still open then, it is `expired`, held, and the journal
-    /// says so. One let go before the hour has its expiry put later by the
-    /// time held, but never past that hour either.
-    #[test]
-    fn a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk() {
-        use pai_msgs::Voice;
-        const HOUR: u64 = LONGEST_EXPIRY_MS * 1_000;
-        let mut talk = Talk::default();
-        talk.voice(Voice::Listening, true, 10 * S);
-        let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("posture", SKILLS_LIFE_MS, 20 * S);
-        ask.send(line).unwrap();
-        // A talk that never ends.
-        for now in [20 * S, 50 * S, 600 * S, 20 * S + HOUR - 1] {
-            shut_pass(&mut says, &talk, true, now);
-            assert!(answered.try_recv().is_err(), "{now}: its life paused");
-        }
-        shut_pass(&mut says, &talk, true, 20 * S + HOUR);
-        assert_eq!(
-            answered.try_iter().collect::<Vec<_>>(),
-            [Answer::Done(Outcome::Expired)],
-            "an hour from when it was asked, held"
-        );
-        assert_eq!(
-            says.held_ended(),
-            [HeldEnd::Expired {
-                skill: "posture".into(),
-                held_since_us: 20 * S
-            }]
-        );
-        // A 10-minute life, held from 20 s to 3,060 s, would end at 3,660 s:
-        // the hour ends it at 3,620 s.
-        let mut talk = Talk::default();
-        talk.voice(Voice::Listening, true, 10 * S);
-        let (mut says, ask) = Says::by_hand();
-        let (line, answered) = skills_ask("stretch", 600_000, 20 * S);
-        ask.send(line).unwrap();
-        shut_pass(&mut says, &talk, true, 20 * S);
-        talk.voice(Voice::Resting, false, 3_000 * S);
-        for now in [3_000 * S, 3_060 * S, 3_100 * S, 20 * S + HOUR - 1] {
-            shut_pass(&mut says, &talk, true, now);
-            assert!(answered.try_recv().is_err(), "{now}");
-        }
-        shut_pass(&mut says, &talk, true, 20 * S + HOUR);
-        assert_eq!(
-            answered.try_iter().collect::<Vec<_>>(),
-            [Answer::Done(Outcome::Expired)]
-        );
-        assert!(matches!(
-            says.held_ended().as_slice(),
-            [HeldEnd::Expired { skill, held_since_us }] if skill == "stretch" && *held_since_us == 20 * S
-        ));
     }
 
     /// #8773: a say no talk holds lives exactly as before, to its own

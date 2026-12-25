@@ -1105,26 +1105,18 @@ change asked aloud (skill `wifi`) and pai-cloud's setup note in the
 person's language (skill `onboarding-app`). On
 lamp-74ff on 26 Nov, 20 turns into a game, the Stuffy air skill's remark
 came in a pause, 29 s after the person's last line. A held say stays
-waiting and is told nothing, as a say waiting for its quiet is, and **its
-life is paused while it is held** (the P1 on #9078: Stuffy air names no
-`expires`, so its line, asked 5 s after a talk with the 30 s default,
-expired 25 s before the minute was over and was never said, and its rearm
-then spent the whole stuffy spell). Let go, it has the life it had left as
-the hold caught it, its expiry put later by the time held; a new talk
-before it is begun pauses it again. So it is `begun` once the minute is
-over, or `expired` once that life runs out after it, the one answer
-pai-skills reads as unsaid. Held or not, a say waits at most an hour from
-when it was asked (`say::LONGEST_EXPIRY_MS`, the longest `expires`), or
-until its asker's own `start_before_us` if that is sooner: past it, it is
-`expired` even while held. A say no talk holds (the switch off, priority 8,
-what a person asked for, or no talk) expires at its own `expires`, as
-before. pai-skills waits for the voice's own answer as long as the voice
-may keep a say waiting (`SAY_BEGUN_WITHIN`, the hour and 180 s more), and,
-once the say is begun, 180 s a line, as before (`SAY_TIMEOUT`). It used to
-give up after 180 s before `begun` too: a say held through a long talk
-would then be counted unsaid by its run, while the voice, which a closed
-connection does not stop, still said it. No shipped skill's `expires` is
-over 180 s, so with the switch off nothing changes for them. The
+waiting and is told nothing, as a say waiting for its quiet is, but **only
+as long as its asker gave it**: its `expires` is the one time that counts,
+held or not, and past it the say is `expired`, the one answer pai-skills
+reads as unsaid. Until 25 Dec 2026 the voice paused that time while it
+held a say, up to an hour. An asker that counts on its own time asks again
+after it, so each ask was kept through the talk and all were said after it:
+one line eight times in ten minutes, on a lamp. So a skill whose line is
+good for longer than the 30 s default says so itself: Stuffy air, Dusty
+air, Room humidity and Room temperature give `expires = "10m"`, the ten minutes of their own `wait`. pai-skills
+waits for the voice's own answer as long as the voice may keep a say waiting
+(`SAY_BEGUN_WITHIN`, the longest `expires`, an hour, and 180 s more), and,
+once the say is begun, 180 s a line, as before (`SAY_TIMEOUT`). The
 journal says `the skill NAME's say waits out a talk` once as it is first
 held, and once more as it leaves the queue (the record's `skill_say_held`
 and `skill_say_held_ended`, the latter with `begun`, `why` and the talk's
@@ -1145,11 +1137,9 @@ still waiting as a run ends (a mute, sleep) goes with the run, `dropped`,
 as below, with no such line. Tests:
 `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
 `say::tests::a_skills_worded_say_holds_no_say_after_it` and the others
-beside them; for a held say's life,
-`say::tests::a_held_say_with_its_default_life_is_begun_as_the_hold_lets_it_go`,
-`a_say_asked_in_a_long_talk_keeps_its_life_and_is_begun_after_it`,
-`a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out`,
-`a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk` and
+beside them; for how long a held say waits,
+`say::tests::a_held_say_waits_only_as_long_as_its_asker_gave_it`,
+`a_line_asked_again_through_a_long_talk_is_said_once_after_it` and
 `a_say_no_talk_holds_expires_at_its_own_expiry_as_before`, and pai-skills'
 `a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`; for a
 held say let go never begun,
@@ -1162,7 +1152,7 @@ held say let go never begun,
 voice's loop
 `a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop`,
 `the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`,
-`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`
+`stuffy_airs_line_is_said_a_minute_after_the_talk_through_the_loop`
 and `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 The same switch, with `PAI_AIR_FACTS=on` beside it, lets the Stuffy air
 skill's own line said whole count as the air's note told to the model, for

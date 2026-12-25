@@ -9846,7 +9846,7 @@ fn conversation_with_gate_inner(
                         (true, _) => "is begun now".to_owned(),
                         (false, Some(why)) => format!("ends unsaid, never begun: {why}"),
                         (false, None) => {
-                            "expired unsaid: its life, paused while held, ran out".to_owned()
+                            "expired unsaid: the time its asker gave it is over".to_owned()
                         }
                     }
                 );

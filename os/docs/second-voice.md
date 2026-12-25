@@ -1581,16 +1581,8 @@ order is kept. A written turn is the same from the chat on.
     (2 minutes; 12 minutes 30 s with the lamp's agent's make,
     `PAI_MAKE_SKILL_AGENT`) after its call (`Shared::quiet_for_a_make`, lamp-9adf, 11
     Nov; skills.md, "A cut while it is made"). Then the lamp stays quiet.
-    Before the wordless question, a line with no words that cut the answer
-    after some of it played has the rest of the answer said instead, once,
-    from the start of the piece it was cut in (#11514, not-speech.md, "A stop
-    always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`); the
-    mind's answer is the mind's to go on with (`kept_round::cut_in_part`).
-    With `PAI_SAID_TO_ME` the
-    question is asked only when a face was seen speaking through the cut;
-    otherwise the lamp stays quiet and the cut is not counted against its
-    once a minute (`Shared::wordless_unseen`, #7442: a lip smack over the
-    answer on lamp-74ff). A cut-in whose
+    A sound with no words that cut an answer is told to the mind with how much
+    of it was heard; whether to go on is the mind's to say. A cut-in whose
     final words came back empty but had words on the way is taken as that
     stop when they are one. Other partial words permit a repeat question. Neither is asked
     of the model; the question is rendered ahead (`FixedClips`) and played at once
