@@ -21,7 +21,8 @@ const UNTOLD: &str = "(your words aren't told here)";
 pub enum Who {
     Lamp,
     /// Somebody told apart from the others by a passing id, such as the face the eyes saw saying it
-    /// (`hearing/line`'s `face`): never told, only as "voice A".
+    /// (`hearing/line`'s `face`), or the number of their voice (its `sound.voice`): never told, only
+    /// as "voice A".
     Voice(String),
     /// Nobody was seen saying it.
     Somebody,
@@ -82,7 +83,9 @@ impl Heard {
         let before = entries().filter_map(|entry| {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
-                    (who_said(heard.face.as_deref(), world), heard.words.clone()?)
+                    let voice = heard.sound.and_then(|sound| sound.voice);
+                    let who = who_said(heard.face.as_deref(), voice, world);
+                    (who, heard.words.clone()?)
                 }
                 // The voice's own line of care is in the list without its words.
                 (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
@@ -92,7 +95,8 @@ impl Heard {
             let ago_s = (over_us - entry.at_us) / 1_000_000;
             Some(Before { ago_s, who, words })
         });
-        let who = who_said(line.face.as_deref(), world);
+        let voice = line.sound.and_then(|sound| sound.voice);
+        let who = who_said(line.face.as_deref(), voice, world);
         let turned = || {
             let Who::Voice(track) = &who else { return None };
             let last = entries().rev().find(|entry| {
@@ -139,15 +143,28 @@ impl Heard {
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
 /// lost and found again another id.
-fn who_said(face: Option<&str>, world: &WorldView) -> Who {
-    let Some(face) = face else {
-        return Who::Somebody;
+///
+/// With no face seen saying it, whose voice it was: the face that voice was seen with on another
+/// line, so one person is never told as two, or else its number.
+fn who_said(face: Option<&str>, voice: Option<u32>, world: &WorldView) -> Who {
+    let Some(face) = face.or_else(|| face_of(voice?, world)) else {
+        return voice.map_or(Who::Somebody, |voice| Who::Voice(format!("voice {voice}")));
     };
     let them = world
         .people
         .iter()
         .find(|person| person.track == face || person.ids.iter().any(|id| id == face));
     Who::Voice(them.map_or(face, |person| &person.track).to_owned())
+}
+
+/// The face the voice of that number was last seen with.
+fn face_of(voice: u32, world: &WorldView) -> Option<&str> {
+    let mut entries = world.happened.iter().flat_map(|list| &list.entries).rev();
+    entries.find_map(|entry| {
+        let heard = entry.heard.as_ref()?;
+        let said_by = heard.sound.and_then(|sound| sound.voice);
+        (said_by == Some(voice)).then_some(heard.face.as_deref()?)
+    })
 }
 
 /// Who the line was said to, as the model says it.
@@ -398,6 +415,37 @@ mod tests {
             ..line(None)
         };
         assert_eq!(Heard::of(&silent, 102 * S, &world), None);
+    }
+
+    #[test]
+    fn voices_are_told_apart_with_no_face_and_one_person_is_never_told_as_two() {
+        let heard = |at: u64, id: &str, words: &str, face: Option<&str>, voice: Option<u32>| {
+            serde_json::json!({"kind": "heard", "at_us": at * S, "ref": id,
+                "heard": {"words": words, "face": face, "faced": false,
+                    "sound": {"for_ms": 2_000, "voice": voice}}})
+        };
+        let world = world(
+            look(1),
+            serde_json::json!([
+                heard(60, "l-1", "Did the plumber call?", None, Some(4)),
+                heard(65, "l-2", "He comes at two.", None, Some(5)),
+                heard(70, "l-3", "Ah.", None, None),
+                heard(75, "l-4", "Then I stay home.", Some("f0"), Some(4)),
+            ]),
+        );
+        let mut line = line(None);
+        line.sound =
+            serde_json::from_value(serde_json::json!({"for_ms": 900, "voice": 4})).unwrap();
+        let heard = Heard::of(&line, 102 * S, &world).unwrap();
+        assert_eq!(
+            told(&heard).split_once("Said before").unwrap().1,
+            ", oldest first:\n\
+             - 42 s ago, voice A said: \"Did the plumber call?\"\n\
+             - 37 s ago, voice B said: \"He comes at two.\"\n\
+             - 32 s ago, somebody said: \"Ah.\"\n\
+             - 27 s ago, voice A said: \"Then I stay home.\"\n\
+             Just now, voice A said: \"Can you call me back?\""
+        );
     }
 
     #[test]

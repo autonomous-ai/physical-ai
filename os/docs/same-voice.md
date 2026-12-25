@@ -83,6 +83,19 @@ until its model is put there and the voice is told where.
   then this table at 300 and 600 ms end silence. The recording is removed
   from the lamp and from that computer at the end.
 
+## A number for each voice (`hearing/line`'s `sound.voice`, contract 0.215)
+
+Each print, as it comes, is held against those of the lines before it
+(`crates/voice/src/voices_lately.rs`): at or over `SAME_FROM` it is that
+voice and gets its number, under `DIFFERENT_BELOW` against all of them it
+is a new voice with a new number, and between the two bars it gets none
+and is not kept. `pai-mind`'s judge of whom a line was for goes by it when
+no face was seen saying the line. Nothing waits for it: a print that is not
+back when the line's words are leaves the line without a number. The
+prints are kept in memory only, for as many lines as `world/state` tells
+of, and a mute or the camera shut lets them all go. Not measured on a lamp
+yet: how many lines of a talk get a number, and how many a wrong one.
+
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
 47 played lines from lamp-4ace's runs of 14 October, as the second

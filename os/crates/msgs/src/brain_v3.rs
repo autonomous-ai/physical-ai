@@ -707,6 +707,12 @@ pub struct HeardSound {
     /// missing (contract 0.133).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub early: bool,
+    /// Whose voice it was, among those heard lately (contract 0.215): the same number for one
+    /// plainly heard before, a new one for one plainly another. A passing number, never a name, and
+    /// never used again after a mute or the camera shut. Absent when nobody can say: too short a
+    /// line, one said over the lamp's own voice, or a voice neither the same nor another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u32>,
 }
 
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
