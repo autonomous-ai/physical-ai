@@ -13,7 +13,9 @@ use pai_bus::{
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
 };
 use pai_ipc::settled::Outcome;
-use pai_msgs::{Actor, Light, LightPattern, PatternKind, RobotOutcome, Went, is_code, is_id};
+use pai_msgs::{
+    Actor, Light, LightPattern, PatternKind, Priority, RobotOutcome, Went, is_code, is_id,
+};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -43,6 +45,8 @@ pub struct Lit {
     pub light: Light,
     pub pattern: Option<LightPattern>,
     pub seconds: u64,
+    /// The rank `pai-act` gave its asker: a person's stands over the lamp's own ideas.
+    pub priority: Priority,
     /// When a person asked for it, when that is known: a stop asked no later leaves it.
     pub said_us: Option<u64>,
 }
@@ -215,6 +219,8 @@ impl Calls {
             light,
             pattern: pattern.flatten(),
             seconds,
+            priority: serde_json::from_value(request.body["claim"]["priority"].clone())
+                .unwrap_or(Priority::Idle),
             said_us: request.body["said_us"].as_u64(),
         });
         self.reply(request, line);

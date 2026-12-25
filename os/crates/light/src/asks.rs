@@ -9,7 +9,7 @@ use crate::{
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActRequest, Actor, Claim, GateStop, Light, LightOutranked, LightReached, LightRequest,
-    LightShow, Priority, RobotOutcome, is_code,
+    LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -133,7 +133,7 @@ impl Asks {
         let request = LightRequest {
             claim: Claim {
                 source: SOURCE.to_owned(),
-                priority: Priority::Conversation,
+                priority: lit.priority,
                 clock_id: self.clock_id.clone(),
                 until_us: now_us + Claim::MOST_US,
             },
@@ -429,7 +429,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
 mod tests {
     use super::*;
     use pai_bus::{Writer, caller::Caller};
-    use pai_msgs::{StopBy, Went};
+    use pai_msgs::{Priority, StopBy, Went};
 
     const S: u64 = 1_000_000;
     const GATE_AS_ROOT: &[Writer] = &[Writer::new("pai-gate.service", "root")];
@@ -438,8 +438,8 @@ mod tests {
     enum Then {
         Nothing,
         OwnLight(u64),
-        /// A stop taken at the first and said at the second, with the light asked for at the third.
-        Stop(u64, u64, Option<u64>),
+        /// A stop taken at the first and asked at the second, with the light asked for at the third.
+        Stop(StopBy, u64, u64, Option<u64>),
     }
 
     /// A light for a while on a bus of its own, looked at each second, first shown at `shown_s`:
@@ -483,8 +483,9 @@ mod tests {
             light: light.clone(),
             pattern: None,
             seconds,
+            priority: Priority::Conversation,
             said_us: match then {
-                Then::Stop(_, _, light_s) => light_s.map(|at| at * S),
+                Then::Stop(_, _, _, light_s) => light_s.map(|at| at * S),
                 _ => None,
             },
         };
@@ -503,10 +504,10 @@ mod tests {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
-                Then::Stop(stop_s, said_s, _) if stop_s == at => {
+                Then::Stop(by, stop_s, said_s, _) if stop_s == at => {
                     let stop = GateStop {
                         id: "l-2".into(),
-                        by: StopBy::Said,
+                        by,
                         at_us: at * S,
                         said_us: Some(said_s * S),
                     };
@@ -553,8 +554,13 @@ mod tests {
     /// A person's stop ends the one asked for before it, and leaves the one they asked for since.
     #[test]
     fn a_persons_stop_ends_a_light_for_a_while_asked_for_before_it() {
-        for (n, light_s) in [Some(1), None].into_iter().enumerate() {
-            let (last, ends) = a_while(&format!("stop{n}"), 70, 2, Then::Stop(10, 9, light_s));
+        let (said, press) = (StopBy::Said, StopBy::Touch);
+        for (n, (by, light_s)) in [(said, Some(1)), (press, Some(1)), (said, None)]
+            .into_iter()
+            .enumerate()
+        {
+            let then = Then::Stop(by, 10, 9, light_s);
+            let (last, ends) = a_while(&format!("stop{n}"), 70, 2, then);
             assert_eq!(last, 9);
             let [end] = &ends[..] else { panic!("{ends:?}") };
             assert_eq!(
@@ -562,7 +568,7 @@ mod tests {
                 (Went::Cut, Some("stop"), Some("person"))
             );
         }
-        let (last, _) = a_while("since", 70, 2, Then::Stop(10, 9, Some(9)));
+        let (last, _) = a_while("since", 70, 2, Then::Stop(said, 10, 9, Some(9)));
         assert_eq!(last, 71);
     }
 

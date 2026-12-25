@@ -67,7 +67,8 @@ impl Rig {
     fn call(&self, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
         let (told, answer) = mpsc::channel();
         let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
-        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1"});
+        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1",
+            "claim": {"priority": "conversation"}, "said_us": 7});
         let id = id.to_owned();
         std::thread::spawn(move || {
             let _ = told.send(client.call(&id, &body, Duration::from_secs(5)).unwrap());
@@ -265,6 +266,10 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", 10));
     assert_eq!(lit.light, light("blue", 2));
     assert!(lit.pattern.is_some());
+    assert_eq!(
+        (lit.priority, lit.said_us),
+        (Priority::Conversation, Some(7))
+    );
     assert_eq!(rig.calls.for_a_while(), None);
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
