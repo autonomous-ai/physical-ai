@@ -1177,6 +1177,7 @@ def first_minute_test():
         turn(20.3, "s2-1", "s2", "given")
         r.add(21.0, "name/heard", {"score": 0.9})
         r.outcome(21.2 if lean_went == "cut" else 23.2, "s2-1", "s2", who="body", what="move.lean", took_ms=900, outcome=lean_went)
+        turn(21.2, "attention-paisimsc-1", None, "given")
         r.outcome(22.0, "attention-paisimsc-1", None, who="body", what="look_at_face", took_ms=600)
         r.add(40.0, "world/events", {"kind": "facing_away", "at_us": int(40.0 * S), "ref": None})
         ask(40.3, "s3-1", "s3", "nod")
@@ -1648,6 +1649,7 @@ def act_nod_called_test():
         r.add(32.3, "act/turns", {"id": "d-1-m1", "from": "talk", "kind": "act", "turn": "given" if outcome == "did" else "passed", "why": None if outcome == "did" else "busy"})
         if ended:
             r.outcome(34.0 if outcome == "did" else 32.3, "d-1-m1", "l1", who="body", what="act.nod", outcome=outcome)
+        r.add(32.1, "act/turns", {"id": "attention-2", "from": "attention", "kind": "body", "turn": "given", "why": None})
         r.outcome(look_s, "attention-2", "attention", who="body", what="move.look_at_face")
         return r.run("act-nod-called")
     expect("act-nod-called: made once the turn to him is over, passes", run(), 0, "PASS nod-made: the nod ended did")
@@ -1817,7 +1819,7 @@ def skill_look_test():
 
 
 def cut_then_go_on_test():
-    def run(began_s=17.0, called=True, why="for_me", settled_s=53.1, over=("words",), again=True, quiet_first=True):
+    def run(began_s=17.0, called=True, why="for_me", settled_s=53.1, told=True, again=True, quiet_first=True):
         r = Recording().world(4.0)
         r.add(began_s, "voice/said", {"text": "A long story.", "finished": True}, source="voice").add(began_s, "voice/state", {"state": "speaking"}, source="voice")
         turn = {"line": "l2", "state": "speaking", "since_us": 52 * S}
@@ -1827,16 +1829,19 @@ def cut_then_go_on_test():
             r.add(52.0, "hearing/turn", turn, source="voice").add(52.01, "voice/state", {"state": "listening"}, source="voice")
         r.add(53.0, "hearing/line", {"line": "l2", "final": True, "words": "go on", "called": {"open": False}, "start_us": 52 * S}, source="voice")
         r.add(53.05, "voice/line", {"text": "A long story.", "by": "lamp", "source": "reply", "cut": True}, source="voice")
-        verdict = {"line": "l2", "called": {"open": called, "why": why if called else None}, "settled": True, "over": list(over), "waited_ms": 0}
+        verdict = {"line": "l2", "called": {"open": called, "why": why if called else None}, "settled": True, "waited_ms": 0}
         r.add(settled_s, "call/verdict", verdict, source="call")
         if again:
             r.add(54.0, "voice/said", {"text": "From then on.", "finished": True}, source="voice")
-        return r.world(72.0).run("cut-then-go-on")
+        now = "(As you know it: this came as you were speaking. They heard: \"A long\" They did not yet hear: \"story.\")" if told else "Nothing new."
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": int(settled_s * S), "body": {"messages": [{"role": "system", "content": now}, {"role": "user", "content": "go on"}]}}]
+                                               if called else [])}
+        return r.world(72.0).run("cut-then-go-on", "--asked", "{dir}/asked.jsonl")
     expect("cut-then-go-on: called and answered, passes", run(), 0, "PASS answered")
-    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, over=(), again=False), 1, "FAIL called: the line is not called")
+    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, again=False), 1, "FAIL called: the line is not called")
     expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
     expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
-    expect("cut-then-go-on: not told as over its words waits for contract 0.184", run(over=()), 0, "WARN told-as-over-its-words")
+    expect("cut-then-go-on: the talk not told that he spoke over its words fails", run(told=False), 1, "FAIL told-as-over-its-words")
     expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
     expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
 
@@ -2054,11 +2059,11 @@ def giver_test():
     r = giver_scene()
     r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
     expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
-    expect("all-through-act: a move done with no turn is named", run(r), 1, "WARN all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
+    expect("all-through-act: a move done with no turn is named", run(r), 1, "FAIL all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
     r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
-    expect("all-through-act: a skill that lights the lamp by itself is named, and `pai-act` isn't", run(r), 0,
+    expect("all-through-act: a skill that lights the lamp by itself is named, and `pai-act` isn't", run(r), 1,
            "round `pai-act`: skills on `light/request` 1 (contract")
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
@@ -2830,6 +2835,8 @@ def stand_scene(asked="folded, 0%", low=0, whose=", because a person asked you t
     pose = lambda at, stand, share=None: r.add(at, "body/posture", {"stand": stand, "share": (0 if stand == "folded" else 100) if share is None else share})
     pose(19.0, "standing", 66)
     end = lambda at, ask, what, how, why: r.add(at, "robot/outcome", {"ask": ask, "cause": why, "who": "body", "what": what, "outcome": how, "at_us": int(at * S)})
+    for at, ident, who in ((20.5, "d-1-a1", "talk"), (55.5, "s3-0", "thought")):
+        r.add(at, "act/turns", {"id": ident, "turn": "given", "kind": "body", "from": who})
     end(27.0, "d-1-a1", "move.fold", "did", "d-1")
     for at in (28.0, 40.0, 54.0):
         pose(at, "rising" if raised and at == 40.0 else "standing" if low else "folded", 70 if raised and at == 40.0 else low)

@@ -504,17 +504,17 @@ ASK_ENDS_US = 5_000_000
 
 def asks_ended(messages, speed=1.0):
     """Each ask on `act/request`, the first message of each id, with its `robot/outcome`s and its last turn on `act/turns`;
-    those of the recording's last moments left out, a feeling (contract 0.175), which plays nothing and has no end, and a
+    those of the recording's last moments left out (by receipt: the scene's clock leaps as the scene ends), a note, which no part plays, a feeling (contract 0.175), which plays nothing and has no end, and a
     feeling's light, whose end is told to nobody (`docs/act.md`)."""
     ends, turns, asks = {}, {}, {}
     for m in on(messages, "robot/outcome"):
         ends.setdefault(m.payload.get("ask"), []).append(m)
     for m in on(messages, "act/turns"):
         turns[m.payload.get("id")] = m
-    last = messages[-1].at_us if messages else 0
+    last = messages[-1].recv_us if messages else 0
     for m in on(messages, "act/request"):
-        feels = act_kind(m) == "feel" or act_kind(m) == "light" and m.payload.get("cause") == "feeling"
-        if m.at_us <= last - ASK_ENDS_US * speed and not feels:
+        feels = act_kind(m) in ("feel", "note") or act_kind(m) == "light" and m.payload.get("cause") == "feeling"
+        if m.recv_us <= last - ASK_ENDS_US * speed and not feels:
             asks.setdefault(m.payload.get("id"), m)
     return [(m, ends.get(i, []), turns.get(i)) for i, m in asks.items()]
 
@@ -774,8 +774,7 @@ def common(messages, report, speed=1.0):
         if free:
             report.say("WARN", "one-turn-giver", f"{len(free)} of {len(acts_done(messages))} acts done with no turn from `pai-act`: {acts_by_actor(free)}")
         ways = round_pai_act(messages)
-        # A failure once 0.194 is built: until then some callers have their own way still.
-        report.say("WARN" if ways else "PASS", "all-through-act", f"the body or the light was asked round `pai-act`: {'; '.join(ways)} (contract 0.194)" if ways
+        report.check(not ways, "all-through-act", f"the body or the light was asked round `pai-act`: {'; '.join(ways)} (contract 0.194)" if ways
                    else "every act of the body and the light was asked of `pai-act`")
         asked = asks_ended(messages, speed)
         if any(not ends for _, ends, _ in asked):
@@ -3331,12 +3330,12 @@ def scene_cut_then_go_on(messages, report, args, requests):
     called, took = verdict.payload.get("called") or {}, verdict.at_us - line.at_us
     report.check(called.get("open") is True, "called", f"the line is called: {called.get('why')}" if called.get("open") else "the line is not called")
     report.check(took <= CALLED_WITHIN_US * args.speed, "called-at-once", f"settled {took / 1e6:.1f} s after its words")
-    over = "words" in (verdict.payload.get("over") or [])
-    # That the voice stopped for this very line is on no topic yet as the line begins: contract 0.184 tells it (Brain Loop,
-    # #12831 c8051500858). Until then its absence is said and fails nothing.
-    report.say("PASS" if over else "WARN", "told-as-over-its-words",
-               "the verdict says that the line came over the lamp's words" if over
-               else "the verdict does not say that the line came over the lamp's words: waits for contract 0.184")
+    # The voice was quiet before he began, so the verdict can't say it: the talk is told, by what the voice says of its own cut line.
+    asks = [" ".join(texts(q)) for q in requests or [] if any(t.strip().endswith("go on") for t in texts(q, newest=True))]
+    if report.check(bool(asks), "talk-asked", f"the talk was asked on his line {len(asks)} time(s)"):
+        over = all("you were speaking" in t and "they did not yet hear" in t for t in asks)
+        report.check(over, "told-as-over-its-words", "the talk is told that he spoke as it was speaking, and what he hadn't yet heard" if over
+                     else "the talk isn't told that he spoke over its words, with what he hadn't yet heard")
     after = [m for m in on(messages, "voice/said") if m.at_us > line.at_us]
     report.check(bool(after), "answered", f"the lamp speaks again {(after[0].at_us - line.at_us) / 1e6:.1f} s after his words" if after
                  else "the lamp says nothing more: he waits in silence")
