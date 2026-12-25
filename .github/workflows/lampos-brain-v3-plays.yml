@@ -61,7 +61,7 @@ jobs:
         run: |
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
-          mkdir -m 700 -p /tmp/lamp
+          mkdir -m 700 -p "$HOME/.p"
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
@@ -78,7 +78,7 @@ jobs:
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", "/tmp/lamp", "--no-build"])
+                              "--root", os.path.expanduser("~/.p"), "--no-build"])
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -87,12 +87,12 @@ jobs:
         with:
           name: plays-${{ matrix.machine }}
           path: |
-            /tmp/lamp/**/check.log
-            /tmp/lamp/**/cases.json
-            /tmp/lamp/**/made.scene
-            /tmp/lamp/**/sim.log
-            /tmp/lamp/**/rec.jsonl
-            /tmp/lamp/**/brain/*.asked.jsonl
+            /home/runner/.p/**/check.log
+            /home/runner/.p/**/cases.json
+            /home/runner/.p/**/made.scene
+            /home/runner/.p/**/sim.log
+            /home/runner/.p/**/rec.jsonl
+            /home/runner/.p/**/brain/*.asked.jsonl
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7
