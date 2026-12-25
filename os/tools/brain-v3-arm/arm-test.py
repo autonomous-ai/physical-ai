@@ -61,8 +61,8 @@ class Fixture:
         with open(os.path.join(self.root, folder, name + ".service"), "w") as f:
             f.write(text if text is not None else UNIT % (name, part, name))
 
-    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=()):
-        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop))
+    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=(), own=()):
+        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop), list(own))
 
     def close(self):
         shutil.rmtree(self.dir)
@@ -186,6 +186,9 @@ class Refused(unittest.TestCase):
 
     def test_the_stream_with_the_voice_on_the_lamp(self):
         self.refused("pai-thought needs pai-voice swapped", swap=("pai-world",), new=("pai-thought",))
+
+    def test_the_builds_own_line_for_a_program_that_is_not_swapped(self):
+        self.refused("is not swapped", own=("pai-mind",))
 
     def test_a_program_named_twice(self):
         self.refused("named twice", new=("pai-world",))
@@ -350,6 +353,35 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def test_a_swapped_program_starts_with_the_lamps_line_or_with_the_builds(self):
+        """A swap keeps the lamp's own arguments, so a setting the build changed doesn't reach the lamp.
+        `--own-line` takes the build's for the programs it names, and only for them; `back` and an `on`
+        without it bring the lamp's line again."""
+        for name in ("world", "voice"):
+            unit = UNIT % (name, name, "pai-" + name)
+            self.f.unit(os.path.join("os", "deploy", "product"), "pai-" + name,
+                        unit.replace("/run/pai-bus", "/run/pai-bus --speed 800 --id %H $POSES"))
+
+        def lines():
+            found = {}
+            for name in ("pai-world", "pai-voice"):
+                with open(os.path.join(self.lamp, "run", name + ".service.d", "zz-b-arm.conf")) as f:
+                    found[name] = f.read().splitlines()[-1].split("/bin/")[1]
+            return found
+
+        lamps = {n: n + " --bus-root /run/pai-bus" for n in ("pai-world", "pai-voice")}
+        for own, expected in (((), lamps),
+                              (("pai-world",), dict(lamps, **{"pai-world": lamps["pai-world"] + " --speed 800 --id %H $POSES"})),
+                              ((), lamps)):
+            done = self.run_script("on", own=own)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(lines(), expected)
+            self.assertEqual(self.run_script("check", own=own).returncode, 0)
+        before = os.listdir(os.path.join(self.lamp, "etc"))
+        self.assertEqual(self.run_script("back").returncode, 0)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "etc")), before)
 
     def test_an_added_parts_socket_comes_and_goes_with_it(self):
         """pai-act starts each act by a socket of its own (contract 0.197): its two units go on with

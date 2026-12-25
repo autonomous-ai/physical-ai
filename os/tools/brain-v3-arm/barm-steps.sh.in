@@ -23,6 +23,13 @@ NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 SOCKETS="@SOCKETS@"   # B's own too: each a socket and the unit systemd starts for each of its connections
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench; a swapped program's helpers)
+# The start line of the build's own unit, for the programs in SWAP that arm.py's --own-line named.
+own_line() {
+  case "$1" in
+@OWN@
+  *) return 1;;
+  esac
+}
 HEAR="@HEAR@"   # how the voice has the mind's answers: bus:voice/say
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
 # neither: `on` notes what it found and `check` says it beside the mute now. A person may mute
@@ -151,13 +158,15 @@ SUMS
     done
   done
   for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
-  # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit. The drop-in's
+  # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit, but for those
+  # own_line names: these take the start line of the build's own unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
   # drop-in that sets ExecStart can't win over B's; its own start line is the one read here.
   for b in $SWAP; do
     d=$U/$b.service.d; install -d "$d"
-    # From the unit's own text, so its specifiers (%d) stay as written.
-    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
+    # From the unit's own text, so its specifiers (%d) stay as written, and never from an earlier
+    # build's drop-in, which may hold that build's own line.
+    exec_line=$(own_line "$b" || systemctl cat "$b" | grep '^ExecStart=/' | grep -v "^ExecStart=$BIN/" | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
     printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"

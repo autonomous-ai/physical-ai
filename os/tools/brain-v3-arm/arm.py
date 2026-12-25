@@ -142,8 +142,19 @@ def unit_text(root, name, program=None):
     return "\n".join(lines).strip("\n")
 
 
-def make(artifact, root, swap, new, tools, stop=()):
+def own_line(root, name):
+    """A swapped program's start line as the build's own unit has it, as a case of the script's own_line."""
+    line = [l for l in unit_text(root, name).split("\n") if l.startswith("ExecStart=%s/" % BIN)][0]
+    if line.endswith("\\"):
+        raise Refused("%s's start line goes on over more than one line" % name)
+    return "  %s) cat <<'UNIT'\n%s\nUNIT\n  ;;" % (name, line)
+
+
+def make(artifact, root, swap, new, tools, stop=(), own=()):
     stop = list(stop)
+    for name in own:
+        if name not in swap:
+            raise Refused("%s is not swapped, so it has no start line to choose" % name)
     for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
                       ("pai-thought", "the voice on the lamp may not say hearing/line")):
         if part in new and "pai-voice" not in swap:
@@ -178,6 +189,7 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@TOOLS@": " ".join(tools),
         "@SOCKETS@": " ".join(sockets),
         "@HEAR@": HEAR,
+        "@OWN@": "\n".join(own_line(root, name) for name in own),
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
     }
@@ -194,12 +206,14 @@ def main(argv):
     p.add_argument("--swap", nargs="*", default=SWAP, help="today's programs run from B's binaries")
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
     p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
+    p.add_argument("--own-line", nargs="*", default=[], metavar="PROGRAM",
+                   help="swapped programs that start with the build's own arguments, not the lamp's")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)
     try:
-        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop)
+        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop, args.own_line)
     except (Refused, OSError) as error:
         print("arm.py: %s" % error, file=sys.stderr)
         return 1
