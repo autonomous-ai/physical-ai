@@ -489,7 +489,7 @@ impl MadeWith {
 }
 
 /// Whether a make is held to what was heard (#7621): with the lamp's
-/// language English ([`crate::language::at_start`]). In another language
+/// language English ([`crate::language::now`]). In another language
 /// the check is skipped, journaled with no one's words, and nothing is
 /// refused.
 fn unrelated_held() -> bool {
@@ -497,7 +497,7 @@ fn unrelated_held() -> bool {
         .with(std::cell::Cell::get)
         // Tests judge only when they say so ([`set_english_here`]): a stub
         // chat has no answer to spare for the judge's call.
-        .unwrap_or_else(|| !cfg!(test) && crate::language::at_start().is_none());
+        .unwrap_or_else(|| !cfg!(test) && crate::language::now().is_none());
     if !english {
         eprintln!(
             "pai-voice: a made skill's words were not held to the heard line: the lamp's \

@@ -65,6 +65,8 @@ struct Line {
 /// The veto, with the second voice's speech to text only.
 pub(super) struct LiteVeto {
     ears: Box<dyn Ears>,
+    /// The language the stream kept ready hears.
+    language: Option<crate::language::Language>,
     held: Option<Line>,
     /// On the ReSpeaker Lite: every line begun with the lamp quiet is held.
     lite: bool,
@@ -78,6 +80,7 @@ impl LiteVeto {
         ears.ready();
         Self {
             ears,
+            language: crate::language::now(),
             held: None,
             lite: true,
             awaited: false,
@@ -88,6 +91,7 @@ impl LiteVeto {
     pub(super) fn while_awaited(ears: Box<dyn Ears>) -> Self {
         Self {
             ears,
+            language: crate::language::now(),
             held: None,
             lite: false,
             awaited: false,
@@ -102,6 +106,7 @@ impl LiteVeto {
         }
         self.awaited = awaited;
         if awaited {
+            self.language = crate::language::now();
             self.ears.ready();
         } else {
             self.ears.rest();
@@ -220,6 +225,13 @@ impl LiteVeto {
     /// go as the room's, or the line back to be admitted now.
     pub(super) fn hold(&mut self, line: u64, accepted: Accepted) -> Option<Accepted> {
         self.another_line();
+        // Another language chosen since: a stream that hears it.
+        let language = crate::language::now();
+        if language != self.language {
+            self.language = language;
+            self.ears.rest();
+            self.ears.ready();
+        }
         for frame in &accepted.audio {
             self.ears.hear(frame.captured_at_us, &frame.samples);
         }

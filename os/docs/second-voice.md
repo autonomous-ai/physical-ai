@@ -224,10 +224,12 @@ Who writes it at onboarding is not built (below).
 The lamp speaks English, Vietnamese, Japanese, Chinese, Korean, French
 (#8381), Danish (#9703) or Spanish (#10520), as the owner chooses (`crates/voice/src/language.rs`). The setting
 is one line, `en`, `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`, in the file `PAI_LANGUAGE_FILE` names; the
-product's unit names `/etc/pai/setup/language`. Each process reads it as
-it starts, so a change takes effect at the voice's next start. Writing it
-from the app (`pai-cloud`, root's change helper) is not built yet: its
-contract is agreed on #4473 and #4474 first.
+product's unit names `/etc/pai/setup/language`. It is read where it is used
+(`language::now`), so a change from the app or asked out loud takes with no
+restart: speech to text, the voice and the fixed lines are the new language's
+from the next line on (`second_provider/in_language.rs`). An answer already
+begun is finished as it began, and a stream kept open for the next line in
+the old language is not used.
 
 **The owner's chosen voice wins over the language's** (#5394,
 `PAI_CHOSEN_VOICE=on`, [chosen-voice.md](chosen-voice.md)): with a voice
@@ -252,7 +254,7 @@ For `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`:
 | English-only gates | #926 (removed in Brain v3 with asking again): a cut-in with no English word was no fragment in any of them; Vietnamese, written in the Latin script, still asked again for a turn heard in another script, while Japanese, Chinese and Korean had no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
 | The lamp's name | heard as English hears it, unchanged, and also as the language's speech to text writes it (#4473: on lamp-52e6 on 30 Oct, with `ja`, "Hey Lamp. 今何時ですか？" came back as 「エイランク、今何時ですか。」 and was not answered). Each clause (split at any punctuation, 、 and 。 too) is read past greetings at its start; the name itself counts opening a clause, a stand-in (also an everyday word) only set off, alone in its clause past any greetings (a greeting alone is not enough: "Ê làm bài tập chưa?", 「エイランクだね。」 are none). `ja`: greetings ヘイ, エイ, a (Latin, 「Aランク。」 on lamp-52e6, #4554; 「Aランクだね。」 is none); name ランプ, らんぷ, not with more katakana or ー right after (「ランプシェード」 is none, 「ランプを消して」 a call); stand-ins ランク, マンプ (「ヘイ、マンプ。」 on lamp-52e6, #4554; 「マンプス」 is none), in any clause: 「今何時ですか。ランク。」 is a call. Also 前, only as the line's whole first token with no greeting, followed by punctuation, a space or the line's end (「前、今何時？」, 「前。ちょっと…」, 「前 今夜は…」 on lamp-52e6, #4866): 前 is a common word (「前に言ったけど」, 「前回」, 「この前の話」, 「駅の前で」, a bare 「前。」 as "forward." later in a line), so 前 joined to the next character, past a filler (「はい、前。」) or past the first clause is none. Seen on lamp-52e6 but missed on purpose: 「前のプレゼントを…」 (the call merged into a word) and 「はい、前。…」, taken over answering room talk that opens with 前の. `zh`: greetings 嘿, 嗨; name 兰普, 蓝普, "Lamp" with no space after a greeting, and anything after it ("兰普现在几点" is a call). `ko`: greeting 헤이; name 램프, 렘프, "야" attached ("렘프야"); with a subject or object particle (가, 를, 이, 은, 는, 의, 도) it is talk about the lamp ("램프가 고장났어." is none). `vi`: greetings hey, hây, hê, ê, này; stand-ins lam, lăm, làm, lắm, lem, whole words, and everyday one-word replies, so only in the line's first clause, greeted ("Hây lăm, …", "Hây lăm.") or with more clauses after ("Làm, mấy giờ rồi?"); a bare one, greeted in a clause of its own or not ("Làm!", "Lắm.", "Này, làm.", "Nhiều không? Lắm."), is no call and never the name alone. Every language also takes "hey". The sound inside a word is no call (「クランクを回す」, 「캠프」). It reaches the wake and address checks (`called`, `called_by_name_on`, `called_by_real_name`, which takes the name and not a stand-in), `begins_with_the_name` (greeted or set off), `only_the_name`, and onboarding how_you_sound's call by text (`second_provider::name_alone`). The key term stays "Lamp" in every language | `attention::calls_as_written`, `attention::only_the_name_as_written` |
 | The first route (Live) | stays English: only the `second` worker is given `PAI_LANGUAGE_FILE` | `process::second_route_worker_environment` |
-| The change said | at start, a language other than the one recorded in `/var/lib/pai/voice/language-said` (absent is English) is said once in its own words through the say service (skill `language`, priority 8, 10 minutes to begin), and recorded only once spoken; an English lamp never changed owes nothing | `language::announce` |
+| The change said | at start, and as setup says a change on the bus (`setup/language`), a language other than the one recorded in `/var/lib/pai/voice/language-said` (absent is English) is said once in its own words through the say service (skill `language`, priority 8, 10 minutes to begin), and recorded only once spoken; an English lamp never changed owes nothing | `language::announce`, `language::announce_changes` |
 
 The speech cache's key (`say/tts_cache.rs`) holds the voice, model and
 language, so a new language renders its lines again.
@@ -322,7 +324,7 @@ Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
 `notices::loading_tests::the_owners_language_adds_no_notice_kind_and_keys_the_product_words`,
 `sleep_asked::tests::the_model_is_told_the_line_in_the_owners_language`,
 `a_stop_that_ends_a_run_is_answered_in_the_owners_language`. The route reads the
-language once, at start, into one field (`Shared::fixed`), which a test sets
+language at each line (`Shared::language`); a test gives its own
 (`Engine::in_language`).
 Not heard yet: no line has been rendered or listened to on a lamp, and the
 words want a native speaker's check.

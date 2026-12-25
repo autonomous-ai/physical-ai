@@ -3855,7 +3855,7 @@ async fn the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck() 
     let mut engine = built.ending_spoken_stops(true);
     engine.render_lines();
     tokio::time::timeout(Duration::from_secs(2), async {
-        while engine.shared.fixed_clips.kept(line).is_none() {
+        while engine.shared.fixed_kept(line).is_none() {
             tokio::task::yield_now().await;
         }
     })

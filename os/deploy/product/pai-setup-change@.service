@@ -2,8 +2,8 @@
 # pai-cloud on pai-setup-change.socket, as standard input and output. It writes with setup's own
 # writers, answers, and after a zone change restarts pai-schedule once the lamp is quiet (45 s,
 # an update's rule) and no update is at work (holding lamp-update's lock), waiting at most 30 minutes;
-# after a new language (#4473) restarts pai-voice once it rests between turns (5 s, at most 45 s),
-# holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts
+# after new character words (#5394) restarts pai-voice once it rests between turns (5 s, at most 45 s),
+# holding the same lock; a new language or voice restarts nothing, pai-voice takes it at the next line. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts
 # follow them on consent/state, said by pai-voice (#11414). The app's restart and shutdown too (#2193, #3697):
 # answered first, then pai.target restarted (this instance is not part of it) or pai-setup
 # shutdown started.

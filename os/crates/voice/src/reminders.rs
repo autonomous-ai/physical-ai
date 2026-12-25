@@ -152,10 +152,7 @@ pub(crate) fn when_not_heard(name: &str, request: u64, heard: bool) -> Option<se
         "set_reminder" | pai_schedule::tools::MOVE => "What time?",
         _ => return None,
     };
-    if !asks_how_long()
-        || crate::messages::is_text(request)
-        || crate::language::at_start().is_some()
-    {
+    if !asks_how_long() || crate::messages::is_text(request) || crate::language::now().is_some() {
         return None;
     }
     let words = crate::stop_scope::heard_words(request, heard)?;

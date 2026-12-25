@@ -5220,12 +5220,14 @@ fn conversation_with_gate_inner(
     let sleep_line_on = controls.as_ref().is_some_and(HandControls::sleep_line);
     let sleep_line_cache = if sleep_breath.is_some() && sleep_line_on {
         #[cfg(test)]
-        let cache = TEST_SPEECH_CACHE.with(|cache| cache.borrow_mut().take());
+        let store = TEST_SPEECH_CACHE
+            .with(|cache| cache.borrow_mut().take())
+            .into();
         #[cfg(not(test))]
-        let cache = crate::say::tts_cache::from_environment();
-        cache
+        let store = crate::say::tts_cache::Store::Lamps;
+        store
     } else {
-        None
+        crate::say::tts_cache::Store::Off
     };
     let mut sighed_for: Option<u64> = None;
     // A replug ended a sleep at this start (#9036): the first conversation
@@ -5396,8 +5398,10 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     if let Some(says) = says.as_ref() {
         crate::body_ask::start_from_environment(says.own_asks());
-        // A language changed since the last start, said once (#4473).
+        // A language changed since the last start, or while the voice runs,
+        // said once (#4473).
         crate::language::announce(says.own_asks());
+        crate::language::announce_changes(says.own_asks());
     }
     // A skill typed in the app is answered by
     // a socket bound once at the voice's start, before the privacy wait
@@ -6120,7 +6124,7 @@ fn conversation_with_gate_inner(
             // In the quiet hours, or with the line not kept yet, the breath
             // plays in its place, as for a hand's hold (#6028), and the sleep
             // is owed to it all the same.
-            let line = sleep_line_now(sleep_line_cache.as_ref(), "the button's hold")
+            let line = sleep_line_now(sleep_line_cache.now().as_ref(), "the button's hold")
                 .map(|(line, words)| (sleep_sound(line, Some(words)), "button_sleep_line"))
                 .or_else(|| {
                     sleep_breath
@@ -7111,7 +7115,7 @@ fn conversation_with_gate_inner(
                     made_run_now(request, &skill, trace)?;
                     // Its name said about 1 s on, unless it speaks first
                     // (#8475); in English only.
-                    if crate::made_run::names_runs_in(crate::language::at_start()) {
+                    if crate::made_run::names_runs_in(crate::language::now()) {
                         run_name_line = Some(crate::made_run::NameLine::after_ran(
                             &skill,
                             ran_at,
@@ -7129,8 +7133,7 @@ fn conversation_with_gate_inner(
                     // place of the model's own words. The model's turn is
                     // cut as the shutdown's last words cut it, and the sleep
                     // is owed as a hold's is, until that cue has played.
-                    let line = sleep_line_cache
-                        .as_ref()
+                    let line = sleep_line_cache.now()
                         .filter(|_| {
                             reply
                                 .as_ref()
@@ -10434,7 +10437,7 @@ fn conversation_with_gate_inner(
                 // The recorded line in the breath's place (#3748), but not in
                 // the quiet hours, where the breath and the asleep face alone
                 // show it (#6028).
-                let sleep_line = sleep_line_now(sleep_line_cache.as_ref(), "a hand's hold");
+                let sleep_line = sleep_line_now(sleep_line_cache.now().as_ref(), "a hand's hold");
                 let (cue, basis) = match sleep_line {
                     Some((line, words)) => {
                         eprintln!(
@@ -10639,7 +10642,7 @@ fn conversation_with_gate_inner(
                     owner,
                     reply,
                     &mut provider_queue,
-                    &crate::photo_faces::turn(&name, crate::language::at_start()),
+                    &crate::photo_faces::turn(&name, crate::language::now()),
                     "photo_face_ask",
                     provider_session,
                     rig.playout_start,
