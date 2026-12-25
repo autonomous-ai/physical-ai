@@ -222,7 +222,7 @@ own time says, asked with every message (one `fstat` on the handle held): a
 subscriber that has bound is sent the very next message. Until 25 Dec it waited
 for the next 200 ms look, so a part that had just started was never given an
 `act/request` or a `controls/touch` said in between, and an event is kept
-nowhere (3 of 1,645 in two plays of the virtual lamp). Where nobody has ever
+nowhere (8 of 6,006 in five plays of the virtual lamp). Where nobody has ever
 subscribed there is no `subs/` to ask: an event's publisher asks the topic's
 own folder, where the first subscriber makes it, and a `latest` value waits for
 the 200 ms look, since whoever comes finds it in its file.
