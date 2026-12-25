@@ -41,9 +41,9 @@ HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
-           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-tools",
+           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -3473,12 +3473,30 @@ def scene_skill_start_stop(messages, report, args, requests):
                      f"the agent's work ended {ends[0].payload.get('outcome')}, {after:.1f} s after his stop")
 
 
+def told_under_way(messages, report, args):
+    """Every step the stream sends after it asked for the skill and before that work ends is told of it by the words it asked with, so that
+    it needn't ask again to know."""
+    asks = [m for m in on(messages, "tasks/request") if m.payload.get("skill") == STARTED_SKILL]
+    if not asks:
+        return
+    over = next((m.at_us for m in on(messages, "tasks/progress") if any(w.get("ask") == asks[0].payload.get("id") and w.get("status") != "started"
+                                                                          for w in m.payload.get("tasks") or [])), messages[-1].at_us)
+    steps = [s for s in args.thought_requests or [] if asks[0].at_us < s["scene_us"] < over]
+    words = f"under way: {asks[0].payload.get('words')} ({STARTED_SKILL}, your own idea".lower()
+    blind = [s for s in steps if words not in " ".join(texts(s, newest=True))]
+    report.check(bool(steps) and not blind, "told-under-way", "no step was sent while its skill was under way" if not steps
+                 else f"{len(blind)} of {len(steps)} steps sent while its skill was under way aren't told of it" if blind
+                 else f"all {len(steps)} steps sent while its skill was under way are told of it")
+
+
 def own_skill(messages, report, args):
     """The thinking started a skill with nobody asking (contract 0.217): its opening names it, its ask names no line, and `pai-tasks` tells
     the work with no line for its cause, so its moves are the lamp's own. Each move as `skill_moves` gives it."""
-    told = [r for r in args.thought_requests or [] if any(STARTED_SKILL in str(m.get("content")) for m in (r.get("body") or {}).get("messages") or [])]
-    report.check(bool(told), "skill-told", f"the thinking was told of {STARTED_SKILL}" if told else f"the thinking was never told of {STARTED_SKILL}")
     asks = [m for m in on(messages, "tasks/request") if m.payload.get("skill") == STARTED_SKILL]
+    first = min((m.at_us for m in asks), default=messages[-1].at_us)
+    told = [r for r in args.thought_requests or [] if r["scene_us"] <= first
+            and any(STARTED_SKILL in str(m.get("content")) for m in (r.get("body") or {}).get("messages") or [])]
+    report.check(bool(told), "skill-told", f"the thinking was told of {STARTED_SKILL}" if told else f"the thinking was never told of {STARTED_SKILL}")
     if not need(report, asks, "skill-asked", f"a `tasks/request` for {STARTED_SKILL}"):
         return []
     whose = [(m.payload.get("from"), m.payload.get("cause")) for m in asks]
@@ -3489,6 +3507,7 @@ def own_skill(messages, report, args):
     causes = {w.get("cause") for m in works for w in m.payload["tasks"] if w.get("skill") == STARTED_SKILL}
     report.check(causes == {None}, "nobody-asked", "the work is told with no line for its cause" if causes == {None} else f"the work is told as asked for in {sorted(map(str, causes))}")
     begun_once(messages, report)
+    told_under_way(messages, report, args)
     ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask")).startswith("skill-moves-")]
     given = {m.payload.get("id"): m.at_us for m in on(messages, "act/turns") if m.payload.get("turn") == "given"}
     if not need(report, ends, "moves-asked", "a move of the script's that ended"):
@@ -3504,6 +3523,25 @@ def scene_thought_skill(messages, report, args, requests):
     if made:
         did = tuple(name for _, _, name, how in made if how == "did")
         report.check(did == SKILL_MOVES and len(made) == len(did), "danced-whole", f"what came of them: {', '.join(f'{name} {how}' for _, _, name, how in made)}")
+
+
+ALREADY = "already_under_way"
+
+
+def scene_thought_skill_twice(messages, report, args, requests):
+    """The same skill asked for again in the same words while it is under way is one work."""
+    asks = [m.payload for m in on(messages, "tasks/request") if m.payload.get("skill") == STARTED_SKILL]
+    same = len(asks) > 1 and len({ask.get("words") for ask in asks}) == 1
+    report.check(same, "asked-again", f"asked {len(asks)} times, in the same words" if same else f"the script's second ask never came, or in other words: {len(asks)}")
+    works = {w.get("id") for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or [] if w.get("skill") == STARTED_SKILL}
+    report.check(len(works) == 1, "one-work", f"works begun: {len(works)}")
+    end = next((m for m in on(messages, "robot/outcome") if len(asks) > 1 and m.payload.get("ask") == asks[1].get("id")), None)
+    how = (end.payload.get("outcome"), end.payload.get("why")) if end else None
+    report.check(how == ("dropped", ALREADY), "second-ask-ends", f"it ended {how}" if end else "it never ended")
+    after = [s for s in args.thought_requests or [] if end and s["scene_us"] >= end.at_us][:2]   # one may go out in the instant it ends
+    told = any(f"dropped, {ALREADY.replace('_', ' ')}" in text for s in after for text in texts(s, newest=True))
+    report.check(told, "told-already", "the step after it is told that it is under way already" if told else "no later step" if not after else "the steps after it aren't told why its ask ended")
+    told_under_way(messages, report, args)
 
 
 def scene_thought_skill_asked(messages, report, args, requests):
@@ -4456,6 +4494,27 @@ def asked_not_said(messages, steps):
     return sent, blind, half
 
 
+def scene_seam_wish_left(messages, report, args, requests):
+    """They ask the lamp something and the talk answers. The thinking wanted to answer that line too: its talk is asked of nobody, and its
+    next step is told its own words with why they weren't said. A later step still reads it, in what came before: told for one step alone,
+    the wish came back in the step after, 7 of 30, and 0 of 30 where it stayed (core-loop-m2, #12964 8067988522)."""
+    line, wish = "what day is it", "tell them which day it is"
+    steps = sorted((r for r in args.thought_requests or [] if r.get("scene_us")), key=lambda r: r["scene_us"])
+    judged = next((i for i, r in enumerate(steps) if line in " ".join(texts(r, newest=True)) and "just now, somebody said" not in " ".join(texts(r))), None)
+    after = steps[judged + 1:] if judged is not None else []
+    if not report.check(len(after) > 1, "case-heard", f"{len(after)} step(s) after the one that had the line" if judged is not None else "no step had the line"):
+        return
+    said = [m for m in on(messages, "voice/line") if "friday" in (m.payload.get("text") or "").lower()]
+    report.check(len(said) == 1, "answered-once", f"the day was said {len(said)} time(s)")
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "talk" and m.payload.get("from") == "thought"]
+    report.check(not asks, "left-to-the-talk", f"the thinking asked for {len(asks)} talk(s) of its own" if asks else "the thinking's own talk is asked of nobody")
+    why = re.compile(re.escape(wish) + r"\"? \(not said, ")
+    told = [any(why.search(text) for text in texts(r, newest=n == 0)) for n, r in enumerate(after)]
+    report.check(told[0], "told-why", "the next step is told its wish and why it wasn't said" if told[0] else "the next step isn't told why its wish wasn't said")
+    gone = told[1:].count(False)
+    report.check(not gone, "stays-told", f"{gone} of {len(told) - 1} later steps read nothing of it" if gone else "every later step still reads it")
+
+
 def scene_seam_same_ask(messages, report, args, requests):
     """The stream asks the same talk at each step. Once its question is said, each step is told its words, how long ago, and
     that nobody has answered. How many times it is said is told as a count: which part should end it isn't settled yet."""
@@ -4483,7 +4542,6 @@ def scene_seam_same_ask(messages, report, args, requests):
     report.check(not silent, "told-unanswered", f"{len(silent)} of {len(steps_after)} steps aren't told that nobody has answered"
                  if silent else "each is told that nobody has answered yet")
     sent, blind, half = asked_not_said(messages, args.thought_requests or [])
-    # A failure once the stream is told of its own ask (Quiet 2, #12831 8066288465, 2).
     if sent:
         report.check(not blind and not half, "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
                    f" and {half} only that something waits to be said" if blind or half else f"all {sent} steps sent between its ask and the words are told that it asked")
