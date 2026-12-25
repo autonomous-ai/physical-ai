@@ -10,6 +10,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
+/// How work stands that was handed over while nobody can tell whether it began.
+pub(crate) const UNSURE: &str =
+    "handed over, but nobody can tell whether it began: it may be going on there or not";
+
 /// The work as `world` has it; none while nobody knows.
 pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
     Deserialize::deserialize(&world["self"]["tasks"]).ok()
@@ -55,6 +59,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
         (WorkStatus::Started, None) => "under way",
         (WorkStatus::Done, _) => "done",
         (WorkStatus::Failed, _) => "failed",
+        (WorkStatus::Unsure, _) => UNSURE,
         (WorkStatus::Stopped, _) => "stopped, as somebody asked",
     };
     let note = note.or_else(|| quoted(&work.why));
@@ -114,8 +119,11 @@ mod tests {
         let mut work = work().remove(1);
         work.status = WorkStatus::Failed;
         work.why = Some("folder_missing".to_owned());
-        let said = told(&[work], To::Room, 12 * MIN_US);
+        let said = told(&[work.clone()], To::Room, 12 * MIN_US);
         assert!(said.ends_with(": failed: \"folder_missing\""), "{said}");
+        (work.status, work.why) = (WorkStatus::Unsure, None);
+        let said = told(&[work], To::Room, 12 * MIN_US);
+        assert!(said.ends_with("may be going on there or not"), "{said}");
     }
 
     /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.

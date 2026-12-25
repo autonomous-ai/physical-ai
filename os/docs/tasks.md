@@ -10949,7 +10949,7 @@ refuses a skill that lists `tasks/step`. Not tried on a lamp.
 With `pai-tasks serve --progress` (on in the product unit), pai-tasks keeps
 on the bus the work started since the lamp's start, open or ended
 (`TasksProgress`, contract 0.184). For each: its number (`id`), how it stands
-(`status`: `started`, `done`, `failed` or `stopped`; `waits_for: person`
+(`status`: `started`, `done`, `failed`, `unsure` or `stopped`; `waits_for: person`
 while it has asked something), `line_us`, `cause`, `person`, `goal` and
 `note`.
 
@@ -10964,7 +10964,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   is in `tasks/read`.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
-  `engine_not_signed_in`, `start_unsure`.
+  `engine_not_signed_in`.
+- **`unsure`** (contract 0.281) is work that was handed over while nobody can tell whether it began (`start_unsure`):
+  it may be going on there, so it is never told as failed.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the
   work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before

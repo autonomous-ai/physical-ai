@@ -368,6 +368,8 @@ pub enum WorkStatus {
     Started,
     Done,
     Failed,
+    /// It was handed over, and nobody can tell whether it began: it may be going on there.
+    Unsure,
     Stopped,
 }
 
