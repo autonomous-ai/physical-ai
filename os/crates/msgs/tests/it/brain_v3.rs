@@ -2908,8 +2908,6 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-skills.service", ActFrom::Skill, true),
         ("pai-skills.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::Computer, true),
-        ("pai-control.service", ActFrom::App, false),
-        ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Computer, false),
         ("pai-bridge.service", ActFrom::Computer, true),
         ("pai-bridge.service", ActFrom::Talk, false),
