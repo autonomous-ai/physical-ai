@@ -3919,8 +3919,12 @@ async fn spoken(
                         if let Some(began_us) = crate::asker_gone::last_name() {
                             asker.voice.called(began_us);
                         }
-                        // Somebody calls the lamp in it: it is theirs from here.
-                        if marks.others_go_on && asker.voice.is_called() {
+                        // Somebody calls the lamp in it: it is theirs from here, until
+                        // they have finished and the other voice's again.
+                        if marks.others_go_on
+                            && asker.voice.is_called()
+                            && asker.finished.is_none()
+                        {
                             let _ = shared.others_line.compare_exchange(
                                 request,
                                 0,
