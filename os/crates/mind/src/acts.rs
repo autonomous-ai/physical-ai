@@ -191,7 +191,14 @@ pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
-    [FORGET, SET_SETTING, REMEMBER_FACE, FORGET_FACE].contains(&name)
+    [
+        FORGET,
+        SET_SETTING,
+        REMEMBER_FACE,
+        FORGET_FACE,
+        crate::tasks::START_SKILL,
+    ]
+    .contains(&name)
 }
 /// The words of a reminder that is due, and that it was said (`crate::owed`).
 pub const SCHEDULE_CALL: Service = Service {
@@ -320,7 +327,10 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 || matches!(name, crate::search::NAME | crate::status::NAME)
                 || matches!(
                     name,
-                    crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK | crate::tasks::STOP_TASK
+                    crate::tasks::START_TASK
+                        | crate::tasks::START_SKILL
+                        | crate::tasks::CONFIRM_TASK
+                        | crate::tasks::STOP_TASK
                 )
                 || name == ACT
                 || taken.iter().any(|other| other["function"]["name"] == name);

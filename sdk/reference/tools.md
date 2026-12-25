@@ -170,7 +170,7 @@ Done by `pai-tasks`.
 
 For talk:
 
-Hand over a skill, or longer work.
+Hand over a skill, or longer work: research, writing, code.
 
 - `about` (may be left out): integer. The number of work under way that their words are about: "make it shorter".
 - `offer` (may be left out): string. The offer they said yes to, alone.
@@ -181,7 +181,7 @@ Hand over a skill, or longer work.
 
 For thinking:
 
-Hand over a skill, or longer work.
+Hand over a skill, or longer work: research, writing, code.
 
 - `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
 - `skill` (may be left out): string. A skill's name, from the list.

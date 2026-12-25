@@ -1328,6 +1328,7 @@ impl Act {
             }
             if let Some(task) = replied.task {
                 self.turns.work_started(&id, task);
+                self.end_stopped_works(now_us);
             }
             if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.
@@ -1387,13 +1388,36 @@ impl Act {
         // the app's, a computer's and the mood's are other askers' claims, and
         // a stop leaves them (Peter-actor's 18:56 on #12464).
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
+        for light in &over {
+            self.turns.stop_work_of(&light.ask);
+        }
         self.give_back(&stop.id, over);
         if let Some(playing) = self.playing.take() {
             if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
             } else {
+                self.turns.stop_work_of(&playing.request.id);
                 self.act_over(playing, Went::Cut, "stopped", now_us);
             }
+        }
+        self.end_stopped_works(now_us);
+    }
+
+    /// The works a person's stop ended are ended in their agents too: refused act by act, an agent
+    /// went on for 8 to 13 s and told its work as done.
+    fn end_stopped_works(&mut self, now_us: u64) {
+        for task in self.turns.stopped_works() {
+            self.parts.send(turns::Ask::Task {
+                id: format!("stop-{task}-{now_us}"),
+                line: self.stopped.clone(),
+                work: String::new(),
+                start: None,
+                skill: None,
+                on: None,
+                stop: Some(turns::Which::Task(task)),
+                person: None,
+                priority: Priority::Person,
+            });
         }
     }
 
@@ -1811,12 +1835,16 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             };
             let work = match &ask {
                 turns::Ask::Task {
-                    line, start, stop, ..
+                    line,
+                    start,
+                    skill,
+                    stop,
+                    ..
                 } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start, stop) {
+                    what: match (start.as_ref().or(skill.as_ref()), stop) {
                         (_, Some(_)) => "stop",
                         (Some(_), None) => "run",
                         (None, None) => "prepare",
@@ -2093,6 +2121,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             work,
             start,
+            skill,
             stop,
             person,
             on,
@@ -2111,29 +2140,33 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
-            match start {
-                None => match tasks.offer(&asked, &work) {
-                    // Nothing started: the asker still has to ask the person.
-                    Ok(target) => Replied {
-                        result: Some(json!({"prepared": true, "target": target})),
-                        ends: Some(Went::Did),
-                        ..Replied::taken()
-                    },
-                    Err(why) => Replied {
-                        ends: Some(Went::Dropped),
-                        ..Replied::refused(&why)
-                    },
+            let started = match (skill, start) {
+                (Some(skill), _) => tasks.skill(&asked, &skill, &work),
+                (None, Some(of)) => tasks.start(&asked, &of),
+                (None, None) => {
+                    return match tasks.offer(&asked, &work) {
+                        // Nothing started: the asker still has to ask the person.
+                        Ok(target) => Replied {
+                            result: Some(json!({"prepared": true, "target": target})),
+                            ends: Some(Went::Did),
+                            ..Replied::taken()
+                        },
+                        Err(why) => Replied {
+                            ends: Some(Went::Dropped),
+                            ..Replied::refused(&why)
+                        },
+                    };
+                }
+            };
+            match started {
+                Ok(task) => Replied {
+                    task: Some(task),
+                    ..Replied::taken()
                 },
-                Some(of) => match tasks.start(&asked, &of) {
-                    Ok(task) => Replied {
-                        task: Some(task),
-                        ..Replied::taken()
-                    },
-                    Err(not) => Replied {
-                        ends: (!not.sent).then_some(Went::Dropped),
-                        result: Some(json!({"waits": not.waits})),
-                        ..Replied::refused(&not.why)
-                    },
+                Err(not) => Replied {
+                    ends: (!not.sent).then_some(Went::Dropped),
+                    result: Some(json!({"waits": not.waits})),
+                    ..Replied::refused(&not.why)
                 },
             }
         }

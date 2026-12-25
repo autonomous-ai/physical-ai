@@ -301,7 +301,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "start_task",
-        line: |_| "Hand over a skill, or longer work.",
+        line: |_| "Hand over a skill, or longer work: research, writing, code.",
         parts: &["pai-tasks"],
         answers: ToolAnswers::Begins,
         callers: MINDS,

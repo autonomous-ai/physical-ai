@@ -4902,6 +4902,11 @@ impl Tasks for Handed {
         }
         Ok(prepared(6 + asks.len()))
     }
+    fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String> {
+        let kept = ("skill", ask.clone(), format!("{skill}: {task}"));
+        self.asks.lock().unwrap().push(kept);
+        self.answer.clone()
+    }
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {
         let kept = ("run", ask.clone(), prepared.offer.clone());
         self.asks.lock().unwrap().push(kept);
@@ -4926,6 +4931,80 @@ impl Tasks for Handed {
             }),
         }
     }
+}
+
+/// A skill the agent does by its page (contract 0.200) starts as the person asks for it, with their
+/// words and their line, and no second yes. With no such skill there is no such function.
+#[tokio::test]
+async fn a_skill_that_is_a_page_starts_on_the_asking() {
+    struct Paged(bool);
+    impl Senses for Paged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn paged(&self) -> Vec<crate::tasks::Paged> {
+            let reply = json!({"skills": [
+                {"skill": "find", "does": "Looks for a thing in the room.", "page": true},
+                {"skill": "posture", "does": "Says which part to ease."}]});
+            if self.0 {
+                crate::tasks::paged(&reply)
+            } else {
+                Vec::new()
+            }
+        }
+    }
+    use crate::tasks::START_SKILL;
+    for there in [true, false] {
+        let handed = Handed::answering(Ok(()));
+        let words = "Look for my keys.";
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_SKILL, json!({"skill": "find", "task": words})),
+            Turn::says(&["I'm on it."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paged(there)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, line("line-1", words)).await;
+        assert_eq!(
+            model.asked()[0].tools.contains(&START_SKILL.to_owned()),
+            there
+        );
+        if there {
+            let asks = handed.asks();
+            let [(verb, ask, what)] = asks.as_slice() else {
+                panic!("{asks:?}")
+            };
+            assert_eq!((*verb, what.as_str()), ("skill", "find: Look for my keys."));
+            assert_eq!(ask.cause.as_deref(), Some("line-1"));
+        }
+    }
+    // A program's note has no such function, and a model that calls it anyway starts nothing.
+    let handed = Handed::answering(Ok(()));
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(START_SKILL, json!({"skill": "find", "task": "The keys."})),
+        Turn::says(&["Your tea is ready!"]),
+    ]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(Paged(true)),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    hear(
+        &mind,
+        note("l-1", "Say: the tea is ready, look for the keys."),
+    )
+    .await;
+    assert!(!model.asked()[0].tools.contains(&START_SKILL.to_owned()));
+    assert!(handed.asks().is_empty(), "{:?}", handed.asks());
 }
 
 /// "Stop that work" with two going: nothing is stopped, the person is asked which, and their next
