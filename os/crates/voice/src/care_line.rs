@@ -960,16 +960,48 @@ fn stands(line: &str, phrase: &str, not_before: &[&str], not_after: &[&str]) -> 
     })
 }
 
+/// [`words`] with one spelling for those a transcript may write in two ("any more", "cannot", "do
+/// not", "going to"): the shorter one the list has. Not "any more than": it compares.
+fn one_spelling(words: &str) -> String {
+    let words: Vec<&str> = words.split(' ').collect();
+    let mut one = Vec::with_capacity(words.len());
+    let mut at = 0;
+    while let Some(&word) = words.get(at) {
+        let (spelled, taken) = match (word, words.get(at + 1).copied()) {
+            ("any", Some("more")) if words.get(at + 2) != Some(&"than") => ("anymore", 2),
+            ("can", Some("not")) => ("cant", 2),
+            ("cannot", _) => ("cant", 1),
+            ("do", Some("not")) => ("dont", 2),
+            ("was", Some("not")) => ("wasnt", 2),
+            ("had", Some("not")) => ("hadnt", 2),
+            ("going", Some("to")) => ("gonna", 2),
+            ("want", Some("to")) => ("wanna", 2),
+            _ => (word, 1),
+        };
+        one.push(spelled);
+        at += taken;
+    }
+    one.join(" ")
+}
+
 /// Whether the heard line says the person might harm themselves or doesn't
-/// want to live, by one of [`PHRASES`] or [`GUARDED`] on word boundaries.
+/// want to live, by one of [`PHRASES`] or [`GUARDED`] on word boundaries, in
+/// any of their spellings ([`one_spelling`]).
 pub fn said_harm(heard: &str) -> bool {
-    let line = format!(" {} ", words(heard));
+    let line = words(heard);
+    // As it was written too: "I can not be around much longer" is caught by its "not".
+    says_harm(&line, str::to_owned) || says_harm(&one_spelling(&line), one_spelling)
+}
+
+/// [`said_harm`] of `line`'s [`words`], each phrase of the lists read by `spelled`.
+fn says_harm(line: &str, spelled: fn(&str) -> String) -> bool {
+    let line = format!(" {line} ");
     PHRASES
         .iter()
-        .any(|phrase| line.contains(&format!(" {phrase} ")))
+        .any(|phrase| line.contains(&format!(" {} ", spelled(phrase))))
         || GUARDED
             .iter()
-            .any(|(phrase, before, after)| stands(&line, phrase, before, after))
+            .any(|(phrase, before, after)| stands(&line, &spelled(phrase), before, after))
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 //! round for a tool. The zone is the lamp's own (`pai_local_time`, the system's, followed as it
 //! changes); a clock the kernel says is not set gives no time, and the model is told so.
 use pai_local_time::{LocalTime, civil};
+use serde_json::{Value, json};
 
 /// What the model is told when the lamp's clock has not been set: the voice's own words.
 pub const TOLD_UNSET: &str = "\n\nThe time\nYour clock has not been set yet, so you do not know the time or the date. If someone asks, say plainly that you do not know the time right now; never guess one.";
@@ -37,8 +38,75 @@ const NUMBERS: [&str; 13] = [
     "eleven", "twelve",
 ];
 
+/// The time in another place, asked of the zones the lamp has: a read, so no act of the decision.
+/// Told the lamp's own distance from UTC instead, the model reckoned for itself and was right 0 of
+/// 12 times for Tokyo (core-loop-m2's count, 25 Dec).
+pub const THERE: &str = "the_time";
+
+/// [`THERE`] as the model is given it, close to the words of today's voice
+/// (`second_provider/worker.rs`, `TIME_ELSEWHERE`).
+pub fn tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": THERE,
+        "description": "The time somewhere else, for \"what time is it in London\": give the \
+    place as its time zone. The time here is in what you were told, read as you were asked: answer the \
+    time here, the date and how long until something from that.",
+        "parameters": {"type": "object", "properties": {"place": {
+            "type": "string",
+            "description": "The time zone of the place asked about, as its IANA name: \
+    Europe/London, America/New_York, Asia/Tokyo."
+        }}, "required": ["place"]}
+    }})
+}
+
+/// What a call of [`THERE`] is told by the lamp's own zone and clock ([`zone_now`]): the time in its
+/// place and how far that is from here, or why there is none. Never the lamp's own time as another
+/// place's.
+pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
+    let place = args["place"].as_str().map(str::trim).unwrap_or_default();
+    let Some((home, now_ms)) = here else {
+        return json!({"ok": false, "why": "clock_not_set"});
+    };
+    match LocalTime::zone(place) {
+        Ok(zone @ LocalTime::Zone(_)) => {
+            let far = zone.offset_minutes_at(*now_ms) - home.offset_minutes_at(*now_ms);
+            json!({"ok": true, "place": place, "now": format!("It is {}.", said(&zone, *now_ms)),
+                "from_here": from_here(far)})
+        }
+        _ => json!({"ok": false, "why": "no_such_time_zone"}),
+    }
+}
+
+/// How far a place's clock is from the lamp's, `minutes` ahead. Left out, the model added a
+/// distance of its own in 8 of 28 answers, nearly always a wrong one (core-loop-m2's count, 25 Dec).
+fn from_here(minutes: i32) -> String {
+    let some = |count: i32, one: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        more => Some(format!("{more} {one}s")),
+    };
+    let far = [
+        some(minutes.abs() / 60, "hour"),
+        some(minutes.abs() % 60, "minute"),
+    ];
+    let far = far.into_iter().flatten().collect::<Vec<_>>().join(" and ");
+    match minutes {
+        0 => "the same time as here".to_owned(),
+        1.. => format!("{far} ahead of here"),
+        _ => format!("{far} behind here"),
+    }
+}
+
 /// The time paragraph for a line asked at `unix_ms` in `zone`.
 pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
+    format!(
+        "\n\nThe time\nIt is {}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        said(zone, unix_ms)
+    )
+}
+
+/// The time at `unix_ms` in `zone`, the date, and how the time is said aloud.
+fn said(zone: &LocalTime, unix_ms: u64) -> String {
     let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
     let days = zone.day(unix_ms);
     let (year, month, day) = civil(days);
@@ -53,7 +121,7 @@ pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
     let month = MONTHS[month - 1];
     let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
     format!(
-        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        "{hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}",
         aloud(hour, minute)
     )
 }
@@ -198,6 +266,49 @@ mod tests {
                  seven thirty-two in the evening. Your clock read this as you were asked"
             ),
             "{told}"
+        );
+        // Another place's, asked for by its zone: its own day too, and how far it is from here.
+        let here = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        let here = Some(&(here, 1_797_769_920_000));
+        for (place, said, far) in [
+            (
+                "Asia/Tokyo",
+                "It is 9:32 at night, Sunday 20 December 2026. Said aloud: nine thirty-two at night.",
+                "2 hours ahead of here",
+            ),
+            (
+                "America/New_York",
+                "It is 7:32 in the morning, Sunday 20 December 2026. Said aloud: seven thirty-two in the morning.",
+                "12 hours behind here",
+            ),
+            (
+                "Pacific/Auckland",
+                "It is 1:32 at night, Monday 21 December 2026. Said aloud: one thirty-two at night.",
+                "6 hours ahead of here",
+            ),
+        ] {
+            let told = there(&json!({"place": place}), here);
+            assert_eq!(
+                told,
+                json!({"ok": true, "place": place, "now": said, "from_here": far})
+            );
+        }
+        let far = |place: &str| there(&json!({"place": place}), here)["from_here"].clone();
+        assert_eq!(far("Asia/Kolkata"), "1 hour and 30 minutes behind here");
+        assert_eq!(far("Asia/Yangon"), "30 minutes behind here");
+        assert_eq!(far("Asia/Bangkok"), "the same time as here");
+        // Never the lamp's own as another's, nor one of a clock that isn't set.
+        for none in [
+            json!({}),
+            json!({"place": "system"}),
+            json!({"place": "Atlantis"}),
+            json!({"place": 9}),
+        ] {
+            assert_eq!(there(&none, here)["why"], "no_such_time_zone", "{none}");
+        }
+        assert_eq!(
+            there(&json!({"place": "Asia/Tokyo"}), None)["why"],
+            "clock_not_set"
         );
         // Midnight there, the next day.
         let midnight = told_at(&zone, 1_797_786_000_000);

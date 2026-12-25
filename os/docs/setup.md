@@ -504,8 +504,9 @@ pai-setup reset-now`). That unit, in this order:
    `/run/pai-apps` (the apps' socket folder),
    `/run/pai-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
-   across a restart, eyes.md) and `/run/pai-eyes-image`
-   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
+   across a restart, eyes.md), `/run/pai-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md), `/run/pai-hermes-pictures`
+   (the pictures the lamp's agent was given, install.md), and the voice's, the records',
    pai-controls', the eyes' and the camera helper's own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
    the touch strip's device claim, the eyes'
@@ -1016,11 +1017,12 @@ it, two keys or the character included, gets the same refusal with nothing
 changed. `PAI_SETTINGS_CHANGE` does not gate
 the voice's asks: `change_language` is declared wherever this socket is (a
 set-up lamp), and `change_voice` only there with `PAI_CHOSEN_VOICE=on` too,
-as the app's `voice.set`. The voice sends at most 3 changes in 10 minutes, the language and the voice
-counted together (kept in
-`/var/lib/pai/voice/language-asked` across the restart each makes), far
-under `pai-voice.service`'s 10 starts in 600 s, and only for a line heard at
-the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+as the app's `voice.set`. Neither restarts anything, so a person may change
+either as often as they like, here or in the app. (The restart for new
+character words doesn't count towards `pai-voice.service`'s 10 starts in
+600 s, which are for a voice that fails: `change::restart_voice_asked` clears
+the count first.) The voice's own functions
+ask only for a line heard at the lamp, not a typed one or a skill's, and not during onboarding. Anyone
 heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from pai-cloud's own process, its

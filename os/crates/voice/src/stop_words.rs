@@ -1671,7 +1671,7 @@ impl RelayEars {
     /// [`Ears::finalize`] and told as its [`Ears::answer`], or that none
     /// will come; one stream kept ready.
     pub fn for_lite_lines(config: SecondConfig) -> io::Result<Self> {
-        Self::named("Lite lines", true, 1, None, true, move || {
+        Self::named("held lines", true, 1, None, true, move || {
             // Each stream in the owner's language as it opens.
             let config = crate::language::heard_in(config.clone(), crate::language::now());
             async move {
@@ -2145,7 +2145,7 @@ async fn serve<C, F>(
                                 .map(|(_, stream)| stream.replies())
                                 .or_else(|| last_replies.take());
                             eprintln!(
-                                "pai-voice: stop words: the stream took {} blocks and dropped {} (too old, or a backlog), and was opened again {} times; {}",
+                                "pai-voice: {name}: the stream took {} blocks and dropped {} (too old, or a backlog), and was opened again {} times; {}",
                                 handed.taken,
                                 handed.dropped,
                                 handed.reopened,
@@ -4159,7 +4159,7 @@ mod tests {
             C: Fn() -> F + Send + 'static,
             F: Future<Output = Result<SttStream, String>> + Send + 'static,
         {
-            RelayEars::named("Lite lines", true, 1, None, true, connect).unwrap()
+            RelayEars::named("held lines", true, 1, None, true, connect).unwrap()
         }
         let answer = |ears: &mut RelayEars| {
             let mut answer = None;

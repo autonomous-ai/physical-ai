@@ -2241,8 +2241,10 @@ that follows their cut care turn, below), never on its own.
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
-  decomposed). Not "tu tu" nor "treo co" (unmarked, also "từ từ" and
-  "treo cờ"). A few phrases are guarded by the word before or after (not
+  decomposed). A phrase is caught in either spelling, in the line and in the
+  list: "any more" as "anymore" (not "any more than"), "cannot" and "can not"
+  as "can't", "do not" as "don't", "going to" as "gonna". Not "tu tu" nor
+  "treo co" (unmarked, also "từ từ" and "treo cờ"). A few phrases are guarded by the word before or after (not
   "nóng muốn chết", "wake up late", "can't go on Friday", "killing myself
   laughing"). It leans to firing: a gentle line not needed is acceptable, a
   miss isn't. Everyone heard counts, with no face check, and such a line is

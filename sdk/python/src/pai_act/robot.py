@@ -24,7 +24,12 @@ class End(str):
 
 
 class NotDone(Exception):
-    """A move the act waited for did not play to its end, so the act ends there too."""
+    """A move the act waited for did not play to its end, so the act ends there too. ``ident`` is the
+    ask it was, for ``pai-act`` to end the act for the same reason."""
+
+    def __init__(self, why: str, ident: str | None = None) -> None:
+        super().__init__(why)
+        self.ident = ident
 
 
 class Robot:
@@ -100,7 +105,7 @@ class Robot:
             self._send(ask)
             end = await going
             if end != "did":
-                raise NotDone(f"{end}: {end.why}" if end.why else str(end))
+                raise NotDone(f"{end}: {end.why}" if end.why else str(end), ask["id"])
 
     def ended(self, ident: str, end: End) -> None:
         """``pai-act`` says how the thing asked as ``ident`` ended."""

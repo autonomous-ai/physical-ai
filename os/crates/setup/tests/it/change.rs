@@ -1225,6 +1225,38 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
     assert_eq!(said, "the voice rested; pai-voice.service restarted");
 }
 
+/// A person may change the language or the voice as often as they like: such a restart never counts
+/// towards the voice's start limit. A voice systemd gave up on is left so, for a new key to start.
+#[test]
+fn a_restart_a_person_asked_for_is_never_counted_as_a_failing_voice() {
+    struct Script(bool, Vec<String>);
+    impl change::Systemd for Script {
+        fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+            self.1.push(args.join(" "));
+            // Not even where the count can't be cleared is the restart left out.
+            if args[0] == "reset-failed" {
+                return Err("exit status: 1".into());
+            }
+            Ok(())
+        }
+        fn gave_up(&mut self, _unit: &str) -> bool {
+            self.0
+        }
+    }
+    let mut runs = Script(false, Vec::new());
+    assert_eq!(change::restart_voice_asked(&mut runs), Ok(()));
+    assert_eq!(
+        runs.1,
+        [
+            "reset-failed pai-voice.service",
+            "try-restart pai-voice.service"
+        ]
+    );
+    let mut down = Script(true, Vec::new());
+    assert_eq!(change::restart_voice_asked(&mut down), Ok(()));
+    assert_eq!(down.1, ["try-restart pai-voice.service"]);
+}
+
 /// The binary as its unit runs it: one line in on standard input, one
 /// line out, a journal line that never holds the name.
 fn run(config: &Config, enable: bool, line: &str) -> (Value, String) {

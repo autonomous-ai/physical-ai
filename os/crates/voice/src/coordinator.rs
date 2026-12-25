@@ -6013,9 +6013,10 @@ fn conversation_with_gate_inner(
     // answer is awaited, where its own speech began and its last chance.
     // The answer's first block waits for it until then.
     let mut asker_waited: Option<(crate::admission::CandidateId, u64, u64, u64)> = None;
-    // The ReSpeaker Lite's veto of the room's lines (#12837): a line begun
-    // with the lamp quiet is held until speech to text hears a word in it,
-    // or says it heard none. None off the Lite, and then nothing of it runs.
+    // The veto of the room's sounds (#12837): one begun while an answer is
+    // awaited, or on the ReSpeaker Lite with the lamp quiet, is held until
+    // speech to text hears a word in it, or says it heard none. None without
+    // the second voice's speech to text, and then nothing of it runs.
     let mut lite_veto = lite_veto::Kept::take();
     // A held line judged to be admitted, taken as a candidate is at the
     // next admission's decision.
@@ -8812,16 +8813,20 @@ fn conversation_with_gate_inner(
                     }),
                 step => step,
             };
-            // The ReSpeaker Lite's held line (#12837): each block is kept
-            // with it until a word is heard in it or none is. Admitted, it
-            // goes as a candidate deciding now; the room's, it is drained
-            // unsent.
+            // The held line (#12837): each block is kept with it until a
+            // word is heard in it or none is. Admitted, it goes as a
+            // candidate deciding now; the room's, it is drained unsent.
+            if let Some(veto) = lite_veto.as_mut() {
+                veto.awaits(reply.as_ref().is_some_and(answer_unheard));
+            }
             let step = lite_veto::lite_step(
                 step,
                 lite_veto.as_mut(),
                 &mut lite_released,
                 &mut lite_end,
                 &mut admission,
+                &mut detector,
+                (lamps_voice_heard(reply.as_ref()), name_began_us),
             )?;
             // A line still going on, never told as the step's call because
             // the step did not wait for one as it began (its Start came
@@ -9143,9 +9148,10 @@ fn conversation_with_gate_inner(
                             accepted
                         }
                     };
-                    // On the ReSpeaker Lite, a line begun with the lamp
-                    // quiet is not a turn until speech to text hears a word
-                    // in it (#12837): held, accepted but cancelling nothing.
+                    // While an answer is awaited, and on the ReSpeaker Lite
+                    // whenever the lamp is quiet, a sound is not a turn until
+                    // speech to text hears a word in it (#12837): held,
+                    // accepted but cancelling nothing.
                     // One over the lamp's voice (a cut-in, a stop) is
                     // admitted now. Only on the second route: the Live route
                     // refuses audio older than 2.5 s, which a held line's
@@ -9154,7 +9160,8 @@ fn conversation_with_gate_inner(
                         Some(veto)
                             if fresh
                                 && rig.provider.role == "second"
-                                && !lamps_voice_heard(reply.as_ref()) =>
+                                && !lamps_voice_heard(reply.as_ref())
+                                && veto.holds(goes_on_from_name || after_the_call) =>
                         {
                             let line = accepted.candidate.trigger_sequence;
                             let Some(accepted) = veto.hold(line, accepted) else {
