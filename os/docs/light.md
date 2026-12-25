@@ -11,6 +11,7 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 | in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool and the app, and `pai-actions` |
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses, from `pai-act`: a skill's, a paired computer's, the app's preview; and a program's, from `pai-bridge` |
+| in | `gate/hold` | whether the lamp may have been told to stop (`why: "maybe_stop"`), from `pai-gate` alone |
 | in | `light/reached` | the voice's word that the ring showed a request's light |
 | out | `light/command` | the person's new light, from `light/call` |
 | out | `light/show` | the person's light and the one request shown over it, for the ring |
@@ -155,6 +156,10 @@ claim}`, and answers its asker with what comes back
   alone, every 40 ms. A frame is one colour for the whole ring, or its 32 pixels. 2 to 101 frames, steps
   of 40 ms or more, 30 s at most. The last frame stays while the claim holds; the same `drawn` asked
   again goes on, another begins at its first. It has no `pixels` or `pattern` beside it.
+- **While the lamp may have been told to stop** (`gate/hold`, why `maybe_stop`), the light an act, a
+  skill or a program plays stands as it is, as the body does, and goes on from there when the words
+  say it was none (`Requests::stand_still`). What the act asks meanwhile shows then. Another asker's
+  light over it, the person's own among them, shows as ever. No other hold stops a light here.
 - **Whole:** the app's Light row sets colour and level at once, `{light: {on, colour, level}}`,
   from the app alone, and it stays.
 - **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,

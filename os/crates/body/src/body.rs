@@ -1245,6 +1245,12 @@ pub struct Asked {
     /// person's and safety's play on. Once it lifts, what paused goes on
     /// from there. The head doesn't follow a face meanwhile; it breathes.
     pub held_still: bool,
+    /// With [`Self::held_still`], why: the lamp heard what may be "stop"
+    /// (`GateHold::MAYBE_STOP`), and its words aren't there yet. What a
+    /// person or a program asked for is then what they may want stopped, so
+    /// it pauses too, and one asked now waits and is not refused: only
+    /// safety's plays on ([`held_by_gate`]).
+    pub maybe_stop: bool,
     /// The gesture asked is a program's: a developer's, by the PhysicalAI
     /// SDK's bridge, or a paired computer's, by pai-control. Told by the unit
     /// that sent it, never by a name it wrote. Such a move plays on through
@@ -1328,6 +1334,7 @@ impl Asked {
         heard: false,
         stopped: None,
         held_still: false,
+        maybe_stop: false,
         program: false,
     };
 
@@ -1372,6 +1379,7 @@ impl Asked {
         heard: false,
         stopped: None,
         held_still: false,
+        maybe_stop: false,
         program: false,
     };
 }
@@ -1400,6 +1408,13 @@ pub const ACT_GONE_DROPPED: &str = "dropped: pai-act is gone";
 /// conversation's rank or under, and not by a program ([`Asked::program`]).
 fn its_own(by: Priority, program: bool) -> bool {
     by <= Priority::Conversation && !program
+}
+
+/// Whether the gate keeps a gesture asked at `by` still now: the lamp's own
+/// under any hold on the motors, and all but safety's while the lamp may
+/// have been told to stop ([`Asked::maybe_stop`]).
+fn held_by_gate(asked: &Asked, by: Priority, program: bool) -> bool {
+    asked.held_still && (its_own(by, program) || (asked.maybe_stop && by != Priority::Safety))
 }
 
 /// What a gesture asked while the gate holds the motors
@@ -6342,6 +6357,7 @@ pub(crate) fn run_looking(
         heard: false,
         stopped: None,
         held_still: false,
+        maybe_stop: false,
         program: false,
     };
     run_alive(
@@ -9133,8 +9149,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && paused.is_none()
             && let Some((_, since)) = playing.filter(|(old, _)| {
                 (limits.gesture_pause && spoken_to && unprompted(old, playing_by.0))
-                    || (asked_now.held_still
-                        && (!from_outside(old) || its_own(playing_by.0, playing_program)))
+                    || (asked_now.held_still && !from_outside(old))
+                    || held_by_gate(&asked_now, playing_by.0, playing_program)
             })
         {
             paused = Some((now, since, gesture_now, gesture_moved));
@@ -10530,9 +10546,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // The gate holds the motors: one the lamp would start waits, its
             // time standing still. A blend already looked at begins, and
             // pauses in its next step.
-            if asked_now.held_still
-                && blended.is_none()
-                && (!from_outside(clip) || its_own(pending_by.0, pending_program))
+            if blended.is_none()
+                && ((asked_now.held_still && !from_outside(clip))
+                    || held_by_gate(&asked_now, pending_by.0, pending_program))
             {
                 if since <= now {
                     pending = Some((clip, since + TICK));
