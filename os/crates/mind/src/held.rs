@@ -515,7 +515,8 @@ impl Cut {
 
     /// Whether what is told of it holds that the sound over the lamp's words was like a stop. Then
     /// nothing else says so too: told twice, the model took a real question over its words for a stop
-    /// 7 times of 70, and once told 3; its own name alone 6 times of 32, and 0 (hear-m2, 26 Dec).
+    /// 7 times of 70, and once told 3. Its own name alone it took for one 6 times of 32, and 0, and
+    /// was silent to it 7 times, and 3 (hear-m2, 26 Dec).
     pub fn tells_the_sound(&self, line: Option<&LineWas>) -> bool {
         matches!(self, Self::Off { .. })
             && line.is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words))
