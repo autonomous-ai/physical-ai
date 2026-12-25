@@ -15,6 +15,7 @@ PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
 WITH = json.loads(os.environ.get("BENCH_MODEL_WITH", "{}"))  # what the one model is asked with every time, the same for every arm
 TRIES, LOCK = 3, threading.Lock()
+WAIT = float(os.environ.get("BENCH_WAIT_S", "600"))  # a call that says nothing for so long is asked again: at one call at a time it holds up all
 GATE = threading.Semaphore(int(os.environ.get("BENCH_AT_ONCE", "4")))  # the relay is shared: so many calls at a time, the rest wait here
 
 
@@ -130,11 +131,11 @@ class Door(BaseHTTPRequestHandler):
             ask = urllib.request.Request(RELAY + "/chat/completions", json.dumps(asked).encode(),
                                          {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "bench/1"})
             try:
-                with urllib.request.urlopen(ask, timeout=600) as answer:
+                with urllib.request.urlopen(ask, timeout=WAIT) as answer:
                     return answer.status, answer.read()
             except urllib.error.HTTPError as error:
                 status, body = error.code, error.read()
-                if left == 0 or status not in (429, 500, 502, 503, 504):
+                if left == 0 or status not in (429, 500, 502, 503, 504, 524):
                     return status, body
             except OSError as error:
                 if left == 0:
@@ -147,7 +148,7 @@ class Door(BaseHTTPRequestHandler):
                                      {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "bench/1"})
         first, used, status = None, {}, 200
         try:
-            with urllib.request.urlopen(ask, timeout=600) as answer:
+            with urllib.request.urlopen(ask, timeout=WAIT) as answer:
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.send_header("connection", "close")
