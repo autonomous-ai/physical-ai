@@ -1,49 +1,37 @@
-import math
 import random
 
-from pai_act.motion import SWIFTEST
-
-
-def swell(t, start, peak, end):
-    """A rise and fall with a soft turn at the crest."""
-    phase = (t - start) / (peak - start) if t <= peak else (end - t) / (end - peak)
-    return 0.5 - 0.5 * math.cos(math.pi * max(0, phase))
+from pai_act.flow import Flow, breathe, fill, glow, halves
 
 
 async def lonely(robot, size=1.0, speed=1.0):
-    """Searches both sides for company, then curls around one last blue light."""
+    """Looks for company on both sides, then folds around one last blue point of light."""
     side = random.choice((-1, 1))
-    reach = size * random.uniform(0.93, 1.02)
-    poses, ring = [], []
-    for t in range(101):
-        # Look out hopefully on each side. The neck sinks last.
-        first = swell(t, 0, 16, 37)
-        second = swell(t, 24, 43, 67)
-        fold = swell(t, 51, 79, 100)
-        pose = dict(turn=side * (23 * first - 26 * second + 8 * fold),
-                    shoulder=6 * first + 9 * second - 15 * fold,
-                    elbow=10 * swell(t, 3, 18, 39) + 14 * swell(t, 27, 45, 64) - 23 * swell(t, 53, 81, 100),
-                    tilt=side * (-14 * first + 18 * second - 17 * swell(t, 56, 80, 100)),
-                    nod=8 * first + 11 * second - 20 * swell(t, 55, 80, 100))
-
-        # Two pools of blue pull apart. One fades, the other becomes a pinpoint.
-        width = 2 + 6 * swell(t, 0, 43, 80)
-        glow = swell(t, 0, 34, 100)
-        dots = []
-        for i in range(32):
-            a = math.tau * (i - 16) / 32
-            near = math.exp(8 * (math.cos(a - width / 4) - 1))
-            far = math.exp(8 * (math.cos(a + width / 4) - 1))
-            v = glow * max(near, far * (1 - fold))
-            dots.append((round(8 * v), round(108 * v), round(250 * v)))
-        ring.append(dots)
-        poses.append({joint: reach * angle for joint, angle in pose.items()})
-
-    # Stretch the whole score together when one joint needs more travel time.
-    seconds_per_frame = max(abs(b[j] - a[j]) / SWIFTEST[j] for a, b in zip(poses, poses[1:]) for j in a)
-    step = max(40, math.ceil(1000 * seconds_per_frame), round(76 * random.uniform(0.97, 1.03) / speed))
-    move = robot.draw(poses, step)
-    robot.light("blue", frames=ring, step_ms=step, beside=move)
-    if hasattr(robot, "say"):
-        robot.say(random.choice(("[whispers] Hello...?", "[softly, sad] Anybody...?")), beside=move)
+    left = breathe("cyan", 0.1, 0.9, beats=5)
+    right = breathe("blue", 0.12, 0.75, beats=7)
+    listening = {"turn": -19 * side, "tilt": 16 * side, "shoulder": 10, "elbow": 17, "nod": 10}
+    alone = Flow(
+        body=[
+            (2, {"turn": 18 * side, "tilt": -12 * side, "shoulder": 5, "elbow": 10, "nod": 8}),
+            (3.2, {"turn": 20 * side, "elbow": 6, "nod": 1}),
+            (5.8, listening),
+            (7.2, listening),
+            (9.5, {"turn": 0, "tilt": 2 * side, "shoulder": -6, "elbow": -7, "nod": -4}),
+            (11.4, {"turn": 6 * side, "tilt": -16 * side, "shoulder": -17, "elbow": -25, "nod": -16}),
+            (12.8, {"elbow": -21, "nod": -13}),
+            (15.8, {}),
+        ],
+        light=[
+            (0, halves(left, right) if side > 0 else halves(right, left)),
+            (5.5, breathe("blue", 0.38, 0.9, beats=3)),
+            (7.3, fill("blue", 5, down=True, level=0.9, back=0)),
+            (11.7, lambda beat, i: (0, 0.45, 1) if i == 16 else (0, 0, 0)),
+            (13.4, glow("off"), 2.4),
+        ],
+        beat=random.uniform(0.46, 0.49) / speed, size=size * random.uniform(0.94, 1.03),
+    )
+    move = alone.play(robot, "blue")
+    await alone.at(1.3)
+    robot.say(random.choice(("[tentative] Hello...?", "[softly] Anybody...?")))
+    await alone.at(8.2)
+    robot.say("[sighs] Oh.")
     await move
