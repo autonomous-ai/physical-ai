@@ -551,6 +551,8 @@ fn keep_reading<T: Reads>(kept: &Arc<Mutex<T>>, name: &str) {
 struct Care {
     told: Option<pai_bus::Subscriber>,
     newest: Option<pai_msgs::VoiceCare>,
+    /// The line as it was said last, and when it was told that it had been.
+    said: Option<(String, Instant)>,
 }
 
 impl Reads for Care {
@@ -560,8 +562,16 @@ impl Reads for Care {
             if let Ok(care) = message.parse::<pai_msgs::VoiceCare>()
                 && care.check().is_ok()
             {
+                let owed = (self.newest.as_ref()).is_some_and(|last| last.follows || !last.said);
+                if owed && care.said && !care.follows {
+                    self.said = Some((care.line.clone(), Instant::now()));
+                }
                 self.newest = Some(care);
             }
+        }
+        // Nobody else says the line then, so the mind does.
+        if told.source_gone() {
+            self.newest = None;
         }
     }
 }
@@ -717,7 +727,11 @@ impl BusSenses {
     }
 
     fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
-        let care = Arc::new(Mutex::new(Care { told, newest: None }));
+        let care = Arc::new(Mutex::new(Care {
+            told,
+            newest: None,
+            said: None,
+        }));
         keep_reading(&care, "mind-care");
         care
     }
@@ -1005,14 +1019,14 @@ fn number(entry: &Value) -> String {
     id.map_or_else(String::new, |id| format!(" (number {id})"))
 }
 
-/// Memory's answer to a recall: its lines, and the numbers of the kept ones.
+/// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
     let entries = reply["entries"].as_array().into_iter().flatten();
     Found {
         lines: recalled_lines(reply, now),
         kept: entries
             .filter(|entry| entry["kind"] == "kept")
-            .filter_map(|entry| entry["id"].as_u64())
+            .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
     }
 }
@@ -1194,6 +1208,25 @@ impl Senses for BusSenses {
         care.newest.clone()
     }
 
+    fn care_said(&self) -> Option<(String, Instant)> {
+        self.care.lock().ok()?.said.clone()
+    }
+
+    fn place(&self) -> (Option<String>, String) {
+        let set: Option<pai_msgs::SetupLanguage> = self.kept(pai_msgs::SetupLanguage::TOPIC);
+        let language = (set.and_then(|set| set.language)).unwrap_or_else(|| "en".to_owned());
+        let zone = LocalTime::zone("system").ok().and_then(|zone| zone.name());
+        let placement = (pai_env::var_os(pai_care::REGION_FILE_ENVIRONMENT))
+            .and_then(|file| std::fs::read_to_string(file).ok());
+        let region = pai_care::region_from(
+            pai_env::var(pai_care::REGION_ENVIRONMENT).ok().as_deref(),
+            placement.as_deref(),
+            zone.as_deref(),
+            &language,
+        );
+        (region, language)
+    }
+
     fn set_now(&self) -> Vec<(&'static str, bool)> {
         let looks =
             (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
@@ -1240,7 +1273,7 @@ impl Senses for BusSenses {
             .map(|line| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
-                face: None,
+                by: crate::Sayer::default(),
                 text: line.text.clone(),
                 cut: line.cut,
                 as_is: false,

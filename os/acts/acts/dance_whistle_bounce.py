@@ -45,16 +45,16 @@ async def dance_whistle_bounce(robot, size=1.0, speed=1.0):
             (12, kick | {"shoulder": 6, "elbow": 9, "nod": 7}),
             (13.5, low),
             (15.8, high),
-            (17.3, high),
-            (19, {"turn": 8 * side, "shoulder": -15, "elbow": -11, "nod": -15}),
-            (21.8, {}),
+            # Up on its toes for the cord, and straight into the tug.
+            (16.6, high | {"elbow": 24, "shoulder": 15}),
+            (18.4, {"turn": 8 * side, "shoulder": -15, "elbow": -11, "nod": -15}),
+            (20.6, {}),
         ],
         light=[
             (0, wheel),
             (13.5, glow("warm"), 2.3),
-            (15.8, glow("blue", 0.42), 1.5),
-            (17.4, steam, 0.45),
-            (19.5, glow("warm", 0.35), 2.3),
+            (16.7, steam, 0.45),
+            (18.4, glow("warm", 0.35), 2.2),
         ],
         # Keep the slowest request inside fifteen seconds and the fastest above eight.
         beat=(4 / 9) / max(2 / 3, min(1.2, speed)),

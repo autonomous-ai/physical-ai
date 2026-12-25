@@ -217,7 +217,7 @@ export declare const topics: {
   readonly memory_forgot: Topic<"memory/forgot", MemoryForgot>;
   /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
   readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
-  /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers), `forgot`,… */
+  /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   readonly memory_pages: Topic<"memory/pages", MemoryPages>;
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
   readonly memory_rules: Topic<"memory/rules", Rules>;
@@ -1111,7 +1111,7 @@ export type OwnLine = "turn_lost" | "offline" | "back_online" | "service_down" |
 export type OwnVoiceEvidence = "clear" | "present" | "unknown";
 
 /** How often each page of memory's (`memory/page`) was written since memory started. */
-export type PageCounts = { person: number; yesterday: number; today: number; place: number; self: number; learned: number; moments: number };
+export type PageCounts = { person: number; yesterday: number; today: number; place: number; self: number; learned: number; moments: number; asked?: number };
 
 /** One part's result. */
 export type PartResult = { part: string; verdict: Verdict; reason: string; values?: Array<KeyValue>; took: number };

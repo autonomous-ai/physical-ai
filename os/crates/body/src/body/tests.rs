@@ -439,7 +439,9 @@ impl Lamp {
                     self.turning += (moved.abs() / step - self.turning) * share;
                 }
                 load += turning * self.turning;
-                servo.load = load as u16;
+                // On its way down the head's weight does the motor's work.
+                let lowered = index == PITCH && wanted > servo.position;
+                servo.load = if lowered { rest } else { load } as u16;
             }
             servo.position += moved;
             for &(walled, at) in self.wall.iter().chain(&self.walls) {
@@ -4929,6 +4931,7 @@ fn gesture_run_full(
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -5102,6 +5105,7 @@ fn expression_stream(
             quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -6587,6 +6591,7 @@ fn speaking_run_with(
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -7439,6 +7444,7 @@ fn rest_glances_watched(
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -7645,6 +7651,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -9508,6 +9515,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -9597,6 +9605,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             quiet: false,
             heard: false,
             stopped: None,
+            just_stopped: false,
             held_still: false,
             maybe_stop: false,
             program: false,
@@ -9704,6 +9713,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -10519,6 +10529,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     quiet: false,
                     heard: false,
                     stopped: None,
+                    just_stopped: false,
                     held_still: false,
                     maybe_stop: false,
                     program: false,
@@ -10621,6 +10632,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -10728,6 +10740,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -12025,77 +12038,98 @@ fn a_step_says_a_hand_while_a_joint_is_held_where_it_gave_way_and_never_without_
     assert!(ran(false).iter().all(|g| !g.hand));
 }
 
+/// A standing lamp that turns quickly between two places somebody is seen at, `costly` the joint that goes there: to either
+/// side, or high and low. `costs` is what it reads at rest and for each count a second, `against` a hand on it for a second.
+fn quick_turns(
+    costly: usize,
+    costs: (f32, f32),
+    against: Option<(f32, f32)>,
+) -> (BodyReport, Vec<(Duration, Glimpse)>) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(6));
+    lamp.costs = Some((costly, costs.0, costs.1));
+    lamp.against = against.map(|(load, share)| (ms(2_300), ms(3_300), load, share));
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        start_load: [200, 150, 150],
+        ..Limits::folded_with(Tuning {
+            reach: if costly == PITCH {
+                [220, 80, 30, 250]
+            } else {
+                [100, 15, 30, 250]
+            },
+            speed: 800,
+            servo_speed: 1_000,
+            servo_acceleration: 150,
+        })
+        .unwrap()
+    };
+    let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
+    let time = clock.time.clone();
+    // Somebody at one side and then the other, seen at the picture's edge until it has turned to them.
+    let eyes = {
+        let (seen_from, time, mut last) = (seen_from.clone(), time.clone(), Duration::ZERO);
+        move || {
+            let now = time.get();
+            if now.saturating_sub(last) < ms(150) {
+                return None;
+            }
+            last = now;
+            let side = if (now.as_millis() / 2_000).is_multiple_of(2) {
+                -450.0
+            } else {
+                450.0
+            };
+            let (yaw, pitch) = seen_from.get();
+            Some(Seen {
+                face: Some(crate::gaze::Sight {
+                    x: if costly == YAW {
+                        ((side - (yaw - f32::from(HOME[2]))) / 342.0).clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    },
+                    y: if costly == PITCH {
+                        ((side / 2.0 - (pitch - f32::from(HOME[0]))) / 342.0).clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    },
+                    size: 0.2,
+                    turned: 0.0,
+                }),
+            })
+        }
+    };
+    let mut seen = Vec::new();
+    let report = run_looking(
+        &mut lamp,
+        &mut clock,
+        limits,
+        None,
+        None,
+        Some(Looking::new([782, 557], [480, 120]).unwrap()),
+        || Some((Mood::Speaking, 100)),
+        eyes,
+        |glimpse| {
+            seen_from.set((
+                f32::from(glimpse.positions[2]),
+                f32::from(glimpse.positions[0]),
+            ));
+            seen.push((time.get(), *glimpse));
+        },
+    );
+    (report, seen)
+}
+
 /// lamp-dbda, 25 Dec (#12964): the base's quick turns cost its motor over the 220 it may read at rest, and 59 of them were
 /// taken for a hand with nobody near. What its own turning costs is not a hand; what a hand adds is, as soon as before,
 /// whether it stops the base or only slows it.
 #[test]
 fn a_quick_turn_is_not_a_hand_and_a_hand_in_it_is() {
     let ms = Duration::from_millis;
-    let turn = |costs: (f32, f32), against: Option<(f32, f32)>| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(6));
-        lamp.costs = Some((YAW, costs.0, costs.1));
-        lamp.against = against.map(|(load, share)| (ms(2_300), ms(3_300), load, share));
-        let limits = Limits {
-            give_way: Some(GiveWay::Return),
-            ..Limits::folded_with(Tuning {
-                reach: [100, 15, 30, 250],
-                speed: 800,
-                servo_speed: 1_000,
-                servo_acceleration: 150,
-            })
-            .unwrap()
-        };
-        let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
-        let time = clock.time.clone();
-        // Somebody at one side and then the other, seen at the picture's edge until it has turned to them.
-        let eyes = {
-            let (seen_from, time, mut last) = (seen_from.clone(), time.clone(), Duration::ZERO);
-            move || {
-                let now = time.get();
-                if now.saturating_sub(last) < ms(150) {
-                    return None;
-                }
-                last = now;
-                let side = if (now.as_millis() / 2_000).is_multiple_of(2) {
-                    -450.0
-                } else {
-                    450.0
-                };
-                let (yaw, _) = seen_from.get();
-                Some(Seen {
-                    face: Some(crate::gaze::Sight {
-                        x: ((side - (yaw - f32::from(HOME[2]))) / 342.0).clamp(-1.0, 1.0),
-                        y: 0.0,
-                        size: 0.2,
-                        turned: 0.0,
-                    }),
-                })
-            }
-        };
-        let mut seen = Vec::new();
-        let report = run_looking(
-            &mut lamp,
-            &mut clock,
-            limits,
-            None,
-            None,
-            Some(Looking::new([782, 557], [480, 120]).unwrap()),
-            || Some((Mood::Speaking, 100)),
-            eyes,
-            |glimpse| {
-                seen_from.set((
-                    f32::from(glimpse.positions[2]),
-                    f32::from(glimpse.positions[0]),
-                ));
-                seen.push((time.get(), *glimpse));
-            },
-        );
-        (report, seen)
-    };
     // What it reads at rest makes each of its two measured slopes the 244 to 248 of its broken-off turns, at about 640
     // counts a second.
     for costs in [(48.0, 0.31), (86.0, 0.25)] {
-        let (report, seen) = turn(costs, None);
+        let (report, seen) = quick_turns(YAW, costs, None);
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         assert!(
             report.peak_load[2] > 220,
@@ -12113,7 +12147,7 @@ fn a_quick_turn_is_not_a_hand_and_a_hand_in_it_is() {
             "{costs:?}"
         );
         for share in [0.0, 0.5] {
-            let (_, seen) = turn(costs, Some((250.0, share)));
+            let (_, seen) = quick_turns(YAW, costs, Some((250.0, share)));
             let met = seen
                 .iter()
                 .find(|step| step.1.hand && step.0 >= ms(2_300))
@@ -12123,6 +12157,29 @@ fn a_quick_turn_is_not_a_hand_and_a_hand_in_it_is() {
                 "{costs:?} {share}: {met:?}"
             );
         }
+    }
+}
+
+/// lamp-dbda, 26 Dec (#12964): with nobody near, a head on a quick move up read 276 to 304, over the 240 of its bound, and
+/// was let go as in a hand. Lifting costs its motor about 130, and 0.29 for each count a second. A hand on it is one.
+#[test]
+fn a_head_going_up_quickly_is_not_in_a_hand_and_a_hand_on_it_is() {
+    let ms = Duration::from_millis;
+    // Here it goes up at 300 counts a second, there at 500 and more: what it reads at rest makes it the 282 of that.
+    let costs = (195.0, 0.29);
+    let (report, seen) = quick_turns(PITCH, costs, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        report.peak_load[0] > 240,
+        "it never went quickly: {}",
+        report.peak_load[0]
+    );
+    assert!(seen.iter().all(|step| !step.1.hand), "{report:?}");
+    for share in [0.0, 0.5] {
+        let (_, seen) = quick_turns(PITCH, costs, Some((250.0, share)));
+        let met = seen.iter().find(|step| step.1.hand && step.0 >= ms(2_300));
+        let met = met.map(|step| step.0 - ms(2_300));
+        assert!(met.is_some_and(|met| met <= ms(1_000)), "{share}: {met:?}");
     }
 }
 
@@ -12172,6 +12229,38 @@ fn a_head_its_own_weight_holds_short_is_not_in_a_hand() {
     assert!(seen.iter().all(|g| !g.hand), "{report:?}");
     let (_, seen) = ran(true);
     assert!(seen.iter().any(|g| g.hand && clock_of(g) >= ms(8_000)));
+}
+
+/// A head blocked on its way up, reading 220, under its bound, and farther below its goal than its weight alone holds it:
+/// it gives way, and the run doesn't end on tracking, with which a standing lamp falls (Reviewer 5 on #12964).
+#[test]
+fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+    lamp.servos[PITCH].load = 130;
+    lamp.costs = Some((PITCH, 130.0, 0.29));
+    lamp.against = Some((ms(300), ms(5_000), 90.0, 0.0));
+    let limits = Limits {
+        wake: true,
+        speed: 100.0,
+        ..giving_way(GiveWay::Return)
+    };
+    let mut seen = Vec::new();
+    let time = clock.time.clone();
+    let report = run(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some([HOME[0] - 80, HOME[1], HOME[2]]),
+        rest_then_listen(&time),
+        |glimpse| seen.push(*glimpse),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let apart = seen
+        .iter()
+        .map(|g| g.positions[0].saturating_sub(g.goals[0]));
+    assert!(apart.max() > Some(WAKE_SETTLE), "it was never blocked");
+    assert!(seen.iter().any(|g| g.hand), "{report:?}");
 }
 
 /// Its weight pulls one way: it can keep the head below its goal, never above it (Reviewer 5 on #12964).
@@ -13586,6 +13675,7 @@ fn called_run_by(
                 quiet: false,
                 heard: heard_by(now),
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -13706,6 +13796,7 @@ fn called_standing_run(
                 quiet: false,
                 heard: false,
                 stopped: None,
+                just_stopped: false,
                 held_still: false,
                 maybe_stop: false,
                 program: false,
@@ -22397,6 +22488,13 @@ static HELD_LIFT_TURN: Clip = Clip {
     frames: &held(-110, 60),
 };
 
+/// A long way up: farther than a played move may lag.
+static HELD_LIFT_FAR: Clip = Clip {
+    name: "held_lift_far",
+    step_ms: 200,
+    frames: &held(-240, 0),
+};
+
 /// Eased out over 0.6 s, held 2.4 s and eased back: pitch `lift`, yaw `turn`.
 const fn held(lift: i16, turn: i16) -> [[i16; 5]; 18] {
     const SHARE: [i16; 18] = [
@@ -22423,6 +22521,15 @@ fn held_lift_run(
     clip: Option<&'static Clip>,
     prepare: impl FnOnce(&mut Lamp),
 ) -> (BodyReport, Vec<LiftStep>) {
+    held_lift_run_with(gesture_limits(), clip, prepare)
+}
+
+/// The same on a body with these `limits`.
+fn held_lift_run_with(
+    limits: Limits,
+    clip: Option<&'static Clip>,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Vec<LiftStep>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -22430,7 +22537,7 @@ fn held_lift_run(
     prepare(&mut lamp);
     let limits = Limits {
         give_way: Some(GiveWay::Return),
-        ..gesture_limits()
+        ..limits
     };
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
@@ -22497,6 +22604,43 @@ fn a_move_stalled_under_the_heads_weight_comes_home_on_its_return() {
         assert!(step.1[0].abs_diff(pose) <= STOOD_JITTER, "{step:?}");
         assert!(step.2[0].abs_diff(pose) <= STOOD_JITTER, "{step:?}");
     }
+}
+
+/// A hand that takes the head on its way up in a played move is given way to as soon as it lags farther than a move may.
+/// Were that looked at later, the move would be let go first and the hand said seconds later (the laptop team on #12964).
+#[test]
+fn a_hand_that_holds_the_head_in_a_long_move_up_is_given_way_to_at_once() {
+    let from = Duration::from_millis(14_850);
+    let waking = Limits {
+        wake: true,
+        ..gesture_limits()
+    };
+    for more in [60.0, 100.0, 300.0] {
+        let (report, seen) = held_lift_run_with(waking, Some(&HELD_LIFT_FAR), |lamp| {
+            lamp.heavy = None;
+            lamp.costs = Some((PITCH, 130.0, 0.29));
+            lamp.against = Some((from, Duration::from_secs(17), more, 0.0));
+        });
+        // It gives way: its goal goes to where the hand holds it.
+        let gave = seen
+            .iter()
+            .skip_while(|step| step.0 < from || step.1[0].abs_diff(step.2[0]) <= HAND_MOVED)
+            .find(|step| step.1[0].abs_diff(step.2[0]) <= STALL_SLACK)
+            .map(|step| step.0 - from);
+        assert!(
+            gave.is_some_and(|after| after <= Duration::from_millis(600)),
+            "{more}: {gave:?} {report:?}"
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    }
+    let (report, seen) = held_lift_run_with(waking, Some(&HELD_LIFT_FAR), |lamp| {
+        lamp.heavy = None;
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+    });
+    assert!(
+        seen.iter().all(|step| !step.3),
+        "nobody was near: {report:?}"
+    );
 }
 
 /// A gentle hand on the base during the same move (the stall rule's hand,
@@ -32045,6 +32189,83 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
             };
             assert!(step(&steps) <= step(&free) + 2, "{by:?} {held:?}");
         }
+    }
+}
+
+/// Told to stop, a move comes to rest where it is and stands there for the stop's own hold: with the pause of
+/// a stop it wasn't sure of before it, or without. Then it
+/// goes home, though the gate holds on until somebody speaks to the lamp or touches it. It eased home at once, 5 to 23 degrees between
+/// one and three seconds after the word (Rebrand on #12964).
+#[test]
+fn a_move_told_to_stop_stands_still_for_its_hold_and_then_goes_home() {
+    let ms = Duration::from_millis;
+    let (stop, lifts) = (ms(9_800), ms(12_800));
+    for heard in [ms(9_200), stop] {
+        let (mut lamp, mut clock) = folded(ms(30_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut seen = Vec::new();
+        let mut played = false;
+        run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(8_000);
+                asked |= first;
+                let stopped = !told && now >= stop;
+                told |= stopped;
+                (
+                    Asked {
+                        gesture: first.then_some(&crate::clips::STRETCHING),
+                        held_still: now >= heard,
+                        maybe_stop: (heard..stop).contains(&now),
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: (stop..lifts).contains(&now),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                played |= glimpse.gesture.is_some();
+                let [a, b, c] = glimpse.goals;
+                let [d, e] = glimpse.arm_goals;
+                seen.push((seen_at.get(), [a, b, c, d, e]));
+            },
+        );
+        assert!(played, "it never played");
+        let at = |when: Duration| seen.iter().find(|step| step.0 >= when).expect("a step").1;
+        let far = |one: [u16; 5], two: [u16; 5]| {
+            std::iter::zip(one, two).map(|(a, b)| a.abs_diff(b)).max()
+        };
+        let (rest, stood) = (at(ms(7_900)), at(stop + ms(1_000)));
+        assert!(far(rest, stood) > Some(20), "it was in no move: {stood:?}");
+        for step in seen
+            .iter()
+            .filter(|s| (stop + ms(1_000)..lifts).contains(&s.0))
+        {
+            assert!(
+                far(step.1, stood) <= Some(1),
+                "{heard:?} {step:?} {stood:?}"
+            );
+        }
+        let after = at(lifts + ms(3_000));
+        assert!(
+            far(after, rest) <= Some(3),
+            "never went home: {after:?} {rest:?}"
+        );
     }
 }
 

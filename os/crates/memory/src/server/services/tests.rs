@@ -352,6 +352,43 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         ["Never tell them the weather.", "Be a pirate."]
     );
     assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    // The stream's page of it says whose each is, and leaves the owner's name out as every page
+    // does; with no owner known, it is the room's alone.
+    let ana = pai_msgs::known::person_id("Ana");
+    ask(
+        &mut store,
+        Operation::Remember,
+        keep(Some(&ana), "Call me Ana, not Banana."),
+    );
+    let page = |store: &mut Days, owner| crate::asked::page(store, owner, NOW).unwrap().text;
+    let rooms = "- somebody here: Keep answers short.\n";
+    assert_eq!(
+        page(&mut store, Some("Ana")),
+        format!("- the person you live with: Call me the person, not Banana.\n{rooms}")
+    );
+    assert_eq!(page(&mut store, None), rooms);
+    // One for a time is told until the clock is past it, and by nobody after.
+    let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
+    let quiet = serde_json::to_value(quiet.until(Some(NOW + 60_000))).unwrap();
+    ask(&mut store, Operation::Remember, quiet);
+    for (at, holds) in [(NOW, true), (NOW + 59_999, true), (NOW + 60_000, false)] {
+        let list = crate::asked::list(&mut store, Some(&ana), at).unwrap();
+        let theirs = list.iter().any(|one| one.text == "Say nothing until noon.");
+        let page = crate::asked::page(&mut store, Some("Ana"), at).unwrap();
+        assert_eq!(
+            (theirs, page.text.contains("Say nothing until noon.")),
+            (holds, holds)
+        );
+        // It says when that was asked and when it ends, so whoever has it asks again then.
+        let timed: Vec<_> = page
+            .timed
+            .iter()
+            .map(|one| (one.at_unix_ms, one.until_unix_ms))
+            .collect();
+        let ends = holds.then_some((NOW, NOW + 60_000));
+        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        assert_eq!(page.check(), Ok(()));
+    }
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));
     assert_eq!(gone["removed"], 0, "the room asked nothing under that id");

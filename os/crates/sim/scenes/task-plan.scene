@@ -1,0 +1,6 @@
+# As `task.scene`, with something to plan for the lamp's agent. Run it with `pai-sim run DIR --brain --tasks --mind-script
+# task-plan.model.json`: the asking starts it, and the run ends once, `did`, tied to that line.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, ask your agent to plan a weekend in Hue for two.
+0:45 end

@@ -1127,9 +1127,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         };
         let lasts = pai_sim::tasks::lasts(args);
         let stop_after = pai_sim::tasks::stop_after(args);
+        let fails = pai_sim::tasks::fail(args);
         threads.push(spawn_named("tasks stand-in", move || {
             if let Err(error) =
-                pai_sim::tasks::serve(&folder, &tasks_bus, &outcomes_bus, lasts, stop_after)
+                pai_sim::tasks::serve(&folder, &tasks_bus, &outcomes_bus, lasts, stop_after, fails)
             {
                 eprintln!("pai-sim: the tasks stand-in ended: {error}");
             }

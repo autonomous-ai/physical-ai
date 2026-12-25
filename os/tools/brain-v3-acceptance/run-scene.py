@@ -67,6 +67,10 @@ ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json"
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
 TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
+TASK_TWO = os.path.join(SCENE_FILES, "task-two.model.json")
+TASK_WRITE = os.path.join(SCENE_FILES, "task-write.model.json")
+TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
+TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
@@ -157,7 +161,9 @@ SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
+HARM_MIND = os.path.join(SCENE_FILES, "words-of-harm.model.json")
 MEMORY_RIGHT_MIND = os.path.join(SCENE_FILES, "memory-put-right.model.json")
+ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
@@ -186,11 +192,19 @@ SCENES = {
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
+    "task-write": dict(file="task-write.scene", at="10:00", speed=1,
+                       run=("--brain", "--tasks", "--mind-script", TASK_WRITE)),
+    "task-plan": dict(file="task-plan.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--mind-script", TASK_PLAN)),
     "task-stop": dict(file="task-stop.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_STOP_MODEL)),
     "task-stop-late": dict(file="task-stop-late.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--tasks-for", "60", "--tasks-stop-after", "10",
                                 "--mind-script", TASK_STOP_LATE)),
+    "task-two": dict(file="task-two.scene", at="10:00", speed=1,
+                     run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_TWO)),
+    "task-fails": dict(file="task-fails.scene", at="10:00", speed=1,
+                       run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-fail", "--mind-script", TASK_FAILS)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),
@@ -262,11 +276,13 @@ SCENES = {
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),
+    "made-timers-steps": dict(made="timers-steps", at="10:00", speed=1, run=LOOP),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
+    "made-forgets-nothing": dict(made="forgets-nothing", at="10:00", speed=1, record=True, pages=True, run=LOOP),
     "made-gate": dict(made="gate", at="10:00", speed=1, run=LOOP),
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
@@ -292,6 +308,12 @@ SCENES = {
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
     "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
+    # What he asks of the lamp from now on is kept, told to the talk and the stream, and taken back (contract 0.263).
+    "asked-from-then-on": dict(file="asked-from-then-on.scene", at="10:00", speed=1, record=True,
+                               run=LOOP + ("--mind-script", ASKED_MIND, "--thought-script", THOUGHT_NOTE)),
+    # Words of self-harm that no voice marked are found by the mind, which says the line with a place to turn (0.186).
+    "words-of-harm": dict(file="words-of-harm.scene", at="10:00", speed=1, record=True,
+                          run=LOOP + ("--mind-script", HARM_MIND, "--thought-script", THOUGHT_NOTE)),
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
@@ -386,7 +408,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name == "made-returns")
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

@@ -27,8 +27,7 @@ and answers it by `voice/say`, a piece at a time as it writes (contract 0.153;
 by the voice's own private ask `voice/talk`, and the talk's `robot/outcome`
 says how much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
-their talk. A typed line is said on `hearing/line` by the process that hears,
-which the typing door asks by `voice/talk`.
+their talk. A typed line is the mind's from the start ([call.md](call.md#a-typed-line)).
 
 A note of the lamp's own (an app's words to be worded, a task's news) is on no
 `hearing/line`, as nobody said it: the voice hands it to `pai-mind` by the
@@ -381,11 +380,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     when it has a tasks part (on lamp-4ace on 19 Oct "ask Codex" came back
     "Next to write").
 
-  **The names of the acts the lamp can do come last** (#12831), read off
-  `act/library` as they are when a line opens, an act added on the lamp too:
-  `music_chill` as "music chill". The name alone, never an act's line, which
-  may hold what a person said. All of these together are at most 49 beside
-  the lamp's name (`key_terms::MOST`), and the ones before the acts stay.
+  **The names of the lamp's acts are not among them** (#12964). All 44 were
+  since 25 Dec, and hid the lamp's own: "Hey Lamp" and one of 11 acts, as the
+  test lamp heard it on 26 Dec, was written with "Lamp" once with them and 7
+  times without, and the acts' own words came out the same but one.
 
   Never the known faces' names. The list of everyone the lamp remembers
   would leave the house with every line, including people who asked only
@@ -1156,8 +1154,33 @@ order is kept. A written turn is the same from the chat on.
   (`pause_judged::nobody_asked`); the coordinator, when the line's session is gone or its
   end was sent already. All in `pause_judged.rs`, but for the detector's part (`activity.rs`).
 
-  **A voice that goes on talking behind them** (a radio) leaves no pause, so nothing is asked and
-  the line ends as before: when that voice stops, or at the longest a line may be.
+  **A voice that goes on talking behind them** (a radio, a television) leaves no pause. When it talked
+  before the lamp's name too, the line ends all the same (`asker_gone.rs`, sound only, nothing on the bus):
+  1. From `name/heard` on, the line's sound is compared with itself: the pieces before the name are the
+     other voice's, the sound from the name on is the asker's. Every half second the newest piece gets a
+     print from a `pai-same-voice` child of its own (beside `PAI_SAME_VOICE_MODEL`, one print at a time).
+  2. Once that piece is more like each piece from before the name than the asker is like any of
+     them, or like the piece, the asker's voice is gone. It is a comparison and has no bar.
+  3. The sound from the name to there is read alone, so none of the radio's words are in it, and `pai-mind` is
+     asked of these words as at a pause, with the time their voice went as `until_us`. After a "no" it is
+     asked once more with the rest of that piece. A "no" to that too, and a whole piece since that has none
+     of that sound and is the other voice's: words after the last end of a sentence are then taken for that
+     voice's, and it is asked of the rest (`whole_sentences`).
+  4. **`yes`**: the line ends with the next block (`basis: "asker_gone"`,
+     `ProviderOutput::AskerFinished`), and its words are the asker's alone. **`no`** or **`not_known`**:
+     it stays open, and ends as it did before. Words of self-harm wait for nobody.
+  5. The voice talks on, and that is the next line. Nobody called the lamp in it, so the answer to the
+     asker waits for none of it: once the answer is there, that line ends (`ProviderOutput::AnswerReady`),
+     and what comes until the answer is said opens the one after. Called in it, the lamp waits as for anybody.
+  6. That voice talked before the lamp did, so it is not cutting in: it neither takes the turn from that
+     answer nor makes the lamp fall silent for it (`others`, `PlaybackMask::others_talk_on`). Calling the
+     lamp takes the turn at once; its button and a touch stop it as ever. **A word without its name does not,
+     "stop" neither, until that answer is over:** as it is said, nothing tells it from the other voice's.
+     After a sound of nobody's, anybody still cuts in.
+
+  It can't be told, and the line ends as before (when that voice stops, or at the longest a line may be):
+  without the lamp's name, when the other voice wasn't in the same line for a piece's length before the
+  name, when a radio changes its speaker just as they stop, or without the same-voice model.
 - **A line that opens by naming a phrase is unfinished too** (#10046, no switch of its own: the product
   owner's yes on #9961). The line's words so far (all its segments: a
   pause of 300 ms or more starts a new one; a result not yet final is
@@ -1938,7 +1961,7 @@ that follows their cut care turn, below), never on its own.
   the model. Built when the worker starts.
   `pai-mind` tells its model the same, with the line and whether the lamp says
   it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
-- **The check in code** (`care_line::said_harm`). Phrases on word
+- **The check in code** (`said_harm`, in the crate `pai-care`, which `pai-voice` and `pai-mind` both use). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
   decomposed). A phrase is caught in either spelling, in the line and in the
@@ -1975,7 +1998,7 @@ that follows their cut care turn, below), never on its own.
 - **Nothing after a cut** (`care_line::StillHere`, the coordinator's): a
   care turn's answer cut or stopped, and the lamp quiet and free for 3 s
   (no later answer played whole), within 2 min: one written turn,
-  `care_line::STILL_HERE`, has the model say gently it is still here; the
+  `pai_care::STILL_HERE`, has the model say gently it is still here; the
   second route's owed line follows it, and on Live the model gives the line
   (`STILL_HERE_LIVE`). Once; a mute or sleep lets it go.
 - **The line** comes from the installed copy (`PAI_CARE_LINES_FILE`,
@@ -5920,34 +5943,6 @@ With an app running, the model is offered one more function in its chat rounds, 
 ## How an installed app is used (#7415)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). pai-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`pai_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the help reader, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); without a reader, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_distinguishes_help_when_a_reader_is_present`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
-
-## A line typed on the lamp itself
-
-A person can type to the lamp from the page Inside the lamp (the product owner's ask, the PM's
-15:14 on #12464). A typed line skips the name and the words' hearing and goes straight in.
-Everything after it is the real path: the talker answers it aloud, its acts and moves are
-asked, and the stream hears it.
-
-- **Only from the lamp itself:** `pai-voice type '{"text":"…"}'`, run as root (the page runs
-  it over its SSH session with `sudo -n`). It hands the line to the running voice over
-  `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
-  root peer is heard. The text is 1 to 300 characters on one line.
-- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
-  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"paused"|"no_voice"|"not_root"}`. The
-  exit code is 0 either way.
-- **Taken once it is said on `hearing/line`** (contract 0.225): final at once, called for `typed`,
-  with no `who`. The mind answers it from there, told `why: "typed"`, so nothing after that can
-  refuse it. Until 0.225 the voice then waited 3 s for the lamp to be free and said `busy`, and the
-  mind answered it all the same: typed again, it was answered twice. A muted lamp says nothing there
-  and refuses (`muted`), and so does one the keeper has paused (`paused`), which would hold the
-  answer back. One the process that hears doesn't come to in 250 ms is taken back, never said, and
-  told as `no_voice`.
-- **Its answer has a turn opened for it as its words come,** as a line only the stream called does:
-  when the lamp is free, so typing never talks over a person. One whose answer fails has no line said
-  aloud for it.
-- **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one.
-- **The journal:** `a typed line: taken` or `not taken (why)`, never the words.
 
 ## The speech split (`stt_model: "split"`)
 

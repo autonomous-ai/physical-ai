@@ -52,8 +52,10 @@ pub(crate) struct First {
     pub person: Option<String>,
     /// The newest forget as that was read.
     pub forgot_us: u64,
-    /// Memory's numbers of the kept things it tells.
-    pub kept: Vec<u64>,
+    /// The kept things it tells, by memory's number.
+    pub kept: Vec<(u64, String)>,
+    /// What takes back each wish it tells.
+    pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -90,10 +92,10 @@ impl Held {
         }
     }
 
-    fn told(&self) -> String {
+    fn told(&self, line: &Line) -> String {
         match self {
             Self::Unheard(note) => note.clone(),
-            Self::Cut(cut) => cut.told(),
+            Self::Cut(cut) => cut.told(line.was.as_ref()),
         }
     }
 }
@@ -353,9 +355,13 @@ impl Mind {
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
-    /// How to answer words that may mean harm, and whether the voice's own line follows ([`care`]).
+    /// How to answer words that may mean harm, and whether the line with a place to turn follows by
+    /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
+    /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
-        care::note(line.care, self.senses.care().as_ref(), true)
+        let aloud = line.why.is_some() || line.was.is_some();
+        let in_its_turn = aloud || self.senses.care().is_some();
+        care::note(line.care, Some(&self.place_told()), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
@@ -417,7 +423,8 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&learned_note(&read.learned));
-        system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
+        let now = crate::Sayer::seen(line.face.as_deref(), world);
+        system.push_str(&own_lines_note(&read.own, &now, world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
@@ -429,7 +436,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(&held.told());
+            system.push_str(&held.told(line));
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
@@ -502,6 +509,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            wishes: read.remembered.takes_back(person.as_deref()),
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,

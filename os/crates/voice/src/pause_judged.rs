@@ -208,6 +208,16 @@ impl OpenPause {
         (*until_us, finished)
     }
 
+    /// Since when they are quiet, of the pause an answer is still to come of.
+    pub fn until_us(&self) -> Option<u64> {
+        self.pause.as_ref().map(|(until_us, _)| *until_us)
+    }
+
+    /// The pause is over: no answer about it is wanted.
+    pub fn over(&mut self) {
+        self.pause = None;
+    }
+
     /// `finished` was told on. Once asked, more may follow: a mind that has no
     /// answer yet says so at once.
     pub fn told(&mut self, finished: Finished) {
