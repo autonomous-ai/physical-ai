@@ -14,8 +14,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
-    ActLibrary, Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
-    HearingLine, HearingTurn, Level, MicrophoneSound,
+    Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
+    HearingTurn, Level, MicrophoneSound,
 };
 use std::{
     io,
@@ -56,8 +56,6 @@ const JUDGE: &str = "call.";
 /// How long it waits for sound before it looks at the rest: a block's own length.
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
-/// The words speech to text is told to listen for beside the lamp's name, at most: the service takes 100 in all.
-const TERMS: usize = 98;
 
 /// Where sound becomes words.
 pub struct Services {
@@ -394,16 +392,6 @@ impl Ear {
     }
 }
 
-/// The names of the lamp's acts, as they are said (`music_chill` is "music chill"), and its own last. And how many
-/// the service has no room for: the journal says it. With its own first, Nova wrote it in 5 of 37 calls on a lamp's
-/// microphone, and in 8 with it last; the acts' names as well either way (hear-m2, #12964, 26 Dec).
-fn terms(library: &ActLibrary) -> (Vec<String>, usize) {
-    let own = ["Lamp".to_owned(), "Hey Lamp".to_owned()];
-    let acts = library.acts.iter().map(|act| act.name.replace('_', " "));
-    let left_out = library.acts.len().saturating_sub(TERMS);
-    (acts.take(TERMS).chain(own).collect(), left_out)
-}
-
 /// Hears until `stop`.
 pub fn serve(
     bus: &Bus,
@@ -419,8 +407,6 @@ pub fn serve(
     let says = bus.publisher_declared(topics.line, &HearingLine::declaration(), NAME)?;
     let writers = GateSenses::WRITERS;
     let mut senses = from(bus, GateSenses::TOPIC, GateSenses::TYPE, writers)?;
-    let writers = ActLibrary::WRITERS;
-    let mut library = from(bus, ActLibrary::TOPIC, ActLibrary::TYPE, writers)?;
     let writers = CallVerdict::WRITERS;
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
     let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
@@ -475,29 +461,6 @@ pub fn serve(
                 ear.ready();
             } else {
                 ear.shut();
-            }
-        }
-        while let Some(message) = library.recv(Duration::ZERO)? {
-            if let Ok(library) = message.parse::<ActLibrary>()
-                && library.check().is_ok()
-            {
-                let (terms, left_out) = terms(&library);
-                if terms != ear.services.live.terms {
-                    log(&format!(
-                        "speech to text listens for {} words, {left_out} left out",
-                        terms.len()
-                    ));
-                    ear.services.live.terms.clone_from(&terms);
-                    ear.services.whole.terms = terms;
-                    ear.whole = Whole::new(&ear.services.whole)?;
-                    // The next line's connection is told them; the open one keeps what it was told.
-                    if let Some(next) = ear.next.take() {
-                        next.abort();
-                    }
-                    if open {
-                        ear.ready();
-                    }
-                }
             }
         }
         if let Some(message) = message.filter(|_| open) {
