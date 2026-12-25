@@ -35,6 +35,7 @@ class EverOS:
         env = {"PATH": os.environ["PATH"], **settings}
         root, program = os.path.join(folder, "everos"), os.environ["EVEROS"]
         subprocess.run([*shut, program, "init", "--root", root], env=env, check=True, stdout=subprocess.DEVNULL)
+        self.root = root
         self.queues = os.path.join(root, ".index", "sqlite")
         self.log = open(os.path.join(folder, "everos.log"), "w")
         self.program = subprocess.Popen([*shut, program, "server", "start", "--root", root, "--port", str(PORT)], env=env, stdout=self.log, stderr=self.log)
@@ -95,6 +96,17 @@ class EverOS:
                 self.keep(name)
         self.settle()
 
+    def look(self, words):
+        """The files of its folder that still hold the words, its log of what came in too; and the talks with no episode."""
+        kept, wanted = [], words.lower().encode()
+        for folder, _, names in os.walk(self.root):
+            for name in names:
+                with open(os.path.join(folder, name), "rb") as file:
+                    kept.append((name, file.read()))
+        episodes = b"".join(body for name, body in kept if name.startswith("episode"))
+        return {"places": sum(wanted in body.lower() for _, body in kept) if words else 0, "talks": len(self.talks),
+                "empty": sum(name.encode() not in episodes for name, lines in self.talks.items() if lines)}
+
     def stop(self):
         self.program.terminate()
         self.program.wait(60)
@@ -116,6 +128,8 @@ def main(folder):
                 answer = {"found": arm.ask(asked), "ids": []}
             elif op == "forget":
                 arm.forget(set(asked["ids"]))
+            elif op == "look":
+                answer = arm.look(asked["words"])
             else:
                 answer = {"cannot": f"no op {op}"}
             print(json.dumps(answer), flush=True)

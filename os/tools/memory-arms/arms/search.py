@@ -87,6 +87,9 @@ def main(folder):
                 answer = {"found": "\n".join(map(told, rows)), "ids": [row["id"] for row in rows]}
             elif op == "forget":
                 db.ask(f"DELETE FROM line WHERE id IN ({', '.join(map(text, asked['ids'])) or 'NULL'})")
+            elif op == "look":
+                places, talks = db.ask(f"SELECT count(*) FILTER (WHERE strpos(lower(text), lower({text(asked['words'])})) > 0), count(DISTINCT talk) FROM line")[0].split("|")
+                answer = {"places": int(places), "talks": int(talks), "empty": 0}
             elif op == "about":
                 answer = {"name": "search", "version": db.ask("SHOW server_version")[0],
                           "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3}}

@@ -75,7 +75,7 @@ def says(found, value):
 
 def play(arm, lines, questions, forgets, keep):
     """The record in order, each question once the record has come to its line. The load's time is the arm's own, in s."""
-    loading, unable, due = 0.0, {}, {}
+    loading, unable, due, forgot = 0.0, {}, {}, []
     for question in questions:
         due.setdefault(question["after"], []).append(question)
 
@@ -96,7 +96,9 @@ def play(arm, lines, questions, forgets, keep):
         if line["id"] in forgets or line["id"] in due or at + 1 == len(lines) or lines[at + 1]["talk"] != line["talk"]:
             load()
         if line["id"] in forgets:
-            do(op="forget", ids=forgets[line["id"]]["ids"])
+            took = do(op="forget", ids=forgets[line["id"]]["ids"])[1]
+            looked = do(op="look", words=forgets[line["id"]]["value"])[0]
+            forgot.append({"s": round(took / 1000, 1), "places_left": looked.get("places")})
         if line["id"] in due:
             loading += do(op="settle")[1] / 1000
             for question in due.pop(line["id"]):
@@ -104,10 +106,11 @@ def play(arm, lines, questions, forgets, keep):
                 keep({**question, "found": answer.get("found", ""), "ids": answer.get("ids", []), "ms": ms})
     if due:
         sys.exit(f"bench: {sum(map(len, due.values()))} question(s) come after a line the record doesn't have")
-    return loading, unable
+    end = do(op="look", words="")[0]
+    return loading, unable, {"forgets": forgot, "talks": end.get("talks"), "talks_that_left_no_memory": end.get("empty")}
 
 
-def count(kept, forgets, loading, unable, lines):
+def count(kept, forgets, loading, unable, store, lines):
     exact = [q for q in kept if q["rule"].get("kind") == "exact" and q["evidence"]]
     held = [q for q in exact if any(says(q["found"], value) for value in q["rule"]["answers"])]
     sourced = [q for q in kept if q["evidence"] and q["ids"]]
@@ -121,7 +124,8 @@ def count(kept, forgets, loading, unable, lines):
         "questions": len(kept), "answer_in_what_was_found": f"{len(held)} of {len(exact)}",
         "of_them_changed_facts": f"{sum(q in held for q in changed)} of {len(changed)}", "only_the_old_value_found": len(stale),
         "a_source_line_found": f"{sum(bool(set(q['ids']) & set(q['evidence'])) for q in sourced)} of {len(sourced)}",
-        "forgotten_words_found": len(leaked), "ask_ms_median": round(statistics.median(ms), 1), "ask_ms_p95": round(ms[int(len(ms) * 0.95)], 1),
+        "forgotten_words_found": len(leaked), **store,
+        "ask_ms_median": round(statistics.median(ms), 1), "ask_ms_p95": round(ms[int(len(ms) * 0.95)], 1),
         "characters_found_median": round(statistics.median(size)), "load_s": round(loading, 1), "lines": len(lines),
         "asked_inside_a_talk": sum(order[q["after"]] + 1 < len(lines) and lines[order[q["after"]] + 1]["talk"] == lines[order[q["after"]]]["talk"] for q in kept),
         "cannot": unable}
@@ -142,9 +146,9 @@ def main():
             kept.append(row)
             rows.write(json.dumps(row, ensure_ascii=False) + "\n")
             rows.flush()
-        loading, unable = play(arm, lines, questions, forgets, keep)
+        loading, unable, store = play(arm, lines, questions, forgets, keep)
     arm.program.stdin.close()
-    counts = {"arm": about, "exit": arm.program.wait(), **count(kept, forgets, loading, unable, lines)}
+    counts = {"arm": about, "exit": arm.program.wait(), **count(kept, forgets, loading, unable, store, lines)}
     json.dump(counts, open(os.path.join(out, "counts.json"), "w"), indent=1)
     print(json.dumps(counts, indent=1))
 

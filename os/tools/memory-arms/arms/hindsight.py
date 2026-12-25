@@ -9,7 +9,7 @@ from, not which line, so `ids` is empty. A forget takes the talk's document away
 It runs in the Docker network `memory-arms`, which must let it reach the broker and nothing else: in the machine Docker runs
 on, `iptables` on DOCKER-USER lets that network's answers and the broker's address and port through and refuses the rest.
 The arm looks before it takes a line, and won't start if the outside answers."""
-import json, os, subprocess, sys, time, urllib.error, urllib.request
+import json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -87,6 +87,15 @@ class Hindsight:
                 self.keep(name)
         self.settle()
 
+    def look(self, words):
+        """Where the words still are, by its own lists of memories and of whole talks; and the talks it kept nothing of."""
+        q = urllib.parse.quote(words)
+        places = sum(call("GET", f"/{kind}?limit=1&q={q}")["total"] for kind in ("memories/list", "documents")) if words else 0
+        talks, at = [], 0
+        while page := call("GET", f"/documents?limit=500&offset={at}")["items"]:
+            talks, at = talks + page, at + len(page)
+        return {"places": places, "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks)}
+
     def stop(self):
         subprocess.run(["docker", "stop", "-t", "5", self.name], stdout=subprocess.DEVNULL)
 
@@ -107,6 +116,8 @@ def main():
                 answer = {"found": arm.ask(asked), "ids": []}
             elif op == "forget":
                 arm.forget(set(asked["ids"]))
+            elif op == "look":
+                answer = arm.look(asked["words"])
             else:
                 answer = {"cannot": f"no op {op}"}
             print(json.dumps(answer), flush=True)

@@ -39,6 +39,7 @@ there or into a database of its own.
 | `{"op":"settle"}` | `{"ok":true}`, once everything it does afterwards (reflecting, folding) is done |
 | `{"op":"ask","text":…,"at_ms":…,"who":…}` | `{"found":"…","ids":[…]}` |
 | `{"op":"forget","ids":[…]}` | `{"ok":true}`, once nothing made from those lines can be found |
+| `{"op":"look","words":…}` | `{"places":…,"talks":…,"empty":…}`: in how many places of its whole store the words still are, how many talks it was given, how many left nothing. Asked after each forget, and at the end with no words |
 | `{"op":"about"}` | `{"name":…,"version":…,"settings":{…}}` |
 
 - `found` is the text handed to the answer model, exactly as the product
@@ -65,7 +66,9 @@ there or into a database of its own.
 
 **Before the lamp's record goes near an arm,** its programs reach the broker
 and nothing else, and its reports to its maker are off. The arm checks the
-first itself and refuses to start if the outside answers.
+first itself and refuses to start if the outside answers. The wall is the
+system's own, never one inside the program: a container's network
+(`arms/hindsight.py`) or `sandbox-exec` (`arms/everos.py`).
 
 **What decides.** Every arm runs three times, each from an empty folder. It is
 better than arm 0 only if its worst run beats arm 0's best. Arm 0 also runs
@@ -80,12 +83,15 @@ settled, and asked. It is never asked about what had not been said yet.
 ## What is counted, apart
 
 Right; an old value given; something never said; the wrong person credited;
-words found after a forget; the time of one `ask`; model tokens for 1,000
-lines; tokens handed to the answer model; hours to get it running. Before any
-model answers: in how many questions a line that holds the answer was found.
+words found after a forget, by a question and by a look through the whole
+store; the time a forget takes; talks that left no memory (a reply the product
+couldn't read looks like nothing to remember); the time of one `ask`; model
+tokens for 1,000 lines; tokens handed to the answer model; hours to get it
+running. Before any model answers: in how many questions a line that holds the answer was found.
 
-- Three runs of each arm. Arm 0 runs twice whole before any other: the
-  difference between those two is the noise, and no arm is better by less.
+- Three runs of each arm, each whole and from an empty folder. Plain search
+  finds the same each time, so its runs show only the noise of the answers and
+  the judge; a product's show how it takes the lines in too.
 - The answer model and the judge never learn which arm it is. The order of the
   answers is mixed before they are judged. 20 verdicts are read by hand.
 - How many questions have their answer in the record at all is counted first.
