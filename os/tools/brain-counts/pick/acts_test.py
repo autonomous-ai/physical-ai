@@ -1,5 +1,5 @@
 """One `act` tool for everything the lamp does by name (the acts design, #12831 8054949167): does the talk pick the right act, by names alone or with each act's line, and does a new file's act work at once?
-Sides: `names` (the tool lists the names), `lines` (each name with its line), `big` (as `lines`, and 95 acts more that are never the right one). Dance and light show are acts here, no skills. A name in square brackets in the words counts too, and is told apart. RUNS (5), OUT, AT_ONCE, DRY=1.
+Sides: `names` (the tool lists the names), `lines` (each name with its line), `big` (as `lines`, and 95 acts more that are never the right one), `library` (the recordings with their own lines, from LIBRARY = an os/acts/recordings folder; the rest as `lines`), `today` (today's functions: `move`, `set_pose`, and the skills `dance` and `light_show`). Dance and light show are acts here, no skills. A name in square brackets in the words counts too, and is told apart. RUNS (5), OUT, AT_ONCE, DRY=1.
 The requests and what is right were written on 25 Dec at 10:50, before any run. The lines are mine, for the test: the library's own aren't written yet."""
 import collections, concurrent.futures as cf, copy, json, os, statistics as st
 os.environ["MIND"] = "talk"
@@ -23,8 +23,12 @@ if os.environ.get("ASKED"):  # requests from acts_asks.py: right is that act, or
     TWINS = [{"look_left", "aim_left"}, {"look_right", "aim_right"}, {"look_down", "aim_desk"}, {"look_at_face", "aim_user"}, {"fold", "lower", "sit"}, {"fear", "shock"}, {"excited", "happy_wiggle", "playful"}, {"music_hype", "dance_529"}]
     ASKS = {n: (set().union({n}, *[t for t in TWINS if n in t]), *v) for n, v in json.load(open(os.environ["ASKED"])).items()} | {"alone": ASKS["alone"]}
 LOOKS = {"left": "look_left", "right": "look_right", "desk": "look_down", "person": "look_at_face", "wall": "aim_wall"}  # the look tool turns the head there as well
+def library(folder):
+    """The library's own lines, os/acts/recordings/NAME.json: `name` and `line`."""
+    return {d["name"]: d["line"] for d in (json.load(open(os.path.join(folder, f))) for f in sorted(os.listdir(folder)) if f.endswith(".json"))}
 def side(kind):
-    have = LINES | (BIG if kind == "big" else {})
+    if kind == "today": return TODAY
+    have = LINES | (BIG if kind == "big" else library(os.environ["LIBRARY"]) if kind == "library" else {})
     system, tools = K.ON16.replace("You call move with", "You call act with"), []
     for name, _ in S.SKILLS:
         if name in ("dance", "light-show"): l = next(x for x in system.split("\n") if x.startswith(f"- {name}: ")); system = system.replace(l + "\n", "")
@@ -33,19 +37,19 @@ def side(kind):
         tools.append(t)
     return system, tools
 assert set(S.MOVES) <= set(LINES), set(S.MOVES) - set(LINES)
-S.MOVES = list(LINES | BIG); K.SIDES = {k: side(k) for k in os.environ.get("SIDES", "names,lines").split(",")}
-def called(a): return {x for n, i in a["calls"] + a["later"] if n == "act" for x in (i.get("names") or [])} | ({LOOKS.get(i.get("at")) for n, i in a["calls"] + a["later"] if n == "look"} if os.environ.get("ASKED") else set())
-def marked(a): return {i["move"] for n, i in a["calls"] + a["later"] if n == "move"}
+TODAY = K.SIDES["today"]; S.MOVES = list(LINES | BIG); K.SIDES = {k: side(k) for k in os.environ.get("SIDES", "names,lines").split(",")}
+def called(a): return {x for n, i in a["calls"] + a["later"] if n == "act" for x in (i.get("names") or [])} | {i.get("move") for n, i in a["calls"] + a["later"] if n == "move" and "moves" not in i} | {("music_jazz" if "jazz" in str(i) else "dance") if n == "dance" else {"light_show": "light_show", "set_pose": {"normal": "stand"}.get(i.get("pose"), i.get("pose"))}[n] for n, i in a["calls"] + a["later"] if n in ("dance", "light_show", "set_pose")} | ({LOOKS.get(i.get("at")) for n, i in a["calls"] + a["later"] if n == "look"} if os.environ.get("ASKED") else set())
+def marked(a): return {i["move"] for n, i in a["calls"] + a["later"] if n == "move" and "moves" in i}
 def judge(name, a):
     want = ASKS[name][0]; c, m = called(a), marked(a)
     if want is None: return "wrong way" if (c | m) & {"dance_529", "light_show"} or any(n not in ("act", "move") for n, _ in a["calls"]) else "right"
-    return "right, called" if want & c else "right, by a mark" if want & m else "another act" if c else "another way" if any(n not in ("act", "move") for n, _ in a["calls"]) else "no act"
+    return "right, called" if want & c else "right, by a mark" if want & m else "another act" if c else "no way today" if a.get("s") == "today" and name in ("529", "dance_529", "new") else "another way" if any(n not in ("act", "move") for n, _ in a["calls"]) else "no act"
 if __name__ == "__main__":
     J = [(s, n, w) for _ in range(int(os.environ.get("RUNS", "5"))) for n in ASKS for w in (0, 1) for s in K.SIDES]
     print(len(J), "requests; bytes of prompt and tools", {k: len(v[0]) + len(json.dumps(v[1])) for k, v in K.SIDES.items()})
     if os.environ.get("DRY"): raise SystemExit
     def one(j):
-        a = K.talk(j[0], ASKS[j[1]][1 + j[2]]); return dict(s=j[0], n=j[1], w=j[2], **(a or {}), way=judge(j[1], a) if a else "failed")
+        a = K.talk(j[0], ASKS[j[1]][1 + j[2]]); return dict(s=j[0], n=j[1], w=j[2], **(a or {}), way=judge(j[1], a | {"s": j[0]}) if a else "failed")
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as p: R = list(p.map(one, J))
     json.dump(R, open(os.environ.get("OUT", "acts.json"), "w"))
     for s in K.SIDES:
