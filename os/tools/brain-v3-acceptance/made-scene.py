@@ -228,16 +228,45 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
+def feelings(draw, seed):
+    """Hold a feeling, or change both its kind and its strength. Repeat each answer so a
+    level-triggered lamp that keeps playing the same gesture cannot pass."""
+    kinds = ("curious", "happy", "excited", "amused", "playful", "surprised",
+             "scared", "shy", "sad", "sleepy", "confused")
+    round_no, group = divmod(int(seed) - 1, 4)
+    sizes = (("big",), ("medium",), ("big", "medium"), ("medium", "big"))[group]
+    first = kinds[(round_no + 3 * group) % len(kinds)]
+    other = draw.choice([kind for kind in kinds if kind != first])
+    sequence = list(zip((first, other), sizes))
+    arrive = draw.randint(25, 60) / 10
+    events = [(arrive, "arrive"), (arrive + draw.randint(17, 45) / 10, "sit")]
+    work = draw.choice(("reading", "sketching", "writing", "typing", "studying"))
+    delay = draw.randint(1700, 2000)
+
+    def thought(mood):
+        return {"first_ms": delay, "every_ms": 5,
+                "say": f"seeing: someone at the desk, {work}\nlistening: nothing\nthe people: one, alone\n"
+                       f"the mood: {mood}\nawareness: nothing new\nthought: nothing\nhabits: nothing\n"
+                       "action selection: nothing\nlearning: nothing\nactions: nothing"}
+
+    turns = [thought("calm")] * draw.randint(11, 12)
+    if len(sequence) == 2:
+        turns += [thought(", ".join(sequence[0]))] * draw.randint(6, 7)
+    turns.append(dict(thought(", ".join(sequence[-1])), again=True))
+    events.append((46 if len(sequence) == 1 else 62, "end"))
+    return events, turns, [{"case": "-then-".join(sizes), "sequence": sequence}]
+
+
+KINDS = {"feelings": feelings, "timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"), *([seed] if kind == "feelings" else []))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
     with open(os.path.join(folder, "made.model.json"), "w") as out:
-        json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
+        json.dump({"model": "lamp-stream" if kind == "feelings" else "lamp-mind", "turns": turns}, out, indent=1)
     with open(os.path.join(folder, "cases.json"), "w") as out:
         json.dump({"kind": kind, "seed": seed, "cases": cases}, out, indent=1)
     if yesterday:

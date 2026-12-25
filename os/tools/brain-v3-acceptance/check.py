@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-feelings", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -5541,6 +5541,52 @@ def scene_thought_saw(messages, report, args, requests):
 
 FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
 FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Builder 4, 19:35: smaller ones often not)
+
+
+# First gestures specified by expression/src/gesture.rs's two reading tests. Some
+# recordings were named for a different feeling than the one people read in them.
+FELT_MOVES = {
+    # kind: (big, medium)
+    "curious": ("curious", "lean"), "happy": ("delight", "look_up"),
+    "excited": ("happy_wiggle", "look_up"), "amused": ("laugh", "bob"),
+    "playful": ("excited", "bob"), "surprised": ("startle", "recoil"),
+    "scared": ("cower", "shrink"), "shy": ("shy", "hide"),
+    "sad": ("droop", "look_down"), "sleepy": ("sad", "look_down"),
+    "confused": ("confused", "tilt"),
+}
+
+
+def scene_made_feelings(messages, report, args, requests):
+    """One case per scene. Follow each expression from its first step through the body and the actor's reply."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "expression"
+            and str(m.payload.get("id")).startswith("feeling-")]
+    outcomes = on(messages, "robot/outcome")
+    began = {}
+    for m in on(messages, "expression/state"):
+        felt = (m.payload.get("mood") or {}).get("felt") or {}
+        if felt.get("since_us") is not None:
+            began.setdefault(felt["since_us"], felt)
+    for case in the_cases(report, args):
+        wrong, shown = [], []
+        seen = [[f.get("kind"), f.get("strength")] for f in began.values()]
+        if seen != case["sequence"]:
+            wrong.append(f"wanted {case['sequence']}, felt {seen}")
+        if len(asks) != len(began):
+            wrong.append(f"{len(asks)} requests for {len(began)} feelings")
+        for since, felt in began.items():
+            ident = f"feeling-{since}"
+            kind, size = felt.get("kind"), felt.get("strength")
+            want = FELT_MOVES.get(kind, (None, None))[size == "medium"]
+            mine = [m for m in asks if m.payload.get("id") == ident]
+            got = [act_what(m) for m in mine]
+            if got != [want]:
+                wrong.append(f"{ident} {kind} {size} wanted {want}, requested {got}")
+            ends = [m.payload for m in outcomes if m.payload.get("ask") == ident]
+            moves = [m.payload for m in outcomes if m.payload.get("who") == "body" and names_step(m, ident)]
+            if [p.get("outcome") for p in ends] != ["did"] or not moves or any(p.get("outcome") != "did" for p in moves):
+                wrong.append(f"{ident} {want} ends {ends}, moves {moves}")
+            shown.append(f"{kind} {size} {want}")
+        one_case(report, case["case"], wrong, ", ".join(shown))
 
 
 def scene_thought_feeling_acts(messages, report, args, requests):
