@@ -139,8 +139,8 @@ does any other end of that conversation (a fault, a stop): the camera closes
 on the mute, not 1.0 to 1.5 s after it (#1802). The no is a datagram to the
 eyes' subscriber that the voice never waits on, said at once and again twice,
 10 ms apart, from a thread of the voice's own, so one lost on a full queue
-still closes the camera at once; anything the voice says meanwhile (a yes, a
-receipt's ask) stops the repeats, so no no ever follows a newer yes. With no
+still closes the camera at once; a yes said meanwhile
+stops the repeats, so no no ever follows a newer yes. With no
 eyes listening it is nothing. The journal marks it with `pai-voice: the eyes are
 told no at once: software mute` (or `head sleep`, `physical mute (privacy
 event)`, `physical mute (privacy gate)`), and the eyes' own `pai-eyes:
@@ -172,7 +172,7 @@ datagram comes with its sender's pid and uid (`SCM_CREDENTIALS`,
 The sender's unit is read from its pid's cgroup when the datagram is read
 (`pai_bus::caller::unit_of`). A datagram from anyone else, or from a sender
 the kernel did not name, is passed over before it is parsed: it never
-opens, keeps or extends the camera, and asks for no close receipt. Each one
+opens, keeps, extends or closes the camera. Each one
 is counted (`Permit::refused`). The first from each sender (by unit and uid,
 up to 16 senders) is said once, by the bus in the eyes' journal, with
 numbers and a unit name only, never what it sent:
@@ -259,8 +259,8 @@ together after it)
 (`pace::tests`).
 
 **The camera still closes at once.** The sleep is the camera grant's own
-wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
-receipt's ask), on `voice/camera_permit`, the one way a grant comes, ends
+wait (`permit::Permit::wait`). Any grant the voice gives (a yes or a
+no), on `voice/camera_permit`, the one way a grant comes, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
 it is heard, not at the sleep's end; and the sleep never outlasts the
 permission (`permit::Permit::remaining`), so one that runs out (the voice
