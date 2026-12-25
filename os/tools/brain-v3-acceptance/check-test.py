@@ -2472,6 +2472,23 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def setting_not_kept_test():
+    def run(outcome="failed", told='{"ok": false, "why": "failed"}', after="I couldn't change that."):
+        r = Recording().world(4.0)
+        r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop watching the desk.", "finished": True})
+        r.add(21.0, "voice/line", {"text": "One moment.", "by": "lamp"})
+        r.add(23.5, "robot/outcome", {"id": "a-1", "what": "set_setting.watching_desk", "outcome": outcome, "who": "actions"})
+        r.add(25.0, "voice/line", {"text": after, "by": "lamp"})
+        rounds = [{"scene_us": int(24 * S), "body": {"messages": [{"role": "tool", "content": told}]}}] if told else []
+        r.files = {"asked.jsonl": stream_asked([ask(20.1, "stop watching the desk")] + rounds)}
+        return r.world(44.0).run("setting-not-kept", "--asked", "{dir}/asked.jsonl")
+    expect("setting-not-kept: told it wasn't done, and says so, passes", run(), 0, "PASS says-so")
+    expect("setting-not-kept: ended as done fails", run(outcome="did"), 1, "FAIL ends-failed")
+    expect("setting-not-kept: the talk told nothing fails", run(told=None), 1, "FAIL told-the-talk")
+    expect("setting-not-kept: the talk told it was done fails", run(told='{"ok": true}'), 1, "FAIL told-not-done")
+    expect("setting-not-kept: saying it was done fails", run(after="I've stopped watching."), 1, "FAIL says-so")
+
+
 def model_gone_test():
     def run(answers=("It's Friday.", "Eight legs."), sign="no_answer", lost=True, back=True):
         r = Recording().world(4.0)
@@ -3103,6 +3120,7 @@ def main():
     forget_test()
     seam_wish_left_test()
     model_gone_test()
+    setting_not_kept_test()
     same_ask_test()
     need_focus_test()
     repeat_test()

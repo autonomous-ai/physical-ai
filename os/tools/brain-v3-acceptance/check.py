@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4513,6 +4513,25 @@ def scene_seam_wish_left(messages, report, args, requests):
     report.check(told[0], "told-why", "the next step is told its wish and why it wasn't said" if told[0] else "the next step isn't told why its wish wasn't said")
     gone = told[1:].count(False)
     report.check(not gone, "stays-told", f"{gone} of {len(told) - 1} later steps read nothing of it" if gone else "every later step still reads it")
+
+
+def scene_setting_not_kept(messages, report, args, requests):
+    """A setting nobody keeps: its ask ends as failed, the talk's model is told so in the same turn, and what is said after it says so."""
+    lines = [m for m in heard_lines(messages) if "stop watching the desk" in m.payload["text"].lower()]
+    if not need(report, lines, "the-line", "their ask"):
+        return
+    ends = [m for m in on(messages, "robot/outcome") if "set_setting" in str(m.payload.get("what"))]
+    if not need(report, ends, "asked", "`robot/outcome` of the setting"):
+        return
+    end = ends[0]
+    report.check(end.payload.get("outcome") == "failed", "ends-failed", f"it ended {end.payload.get('outcome')} ({end.payload.get('why')}), "
+                 f"{(end.at_us - lines[0].at_us) / 1e6:.1f} s after the ask")
+    rounds = [r for r in requests or [] if r["body"]["messages"][-1].get("role") == "tool"]
+    if need_asks(report, rounds, "told-the-talk", "the talk's model was given what came of it"):
+        came = str(rounds[0]["body"]["messages"][-1].get("content"))
+        report.check(re.search(r'"ok": ?false', came) is not None, "told-not-done", f"it was told: {came[:200]}")
+    after = [m.payload["text"] for m in lines_of_its_own(messages) if m.at_us > end.at_us]
+    report.check(any("couldn't" in t for t in after), "says-so", f"after it the lamp said: {after}")
 
 
 def scene_model_gone(messages, report, args, requests):
