@@ -309,7 +309,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 
 - **by a tap** (`touch`): a tap of the head, or a press of the main button let go under its hold, let go no more than 8 s before the line began, or while it is still being judged. A tap whose hand came while the lamp spoke, or within 40 ms after, stopped it and is no call. A tap read more than 2 s after it was let go is not taken.
 - **by its name** (`name`): heard at 0.9 or more, begun no earlier than 1.5 s before the line and no later than 2.5 s into it;
-- **by the model's answer** (`for_me`), any other line with words: `pai-mind` asks the stream's model whom it was said to, with the words, how the one who spoke stood to the lamp and what was said before (`world/state`). How long ago the lamp spoke, or was called, calls nothing by itself: the 20 s, the 15 s and the 14 s that did are gone, and `why: "window"` is said no more. With no answer nobody knows, and the line isn't called.
+- **by the model's answer** (`for_me`), any other line with words: `pai-mind` asks the stream's model whom it was said to, with the words, how the one who spoke stood to the lamp, how long and how loud it was (`sound`) and what was said before (`world/state`). How long ago the lamp spoke, or was called, calls nothing by itself: the 20 s, the 15 s and the 14 s that did are gone, and `why: "window"` is said no more. With no answer nobody knows, and the line isn't called.
 
 A tap decides at once. The name decides as soon as its hearing is read. The numbers are the voice's own. A line first seen already ended is not judged. A turn a paired computer opened, and one the lamp opened itself, have no topic `pai-mind` reads yet: the voice calls those lines itself.
 

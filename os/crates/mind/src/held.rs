@@ -503,23 +503,29 @@ fn unheard(asked: &Asked, worded: Option<&str>) -> String {
     told
 }
 
+/// How long and how loud a sound was, as the microphones had it.
+pub(crate) fn how_it_sounded(sound: &pai_msgs::HeardSound) -> Vec<String> {
+    let mut known = vec![if sound.for_ms == 0 {
+        "nothing in it went on like speech".to_owned()
+    } else {
+        format!(
+            "what sounded like speech in it lasted {:.1} s",
+            f64::from(sound.for_ms) / 1_000.0
+        )
+    }];
+    if let Some(over) = sound.over_room_db {
+        known.push(format!("it was {over} dB louder than the room"));
+    }
+    known
+}
+
 /// What is known of a sound with no words, for the model to judge by, with no judgment here: what
 /// `hearing/line` told of it (`line`), and what the lamp was at (`was`). Empty when nothing is.
 pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
-    let mut known = Vec::new();
-    if let Some(sound) = line.and_then(|line| line.sound.as_ref()) {
-        known.push(if sound.for_ms == 0 {
-            "nothing in it went on like speech".to_owned()
-        } else {
-            format!(
-                "what sounded like speech in it lasted {:.1} s",
-                f64::from(sound.for_ms) / 1_000.0
-            )
-        });
-        if let Some(over) = sound.over_room_db {
-            known.push(format!("it was {over} dB louder than the room"));
-        }
-    }
+    let mut known = line
+        .and_then(|line| line.sound.as_ref())
+        .map(how_it_sounded)
+        .unwrap_or_default();
     if line.is_some_and(|line| line.faced) {
         known.push("somebody was turned to you as it came".to_owned());
     }

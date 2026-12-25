@@ -6,7 +6,7 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece};
-use pai_msgs::{FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use pai_msgs::{FACED_BEFORE_US, HeardSound, HearingLine, WorldEventKind, WorldView};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -67,6 +67,8 @@ pub struct Heard {
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
+    /// How long and how loud it was. None of a line nobody's voice said.
+    pub sound: Option<HeardSound>,
 }
 
 impl Heard {
@@ -139,6 +141,7 @@ impl Heard {
             },
             before: before.collect(),
             who,
+            sound: line.sound,
         })
     }
 }
@@ -259,6 +262,11 @@ pub fn told(heard: &Heard) -> String {
     }
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
+    // A noise can be read as a word: how it sounded is what tells the two apart.
+    if let Some(sound) = &heard.sound {
+        let known = crate::held::how_it_sounded(sound).join("; ");
+        let _ = write!(text, "\nOf its sound you know: {known}.");
+    }
     text
 }
 
@@ -336,6 +344,7 @@ mod tests {
                 before(4, voice("v2"), "Which one?"),
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
+            sound: None,
         }
     }
 
@@ -450,8 +459,21 @@ mod tests {
              - 37 s ago, voice B said: \"He comes at two.\"\n\
              - 32 s ago, somebody said: \"Ah.\"\n\
              - 27 s ago, voice A said: \"Then I stay home.\"\n\
-             Just now, voice A said: \"Can you call me back?\""
+             Just now, voice A said: \"Can you call me back?\"\n\
+             Of its sound you know: what sounded like speech in it lasted 0.9 s."
         );
+    }
+
+    /// A tenth of a second read as a word is told as just that.
+    #[test]
+    fn how_long_and_how_loud_it_was_is_told() {
+        let mut heard = logo();
+        heard.sound =
+            serde_json::from_value(serde_json::json!({"for_ms": 70, "over_room_db": 4})).unwrap();
+        assert!(told(&heard).ends_with(
+            "\nOf its sound you know: what sounded like speech in it lasted 0.1 s; \
+             it was 4 dB louder than the room."
+        ));
     }
 
     #[test]
@@ -536,6 +558,7 @@ mod tests {
             turned: None,
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
+            sound: None,
         };
         assert_eq!(
             told(&heard),
