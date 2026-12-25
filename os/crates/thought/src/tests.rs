@@ -642,7 +642,7 @@ async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
 /// what the stream keeps of a moment gone by: taken back, or over by the clock, it is nowhere.
 #[tokio::test]
 async fn what_was_asked_of_it_stands_in_the_moment_while_it_holds() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 3]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let holds = "What somebody here asked of you, and it holds: Speak only when asked.";
     let view = View {
@@ -651,11 +651,13 @@ async fn what_was_asked_of_it_stands_in_the_moment_while_it_holds() {
     };
     stream.poll(1_000, &view, Fresh::default());
     until_said(&mut stream, 2_000, &view).await;
-    assert!(model.asked()[0].words.trim_end().ends_with(holds));
-    stream.poll(3_000, &awake(), called("Hello?"));
+    let words = model.asked()[0].words.clone();
+    assert!(words.trim_end().ends_with(holds), "{words}");
+    // The step under way began while it held; the one after it finds it gone.
+    until_said(&mut stream, 3_000, &awake()).await;
     until_said(&mut stream, 4_000, &awake()).await;
-    let next = &model.asked()[1];
-    assert!(!format!("{:?}", next.messages).contains("it holds"));
+    let next = format!("{:?}", model.asked()[2].messages);
+    assert!(!next.contains("it holds"), "{next}");
 }
 
 #[tokio::test]
