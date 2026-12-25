@@ -705,15 +705,6 @@ mod tests {
         (socket, path)
     }
 
-    fn received(socket: &UnixDatagram) -> Vec<String> {
-        let mut messages = Vec::new();
-        let mut bytes = [0u8; 128];
-        while let Ok(length) = socket.recv(&mut bytes) {
-            messages.push(String::from_utf8(bytes[..length].to_vec()).unwrap());
-        }
-        messages
-    }
-
     #[test]
     fn a_body_that_is_not_there_changes_nothing() {
         let (socket, path) = listener();
