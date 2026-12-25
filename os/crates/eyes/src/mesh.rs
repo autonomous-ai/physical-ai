@@ -257,8 +257,7 @@ pub fn largest_face(heights: &[f32]) -> Option<usize> {
 /// picture ([`crop_of`]), near black there: its points would say what the
 /// dark does, and `opens` drives `speaking` on `humans/faces/tracked` and the
 /// face the voice turns to. So a lifted look's faces get no mouth read, as a
-/// face too small to mesh gets none (`opens` stays `None`), and no
-/// Blendshape V2 points either.
+/// face too small to mesh gets none (`opens` stays `None`).
 pub fn face_to_mesh(heights: &[f32], lifted: bool) -> Option<usize> {
     if lifted {
         return None;
@@ -473,8 +472,8 @@ impl Mesh {
         }
     }
 
-    /// The landmarks for one [`crop`], so the crop can be cut on the look
-    /// and the mesh run elsewhere (the seems worker, [`crate::latest`]).
+    /// The landmarks for one [`crop`], cut apart from the mesh's run: the
+    /// look's crop goes to the NPU first (`npu::Npu::mesh_landmarks`).
     pub fn landmarks_of(&mut self, input: Vec<f32>) -> Result<Vec<f32>> {
         let input = Tensor::from_shape(&[1, SIDE, SIDE, 3], &input)?;
         let outputs = self.plan.run(tvec!(input.into()))?;

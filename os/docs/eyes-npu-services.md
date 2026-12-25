@@ -13,7 +13,6 @@ unit and user allowed to call, and the JSON body inside a service request.
 | npu/look | NpuLook | pai-eyes.service as pai | a look's `faces`, `mesh` or `print` line, the gaze's `gaze` or `gaze_mesh` line, or the hands' `palm` or `hand` line, with its bytes attached, or `{"op":"faces","image":REF}` |
 | npu/asd | NpuAsd | pai-eyes.service as pai | Light-ASD's `asd_visual` or `asd_audio` line with its bytes attached |
 | npu/body | NpuBody | pai-eyes.service as pai | `pose`, the 192×192 picture attached |
-| npu/expression | NpuExpression | pai-eyes.service as pai | the expression read's `expression` line, the near face's 224×224 crop attached |
 | npu/activity | NpuActivity | pai-eyes.service as pai | the activity read's `activity` line, its 256×256 picture attached |
 
 With the eyes bus enabled, the private who service runs when the identity
@@ -30,7 +29,7 @@ fresh call_id and reuse it only for a retry. A delayed grant cannot reopen
 a newer close. Acceptance only queues a close receipt. Wait for the existing
 camera closed notification to confirm shutdown.
 
-`npu/app`, `npu/look`, `npu/asd`, `npu/body`, `npu/expression` and
+`npu/app`, `npu/look`, `npu/asd`, `npu/body` and
 `npu/activity` are private calls (bus.md, "Private
 calls"): a request reaches only pai-npu and its reply only the caller,
 which takes it only from `pai-npu.service` as `pai`. pai-control's
