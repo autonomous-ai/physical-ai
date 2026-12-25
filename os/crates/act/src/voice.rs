@@ -1,21 +1,30 @@
 //! The voice's side of a talk said as it is written (contract 0.153): each piece is a `voice/say`
 //! goal of its own, asked in order on one thread, and `pai-voice` ends the first one's as the talk's.
+//! A sound of an act's own (contract 0.256) is one goal, which begins at once or not at all.
 use crate::{ACT_WAIT, BUS_NAME, Replied, claim_for, turns};
 use pai_bus::{Bus, action::Client};
 use serde_json::{Value, json};
 use std::io;
 
-/// The client, and the talk the voice took last: its ask, and the goal that is the whole talk's.
+/// The client, and the talk the voice took last: its ask, and the goal that is the whole talk's. The
+/// sounds of the act that made the last one are kept the same way, each with that act.
 pub(crate) struct Voice {
     client: Client,
     talk: Option<(String, String)>,
+    sounds: Vec<(String, String)>,
+    sounds_of: Option<String>,
 }
 
 impl Voice {
     fn on(bus: &Bus) -> io::Result<Self> {
-        // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
+        // How a talk or a sound went comes on `robot/outcome`: what the goals say of it isn't listened to.
         let client = Client::asking_private(bus, "voice/say", "pai_msgs/Say", BUS_NAME)?;
-        Ok(Self { client, talk: None })
+        Ok(Self {
+            client,
+            talk: None,
+            sounds: Vec::new(),
+            sounds_of: None,
+        })
     }
 
     fn goal(&mut self, id: &str, body: &Value) -> io::Result<Result<String, String>> {
@@ -36,7 +45,8 @@ pub(crate) fn ask(bus: &Bus, slot: &mut Option<Voice>, ask: turns::Ask) -> Repli
     };
     let asked = match ask {
         turns::Ask::Hush { id, of } => {
-            let Some((_, goal)) = voice.talk.as_ref().filter(|(ask, _)| *ask == of) else {
+            let mut asked = voice.talk.iter().chain(&voice.sounds);
+            let Some((_, goal)) = asked.find(|(ask, _)| *ask == of) else {
                 return Replied::refused("over");
             };
             let goal = goal.clone();
@@ -77,6 +87,29 @@ pub(crate) fn ask(bus: &Bus, slot: &mut Option<Voice>, ask: turns::Ask) -> Repli
                 && !piece.has_nothing()
             {
                 voice.talk = Some((id, goal.clone()));
+            }
+            goal
+        }
+        turns::Ask::Sound {
+            id,
+            cause,
+            words,
+            made,
+            priority,
+        } => {
+            let claim = claim_for(priority, pai_msgs::Claim::MOST_US);
+            let body = json!({
+                "skill": pai_msgs::ACT_SOUND_SKILL, "text": words, "exact": true, "act": true,
+                "made_only": made, "expires_in_ms": pai_msgs::Claim::MOST_US / 1_000,
+                "cause": cause, "claim": claim,
+            });
+            let goal = voice.goal(&id, &body);
+            if let Ok(Ok(goal)) = &goal {
+                if voice.sounds_of != cause {
+                    voice.sounds.clear();
+                    voice.sounds_of = cause;
+                }
+                voice.sounds.push((id, goal.clone()));
             }
             goal
         }

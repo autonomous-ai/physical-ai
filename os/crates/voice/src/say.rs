@@ -799,6 +799,8 @@ pub struct LineMeta {
     /// The heard line it answers (`voice/say`'s `answers_line`, contract
     /// 0.146), on its `voice/line` as `answers`. Boxed, as `app` is.
     pub answers: Option<Box<str>>,
+    /// It is what an act of the library says itself (`act`, contract 0.256).
+    pub act: Option<crate::act_sounds::ActSound>,
     /// Asked at a person's rank (its claim's, contract 0.177): it is what a
     /// person asked for, so a computer's stream that plays ends for it.
     pub for_person: bool,
@@ -889,6 +891,12 @@ struct Wire {
     /// asks (#6062).
     #[serde(default)]
     made: bool,
+    /// With `exact`: an act's own sound (`pai-act`'s alone, contract 0.256), begun at once or not at
+    /// all; with `made_only`, only if it was rendered ahead ([`crate::act_sounds`]).
+    #[serde(default)]
+    act: bool,
+    #[serde(default)]
+    made_only: bool,
     /// With `exact`: a skill's step's line (#5999) also waits for the quiet
     /// a say at its priority waits for ([`may_play_exact_after`]).
     #[serde(default)]
@@ -1273,6 +1281,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         }
         _ => return Err("app and app_name go together".into()),
     };
+    if (wire.act || wire.made_only) && !(wire.act && matches!(words, Words::Exact(_))) {
+        return Err("act goes only with exact, and made_only only with act".into());
+    }
     if wire.quiet && !matches!(words, Words::Exact(_)) {
         return Err("quiet goes only with exact".into());
     }
@@ -1316,6 +1327,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             ask: None,
             marks: None,
             answers: None,
+            act: wire.act.then_some(crate::act_sounds::ActSound {
+                made_only: wire.made_only,
+            }),
             for_person: false,
         },
         quiet: wire.quiet,
@@ -1909,6 +1923,11 @@ impl Ticket {
     /// The words of the exact line it asked, if it was one with words.
     pub fn said(&self) -> Option<&str> {
         self.said.as_deref()
+    }
+
+    /// Whether it is an act's own sound.
+    pub fn of_an_act(&self) -> bool {
+        self.line.act.is_some()
     }
 
     /// Whether its asker cancelled it on its own connection
@@ -2623,6 +2642,7 @@ impl Says {
             ask: None,
             marks: None,
             answers: None,
+            act: None,
             for_person: false,
         };
         (says, answered)
@@ -3701,6 +3721,14 @@ fn prepare(
             request.line.said = Some((text.clone(), pai_msgs::LineSource::Cached));
             request.words = Words::Sound(recordings.cached(text)?);
         }
+        // An act's own sound: told without its tags, and played as a sound is, now or not at all.
+        Words::Exact(text) if request.line.act.is_some() => {
+            let made_only = request.line.act.is_some_and(|act| act.made_only);
+            let samples = recordings.act_sound(text, made_only)?;
+            let said = crate::second_provider::net::without_tags(text);
+            request.line.said = Some((said.trim().to_owned(), pai_msgs::LineSource::Cached));
+            request.words = Words::Sound(samples);
+        }
         Words::Exact(text) => {
             let given = text;
             let text = &*crate::language::ring_said(crate::language::now(), text);
@@ -4267,6 +4295,19 @@ impl Recordings {
             .render_parts(parts, voice)
     }
 
+    /// An act's own sound, from the clip rendered ahead, or, unless it is `made_only`, rendered now.
+    fn act_sound(&self, text: &str, made_only: bool) -> Result<Vec<i16>, String> {
+        let cache = self
+            .cache
+            .now()
+            .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
+        match crate::ring_clips::Clips::of_acts().kept(&cache, text) {
+            Some(samples) => Ok(samples),
+            None if made_only => Err("not_made".to_owned()),
+            None => cache.render_once(text),
+        }
+    }
+
     /// An exact `text` rendered now in the lamp's voice named `voice`, never
     /// kept (the app's voice preview, #7485), or why not.
     pub fn rendered_in(&self, text: &str, voice: &str) -> Result<Vec<i16>, String> {
@@ -4539,6 +4580,23 @@ pub fn may_play_sound(now: &SoundNow) -> Result<(), &'static str> {
         .is_some_and(|since| since < SOUND_EVERY_US)
     {
         Err("a sound played less than 30 s ago")
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether an act's own sound plays now, or why not: the voice says one thing at a time, and what it
+/// says to somebody goes first; it speaks into nobody's words. A conversation that goes on doesn't hold
+/// it, as the act is often what was asked for there.
+pub fn may_play_act_sound(now: &SoundNow) -> Result<(), &'static str> {
+    if now.paused {
+        Err("the lamp is paused")
+    } else if now.muted {
+        Err("the lamp is muted")
+    } else if now.speaking || now.playing {
+        Err("the lamp is speaking")
+    } else if now.talked_over {
+        Err(SOMEONE_TALKING)
     } else {
         Ok(())
     }
@@ -4842,6 +4900,71 @@ mod tests {
         ] {
             assert_eq!(may_play_sound(&now), Err(why));
         }
+    }
+
+    /// An act's sound comes as the lamp's own nod does: in a conversation too, and as often as the act asks,
+    /// but never with another sound, over somebody's words, or while the lamp is muted or paused.
+    #[test]
+    fn an_acts_sound_plays_unless_the_voice_or_somebody_has_the_floor() {
+        let talk = SoundNow {
+            since_turn_us: 0,
+            since_sound_us: Some(0),
+            conversing: true,
+            ..REST
+        };
+        assert_eq!(may_play_act_sound(&talk), Ok(()));
+        let with = |change: fn(&mut SoundNow)| {
+            let mut now = talk;
+            change(&mut now);
+            may_play_act_sound(&now)
+        };
+        assert_eq!(with(|now| now.paused = true), Err("the lamp is paused"));
+        assert_eq!(with(|now| now.muted = true), Err("the lamp is muted"));
+        assert_eq!(with(|now| now.speaking = true), Err("the lamp is speaking"));
+        assert_eq!(with(|now| now.playing = true), Err("the lamp is speaking"));
+        assert_eq!(with(|now| now.talked_over = true), Err(SOMEONE_TALKING));
+    }
+
+    /// It is said from its clip or, when no move waits for it, rendered; with its tags to the voice, and
+    /// told without them.
+    #[test]
+    fn an_acts_sound_goes_with_its_tags_and_is_told_without() {
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&asked);
+        let render: tts_cache::Render = Box::new(move |text: &str| {
+            seen.lock().unwrap().push(text.to_owned());
+            Ok(vec![5; 480])
+        });
+        let dir = std::env::temp_dir().join(format!("lamp-act-say-{}", std::process::id()));
+        let cache = tts_cache::TtsCache::new(&dir, "Rachel", "m", "en", render);
+        let recordings = Recordings::none().with_cache(Some(Arc::new(cache)));
+        let folders = Folders {
+            sounds: dir.clone(),
+            clips: dir.clone(),
+        };
+        let ask = |more: &str| {
+            let body = format!(
+                r#"{{"skill":"act","text":"[sleepy, soft] Mrrrow?","exact":true,"act":true,"expires_in_ms":9000{more}}}"#
+            );
+            prepare(parse(&body).unwrap(), &folders, &recordings)
+        };
+        // Beside a move, one that isn't made is left out: nothing is rendered for it.
+        assert_eq!(ask(r#","made_only":true"#).unwrap_err(), "not_made");
+        assert!(asked.lock().unwrap().is_empty());
+        let now = ask("").unwrap();
+        assert_eq!(now.words, Words::Sound(vec![5; 480]));
+        let told = Some(("Mrrrow?".to_owned(), pai_msgs::LineSource::Cached));
+        assert_eq!(now.line.said, told);
+        assert_eq!(*asked.lock().unwrap(), ["[sleepy, soft] Mrrrow?"]);
+        // Only exact words are an act's, and only an act's are asked for so.
+        let refused = |body: &str| parse(body).unwrap_err();
+        let why = "act goes only with exact, and made_only only with act";
+        let spoken = r#"{"skill":"act","text":"Hi.","act":true,"expires_in_ms":9000}"#;
+        assert_eq!(refused(spoken), why);
+        let made =
+            r#"{"skill":"x","text":"Hi.","exact":true,"made_only":true,"expires_in_ms":9000}"#;
+        assert_eq!(refused(made), why);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

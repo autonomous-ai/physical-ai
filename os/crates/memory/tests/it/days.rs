@@ -85,6 +85,14 @@ fn found(store: &mut Days, person: &Person, query: &str) -> BTreeSet<u64> {
         .collect()
 }
 
+/// A room's line that a guest said: the one kind of line that ages out.
+fn guest_said(store: &mut Days, heard: &str) -> u64 {
+    let guest = Some(pai_msgs::known::GUEST_SPEAKER);
+    store
+        .append_ruled_by(&Person::everyone(), NOW, heard, "Noted", &[], &[], guest)
+        .unwrap()
+}
+
 #[test]
 fn rejected_tidy_requests_cannot_accumulate_empty_people() {
     let scratch = Scratch::new("rejected-people");
@@ -294,9 +302,7 @@ fn ordinary_source_expiry_does_not_follow_a_replacement_to_its_independent_new_e
     let scratch = Scratch::new("expiry-versions");
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
-    let original = store
-        .append(&room, NOW, "Coffee with milk", "Noted", &[])
-        .unwrap();
+    let original = guest_said(&mut store, "Coffee with milk");
     let old = observe(
         &mut store,
         &room,
@@ -1201,38 +1207,29 @@ fn forgetting_an_empty_person_still_invalidates_their_existing_empty_snapshot() 
     );
 }
 
+/// A person's memory is never full: what was kept first stays, and the next is kept too.
 #[test]
-fn a_full_kept_list_refuses_the_next_fact_without_evicting_an_explicit_memory() {
-    let scratch = Scratch::new("kept-cap");
+fn a_long_kept_list_takes_the_next_fact_and_keeps_every_one() {
+    let scratch = Scratch::new("kept-long");
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
-    let mut ids = vec![];
-    for index in 0..pai_memory::store::KEPT_ENTRIES {
-        ids.push(
+    let ids: Vec<u64> = (0..=pai_memory::store::KEPT_ENTRIES)
+        .map(|index| {
             store
                 .remember(&room, NOW, &format!("Kept preference {index}"))
-                .unwrap(),
-        );
-    }
-    assert_eq!(
-        store
-            .remember(&room, NOW, "A fact beyond the cap")
-            .unwrap_err()
-            .code,
-        "full"
-    );
-    assert!(store.record(&room, ids[0]).unwrap().is_some());
-    assert!(store.record(&room, *ids.last().unwrap()).unwrap().is_some());
+                .unwrap()
+        })
+        .collect();
     store.maintain(NOW + 365 * DAY).unwrap();
-    assert_eq!(store.kept(&room, 16_384).unwrap().len(), ids.len());
+    for id in ids {
+        assert!(store.record(&room, id).unwrap().unwrap().active, "{id}");
+    }
 }
 
-/// #2510 (reviewer-lead P3): a replaced kept thing is history, not a slot.
-/// One fact corrected five times leaves the room of one active thing, and a
-/// list with 199 active things and its replaced versions still keeps one more.
+/// #2510 (reviewer-lead P3): a replaced kept thing is history, never told as kept.
 #[test]
-fn replaced_kept_versions_do_not_use_the_kept_lists_room() {
-    let scratch = Scratch::new("kept-cap-replaced");
+fn a_fact_corrected_five_times_is_one_kept_thing() {
+    let scratch = Scratch::new("kept-replaced");
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
     let mut current = store.remember(&room, NOW, "Favourite colour 0").unwrap();
@@ -1249,24 +1246,6 @@ fn replaced_kept_versions_do_not_use_the_kept_lists_room() {
             .unwrap();
     }
     assert_eq!(store.kept(&room, 16_384).unwrap().len(), 1);
-    for index in 1..pai_memory::store::KEPT_ENTRIES - 1 {
-        store
-            .remember(&room, NOW, &format!("Kept preference {index}"))
-            .unwrap();
-    }
-    // 199 active and 5 replaced: one more fits, then the list is full.
-    store.remember(&room, NOW, "The last that fits").unwrap();
-    assert_eq!(
-        store.kept(&room, 16_384).unwrap().len(),
-        pai_memory::store::KEPT_ENTRIES
-    );
-    assert_eq!(
-        store
-            .remember(&room, NOW, "A fact beyond the cap")
-            .unwrap_err()
-            .code,
-        "full"
-    );
 }
 
 #[test]
@@ -1295,7 +1274,7 @@ fn unused_observations_lapse_but_kept_facts_do_not_and_note_reads_do_not_extend_
         .unwrap();
     assert!(expired.invalidated && expired.note.is_empty());
     store.maintain(NOW + 365 * DAY).unwrap();
-    assert!(store.record(&room, source).unwrap().is_none());
+    assert!(store.record(&room, source).unwrap().is_some());
     assert!(store.record(&room, kept).unwrap().is_some());
 }
 
@@ -1320,13 +1299,11 @@ fn successful_retrieval_extends_observation_use_but_clock_rollback_does_not() {
 }
 
 #[test]
-fn expiring_journal_evidence_removes_even_a_recently_used_observation_and_stales_jobs() {
+fn what_a_guest_said_takes_even_a_recently_used_observation_with_it_and_stales_jobs() {
     let scratch = Scratch::new("source-expiry");
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
-    let source = store
-        .append(&room, NOW, "Coffee black", "Noted", &[])
-        .unwrap();
+    let source = guest_said(&mut store, "Coffee black");
     let fact = observe(&mut store, &room, "coffee", &[source], "Coffee black", None);
     let kept = store.remember(&room, NOW, "Keep this").unwrap();
     store.maintain(NOW + 29 * DAY).unwrap();
@@ -1604,12 +1581,12 @@ fn protocol_round_trip_records_links_prepares_and_applies_a_job_then_verifies_fo
 }
 
 #[test]
-fn protocol_expires_old_sources_before_returning_a_read() {
+fn protocol_expires_what_a_guest_said_before_returning_a_read() {
     let scratch = Scratch::new("protocol-expiry");
     let mut store = scratch.open(30, NOW);
     request(
         &mut store,
-        json!({"op":"append","at_unix_ms":NOW,"heard":"Old coffee","said":"Noted"}),
+        json!({"op":"append","at_unix_ms":NOW,"heard":"Old coffee","said":"Noted","speaker":pai_msgs::known::GUEST_SPEAKER}),
         NOW,
     );
     request(
@@ -3183,13 +3160,11 @@ fn a_kept_thing_goes_with_the_conversation_it_came_up_in_and_nothing_else() {
 /// link to the gone exchange goes. Forgetting it still takes the exchanges
 /// (the test above).
 #[test]
-fn a_kept_thing_outlives_the_expiry_of_the_conversation_it_came_up_in() {
+fn a_kept_thing_outlives_the_guests_conversation_it_came_up_in() {
     let scratch = Scratch::new("kept-outlives");
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
-    let said = store
-        .append(&room, NOW, "my violet umbrella is in the car", "Noted", &[])
-        .unwrap();
+    let said = guest_said(&mut store, "my violet umbrella is in the car");
     let umbrella = store
         .remember_from(&room, NOW, "the violet umbrella is in the car", &[said])
         .unwrap();
@@ -3879,9 +3854,9 @@ fn a_kept_thing_said_again_tells_when_it_was_last_said() {
         .append(&minh, again + DAY, "Coffee time.", "Enjoy.", &[id])
         .unwrap();
     assert_eq!(said_again_rows(&scratch, "p-minh", id), 1);
-    // The line it was said again in expires; the time stays.
+    // A month later the line it was said again in and its time are there.
     store.maintain(again + 31 * DAY).unwrap();
-    assert!(store.record(&minh, line).unwrap().is_none());
+    assert!(store.record(&minh, line).unwrap().is_some());
     assert_eq!(
         last_said_told(&mut store, "p-minh", id, again + 31 * DAY),
         [Some(again); 3]
