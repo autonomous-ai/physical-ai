@@ -46,7 +46,9 @@ impl Fixture {
             },
         )
         .unwrap();
-        let door = RefCell::new(Door::start(&bus, server, Default::default(), false).unwrap());
+        // The base's reach is the product's (`--reach 150,15,1,250`).
+        let sent = crate::moves::Sent::within(250);
+        let door = RefCell::new(Door::start(&bus, server, sent, false).unwrap());
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
         let outcomes = bus
             .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)

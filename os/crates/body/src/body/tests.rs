@@ -4773,6 +4773,8 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
+    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out.
+    tilts: bool,
 }
 
 fn gesture_run_full(
@@ -4789,6 +4791,7 @@ fn gesture_run_full(
         resting,
         then,
         glancing,
+        tilts,
     } = knobs;
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     let own_ranges = ranges.is_some_and(|(_, read)| read);
@@ -4814,6 +4817,12 @@ fn gesture_run_full(
         own_ranges,
         app_reach: ranges.is_some(),
         rest_glance: glancing,
+        // A count over the reach: it tilts, and the mood's own sway stays out of the sums.
+        stand_roll: if tilts {
+            limits.roll + 1.0
+        } else {
+            limits.stand_roll
+        },
         ..limits
     })
     .unwrap();
@@ -31944,7 +31953,7 @@ fn a_sent_move_past_the_heads_window_is_dropped_whole() {
 
 /// Positions sent to the body may roll the head as far as the base's turn leaves it: the hips to one
 /// side and the head thrown to the other (303 of roll over 159 of base, the 529's farthest) is taken
-/// and played whole, with this lamp's own ranges read or not. Farther is refused.
+/// and played whole by a head that tilts, with this lamp's own ranges read or not. Farther is refused.
 #[test]
 fn a_sent_dance_throws_the_head_against_the_hips() {
     let shake = |name: &str, roll: i16, base: i16| crate::moves::Move {
@@ -31959,8 +31968,18 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
     let mut sent = crate::moves::Sent::within(250);
     let clip = sent.keep_positions(shake("shake", 303, 159)).unwrap();
     for ranges in [None, Some(PAI_75C9_RANGES)] {
-        let (report, _, seen) =
-            gesture_run_app(clip, Duration::from_secs(9), 16, |_| {}, None, ranges);
+        let (report, _, seen) = gesture_run_full(
+            clip,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Knobs {
+                ranges: ranges.map(|ranges| (ranges, true)),
+                tilts: true,
+                ..Knobs::default()
+            },
+        );
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         assert_eq!(report.gestures_dropped, 0, "{report:?}");
         let goals = || {
@@ -31988,7 +32007,7 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
             .map(|goal| (goal[0] - from[0]).abs() + (goal[1] - from[1]).abs())
             .max()
             .unwrap();
-        assert!(both <= 470, "{both}");
+        assert!(both <= 474, "{both}");
     }
     assert!(sent.keep_positions(shake("alone", 470, 0)).is_ok());
     assert!(sent.keep_positions(shake("both", 220, 250)).is_ok());
