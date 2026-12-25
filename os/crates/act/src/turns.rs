@@ -233,7 +233,8 @@ pub enum Ask {
         name: String,
         args: Map<String, Value>,
         priority: Priority,
-        /// When a person asked for it; none, nobody did, and a stop ends a light with a time.
+        /// When a person asked for this itself; none, nobody did, and a stop ends a light with a
+        /// time. What an agent or a skill does in the work they asked for is its own.
         said_us: Option<u64>,
     },
     /// Ends the move `of`, which its asker took back.
@@ -1464,7 +1465,8 @@ impl Turns {
                     .collect(),
                 priority,
                 // A written line has no end: as it is asked, then.
-                said_us: line_us.or_else(|| by_a_person(request).then_some(request.at_us)),
+                said_us: (line_us.or_else(|| by_a_person(request).then_some(request.at_us)))
+                    .filter(|_| !of_a_program(request)),
             }),
             ActionKind::Talk
             | ActionKind::Skill
@@ -1739,6 +1741,12 @@ fn settled(
 /// ask it came from, or it's the talk that answers a line.
 fn by_a_person(request: &ActRequest) -> bool {
     request.asked_by.is_some() || request.action.answers.is_some()
+}
+
+/// Whether an agent, a skill or a computer's program asks it, in work a person may have asked for.
+fn of_a_program(request: &ActRequest) -> bool {
+    use ActFrom::{Agent, Computer, Skill};
+    matches!(request.from, Agent | Computer | Skill)
 }
 
 /// A remark the lamp makes by itself, asked for by nobody.
