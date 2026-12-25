@@ -114,6 +114,8 @@ struct Room {
     sound: Publisher,
     /// The plain microphone, while it is there, and its count.
     plain: Option<(Publisher, u64)>,
+    /// They speak so softly that the plain microphone has nothing of it.
+    softly: bool,
     /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
     clock: Option<u64>,
     verdicts: Publisher,
@@ -176,6 +178,7 @@ impl Room {
             senses: says(GateSenses::TOPIC, &GateSenses::declaration()),
             sound: says(SOUND, &Audio::declaration()),
             plain: None,
+            softly: false,
             clock: None,
             verdicts: says(CallVerdict::TOPIC, &CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, &CallPause::declaration()),
@@ -244,7 +247,7 @@ impl Room {
                     ..header.audio.clone()
                 };
                 *count += 1;
-                let sound = [u8::from(loud) * FROM_MIC1; 640];
+                let sound = [u8::from(loud && !self.softly) * FROM_MIC1; 640];
                 let block = audio.block(&sound).unwrap();
                 while (plain.publish_bytes(
                     heard_us.unwrap_or_else(monotonic_us),
@@ -611,6 +614,9 @@ fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
     // `pai-sound` shows itself while nothing plays, too.
     played.alive().unwrap();
     assert_eq!(line(&mut room), "plain words");
+    room.softly = true;
+    assert_eq!(line(&mut room), "words", "it doesn't hear them");
+    room.softly = false;
 
     let now = room.clock.unwrap();
     let sounds = SpeakerPlayed {

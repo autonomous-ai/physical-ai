@@ -16,6 +16,8 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | Topic | From | For |
 |---|---|---|
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
+| `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
+| `speaker/played` | `pai-sound` | until when the lamp itself sounded |
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
@@ -76,6 +78,19 @@ Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling
 | Sentences with a line at them | 73 | 63 |
 | Of those, about how many by chance (the first recording has a line at that time too) | 35 | 4 |
 
+## Two microphones
+
+`mic2/audio`, on the voice board in the head, has the lamp's own voice taken out. `mic1/audio`, in the base, is plain.
+
+- **The words** of a line come from `mic1/audio` if it hears the person and the lamp made no sound since the line's sound
+  begins, and from `mic2/audio` otherwise. On the lamp's own calls the plain one gave the right words in 26 of 31, the other in 18; with the lamp speaking
+  it was wrong in 23 of 27, the other in 8 of 27 (the PM's count, 26 Dec). It is chosen once, as the line opens.
+- **When somebody speaks** is told from `mic2/audio` alone. Who speaks softly is lost in the plain one's own noise: in 20
+  minutes of lines four sentences, one of them a call, were heard in `mic2/audio` alone (26 Dec). So its silence holds
+  nothing back.
+- **A block of `mic1/audio` that is lost** (66 in 20 minutes on a lamp): what `mic2/audio` heard in that moment stands in.
+- **Without `mic1/audio`**, or with nobody to say when the lamp sounds, everything comes from `mic2/audio`. Without `mic2/audio` no line opens.
+
 ## The second reading, and how the mind gets it
 
 Today the voice brings the better words on `mind/hear`, with `again` or `none_heard`, and the mind waits for them
@@ -134,6 +149,9 @@ what the system had already taken of that one request may still go out.
    (the PM, 26 Dec). **It has to be there and tested before the old voice goes.**
 2. **The lamp's own words heard back,** where the canceller's word on them was wrong or not known. `pai-voice` compares a
    line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
+
+3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
+   lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too.
 
 ## The comparison
 

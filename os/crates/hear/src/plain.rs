@@ -1,6 +1,6 @@
 //! The plain microphone in the base (`mic1/audio`). It writes a person down better than the voice board's, but the lamp's
-//! own voice is loud in it. So a line is read from it when the lamp made no sound as the line began, and from
-//! `mic2/audio` otherwise. Who speaks and until when is told from `mic2/audio` alone ([`crate::turn`]).
+//! own voice is loud in it, and it doesn't hear who speaks softly. So a line is read from it when it hears them and the
+//! lamp made no sound as the line began, and from `mic2/audio` otherwise. Who speaks and until when is told from `mic2/audio` alone ([`crate::turn`]).
 //!
 //! Both say when their sound was heard, on the lamp's one clock. Its own blocks follow each other by their count, never
 //! by those times, which come some milliseconds early or late. The ears lose one now and then (66 in 20 minutes on a
@@ -95,11 +95,11 @@ impl Plain {
     }
 
     /// A line begins whose sound is wanted from `from_us` on. Its sound from here so far, if it is to be read from here:
-    /// `known` is whether anybody says when the lamp sounds.
-    pub fn begins(&mut self, from_us: u64, known: bool) -> Option<Vec<i16>> {
+    /// `heard` is whether it hears them, and somebody says when the lamp sounds.
+    pub fn begins(&mut self, from_us: u64, heard: bool) -> Option<Vec<i16>> {
         self.line = None;
         let whole = (self.before.front()).is_some_and(|block| block.end_us <= from_us);
-        if !known || self.lamp_us > from_us || !whole {
+        if !heard || self.lamp_us > from_us || !whole {
             return None;
         }
         let through_us = self.before.back()?.end_us;
@@ -201,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn with_the_lamp_sounding_or_nobody_to_say_so_or_too_little_of_it_the_other_is_read() {
+    fn with_the_lamp_sounding_or_nobody_heard_or_too_little_of_it_the_other_is_read() {
         let mut plain = Plain::default();
         heard(&mut plain, 0..20);
         assert_eq!(plain.begins(200_000, false), None);

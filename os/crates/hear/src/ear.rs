@@ -10,7 +10,7 @@ use crate::{
     plain::Plain,
     reading::{self, Ahead, Sound, Told},
     stream::{Service, Stream},
-    turn::{BLOCK, BLOCK_US, Step, Turn},
+    turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
@@ -99,6 +99,7 @@ struct Ear {
     services: Services,
     whole: Whole,
     turn: Turn,
+    beside: Beside,
     plain: Plain,
     lines: Lines,
     /// The connection the next line takes, opened before it begins.
@@ -192,7 +193,8 @@ impl Ear {
                 // Nobody may say when the lamp sounds, as beside the old voice.
                 let known =
                     (self.bus.publishers(SpeakerPlayed::TOPIC)).is_ok_and(|by| !by.is_empty());
-                let plain = self.plain.begins(at_us, known);
+                let hears = self.beside.speaks(spoke_us);
+                let plain = self.plain.begins(at_us, known && hears);
                 self.counts.plain += u64::from(plain.is_some());
                 self.began(spoke_us, plain.unwrap_or(sound));
             }
@@ -397,6 +399,7 @@ impl Ear {
             reading.task.abort();
         }
         self.turn.forget();
+        self.beside.forget();
         self.plain.shut();
         // Told, and nothing more may be read of them.
         let over = std::mem::take(&mut self.over);
@@ -464,6 +467,7 @@ pub fn serve(
         services,
         whole,
         turn,
+        beside: Beside::default(),
         plain: Plain::default(),
         lines: Lines::new(run),
         next: None,
@@ -530,6 +534,7 @@ pub fn serve(
             {
                 let samples = samples_of(samples);
                 let (boot, at_us) = (&message.header.boot, message.header.at_us);
+                ear.beside.hear(at_us, &samples);
                 let sound = ear.plain.heard(boot, header.sequence, at_us, samples);
                 ear.give_heard(sound);
             }
