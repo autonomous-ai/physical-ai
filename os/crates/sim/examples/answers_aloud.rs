@@ -389,6 +389,9 @@ fn main() -> io::Result<()> {
             &[
                 "--second-config".into(),
                 launch.key_home.join("second.json").display().to_string(),
+                // The room's sound as the voice has it here: with no speaker in the room there is no echo to take out.
+                "--microphone".into(),
+                "mic1".into(),
                 "--turn-end".into(),
                 bin.display().to_string(),
                 "--bus-root".into(),
