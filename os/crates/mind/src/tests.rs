@@ -6808,6 +6808,38 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
     assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
 }
 
+/// The sudden sounds of the last minute (contract 0.253) are for the thinking. Told to the talker
+/// too, five with their guesses pushed who is here and how the lamp is out of the cut.
+#[test]
+fn a_minute_of_sudden_sounds_pushes_nobody_out_of_what_the_talker_is_told() {
+    let guesses = [
+        "Dishes, pots, and pans",
+        "Cutlery, silverware",
+        "Chopping (food)",
+        "Computer keyboard",
+        "Musical instrument",
+    ]
+    .map(|name| json!({"name": name, "sure_percent": 72}));
+    let sound = json!({
+        "ms_ago": 41_250,
+        "my_joints_deg_s": 57,
+        "sounded_like": guesses,
+    });
+    let quiet = json!({
+        "at_ms": 100_000,
+        "heard": {"spoke_ms_ago": 900},
+        "here": {"somebody": true, "why": "x".repeat(1_800)},
+        "people": [{"name": "Ana", "facing_lamp": true}],
+        "self": {"health": "ok"},
+    });
+    let mut loud = quiet.clone();
+    loud["heard"]["sudden"] = json!(vec![sound; pai_msgs::WorldHeard::SUDDEN_MOST]);
+    assert!(loud.to_string().len() > MOST_WORLD_BYTES);
+    let told = |world| prompt(&library::todays(), Some(world), None, &[]);
+    assert_eq!(told(&loud), told(&quiet));
+    assert!(told(&loud).contains("Ana") && !told(&loud).contains("(cut)"));
+}
+
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
 /// touched it, so it neither says they are back nor that nobody is there (the PM's screen test, 24
 /// Dec: "back in their chair", to an empty chair).
