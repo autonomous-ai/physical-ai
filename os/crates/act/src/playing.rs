@@ -311,7 +311,7 @@ mod tests {
 
     impl Lamp {
         fn new(name: &str, script: &str) -> Self {
-            let root = PathBuf::from(format!("/tmp/pact-{name}-{}", std::process::id()));
+            let root = PathBuf::from(format!("/tmp/pact-play-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(root.join("lib/acts")).unwrap();
             std::fs::write(root.join("lib/acts/sway.py"), "one").unwrap();
