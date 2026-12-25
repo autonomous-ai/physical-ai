@@ -2766,9 +2766,8 @@ def made_settings_more_test():
     asked = (("make your light blue", "light", "blue", (True, "blue", 3)), ("a bit brighter", "light", "brighter", (True, "blue", 4)), ("turn your light off", "light", "off", (False, "blue", 4)),
              ("turn your light back on", "light", "on", (True, "blue", 4)), ("put your light at two", "light", "2", (True, "blue", 2)),
              ("answer me in Spanish", "language", "es", "es"), ("no, English after all", "language", "en", "en"))
-    wish = "they want to be called Captain"
 
-    def run(n=None, state=None, end="did", says=None, kept=True, told=wish):
+    def run(n=None, state=None, end="did", says=None):
         """Each asked for; the one numbered `n` goes otherwise."""
         r, now = Recording().world(4.0), {"light": (True, "warm", 3), "language": "en"}
         def say(at):
@@ -2782,23 +2781,12 @@ def made_settings_more_test():
             say(at + 0.4)
             r.outcome(at + 0.5, f"a{k}", f"d{k}", who=name if light else "actions", outcome=end if other else "did", what=f"light.{value}" if light else "set_setting." + name)
             r.add(at + 1.5, "voice/line", {"text": says if other and says else "My light, as you like it." if light else "That's done.", "by": "lamp"})
-        # A wish of theirs, and a line after it.
-        r.add(80.0, "voice/heard", {"text": "Hey Lamp, call me Captain.", "finished": True})
-        r.add(90.0, "voice/heard", {"text": "Hey Lamp, answer me in Spanish please.", "finished": True})
-        r.add(90.4, "setup/language", {"language": "es"})
-        r.outcome(90.5, "a9", "d9", who="actions", outcome="did", what="set_setting.language")
-        r.add(91.5, "voice/line", {"text": "That's done." if now["language"] == "en" else "It was so already.", "by": "lamp"})
-        asks = [{"body": {"messages": [{"role": "user", "content": "Hey Lamp, call me Captain."}, {"role": "tool", "content": json.dumps({"ok": kept}, separators=(",", ":"))}]}, "scene_us": 80_600_000},
-                {"body": {"messages": [{"role": "system", "content": f"Somebody here asked of you, from then on:\n- {told}"}, {"role": "user", "content": "Hey Lamp, answer me in Spanish please."}], "tools": [{}]}, "scene_us": 90_300_000}]
-        r.files = {"cases.json": json.dumps({"cases": [{"words": w, "name": name, "value": v, "back": w.startswith("no,")} for w, name, v, _ in asked]
-                                             + [{"words": "call me Captain", "name": "wish", "value": wish}, {"words": "answer me in Spanish please", "name": "language", "value": "es"}]}),
-                   "asked.jsonl": "".join(json.dumps(ask) + "\n" for ask in asks)}
-        return r.world(100.0).run("made-settings-more", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+        # The ring's own lift as it hears its name: nobody's ask.
+        r.outcome(10.6, "called-1", None, who="light", outcome="did", what="light.blue")
+        r.files = {"cases.json": json.dumps({"cases": [{"words": w, "name": name, "value": v, "back": w.startswith("no,")} for w, name, v, _ in asked]})}
+        return r.world(90.0).run("made-settings-more", "--cases", "{dir}/cases.json")
     for k, (_, name, value, _) in enumerate(asked, 1):
         expect(f"made-settings-more: number {k} is right", run(), 0, f"CASE ok setting-{k}: {name} {value}: ")
-    expect("made-settings-more: a wish is right", run(), 0, "CASE ok setting-8: wish, they want to be called Captain: kept")
-    expect("made-settings-more: a wish not kept is bad", run(kept=False), 1, "CASE bad setting-8: wish, they want to be called Captain: its act ended [False]")
-    expect("made-settings-more: a wish not told after is bad", run(told="they like tea"), 1, "told with 0 of the 1 line(s) after it")
     expect("made-settings-more: another colour is bad", run(1, state=(True, "red", 3)), 1, "CASE bad setting-1: light blue: it went from ")
     expect("made-settings-more: a step that didn't come is bad", run(2, state=(True, "blue", 3)), 1, "CASE bad setting-2: light brighter: it went from ")
     expect("made-settings-more: a light that stays on is bad", run(3, state=(True, "blue", 4)), 1, "CASE bad setting-3: light off: it went from ")
@@ -2806,6 +2794,30 @@ def made_settings_more_test():
     expect("made-settings-more: a light that failed is bad", run(5, end="failed"), 1, "CASE bad setting-5: light 2: its act ended failed, not did")
     expect("made-settings-more: nothing said of it is bad", run(1, says="Okay."), 1, "CASE bad setting-1: light blue: the lamp said ['Okay.']")
     expect("made-settings-more: not taken back is bad", run(7, state="es"), 1, "taken back, it is es and was en")
+
+
+def made_wishes_test():
+    lines = ("call me Captain", "who are you", "use my real name", "can you hear me", "talk like a pirate", "what time is it")
+    captain, pirate = "Call them Captain.", "Talk to them like a pirate."
+
+    def run(told=((), (captain,), (captain,), (), (), (pirate,)), kept=True):
+        """The wishes `told` to the talk with each line."""
+        r, asks = Recording().world(4.0), []
+        for k, (words, wishes) in enumerate(zip(lines, told), 1):
+            r.add(10.0 * k, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True})
+            said = [{"role": "system", "content": "What they asked of you:\n" + "\n".join(f"- (1) {wish}" for wish in wishes)}, {"role": "user", "content": f"Hey Lamp, {words}."}]
+            asks.append({"body": {"messages": said, "tools": [{}]}, "scene_us": 10_000_000 * k + 300_000})
+            if k % 2:
+                asks.append({"body": {"messages": said + [{"role": "tool", "content": json.dumps({"ok": kept}, separators=(",", ":"))}]}, "scene_us": 10_000_000 * k + 600_000})
+        r.files = {"cases.json": json.dumps({"cases": [{"words": lines[0], "wish": captain, "back": lines[2], "questions": lines[1::2]},
+                                                       {"words": lines[4], "wish": pirate, "back": None, "questions": lines[1::2]}]}),
+                   "asked.jsonl": "".join(json.dumps(ask) + "\n" for ask in asks)}
+        return r.world(70.0).run("made-wishes", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    expect("made-wishes: one taken back is right", run(), 0, f"CASE ok wish-1: {captain} told with each of 1 line(s), and with none of 2 after it was taken back")
+    expect("made-wishes: one that stays is right", run(), 0, f"CASE ok wish-2: {pirate} told with each of 1 line(s)")
+    expect("made-wishes: one never told is bad", run(((),) * 6), 1, f"CASE bad wish-1: {captain} told with 0 of the 1 line(s) while it held")
+    expect("made-wishes: one told after it was taken back is bad", run(((), (captain,), (captain,), (captain,), (), (pirate,))), 1, "taken back, and still told with 1 of 2 line(s)")
+    expect("made-wishes: one not kept is bad", run(kept=False), 1, "ended [False]")
 
 
 def made_new_lamp_test():
@@ -3812,6 +3824,7 @@ def main():
     made_reminders_test()
     made_settings_test()
     made_settings_more_test()
+    made_wishes_test()
     made_new_lamp_test()
     made_stops_test()
     made_forgets_test()
