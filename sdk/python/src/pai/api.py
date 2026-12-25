@@ -246,6 +246,8 @@ class topics:
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")
     """Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold."""
+    name_nearing = Topic("name/nearing")
+    """The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259)."""
     name_rising = Topic("name/rising")
     """The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar."""
     output_caps = Topic("output/caps")
