@@ -278,8 +278,8 @@ placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
 lets that sitting's stretch go if they don't look up within its ten minutes.
-A light show a person asks for is an act of `pai-act`'s library
-(`os/acts/acts/light_show.py`), no skill. Light scenes and Point the light (#1679) come with the
+A light show or a dance a person asks for is an act of `pai-act`'s library
+(`os/acts/acts`), no skill. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
 `use_skill`. Fresh installs and signed updates omit five trials.
 Light out could take the light from a reader looking down (#1677).
@@ -328,7 +328,7 @@ and `PAI_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
 `PAI_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product), the
-actions part's 18 and `use_skill`, reaching Dance's `dance` and Pose's
+actions part's 18 and `use_skill`, reaching Pose's
 `set_pose`, which comes with the product since #4135, and Move's `move_lamp`
 (#10552) (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
@@ -336,7 +336,7 @@ count changes). On the product's route a chat request takes 64
 (`second_provider::MAX_TOOLS`, 48 until #7433), and each offers every one, with the
 search's `web_search` and `fetch_page`
 (`a_product_lamp_declares_every_function_it_has_within_the_bound`,
-`a_product_chat_request_offers_dance_at_the_bound`). At the bound a core
+`a_product_chat_request_offers_the_core_skills_at_the_bound`). At the bound a core
 skill's function is never the one cut (the owner's rule, on #2614): a chat
 request leaves out the search's `fetch_page`, then `the_time` (asked only
 for elsewhere), then the skills' functions that are not a core skill's,
@@ -344,13 +344,13 @@ the last first, then `web_search`; a Live session only the skills'
 not a core skill's. Core skills say theirs in the skills' tools file's
 `core` list (`pai_skills::tools_file`). A Live
 session (a per-lamp drop-in, not the product's route) is cut to 32, and its
-error line names `reports_state`; `reports_stop` and `dance` stay
-(`with_reports_on_dance_stays_at_the_bound`). The built-in
+error line names `reports_state`; `reports_stop` and `set_pose` stay
+(`with_reports_on_a_core_skill_stays_at_the_bound`). The built-in
 instruction tells the model its head sits on an arm that moves and that a
 dance is a call (lamp-0c89, 21 Oct, answered "I've no legs to dance with"
 with `dance` given; `crates/voice/src/config.rs`). The voice leaves out by that order what
 is past 32, so Desk tutor's two (installable) would push its marks'
-`show_verdict` out, never `dance`. lamp-4ace's
+`show_verdict` out, never `set_pose`. lamp-4ace's
 own unit keeps the voice's own news until the
 skill has run there; the voice's own code for it is removed after.
 

@@ -3299,15 +3299,15 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   `null`), and nothing is read from the bus while no page is open.
 - **try.** Done by the first Try line run after the page opened: the light
   turned on or to another colour (`light/state`; `how: "turn_blue"` for
-  blue, else `"light"`), or a `dance` run done (`skills/events`, a run not
-  made doesn't count; `how: "dance"`). A light already blue as the page
+  blue, else `"light"`), or a dance of `pai-act`'s library played to its
+  end (`robot/outcome`'s `act.NAME`, `did`; one cut short doesn't count; `how: "dance"`). A light already blue as the page
   opened isn't seen to turn blue; the dance still counts. The line names
   the colour set: "Blue it is! That's your first skill. Tap Next in the
   app." (a fixed map of the ten light colours, `warm` said "Warm white");
   a dance or a colour not in it: "That's your first skill. Tap Next in the
   app." A turn said to the lamp (`voice/turn`, answered; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
-  skill? Say turn blue.", never while a dance is under way. Runs and turns
+  skill? Say turn blue.", never while a dance plays (`act/now`). Ends and turns
   are events, of which the bus keeps no last value, so the page subscribes
   to both as it opens and lets go as it ends (`onboarding_page::Heard`).
 - **add.** One message per tap, `{"page": "add", "added": ["<id>"]}`. The

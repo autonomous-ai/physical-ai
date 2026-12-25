@@ -21,6 +21,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
     there counts before the build's.
+  - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
+    its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
+    when a person asks for a long one.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`

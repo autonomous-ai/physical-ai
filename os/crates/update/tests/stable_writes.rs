@@ -414,7 +414,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // knowledge says "stop" ends one.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "435debc1a31285876ad3bc1e702f28612cfea3f47b7bdec3273f74a7aaaff895",
+            "6f1cef263fe5442d33051d3b51b9e742e301d3e94fb5208e34a95856c7557400",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

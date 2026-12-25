@@ -554,8 +554,7 @@ recording. Its calls are listed like any others, the say's note among
 them; whether a step waits for the say is the program's, tested on its
 own. Each call is a fresh run: what the program does with a call while the
 last run is still under way (the look and the note again, the pose held
-again) is not replayed. Desk tutor's `a-page-held-too-far-is-asked-closer`
-and Dance's four `dance-*` cases are such cases.
+again) is not replayed. Desk tutor's `a-page-held-too-far-is-asked-closer` is such a case.
 
 A case with `present = true` replays the skill with its `[present]` values,
 as `PAI_NUDGES_PRESENT=on` loads it (#5207); without it, as written. A case
@@ -989,7 +988,7 @@ skills".)
 `lamp-update install` puts it on a home lamp (#811): the product unit
 `deploy/product/pai-skills.service`, every product skill in
 `/var/lib/pai/skills` (since 19 October: Welcome back, Reminders, Task
-news and Dance, plus Bedtime and Morning, on
+news, plus Bedtime and Morning, on
 since #5753, `install::PRODUCT_SKILLS`, which
 is every core skill; Light out, Smoky air, Feelings, Room temperature and
 Room humidity are installed
@@ -1429,7 +1428,7 @@ since a realtime model often speaks in the turn it calls (the first
 builder's ruling); nothing else. The voice lists it in place of the
 description, which the call's answer carries instead. Off, or with no
 tool that has one, there is no `when` key, and the file is as before,
-byte for byte. The product's six (Dance, How to use the lamp, Pose,
+byte for byte. The product's five (How to use the lamp, Pose,
 Prepare to unplug, the wellbeing skills' `wellbeing_nudges` and
 `stay_plugged_in`) each have one.
 
@@ -1515,7 +1514,7 @@ pose turned toward another place, #1679), and a light the person keeps
 (`keep = true`: a scene changed); a call whose run has no pose lets the
 held one go, so the head comes back up.
 Only a call that is nothing but made steps is refused then, and a call to a
-skill with no pose and no look, as Dance: nothing is made again, the
+skill with no pose and no look: nothing is made again, the
 model is answered with the skill's `still` ("I'm still dancing."), and the
 call is no run, so an `[again]` window still runs from the run under way. A call the listener gave up on after a second, waiting
 for the program's loop, is never run afterwards: whichever comes first,
@@ -1526,7 +1525,6 @@ written into `tools.json` as the function's `parameters`
 (`{"type":"object","properties":{NAME:{"type":"string","enum":[...],"description":ABOUT}, ...}}`),
 and checked on each call: anything else, a value not one of the choice's,
 or a flag not true or false is answered as an error and nothing is done.
-Dance (`skills/dance/`) is the first skill with them.
 
 A tool with `[again]` (#999, the first builder's decision of 15:46) does
 not run again soon after it ran unless what was heard asks for it: no flat
@@ -1547,9 +1545,8 @@ then " more" is "one more". What was heard began when its first piece came, so t
 as the call may come before the end.
 The window is counted from when the last run began, the moment the call
 was taken: its end depends on the model's line and the clips, and is not
-known for a run cut short or never begun. Dance's is 45 s with "dance",
-"dances", "dancing", "danced", "again", "another" and "one more", after lamp-06c1 danced unasked
-28 s after a dance, on a noise heard as "¿Qué?" (voice request 42). A tool
+known for a run cut short or never begun. It was made for the
+Dance skill, which is acts now (contract 0.197); no skill the lamp comes with has it. A tool
 call from a request the voice judged noise or held is the voice's to stop,
 not this.
 
@@ -2849,7 +2846,7 @@ says so.
 
 | Skill | Kind | Why |
 |---|---|---|
-| Welcome back, Reminders, Task news, Dance, Prepare-to-unplug (`prepare-unplug`) | core | What every lamp does: the hello, a reminder said when due, the news of work handed over, a dance when asked. Each costs nothing until its moment (Dance's function is one of a session's 32), and each is in the product's install (#1667) |
+| Welcome back, Reminders, Task news, Prepare-to-unplug (`prepare-unplug`) | core | What every lamp does: the hello, a reminder said when due, the news of work handed over. Each costs nothing until its moment, and each is in the product's install (#1667) |
 | Light out when you leave (#1677) | core | The owner's: the light going out when nobody is there is something every lamp does. It does nothing without the eyes' `room/presence` (`PAI_PRESENCE=on`), and until its lamp check it is installed disabled (`install::PRODUCT_SKILLS_OFF`), so turning presence on does not turn it on too ([presence.md](presence.md)) |
 | Not feeling well (#1681) | core | A failed part shown as a creature a little unwell: on `robot/health`'s `error` for 30 s, or its `quiet_ms` past 5 minutes (a part that came up well and stopped), one sleepy droop and a pale, slow breath until it ends. In the product's install since its lamp check: row 8 on lamp-52e6 with the lead, 20 Oct 11:35 (`install::PRODUCT_SKILLS`) |
 | Smoky air (#1684) | core | **Held until measured.** The air at the desk suddenly smoky (PM2.5 up 100 µg/m³ within 3 minutes, to 150 or more, held 30 s): one exact line, a small lift and an amber breath, once a spell, at any hour. Dusty air (#1684), its sibling, is available separately with V1's numbers (below). Neither is a smoke alarm, which only the docs say (here and [air.md](air.md)): their lines, their `SKILL.md` descriptions and what the model is told to answer never say fire, alarm or smoke alarm; Smoky air's line begins "The air reads like smoke". Neither declares a `[stop]`, so a passing "stop" cannot snooze the smoke line (#1837's P3). Smoky air is installed disabled (`install::PRODUCT_SKILLS_OFF`) until the four real traces (kettle steam, toast, a candle blown out, a match) are recorded on a lamp with an air sensor and its numbers are decided from the replays; its cases are written by a script, and those four are placeholders, to be replaced by the real recording (#1684). Its thresholds are provisional until then. For a trial, see [air.md](air.md), "Smoky air and Dusty air on a trial lamp" |
@@ -3544,10 +3541,10 @@ nothing is said, loads every skill again when one changed (cooldowns kept), and
 writes the skills' functions for the voice again (`tools.json`): an
 installed skill's tool reaches the model at the voice's next session, and a
 removed skill's dim held `until = "ends"` is given back, as at any reload.
-`crates/skills/tests/it/skills.rs` packs Desk tutor, installs it beside Dance
+`crates/skills/tests/it/skills.rs` packs Desk tutor, installs it beside a core skill
 on a running program, sees `check_my_work` come into `tools.json` within
 one look, removes it, sees it go, and checks the program was never
-restarted and that Dance can't be removed.
+restarted and that the core one can't be removed.
 
 **Permissions.** `[permissions]` lists what the skill may read and use; a
 skill without the table may do nothing (least privilege):
@@ -11320,7 +11317,6 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Dusty air (#1684) | `air/state`'s `pm2_5` above 35 for 5 minutes (`gap` 1 minute; V1's line and hold since #9608, the US EPA's edge of "Unhealthy for Sensitive Groups"), while the voice rests (`wait` 10 minutes) | One short, casual sentence of its own words that the air has turned dusty, with at most one practical suggestion (an air purifier, if there is one; no window) and no numbers, units or sensor names; no light, no move. Once a spell, again only after 5 minutes under 30 (V1's hysteresis of 5); `cooldown` 30 minutes, and in the air's `[apart]` gap; never from 22:00 to 08:00 (a night of dust is said once at 08:00) | New: no code added. On in the product since #9608 (it was held off with an hour at 125 and one line a day). It has not run on a lamp |
 | Room temperature (#9608) | `air/state`'s `temperature` above 27 (trigger `warm`) or below 19 (`cool`) for 5 minutes, V1's lines and hold | One short, casual sentence of its own words that the air has turned warm, or cool, with at most one practical suggestion and no numbers; again only after 5 minutes under 26, or over 20 (V1's hysteresis of 1); `cooldown` 30 minutes, in the air's `[apart]` gap, never at night or during a talk | New: no code added. **Installed off** (`install::PRODUCT_SKILLS_OFF`): the sensor sits in the lamp's base and reads its heat, 33 to 44 °C ([air.md](air.md)), so it would call every room warm |
 | Room humidity (#9608) | `air/state`'s `humidity` above 65 (trigger `humid`) or below 35 (`dry`) for 5 minutes, V1's lines and hold | One short, casual sentence of its own words that the air has turned humid, or dry, with at most one practical suggestion and no numbers; again only after 5 minutes under 60, or over 40 (V1's hysteresis of 5); `cooldown` 30 minutes, in the air's `[apart]` gap, never at night or during a talk | New: no code added. **Installed off** (`install::PRODUCT_SKILLS_OFF`): the base's heat lowers the humidity the sensor reads, so it would call every room dry |
-| Dance (#999) | "Lamp, dance", "show me a dance", "dance to this": its tool, `dance(style, long)` | One short playful line, then, when the line ends, one of V1's five dances (#979) picked by the mood asked for (calm: chill or waltz; upbeat: groove or hype; jazz), played twice for a long one, with a low warm glow given back at its end. Never on its own: the ears cannot yet tell music from talk | New: written by jarvis; its tool's arguments, the body's clips by name and the steps after the say were added to `pai-skills` for it. Its cases are replays; it has not run on a lamp |
 | Desk tutor (the owner, 09:45) | "Lamp, check my work" or "I'm stuck" | Tips its head over the page and brightens it, takes one full-resolution still, tutors by voice (a hint or a question, never the answer), a small nod where a step is right, a curious tilt where it is wrong, then faces the person again when the page's 2-minute light ends | Built: `skills/desk-tutor` (#1002, the look #1125, the reading pose #1011/#1098) and its marks, `skills/desk-tutor-marks` (the nod or the tilt, by the model's `show_verdict`, #941); the camera stays at 1280×960 (#987) |
 | Light out when you leave (#1677, the owner, 19 Oct 07:2x, a core skill) | `room/presence` says nobody for 10 minutes (`nobody_s` above 599), while the voice rests | The light shown goes out over 30 s, as falling asleep, asked of the ring with a fade; given back the moment someone is seen or heard, or the eyes stop looking. Once each time the desk is left; never from 23:00 to 06:00; never speaks of it ([presence.md](presence.md)) | New: the presence topic, the `out` step and the ring's fade were added for it. Installed disabled (`install::PRODUCT_SKILLS_OFF`) until its lamp check, though the eyes say `room/presence` in the product since #4955. Its cases are written by a script; it has not run on a lamp |
 | Guard mode (#1685, the first builder's design, 19 Oct 12:08; installable) | Its tool, `keep_watch(turn)`, when the person asks out loud ("keep an eye on things while I'm out") | A faint blue mark on the ring while on; once the desk is empty, one text on `messages/out` when a visit ends, at most one in 10 minutes ("Someone was at your desk at 14:31, for about 2 minutes."), known or not and never a name; ends on "stop", `guard.off` from the app, or the asker's own face back (saying "I'm off guard"); the privacy switch closed ends it with one text; with #2562's switches, arrivals by a door or footsteps followed by a face or speech, `guard.on` from the owner's app, and one turn of the head to an arrival ([guard-mode.md](guard-mode.md)) | New: the watch (`[watch]`), the `messages` and `known_faces` permissions, `--known-file` (since #10152 the eyes' answer, waited for on the bus's `eyes/known`) and `messages/out` were added for it. Not in the product (`NOT_PRODUCT_SKILLS`). Its cases are written by a script; it has not run on a lamp |
