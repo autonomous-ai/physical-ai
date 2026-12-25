@@ -1306,7 +1306,7 @@ the head or the base is held to the joint's own window where it is made (`head_w
 when it is written, and that ends the whole run with the arm let go. It happened to a real lamp on 24 December, whose
 move asked the roll 4 counts past its window. A sent move any frame of which would roll the head past the window
 to either side, or bow it past, from where the head is as it begins, is dropped whole and said (`dropped: past
-this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it.
+this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it, and one a hand presses past the end of its range is held at that end.
 
 ### Let go at rest (lamp body v2)
 
