@@ -32,6 +32,7 @@ macro_rules! eprintln {
 }
 
 pub mod actions;
+pub mod acts;
 pub mod app_package;
 pub mod app_views;
 pub mod catalog;
