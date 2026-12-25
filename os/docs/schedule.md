@@ -1633,6 +1633,12 @@ ask is said in plain ones ("You have a reminder." or "Your timer is done.",
 and the person's text), from a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
+`schedule/due` names the oldest alone, so with more than one due the mind reads the others from
+`schedule/call` (`list`, `pending_only`) and has them all told in one telling. Each is still let go by
+itself: when the next one is the oldest, the model is asked whether the words already heard told it
+(and is given what else they were to tell, so that "the pasta" isn't taken for "the pasta sauce"),
+and it is said again only when they didn't. A line said meanwhile is told of all that are due.
+
 The mind sends `ack` once it was heard to its end, or the person stopped it.
 Cut or never begun, it is still due and is asked again. Begun and cut, the
 model is told so with the very words that were heard, and its quiet then means that they
