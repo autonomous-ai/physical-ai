@@ -4,7 +4,7 @@
 //! is never told as the household's or the asker's. Off, nothing changes.
 use super::*;
 use crate::remember::{
-    DaysClient, RECALL, days_answer, hits_told, opened_note, recall_tool, tools_with,
+    DaysClient, RECALL, days_answer, hits_told, opened_note, recall_tool, tools,
 };
 use pai_gemini::ToolCall;
 use serde_json::{Value, json};

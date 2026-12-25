@@ -12796,7 +12796,6 @@ impl DaysClient {
             changes: begun.map(|(changes, _)| changes),
             resumable: begun.and_then(|(_, resumable)| resumable),
             opened: None,
-            rules: None,
             follow_up: None,
             counted: None,
             took_kept,
@@ -39658,37 +39657,32 @@ mod tests {
     }
 
     /// #2145, Twelve's second condition: a held answer is handed on with the
-    /// sources and rules its turn's end knew, and when it ended, never those
+    /// sources its turn's end knew, and when it ended, never those
     /// the next turn brought; one not held, with what is known then.
     #[test]
     fn a_held_answer_keeps_what_its_turns_end_knew() {
         let (jobs, work) = sync_channel(4);
         let client = held_test_client(jobs);
         assert_eq!(client.context.lock().unwrap().include(None, &[7]), None);
-        assert_eq!(client.context.lock().unwrap().rule(None, [3]), None);
         client.hold(41);
         let ended = Instant::now();
         assert_eq!(client.context.lock().unwrap().include(None, &[9]), None);
-        assert_eq!(client.context.lock().unwrap().rule(None, [4]), None);
         assert_eq!(client.held_requests(), [41]);
         assert!(client.finished_exchange_of(41, NOW, "asked", "said", None));
         let DaysJob::Exchange {
-            sources,
-            rules,
-            finished,
-            ..
+            sources, finished, ..
         } = work.try_recv().unwrap()
         else {
             panic!("expected Days exchange")
         };
-        assert_eq!((sources, rules), (vec![7], vec![3]));
+        assert_eq!(sources, vec![7]);
         assert!(finished <= ended);
         assert!(client.held_requests().is_empty(), "taken once");
         assert!(client.finished_exchange_of(42, NOW, "asked", "said", None));
-        let DaysJob::Exchange { sources, rules, .. } = work.try_recv().unwrap() else {
+        let DaysJob::Exchange { sources, .. } = work.try_recv().unwrap() else {
             panic!("expected Days exchange")
         };
-        assert_eq!((sources, rules), (vec![7, 9], vec![3, 4]));
+        assert_eq!(sources, vec![7, 9]);
         assert_eq!(client.hand_ons.queued.load(Ordering::Acquire), 2);
         // At most HELD held; the oldest goes first.
         for request in 0..=HELD as u64 {
@@ -40166,7 +40160,6 @@ mod tests {
         {
             let mut context = client.context.lock().unwrap();
             let _ = context.include(None, &[99]);
-            let _ = context.rule(None, [5]);
             let _ = context.inhibit(Stopped::Forgotten);
             context.uncertain_writes = 1;
             context.lost_writes = 1;
@@ -40192,7 +40185,6 @@ mod tests {
                 .is_some()
         );
         assert_eq!(state(&client), (false, 0, vec![(None, 7)]));
-        assert!(client.context.lock().unwrap().rules.is_empty());
         assert_eq!(served.join().unwrap().len(), 4);
         std::fs::remove_file(&socket).unwrap();
 
@@ -40992,8 +40984,12 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         let name = "Olivia Again One Face";
         let person = person_id(name);
-        let lone = role_lease(
-            u64::MAX - 81_001,
+        let lone = crate::memory_scope::RequestScope::new(
+            crate::memory_scope::RequestKey {
+                worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
+                session: 1,
+                request: u64::MAX - 81_001,
+            },
             crate::memory_scope::ScopeSnapshot::of(name),
         );
         let lease = lone.lease();
@@ -43206,8 +43202,7 @@ mod tests {
                     (&json!("append_linked"), &json!("one")),
                     (&json!("conversation_end"), &Value::Null),
                     (&json!("session_close"), &Value::Null),
-                ],
-                "case {n}"
+                ]
             );
             assert_eq!(read[2]["source_ids"], json!([1]));
             assert_eq!(read[2]["person"], OLIVIA);

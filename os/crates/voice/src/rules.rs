@@ -544,7 +544,7 @@ mod tests {
             // A hang guard only: the start's thread publishes once.
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(said_at_start, Some(at_start));
+        assert_eq!(said_at_start.as_ref(), Some(&at_start));
         let stalled = STALL.lock().unwrap();
         let before = handled();
         let started = Instant::now();
