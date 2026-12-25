@@ -1099,6 +1099,7 @@ impl Mind {
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
+            .filter(|(_, (mark, _))| mark.timed())
             .map(|(nth, (mark, at))| pai_msgs::WordMark {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
@@ -1140,13 +1141,12 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
-            let Some(act) = mark.act() else { continue };
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
-                acts.push(act);
+                acts.extend(mark.act());
             }
         }
     }

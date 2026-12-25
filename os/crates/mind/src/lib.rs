@@ -1852,7 +1852,9 @@ impl Mind {
     /// answer, when it has words and its caller says when they begin; else at once.
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
-            let Some(act) = mark.act() else { continue };
+            if mark == marks::Marked::Quiet {
+                continue;
+            }
             let voice = mark.voice(answer.marks.acts());
             // The act this answer has just begun, named where its words speak of it: not asked
             // again, and its words are still said its way.
@@ -1871,7 +1873,10 @@ impl Mind {
             }
             answer.marked += 1;
             let name = format!("m{}", answer.marked);
-            let out = answer.marks_out.as_ref().filter(|_| answer.said);
+            let out = answer
+                .marks_out
+                .as_ref()
+                .filter(|_| answer.said && mark.timed());
             let when = out.map(|out| {
                 if let Ok(mut out) = out.lock() {
                     out.push(pai_msgs::WordMark {
@@ -1891,7 +1896,7 @@ impl Mind {
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
                 self.actors.request(&request);
-                answer.acts.push(act);
+                answer.acts.extend(mark.act());
             }
         }
     }

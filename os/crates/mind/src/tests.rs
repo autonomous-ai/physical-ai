@@ -10715,6 +10715,111 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     assert!(model.asked()[0].system.contains("square brackets"));
 }
 
+/// The test only lets the model write its feeling after the first words have left
+/// the talker. There is no timing threshold to pass on a fast machine.
+#[tokio::test]
+async fn the_first_words_do_not_wait_for_a_feeling() {
+    struct Open(Mutex<Option<mpsc::Receiver<model::Piece>>>);
+    impl model::Model for Open {
+        fn ask(&self, _: model::Ask) -> mpsc::Receiver<model::Piece> {
+            self.0.lock().unwrap().take().expect("one model call")
+        }
+    }
+    let (write, read) = mpsc::channel(4);
+    let stage = Arc::new(Stage::default());
+    let mind = Mind::new(
+        Arc::new(Open(Mutex::new(Some(read)))),
+        Arc::new(Aware(None)),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let (out, mut words) = mpsc::channel(4);
+    let hearing = tokio::spawn(async move { mind.hear(line("l-4", "I'm back"), out).await });
+    write
+        .send(model::Piece::Text("Welcome back!".into()))
+        .await
+        .unwrap();
+    assert_eq!(words.recv().await.unwrap(), "Welcome back!");
+    assert!(asked_of_act(&stage).is_empty());
+    write
+        .send(model::Piece::Text("[feel happy]".into()))
+        .await
+        .unwrap();
+    write.send(model::Piece::Done).await.unwrap();
+    assert_eq!(hearing.await.unwrap().ended, ended::WHOLE);
+    assert!(words.recv().await.is_none());
+    assert_eq!(asked_of_act(&stage), [("happy".into(), None)]);
+}
+
+/// A line's one gesture goes with its words. Its feeling goes to expression without
+/// a phrase or a second gesture, even when a chunk splits the mark.
+#[tokio::test]
+async fn the_reply_names_a_feeling_without_saying_it_or_repeating_its_move() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "[droop] I'm so sorry. ",
+        "[fe",
+        "el sad]",
+    ])]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let heard = bare(&model, &stage)
+        .hear_aloud(line("l-1", "I lost a friend"))
+        .await
+        .unwrap();
+    assert_eq!(stage.said.lock().unwrap()[0].1.trim(), "I'm so sorry.");
+    let marks: Vec<_> = stage
+        .pieces
+        .lock()
+        .unwrap()
+        .iter()
+        .flat_map(|(piece, _)| piece.marks.clone())
+        .collect();
+    assert_eq!(marks, [word_mark("m1", 0)]);
+    assert_eq!(
+        asked_of_act(&stage),
+        [
+            ("droop".into(), at_phrase("l-1", "m1")),
+            ("sad".into(), None)
+        ]
+    );
+    let requests = stage.requests.lock().unwrap();
+    for request in requests.iter() {
+        request.check().unwrap();
+    }
+    assert_ne!(requests[0].id, requests[1].id);
+    assert_eq!(requests[1].cause.as_deref(), Some("l-1"));
+    assert_eq!(requests[1].action.kind, pai_msgs::ActionKind::Feel);
+    assert!(requests[1].action.args.is_empty());
+    assert_eq!(heard.decision.acts.len(), 1);
+    assert!(model.asked()[0].system.contains("[feel sad]"));
+}
+
+#[tokio::test]
+async fn a_feeling_in_the_lamps_own_line_survives_the_clause_split() {
+    let model = Scripted::new(vec![Turn::says(&["Hello [feel hap", "py] [nod] there!"])]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let asked = serde_json::from_value(json!({"id":"s-7-1","what":"welcome them"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let s1 = format!("{}-s1", decision.id);
+    assert_eq!(
+        *stage.said.lock().unwrap(),
+        [(s1.clone(), "Hello there!".to_owned())]
+    );
+    assert_eq!(
+        asked_of_act(&stage),
+        [("happy".into(), None), ("nod".into(), at_phrase(&s1, "m2"))]
+    );
+    let requests = stage.requests.lock().unwrap();
+    requests[0].check().unwrap();
+    assert_eq!(requests[0].action.kind, pai_msgs::ActionKind::Feel);
+    assert_eq!(requests[0].cause.as_ref(), Some(&decision.id));
+    assert_eq!(decision.acts.len(), 1);
+}
+
 /// "[nod] Like this!" of the nod it has just called is that nod, not a second one. Another mark of
 /// it is one more, and so is the first when the call was refused, or was of another act.
 #[tokio::test]
