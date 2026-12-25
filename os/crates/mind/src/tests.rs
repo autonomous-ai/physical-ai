@@ -7007,7 +7007,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
 /// no `pai-tasks` there.
 #[test]
 fn what_is_set_up_is_read_from_the_bus() {
-    use pai_msgs::{Consent, ConsentState, GateSenses, ReportsState, SetupLanguage, SpeakerVolume};
+    use pai_msgs::{
+        Consent, ConsentState, GateSenses, ReportsState, SetupLanguage, SetupVoice, SpeakerVolume,
+    };
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
@@ -7036,6 +7038,14 @@ fn what_is_set_up_is_read_from_the_bus() {
     language
         .publish_json(now, &SetupLanguage::of_text(Some("vi")))
         .unwrap();
+    let mut voice = bus
+        .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
+        .unwrap();
+    let ngan = SetupVoice {
+        voice: Some("Ngan".into()),
+        own: None,
+    };
+    voice.publish_json(now, &ngan).unwrap();
     let mut reports = bus
         .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
         .unwrap();
@@ -7067,7 +7077,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     };
     assert_eq!(
         settings,
-        json!({"ok": true, "volume": 40, "language": "vi", "camera": "shut",
+        json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "camera": "shut",
             "may_notice_what_people_do": true, "may_read_faces": false})
     );
     assert_eq!(

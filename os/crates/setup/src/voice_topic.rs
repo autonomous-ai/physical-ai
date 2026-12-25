@@ -1,0 +1,98 @@
+//! The voice the lamp speaks in, on the bus (`setup/voice`), published where the owner's language is
+//! ([`crate::language_topic`]), and by the keys helper after each change of a person's own voice.
+use crate::keys::{Service, Store};
+use pai_bus::Bus;
+use pai_msgs::{SetupVoice, chosen_voice};
+use std::io::{self, Read};
+use std::path::Path;
+
+/// The most bytes read of the chosen voice's file: one name.
+const MOST_BYTES: u64 = 256;
+
+/// The voice, as the voice itself picks it at its start: a person's own, else the one kept beside the
+/// `language` file, else the language's. `own` is the folder of their own keys.
+pub fn read(language: &Path, own: &Path) -> SetupVoice {
+    let store = Store(own.to_owned());
+    if let Some(service) = Service::VOICES
+        .into_iter()
+        .find(|service| store.has(*service))
+    {
+        return SetupVoice {
+            // Gemini's voices go by name; the others by an id that says nothing to a person.
+            voice: (service == Service::GeminiVoice)
+                .then(|| store.voice_id(service))
+                .flatten(),
+            own: Some(service.name().to_owned()),
+        };
+    }
+    if let Some(voice) = store.phonon() {
+        return SetupVoice {
+            voice: Some(voice.name.to_owned()),
+            own: Some("Phonon".to_owned()),
+        };
+    }
+    let mut kept = String::new();
+    let chosen = std::fs::File::open(language.with_file_name("voice"))
+        .and_then(|file| file.take(MOST_BYTES).read_to_string(&mut kept))
+        .ok()
+        .and_then(|_| chosen_voice::fit_voice(&kept).ok().flatten());
+    let name = chosen.unwrap_or_else(|| {
+        let code = crate::language_topic::read(language).language;
+        chosen_voice::of_language(code.as_deref().unwrap_or("en")).to_owned()
+    });
+    SetupVoice {
+        voice: Some(name),
+        own: None,
+    }
+}
+
+/// Publish it on `bus`, kept; what was published.
+pub fn publish(bus: &Bus, language: &Path, own: &Path) -> io::Result<SetupVoice> {
+    let voice = read(language, own);
+    let mut publisher =
+        bus.publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")?;
+    publisher.publish_json(pai_ipc::monotonic_us(), &voice)?;
+    Ok(voice)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// What is said is what the lamp speaks in: the language's voice, then the one chosen, then the
+    /// person's own over both, and back.
+    #[test]
+    fn the_voice_said_is_the_one_the_lamp_speaks_in() {
+        let root = std::env::temp_dir().join(format!("sv-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let own = root.join("own");
+        fs::create_dir_all(&own).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let language = root.join("language");
+        let said = || -> (Option<String>, Option<String>) {
+            publish(&bus, &language, &own).unwrap();
+            let kept: SetupVoice = bus
+                .latest(SetupVoice::TOPIC)
+                .unwrap()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!(kept.check().is_ok());
+            (kept.voice, kept.own)
+        };
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(said(), (some("Piper"), None));
+        fs::write(&language, "vi\n").unwrap();
+        assert_eq!(said(), (some("Ngan"), None));
+        fs::write(root.join("voice"), "Brian\n").unwrap();
+        assert_eq!(said(), (some("Brian"), None));
+        fs::write(own.join(Service::HeyGen.key_file()), "made-up").unwrap();
+        fs::write(own.join(Service::HeyGen.voice_file().unwrap()), "abc123\n").unwrap();
+        assert_eq!(said(), (None, some("HeyGen")));
+        fs::remove_file(own.join(Service::HeyGen.key_file())).unwrap();
+        fs::write(root.join("voice"), "Nobody\n").unwrap();
+        assert_eq!(said(), (some("Ngan"), None));
+        let _ = fs::remove_dir_all(&root);
+    }
+}

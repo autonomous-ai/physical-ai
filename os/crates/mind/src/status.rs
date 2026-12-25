@@ -5,14 +5,14 @@
 //! never guesses it.
 //!
 //! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
-//! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language (`setup/language`,
-//!   setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
+//! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language and the voice
+//!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
 //!   looking (`consent/state`, `pai-voice`), each as what it allows.
 //! - `computer`: asked of `pai-tasks` ([`COMPUTERS`]), which knows the sign-in and each computer.
 //!
 //! The facts alone go to the model, and it words them.
 use pai_bus::service::Writer;
-use pai_msgs::{ConsentState, ReportsBy, ReportsState, SetupLanguage, SpeakerVolume};
+use pai_msgs::{ConsentState, ReportsBy, ReportsState, SetupLanguage, SetupVoice, SpeakerVolume};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -51,7 +51,7 @@ pub fn tool() -> Value {
             Harness is signed in, the computers and agents work can go to, which are on, and where \
             new work goes now. \
             \"usage_reports\": whether you send health and crash reports to Autonomous. \
-            \"settings\": your volume, your language, whether your camera is open, and whether \
+            \"settings\": your volume, your language, which voice you speak in, whether your camera is open, and whether \
             you may notice what people do and read their faces.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string", "enum": OF}},
             "required": ["of"]},
@@ -106,6 +106,7 @@ pub fn reports(state: Option<&ReportsState>, now_s: u64) -> Value {
 pub fn settings(
     volume: Option<&SpeakerVolume>,
     language: Option<&SetupLanguage>,
+    voice: Option<&SetupVoice>,
     camera: bool,
     consents: Option<&ConsentState>,
 ) -> Value {
@@ -119,6 +120,16 @@ pub fn settings(
         // None kept is English, as the voice takes it.
         Some(language) => told["language"] = json!(language.language.as_deref().unwrap_or("en")),
         None => away.push("language"),
+    }
+    match voice.filter(|voice| voice.check().is_ok()) {
+        Some(voice) => {
+            told["voice"] = json!(match (&voice.voice, &voice.own) {
+                (Some(name), None) => name.clone(),
+                (Some(name), Some(own)) => format!("{name}, their own voice from {own}"),
+                (None, own) => format!("their own voice from {}", own.as_deref().unwrap_or("")),
+            });
+        }
+        None => away.push("voice"),
     }
     match consents.filter(|consents| consents.check().is_ok()) {
         Some(consents) => {
@@ -196,10 +207,21 @@ mod tests {
         let vietnamese = SetupLanguage {
             language: Some("vi".into()),
         };
+        let voice = |voice: Option<&str>, own: Option<&str>| SetupVoice {
+            voice: voice.map(str::to_owned),
+            own: own.map(str::to_owned),
+        };
+        let ngan = voice(Some("Ngan"), None);
         let mut consents = ConsentState::default();
         assert_eq!(
-            settings(Some(&volume), Some(&vietnamese), true, Some(&consents)),
-            json!({"ok": true, "volume": 40, "language": "vi", "camera": "open",
+            settings(
+                Some(&volume),
+                Some(&vietnamese),
+                Some(&ngan),
+                true,
+                Some(&consents)
+            ),
+            json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "camera": "open",
                 "may_notice_what_people_do": false, "may_read_faces": false})
         );
         consents.face_expressions = Consent {
@@ -211,10 +233,11 @@ mod tests {
             settings(
                 None,
                 Some(&SetupLanguage::default()),
+                Some(&voice(None, Some("HeyGen"))),
                 false,
                 Some(&consents)
             ),
-            json!({"ok": true, "language": "en", "camera": "shut",
+            json!({"ok": true, "language": "en", "voice": "their own voice from HeyGen", "camera": "shut",
                 "may_notice_what_people_do": false, "may_read_faces": true, "not_known_just_now": ["volume"]})
         );
         // Not as the contract has it: not told.
@@ -223,8 +246,8 @@ mod tests {
             muted: false,
         };
         assert_eq!(
-            settings(Some(&odd), None, true, None),
-            json!({"ok": true, "camera": "open", "not_known_just_now": ["volume", "language",
+            settings(Some(&odd), None, None, true, None),
+            json!({"ok": true, "camera": "open", "not_known_just_now": ["volume", "language", "voice",
                 "may_notice_what_people_do", "may_read_faces"]})
         );
     }

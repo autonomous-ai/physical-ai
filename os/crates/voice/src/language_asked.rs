@@ -256,6 +256,7 @@ pub fn set(name: &str, value: &str) -> Result<pai_msgs::VoiceSetReply, &'static 
     set_with(
         name,
         value,
+        name == pai_msgs::VOICE && own_voice(),
         &now,
         crate::onboarding::under_way_now(),
         sends_left(&read_sent(sent), at),
@@ -266,11 +267,23 @@ pub fn set(name: &str, value: &str) -> Result<pai_msgs::VoiceSetReply, &'static 
     )
 }
 
-/// [`set`] with what it is `now`, the sends left in the window and the
-/// helper's exchange given.
+/// Whether the lamp speaks in a voice of the person's own, from a service of theirs, as setup says
+/// it (`setup/voice`): one of the lamp's own voices would be kept and never heard.
+fn own_voice() -> bool {
+    pai_bus::Bus::from_environment()
+        .and_then(|bus| bus.latest(pai_msgs::SetupVoice::TOPIC))
+        .ok()
+        .flatten()
+        .and_then(|kept| kept.parse::<pai_msgs::SetupVoice>().ok())
+        .is_some_and(|kept| kept.own.is_some())
+}
+
+/// [`set`] with whether a voice asked for would never be heard ([`own_voice`]), what it is `now`,
+/// the sends left in the window and the helper's exchange given.
 fn set_with(
     name: &str,
     value: &str,
+    own: bool,
     now: &str,
     onboarding: bool,
     left: usize,
@@ -283,6 +296,9 @@ fn set_with(
             "you begin with it in a few seconds, once you have finished speaking".to_owned()
         }),
     };
+    if own {
+        return Err("they_use_a_voice_of_their_own_changed_in_the_app");
+    }
     if now == value {
         return Ok(kept(false));
     }
@@ -619,7 +635,7 @@ mod tests {
     fn a_setting_asked_for_is_what_the_helper_kept() {
         let set = |value: &str, onboarding: bool, left: usize, reply: Option<Option<Value>>| {
             let mut asked = None;
-            let came = set_with("language", value, "en", onboarding, left, |line| {
+            let came = set_with("language", value, false, "en", onboarding, left, |line| {
                 asked = Some(line.clone());
                 reply
             });
@@ -627,6 +643,11 @@ mod tests {
         };
         let done = || Some(Some(json!({"done": {"language": "es"}})));
         let line = Some(json!({"language": "es"}));
+        // With a voice of their own it would never be heard: not kept, and not told as done.
+        assert_eq!(
+            set_with("voice", "Brian", true, "Brian", false, 3, |_| panic!()).unwrap_err(),
+            "they_use_a_voice_of_their_own_changed_in_the_app"
+        );
         assert_eq!(
             set("es", false, 1, done()),
             (Ok(("es".to_owned(), true)), line.clone())

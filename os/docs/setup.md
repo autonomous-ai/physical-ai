@@ -1049,6 +1049,13 @@ The time zone a person gave goes the same way, as `setup/zone`
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
+The voice the lamp speaks in goes with them, as `setup/voice`
+(`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
+or the person's own with its service in `own`. The change helper publishes it
+after each new language and each new voice, and the keys helper after each change of
+a person's own keys. `pai-mind` reads it for `status`, and the voice before it
+takes another, which would never be heard over a person's own.
+
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the
 turn-off's spoken yes, which is heard in English words only, `pai-control`
