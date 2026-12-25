@@ -117,9 +117,13 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
+/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
+/// on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
+    matches!(
+        name,
+        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
+    )
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
