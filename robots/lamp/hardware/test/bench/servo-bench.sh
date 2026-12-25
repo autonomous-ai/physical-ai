@@ -1,7 +1,7 @@
 #!/bin/bash
 # servo-bench.sh ID IP [MINUTES=25] — the servo benchmark on one test lamp (README, "Servo benchmark"): yaw, roll and head
 # pitch over their whole range, shoulder and elbow as in the v2 stress, every read logged and copied to this Mac.
-#   servo-bench.sh ID IP loop    blocks of 25 min one after another, on the lamp by itself, until "stop"
+#   servo-bench.sh ID IP loop    blocks of 25 min one after another, on the lamp by itself, until "stop"; only on a lamp that never ships
 #   servo-bench.sh ID IP mode one              one joint at a time (the start)
 #   servo-bench.sh ID IP mode all [SPEED] [ACCEL] [low] [still=N]   all five at once ("low": without the tall pose; still=4: that servo holds still), 600 and 40; over 600 only with the base clamped or
 #                                3 kg on it (the lamp can tip): CLAMPED=yes says that a person has seen to it
@@ -19,8 +19,15 @@ B=/var/lib/lamp-test/servo-bench; R=~/.factory-lamp/records/lamp-$ID/servo-bench
 # one program at a time on the servo wire: whatever of these is on (the same as remote/start.sh asks) ends a start here
 free() { local u; u=$(on "for u in $*; do systemctl is-active -q \$u && echo \$u; done"); [ -z "$u" ] || { echo "lamp-$ID: $(echo $u) is on already, nothing started"; exit 1; }; }
 pull() { on "cd $B && tar cz --exclude=trace.csv ." | tar xz -C "$R" 2>/dev/null; echo "logs: $R ($(tail -n +2 "$R/blocks.csv" 2>/dev/null | awk -F, '$3==1' | wc -l | tr -d ' ') blocks summed up)"; }
+# Whether this lamp is marked as one that never ships: in its own record, or by its board in this Mac's list (as reset-lamp.sh asks).
+internal() {
+  root "grep -q '^INTERNAL_USE=.' /var/lib/lamp-test/factory.env" 2>/dev/null && return 0
+  local e; e=$(on cat /sys/class/net/end0/address 2>/dev/null); [ -n "$e" ] && grep -qi "^$e " "${STATE:-$HOME/.factory-lamp}/lists/internal-lamps.txt" 2>/dev/null
+}
 case $MIN in
 loop)
+  # it goes on until the lamp breaks, so no lamp that ships does it (the hardware lead, 25 Dec: "only a024 for test")
+  internal || { echo "lamp-$ID is a lamp to ship: the endless run wears a lamp out, and only one marked as internal does it (INTERNAL_USE in its record, or its board in ~/.factory-lamp/lists/internal-lamps.txt). Nothing started"; exit 1; }
   free servo-bench-loop wire-test factory-run lamp-burn-in   # a block that is on, it waits for
   for f in "$T/servo-stress.py" "$T/lamp-names.sh" "$T/servo-bench-sum.py" "$T/servo-temps.py" "$D/remote/bench-hold.sh" "$D/remote/servo-bench.sh" "$D/remote/servo-bench-loop.sh"; do put "$f"; done
   root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
