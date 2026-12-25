@@ -390,6 +390,24 @@ mod tests {
         }
         fs::write(&reversed, b"older").unwrap();
         assert!(blocked(&records, later, &mut || true));
+        // The record keeps why, said by its fixed name; the person's own
+        // return and a record of another shape give none.
+        assert_eq!(switch::put_back(&records), None);
+        for (record, why) in [
+            (
+                r#"{"phase":"Graph","failure":"no fresh product health"}"#,
+                Some("health_missing"),
+            ),
+            (r#"{"phase":"Graph","failure":"/x broke"}"#, Some("other")),
+            (
+                r#"{"phase":"Started","failure":"x","chosen_return":true}"#,
+                None,
+            ),
+            (r#"{"phase":"Graph"}"#, None),
+        ] {
+            fs::write(&reversed, record).unwrap();
+            assert_eq!(switch::put_back(&records), why, "{record}");
+        }
         fs::write(&reversed, r#"{"phase":"Programs"}"#).unwrap();
         for name in ["migration-kept.json", "self.json"] {
             fs::write(dir.join(name), b"{}").unwrap();
