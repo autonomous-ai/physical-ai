@@ -252,6 +252,8 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
 /// words. Told nothing of it, it gave a voice from out of its sight the name in its learned list
 /// (the main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been,
 /// says nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
+/// Of a face it doesn't know it is told whom its days and its memory are about: without that it took
+/// 12 of 16 strangers for the person its day told of (core-loop-m2's count, 26 Dec).
 /// Whose face it was as they said it comes first (`happened`'s `heard`), as they may have turned
 /// away since. Nothing for a line nobody said aloud: a program's note, or one typed on the lamp.
 fn who_note(
@@ -278,7 +280,9 @@ fn who_note(
         || now.is_some_and(|now| now["known"] == true || now["person"].is_string());
     match (known, now) {
         (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
-        (false, Some(_)) => "\n\nYou saw who said this line, and you don't know whose face it is.",
+        (false, Some(_)) => {
+            "\n\nYou saw who said this line, and you don't know whose face it is. Your days and your memory tell of the people you know, and this may be none of them."
+        }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
     }
