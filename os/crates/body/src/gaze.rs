@@ -31,12 +31,10 @@ pub struct Seen {
 }
 
 /// A single turn to the face the eyes selected, measured from the
-/// direction at capture. Both the lease and the claimed move use it.
+/// direction at capture. Both the lease and the claimed move use it. A face half out of the
+/// picture has its middle past the picture's side: the reach bounds the turn, not the picture.
 pub(crate) fn face_target(head: [f32; 2], turn: [f32; 2], x: f32, y: f32) -> [f32; 2] {
-    [
-        head[0] + turn[0] * x.clamp(-1., 1.),
-        head[1] + turn[1] * y.clamp(-1., 1.),
-    ]
+    [head[0] + turn[0] * x, head[1] + turn[1] * y.clamp(-1., 1.)]
 }
 
 #[derive(Default)]
@@ -284,14 +282,14 @@ impl Gaze {
                 self.face_at = Some(now_us);
                 self.face_x = sight.x.is_finite().then_some(sight.x);
                 if !awake && still && sight.x.is_finite() {
-                    self.folded[usize::from(self.folded_next)] = sight.x.clamp(-1.0, 1.0);
+                    self.folded[usize::from(self.folded_next)] = sight.x;
                     self.folded_next = (self.folded_next + 1) % SIGHTS;
                     self.folded_sights = (self.folded_sights + 1).min(SIGHTS);
                     self.folded_at = Some(now_us);
                 }
                 if sees && sight.x.is_finite() && sight.y.is_finite() {
                     self.recent[usize::from(self.sights) % usize::from(SIGHTS)] =
-                        [sight.x.clamp(-1.0, 1.0), sight.y.clamp(-1.0, 1.0)];
+                        [sight.x, sight.y.clamp(-1.0, 1.0)];
                     self.sights += 1;
                     // The count is also the slot of the next sight, and sights go on
                     // for as long as the lamp rests: it wraps, and stays enough to
@@ -500,6 +498,30 @@ mod tests {
                 turned: 0.0,
             }),
         })
+    }
+
+    /// More than half out of the picture, a face is turned to where it is and not to the picture's
+    /// side; how far the head may go is the reach's to say.
+    #[test]
+    fn a_face_past_the_pictures_side_is_turned_to_where_it_is() {
+        let target = |x| face_target([0.0; 2], LOOKING.turn, x, 0.0)[0];
+        assert_eq!((target(0.5), target(-1.25)), (171.0, -427.5));
+        let mut face = FaceTarget::default();
+        let sight = Sight {
+            x: -1.25,
+            y: 0.0,
+            size: 0.6,
+            turned: 0.0,
+        };
+        let now = std::time::Duration::from_secs(1);
+        face.observe(
+            now,
+            Some(Seen { face: Some(sight) }),
+            Some(LOOKING),
+            [0.0; 2],
+        );
+        let turn = face.turn(now, LOOKING, [0.0; 2]).unwrap();
+        assert_eq!(turn[0], -LOOKING.reach[0]);
     }
 
     /// Run for `seconds`, the eyes looking every 150 ms and the head taking
