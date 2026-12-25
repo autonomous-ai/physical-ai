@@ -1,0 +1,38 @@
+# lampOS act, one act of the library's under way (contract 0.197; docs/act.md, "The library of acts"): started by
+# pai-act-run.socket for each connection of pai-act's, the connection its standard input and output. It reads which
+# act to play, asks pai-act for each move and light in a line of JSON, and hears how each ended; pai-act closing the
+# connection is a stop, and it ends at once.
+# Its own unit and not a child of pai-act: the bus knows a program by its unit, so a child would be pai-act there.
+# A user of its own, no bus, no network, nothing to write. It sees the library, the build's in /run/pai-acts (pai-act
+# lays it out as it starts) and the acts added on the lamp in /var/lib/pai-acts; one of the same name there counts first.
+[Unit]
+Description=lampOS act under way (pai_act)
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+Slice=pai-parts.slice
+DynamicUser=yes
+Environment=PYTHONPATH=/run/pai-acts/python
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m pai_act /run/pai-acts/library /var/lib/pai-acts
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+SyslogIdentifier=pai-act-run
+# The image camera's folder and every other under /run is gone here, the bus among them; the library alone is there.
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/pai-acts
+MemoryMax=128M
+TasksMax=16
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictNamespaces=yes
+# asyncio wakes itself by a socket pair of its own.
+RestrictAddressFamilies=AF_UNIX

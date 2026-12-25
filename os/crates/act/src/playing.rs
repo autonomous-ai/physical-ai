@@ -12,6 +12,10 @@ pub(crate) struct Playing {
     names: Vec<String>,
     /// The asks whose end hasn't come, by their ids.
     open: Vec<(String, ActionKind)>,
+    /// The moves asked so far, by their ids.
+    asked: Vec<String>,
+    /// It has had the head, and let it go: it lost nothing when somebody else took it since.
+    let_go: bool,
     /// Asks that begin with another one, by that one's id.
     with: Vec<(String, ActRequest)>,
     /// Its light, asked again while the act goes on: the ring holds a claim no longer than
@@ -43,6 +47,7 @@ impl Playing {
         }
     }
 
+    /// Its moves under way.
     fn moves(&self) -> impl Iterator<Item = &String> {
         let moves = self.open.iter();
         let moves = moves.filter(|(_, kind)| *kind == ActionKind::Body);
@@ -98,6 +103,8 @@ impl Act {
                     begun_us: now_us,
                     names: Vec::new(),
                     open: Vec::new(),
+                    asked: Vec::new(),
+                    let_go: false,
                     with: Vec::new(),
                     light: None,
                     done: false,
@@ -118,10 +125,16 @@ impl Act {
         let Some(mut playing) = self.playing.take() else {
             return;
         };
-        if !self.turns.goes_on(&playing.request.id, now_us) {
+        let id = playing.request.id.clone();
+        if playing.moves().next().is_some() {
+            self.turns.moves_on(&id, now_us);
+        }
+        let has = self.turns.has_head(&id);
+        if !has && !playing.let_go && self.turns.now().head.now.is_some() {
             self.act_over(playing, Went::Cut, "outranked", now_us);
             return;
         }
+        playing.let_go = !has;
         while !playing.done {
             let line = match playing.script.next() {
                 Ok(None) => break,
@@ -158,10 +171,11 @@ impl Act {
                 _ => (self.note)(format!("act {}: a line of nothing", playing.request.id)),
             }
         }
-        // What goes with a move goes as the body says that one plays, or once it is over.
+        // What goes with a move goes as the body says that one plays, or once it is over. It may be asked
+        // before that move is.
         for (with, request) in std::mem::take(&mut playing.with) {
-            let waits = playing.open.iter().any(|(id, _)| *id == with)
-                && gate.head_plays.as_ref() != Some(&with);
+            let over = playing.asked.contains(&with) && !playing.moves().any(|id| *id == with);
+            let waits = !over && gate.head_plays.as_ref() != Some(&with);
             if waits {
                 playing.with.push((with, request));
             } else {
@@ -190,8 +204,11 @@ impl Act {
         gate: &turns::Gate,
         now_us: u64,
     ) {
-        let taken = self.turns.step(&request, gate, now_us);
+        let taken = self.turns.step(&playing.request, &request, gate, now_us);
         let (id, kind) = (request.id.clone(), request.action.kind);
+        if kind == ActionKind::Body {
+            playing.asked.push(id.clone());
+        }
         match &taken {
             turns::Taken::Given(ask) => {
                 if kind == ActionKind::Light {
@@ -228,10 +245,10 @@ impl Act {
     }
 
     /// The act is over: its script stops, its light is given back, and its one end is told. A move of
-    /// its own still under way is taken back, unless another has taken its place or a stop ended it.
+    /// its own still under way is taken back, unless another has taken its place: a stop ends it itself.
     pub(crate) fn act_over(&mut self, playing: Playing, went: Went, why: &str, now_us: u64) {
         let id = playing.request.id.clone();
-        if self.turns.goes_on(&id, now_us) {
+        if self.turns.has_head(&id) {
             for of in playing.moves() {
                 self.parts.send(turns::Ask::End {
                     id: id.clone(),
@@ -337,7 +354,10 @@ mod tests {
         }
 
         fn turn(&mut self) {
-            let now = pai_ipc::monotonic_us();
+            self.turn_at(pai_ipc::monotonic_us());
+        }
+
+        fn turn_at(&mut self, now: u64) {
             self.act.senses_at = Some((now, true));
             self.act.hold_at = Some((now, Vec::new()));
             self.act.poll(now);
@@ -466,6 +486,61 @@ mod tests {
         }
         assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("stopped".into()))]);
         assert_eq!((lamp.moves(), lamp.lit.len()), (1, 2));
+    }
+
+    /// A light named beside a move waits for the body's word that this move plays, though it is asked
+    /// before it; and an act that asks nothing more lets the head go as any turn does.
+    #[test]
+    fn a_light_begins_with_its_move_and_a_script_that_hangs_holds_nothing() {
+        let hangs = r#"
+            echo '{"id": "light", "with": "1", "action": {"kind": "light", "what": "red"}}'
+            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'
+            cat > /dev/null"#;
+        let mut lamp = Lamp::new("a5", hangs);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        for _ in 0..20 {
+            lamp.turn();
+        }
+        assert_eq!(lamp.lit.len(), 0, "{:?}", lamp.lit);
+        lamp.act.plays_at = Some((pai_ipc::monotonic_us(), Some(lamp.move_id(0))));
+        lamp.until("its light", |lamp| lamp.lit.len() == 1);
+        lamp.moved(0);
+        for _ in 0..20 {
+            lamp.turn();
+        }
+        assert!(lamp.act.turns.has_head("a1"));
+        let later = pai_ipc::monotonic_us() + turns::MOVE_HOLDS_US + 1;
+        lamp.turn_at(later);
+        assert!(!lamp.act.turns.has_head("a1"));
+        assert!(lamp.act.playing.is_some(), "its light goes on");
+        lamp.ask("n1", "body", "nod");
+        lamp.until("the nod", |lamp| lamp.moves() == 2);
+        assert!(lamp.act.playing.is_some());
+    }
+
+    /// The build's own library, laid out and played by the real program: its list is read, and the 529
+    /// dance asks for a drawn move with its light beside it.
+    #[test]
+    fn the_builds_own_dance_is_played_by_its_file() {
+        let mut lamp = Lamp::new("a6", "exit");
+        let folder = lamp.root.join("carried");
+        let own = crate::carried::lay_out(&folder).unwrap();
+        lamp.act.library(acts::Library::new(
+            acts::Runner::Command(crate::carried::command(&folder)),
+            vec![own, lamp.root.join("added")],
+        ));
+        lamp.until("the list", |lamp| lamp.act.library.has("dance_529"));
+        lamp.ask("a1", "act", "dance_529");
+        lamp.until("its first move", |lamp| lamp.moves() == 1);
+        let first = lamp.moves.lock().unwrap()[0].clone();
+        assert!(first["drawn"]["frames"].as_array().unwrap().len() > 50);
+        lamp.act.plays_at = Some((pai_ipc::monotonic_us(), Some(lamp.move_id(0))));
+        lamp.until("its light", |lamp| !lamp.lit.is_empty());
+        assert_eq!(lamp.lit[0]["pixels"].as_array().map(Vec::len), Some(32));
+        lamp.moved(0);
+        lamp.until("its second part", |lamp| lamp.moves() == 2);
     }
 
     /// A script that goes with no last word has failed, and says so once; a name no file has is refused.

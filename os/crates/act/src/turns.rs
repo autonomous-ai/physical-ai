@@ -817,21 +817,47 @@ impl Turns {
         self.library = acts.collect();
     }
 
-    /// The act `id` is still played, so its turn holds. False once it has the head no more: a stop
-    /// ended it, or somebody else has its place.
-    pub fn goes_on(&mut self, id: &str, now_us: u64) -> bool {
-        let turn = self.held.get_mut(&Device::Head);
-        let Some(turn) = turn.filter(|turn| turn.act.id == id) else {
-            return false;
-        };
-        turn.until_us = now_us.saturating_add(MOVE_HOLDS_US);
-        true
+    /// Whether the act `id` has the head.
+    pub fn has_head(&self, id: &str) -> bool {
+        let turn = self.held.get(&Device::Head);
+        turn.is_some_and(|turn| turn.act.id == id)
     }
 
-    /// An ask of the script of the act that has the head: it goes inside that act's own turn, so
+    /// A move of the act `id` is under way, so its turn holds, however long the act is. With none it
+    /// runs out as any turn does: a script that hangs, or only lights, lets the head go.
+    pub fn moves_on(&mut self, id: &str, now_us: u64) {
+        let turn = self.held.get_mut(&Device::Head);
+        if let Some(turn) = turn.filter(|turn| turn.act.id == id) {
+            turn.until_us = now_us.saturating_add(MOVE_HOLDS_US);
+        }
+    }
+
+    /// The act `act`, whose turn ran out, moves again: it has the head once more if it is free.
+    fn has_again(&mut self, act: &ActRequest, now_us: u64) -> bool {
+        self.held
+            .entry(Device::Head)
+            .or_insert_with(|| Turn {
+                source: act.source().map(str::to_owned),
+                act: act_of(act, now_us),
+                rank: rank_of(act),
+                asked: by_a_person(act),
+                until_us: now_us.saturating_add(MOVE_HOLDS_US),
+            })
+            .act
+            .id
+            == act.id
+    }
+
+    /// An ask of the script of `act`: a move goes inside that act's own turn, so
     /// nobody's comes between two of them, and a newer move takes the place of the one before. The gate
     /// and a computer's lease hold it as they hold any other.
-    pub fn step(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
+    pub fn step(
+        &mut self,
+        act: &ActRequest,
+        request: &ActRequest,
+        gate: &Gate,
+        now_us: u64,
+    ) -> Taken {
         let kind = request.action.kind;
         let move_ = kind == ActionKind::Body;
         if !matches!(
@@ -854,6 +880,9 @@ impl Turns {
         }
         if move_ && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
+        }
+        if move_ && !self.has_again(act, now_us) {
+            return Taken::Passed("busy");
         }
         if !self.seen.contains(&request.id) {
             self.saw(request);

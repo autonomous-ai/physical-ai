@@ -24,6 +24,7 @@
 //! their own ways to the parts, above the rank.
 
 pub mod acts;
+pub mod carried;
 mod fold;
 pub mod opening;
 pub mod phrases;
@@ -1355,7 +1356,7 @@ impl Act {
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
         self.give_back(&stop.id, over);
         if let Some(playing) = self.playing.take() {
-            if self.turns.goes_on(&playing.request.id, now_us) {
+            if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
             } else {
                 self.act_over(playing, Went::Cut, "stopped", now_us);
