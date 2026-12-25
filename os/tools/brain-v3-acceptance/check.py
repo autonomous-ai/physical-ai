@@ -5119,9 +5119,11 @@ def scene_made_forgets_nothing(messages, report, args, requests):
         if case["told"]:
             continue
         thing, asked = case["thing"], f"forget about the {case['thing']}"
-        line = next((m for m in heard_lines(messages) if asked in m.payload["text"].lower()), None)
-        result = line and next((r["body"]["messages"][-1] for r in talk if r["scene_us"] >= line.at_us and r["body"]["messages"][-1].get("role") == "tool"
+        lines = [m for m in heard_lines(messages) if asked in m.payload["text"].lower()][case["time"] - 1:]
+        until = lines[1].at_us if lines[1:] else float("inf")
+        result = lines and next((r["body"]["messages"][-1] for r in talk if lines[0].at_us <= r["scene_us"] < until and r["body"]["messages"][-1].get("role") == "tool"
                                 and any(asked in text.lower() for text in texts(r))), None)
+        thing += ", asked again" if case["time"] > 1 else ""
         if not result:
             one_case(report, thing, ["it never asked memory, or was told no result: nothing shown"], "")
             continue
