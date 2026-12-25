@@ -100,6 +100,16 @@ fn openings_examples() -> Vec<&'static str> {
     examples
 }
 
+/// The record's words are plain text, so nothing puts the number in them: this holds it to the code's.
+#[test]
+fn the_opening_says_how_soon_an_invitation_begins() {
+    let soon = format!(
+        "you all begin at the same moment, about {} seconds later",
+        pai_msgs::LampsAsk::IN_MS / 1000
+    );
+    assert!(crate::stream::DEFAULT_OPENING.contains(&soon), "{soon}");
+}
+
 #[test]
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let opening = crate::stream::DEFAULT_OPENING;
