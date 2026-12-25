@@ -1,0 +1,41 @@
+name: lampOS look-up count, programs for an Intel Mac
+
+# Branch only, never merged (#12964): the three programs of os/tools/look-count, built here because nothing is
+# compiled on the Mac that has the relay's key. It holds no key and asks nothing of the relay.
+on:
+  push:
+    branches: [look-up/count-intel-8]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 --target x86_64-apple-darwin
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: build
+        working-directory: os
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: |
+          cargo build --release --locked --target x86_64-apple-darwin --features pai-bus/sim-paths \
+            -p pai-search -p pai-mind -p pai-cloud --bin pai-search --example look_count --example forwarder
+          mkdir bin && cp target/x86_64-apple-darwin/release/{pai-search,examples/look_count,examples/forwarder} bin/
+          # The same count over build 4-m's mind, without the mend.
+          git checkout c2dbd01bae64119c754750444d89f51e8516ea36 -- crates/mind/src
+          cargo build --release --locked --target x86_64-apple-darwin --features pai-bus/sim-paths -p pai-mind --example look_count
+          cp target/x86_64-apple-darwin/release/examples/look_count bin/look_count-4m
+          cd bin && file * && shasum -a 256 *
+          tar -czf ../look-count-intel.tar.gz *
+      - uses: actions/upload-artifact@v4
+        with:
+          name: look-count-intel
+          path: os/look-count-intel.tar.gz
+          retention-days: 3
