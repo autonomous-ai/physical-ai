@@ -1,35 +1,30 @@
 import random
 
-from pai_act.flow import Flow, breathe, burst, fill, over, run
+from pai_act.flow import CHIN_UP, TALL, Flow, breathe, glow, over, run
 
 
 async def proud(robot, size=1.0, speed=1.0):
-    """Draws itself up breath by breath to its full height, lifts its chin, and turns slowly for everyone to see: proud."""
+    """Draws itself up to its full height, chin in the air, looks down its nose to one side and the other, and lifts it again: proud."""
     side = random.choice((-1, 1))
-    low = {"shoulder": -14, "elbow": -20, "nod": -12}
-    half = {"shoulder": 2, "elbow": 6, "nod": -2}
-    tall = {"shoulder": 23, "elbow": 31, "nod": 16}
+    gold = (1.0, 0.66, 0.08)
+    chin = CHIN_UP | {"shoulder": 18}
+    grand = over(glow(gold, 0.75), run("white", 7, width=5, back=0.0, way=side))
     parade = Flow(
         body=[
-            (1.5, low), (2.2, low),
-            (3.8, half), (4.4, half),
-            (6.6, tall), (7.4, tall),
-            (9.4, tall | {"turn": 19 * side, "tilt": 9 * side}), (10.2, tall | {"turn": 19 * side, "tilt": 9 * side}),
-            (13, tall | {"turn": -19 * side, "tilt": -9 * side}), (13.8, tall | {"turn": -19 * side, "tilt": -9 * side}),
-            (15.6, tall | {"turn": 0, "tilt": 0, "nod": 10}),
-            (18.4, {}),
+            (2.6, chin), (3.6, chin),
+            (5.6, chin | {"turn": 20 * side}), (6.6, TALL | {"turn": 20 * side, "nod": -8, "tilt": 6 * side}), (7.4, TALL | {"turn": 20 * side, "nod": -8, "tilt": 6 * side}),
+            (8.6, chin | {"turn": 12 * side, "tilt": 0}),
+            (11.8, chin | {"turn": -20 * side}), (13, TALL | {"turn": -20 * side, "nod": -8, "tilt": -6 * side}), (13.8, TALL | {"turn": -20 * side, "nod": -8, "tilt": -6 * side}),
+            (15.8, CHIN_UP | {"shoulder": 20, "turn": 0, "tilt": 0}), (17, CHIN_UP | {"shoulder": 20, "turn": 0, "tilt": 0}),
+            (19.6, {}),
         ],
-        light=[
-            (0, fill("orange", 5.5, level=1.0, back=0.12)),
-            (6.2, over(burst("yellow", 4, low=0.55), run("white", 4, back=0.0)), 0.4),
-            (14.4, breathe("warm", 0.5, 0.9), 2),
-        ],
-        beat=0.42 / speed,
+        light=[(0, glow(gold, 0.75)), (2, grand, 1.5), (17, breathe(gold, 0.4, 0.75, 5), 1.5)],
+        beat=0.44 / speed,
         size=size,
     )  # fmt: skip
     going = parade.play(robot, "yellow")
     await parade.at(2.2)
-    robot.say("[deep breath in] Hmmmm...")
-    await parade.at(6.6)
-    robot.say(random.choice(("[proud, grand] Ta-daa!", "[proud, beaming] Ahem!")))
+    robot.say(random.choice(("[haughty, pleased] Hmph!", "[proud, posh] Ahem.")))
+    await parade.at(15.6)
+    robot.say("[smug, delighted] Mm-hm!")
     await going

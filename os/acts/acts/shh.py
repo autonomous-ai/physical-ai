@@ -1,26 +1,26 @@
 import random
 
-from pai_act.flow import Flow, breathe, fill, glow
+from pai_act.flow import LEAN, Flow, breathe, glow
 
 
 async def shh(robot, size=1.0, speed=1.0):
-    """Glances to one side and the other, sinks low, leans in close and lets its light go down to almost nothing: shh."""
+    """Checks one side and the other, leans right in to you, lets its light sink to a glimmer and shakes its head: shh, not a sound."""
     side = random.choice((-1, 1))
-    look = {"shoulder": 4, "elbow": 12, "nod": 6}
-    close = {"shoulder": -26, "elbow": 24, "nod": 15, "turn": 0}
+    look = {"shoulder": 8, "elbow": 6, "nod": 0}
+    close = LEAN | {"tilt": 14 * side}
     hush = Flow(
         body=[
-            (1.2, look | {"turn": 18 * side, "tilt": 6 * side}), (2, look | {"turn": 18 * side, "tilt": 6 * side}),
-            (3.8, look | {"turn": -18 * side, "tilt": -6 * side}), (4.6, look | {"turn": -18 * side, "tilt": -6 * side}),
-            (7, close | {"tilt": 14 * side}), (8.6, close | {"tilt": 14 * side}),
-            (9.6, close | {"tilt": 8 * side, "turn": 6 * side}), (10.6, close | {"tilt": 8 * side, "turn": -6 * side}), (11.4, close | {"tilt": 14 * side}),
-            (14, {}),
+            (1.6, look | {"turn": 20 * side}), (2.4, look | {"turn": 20 * side}),
+            (4.6, look | {"turn": -20 * side}), (5.4, look | {"turn": -20 * side}),
+            (8, close | {"turn": 0}), (9.6, close),
+            (10.4, close | {"turn": 7}), (11.6, close | {"turn": -7}), (12.8, close | {"turn": 5}), (13.6, close | {"turn": 0}), (14.8, close),
+            (18, {}),
         ],
-        light=[(0, glow("white", 0.9)), (4.2, fill("blue", 2.6, level=0.8, back=0.04, down=True), 1.2), (11.5, breathe("warm", 0.08, 0.3), 2)],
-        beat=0.46 / speed,
+        light=[(0, glow("white", 0.85)), (5.6, glow("white", 0.10), 3), (15, breathe("warm", 0.10, 0.35, 6), 2.5)],
+        beat=0.42 / speed,
         size=size,
     )  # fmt: skip
-    going = hush.play(robot, "blue")
-    await hush.at(6.6)
-    robot.say(random.choice(("[whispers] Shhhhh...", "[whispers, secretive] Shh. Shh.")))
+    going = hush.play(robot, "white")
+    await hush.at(7.8)
+    robot.say(random.choice(("[whispers] Shhhhhh...", "[whispers, secretive] Shh! Shhhh...")))
     await going

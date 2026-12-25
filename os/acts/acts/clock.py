@@ -1,45 +1,43 @@
 import math
 import random
 
-from pai_act.flow import Flow, PIXELS, breathe, burst, glow
+from pai_act.flow import PIXELS, Flow, breathe, burst
 
 
-def hand(ticks):
-    """A bright hand that jumps on a tick at a time over a pale dial, its quarters marked."""
+def dial(ticks):
+    """A warm dial with its quarters marked, and a white hand that jumps on at each tick."""
 
     def paint(beat, i):
-        at = min(ticks, math.floor(beat + 0.12)) * 4 % PIXELS
-        near = min(abs(i - at), PIXELS - abs(i - at))
-        if near <= 1:
-            return (1.0, 0.88, 0.72)
-        return (0.7, 0.22, 0.0) if i % 8 == 0 else (0.0, 0.05, 0.28)
+        at = min(ticks, math.floor(beat + 0.25)) * 4 % PIXELS
+        if min(abs(i - at), PIXELS - abs(i - at)) <= 1:
+            return (1.0, 0.95, 0.9)
+        return (0.75, 0.30, 0.0) if i % 8 == 0 else (0.16, 0.06, 0.0)
 
     return paint
 
 
 async def clock(robot, size=1.0, speed=1.0):
-    """A pendulum clock: it swings stiffly from side to side, tick, tock, a hand of light going round, then strikes."""
+    """A grandfather clock: it stands stiff and tall, its head swings tick, tock, tick, tock, dead even, and it strikes the hour."""
     side = random.choice((-1, 1))
-    ticks = random.choice((6, 8))
-    out = {"shoulder": 10, "elbow": 20, "nod": 4}
-    body = [(1, {"shoulder": 6, "elbow": 14, "nod": 4} | {"turn": 9 * side, "tilt": 15 * side})]
-    for n in range(1, ticks):
-        side = -side
-        body += [(n + 0.2, body[-1][1]), (n + 1, out | {"turn": 9 * side, "tilt": 15 * side})]
-    body += [
-        (ticks + 1, out | {"turn": 0, "tilt": 0}), (ticks + 1.7, out | {"turn": 0, "tilt": 0}),
-        (ticks + 2.4, {"nod": -13}), (ticks + 3.5, out), (ticks + 4.2, {"nod": -13}), (ticks + 5.4, out), (ticks + 7, {}),
-    ]  # fmt: skip
-    light = [
-        (0, hand(ticks)),
-        (ticks + 2.2, burst("yellow", 1.6, low=0.4), 0.2),
-        (ticks + 4, burst("yellow", 2.4, low=0.4), 0.2),
-        (ticks + 5.6, breathe("warm", 0.4, 0.7), 1.2),
-    ]
-    tall = Flow(body, light, beat=0.62 / speed, size=size, follow=0.35)
+    ticks, strikes = random.choice(((6, 2), (5, 3)))
+    case = {"shoulder": 10, "elbow": 14, "nod": 0}
+    body = []
+    for n in range(ticks):
+        out = case | {"tilt": 21 * side * (-1) ** n}
+        body += [(n + 0.8, out), (n + 1, out)]
+    beat = ticks + 0.7
+    body += [(beat, case | {"tilt": 0}), (beat + 0.6, case | {"tilt": 0})]
+    beat += 0.6
+    bongs = []
+    for _ in range(strikes):  # the hammer falls, and it rings on
+        body += [(beat + 0.5, {"nod": -15}), (beat + 1.25, case), (beat + 1.4, case)]
+        bongs.append(beat + 0.4)
+        beat += 1.4
+    light = [(0, dial(ticks))] + [(at, burst("white", 1.2, low=0.12), 0.12) for at in bongs]
+    tall = Flow([*body, (beat + 1.6, {})], [*light, (beat + 0.2, breathe("warm", 0.3, 0.6), 0.8)], beat=0.9 / speed, size=size, follow=0.0)
     going = tall.play(robot, "white")
-    await tall.at(1)
-    robot.say("[crisp, steady] Tick. Tock. Tick. Tock.")
-    await tall.at(ticks + 2.2)
-    robot.say("[deep, resonant] Bong. Bong.")
+    await tall.at(0.7)
+    robot.say("[crisp, steady, slow] Tick. Tock. Tick. Tock.")
+    await tall.at(bongs[0])
+    robot.say("[deep, resonant] " + "Bong. " * strikes)
     await going
