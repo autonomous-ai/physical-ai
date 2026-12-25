@@ -8261,7 +8261,7 @@ pub struct DaysClient {
     /// The eyes' known answer for [`Self::known_name_of`], in place of the
     /// voice's ([`KNOWN_FILE`]): for tests.
     known: Mutex<Option<PathBuf>>,
-    /// The household's room sounds yes ([`crate::onboarding::ROOM_SOUNDS_PATH`]),
+    /// The household's room sounds yes ([`crate::consent_kept::ROOM_SOUNDS_PATH`]),
     /// removed by any forget of everything (#2110), and the face expressions
     /// yes beside it; and the owner's seen activity yes beside them, removed
     /// by any forget (#6543).
@@ -12661,7 +12661,7 @@ impl DaysClient {
             ),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
-            room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
+            room_sounds: crate::consent_kept::ROOM_SOUNDS_PATH.into(),
             resumes: AtomicBool::new(
                 pai_env::var(JOURNAL_RESUMES_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
@@ -13960,7 +13960,7 @@ impl DaysClient {
                 // Any forget, whoever asked, takes back the owner's yes to
                 // seen activity (#6543), the app's too, before the memory
                 // is asked; with none kept, nothing changes.
-                crate::seen_yes::forgotten(&crate::onboarding::seen_activity_beside(
+                crate::seen_yes::forgotten(&crate::consent_kept::seen_activity_beside(
                     &self.room_sounds,
                 ));
                 // Their service record changes still waiting go before
@@ -14208,7 +14208,7 @@ impl DaysClient {
                     (
                         "face_expression_consent_result",
                         pai_msgs::consent::FACE_EXPRESSIONS,
-                        crate::onboarding::face_expressions_beside(&self.room_sounds),
+                        crate::consent_kept::face_expressions_beside(&self.room_sounds),
                     ),
                 ] {
                     if !crate::seen_yes::forget_takes(&consent, key, by_default) {
@@ -23146,7 +23146,7 @@ mod tests {
             pai_msgs::consent::bytes("room_sounds", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
-        let face = crate::onboarding::face_expressions_beside(&consent);
+        let face = crate::consent_kept::face_expressions_beside(&consent);
         std::fs::write(
             &face,
             pai_msgs::consent::bytes("face_expressions", 9, pai_msgs::consent::BY_APP),
@@ -23154,7 +23154,7 @@ mod tests {
         .unwrap();
         // And the owner's seen activity yes beside them (#6543), told to
         // nobody: pai-seen says its own off line.
-        let seen = crate::onboarding::seen_activity_beside(&consent);
+        let seen = crate::consent_kept::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
             pai_msgs::consent::bytes("seen_activity", 9, pai_msgs::consent::BY_VOICE),
@@ -23206,7 +23206,7 @@ mod tests {
             pai_msgs::consent::bytes("room_sounds", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
-        let seen = crate::onboarding::seen_activity_beside(&consent);
+        let seen = crate::consent_kept::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
             pai_msgs::consent::bytes("seen_activity", 9, pai_msgs::consent::BY_APP),
@@ -45642,7 +45642,8 @@ mod tests {
                 crate::process::boot_text(crate::process::new_boot().unwrap())
             ));
             std::fs::create_dir_all(&folder).unwrap();
-            let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
+            let face =
+                crate::consent_kept::face_expressions_beside(&folder.join("room-sounds.json"));
             let key = pai_msgs::consent::FACE_EXPRESSIONS;
             std::fs::write(
                 &face,
@@ -45682,7 +45683,7 @@ mod tests {
                 let folder = socket.with_extension("cleanup");
                 std::fs::create_dir(&folder).unwrap();
                 let sound = folder.join("room-sounds.json");
-                let face = crate::onboarding::face_expressions_beside(&sound);
+                let face = crate::consent_kept::face_expressions_beside(&sound);
                 let mut client = speaking_client(&socket, false);
                 client.room_sounds = sound.clone();
                 client.forget_all.store(true, Ordering::Release);

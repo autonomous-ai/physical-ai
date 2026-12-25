@@ -20,7 +20,7 @@ pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
     }
 }
 
-/// One of the lamp's own fixed lines (`onboarding::own_words`), said as
+/// One of the lamp's own fixed lines (`own_line::own_words`), said as
 /// written and told as such, so its end ends no refusal of the model's.
 pub(super) async fn say_own(shared: &Shared, request: u64, words: &str) {
     eprintln!("pai-voice second: request {request} is the lamp's own line: said as written");

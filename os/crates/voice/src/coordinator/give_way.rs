@@ -227,7 +227,7 @@ impl GiveWay {
     /// The line owed now: the done line, else the updating one.
     pub(super) fn note(&self) -> Option<String> {
         if self.done.is_some() {
-            crate::onboarding::said_as_is(crate::language::update_done(crate::language::at_start()))
+            crate::own_line::said_as_is(crate::language::update_done(crate::language::at_start()))
         } else {
             Self::line()
         }
@@ -249,7 +249,7 @@ impl GiveWay {
 
     /// The line, in the owner's language, as the walk's own lines are said.
     pub(super) fn line() -> Option<String> {
-        crate::onboarding::said_as_is(crate::language::updating_now(crate::language::at_start()))
+        crate::own_line::said_as_is(crate::language::updating_now(crate::language::at_start()))
     }
 
     /// Whether the line is owed now: a round giving way, someone near, and
@@ -414,7 +414,7 @@ mod tests {
         assert!(way.done_owed());
         let note = way.note().expect("the done line");
         assert_eq!(
-            crate::onboarding::own_words(&note),
+            crate::own_line::own_words(&note),
             Some(crate::language::update_done(crate::language::at_start()))
         );
         way.said();
@@ -542,7 +542,7 @@ mod tests {
     fn the_line_is_the_owners_language_said_as_written() {
         let line = GiveWay::line().expect("a line the route says as it is");
         assert_eq!(
-            crate::onboarding::own_words(&line),
+            crate::own_line::own_words(&line),
             Some(crate::language::updating_now(crate::language::at_start()))
         );
         for language in [
@@ -554,7 +554,7 @@ mod tests {
         ] {
             let words = crate::language::updating_now(language);
             assert!(
-                crate::onboarding::said_as_is(words).is_some(),
+                crate::own_line::said_as_is(words).is_some(),
                 "{language:?}: {words}"
             );
         }

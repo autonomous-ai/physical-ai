@@ -250,7 +250,7 @@ async fn walk_try_echo_is_asked_only_with_person_words() {
             evidence_generation: 9,
             ..Default::default()
         }));
-        let prompt = onboarding::fixed_words(note).unwrap();
+        let prompt = own_line::fixed_words(note).unwrap();
         let judged_line = own_echo::Line {
             request: 2,
             heard: words,

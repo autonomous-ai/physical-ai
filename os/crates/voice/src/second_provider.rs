@@ -5328,10 +5328,10 @@ impl Engine {
                     if quoted {
                         return agent_reply::say_quote(&shared, request, &text).await;
                     }
-                    // So too a line the lamp says itself (`onboarding::own_line`):
+                    // So too a line the lamp says itself (`own_line::own_line`):
                     // no person said it.
                     if typed.is_none()
-                        && let Some(words) = crate::onboarding::own_words(&text)
+                        && let Some(words) = crate::own_line::own_words(&text)
                     {
                         return agent_reply::say_own(&shared, request, words).await;
                     }

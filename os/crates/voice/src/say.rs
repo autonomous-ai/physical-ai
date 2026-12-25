@@ -3453,7 +3453,7 @@ impl Says {
             let next = match taking {
                 Taking::Refused => self.next_of(|request| match &request.words {
                     Words::Text(text) => {
-                        crate::onboarding::said_as_is(text).is_some() && !self.held_back(request)
+                        crate::own_line::said_as_is(text).is_some() && !self.held_back(request)
                     }
                     _ => false,
                 }),
@@ -3479,7 +3479,7 @@ impl Says {
         let unasked = !asked_for(&waiting.request, std::time::Instant::now());
         let turn = match &waiting.request.words {
             Words::Text(text) if matches!(taking, Taking::Refused) => {
-                crate::onboarding::said_as_is(text)
+                crate::own_line::said_as_is(text)
             }
             words => words.turn(),
         }?;

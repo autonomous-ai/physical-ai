@@ -27,7 +27,7 @@ pub(super) fn supervise(
         progress,
         // Fourth's consumer reads this fixed path (#753); only setup writes it.
         near_call: PathBuf::from(pai_near_call::FILE),
-        room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
+        room_sounds: crate::consent_kept::ROOM_SOUNDS_PATH.into(),
         room_sounds_group: room_sounds_group(),
         noticing_by_default: pai_msgs::consent::noticing_by_default(),
     });
@@ -69,10 +69,10 @@ fn supervise_with_installed_skill(
     supervise_with_checkpoint(trace, cues, termination, paths, wait, active)
 }
 
-/// [`crate::onboarding::ROOM_SOUNDS_GROUP`]'s id
-/// ([`crate::onboarding::consent_group`]).
+/// [`crate::consent_kept::ROOM_SOUNDS_GROUP`]'s id
+/// ([`crate::consent_kept::consent_group`]).
 fn room_sounds_group() -> Option<u32> {
-    crate::onboarding::consent_group()
+    crate::consent_kept::consent_group()
 }
 
 pub(super) fn storage_failed(trace: &mut SessionState, error: impl std::fmt::Display) {

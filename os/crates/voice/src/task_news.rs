@@ -4323,7 +4323,7 @@ mod tests {
             // the chat model to word (lamp, Hermes to OpenClaw: the model
             // answered with its own small talk).
             assert_eq!(
-                crate::onboarding::own_words(&told),
+                crate::own_line::own_words(&told),
                 Some(crate::skill_words::SWITCHED_LINE),
                 "{state}: {told}"
             );

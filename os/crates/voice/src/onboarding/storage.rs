@@ -1,5 +1,6 @@
 //! One bounded storage executor per service. No caller waits for filesystem I/O.
 use super::{Progress, privacy};
+use crate::consent_kept::{keep_no, keep_yes};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -806,32 +807,6 @@ fn consent(paths: &Paths, progress: &Progress, step: &str, new: bool) -> io::Res
         );
     }
     Ok(())
-}
-
-/// `key`'s yes kept at `path`, whole, as given by voice at `at`:
-/// `{"version":1,KEY:"yes","at_unix_s":AT,"by":"voice","rev":REV}`, written beside
-/// it and renamed into place, 0640 and `group`'s (0600 with no group). The
-/// onboarding steps' yeses ([`consent`]) and seen activity's
-/// (`crate::seen_yes`, #6543) alike. A write that fails leaves no yes.
-///
-/// Kept holding the consent folder, a fresh revision first and the yes
-/// with it (`pai_msgs::consent::keep_yes_holding`, #5500), so the app's
-/// `consent.set` made before it is stale after. A caller holding the mark's
-/// lock takes it first.
-pub(crate) fn keep_yes(path: &Path, key: &str, at: u64, group: Option<u32>) -> io::Result<()> {
-    pai_msgs::consent::keep_yes_holding(path, key, at, pai_msgs::consent::BY_VOICE, group)
-        .map(|_| ())
-}
-
-/// `key`'s no kept at `path` as [`keep_yes`] keeps a yes, given by voice at
-/// `at`: `{"version":1,KEY:"no","at_unix_s":AT,"by":"voice"}`
-/// (`pai_msgs::consent::no_bytes`, #7767), so that with
-/// `PAI_NOTICING_BY_DEFAULT` on a stop is never read as the default.
-/// Kept as [`keep_yes`] keeps a yes: holding the folder, a fresh revision
-/// first (`pai_msgs::consent::keep_no_holding`, #5500).
-pub(crate) fn keep_no(path: &Path, key: &str, at: u64, group: Option<u32>) -> io::Result<()> {
-    pai_msgs::consent::keep_no_holding(path, key, at, pai_msgs::consent::BY_VOICE, group)
-        .map(|_| ())
 }
 
 /// `bytes` kept at `path`, whole: written beside it and renamed into

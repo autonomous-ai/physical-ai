@@ -968,7 +968,7 @@ impl Peers {
                         Written::Ignore => {}
                         Written::Said(packets) => {
                             queued.push_back(started);
-                            let own = crate::onboarding::own_words(&text).is_some();
+                            let own = crate::own_line::own_words(&text).is_some();
                             if !live && own {
                                 queued.push_back(ProviderOutput::OwnWordsSaid { request });
                             } else if !live
@@ -5614,7 +5614,7 @@ fn a_says_fixed_words_are_said_while_refused_and_end_no_refusal() {
         &[2_500],
         40,
     );
-    let own = crate::onboarding::said_as_is("Time to stretch.").unwrap();
+    let own = crate::own_line::said_as_is("Time to stretch.").unwrap();
     let said: Vec<u64> = run
         .seen
         .second

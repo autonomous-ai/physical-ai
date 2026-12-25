@@ -2673,7 +2673,7 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
 /// completion ends no refusal.
 #[tokio::test(start_paused = true)]
 async fn a_walk_owned_onboarding_line_is_said_in_its_words_and_never_asked_of_the_model() {
-    let note = crate::onboarding::own_line(crate::onboarding::SENTENCE_FIRST.to_owned());
+    let note = crate::own_line::own_line(crate::onboarding::SENTENCE_FIRST.to_owned());
     let script = Arc::new(Script {
         chats: Mutex::new(
             [vec![
@@ -2761,7 +2761,7 @@ async fn the_walks_own_face_question_is_kept_as_said_and_its_yes_names_the_face(
         thread.person("Yes. That's my name.", true, now);
         thread.lamp(2, "Yes, that's your name settled, then.", now);
     }
-    let note = crate::onboarding::own_line(crate::onboarding::skill::FACE_ASK.to_owned());
+    let note = crate::own_line::own_line(crate::onboarding::skill::FACE_ASK.to_owned());
     let script = Arc::new(Script {
         chats: Mutex::new([vec![text("Something else."), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
@@ -2866,9 +2866,9 @@ async fn a_bare_yes_or_no_after_the_photo_question_is_its_answer_in_a_busy_room(
         // The lamp asks, as the coordinator has it say the photo's ask.
         let photo = match called {
             true => crate::photo_faces::turn("Lan", None),
-            false => crate::onboarding::said_as_is(lamp_said).unwrap(),
+            false => crate::own_line::said_as_is(lamp_said).unwrap(),
         };
-        assert_eq!(crate::onboarding::own_words(&photo), Some(lamp_said));
+        assert_eq!(crate::own_line::own_words(&photo), Some(lamp_said));
         let drain = async |engine: &mut Engine| {
             while let Ok(event) = tokio::time::timeout(Duration::from_secs(3), engine.next()).await
             {
