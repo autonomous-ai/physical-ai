@@ -290,29 +290,8 @@ Install and updates prune retired names from the core turn-on record
 under #2585. Each included
 folder is installed whole but for its `tests/`. The voice's own paths still
 give way in the product's `pai-voice.service`: it has no hello of its own
-(#2825), and `PAI_TASK_NEWS=skill` makes the news of a task wait up
-to 10 s for the skill's ask (`from = "tasks"`). The
-voice says each once, with the skill's ticket when the skill asked, so the
-lamp looks up, sways or droops with them, or by itself when no ask came,
-in the skill's own words either way: it reads `[news.words]` and
-`[reminder.words]` from the installed `skill.toml` each time (#940), and
-says its built-in words, with a journal line, for this release only, when
-the installed file is missing, has none, can't be read, or has words that
-fail the check (`or_built_in`). Each skill asks once, and an ask is gone 20 s
-later (`say::FROM_LIVES_US`), so the two are timed to meet (the reviewer's
-P2 on #1667). Reminders asks only while the voice rests (`voice/state`),
-keeping a reminder due during a talk until the talk ends (`wait`), when
-the voice can say it too: said then, with the look. Task news asks the
-moment the work settles (its per-task trigger cannot wait), so the voice
-counts its 10 s from when it had the news, not from when it can first tell
-it: news that settled while nobody was there, or more than 20 s before a
-talk ended, is told at once when it can be, by the voice, without the sway.
-The voice says a reminder itself 10 s after it can when `pai-skills` is
-down, or when the ask came too early: at a pause after which the talk went
-on for over 20 s, or while the voice rested but could not say it (paused
-or muted: what `voice/state` says then was not checked). Task news takes news that
-stopped or asks something too (#1722), with a look, and a curious tilt for a
-question; the voice only words it, as it does done and failed. Left out, with
+(#2825). What came of work and a due reminder are said by the brain
+([0.261](contract/0.261.md), [0.177](contract/0.177.md)), with no skill. Left out, with
 why (`install::NOT_PRODUCT_SKILLS`): Desk tutor, which reads handwriting
 from the full look (`pai-eyes --full-look`, in the
 product since #2791's product half) but whose two functions with its marks'
@@ -1416,9 +1395,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`No such file or directory`) until systemd stopped restarting it.
    - **Signing in is the person's,** not done here: by a spoken code since
      Harness 0.4.23 (openharness#1410), with `pai-tasks serve
-     --sign-in-by-code` and the voice's `PAI_TASKS_SIGN_IN`, or from the
-     owner's app (`--app-socket`, `PAI_TASKS_SIGN_IN_APP` in the voice and
-     `pai-cloud`, #5198): all on in the product's units since 5 Nov.
+     --sign-in-by-code` and the talk ([0.235](contract/0.235.md)), or from the
+     owner's app (`--app-socket`, `PAI_TASKS_SIGN_IN_APP` in `pai-cloud`,
+     #5198): on in the product's units since 5 Nov.
    - **Shown only in tests** (`crates/update/tests/install.rs`): the steps
      in their order through stand-ins; a Harness already there kept; each
      failing step leaving no link and no record; run again, nothing; its
@@ -4303,12 +4282,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
 - `pai-skills` (#811, from lamp-06c1): installed with every product skill
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's
-  own removed, #2825), its task news waiting for its
-  skill (`PAI_TASK_NEWS=skill`); on Brain v3
+  own removed, #2825); on Brain v3
   it sets no ask switch, since every run a skill starts by itself is
   raised as an impulse for `pai-choice`. Only in tests: no
-  lamp has run the product unit with them yet, and Reminders and Task news
-  have not run as skills on any lamp.
+  lamp has run the product unit with them yet.
 - Bedtime and Morning (#1672): an installed skill, enabled since #5753.
   Host installation tests check that it is live with no function of its
   own, that the Skills and Actions units declare their private durable

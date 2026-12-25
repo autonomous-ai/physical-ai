@@ -44,7 +44,6 @@
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
-| `brain/events` | – | `pai-tasks` |
 | `call/verdict` | kept | `pai-mind` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |

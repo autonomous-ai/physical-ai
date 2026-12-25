@@ -141,7 +141,6 @@ pub mod pause_in;
 pub mod person;
 pub mod photo_faces;
 pub mod setup_journal;
-pub mod sign_in;
 pub mod turn_language;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
 #[cfg(unix)]

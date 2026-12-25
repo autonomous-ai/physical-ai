@@ -721,10 +721,6 @@
       "$ref": "#/$defs/core_table",
       "description": "Prepare to unplug's lines; needs the prepare_unplug core grant."
     },
-    "news": {
-      "$ref": "#/$defs/core_table",
-      "description": "The words of a say from tasks; checked by lamp-voice. Used by the lamp's own skills."
-    },
     "startle": {
       "$ref": "#/$defs/core_table",
       "description": "The startle's move; needs the startle core grant; checked by lamp-expression."
@@ -1321,20 +1317,6 @@
         {
           "type": "string",
           "minLength": 1
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "from"
-          ],
-          "properties": {
-            "from": {
-              "enum": [
-                "tasks"
-              ]
-            }
-          }
         },
         {
           "type": "object",

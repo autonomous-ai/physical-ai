@@ -148,7 +148,6 @@ Environment=PAI_KERNEL_CLOCK=on
 Environment=PAI_NAMES=checked
 # PAI_NAME_LEARN_FIX: its why and rules are its row in docs/switches.md (#7331).
 Environment=PAI_NAME_LEARN_FIX=on
-Environment=PAI_TASK_NEWS_AT_PAUSE=on
 Environment=PAI_MEMORY_RULES=on
 Environment=PAI_LIGHT_REQUESTS=on
 # The speaker's volume and mute, the voice's own (docs/volume.md): its ALSA card and control, and the durable folder
@@ -227,8 +226,6 @@ Environment=PAI_TASKS_DIR=/run/pai-tasks
 # The tasks part runs only with Harness (its unit's condition): without it the voice says work
 # can't be handed on yet, not that a part failed (#811).
 Environment=PAI_TASKS_NEEDS=/usr/local/bin/harness
-# PAI_TASK_NEWS: its why and rules are its row in docs/switches.md (#1038, #1722).
-Environment=PAI_TASK_NEWS=skill
 # A skill made for the person by voice or the app goes on at once once kept (#1685, #2813, #4914, #4946, #5977); one with code with the make flow below (#8180).
 Environment=PAI_MAKE_SKILL=on
 # A voice make the lamp's own model can't keep goes to the lamp's own agent when it is Hermes (#6059, docs/skills.md); on again 15 Nov, a code make passed 3 of 3 on 9adf.

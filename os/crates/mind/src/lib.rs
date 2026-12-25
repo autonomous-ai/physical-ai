@@ -927,8 +927,8 @@ pub struct Mind {
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
-    /// The reminder or timer that is due ([`owed`]).
-    owed: std::sync::Mutex<Option<owed::Owed>>,
+    /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
+    owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).

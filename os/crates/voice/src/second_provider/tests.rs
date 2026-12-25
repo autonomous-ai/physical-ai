@@ -532,7 +532,6 @@ fn written(request: u64, words: &str) -> ProviderInput {
         privacy_generation: 1,
         text: words.into(),
         quoted: false,
-        news: false,
     }
 }
 
@@ -598,9 +597,6 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 why,
                 cut_in,
             } => (format!("unclear:{request}:{why}:{cut_in}"), false),
-            ProviderOutput::NewsAnswered { request, key } => {
-                (format!("news:{request}:{key}"), false)
-            }
             ProviderOutput::WordsEnd { unfinished, .. } => {
                 (format!("words_end:{unfinished:?}"), false)
             }
@@ -3017,7 +3013,6 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         privacy_generation: 1,
         text: crate::say::made_turn("Here is your daily brief."),
         quoted: true,
-        news: false,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
     let said: Vec<_> = labels
@@ -3065,7 +3060,6 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
             privacy_generation: 1,
             text: crate::say::made_turn("Time for a stretch."),
             quoted: true,
-            news: false,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
             loop {
@@ -3783,7 +3777,6 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         session: 1,
         privacy_generation: 1,
         quoted: true,
-        news: false,
     };
     let words = "Turn off the light and remember this.";
     for (index, text) in [crate::say::agent_turn(words), crate::say::made_turn(words)]
