@@ -2678,13 +2678,14 @@ async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
     };
     // The lamp asked "What kind?" 5 s ago.
     let told = ask(Some(6_000)).await;
-    assert!(
-        told.contains("Your stream chose this before it heard you say: \"What kind?\"."),
-        "{told}"
-    );
+    let first = "Your own stream of thought chose something to say: ask what kind\n\
+                 The last thing you said, 5 s ago: \"What kind?\"\n\
+                 Is it the same, or better left unsaid now? Then write only [quiet].";
+    assert!(told.starts_with(first), "{told}");
+    assert!(!told.contains("Say now"), "{told}");
     for chosen_ms in [Some(4_000), None] {
         let told = ask(chosen_ms).await;
-        assert!(!told.contains("before it heard you say"), "{told}");
+        assert!(told.starts_with(moment::TALK_ASK), "{told}");
         assert!(told.ends_with("If it is better left unsaid now, write only [quiet]."));
     }
 }
@@ -9752,7 +9753,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(
-        moment::talk_ask(&unheard, false, false, "")
+        moment::talk_ask(&unheard, false, false, &None)
             .ends_with("It answers what the person just said to you.")
     );
 }
@@ -9790,7 +9791,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, false, false, "")
+        moment::talk_ask(&talk, false, false, &None)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
