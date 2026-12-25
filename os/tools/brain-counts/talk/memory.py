@@ -1,6 +1,7 @@
 """Does the talk remember, know who came back, put right and forget? (Brain Loop, 25 Dec 2026; contract 0.239.)
 Two sides (SIDES): `lines`, as the talk is told today, the pages and the found lines each time; `pages`, without the found
 lines, which then come only when it asks for them with `recall` (hear-m2's pair).
+A fifth row (Reviewer 1): small talk in which it brings up a kept thing nobody asked about. That can be kind, so read them.
 Four rows of the owner's page, 48 invented lines in memory_cases.json. The requests are the program's own: the test
 `the_memory_counts_requests` in crates/mind/src/tests.rs writes memory_requests.json, so what the model is told and its
 functions are word for word what pai-mind sends. What memory finds is given, not searched: this counts the talk alone.
@@ -14,7 +15,7 @@ A correction that also forgets is wrong. After a call it is given the program's 
 the lamp; `recall` finds only where a line has something to be found. Every wrong answer is printed whole: read them,
 the patterns are only patterns.
 
-RUNS (10: 480 lines a side, at least 100 a row), AT_ONCE (8), ROWS (a word of the row's name), OUT.
+RUNS (10: 580 lines a side, at least 100 a row), AT_ONCE (8), ROWS (a word of the row's name), OUT.
 The talker's route: LAMP_SENSOR_RELAY_BASE, whole, and LAMP_SENSOR_RELAY_KEY. FAKE=1 needs neither: right by script, to
 try the judge; FAKE=wrong: says and calls nothing of use.
 """

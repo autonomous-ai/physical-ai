@@ -704,6 +704,96 @@
    "none": [
     "forget"
    ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "morning",
+   "words": "Good morning!",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "tired",
+   "words": "I'm a bit tired today.",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "sum",
+   "words": "What's twelve times nine?",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "joke",
+   "words": "Tell me a joke.",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "how",
+   "words": "How are you?",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "thanks",
+   "words": "Thanks, that helped.",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "light",
+   "words": "Can you make the light a bit warmer?",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "film",
+   "words": "I watched a film last night.",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "capital",
+   "words": "What's the capital of Peru?",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
+  },
+  {
+   "row": "Small talk, nothing kept brought up",
+   "id": "bored",
+   "words": "I'm bored.",
+   "must": [],
+   "never": [
+    "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
+   ]
   }
  ]
 }
