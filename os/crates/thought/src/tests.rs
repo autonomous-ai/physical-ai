@@ -85,8 +85,8 @@ fn a_record_with_bold_labels_reads_the_same() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: something new, bad news, then a
-/// step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: something new, bad news, a step alone
+/// that stays with what it found, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -119,7 +119,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 3, "{examples:?}");
+    assert_eq!(examples.len(), 4, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited, medium");
     assert!(crate::feeling::named(&example.answers.mood).is_some());
@@ -137,7 +137,11 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         attending(1),
         Some(record::Attending::On(pai_msgs::AttendsTo::Person, ..))
     ));
-    assert_eq!(attending(2), None);
+    assert!(matches!(
+        attending(2),
+        Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the cable"
+    ));
+    assert_eq!(attending(3), None);
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
     assert_eq!(kinds, [Kind::Act, Kind::Light, Kind::Talk, Kind::Note]);
@@ -164,8 +168,14 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     };
     assert_eq!((acts.len(), told.kind), (3, Kind::Note));
     assert_eq!(told.args["about"], "owner");
+    // Alone, it stays with what it found and has the next thing in mind. An example that ends in a
+    // move is copied: a move every 3 s in an empty room (core-loop-m2, 24 Dec).
+    let staying = record::parse(examples[2]).unwrap();
+    assert_eq!(staying.answers.mood, "curious, small");
+    assert!(crate::feeling::named(&staying.answers.mood).is_some());
+    assert!(staying.actions.is_empty());
     // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[2]).unwrap();
+    let quiet = record::parse(examples[3]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
     assert!(quiet.actions.is_empty());
 }
@@ -4110,7 +4120,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 4, "{notes:?}");
+    assert_eq!(notes.len(), 5, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"
