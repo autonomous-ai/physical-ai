@@ -62,14 +62,13 @@ impl Held {
             None => {
                 // A line names its change once. A step that cannot see it (0.116)
                 // cannot end it with its ordinary calm. A test may always clear it.
-                if !talk
-                    && ask.id.is_some()
+                if ask.id.is_some()
                     && let Some(felt) = &self.felt
                 {
-                    if self.by_talk {
-                        return Err("held_by_talk");
+                    if self.by_talk != talk {
+                        return Err("held_by_other");
                     }
-                    if now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US {
+                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US {
                         return Err(TOO_SOON);
                     }
                 }
@@ -298,6 +297,9 @@ mod tests {
         assert!(held.asked(&line, S).is_ok());
         assert!(!mind(&mut held, "excited", "small", "t-2", 2 * S));
         assert!(mind(&mut held, "excited", "small", "t-3", 6 * S));
+        let release = ask(json!({"id":"next", "from":"talk", "kind":"calm"}));
+        assert_eq!(held.asked(&release, 26 * S), Err("held_by_other"));
+        assert_eq!(kind(&held), Some(FeltKind::Excited));
         assert!(mind(&mut held, "calm", "small", "t-4", 26 * S));
         assert_eq!(kind(&held), None);
     }

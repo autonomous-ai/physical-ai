@@ -401,7 +401,7 @@ pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
         "\n\nWhen your feeling changes, put its name after your words, as in \"I'm so sorry. [feel sad]\". Your posture, breath and light \
-carry that feeling. Choose a gesture separately where it belongs. [feel calm] lets the feeling go. \
+carry that feeling. Choose a gesture separately where it belongs. When that feeling passes, write [feel calm]. \
 The feeling names are {names}."
     );
     let Some(list) = crate::library::told(acts) else {
