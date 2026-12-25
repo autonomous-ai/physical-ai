@@ -2264,8 +2264,12 @@ fn body_command(
         // Where a face is, as pai-eyes says it on a lamp: the MuJoCo world (`tools/mujoco`) sends the person
         // stand-in's head there from its own geometry; nothing else does. `--gaze`: the MuJoCo head camera's
         // (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30 to the bottom; more yaw turns
-        // right, more pitch tips the head down), in counts.
-        .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
+        // right, more pitch tips the head down), in counts. A scene's faces are in the product camera's picture
+        // (`head_settle::CAMERA_TURN`), which the body has by itself, as on a lamp.
+        .args(["--gaze-socket", &d("gaze.sock")]);
+    if scene_clock.is_none() {
+        command.args(["--gaze", GAZE]);
+    }
     command.args(lease_holder(rustix::process::getuid().as_raw()));
     command.args(["--reach-map-owner-self", "on"]);
     // The mood socket and `body/request` let in this user's own programs: a virtual lamp has no lamp user or units. The body
@@ -2591,6 +2595,7 @@ mod tests {
     }
 
     /// On a scene's clock the body is given it, for its `robot/outcome` alone (`brain::SCENE_CLOCK_PARTS`); with none, nothing.
+    /// A scene's faces are the product camera's, so there the body isn't told of another.
     #[test]
     fn on_a_scene_clock_the_body_is_given_it() {
         let dir = std::env::temp_dir().join(format!("lsm-clock-{}", std::process::id()));
@@ -2625,6 +2630,8 @@ mod tests {
             ]
         );
         assert!(!args(None).iter().any(|arg| arg == "--clock-file"));
+        let told = |clock| args(clock).iter().any(|arg| arg == "--gaze");
+        assert_eq!((told(Some(&clock)), told(None)), (false, true));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
