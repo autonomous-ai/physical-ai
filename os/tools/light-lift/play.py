@@ -12,7 +12,7 @@ what, lamps = plan(int(sys.argv[1]))
 programs, root = sys.argv[2], sys.argv[3]
 running = []
 for number, asked in enumerate(lamps):
-    script = [f"{here}/show.py", programs, f"{root}/l{number}", *asked.split()]
+    script = [f"{here}/over.py", programs, f"{root}/l{number}", *asked.split()]
     with open(f"{root}/{number}.txt", "w") as out:
         running.append(subprocess.Popen([sys.executable, "-B", "-I", *script], env=dict(os.environ, REST="3"),
                                         stdout=out, stderr=subprocess.STDOUT))
