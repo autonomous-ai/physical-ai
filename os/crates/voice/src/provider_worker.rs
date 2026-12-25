@@ -626,6 +626,9 @@ pub enum ProviderOutput {
         /// When the newest of its sound that speech to text has listened to
         /// was read from the microphone. It says so again as it listens on.
         listened_us: u64,
+        /// The sound is another voice's, which talks on as the asker has
+        /// finished: it takes no turn from that answer once it is heard, either.
+        others: bool,
     },
     TurnFailed {
         request: u64,

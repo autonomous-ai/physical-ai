@@ -3752,6 +3752,7 @@ async fn spoken(
                     request,
                     ready: true,
                     listened_us,
+                    others: false,
                 })
                 .await;
         }
@@ -3771,6 +3772,7 @@ async fn spoken(
                     request,
                     ready: true,
                     listened_us: u64::MAX,
+                    others: true,
                 })
                 .await;
         }
@@ -4124,6 +4126,7 @@ async fn spoken(
                 request,
                 ready: false,
                 listened_us,
+                others: false,
             })
             .await;
     }
