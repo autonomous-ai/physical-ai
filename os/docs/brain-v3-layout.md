@@ -120,6 +120,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.251 | `ears/classes` has `kinds`: the likeliest five of all the model's 521 kinds of sound, by name, surest first, each with its score; no bar on them | sounds in the room (#12964) | Sounds | built, not yet tested on a lamp | no |
 | 0.252 | `speaker/play` and `speaker/played`: the lamp's sound on its way to the speaker, and what of it was heard | `pai-speak` and `pai-sound`, in the old voice's place (#12964) | Hearing | the messages only; nothing writes or reads them yet | no |
 | 0.266 | `mic2/audio` says whether its sound is the lamp's own (`own`), and `pai-sound` is there to say it | `pai-sound`, in the old voice's place (#12964) | Echo | the program and its tests; not on a lamp yet | no |
+| 0.277 | `speak/say` in place of `voice/say` between the lamp's own programs, for words as they are written, with `voice` to hear another of its voices; `mind/hear` takes a note from `pai-cloud` | the old voice goes, and each program asks whoever can do it (#12964) | Hearing | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

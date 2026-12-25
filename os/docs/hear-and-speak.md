@@ -27,10 +27,11 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 | It reads | For |
 |---|---|
-| `voice/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-seen` and `pai-skills` ask) | The words: a line, or a talk in pieces as they are written, with marks |
+| `speak/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-seen` and `pai-skills` ask) | The words: a line, or a talk in pieces as they are written, with marks |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop: it ends its words |
-| `hearing/turn` | Somebody talks over it: it ends its words. `own: true` says the sound was the lamp's own, and ends nothing |
+| `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
+| `call/verdict`, settled | Whom that line was for. For the lamp: its words are over, and the mind answers. For somebody else: it goes on where it stopped |
 | `speaker/played` | How much was really heard, and when |
 | `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
@@ -43,7 +44,10 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/phrase` | Where each marked phrase sounds |
 | `voice/state` | `speaking` or `resting`, and nothing else: whether somebody is heard is on `hearing/turn` |
 
-**What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who talks over them. Each end names which.
+**What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
+end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
+(`gate/hold`, `maybe_stop`). It goes on from the sample where it stopped. An answer that hadn't begun waits in the same
+way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.
 

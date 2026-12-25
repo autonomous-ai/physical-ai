@@ -1,6 +1,7 @@
 use super::*;
 use crate::stand_in::Sound;
-use pai_msgs::AnswerEnd;
+use pai_msgs::{AnswerEnd, Called, CalledWhy};
+use serde_json::json;
 
 const S: u64 = 1_000_000;
 
@@ -109,6 +110,11 @@ impl Room {
         }
     }
 
+    /// How many samples were heard.
+    fn heard(&self) -> u64 {
+        self.speaker.heard()
+    }
+
     fn steps(&mut self, n: usize) -> &[String] {
         (0..n).for_each(|_| self.step());
         &self.told
@@ -151,7 +157,11 @@ fn an_end_names_who_ended_it_and_what_was_heard() {
             "stopped person",
         ),
         (
-            Box::new(|desk| desk.talks(Some(turn(TurnState::Speaking, 9 * S)))),
+            Box::new(|desk| {
+                desk.talks(of_line("l-2", TurnState::Speaking, None));
+                desk.talks(of_line("l-2", TurnState::Ended, Some(true)));
+                desk.judged(&verdict("l-2", true));
+            }),
             "user_interrupted person",
         ),
         (
@@ -283,56 +293,146 @@ fn silence_as_an_answer_is_held_by_nothing() {
     assert_eq!(room.steps(1), ["quiet: Did - - 0"]);
 }
 
-/// Who only pauses isn't talking over it; who goes on is, and so is who began before its first sound
-/// was heard, with that sound on its way.
-#[test]
-fn whoever_begins_over_its_words_ends_them() {
-    let mut room = Room::new();
-    room.desk.ask(ask("a"), line("t-a")).unwrap();
-    assert_eq!(room.steps(3), ["a: begun"]);
-    room.desk.talks(Some(turn(TurnState::Pausing, room.now)));
-    assert_eq!(room.steps(1), ["a: begun"]);
-    room.desk.talks(Some(turn(TurnState::Resumed, room.now)));
-    let told = room.steps(3);
-    assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
-
-    let mut room = Room::new();
-    let before = room.now;
-    room.desk.ask(ask("b"), line("t-b")).unwrap();
-    assert_eq!(room.steps(1), ["b: begun"]);
-    room.desk.talks(Some(turn(TurnState::Speaking, before)));
-    let told = room.steps(3);
-    assert_eq!(told, ["b: begun", "b: Cut user_interrupted person 0"]);
+fn of_line(line: &str, state: TurnState, words: Option<bool>) -> Option<HearingTurn> {
+    Some(HearingTurn {
+        line: line.to_owned(),
+        words,
+        ..turn(state, S)
+    })
 }
 
-/// An answer to the first half of what somebody says doesn't begin while they say the second. It is
-/// said once they are done, unless it is taken back; in a pause of the line it answers it begins.
+fn verdict(line: &str, open: bool) -> CallVerdict {
+    CallVerdict {
+        line: line.to_owned(),
+        called: Called {
+            open,
+            why: open.then_some(CalledWhy::Name),
+        },
+        score: None,
+        waited_ms: 0,
+        at_us: S,
+        kind: None,
+        unsure: false,
+        settled: true,
+        over: Vec::new(),
+        stop_sound: false,
+        ended_us: None,
+        again: None,
+    }
+}
+
+/// The mind's answer to `l-1`.
+fn answer(id: &str) -> Ask {
+    let line = json!({"text": "", "by": "lamp", "source": "reply"});
+    Ask {
+        cause: Some("l-1".to_owned()),
+        line: Some(serde_json::from_value(line).unwrap()),
+        ..ask(id)
+    }
+}
+
+/// While somebody begins over its words, and until it is known what that was, the lamp says nothing.
+/// What was for the lamp ends its words; a noise, or what was said to somebody else, doesn't.
+#[test]
+fn whoever_talks_over_it_is_let_talk_and_only_the_lamps_line_ends_it() {
+    for (words, for_it) in [(false, false), (true, false), (true, true)] {
+        let mut room = Room::new();
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        // They pause, are done, and their words are read.
+        for (state, words) in [
+            (TurnState::Pausing, None),
+            (TurnState::Ended, None),
+            (TurnState::Ended, Some(words)),
+        ] {
+            assert_eq!(room.steps(100), ["a: begun"]);
+            assert_eq!(room.heard(), heard, "{state:?}");
+            room.desk.talks(of_line("l-2", state, words));
+        }
+        if words {
+            assert_eq!(room.steps(100), ["a: begun"]);
+            assert_eq!(room.heard(), heard);
+            room.desk.judged(&verdict("l-2", for_it));
+        }
+        let told = room.steps(100);
+        if for_it {
+            assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 2"]);
+        } else {
+            // Every sample of it was heard, each once.
+            assert_eq!(told, ["a: begun", "a: Did - - 8"]);
+            assert_eq!(room.heard(), 9 * 1_600);
+        }
+    }
+}
+
+/// An answer to the first half of what somebody says doesn't begin while they say the second, nor
+/// before it is known whom that was for. If it was for the lamp it is never said: the mind answers
+/// both. In a pause of the line it answers it begins.
 #[test]
 fn an_answer_lets_whoever_goes_on_finish() {
-    let answer = |id| Ask {
-        cause: Some("l-1".to_owned()),
-        ..ask(id)
-    };
-    let on = HearingTurn {
-        line: "l-2".to_owned(),
-        ..turn(TurnState::Speaking, S)
-    };
-    let pauses = HearingTurn {
-        state: TurnState::Pausing,
-        ..on.clone()
-    };
-    for goes_on in [on, pauses, turn(TurnState::Resumed, S)] {
+    for for_it in [false, true] {
         let mut room = Room::new();
-        room.desk.talks(Some(goes_on));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
         room.desk.ask(answer("a"), line("t-a")).unwrap();
+        // The verdict of the line it answers says nothing of the one that is open.
+        room.desk.judged(&verdict("l-1", true));
         assert!(room.steps(10).is_empty());
-        room.desk.talks(Some(turn(TurnState::Ended, room.now)));
-        assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        assert!(room.steps(10).is_empty());
+        room.desk.judged(&verdict("l-2", for_it));
+        let told = room.steps(80);
+        if for_it {
+            assert_eq!(told, ["a: Dropped user_interrupted person 0"]);
+        } else {
+            assert_eq!(told, ["a: begun", "a: Did - - 8"]);
+        }
     }
     let mut room = Room::new();
-    room.desk.talks(Some(turn(TurnState::Pausing, S)));
+    room.desk.talks(of_line("l-1", TurnState::Pausing, None));
     room.desk.ask(answer("a"), line("t-a")).unwrap();
     assert_eq!(room.steps(3), ["a: begun"]);
+}
+
+/// With no hearing or no mind there, nobody will say what a line was: the lamp isn't silent for good.
+#[test]
+fn it_goes_on_where_nobody_can_say_what_was_said() {
+    let mut room = Room::new();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    assert_eq!(room.steps(100), ["a: begun"]);
+    room.desk.talks(None);
+    assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
+
+    let mut room = Room::new();
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.is_judged(false);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    let told = room.steps(3);
+    assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
+}
+
+/// Where somebody may have said stop, its own words wait until that is known.
+#[test]
+fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
+    let hold = |scope: &str| GateHold {
+        scopes: vec![scope.to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+    };
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.hold(Some(hold("speak")));
+    assert_eq!(room.steps(100), ["a: begun"]);
+    room.desk.hold(None);
+    assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
 }
 
 /// A line that may wait begins once nobody talks, and holds up no answer.

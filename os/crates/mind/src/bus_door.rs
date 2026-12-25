@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 pub const SOURCE: &str = "mind";
 /// The voice, the one caller of `mind/hear` on a lamp.
 pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
+/// The app's way to the lamp, whose welcome page has lines to be worded.
+pub const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 /// Memory, the one server whose recall is taken.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// Memory's word that what it knows of the line's speaker is kept, recalled

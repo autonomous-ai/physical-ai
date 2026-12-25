@@ -258,3 +258,19 @@ impl ActProgress {
         .check()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `pai-world` takes a line's start from the program that says it, by its unit's name and user.
+    #[test]
+    fn the_program_that_speaks_is_named_as_its_unit_has_it() {
+        let unit = include_str!("../../speak/pai-speak.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        let mut writers = ActProgress::WRITERS.iter();
+        let speaks = writers.find(|writer| writer.unit == "pai-speak.service");
+        assert_eq!(speaks.map(|writer| writer.user), user);
+        assert!(user.is_some());
+    }
+}

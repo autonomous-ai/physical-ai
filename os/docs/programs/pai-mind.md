@@ -90,7 +90,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | It answers | Asked by |
 |---|---|
-| `mind/hear` | `pai-voice` |
+| `mind/hear` | `pai-cloud`, `pai-voice` |
 | `mind/moment` | `pai-act` |
 
 | It asks | Answered by |

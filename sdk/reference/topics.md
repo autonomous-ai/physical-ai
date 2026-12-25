@@ -7807,7 +7807,7 @@ Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `line` | string | — | The note's id, the voice's own; with `again`, the heard line's. |
+| `line` | string | — | The note's id, its asker's own; with `again`, the heard line's. |
 | `words` | string | — | Empty only with `again`. |
 | `care` | boolean (may be absent) | — | It belongs to a care turn: the mind journals neither it nor its answer (contract 0.121). |
 | `again` | boolean (may be absent) | — | Not a note: the second reading of a person's line is over (the speech split, whose final `hearing/line` says `sound.heard_by` `parakeet`). |
