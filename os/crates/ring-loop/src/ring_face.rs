@@ -161,6 +161,21 @@ impl Lit {
         }
     }
 
+    /// This light with a feeling's warmth, from -1 to 1: white goes toward a cool white as it is cold. A warm one is
+    /// asked in amber already (`pai_expression::glow`), and a colour somebody chose stays.
+    fn felt(self, warmth: f32) -> Self {
+        let white = Self::TINTS
+            .iter()
+            .any(|(name, tint)| *name == "white" && *tint == self.tint);
+        if !white || warmth >= 0.0 {
+            return self;
+        }
+        let tint = std::array::from_fn(|channel| {
+            self.tint[channel] - (SPEAKING_COOL[channel] - self.tint[channel]) * warmth
+        });
+        Self { tint, ..self }
+    }
+
     /// The colours there are, in the order of [`Self::TINTS`].
     pub fn colours() -> [&'static str; 10] {
         Self::TINTS.map(|(name, _)| name)
@@ -360,6 +375,10 @@ pub struct Face {
     /// goes with it as shown, easing ([`BREATH_DEEP`], [`BREATH_SMALL`]).
     felt: Option<Dials>,
     depth: f32,
+    /// Whether the light shown is the feeling's own ([`Face::feeling`]), and its warmth and direction as shown,
+    /// easing: none, and the light is as asked.
+    feeling: bool,
+    leans: [f32; 2],
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
@@ -410,6 +429,8 @@ impl Face {
             breath: None,
             felt: None,
             depth: 1.0,
+            feeling: false,
+            leans: [0.0; 2],
             speaking: (SPEAKING_TINT, SPEAKING_LEAST),
             dims: false,
             dimmed: 1.0,
@@ -634,6 +655,13 @@ impl Face {
         self.pattern = pattern;
     }
 
+    /// Whether the light shown is what the lamp feels
+    /// ([`crate::ring_light::RingLight::feeling`]). It then has the feeling's colour and shape too
+    /// ([`Face::feels`]): the request can't say them, as anybody may read it.
+    pub fn feeling(&mut self, its: bool) {
+        self.feeling = its;
+    }
+
     /// How slowly the face rests into the lamp's own light, from `now_us`
     /// (#1677, [`crate::ring_light::RingLight::fade`]): over `fade_ms` while
     /// the light shown asks it, as something falling asleep, and its own
@@ -788,6 +816,13 @@ impl Face {
             Dials::along(felt.energy, [BREATH_SMALL, 1.0, BREATH_DEEP])
         });
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
+        let leans = (self.felt.filter(|_| self.feeling))
+            .map_or([0.0; 2], |felt| [felt.warmth, felt.direction]);
+        for (shown, wanted) in self.leans.iter_mut().zip(leans) {
+            *shown += (wanted - *shown) * follow(step_us, FEELS_EASE_US);
+        }
+        let [warmth, direction] = self.leans;
+        let lit = self.lit.felt(warmth);
         let (tint, least) = speaking(self.felt);
         let comes = follow(step_us, FEELS_EASE_US);
         for (shown, wanted) in self.speaking.0.iter_mut().zip(tint) {
@@ -832,10 +867,9 @@ impl Face {
                     && !(*kind == PatternKind::Pulse && *cycles >= 1.0)
             };
             let wanted = match motion.filter(moves) {
-                Some(motion) => moving(self.lit, motion, pixel),
+                Some(motion) => moving(lit, motion, direction, pixel),
                 None => look(
-                    mood, self.level, seconds, breath, depth, angle, self.lit, spoken, ceiling,
-                    look_to,
+                    mood, self.level, seconds, breath, depth, angle, lit, spoken, ceiling, look_to,
                 ),
             };
             let scale = accent_t.map_or([1.0; 3], |t| accent_scale(self.accent, t, angle));
@@ -983,7 +1017,9 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 /// 3): `cycles` of its period since it was first drawn, its colour never
 /// shifting.
 /// - Breathe: the whole ring on a sine between the glow of `low` and the
-///   light's level, from its low.
+///   light's level, from its low. A feeling's own ([`Face::feeling`]) has a
+///   shape too, by its `direction`: toward somebody, a wide bright side goes
+///   round; away, the breath draws in to the foot of the ring.
 /// - Candle: each pixel wanders at most a fifth under the level (V1's
 ///   candle, `CANDLE_FLICKER_MIN` 0.8), on two slow waves of two and three
 ///   lobes, so neighbours stay close and the shimmer has no beat.
@@ -992,14 +1028,25 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 ///   it rests ([`look`]), drawn by [`Face::render`].
 /// - Circle: a point at the level goes round, its tail fading behind it: the
 ///   lamp thinks.
-fn moving(lit: Lit, (kind, cycles, low): (PatternKind, f32, u8), pixel: usize) -> [f32; 3] {
+fn moving(
+    lit: Lit,
+    (kind, cycles, low): (PatternKind, f32, u8),
+    direction: f32,
+    pixel: usize,
+) -> [f32; 3] {
     let glow = |level: u8| LEVEL_GLOW[usize::from(level.clamp(1, LEVELS)) - 1].0;
     let top = glow(lit.level);
     let angle = TAU * pixel as f32 / PIXEL_COUNT as f32;
     let shown = match kind {
         PatternKind::Breathe => {
             let bottom = glow(low);
-            bottom + (top - bottom) * (0.5 - 0.5 * (TAU * cycles).cos())
+            let whole = 0.5 - 0.5 * (TAU * cycles).cos();
+            let shaped = if direction > 0.0 {
+                0.5 + 0.5 * (angle - TAU * cycles).cos()
+            } else {
+                whole * (0.5 - 0.5 * angle.cos()).powi(2)
+            };
+            bottom + (top - bottom) * (whole + (shaped - whole) * direction.abs())
         }
         PatternKind::Candle => {
             let wander = 0.5
@@ -2784,5 +2831,73 @@ mod tests {
                 play(&mut dims, mood, 120, 1_000, 60)
             );
         }
+    }
+
+    /// One breath of a light shown as what the lamp feels, or as anybody's: each frame's pixels, settled.
+    fn breath_of(colour: &str, kind: FeltKind, feeling: bool) -> Vec<[Rgb; PIXEL_COUNT]> {
+        let mut face = Face::new();
+        face.light(Lit::of(true, colour, 2).unwrap());
+        let pattern = LightPattern {
+            kind: PatternKind::Breathe,
+            period_ms: 5_200,
+            low: 1,
+        };
+        face.pattern(Some((pattern, 1_000_000)));
+        face.feels(Some(kind.dials()));
+        face.feeling(feeling);
+        (0..520_u64)
+            .map(|frame| face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 120))
+            .skip(260)
+            .collect()
+    }
+
+    /// The light of a feeling says all it is made of: cold makes white cool; toward somebody a bright side goes round,
+    /// away the breath draws in to the foot, and with neither the whole ring breathes as one. A colour somebody chose
+    /// stays, and so does every light that isn't the feeling's own.
+    #[test]
+    fn a_feelings_own_light_has_its_warmth_and_its_direction() {
+        let glow = |pixels: &[Rgb]| {
+            let sum =
+                |of: fn(&Rgb) -> u8| pixels.iter().map(|pixel| f32::from(of(pixel))).sum::<f32>();
+            [
+                sum(|pixel| pixel.red),
+                sum(|pixel| pixel.green),
+                sum(|pixel| pixel.blue),
+            ]
+        };
+        // How much of the light is in the ring's lower half, over the breath and at its most in one frame.
+        let foot = |film: &[[Rgb; PIXEL_COUNT]]| {
+            let half = PIXEL_COUNT / 4..PIXEL_COUNT * 3 / 4;
+            let share = |frame: &[Rgb; PIXEL_COUNT]| glow(&frame[half.clone()])[0] / glow(frame)[0];
+            let all: Vec<f32> = film.iter().map(share).collect();
+            (
+                all.iter().sum::<f32>() / all.len() as f32,
+                all.iter().copied().fold(0.0, f32::max),
+            )
+        };
+        let blue_to_red = |film: &[[Rgb; PIXEL_COUNT]]| {
+            let [red, _, blue] = glow(&film.concat());
+            blue / red
+        };
+        let [curious, scared, confused] = [FeltKind::Curious, FeltKind::Scared, FeltKind::Confused]
+            .map(|kind| breath_of("white", kind, true));
+        let plain = breath_of("white", FeltKind::Scared, false);
+        assert!(foot(&scared).0 > 0.58, "drawn in: {:?}", foot(&scared));
+        let (mean, most) = foot(&curious);
+        assert!(
+            (mean - 0.5).abs() < 0.03 && most > 0.62,
+            "goes round: {mean} {most}"
+        );
+        assert!(foot(&confused).1 < 0.55, "as one: {:?}", foot(&confused));
+        assert!(blue_to_red(&scared) > 1.3 && blue_to_red(&confused) < 0.9);
+        assert_eq!(
+            plain,
+            breath_of("white", FeltKind::Confused, false),
+            "a skill's light"
+        );
+        assert_eq!(
+            glow(&breath_of("red", FeltKind::Scared, true).concat())[1..],
+            [0.0; 2]
+        );
     }
 }
