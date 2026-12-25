@@ -161,7 +161,10 @@ impl Worker {
                 opens[index] = mesh::mouth_open(&landmarks);
             }
         }
+        let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
         if let Some((recogniser, recognition)) = self.who.as_mut() {
+            let tall = |face: &pai_msgs::Face| face.ymax - face.ymin;
+            let near = (faces.faces.iter()).max_by(|a, b| tall(a).total_cmp(&tall(b)));
             let heights: Vec<f32> = found
                 .iter()
                 .map(|face| near_share(face, picture.filled.1))
@@ -173,12 +176,12 @@ impl Worker {
             recognition.turn(
                 Some(Seen {
                     heights: &heights,
+                    face: near.map(|face| face.id.as_str()),
                     print: &mut print,
                 }),
                 true,
             );
         }
-        let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
         let near = largest.map_or(0.0, |index| near_share(&found[index], picture.filled.1));
         Ok(Looked {
             faces,
