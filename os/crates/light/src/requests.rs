@@ -144,6 +144,9 @@ pub struct Requests {
     taken: u64,
     /// Ends not yet told, and the ids that have ended, the newest last.
     ends: Vec<End>,
+    /// Asks whose light the ring first showed, not yet told: the id, the cause, the light, and when
+    /// it was asked.
+    begun: Vec<(String, Option<String>, Light, u64)>,
     ended: VecDeque<String>,
 }
 
@@ -156,6 +159,7 @@ impl Requests {
             person_at_us: None,
             taken: 0,
             ends: Vec::new(),
+            begun: Vec::new(),
             ended: VecDeque::new(),
         }
     }
@@ -279,8 +283,23 @@ impl Requests {
     /// The ring said it showed `light` for `source` (`light/reached`).
     pub fn reached(&mut self, source: &str, light: &Light) {
         for held in &mut self.held {
-            held.reached |= held.request.claim.source == source && held.request.light == *light;
+            let shows = held.request.claim.source == source && held.request.light == *light;
+            if shows
+                && !held.reached
+                && !held.ended
+                && let Some(id) = &held.request.id
+            {
+                let cause = held.request.cause.clone();
+                self.begun
+                    .push((id.clone(), cause, light.clone(), held.asked_us));
+            }
+            held.reached |= shows;
         }
+    }
+
+    /// The asks whose light the ring first showed since last asked.
+    pub fn begun(&mut self) -> Vec<(String, Option<String>, Light, u64)> {
+        std::mem::take(&mut self.begun)
     }
 
     /// `tell`s the end of each ask with an `id` that is over at `now_us`,

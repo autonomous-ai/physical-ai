@@ -20,6 +20,8 @@ class topics:
     """The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,…"""
     act_now = Topic("act/now")
     """What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next…"""
+    act_progress = Topic("act/progress")
+    """How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`…"""
     act_turns = Topic("act/turns")
     """What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a…"""
     actions_coverage = Topic("actions/coverage")
@@ -57,7 +59,7 @@ class topics:
     body_gaze_command = Topic("body/gaze_command")
     """body/gaze_command"""
     body_gesture = Topic("body/gesture")
-    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`…"""
+    """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a…"""
     body_hand = Topic("body/hand")
     """Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th…"""
     body_joint_states = Topic("body/joint_states")
@@ -73,7 +75,7 @@ class topics:
     body_move_reply = Topic("body/move/reply")
     """`accepted`, or not with a `why`."""
     body_move_request = Topic("body/move/request")
-    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`…"""
+    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`…"""
     body_now = Topic("body/now")
     """What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th…"""
     body_posture = Topic("body/posture")
@@ -81,7 +83,7 @@ class topics:
     body_request = Topic("body/request")
     """body/request"""
     body_stand_asked = Topic("body/stand_asked")
-    """The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
+    """The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma…"""
     body_unplug_cancel = Topic("body/unplug_cancel")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_request = Topic("body/unplug_request")

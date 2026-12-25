@@ -391,8 +391,8 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
 
 - **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu, trừ khi nó cho biết một người đã
   yêu cầu nó không sớm hơn lệnh dừng (`said_us` của nó so với của lệnh dừng, hợp đồng 0.122;
-  `claims::ended_by_stop`). `body/move` mang thông tin đó, và cử chỉ hay động tác của skill trên mood
-  socket hoặc `body/request` cũng vậy; của một chương trình ở đó thì không được tin. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
+  `claims::ended_by_stop`). `body/move` mang thông tin đó; điều một cử chỉ hay động tác trên mood
+  socket hoặc `body/request` nói về nó thì không được tin khi đến từ một chương trình. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
   trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
   `cut`, lý do `stop`, do `person` (`body::STOPPED`).
 - **Cái đang chờ bị bỏ,** theo cùng quy tắc, và cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
@@ -432,7 +432,7 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
   `failed`, lý do `servo`. Trước đây cả hai đều được báo là `interrupted`.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của lệnh dừng) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
-- **Những điều một yêu cầu trên `body/move` có thể nói thêm:** `from` (contract 0.194), chỉ nhận từ `pai-act`, có tác dụng như trên mood socket và `body/request`: động tác của một máy tính hay một agent vẫn chạy tiếp khi đèn mới chỉ ngờ là nghe thấy lệnh dừng, và chiều cao đợi động tác của máy tính kết thúc. `twice` (0.194): một trong năm điệu nhảy được nhảy hai lần liền, lần sau nối lên phần cuối của lần đầu, như một động tác với một kết quả (`v1_moves::twice`, `blend::TWICE_FADE_MS`).
+- **Những điều một yêu cầu trên `body/move` có thể nói thêm:** `from` (contract 0.194), chỉ nhận từ `pai-act`, có tác dụng như trên mood socket và `body/request`: động tác của một máy tính hay một agent vẫn chạy tiếp khi đèn mới chỉ ngờ là nghe thấy lệnh dừng, và chiều cao đợi động tác của máy tính kết thúc.
 - **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
   giữ nguyên như vậy, bất kể đồng hồ riêng của thân đèn hay một khuôn mặt trước đèn, cho đến khi có `stand` hoặc
   `fold` khác, một động tác, có người gọi tên hoặc nói với đèn, hoặc an toàn của chính thân đèn. Khi thân đèn phải nằm

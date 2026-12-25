@@ -44,15 +44,18 @@ struct Shape {
     times: usize,
 }
 
+/// 8 degrees, as far as level 5 leaves room for: at 6 a film from across the desk showed nothing.
 const PEEK: Shape = Shape {
-    to: [-25, 0, 70, 0, 0],
-    out: 6,
+    to: [-35, 0, 93, 0, 0],
+    out: 7,
     hold: 4,
     back: 7,
     times: 1,
 };
+/// 10 degrees, and turned 8 to the same side: a head that doesn't tilt standing (the product's) leaves the roll out,
+/// and on the film of one nothing showed at all.
 const TILT: Shape = Shape {
-    to: [-15, 60, 0, 0, 0],
+    to: [-15, 115, 90, 0, 0],
     out: 8,
     hold: 20,
     back: 10,

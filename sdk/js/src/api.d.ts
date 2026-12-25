@@ -13,6 +13,8 @@ export declare const topics: {
   readonly act_ask_request: Topic<"act/ask/request", unknown>;
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   readonly act_now: Topic<"act/now", ActNow>;
+  /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… */
+  readonly act_progress: Topic<"act/progress", ActProgress>;
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
   readonly act_turns: Topic<"act/turns", ActTurn>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
@@ -49,7 +51,7 @@ export declare const topics: {
   readonly board_state: Topic<"board/state", BoardState>;
   /** body/gaze_command */
   readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
-  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
+  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
   readonly body_hand: Topic<"body/hand", Hand>;
@@ -65,7 +67,7 @@ export declare const topics: {
   readonly body_motors: Topic<"body/motors", BodyMotors>;
   /** `accepted`, or not with a `why`. */
   readonly body_move_reply: Topic<"body/move/reply", BodyMoveReply>;
-  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`… */
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   readonly body_now: Topic<"body/now", BodyNow>;
@@ -73,7 +75,7 @@ export declare const topics: {
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
-  /** The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
+  /** The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;
@@ -473,8 +475,17 @@ export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cau
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
+/** How one act goes: that it waits, its start, or its end. */
+export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
+
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
+
+/** What kind of act it is. */
+export type ActSort = "speech" | "move" | "light" | "timer" | "setting";
+
+/** How an act stands. */
+export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
 
 /** What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words. */
 export type ActTurn = { id: string; cause?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
@@ -506,7 +517,7 @@ export type ActionServer = "actions" | "light" | "body_mood" | "body_gaze" | "ta
 export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";
 
 /** An actor: the one program that owns an output and takes asks for it. */
-export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" | "schedule";
+export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" | "schedule" | "apps";
 
 /** How an agent stands, as Harness last listed it (`harness ps`). */
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";
@@ -600,7 +611,7 @@ export type BodyMotors = { motors: Array<Motor>; folds_at_c: number };
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
 /** Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`, served by `pai-body`). */
-export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null; twice?: boolean };
+export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
 export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };

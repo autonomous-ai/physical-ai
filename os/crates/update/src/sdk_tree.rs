@@ -14,12 +14,15 @@
 //!   [`write`] stages a copy beside [`DIR`] and renames it in. [`present`] says the folder holds exactly
 //!   [`FILES`]; Hermes counts as missing, and is put there again, while it does not, so a round of a newer
 //!   build has the SDK written again at its next one-shot.
+//! - **Compiled there too** ([`compile`]): a skill's run may not write in the folder, so without Python's
+//!   compiled copy each run works the whole SDK out again.
 use crate::records::write_whole;
 use std::{
     collections::BTreeSet,
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 include!("sdk_tree_files.rs");
@@ -199,7 +202,32 @@ fn write_at(root: &Path, path: &str) -> Result<(), String> {
     fs::rename(&staged, &dir).map_err(|e| failed(&dir.display().to_string(), e))?;
     crate::records::sync_parent(&dir).map_err(|e| failed("sync SDK", e))?;
     let _ = fs::remove_dir_all(&old);
+    if let Err(why) = compile(root, &dir) {
+        eprintln!("lamp-update: the SDK has no compiled copy: {why}");
+    }
     Ok(())
+}
+
+/// Python's compiled copy of the SDK in `dir`, made by the Python that runs a skill's script, under `root`; a
+/// lamp without one needs none. Made once the folder is in its place: the SDK works without it, so nothing
+/// that goes wrong here takes the SDK away, and an error a script meets names the file where it is. Python
+/// itself passes over a copy whose file has changed since.
+fn compile(root: &Path, dir: &Path) -> Result<(), String> {
+    const ALL: &str = "import compileall, os, sys
+os.umask(0o022)
+sys.exit(not compileall.compile_dir(sys.argv[1], quiet=2))";
+    let python = on(root, "/usr/bin/python3");
+    if !python.is_file() {
+        return Ok(());
+    }
+    let status = Command::new(&python)
+        .args(["-I", "-c", ALL])
+        .arg(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .map_err(|error| format!("{}: {error}", python.display()))?;
+    status.success().then_some(()).ok_or(status.to_string())
 }
 
 #[cfg(test)]
@@ -297,6 +325,48 @@ mod tests {
         fs::create_dir_all(dir.with_file_name("sdk-python.new/stale")).unwrap();
         write(&root).unwrap();
         assert!(present(&root));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The lamp's `/usr/bin/python3` under `root`, a script with this body.
+    fn python(root: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let place = on(root, "/usr/bin/python3");
+        fs::create_dir_all(place.parent().unwrap()).unwrap();
+        fs::write(&place, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&place, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A run may not write in the SDK's folder, so its Python has to find the compiled copy there.
+    #[test]
+    fn a_run_finds_the_sdk_compiled_and_the_copy_is_no_difference() {
+        const TAKEN: &str = "import os, sys
+from importlib.util import cache_from_source
+for name in ('lampos/client.py', 'pai/api.py', 'websockets/asyncio/client.py'):
+    copy = cache_from_source(os.path.join(sys.argv[1], name))
+    assert os.stat(copy).st_mode & 0o777 == 0o644, copy
+    assert os.stat(os.path.dirname(copy)).st_mode & 0o777 == 0o755, copy";
+        let root = lamp("compiled");
+        python(&root, r#"exec python3 "$@""#);
+        write(&root).unwrap();
+        assert!(present(&root));
+        let taken = Command::new("python3")
+            .args(["-I", "-c", TAKEN])
+            .arg(on(&root, DIR))
+            .status()
+            .unwrap();
+        assert!(taken.success());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_python_that_fails_costs_the_lamp_no_sdk() {
+        let root = lamp("uncompiled");
+        python(&root, "exit 3");
+        write(&root).unwrap();
+        assert!(present(&root));
+        let why = compile(&root, &on(&root, DIR)).unwrap_err();
+        assert!(why.contains("exit status: 3"), "{why}");
         let _ = fs::remove_dir_all(&root);
     }
 

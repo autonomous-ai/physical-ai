@@ -369,6 +369,8 @@ impl Watch {
         let outcome = loop {
             if !stopped && self.cancel.load(Ordering::Acquire) {
                 stopped = true;
+                // The route has nothing left to stop of one written whole: the turn saying it is cut.
+                self.phrases.take_back(&self.line);
                 self.stop();
             }
             let Some(talk) = self.phrases.talk(&self.line) else {

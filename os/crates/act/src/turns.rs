@@ -24,6 +24,7 @@
 //!   the head of `what`, the light's words. That's the stream's own
 //!   vocabulary, not the meaning of the rest.
 
+use crate::poses::{Over, Poses};
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
     Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, TasksProgress,
@@ -148,6 +149,8 @@ pub enum Ask {
         cause: Option<String>,
         name: String,
         level: Option<u8>,
+        /// The height a `stand` is asked at ([`ActRequest::share`]).
+        share: Option<u8>,
         priority: Priority,
         /// The move itself, when a skill drew it: passed on unread, `name`
         /// its own.
@@ -258,6 +261,8 @@ pub enum Ask {
         source: String,
         of: Option<String>,
     },
+    /// A pose to hold, which is kept here ([`Turns::pose_due`]) and said to the body again and again.
+    Pose { id: String },
     /// A note memory keeps (`memory/note`).
     Note(Note),
     /// What the lamp feels (`expression/feel`).
@@ -315,6 +320,7 @@ impl Ask {
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Unlight { id, .. }
+            | Self::Pose { id }
             | Self::Feel { id, .. }
             | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
@@ -350,6 +356,8 @@ pub enum Withdrawn {
     /// It holds this device: its part ends it, and its outcome frees the
     /// device.
     Holds(Device),
+    /// It was a pose, which is let go, and its end told.
+    Posed,
     /// Neither: it has ended, was never asked, or is another's.
     Over,
 }
@@ -419,6 +427,8 @@ pub struct Turns {
     stopped_works: Vec<u64>,
     /// The names of the library's acts.
     library: BTreeSet<String>,
+    /// The pose held, which takes no turn.
+    poses: Poses,
 }
 
 /// Work for an agent, as `pai-tasks` says it on `tasks/progress`, whoever started it.
@@ -666,13 +676,22 @@ impl Turns {
     pub fn acts_of(&self, task: u64) -> Vec<String> {
         let its = self.of_work.iter().filter(|(_, of)| *of == task);
         its.map(|(id, _)| id.clone())
-            .filter(|id| self.has(id) || self.following.iter().any(|waits| waits.id == *id))
+            .filter(|id| {
+                self.has(id)
+                    || self.poses.has(id)
+                    || self.following.iter().any(|waits| waits.id == *id)
+            })
             .collect()
+    }
+
+    /// The work the act `id` is of.
+    pub fn task_of(&self, id: &str) -> Option<u64> {
+        found(&self.of_work, id)
     }
 
     /// Whether the act `id` is of the work `task`.
     pub fn is_of(&self, id: &str, task: u64) -> bool {
-        found(&self.of_work, id) == Some(task)
+        self.task_of(id) == Some(task)
     }
 
     /// The same, of the act `id`, once it was given.
@@ -757,9 +776,11 @@ impl Turns {
         {
             return Taken::Passed("not_a_turn");
         }
+        let pose = drawn_move(request).is_none() && request.pose().is_some();
         if action.kind == ActionKind::Body
             && drawn_move(request).is_none()
-            && body_word(&action.what).is_none()
+            && !pose
+            && (body_word(&action.what).is_none() || request.is_no_height())
         {
             return Taken::Passed(if action.what.trim().is_empty() {
                 "empty"
@@ -773,10 +794,15 @@ impl Turns {
         if device == Device::Head && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
         }
+        if pose {
+            return self.pose(request, now_us);
+        }
         self.lapse(now_us);
-        if device == Device::Head && says_what_now(request) {
+        if device == Device::Head && by_a_person(request) {
             self.pass_older_asked(request);
-            if self.newer_was_asked(request) {
+            // The next step of work under way waits for the newer move's end, and the work goes on.
+            let next_step = matches!(request.from, ActFrom::Skill | ActFrom::Agent);
+            if !next_step && self.newer_was_asked(request) {
                 return Taken::Passed("withdrawn");
             }
         }
@@ -874,6 +900,34 @@ impl Turns {
             },
         );
         Taken::Given(ask)
+    }
+
+    /// A pose lies under the moves and takes no turn: it holds until it is taken back, its time is
+    /// over, a stop, or another's of its rank or before it.
+    fn pose(&mut self, request: &ActRequest, now_us: u64) -> Taken {
+        let until_us = now_us.saturating_add(lasts_us(request));
+        let (rank, asked_us) = (rank_of(request), self.line_us(request));
+        if !(self.poses).hold(request, rank, asked_us, now_us, until_us) {
+            return Taken::Passed("busy");
+        }
+        Taken::Given(Ask::Pose {
+            id: request.id.clone(),
+        })
+    }
+
+    /// What the body is to be told of the pose held, when that is due.
+    pub fn pose_due(&mut self, now_us: u64) -> Option<Value> {
+        self.poses.due(now_us)
+    }
+
+    /// The body didn't hear of the pose.
+    pub fn pose_unheard(&mut self) {
+        self.poses.unheard();
+    }
+
+    /// The poses that ended since last asked, for their ends to be told.
+    pub fn poses_over(&mut self) -> Vec<Over> {
+        self.poses.over()
     }
 
     /// The voice answers `line`, as it said at `at_us`, or nobody (`voice/now`): told, never asked.
@@ -1141,6 +1195,9 @@ impl Turns {
         }
         let device = device_of(kind)?;
         let until = now_us.saturating_add(lasts_us(request));
+        if request.pose().is_some() {
+            return (self.poses.renew(request, until)).then_some(Taken::Renewed(None));
+        }
         let turn = self
             .held
             .get_mut(&device)
@@ -1219,11 +1276,12 @@ impl Turns {
 
     /// Whether a move a person asks for takes the place of the one they asked for before, which has
     /// the head: people change their minds. Newer is the line that ended later, whichever ask came
-    /// first; with either unknown it waits. Moves of one line are one plan, and go in order.
+    /// first; with either unknown it waits. Moves of one line are one plan, and go in order. A skill's
+    /// step counts by the line its run was asked in, so an older dance takes nothing back.
     fn takes_the_place(&self, request: &ActRequest, turn: &Turn) -> bool {
         let older = turn.act.asked_by.as_ref();
         let older = older.and_then(|line| found(&self.lines_ended, line));
-        says_what_now(request) && older.is_some_and(|older| self.line_us(request) > Some(older))
+        by_a_person(request) && older.is_some_and(|older| self.line_us(request) > Some(older))
     }
 
     /// Whether a turn to who called is for a call no newer than what a person asked for that has the
@@ -1252,11 +1310,10 @@ impl Turns {
             found(&self.lines_ended, line)
         };
         let plays = self.held.get(&Device::Head);
-        let plays = plays.filter(|turn| !matches!(turn.act.from, ActFrom::Skill | ActFrom::Agent));
         plays.and_then(|turn| line(&turn.act)) > Some(asked)
             || self.asked.iter().any(|waits| {
                 device_of(waits.action.kind) == Some(Device::Head)
-                    && says_what_now(waits)
+                    && by_a_person(waits)
                     && self.line_us(waits) > Some(asked)
             })
     }
@@ -1345,7 +1402,8 @@ impl Turns {
         let asked_at = &self.asked_at;
         let stays = |id: &str| found(asked_at, id).is_some_and(|us| us >= stopped.said_us);
         let cut = self.held.values().map(|turn| turn.act.id.clone());
-        let cut: Vec<_> = cut.filter(|id| !stays(id)).collect();
+        let mut cut: Vec<_> = cut.filter(|id| !stays(id)).collect();
+        cut.extend(self.poses.stop(stopped.said_us));
         self.held.retain(|_, turn| stays(&turn.act.id));
         for run in &mut self.runs {
             run.stopped |= !stays(&run.id);
@@ -1407,6 +1465,9 @@ impl Turns {
         };
         if let Some(request) = waited {
             return Withdrawn::Waited(Box::new(request));
+        }
+        if self.poses.withdraw(id, from) {
+            return Withdrawn::Posed;
         }
         self.held
             .iter()
@@ -1587,6 +1648,7 @@ impl Turns {
                 cause,
                 name: what.to_owned(),
                 level: None,
+                share: None,
                 priority,
                 drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
@@ -1611,6 +1673,7 @@ impl Turns {
                     cause,
                     name: self.move_of(&word),
                     level,
+                    share: request.share(),
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
@@ -1933,13 +1996,6 @@ fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
     }
 }
 
-/// Whether a request is a person saying what they want now. A skill's step or an agent's isn't: its
-/// run was asked for before, and a dance still running would take the head back from the nod asked
-/// for since.
-fn says_what_now(request: &ActRequest) -> bool {
-    by_a_person(request) && !matches!(request.from, ActFrom::Skill | ActFrom::Agent)
-}
-
 /// Whether a paired computer asks it, which `pai-control` alone may say.
 fn paired(request: &ActRequest) -> bool {
     of_paired(request).is_some()
@@ -2177,6 +2233,7 @@ mod tests {
                 cause: Some("run-1".into()),
                 name: "wave-to-you".into(),
                 level: None,
+                share: None,
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,
@@ -3904,6 +3961,57 @@ mod tests {
         assert_eq!(turns.request(&nod, &open(), no, 1), Taken::Waits);
     }
 
+    /// "Sit down" during a dance they asked for: the height is the step of a run asked for in the newer
+    /// line, so it takes the dance's place, or that of a dance that still waits. The dance's next step,
+    /// or a move asked for late in its older line, takes nothing back.
+    #[test]
+    fn a_skills_step_of_a_newer_line_takes_the_place_of_an_older_move() {
+        let yes = &|_: &str| Some(true);
+        let heard = || {
+            let mut turns = Turns::new();
+            turns.line_ended("line-1", 100);
+            turns.line_ended("line-2", 200);
+            turns.request(&wiggles("dances", "line-1"), &open(), yes, 0);
+            turns.request(&wiggles("sits", "line-2"), &open(), yes, 0);
+            turns
+        };
+        let sit = req("sit", "sits", "skill", "body", "stand");
+        let mut talks = req("dance", "dance", "talk", "body", "happy_wiggle");
+        talks.asked_by = Some("line-1".into());
+        for dance in [
+            talks,
+            req("dance", "dances", "skill", "body", "happy_wiggle"),
+        ] {
+            let mut turns = heard();
+            let taken = turns.request(&dance, &open(), yes, 0);
+            assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+            let taken = turns.request(&sit, &open(), yes, 1);
+            assert!(
+                matches!(given(&taken), Ask::Move { instead: Some(Some(old)), .. } if old == "dance"),
+                "{taken:?}"
+            );
+            let next = req("next", "dances", "skill", "body", "bob");
+            assert_eq!(turns.request(&next, &open(), yes, 2), Taken::Waits);
+            let mut late = req("late", "late", "thought", "body", "nod");
+            late.asked_by = Some("line-1".into());
+            let taken = turns.request(&late, &open(), yes, 3);
+            assert_eq!(taken, Taken::Passed("withdrawn"));
+
+            let looking = Gate {
+                head_reflex: true,
+                ..open()
+            };
+            let mut turns = heard();
+            assert_eq!(turns.request(&dance, &looking, yes, 0), Taken::Waits);
+            assert_eq!(turns.request(&sit, &looking, yes, 1), Taken::Waits);
+            let done = turns.poll(&open(), yes, 2);
+            assert!(
+                matches!(&done[..], [(Some(first), Taken::Given(_))] if first.id == "sit"),
+                "{done:?}"
+            );
+        }
+    }
+
     /// "Look left, then nod", asked while the head is busy: the look fails, so the nod goes no
     /// further. A move asked for in another line still plays, with neither line's end known.
     #[test]
@@ -4020,6 +4128,108 @@ mod tests {
         let named = pai_msgs::BodyMoveRequest::NAMED;
         if named.contains(&"perk_up") {
             assert_eq!(body_word("perk up").as_deref(), Some("perk_up"));
+        }
+    }
+
+    /// A `stand` says how high, for whoever asks it, and no other move does. One without a height
+    /// leaves the last one as it is, and one that isn't a height is no ask.
+    #[test]
+    fn a_stand_is_asked_at_its_height() {
+        let share = |what: &str, args: Value| {
+            let mut stand = req("c1", "c", "skill", "body", what);
+            stand.action.args = serde_json::from_value(args).unwrap();
+            assert_eq!(stand.check(), Ok(()));
+            match Turns::new().request(&stand, &open(), &unjudged, 0) {
+                Taken::Given(Ask::Move { name, share, .. }) if name == what => Some(share),
+                Taken::Passed("unknown_move") => None,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(share("stand", json!({"share": 60})), Some(Some(60)));
+        assert_eq!(share("stand", json!({})), Some(None));
+        assert_eq!(share("nod", json!({"share": 60})), Some(None));
+        for not in [json!(0), json!(101), json!("low")] {
+            assert_eq!(share("stand", json!({"share": not})), None);
+        }
+    }
+
+    /// A pose takes no turn: a move is made over it, and it is said again each second, toward where
+    /// its asker says now. Each ends once: by its time, its asker, a stop, or another's place.
+    #[test]
+    fn a_pose_is_held_under_the_moves_and_ends_once() {
+        const S: u64 = 1_000_000;
+        let pose = |id: &str, from: &str, args: Value| {
+            let mut pose = req(id, "run-1", from, "body", "pose");
+            pose.action.args = serde_json::from_value(args).unwrap();
+            assert_eq!(pose.check(), Ok(()));
+            pose
+        };
+        let reading = |id: &str, toward: f64| {
+            let args = json!({"name": "reading", "toward": toward, "lasts_ms": 3_000});
+            pose(id, "skill", args)
+        };
+        let ends = |turns: &mut Turns| -> Vec<_> {
+            let over = turns.poses_over().into_iter();
+            over.map(|over| (over.request.id, over.went, over.why))
+                .collect()
+        };
+        let mut turns = Turns::new();
+        let ask = |turns: &mut Turns, request: &ActRequest, at: u64| {
+            turns.request(request, &open(), &unjudged, at)
+        };
+        let given = |id: &str| Taken::Given(Ask::Pose { id: id.into() });
+        assert_eq!(ask(&mut turns, &reading("p1", 0.5), S), given("p1"));
+        let said = json!({"mood": "reading", "level": 0, "toward": 0.5});
+        assert_eq!(turns.pose_due(S), Some(said));
+        assert_eq!(turns.pose_due(S + S / 2), None);
+        // The head is free for a move meanwhile.
+        let nod = ask(
+            &mut turns,
+            &req("n1", "run-1", "skill", "body", "nod"),
+            S + 1,
+        );
+        assert!(matches!(nod, Taken::Given(Ask::Move { .. })), "{nod:?}");
+        // Renewed under the same id, and no longer once that is over.
+        assert_eq!(
+            ask(&mut turns, &reading("p1", -0.5), 3 * S),
+            Taken::Renewed(None)
+        );
+        assert_eq!(turns.pose_due(3 * S).unwrap()["toward"], json!(-0.5));
+        assert!(turns.pose_due(5 * S).is_some() && ends(&mut turns).is_empty());
+        assert_eq!(turns.pose_due(6 * S), None);
+        assert_eq!(ends(&mut turns), [("p1".to_owned(), Went::Did, "")]);
+        assert_eq!(
+            ask(&mut turns, &reading("p1", 0.0), 6 * S),
+            Taken::Passed("seen")
+        );
+        // Another's takes its place, unless its asker goes before.
+        ask(&mut turns, &reading("p2", 0.0), 7 * S);
+        assert_eq!(ask(&mut turns, &reading("p3", 0.0), 7 * S), given("p3"));
+        assert_eq!(ends(&mut turns), [("p2".to_owned(), Went::Cut, "replaced")]);
+        let idle = pose("p4", "expression", json!({"name": "reading"}));
+        assert_eq!(ask(&mut turns, &idle, 7 * S), Taken::Passed("busy"));
+        // Its own asker takes it back, and nobody else.
+        assert_eq!(turns.withdraw("p3", ActFrom::Computer), Withdrawn::Over);
+        assert_eq!(turns.withdraw("p3", ActFrom::Skill), Withdrawn::Posed);
+        assert_eq!(
+            ends(&mut turns),
+            [("p3".to_owned(), Went::Cut, "withdrawn")]
+        );
+        assert_eq!(turns.pose_due(8 * S), None);
+        // A stop.
+        ask(&mut turns, &reading("p5", 0.0), 8 * S);
+        turns.stop(9 * S, 9 * S);
+        assert_eq!(ends(&mut turns), [("p5".to_owned(), Went::Cut, "stopped")]);
+        assert_eq!(turns.pose_due(9 * S), None);
+        // One there isn't.
+        for args in [
+            json!({}),
+            json!({"name": "sleeping"}),
+            json!({"name": "reading", "toward": 2}),
+        ] {
+            let none = pose("p6", "skill", args);
+            let taken = ask(&mut Turns::new(), &none, S);
+            assert_eq!(taken, Taken::Passed("unknown_move"));
         }
     }
 

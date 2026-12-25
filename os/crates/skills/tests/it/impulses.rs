@@ -1,5 +1,6 @@
 //! Brain v3's `skills/run` and `skills/brief`, through the program: what the
 //! gate holds is refused, and the mind is given a skill's brief and the list.
+use crate::act_stand_in::ActStandIn;
 use pai_bus::Bus;
 use pai_msgs::{GateHold, VoiceState};
 use serde_json::{Value, json};
@@ -103,8 +104,6 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -208,8 +207,6 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -405,8 +402,6 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -524,8 +519,6 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -630,6 +623,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         }
     });
     let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -642,8 +636,6 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -675,19 +667,10 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         assert_eq!(answer["accepted"], true, "{height}: {answer}");
         // One that comes with the lamp: its note is a cue for a line the mind says itself.
         assert!(answer["next"].is_null(), "{height}: {answer}");
-        let taken = Instant::now();
-        loop {
-            let kept = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap();
-            if kept.is_some_and(|kept| kept.parse::<pai_msgs::StandAsked>().unwrap().share == share)
-            {
-                break;
-            }
-            assert!(
-                taken.elapsed() < Duration::from_secs(2),
-                "{height}: no stand within 2 s"
-            );
-            thread::sleep(Duration::from_millis(10));
-        }
+        let stand = act.move_within(Duration::from_secs(2));
+        let stand = stand.unwrap_or_else(|| panic!("{height}: no stand within 2 s"));
+        assert_eq!(stand.action.what, "stand");
+        assert_eq!(stand.action.args["share"], share);
         let told = loop {
             let message = outcomes
                 .recv(Duration::from_secs(5))
@@ -726,7 +709,6 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
             &root.join("skills").join(skill),
         );
     }
-    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
     // The voice: it holds each line until its asker takes it back.
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     let (asked, waits) = std::sync::mpsc::channel();
@@ -742,6 +724,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         }
     });
     let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -754,8 +737,6 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -799,16 +780,9 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         let persons = ask(&id("person"), "person", skill, &theirs);
         assert_eq!(persons["accepted"], true, "{persons}");
         if skill == "curtsy" {
-            body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            let mut moved = [0; 512];
-            loop {
-                let read = body.recv(&mut moved).expect("the dance they chose");
-                let moved = String::from_utf8_lossy(&moved[..read]).into_owned();
-                assert!(!moved.contains("dance_chill") && !moved.contains("dance_waltz"));
-                if moved.contains("dance_jazz") {
-                    break;
-                }
-            }
+            // The dance they chose, and never one of the first run's.
+            let moved = act.next_move().expect("the dance they chose");
+            assert_eq!(moved.action.what, "music_jazz");
         } else {
             assert!(persons["next"].is_string(), "its note is lost: {persons}");
         }
@@ -927,12 +901,9 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
     );
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     listener.set_nonblocking(true).unwrap();
-    // The body's socket for a clip.
-    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_BODY_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -943,8 +914,6 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -972,10 +941,8 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
         note.starts_with("Give the person a short pep talk"),
         "{note}"
     );
-    let mut clip = [0; 512];
-    let length = body.recv(&mut clip).expect("the nod, at once");
-    let clip = String::from_utf8_lossy(&clip[..length]);
-    assert!(clip.contains("nod"), "{clip}");
+    let nod = act.next_move().expect("the nod, at once");
+    assert_eq!(nod.action.what, "nod");
     assert!(listener.accept().is_err(), "no line was asked");
 }
 

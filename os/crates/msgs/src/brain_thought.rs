@@ -738,6 +738,14 @@ pub struct ActPhrase {
     pub mark: String,
 }
 
+/// A pose an act asks the body to hold ([`ActRequest::pose`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PoseAsked<'a> {
+    pub name: &'a str,
+    /// The place across the picture it is turned to, -1 (left) to 1.
+    pub toward: Option<f64>,
+}
+
 impl ActRequest {
     /// The phrase it goes with, if it goes with one.
     pub fn phrase(&self) -> Option<&ActPhrase> {
@@ -780,6 +788,14 @@ impl ActRequest {
     pub const SOURCE: &str = "source";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
+    /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
+    pub const SHARE: &str = "share";
+    /// The body word of a pose held ([`Self::pose`]), and its args.
+    pub const POSE: &str = "pose";
+    pub const NAME: &str = "name";
+    pub const TOWARD: &str = "toward";
+    /// The poses there are: over the desk, reading what lies on it.
+    pub const POSES: [&str; 1] = ["reading"];
     /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
     pub const PRIORITY: &str = "priority";
     /// The app's name at the ring, over a paired computer's light: the person's own preview.
@@ -814,6 +830,42 @@ impl ActRequest {
             ActFrom::Skill | ActFrom::Computer => self.action.args.get(Self::SOURCE)?.as_str(),
             _ => None,
         }
+    }
+
+    /// Whether it asks the body for `word`.
+    fn is_body(&self, word: &str) -> bool {
+        self.action.kind == ActionKind::Body && self.action.what == word
+    }
+
+    /// A pose to hold (`what: "pose"`, contract 0.194), one of [`Self::POSES`]. None when it asks for
+    /// none, or for one there isn't.
+    pub fn pose(&self) -> Option<PoseAsked<'_>> {
+        let args = self.is_body(Self::POSE).then_some(&self.action.args)?;
+        let name = args.get(Self::NAME)?.as_str()?;
+        let toward = match args.get(Self::TOWARD) {
+            None | Some(serde_json::Value::Null) => None,
+            Some(toward) => Some(toward.as_f64().filter(|at| (-1.0..=1.0).contains(at))?),
+        };
+        (Self::POSES.contains(&name)).then_some(PoseAsked { name, toward })
+    }
+
+    /// Whether its `args.share` is no height a `stand` can be asked at.
+    pub fn is_no_height(&self) -> bool {
+        self.is_body(crate::BodyMoveRequest::STAND)
+            && self.action.args.contains_key(Self::SHARE)
+            && self.share().is_none()
+    }
+
+    /// The height a `stand` is asked at, in percent of the lamp's own, kept until the next (contract
+    /// 0.194). None leaves the height as it is.
+    pub fn share(&self) -> Option<u8> {
+        let share = self
+            .action
+            .args
+            .get(Self::SHARE)
+            .filter(|_| self.is_body(crate::BodyMoveRequest::STAND))?;
+        let share = u8::try_from(share.as_u64()?).ok()?;
+        crate::StandAsked { share }.check().ok().map(|()| share)
     }
 
     /// Whether it is a light that is owed ([`crate::ActFor::Owed`]): the sign that the lamp keeps

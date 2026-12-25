@@ -53,7 +53,7 @@ impl Actions {
                 pai_ipc::actions_call::SERVICE
             ),
             None => {
-                let writer = pai_body::targets::SKILLS;
+                let writer = crate::UNIT;
                 format!(
                     "pai-skills: the actions part is asked on {} (not run as {} as {})",
                     self.socket.display(),
