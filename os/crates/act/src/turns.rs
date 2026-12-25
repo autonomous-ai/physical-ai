@@ -75,7 +75,7 @@ pub enum Device {
 /// memory writes down, nor for an intention, which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
-        ActionKind::Body => Some(Device::Head),
+        ActionKind::Act | ActionKind::Body => Some(Device::Head),
         ActionKind::Talk => Some(Device::Voice),
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Light
@@ -476,6 +476,10 @@ impl Turns {
         let action = &request.action;
         if matches!(action.kind, ActionKind::Intention | ActionKind::Search) {
             return Taken::Passed("not_ours");
+        }
+        // No library is read here yet, so no act has a name in it.
+        if action.kind == ActionKind::Act {
+            return self.passed_new(request, "unknown_act");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
         // and no verdict, and no stop or hold keeps it off its page.
@@ -1440,7 +1444,8 @@ impl Turns {
                 priority,
                 said_us: line_us,
             }),
-            ActionKind::Talk
+            ActionKind::Act
+            | ActionKind::Talk
             | ActionKind::Skill
             | ActionKind::Timer
             | ActionKind::Call

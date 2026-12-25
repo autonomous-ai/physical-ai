@@ -359,6 +359,8 @@ Only safety and privacy, never a pace:
 The stream writes the parts' words in its own vocabulary, and `pai-act` turns
 them into the parts' names. That is translation, not meaning:
 
+- **act:** an act of the library, by its name (contract 0.197). No library is read here yet, so
+  each is passed over as `unknown_act`.
 - **body:** one of `nod`, `glance`, `lean`, `look`, `turn away` at the head of
   `what` ("glance at the door" is `glance`), or one of the body's own names,
   with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
@@ -405,7 +407,7 @@ never one for a heard line.
 
 `{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
-`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
+`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `unknown_act`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
 `too_many`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,

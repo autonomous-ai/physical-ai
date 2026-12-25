@@ -4,8 +4,8 @@
 //! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
-use crate::acts::MOVES;
-use pai_msgs::{ActFrom, ActRequest, ActWhen, ActionKind, StepAction};
+use pai_msgs::{ActFrom, ActLibrary, ActRequest, ActWhen, ActionKind, StepAction};
+use std::sync::Arc;
 
 /// The lights a mark may name: a light action's own words that need no setting beside them.
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
@@ -17,44 +17,46 @@ const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinkin
 const SPAN_MOST: usize = 60;
 
 /// What a mark asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Marked {
-    Move(&'static str),
+    /// An act of the library, by its name.
+    Act(String),
     Light(&'static str),
     Quiet,
 }
 
 impl Marked {
-    fn named(name: &str) -> Option<Self> {
-        let of = |names: &[&'static str]| names.iter().copied().find(|known| *known == name);
-        of(MOVES)
-            .map(Self::Move)
-            .or_else(|| of(LIGHTS).map(Self::Light))
+    fn named(name: &str, acts: &ActLibrary) -> Option<Self> {
+        let light = || LIGHTS.iter().copied().find(|known| *known == name);
+        acts.named(name)
+            .map(|act| Self::Act(act.name.clone()))
+            .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
     }
 
-    fn name(self) -> &'static str {
+    fn name(&self) -> &str {
         match self {
-            Self::Move(name) | Self::Light(name) => name,
+            Self::Act(name) => name,
+            Self::Light(name) => name,
             Self::Quiet => QUIET,
         }
     }
 
     /// The act as the decision names it; none for a quiet.
-    pub fn act(self) -> Option<crate::Act> {
+    pub fn act(&self) -> Option<crate::Act> {
         match self {
-            Self::Move(name) => Some(crate::Act::new("body", "move", Some(name.to_owned()))),
-            Self::Light(name) => Some(crate::Act::new("light", "light", Some(name.to_owned()))),
+            Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
+            Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
             Self::Quiet => None,
         }
     }
 
     /// The ask of `pai-act`, as the talker's: at the phrase `when` names, or at once. None for a
     /// quiet.
-    pub fn request(self, id: String, cause: &str, when: Option<ActWhen>) -> Option<ActRequest> {
+    pub fn request(&self, id: String, cause: &str, when: Option<ActWhen>) -> Option<ActRequest> {
         let (kind, what) = match self {
-            Self::Move(name) => (ActionKind::Body, name),
-            Self::Light(name) => (ActionKind::Light, name),
+            Self::Act(name) => (ActionKind::Act, name.as_str()),
+            Self::Light(name) => (ActionKind::Light, *name),
             Self::Quiet => return None,
         };
         Some(ActRequest {
@@ -101,6 +103,8 @@ pub enum Bit {
 /// `(…)` stays: people speak in asides.
 #[derive(Debug, Default)]
 pub struct Marks {
+    /// The acts a mark may name.
+    acts: Arc<ActLibrary>,
     /// A `<`, `*` or `[` and what came after it, not yet closed.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
@@ -116,6 +120,13 @@ pub struct Marks {
 }
 
 impl Marks {
+    pub fn of(acts: Arc<ActLibrary>) -> Self {
+        Self {
+            acts,
+            ..Self::default()
+        }
+    }
+
     /// The words and marks `piece` completed, in order.
     pub fn push(&mut self, piece: &str) -> Vec<Bit> {
         let mut out = Vec::new();
@@ -233,7 +244,7 @@ impl Marks {
             self.thinking = THINK
                 .iter()
                 .any(|(name, _)| inside.eq_ignore_ascii_case(name));
-            out.extend(Marked::named(&inside).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
             return;
         }
         if opener == '*' {
@@ -255,7 +266,7 @@ impl Marks {
             self.maybe = capital(&inside).then_some(inside);
         } else {
             // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
-            out.extend(Marked::named(&inside).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
         }
         self.marked = true;
     }
@@ -305,8 +316,8 @@ fn written(bits: Vec<Bit>) -> String {
 }
 
 /// A whole text's clean words, and each mark with how many characters of them come before it.
-pub fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
-    let mut marks = Marks::default();
+pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)>) {
+    let mut marks = Marks::of(acts.clone());
     let mut bits = marks.push(text);
     bits.extend(marks.finish());
     let (mut words, mut found) = (String::new(), Vec::new());
@@ -348,7 +359,12 @@ When someone tells you something big, say how it makes you feel first, in your o
 /// its model writes its own calls in angle ones, so taught `<nod>` it also wrote a function's call
 /// as text (`<move name="happy_wiggle">Like this!</move>`), which did nothing. "Do a happy
 /// wiggle" worked 0 times in 8, and 8 with square ones; all asks, 220 in 232, and 231 (24 Dec).
-pub fn note() -> String {
+/// The names are the library's, each with its line, and stand here alone: the `act` function points
+/// to them. With no library yet, nothing is said of marks.
+pub fn note(acts: &ActLibrary) -> String {
+    let Some(acts) = crate::library::told(acts) else {
+        return String::new();
+    };
     format!(
         "\n\nYour body and your light speak with you. Where a person's body would move with a \
 phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
@@ -357,9 +373,8 @@ answer, one or two is plenty. A story, or anything long, you tell with your whol
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. \"[look_left] Far down the road came a little cart.\" \"[peek] She opened the door, just a crack.\" \
 \"[shock] Bang! The lid flew off.\" \"[dim] And then it was very, very quiet.\" What you say your body or your light does, its mark does: \
-\"[dim] I'll turn my light down for you.\" The names are never heard. The moves: {}. The \
-lights: {}.\n{MOMENTS}",
-        crate::acts::offered().join(", "),
+\"[dim] I'll turn my light down for you.\" The names are never heard. The \
+lights: {}. Your acts, by name, and what each shows:\n{acts}\n\n{MOMENTS}",
         LIGHTS.join(", ")
     )
 }
@@ -367,9 +382,18 @@ lights: {}.\n{MOMENTS}",
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::todays;
+
+    fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
+        super::split(text, &todays())
+    }
+
+    fn note() -> String {
+        super::note(&todays())
+    }
 
     fn all(pieces: &[&str]) -> Vec<Bit> {
-        let mut marks = Marks::default();
+        let mut marks = Marks::of(todays());
         let mut out: Vec<Bit> = Vec::new();
         let bits: Vec<Bit> = pieces.iter().flat_map(|piece| marks.push(piece)).collect();
         for bit in bits.into_iter().chain(marks.finish()) {
@@ -403,9 +427,9 @@ mod tests {
     fn a_mark_comes_out_of_the_words_however_the_text_is_cut() {
         let whole = "<nod> Yeah, I saw that. <happy_wiggle> So good!";
         let want = [
-            Bit::Mark(Marked::Move("nod")),
+            Bit::Mark(Marked::Act("nod".into())),
             Bit::Text("Yeah, I saw that. ".into()),
-            Bit::Mark(Marked::Move("happy_wiggle")),
+            Bit::Mark(Marked::Act("happy_wiggle".into())),
             Bit::Text("So good!".into()),
         ];
         assert_eq!(all(&[whole]), want);
@@ -418,12 +442,12 @@ mod tests {
     #[test]
     fn a_mark_reads_the_same_in_square_and_angle_brackets() {
         for text in ["[nod] Yeah. [warm] Hi!", "<nod> Yeah. <warm> Hi!"] {
-            let marks = vec![(Marked::Move("nod"), 0), (Marked::Light("warm"), 6)];
+            let marks = vec![(Marked::Act("nod".into()), 0), (Marked::Light("warm"), 6)];
             assert_eq!(split(text), ("Yeah. Hi!".into(), marks), "{text}");
         }
         assert_eq!(split("[quiet]"), (String::new(), vec![(Marked::Quiet, 0)]));
         assert_eq!(split("[thoughtful tilt] Hm."), ("Hm.".into(), Vec::new()));
-        assert_eq!(Marks::default().cleaned("[nod] Yeah."), "<nod> Yeah.");
+        assert_eq!(Marks::of(todays()).cleaned("[nod] Yeah."), "<nod> Yeah.");
     }
 
     #[test]
@@ -500,6 +524,27 @@ mod tests {
         }
     }
 
+    /// A file added on the lamp works as a mark at once, and a name it hasn't is none (0.197).
+    #[test]
+    fn a_mark_names_any_act_the_lamp_has_now() {
+        let acts = crate::library::of(&[("dance_529", "Dances."), ("kf_07", "A moth.")]);
+        let marked = |text| super::split(text, &acts).1;
+        assert_eq!(
+            marked("[dance_529] One, two!"),
+            [(Marked::Act("dance_529".into()), 0)]
+        );
+        assert_eq!(marked("[nod] Yeah."), []);
+        let request = marked("[kf_07] Bzz.")[0].0.request("a".into(), "l", None);
+        let action = request.unwrap().action;
+        assert_eq!((action.kind, &*action.what), (ActionKind::Act, "kf_07"));
+        let told = super::note(&acts);
+        assert!(
+            told.contains("\ndance_529: Dances.\nkf_07: A moth.\n"),
+            "{told}"
+        );
+        assert_eq!(super::note(&ActLibrary::default()), "");
+    }
+
     /// Letters are counted, not bytes, and the marks after the last word stand at its end.
     #[test]
     fn where_a_mark_stands_is_counted_in_characters() {
@@ -507,7 +552,7 @@ mod tests {
         assert_eq!(words, "Chào bạn! Oh.");
         assert_eq!(
             marks,
-            [(Marked::Light("warm"), 10), (Marked::Move("shy"), 13)]
+            [(Marked::Light("warm"), 10), (Marked::Act("shy".into()), 13)]
         );
         assert_eq!(split("<quiet>"), (String::new(), vec![(Marked::Quiet, 0)]));
     }

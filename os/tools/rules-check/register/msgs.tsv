@@ -1,3 +1,4 @@
+msgs/act_library.rs ActLibrary::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -15,7 +16,6 @@ msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone play
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
-msgs/act_library.rs ActLibrary::EVERY	plumbing	how often the topic is said
 msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
 msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too

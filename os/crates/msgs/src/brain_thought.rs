@@ -83,6 +83,9 @@ impl StepAnswers {
 pub enum ActionKind {
     /// A move of the head: `body/move`. `what` is the move's name.
     Body,
+    /// An act of the library (0.197), by its name in [`crate::ActLibrary`]: `pai-act` itself
+    /// plays it, with its body, its light and its voice.
+    Act,
     /// A light: `light/request`. `what` is what the light shows.
     Light,
     /// A skill's run: `skills/run`. `what` is the skill's name.
@@ -724,8 +727,11 @@ impl ActRequest {
         if let Some(when) = &self.when {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
-                return invalid("only a move or a light goes with a phrase".into());
+            if !matches!(
+                self.action.kind,
+                ActionKind::Act | ActionKind::Body | ActionKind::Light
+            ) {
+                return invalid("only an act, a move or a light goes with a phrase".into());
             }
         }
         if let Some(drawn) = &self.drawn {

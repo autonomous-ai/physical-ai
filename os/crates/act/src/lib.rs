@@ -192,6 +192,7 @@ impl Ended {
                 let word = turns::body_word(what);
                 (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
             }
+            ActionKind::Act => (Actor::Body, named(RobotOutcome::MOVE, Some(what))),
             ActionKind::Light => (Actor::Light, "light".to_owned()),
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),

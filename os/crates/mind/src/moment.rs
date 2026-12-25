@@ -191,7 +191,7 @@ impl Talk {
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
 /// the light it had in mind, written as the marks the talker would use. What isn't one word, or no
 /// mark takes, is left out.
-pub fn with_it(args: &BTreeMap<String, Value>) -> String {
+pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>) -> String {
     use pai_msgs::MindTalk;
     let word = |value: &Value| {
         let word = value.as_str()?.trim();
@@ -207,9 +207,9 @@ pub fn with_it(args: &BTreeMap<String, Value>) -> String {
         .into_iter()
         .flatten()
         .chain(args.get(MindTalk::LIGHT))
-        .filter_map(word)
-        .map(|name| format!("[{name}]"))
-        .filter(|mark| !marks::split(mark).1.is_empty())
+        .filter_map(Value::as_str)
+        .map(|name| format!("[{}]", name.trim()))
+        .filter(|mark| matches!(&marks::split(mark, acts), (words, found) if words.is_empty() && found.len() == 1))
         .collect();
     if !named.is_empty() {
         text.push_str(&format!(
@@ -268,7 +268,7 @@ impl Mind {
         Talk {
             id: talk.id.clone(),
             what: talk.what.clone(),
-            with: with_it(&talk.args),
+            with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
@@ -527,7 +527,12 @@ impl Mind {
         let mut telling = self.telling(&id, cause, false);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
-        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        let mut system = prompt(
+            &self.senses.acts(),
+            world.as_ref(),
+            time.as_deref(),
+            &recalled,
+        );
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own, None, world.as_ref()));
         system.push_str(&self.saying_note(&own));
@@ -658,7 +663,12 @@ impl Mind {
         let mut telling = self.telling(&id, cause, false);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
-        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        let mut system = prompt(
+            &self.senses.acts(),
+            world.as_ref(),
+            time.as_deref(),
+            &recalled,
+        );
         system.push_str(&crate::learned_note(&learned));
         let told = match &talk.answers {
             Some(answers) => self.line_told(&answers.line).await,
@@ -756,7 +766,8 @@ impl Mind {
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
-        let mut directions = marks::Marks::default();
+        let library = self.senses.acts();
+        let mut directions = marks::Marks::of(library.clone());
         let first =
             tokio::time::timeout(deadline.saturating_duration_since(Instant::now()), async {
                 loop {
@@ -766,7 +777,7 @@ impl Mind {
                             while let Some(clause) = ready.next() {
                                 first.push_str(&clause);
                                 first.push(' ');
-                                if !marks::split(&first).0.is_empty() {
+                                if !marks::split(&first, &library).0.is_empty() {
                                     return Ok((first, ready.collect(), false));
                                 }
                             }
@@ -778,7 +789,7 @@ impl Mind {
                                 first.push(' ');
                             }
                             first.push_str(&clauses.finish().unwrap_or_default());
-                            let (words, marked) = marks::split(&first);
+                            let (words, marked) = marks::split(&first, &library);
                             return if words.is_empty() && marked.is_empty() {
                                 Err(quiet::MODEL)
                             } else {
@@ -840,7 +851,7 @@ impl Mind {
             return (self.quiet(reply, again, decision).await, false);
         }
         let mut acts = Vec::new();
-        let (words, marked) = marks::split(&first);
+        let (words, marked) = marks::split(&first, &library);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -900,7 +911,7 @@ impl Mind {
         if !ended {
             whole = rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await;
         }
-        let (words, marked) = marks::split(&rest.join(" "));
+        let (words, marked) = marks::split(&rest.join(" "), &library);
         if current() {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
