@@ -1172,6 +1172,20 @@ impl Turns {
         Some(Taken::Renewed(None))
     }
 
+    /// The body refused the last move sent for another ask's, which it names (`by_ask`): that one still
+    /// has the head there, played or waiting for the lamp to stand up, so it is what the next move
+    /// takes the place of.
+    pub fn refused(&mut self, end: &RobotOutcome) {
+        let last = self.sent.as_ref() == Some(&end.ask);
+        let there = end
+            .by_ask
+            .as_ref()
+            .filter(|there| self.seen.contains(there));
+        if last && end.who == Actor::Body && end.outcome == Went::Dropped && there.is_some() {
+            self.sent = there.cloned();
+        }
+    }
+
     /// An act ended (`robot/outcome` names its id, and how it went), at
     /// `now_us`: its device is free. A move that didn't end done (cut,
     /// dropped, failed) ends its step's plan, so what waited after it is
@@ -2873,6 +2887,61 @@ mod tests {
         assert_eq!(turns.outcome("s3-0", &Went::Did, &open(), later), None);
         let beside = turns.request(&own("s4-0"), &playing("run-7-0"), &unjudged, later);
         assert_eq!(instead(&beside), None);
+    }
+
+    /// Somebody arrives, the lamp stands up to look at them, and they call it and ask for a dance before
+    /// it stands. The body refuses the turn to the caller for the look that waits, and names it: the
+    /// dance takes that look's place. Naming none, it was refused too (`playing`), and nobody danced.
+    #[test]
+    fn what_a_refused_move_stood_behind_still_has_the_head() {
+        let look = |id: &str, why: &str| {
+            let mut look = req(id, "attention", "attention", "body", "look");
+            look.action.args.insert("why".into(), json!(why));
+            look
+        };
+        let end = |ask: &str, outcome: &str, by_ask: Option<&str>| -> RobotOutcome {
+            serde_json::from_value(json!({
+                "ask": ask, "cause": "attention", "who": "body", "what": "move.look_at_face",
+                "outcome": outcome, "why": (outcome != "did").then_some("outranked"),
+                "by": by_ask.map(|_| "pai-act"), "by_ask": by_ask, "at_us": 3, "took_ms": 1,
+            }))
+            .unwrap()
+        };
+        let instead = |refused: &RobotOutcome, over: Option<&str>| {
+            let mut turns = Turns::new();
+            // The first one's turn is over here by the time they call.
+            let called = 1 + MOVE_HOLDS_US;
+            for (look, at) in [
+                (look("look-1", "arrived"), 1),
+                (look("look-2", "called"), called),
+            ] {
+                let taken = turns.request(&look, &open(), &unjudged, at);
+                assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+            }
+            turns.refused(refused);
+            turns.outcome(&refused.ask, &refused.outcome, &open(), called);
+            if let Some(over) = over {
+                turns.outcome(over, &Went::Did, &open(), called);
+            }
+            let mut dance = req("a1", "line-1", "talk", "body", "happy_wiggle");
+            dance.asked_by = Some("line-1".into());
+            match turns.request(&dance, &open(), &unjudged, called) {
+                Taken::Given(Ask::Move { instead, .. }) => instead,
+                other => panic!("{other:?}"),
+            }
+        };
+        let refused = end("look-2", "dropped", Some("look-1"));
+        assert_eq!(instead(&refused, None), Some(Some("look-1".into())));
+        // That look is over by then: nothing has the head.
+        assert_eq!(instead(&refused, Some("look-1")), Some(None));
+        // Refused for nobody's move, one not asked here, or done: none is named.
+        for other in [
+            end("look-2", "dropped", None),
+            end("look-2", "dropped", Some("run-7-0")),
+            end("look-2", "did", None),
+        ] {
+            assert_eq!(instead(&other, None), Some(None), "{other:?}");
+        }
     }
 
     /// While the voice answers a person, the lamp's own remark is let go and an answer the stream asks
