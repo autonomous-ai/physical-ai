@@ -433,7 +433,13 @@ KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_rest
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    if kind == "new-lamp" and 201 <= int(seed) <= 240:
+        import runpy
+        driver = runpy.run_path(os.path.join(os.path.dirname(__file__), "../setup-plays/face-scenes.py"))
+        events, turns, cases = driver["scenario"](int(seed))
+        yesterday = []
+    else:
+        events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

@@ -5115,6 +5115,41 @@ def scene_made_new_lamp(messages, report, args, requests):
     cases = the_cases(report, args)
     if not cases:
         return
+    if "group" in cases[0]:
+        case = cases[0]
+        name, group = case["name"], case["group"]
+        probes = case.get("probes", [])
+        visible = [p for p in probes if p.startswith("visible ")]
+        arrivals = [i for i, p in enumerate(probes) if p == "visible 1"]
+        if visible[-3:] != ["visible 1", "visible 0", "visible 1"]:
+            wrong.append("no verified return")
+        if not arrivals or not any(name in p for p in probes[arrivals[-1]:]):
+            wrong.append("wrong or absent name on return")
+        if group == "pair" and "visible 2" not in visible:
+            wrong.append("no second person")
+        if group == "later" and (len(arrivals) < 3 or any(name in p for p in probes[:arrivals[1]])):
+            wrong.append("skip did not leave the face unknown")
+        replies = [m.payload["text"] for m in said]
+        for expected in case["expected"]:
+            if sum(expected.lower() in reply.lower() for reply in replies) != 1:
+                wrong.append("expected one " + expected)
+        tool = []
+        for r in requests or []:
+            chat = r.get("body", r).get("messages") or []
+            if chat and chat[-1].get("role") == "tool":
+                tool.extend(texts(r, newest=True))
+        reason = {"far": "too_far", "pair": "two_faces"}.get(group)
+        if reason and (not tool or reason not in tool[0]):
+            wrong.append("expected " + reason + " first")
+        if not tool or name.lower() not in tool[-1]:
+            wrong.append("no named tool success")
+        if not met or not met[-1].payload.get("called_ms"):
+            wrong.append("no first talk")
+        print("Tools:", tool)
+        print("Replies:", replies)
+        print("Visible:", visible, "face_ms:", bool(met and met[-1].payload.get("face_ms")))
+        one_case(report, group + " | " + name, wrong, "asked by name and matched again after leaving")
+        return
     asked, found = cases[0]["lines"], []
     for line in asked:
         words = line["words"].lower()
