@@ -134,6 +134,7 @@ it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/pai-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
+acts added on the lamp `/var/lib/pai-acts`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
 `/var/lib/pai/voice/sessions`, each reminder's clip,
 its words as sound, in
