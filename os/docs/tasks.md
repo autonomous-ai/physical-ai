@@ -52,6 +52,11 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
+**With nothing to do it sleeps** (#12964). The bus's thread waits on its topics and services, the
+sockets' thread on its sockets, and the four client threads on their queue: an ask wakes them. While
+an ask or a piece of work is in hand, what comes of it is looked at every 10 ms (`TICK`), as it
+comes through the store.
+
 **A skill on the robot starts at once** (contract 0.188): the same goal with
 `{skill, words, cause?, claim?, line_us?, person?}`, no offer and no guard, for
 the lamp's own agent. `words` is what the person said and what the work needs to

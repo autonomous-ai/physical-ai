@@ -6888,13 +6888,16 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 .name(format!("tasks-client-{number}"))
                 .spawn(move || {
                     while !stopped.load(Ordering::Acquire) {
-                        if let Some((client, accepted, route, call)) =
-                            incoming.lock().ok().and_then(|r| r.try_recv().ok())
-                        {
-                            serve_client(client, accepted, route, &writer, call);
-                        } else {
-                            thread::sleep(Duration::from_millis(5));
+                        // One worker waits for the next client, the others for their turn to.
+                        // The main loop lets go of its end as it stops, which ends the wait.
+                        let next = incoming.lock().ok().and_then(|next| next.recv().ok());
+                        let Some((client, accepted, route, call)) = next else {
+                            break;
+                        };
+                        if stopped.load(Ordering::Acquire) {
+                            break;
                         }
+                        serve_client(client, accepted, route, &writer, call);
                     }
                 })?,
         );
@@ -6910,10 +6913,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
         thread::Builder::new()
             .name("tasks-bus".into())
             .spawn(move || -> io::Result<()> {
+                let idle = bus.looks_every();
                 let mut bridge = bus_tasks::Bridge::bind(&bus, app_enabled, watch, port)?;
                 while !stopped.load(Ordering::Acquire) {
                     bridge.tick(&sender, &report);
-                    thread::sleep(TICK);
+                    bridge.wait(TICK, idle);
                 }
                 Ok(())
             })?
@@ -6976,9 +6980,34 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 }
             }
         }
-        if let Ok(locked) = current.try_lock() {
-            let report = locked.clone();
-            drop(locked);
+        // The report is written anew many times a second, and mostly says what it said: it is
+        // copied only when something in it is to be told.
+        let well = |report: &Report| {
+            report.updated.elapsed() <= STALE_AFTER && !owner.is_finished() && !cli.is_finished()
+        };
+        let news = current.try_lock().ok().and_then(|report| {
+            let status = status_out.is_some()
+                && (report.status.as_ref()).is_some_and(|(number, _)| *number > status_published);
+            let sign_in = sign_in_out.is_some() && sign_in_said.as_ref() != Some(&report.sign_in);
+            let due = last_publish.is_none_or(|last| last.elapsed() >= config.report_every)
+                || last_ready != Some(well(&report));
+            (status || sign_in || due).then(|| report.clone())
+        });
+        if let Some(out) = engines_out.as_mut()
+            && engines_looked.is_none_or(|at| at.elapsed() >= ENGINES_LOOK_EVERY)
+        {
+            engines_looked = Some(Instant::now());
+            let now = crate::direct::engines_now();
+            let before = errors;
+            if engines_said.as_ref() != Some(&now) {
+                publish(out, &now, &mut errors);
+                // Kept only once published: a failed one is tried again.
+                if errors == before {
+                    engines_said = Some(now);
+                }
+            }
+        }
+        if let Some(report) = news {
             if let (Some(out), Some((number, status))) = (status_out.as_mut(), &report.status)
                 && *number > status_published
             {
@@ -6991,23 +7020,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 publish(out, &report.sign_in, &mut errors);
                 sign_in_said = Some(report.sign_in.clone());
             }
-            if let Some(out) = engines_out.as_mut()
-                && engines_looked.is_none_or(|at| at.elapsed() >= ENGINES_LOOK_EVERY)
-            {
-                engines_looked = Some(Instant::now());
-                let now = crate::direct::engines_now();
-                let before = errors;
-                if engines_said.as_ref() != Some(&now) {
-                    publish(out, &now, &mut errors);
-                    // Kept only once published: a failed one is tried again.
-                    if errors == before {
-                        engines_said = Some(now);
-                    }
-                }
-            }
-            let ready = report.updated.elapsed() <= STALE_AFTER
-                && !owner.is_finished()
-                && !cli.is_finished();
+            let ready = well(&report);
             if last_publish.is_none_or(|last| last.elapsed() >= config.report_every)
                 || last_ready != Some(ready)
             {
@@ -7157,7 +7170,17 @@ fn serve_with_port<C: Clock, A: Adapter>(
         if failure.is_some() {
             break;
         }
-        thread::sleep(Duration::from_millis(5));
+        // A client ends the wait; the report is looked at each tick.
+        let mut fds: Vec<PollFd<'_>> = [Some(&public), Some(&trusted)]
+            .into_iter()
+            .chain([app.as_ref().map(|(listener, _)| listener)])
+            .flatten()
+            .map(|listener| PollFd::new(listener, PollFlags::IN))
+            .collect();
+        let most = Timespec::try_from(TICK).map_err(|_| io::ErrorKind::InvalidInput)?;
+        if poll(&mut fds, Some(&most)).is_err() {
+            thread::sleep(TICK);
+        }
     }
     stop.store(true, Ordering::Release);
     drop(clients_tx);

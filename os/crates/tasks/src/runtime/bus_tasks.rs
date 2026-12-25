@@ -13,7 +13,7 @@ use pai_bus::{
 };
 use pai_ipc::start_asks::{Starts, Weighed};
 use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, os::fd::AsFd};
 
 #[path = "bus_yes.rs"]
 mod yes;
@@ -626,6 +626,33 @@ impl Bridge {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Waits until one of the topics or services [`Self::tick`] reads has something for it. What
+    /// is in hand is answered through the store's channels and its report, which are in no socket,
+    /// so it is looked at each `tick`; with nothing in hand, the wait is as long as a reader may
+    /// leave its sockets alone (`idle`, [`Bus::looks_every`]).
+    pub(super) fn wait(&self, tick: Duration, idle: Duration) {
+        let ears = || (self.starts.iter().flat_map(|starts| starts.ears())).chain(self.yeses.ear());
+        // One read ahead is in no socket.
+        if ears().any(|ear| ear.holds()) {
+            return;
+        }
+        let in_hand =
+            !(self.calls.is_empty() && self.confirmations.is_empty() && self.active.is_empty());
+        let most = if in_hand { tick } else { idle };
+        let mut fds: Vec<PollFd<'_>> = (self.services.iter())
+            .map(|ep| ep.server.as_fd())
+            .chain([self.run.goal_fd(), self.run.cancel_fd()])
+            .chain(ears().map(AsFd::as_fd))
+            .map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
+            .collect();
+        let slept = Timespec::try_from(most)
+            .map_err(io::Error::other)
+            .and_then(|most| Ok(poll(&mut fds, Some(&most))?));
+        if slept.is_err() {
+            thread::sleep(tick);
+        }
     }
 
     pub(super) fn tick(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>) {

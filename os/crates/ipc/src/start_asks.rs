@@ -144,6 +144,18 @@ impl Starts {
         })
     }
 
+    /// What [`Self::look`] reads: a loop that waits on these misses no ask, and none of what one is
+    /// weighed by.
+    pub fn ears(&self) -> [&Subscriber; 5] {
+        [
+            &self.asks,
+            &self.verdicts,
+            &self.senses,
+            &self.hold,
+            &self.world,
+        ]
+    }
+
     /// Everything that came since the last look: the asks that can be told whose they are.
     pub fn look(&mut self, now_us: u64) -> Vec<Weighed> {
         while let Ok(Some(message)) = self.asks.recv(Duration::ZERO) {

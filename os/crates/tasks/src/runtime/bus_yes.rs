@@ -123,6 +123,11 @@ impl Yeses {
         }
     }
 
+    /// What [`Self::read`] reads.
+    pub(super) fn ear(&self) -> Option<&Subscriber> {
+        self.verdicts.as_ref()
+    }
+
     /// The verdicts since the last look: each line called for the lamp, and when it began, the
     /// verdict's own wait (`waited_ms`, from the line's start) before it was read.
     pub(super) fn read(&mut self) {

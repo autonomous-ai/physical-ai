@@ -337,6 +337,43 @@ fn each_run_ask_ends_with_one_outcome() {
     }
 }
 
+/// With nothing in hand the bridge sleeps until it is asked something, and an ask ends the sleep.
+/// With an ask in hand, whose answer comes on no socket, it looks each tick.
+#[test]
+fn an_idle_bridge_sleeps_until_it_is_asked() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let (mut bridge, current) = fixture(&bus);
+    let (owner, rx) = mpsc::sync_channel(1);
+    let (tick, idle) = (Duration::from_millis(1), Duration::from_millis(300));
+    bridge.tick(&owner, &current);
+    let slept = Instant::now();
+    bridge.wait(tick, idle);
+    assert!(
+        slept.elapsed() >= idle,
+        "nobody asked: {:?}",
+        slept.elapsed()
+    );
+
+    let ask = json!({"op":"confirm","id":3,"guard":{"store_id":"store","revision":1,"request_id":"confirm"},"prepared_digest":"digest","session_id":"private-session"});
+    let client = thread::spawn(move || {
+        let mut run =
+            action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "voice").unwrap();
+        run.goal("confirm", &ask, WAIT).unwrap()
+    });
+    // Far longer than the caller waits: only the ask itself can end it in time.
+    bridge.wait(tick, WAIT * 10);
+    bridge.tick(&owner, &current);
+    let work = rx.try_recv().expect("the ask that ended the sleep");
+    bridge.wait(tick, WAIT * 10);
+    work.response.send(Ok(json!({"ok":true,"id":3}))).unwrap();
+    while !client.is_finished() {
+        bridge.tick(&owner, &current);
+        bridge.wait(tick, WAIT * 10);
+    }
+    client.join().unwrap().expect("taken");
+}
+
 /// The action layer's confirm starts work only for a person's line: naming none, the goal is refused
 /// and the owner is never asked; naming the line that asked for the work, it is confirmed and runs.
 #[test]
