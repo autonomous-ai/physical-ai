@@ -49,7 +49,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/library` | – | `pai-mind`, `pai-voice` |
-| `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-skills`, `pai-thought` |
+| `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `act/progress` | event | `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |
