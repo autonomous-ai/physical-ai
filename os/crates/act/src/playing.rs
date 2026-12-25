@@ -585,7 +585,11 @@ mod tests {
             .subscribe_typed(ActLibrary::TOPIC, "test", ActLibrary::TYPE)
             .unwrap();
         while later.recv(Duration::ZERO).unwrap().is_some() {}
-        lamp.turn_at(pai_ipc::monotonic_us() + 1_000_000);
-        assert!(later.recv(Duration::from_millis(50)).unwrap().is_some());
+        // In real time: the bus finds a new reader by its own clock, not by the turn's.
+        let from = Instant::now();
+        while later.recv(Duration::ZERO).unwrap().is_none() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never told again");
+            lamp.turn();
+        }
     }
 }
