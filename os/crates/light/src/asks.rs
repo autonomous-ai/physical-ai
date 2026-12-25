@@ -380,6 +380,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::Went;
 
     const S: u64 = 1_000_000;
 
