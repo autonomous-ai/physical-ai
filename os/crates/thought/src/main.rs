@@ -679,6 +679,8 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let mut forgets_one = pai_thought::day::forgets_one(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
+    // The newest forget it has let go for, for the day's record: it holds nothing from before now.
+    let mut knows_us = pai_mind::clock::now_us();
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -899,9 +901,10 @@ fn run(args: Args) -> Result<(), String> {
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
             // it all goes (the PM's yes, #12831, 24 Dec 14:47).
-            let one_forgotten = !take(&mut forgets_one).is_empty();
-            let all_forgotten = !take(&mut forgets).is_empty();
-            if one_forgotten || all_forgotten {
+            let (one, all) = (take(&mut forgets_one), take(&mut forgets));
+            let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
+            if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
+                knows_us = knows_us.max(told_us);
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -1046,6 +1049,7 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
                 if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {

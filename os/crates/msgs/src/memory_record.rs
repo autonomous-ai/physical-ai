@@ -29,6 +29,11 @@ pub struct Row {
     /// When the thing the row is about began, on the host's own clock (`pai_ipc::monotonic_us`, on a
     /// scene too): words begun before a forget aren't kept after it.
     pub began_us: u64,
+    /// The newest forget that all it was told from knows of, by the time on memory's own message
+    /// (`world/state`'s `happened.forgot_us`): its words are kept only when that is memory's newest. Absent
+    /// on a row of no such facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
     /// Why the sender left its words out, when it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<Withheld>,

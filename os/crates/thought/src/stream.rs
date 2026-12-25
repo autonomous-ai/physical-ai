@@ -137,6 +137,9 @@ pub struct View {
     pub picture: String,
     /// How long things have been as they are, from the same `world/state`.
     pub now: Now,
+    /// The newest forget this program had let go for when it took this view, or when it began to hear
+    /// of them ([`pai_msgs::memory_record::Row::forgot_us`]).
+    pub knows_us: u64,
     /// The work there is, from `tasks/progress`; none while nobody says. Of it only a skill's name
     /// is told, and its own words of what it asked for itself: a person's stay on the lamp.
     pub works: Option<pai_msgs::TasksProgress>,
@@ -212,6 +215,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
+        knows_us: 0,
         works: None,
         voice: None,
         time: String::new(),
@@ -836,6 +840,8 @@ struct Running {
     early_line: Option<String>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
+    /// The newest forget that all it was told from knows of.
+    forgot_us: u64,
     /// Its rows in the day's record, if one is kept.
     about: Option<About>,
     call: Call,
@@ -1841,8 +1847,14 @@ impl Stream {
             Cause::Clock => None,
         };
         self.free_words(view.kept_since_us);
+        // The world lets go of what was forgotten a moment after memory does, and says when it has.
+        let world_knows =
+            (!view.world.is_null()).then(|| view.world["happened"]["forgot_us"].as_u64());
+        let forgot_us =
+            (view.knows_us).min(world_knows.map_or(u64::MAX, Option::unwrap_or_default));
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&step_id(&self.run, id));
+            about.knows(forgot_us);
             if let Some(why) = self.withheld {
                 about.withhold(why);
             }
@@ -1880,6 +1892,7 @@ impl Stream {
             newest: seen_at_us.zip(urls.pop()),
             early_line,
             withheld: self.withheld,
+            forgot_us,
             about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
         });
@@ -2210,6 +2223,7 @@ impl Stream {
                                     }
                                 }),
                                 withheld: running.withheld,
+                                forgot_us: Some(running.forgot_us),
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,
@@ -2425,6 +2439,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         action,
         when: None,
         asked_by,
+        forgot_us: step.forgot_us,
         drawn: None,
         work: None,
         piece: None,

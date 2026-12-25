@@ -119,6 +119,7 @@ pub(crate) fn ask(
             args,
         },
         when: None,
+        forgot_us: None,
         drawn: None,
         piece: None,
         said_us: None,

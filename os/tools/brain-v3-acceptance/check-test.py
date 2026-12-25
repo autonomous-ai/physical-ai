@@ -2917,7 +2917,10 @@ def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
         return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": text} for text in said]}}
-    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record="a row\n"):
+    def rows(words="a moment", talk="words", stream="words"):
+        said = lambda id, how: {"id": id, "what": "asked", "at_us": int(46.5 * S), how: words}
+        return "".join(json.dumps(row) + "\n" for row in (said("d-1", talk), said("s-r1-7", stream)))
+    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record=rows()):
         r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, the picnic is on Friday"})
         r.add(28.0, "voice/heard", {"text": line})
         if told:
@@ -2933,7 +2936,9 @@ def forget_test():
     expect("seam-forget: both models and the record let go, passes", run(), 0, "PASS record-lets-go")
     expect("seam-forget: the talker still told of it fails", run(talk_after=("You: The picnic is gone.", after)), 1, "FAIL talker-lets-go")
     expect("seam-forget: the stream still told of it fails", run(stream_after=("you said: the picnic is gone",)), 1, "FAIL stream-lets-go")
-    expect("seam-forget: the record still has it fails", run(record='{"text": "a picnic"}\n'), 1, "FAIL record-lets-go")
+    expect("seam-forget: the record still has it fails", run(record=rows("a picnic")), 1, "FAIL record-lets-go")
+    expect("seam-forget: no words of the talk kept any more fails", run(record=rows(talk="withheld")), 1, "FAIL record-has-talker")
+    expect("seam-forget: no words of the thinking kept any more fails", run(record=rows(stream="withheld")), 1, "FAIL record-has-stream")
     expect("seam-forget: no record fails", run(record=None), 1, "FAIL record-there")
     expect("seam-forget: never told as forgotten fails", run(told=False), 1, "FAIL forgot-told")
     expect("seam-forget: nobody knew of it, no case", run(knew=("a moment",)), 1, "FAIL case-talker-knew")

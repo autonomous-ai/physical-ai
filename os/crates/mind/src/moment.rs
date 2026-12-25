@@ -180,6 +180,8 @@ pub struct Talk {
     pub with: String,
     /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
     pub task: Option<String>,
+    /// The newest forget that step knew of (contract 0.238).
+    pub forgot_us: Option<u64>,
     /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
     pub chosen_us: Option<u64>,
 }
@@ -319,6 +321,7 @@ impl Mind {
             what: talk.what.clone(),
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
+            forgot_us: talk.forgot_us,
             chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
@@ -566,6 +569,7 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
+        let knows_us = self.senses.knows_us();
         let (world, time, own, briefed, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
@@ -575,7 +579,7 @@ impl Mind {
             self.learned()
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
-        let mut telling = self.telling(&id, cause, false);
+        let mut telling = self.telling(&id, cause, false, knows_us);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(
@@ -698,6 +702,7 @@ impl Mind {
                 .await;
         }
         let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
+        let knows_us = self.senses.knows_us();
         let (world, time, own, aware, recalled, learned, offer, had) = tokio::join!(
             self.world(),
             self.time(),
@@ -747,7 +752,11 @@ impl Mind {
             None
         };
         let cause = json!({"cause": cause, "cause_id": cause_id});
-        let mut telling = self.telling(&id, cause, false);
+        let mut telling = self.telling(&id, cause, false, knows_us);
+        // Its words are a step's, which may have been asked before a forget and waited since.
+        if let Some(forgot_us) = talk.forgot_us {
+            telling.knows(forgot_us);
+        }
         if account.is_some() {
             let why = pai_msgs::memory_record::Withheld::SignIn;
             let _ = secret.set(why);
@@ -1103,11 +1112,8 @@ impl Mind {
     ) -> Decision {
         nothing.why.clone_from(&decision.quiet);
         let cause = json!({"cause": decision.cause, "cause_id": decision.cause_id});
-        self.telling(&decision.id, cause, false).ended(
-            &decision,
-            decision.quiet.as_deref().unwrap_or_default(),
-            "",
-        );
+        self.telling(&decision.id, cause, false, self.senses.knows_us())
+            .ended(&decision, decision.quiet.as_deref().unwrap_or_default(), "");
         nothing.say = decision.says.first().cloned();
         reply(nothing);
         self.publish(decision.clone()).await;

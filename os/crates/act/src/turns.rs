@@ -199,6 +199,7 @@ pub enum Ask {
         what: String,
         answers: Option<String>,
         args: Map<String, Value>,
+        forgot_us: Option<u64>,
     },
     /// A talk's first piece, its words written by its asker: the whole talk's
     /// ask. `begins_by_us` is its asker's own, if it has one.
@@ -1812,6 +1813,7 @@ impl Turns {
                 what: what.to_owned(),
                 answers: action.answers.clone(),
                 args: action.args.clone().into_iter().collect(),
+                forgot_us: request.forgot_us,
             }),
             ActionKind::Skill if !what.is_empty() => Some(Ask::Skill {
                 id,

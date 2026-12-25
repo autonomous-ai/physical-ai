@@ -8,7 +8,8 @@
 //!
 //! **A forget takes them all, before the store forgets** ([`DayRecord::forget`]): nothing can tell
 //! which text held it, and a stop in between leaves nothing behind. Words of an answer begun before a
-//! forget aren't kept after it, only its ids and times.
+//! forget aren't kept after it, only its ids and times. Nor are the words of a row told from facts
+//! that didn't know of that forget yet, whenever it began ([`Row::forgot_us`]).
 use pai_msgs::memory_record::{Part, Row, Withheld};
 use serde_json::{Map, Value, json};
 use std::collections::{HashSet, VecDeque};
@@ -67,6 +68,13 @@ impl DayRecord {
     pub fn forget(&self) -> io::Result<()> {
         held(&self.day).forget(pai_ipc::monotonic_us())
     }
+
+    /// That forget is over: told to the lamp's other parts at `told_us`, the time on the message, or
+    /// not at all, when nothing was forgotten. Called before it goes out, so that no part knows of it
+    /// before this does.
+    pub fn told(&self, told_us: Option<u64>) {
+        held(&self.day).told(told_us);
+    }
 }
 
 fn held(day: &Mutex<Day>) -> MutexGuard<'_, Day> {
@@ -108,6 +116,10 @@ struct Day {
     /// When this began, and when something was last forgotten, on the host's clock.
     opened_us: u64,
     forgot_us: u64,
+    /// The time on the last forget's message, and whether one is under way that isn't told yet: a
+    /// part that doesn't know of it still holds what was forgotten.
+    told_us: u64,
+    untold: bool,
     /// A forget whose files haven't all gone.
     owes: bool,
 }
@@ -122,6 +134,8 @@ impl Day {
             old: VecDeque::new(),
             opened_us,
             forgot_us: 0,
+            told_us: 0,
+            untold: false,
             owes: false,
         };
         day.list()?;
@@ -174,7 +188,9 @@ impl Day {
                 Withheld::Forgot => "forgot",
                 Withheld::SignIn => "sign_in",
             })
-        } else if row.began_us <= self.forgot_us {
+        } else if row.began_us <= self.forgot_us
+            || (row.forgot_us).is_some_and(|knows_us| self.untold || knows_us < self.told_us)
+        {
             Some("forgot")
         } else {
             (row.began_us <= self.opened_us).then_some("restart")
@@ -275,8 +291,14 @@ impl Day {
         Ok(())
     }
 
+    fn told(&mut self, told_us: Option<u64>) {
+        self.untold = false;
+        self.told_us = told_us.unwrap_or(0).max(self.told_us);
+    }
+
     fn forget(&mut self, at_us: u64) -> io::Result<()> {
         self.forgot_us = at_us;
+        self.untold = true;
         self.owes = true;
         // Without it the files still go now; only a stop just here would leave them.
         let marked = OpenOptions::new()
@@ -398,6 +420,7 @@ mod tests {
             at_ms,
             at_us: 7,
             began_us,
+            forgot_us: None,
             withheld: None,
             facts: object(json!({"cause_id": "line-7", "what": "nod", "by": "said"})),
             words: object(json!({"messages": ["what time is it"]})),
@@ -481,6 +504,40 @@ mod tests {
         assert_eq!(rows[1]["words"]["messages"][0], "what time is it");
         assert_eq!(rows[1]["withheld"], Value::Null);
         assert_eq!(rows[2]["withheld"], "care");
+    }
+
+    /// What begins after a forget may still be told from what didn't know of it: no words of it are
+    /// kept until all it was told from does, by the time on the forget's own message. A forget that
+    /// came to nothing leaves the last one's time.
+    #[test]
+    fn a_row_told_from_before_a_forget_keeps_no_words_whenever_it_began() {
+        let folder = Folder::new("knows");
+        let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
+        let kept = |day: &mut Day, id: &str, knows_us: Option<u64>| {
+            let mut row = row(id, NOON, 1_000, &[]);
+            row.forgot_us = knows_us;
+            day.add("talker", &row).unwrap();
+            let rows = folder.rows();
+            let last = rows.last().unwrap();
+            assert_eq!(last["id"], id);
+            last["withheld"].is_null()
+        };
+        assert!(kept(&mut day, "none yet", Some(3)));
+        day.forget(20).unwrap();
+        assert!(!kept(&mut day, "not told yet", Some(19)));
+        day.told(Some(25));
+        for (id, knows_us, has) in [
+            ("older", 24, false),
+            ("this", 25, true),
+            ("start", 30, true),
+        ] {
+            assert_eq!(kept(&mut day, id, Some(knows_us)), has, "{id}");
+        }
+        assert!(kept(&mut day, "of no such facts", None));
+        day.forget(40).unwrap();
+        day.told(None);
+        assert!(kept(&mut day, "nothing was forgotten", Some(25)));
+        assert!(!kept(&mut day, "the one before", Some(24)));
     }
 
     /// A forget that couldn't take a file is owed: nothing is written until it has gone, and the
