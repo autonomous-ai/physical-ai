@@ -4293,8 +4293,11 @@ pub fn names_reached(socket: &Path) -> Option<Option<Vec<String>>> {
     Some(listed.map(|people| people.into_iter().map(|(name, _)| name).collect()))
 }
 
-/// [`names_reached`], each name with the memory id the eyes keep it under, where they say one.
-fn people_reached(socket: &Path) -> Option<Option<Vec<(String, Option<String>)>>> {
+/// Somebody the eyes keep: their name, and the memory id it is kept under, where the eyes say one.
+type Kept = (String, Option<String>);
+
+/// [`names_reached`], each name with its id.
+fn people_reached(socket: &Path) -> Option<Option<Vec<Kept>>> {
     let answer = crate::eyes_bus::reached(socket, &serde_json::json!({"list": true}), LIST_WITHIN)?;
     Some(answer.and_then(|answer| {
         answer["people"].as_array().map(|people| {
@@ -4316,7 +4319,7 @@ static OWNER_IDS: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (String, 
 
 /// The new name of `owner`, kept in the onboarding file `file`, when the eyes' `people` no longer have it but keep
 /// their id under another; `None` when they do have it, or nobody has the id.
-fn renamed_owner(file: &Path, owner: &str, people: &[(String, Option<String>)]) -> Option<String> {
+fn renamed_owner(file: &Path, owner: &str, people: &[Kept]) -> Option<String> {
     let mut ids = OWNER_IDS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
