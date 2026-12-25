@@ -32725,13 +32725,19 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
 /// counts at `speed` counts a second in 20 ms steps, and holds it there for 6 s. Every case in which
 /// the body ends the run of its own, so that the whole lamp is let go, is named.
 ///
+/// Only a hand that takes the joint away from its fold, against what the joint's goal is, must never
+/// end the run: weight can't do that. Toward the fold a hand reads as weight does (the laptop team's
+/// HOLD on #12831, 8060900145, and their `a_weight_with_no_hand_takes_no_arm_goal_past_its_window`),
+/// so there the run may end as it does for weight: by `Tracking` with the joint under its goal, or by
+/// `Window` with a goal under the window. Those are counted and named, and allowed (Peter-actor).
+///
 /// Run: `cargo test -p pai-body --lib -- pushes_the` (two tests, both failing until the mend).
 ///
 /// What this hand can't show: it always beats the servo, whatever the torque; its load is a fixed
 /// 200; the joint has no weight or spring; no read is missed. A real push may move the arm less.
 fn pushed_arm_ends_no_run(froms: &[u64]) {
     let ms = Duration::from_millis;
-    let (mut cases, mut let_go) = (0, Vec::new());
+    let (mut cases, mut let_go, mut as_weight) = (0, Vec::new(), 0);
     for speed in [100u64, 300, 1_500] {
         for joint in [1usize, 2] {
             for by in [
@@ -32771,7 +32777,19 @@ fn pushed_arm_ends_no_run(froms: &[u64]) {
                         |_| {},
                     );
                     cases += 1;
-                    if report.stop != Stop::Cancelled {
+                    // Toward the fold (`up.folded` is under the stand on both joints): as weight.
+                    let toward_fold = match report.stop {
+                        Stop::Tracking { goal, position, .. } => position < goal,
+                        Stop::Window {
+                            goal,
+                            window: (low, _),
+                            ..
+                        } => goal < low,
+                        _ => false,
+                    };
+                    if toward_fold {
+                        as_weight += 1;
+                    } else if report.stop != Stop::Cancelled {
                         let off = lamp.servos.iter().all(|servo| servo.torque == 0);
                         let_go.push(format!(
                             "{speed}/s joint {joint} by {by} at {from} ms, torque off {off}: {:?}",
@@ -32782,20 +32800,21 @@ fn pushed_arm_ends_no_run(froms: &[u64]) {
             }
         }
     }
+    eprintln!("{as_weight} of {cases} pushes toward the fold ended the run as weight does");
     assert!(
         let_go.is_empty(),
-        "{} of {cases} pushes ended the run:\n{}",
+        "{} of {cases} pushes ended the run away from the fold ({as_weight} toward it, as weight):\n{}",
         let_go.len(),
         let_go.join("\n")
     );
 }
 
 #[test]
-fn a_hand_that_pushes_the_arm_as_it_rises_never_ends_the_run() {
+fn a_hand_that_pushes_the_arm_as_it_rises_away_from_its_fold_never_ends_the_run() {
     pushed_arm_ends_no_run(&[1_000, 2_000, 3_000, 4_000]);
 }
 
 #[test]
-fn a_hand_that_pushes_the_standing_arm_never_ends_the_run() {
+fn a_hand_that_pushes_the_standing_arm_away_from_its_fold_never_ends_the_run() {
     pushed_arm_ends_no_run(&[10_000, 14_000]);
 }
