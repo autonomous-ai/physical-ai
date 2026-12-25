@@ -3777,7 +3777,7 @@ picture reaches `pai-thought` by a private call, never on a topic:
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
 - **Only `pai-thought.service` as root, and `pai-control.service` as `pai` for
-  an agent that asks to `see` (contract 0.202), may ask**, as the kernel names
+  an agent that asks to `see` (contract 0.204), may ask**, as the kernel names
   the caller (`pai_msgs::camera_glimpse::CALLERS`), and each takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The camera's
   permission and the yes are judged here for both alike; `changed_pct` is the
