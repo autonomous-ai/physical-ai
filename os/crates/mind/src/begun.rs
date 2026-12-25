@@ -81,10 +81,10 @@ impl Held {
         }
     }
 
-    fn told(&self) -> String {
+    fn told(&self, line: &Line) -> String {
         match self {
             Self::Unheard(note) => note.clone(),
-            Self::Cut(cut) => cut.told(),
+            Self::Cut(cut) => cut.told(line.was.as_ref()),
         }
     }
 }
@@ -401,7 +401,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(&held.told());
+            system.push_str(&held.told(line));
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
