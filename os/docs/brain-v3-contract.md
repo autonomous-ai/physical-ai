@@ -119,12 +119,12 @@ Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949
 
 | Channel | Writer | Reader | What it says |
 |---|---|---|---|
-| `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`: from `python3 -m pai.act FOLDER --list`, which reads the files and runs none; told again when a folder changes |
+| `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`: from the same program, which answers a first line `{list: true}` with it, reads the files and runs none; told again when a folder changes |
 | `act/request`, `act/ask` | as today | `pai-act` | `action: {kind: "act", what: NAME, args}`. A name the library lacks is refused, `unknown_act` |
 
-- **The script talks to `pai-act` alone,** as its child, `python3 -m pai.act FOLDER NAME [ARGS]`. On its output, one JSON line an ask: `{id, action, drawn?}`; `pai-act` alone adds `from`, `cause`, `at_us` and whose act it is. On its input, one line for each ask's end: `{id, went: "did" | "cut" | "dropped" | "failed", why?}`. Exit 0: the act is done. It can't reach the bus, which `pai-act`'s own unit leaves open to a child: the bus knows a program by its service, so there it would count as `pai-act`. Without a fence, only files that came with the build or that root put there run.
+- **The script talks to `pai-act` alone,** as its child, `python3 -m pai_act FOLDER [FOLDER]`, the build's folder first; a name in both is the later one's. The first line in is `{act, args?}`. On its output, one JSON line an ask: `{id, action, drawn?}`; `pai-act` alone adds `from`, `cause`, `at_us` and whose act it is. On its input, one line for each ask's end: `{id, went: "did" | "cut" | "dropped" | "failed", why?}`. The last line out is `{done: true}` or `{failed: why}`; a script that ends without one has failed, and one whose input closes ends at once. It can't reach the bus, which `pai-act`'s own unit leaves open to a child: the bus knows a program by its service, so there it would count as `pai-act`. Without a fence, only files that came with the build or that root put there run.
 - **The act has one turn,** from its start to its end, at its asker's rank, and its own asks go inside it. With `when`, the script starts at once and its first ask waits for the phrase.
-- **`with`,** the id of another ask of the same act, begins the two together.
+- **`with`,** the id of another ask of the same act, begins the two together. **An act has one light,** under the id `light`, sent again with each new colour: `pai-act` holds it until the act ends or sends another.
 - **It has one end** on `robot/outcome`, under the act's id: done, cut or failed. A stop ends the script and takes back what it asked for.
 - **`pai-body` takes no new form:** a pose with a rhythm is drawn by the SDK into `drawn`.
 
