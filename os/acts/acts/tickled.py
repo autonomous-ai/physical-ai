@@ -34,7 +34,8 @@ async def tickled(robot, size=1.0, speed=1.0):
             (10.4, burst("yellow", 3, low=0.35), 0.2),
             (12.8, glow("pink", 0.31), 1.5),
         ],
-        beat=random.uniform(0.45, 0.475) / speed,
+        # Even a small squirm needs time for the head motor to reverse direction.
+        beat=max(0.38, random.uniform(0.45, 0.475) / speed),
         size=size * random.uniform(0.95, 1.0),
         follow=0.6,
     )
