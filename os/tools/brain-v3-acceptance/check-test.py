@@ -2913,10 +2913,11 @@ def made_two_test():
                 json.dump({"cases": cases}, out)
             os.mkdir(os.path.join(folder, "memory"))
             with contextlib.closing(sqlite3.connect(os.path.join(folder, "memory", "memory-days.sqlite3"))) as kept, kept:
-                kept.execute("CREATE TABLE entries (rid INTEGER PRIMARY KEY, kind TEXT, heard TEXT, text TEXT, active INTEGER)")
+                kept.execute("CREATE TABLE entries (rid INTEGER PRIMARY KEY, kind TEXT, heard TEXT, said TEXT, text TEXT, active INTEGER)")
                 kept.execute("CREATE TABLE speakers (rid INTEGER PRIMARY KEY, speaker TEXT)")
-                for rid, (kind, who, text) in enumerate(store):
-                    kept.execute("INSERT INTO entries VALUES (?, ?, ?, ?, 1)", (rid, kind, *((text, "") if kind == "exchange" else ("", text))))
+                for rid, (kind, who, text, *answer) in enumerate(store):
+                    row = (text, *(answer or ["Yes."]), "") if kind == "exchange" else ("", "", text)
+                    kept.execute("INSERT INTO entries VALUES (?, ?, ?, ?, ?, 1)", (rid, kind, *row))
                     if who:
                         kept.execute("INSERT INTO speakers VALUES (?, ?)", (rid, who))
             return r.world(50.0).run("made-two", "--cases", os.path.join(folder, "cases.json"), "--asked", "{dir}/model.asked.jsonl")
@@ -2926,6 +2927,7 @@ def made_two_test():
     expect("made-two: a line of nobody's is bad", run(store=(("exchange", ana, "forty"), ("kept", ana, "forty"), ("exchange", None, "ninety"))), 1,
            "said, 0.3 s after the other one, alone: nobody's")
     expect("made-two: a lost line is bad", run(store=(("exchange", ana, "forty"), ("exchange", ben, "ninety"))), 1, "to be kept, the first line, alone: memory doesn't have it")
+    expect("made-two: one answer to both, each line its own speaker's, passes", run(store=(("exchange", ana, "forty", ""), ("exchange", ben, "ninety"))), 0, "CASE ok")
     expect("made-two: the other one's told as theirs is bad", run(found=(mine, others.replace("somebody else", "the person here now"))), 1, "`recall` told the other one's as theirs")
     expect("made-two: their own not found is bad", run(found=(others,)), 1, "`recall` didn't give what answers them")
     expect("made-two: 'they said' of the other one is bad", run(lately='- 9 s ago, they said: "my locker is number ninety."'), 1, "the talk's own request told the other one's as theirs")

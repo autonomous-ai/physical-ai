@@ -5212,7 +5212,7 @@ def scene_made_two(messages, report, args, requests):
     if not report.check(bool(files), "memory-there", "memory's own store is there"):
         return
     with sqlite3.connect(f"file:{files[0]}?mode=ro", uri=True) as store:
-        rows = store.execute("SELECT e.kind, s.speaker, e.heard || e.text FROM entries e LEFT JOIN speakers s ON s.rid = e.rid WHERE e.active = 1").fetchall()
+        rows = store.execute("SELECT e.kind, s.speaker, e.heard || e.text, e.said FROM entries e LEFT JOIN speakers s ON s.rid = e.rid WHERE e.active = 1").fetchall()
     for case in the_cases(report, args):
         wrong, name = [], f"asks of {'their own' if case['of'] == 'own' else 'what the other said of them'} | the {case['asker']} one"
         before = None
@@ -5223,15 +5223,16 @@ def scene_made_two(messages, report, args, requests):
             if not any(thing in m.payload["text"].lower() for m in heard_lines(messages)):
                 wrong.append("a line was never heard: not played")
                 continue
-            said = [(speaker, text.lower()) for kind, speaker, text in rows if kind == "exchange" and thing in text.lower()]
-            # Said before the one before was answered: one entry has both. The scripted model answers one of them, so what the other
-            # asked to be remembered is not looked for.
+            said = [(speaker, text.lower()) for kind, speaker, text, _ in rows if kind == "exchange" and thing in text.lower()]
+            # Said before the one before was answered: one answer is to both, and stands with the newest. The scripted model asks memory for
+            # that one alone, so what the other line asked to be remembered is not looked for.
+            shared = any(kind == "exchange" and thing in text.lower() and not answer.strip() for kind, _, text, answer in rows)
             both = [one["by"] for one in case["lines"] if any(one["thing"].lower() in text for _, text in said)]
             joined = "in one entry with the other one's" if len(set(both)) > 1 else "alone"
             its = [("said", speaker) for speaker, _ in said] or [("said", "")]
             if line["kept"]:
-                kept = [("to be kept", speaker) for kind, speaker, text in rows if kind == "kept" and thing in text.lower()]
-                its += kept or ([("to be kept", "")] if len(both) < 2 else [])
+                kept = [("to be kept", speaker) for kind, speaker, text, _ in rows if kind == "kept" and thing in text.lower()]
+                its += kept or ([("to be kept", "")] if len(both) < 2 and not shared else [])
             for what, speaker in its:
                 if speaker != who:
                     whose = {"": "memory doesn't have it", None: "nobody's"}.get(speaker, "THE OTHER ONE'S")
