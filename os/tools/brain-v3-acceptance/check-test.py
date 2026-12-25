@@ -2245,7 +2245,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did"):
+    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -2257,6 +2257,9 @@ def happened_test():
         r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome=went).outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
         if reply:
             r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
+        if more_heard is not None:
+            r.add(24.3, "robot/outcome", {"ask": "a2", "cause": "l1", "who": "voice", "what": "say", "outcome": "did", "at_us": int(24.3 * S),
+                                          "took_ms": 300, "heard": more_heard}, source="voice")
         if forget:
             r.add(forget, "memory/forgot_one", {}, source="memory")
         if reminder:
@@ -2268,6 +2271,8 @@ def happened_test():
         return int("FAIL happened-" in printed), printed
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
+    expect("happened: an answer with no words is no entry", run([line, said, nod], [nod], more_heard=0), 0, "PASS happened-once")
+    expect("happened: an answer with words that is on no list fails", run([line, said, nod], [nod], more_heard=5), 1, "FAIL happened-once: voice say did is there 0")
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}
     told_cut = {**said, "said": {**said["said"], "cut": True}}
     expect("happened: words told as they began, and that they were cut, passes", run([line, said, nod, ended], [nod, ended], went="cut"), 0, "PASS happened-once")

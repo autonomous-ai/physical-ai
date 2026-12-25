@@ -546,6 +546,9 @@ def happened_once(messages, report):
             continue
         p, there = ask.payload, went.count(ask.payload.get("ask"))
         what = str(p.get("what", "")).split(".")[0]
+        # An answer that ended whole with no words (`heard` 0): nothing was said, so nothing happened.
+        if what == "say" and p.get("outcome") == "did" and p.get("heard") == 0 and not there and not any(ref == p.get("ask") for ref, _ in said):
+            continue
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
         by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
