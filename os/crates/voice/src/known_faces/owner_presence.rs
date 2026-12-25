@@ -222,10 +222,6 @@ pub(super) fn refresh(file: Option<&Path>, socket: Option<&Path>) {
         .revision;
     let found = (|| {
         let (file, socket) = (file?, socket?);
-        let renames = renames_of(file);
-        if renames.0 != 0 {
-            return None;
-        }
         let snapshot = Snapshot::read(file)?;
         let candidate = snapshot.owner()?;
         let Presence::Candidate(Candidate {
@@ -234,22 +230,20 @@ pub(super) fn refresh(file: Option<&Path>, socket: Option<&Path>) {
             checkpoint,
         }) = candidate
         else {
-            return (Snapshot::read(file).as_ref() == Some(&snapshot)
-                && renames_of(file) == renames)
-                .then_some(OwnerCache {
-                    name: None,
-                    revision,
-                    target: None,
-                    present: false,
-                    absence_known: true,
-                });
+            return (Snapshot::read(file).as_ref() == Some(&snapshot)).then_some(OwnerCache {
+                name: None,
+                revision,
+                target: None,
+                present: false,
+                absence_known: true,
+            });
         };
         let present = match (target, checkpoint.as_ref()) {
             (Some(_), Some(kept)) => bound_present(socket, kept),
             (Some(_), None) => false,
             (None, _) => legacy_present(socket, &owner),
         };
-        if Snapshot::read(file).as_ref() != Some(&snapshot) || renames_of(file) != renames {
+        if Snapshot::read(file).as_ref() != Some(&snapshot) {
             return None;
         }
         Some(OwnerCache {

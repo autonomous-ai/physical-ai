@@ -727,18 +727,6 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
             assert_eq!(owner_state(), OwnerState::Unknown);
             std::fs::remove_dir(&f.file).unwrap();
             std::fs::write(&f.file, br#"{"steps":{},"owner":"Example Name"}"#).unwrap();
-            let rename = OwnerRename::begin(
-                &ToolCall {
-                    id: "1".into(),
-                    name: REMEMBER.into(),
-                    args: json!({"replace":true,"name":"Other Name"}),
-                },
-                Some(&f.file),
-            )
-            .unwrap();
-            refresh_owner(Some(&f.file), Some(&f.socket));
-            assert_eq!(owner_state(), OwnerState::Unknown);
-            drop(rename);
             f.refresh(json!({"people":[]}));
             owner_forgotten();
             assert_eq!(owner_state(), OwnerState::Unknown);
