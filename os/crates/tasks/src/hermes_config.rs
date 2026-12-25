@@ -1146,11 +1146,16 @@ pub fn write_for(
     Ok(written)
 }
 
+/// Where Hermes keeps a file of each picture a tool gave it, the robot's
+/// camera's among them, for a day (`cache_image_from_bytes`, v0.22.2): the
+/// first when it is there, as its installer makes it, else the second.
+const PICTURES: [&str; 2] = ["image_cache", "cache/images"];
+
 /// What Hermes kept of the person under `hermes_home`, gone (the owner's
-/// "forget everything"): its own memory deleted and its logs emptied (the
-/// gateway holds them open, so they aren't deleted). Whether there was any.
-/// Both are off now ([`merge_config`]); this is from before that. No link is
-/// followed. Its conversations are [`crate::direct::Direct::forget`]'s.
+/// "forget everything"): its own memory and its [`PICTURES`] deleted, and
+/// its logs emptied (the gateway holds them open, so they aren't deleted).
+/// Whether there was any. Memory and logs are off now ([`merge_config`]);
+/// those are from before that. No link is followed. Its conversations are [`crate::direct::Direct::forget`]'s.
 pub fn forget(hermes_home: &Path) -> io::Result<bool> {
     let missing = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => Ok(()),
@@ -1160,6 +1165,9 @@ pub fn forget(hermes_home: &Path) -> io::Result<bool> {
     match fs::remove_dir_all(hermes_home.join("memories")) {
         Ok(()) => any = true,
         Err(error) => missing(error)?,
+    }
+    for folder in PICTURES {
+        any |= empty(hermes_home, folder)?;
     }
     let logs = hermes_home.join("logs");
     match fs::symlink_metadata(&logs) {
@@ -1180,6 +1188,35 @@ pub fn forget(hermes_home: &Path) -> io::Result<bool> {
         match emptied {
             Ok(()) => any = true,
             Err(error) => missing(error)?,
+        }
+    }
+    Ok(any)
+}
+
+/// The files in `folder` of `home` deleted, itself kept; whether there was
+/// any. A link on the way there is no folder of Hermes's, and one in it is
+/// deleted, not followed.
+fn empty(home: &Path, folder: &str) -> io::Result<bool> {
+    let mut place = home.to_path_buf();
+    for part in folder.split('/') {
+        place.push(part);
+        match fs::symlink_metadata(&place) {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    let mut any = false;
+    for entry in fs::read_dir(&place)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            continue;
+        }
+        match fs::remove_file(entry.path()) {
+            Ok(()) => any = true,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(any)
@@ -1649,6 +1686,32 @@ custom_providers:
         assert!(forget(&home).unwrap());
         assert_eq!(fs::read(other.join("kept")).unwrap(), b"mine");
         assert!(!forget(&home).unwrap(), "nothing left");
+    }
+
+    /// Hermes writes each picture a tool gives it to a file, so what the robot
+    /// saw for its agent goes with "forget everything" too.
+    #[test]
+    fn forgetting_takes_the_pictures_its_tools_gave_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join(".hermes");
+        let other = folder.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("kept.jpg"), "mine").unwrap();
+        for place in PICTURES {
+            let place = home.join(place);
+            fs::create_dir_all(&place).unwrap();
+            fs::write(place.join("img_1.jpg"), "the room").unwrap();
+            std::os::unix::fs::symlink(other.join("kept.jpg"), place.join("link.jpg")).unwrap();
+            assert!(forget(&home).unwrap());
+            assert_eq!(fs::read_dir(&place).unwrap().count(), 0, "{place:?}");
+            assert!(!forget(&home).unwrap(), "nothing left");
+        }
+        fs::remove_dir_all(home.join("cache")).unwrap();
+        fs::create_dir(other.join("images")).unwrap();
+        fs::write(other.join("images/kept.jpg"), "mine").unwrap();
+        std::os::unix::fs::symlink(&other, home.join("cache")).unwrap();
+        assert!(!forget(&home).unwrap());
+        assert!(other.join("images/kept.jpg").exists() && other.join("kept.jpg").exists());
     }
 
     #[test]

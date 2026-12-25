@@ -6777,8 +6777,9 @@ thì sau lượt đó và trước lượt kế tiếp; trên Hermes phiên riê
 mất đi khi nó kết thúc. Lần nào gateway từ chối thì được thử
 lại và không giữ tác vụ nào; pai-tasks khởi động lại trước khi xong thì mất
 lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng trước khi việc này bị tắt,
-`memories/` của chính nó và lời trong log, cũng bị xóa
-(`hermes_config::forget`); không xóa được thì câu trả lời là
+`memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà
+công cụ đưa cho nó, kể cả ảnh từ camera của robot, được nó giữ thành tệp trong
+`image_cache/` một ngày (`hermes_config::forget`); không xóa được thì câu trả lời là
 `forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
