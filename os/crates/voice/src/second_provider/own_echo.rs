@@ -251,28 +251,6 @@ pub(super) fn in_the_tail(began_us: u64, until_us: u64) -> bool {
     began_us != 0 && until_us != 0 && began_us <= until_us.saturating_add(TAIL_US)
 }
 
-/// Whether `line` began within the lamp's answer `said` or its tail
-/// ([`began_within`]) and shares at least one word with it. The lamp's own
-/// words heard back may be all of such a line, however few ("Yes.", "Send
-/// it.": too short to hold, [`HELD_LEAST`]), so a waiting write's send on it
-/// needs the asker's voice (`services::Turn::in_echo_tail`, Thirteen's
-/// option 1 on #6009). Judged whether or not `PAI_SECOND_OWN_ECHO` is on.
-pub(super) fn in_tail_with_its_words(line: &Line<'_>, said: Option<&Said<'_>>) -> bool {
-    let Some(said) = said.filter(|said| {
-        said.request != 0 && said.request < line.request && !said.words.trim().is_empty()
-    }) else {
-        return false;
-    };
-    if !began_within(line, said) {
-        return false;
-    }
-    let answer = keys(said.words);
-    line.heard
-        .split_whitespace()
-        .map(super::word_key)
-        .any(|word| !word.is_empty() && answer.contains(&word))
-}
-
 /// Judge `line` against the lamp's answer `said`.
 pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
     let request = line.request;
@@ -486,39 +464,6 @@ mod tests {
             called: false,
             cut_it: false,
         }
-    }
-
-    /// The journal's count matches words as a set; this judgement counts
-    /// only runs in the answer's own order, so its count is never more than
-    /// the journal's: equal for a chunk heard in order, less for the same
-    /// words out of order.
-    #[test]
-    fn its_counts_are_at_most_the_journals() {
-        let journal =
-            |heard: &str| super::super::whose_words(5, heard, None, Some((3, ANSWER.to_owned())));
-        let heard = "the meeting starts at six";
-        let Echo::Held(held) = judge(&line(heard, 9_000_000, true), Some(&said())) else {
-            panic!("held")
-        };
-        assert_eq!(
-            journal(heard).as_deref(),
-            Some(
-                "pai-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
-            )
-        );
-        assert!(held.contains("of its 5 words, 5 in the lamp's answer to request 3"));
-        // The same words out of order: 5 by the journal's set, none in order.
-        let shuffled = "six at starts meeting the";
-        assert_eq!(
-            journal(shuffled).as_deref(),
-            Some(
-                "pai-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
-            )
-        );
-        assert_eq!(
-            judge(&line(shuffled, 9_000_000, true), Some(&said())),
-            Echo::Answered(None)
-        );
     }
 
     #[test]
@@ -1119,42 +1064,6 @@ mod tests {
                 Some(&read_back)
             ),
             Echo::Answered(_)
-        ));
-    }
-
-    /// Thirteen's option 1 on #6009: a line begun within the tail or over
-    /// the lamp's voice with any of its words, however short, is marked so
-    /// a send on it needs the asker's voice; one past the tail, with no
-    /// word of when it began, or with none of the lamp's words, is not. The
-    /// read-back's "Shall I send it?" shares "send it" with a person's
-    /// "Yes, send it.", so that line is marked as before; a lone "Yes." the
-    /// lamp did not say is not.
-    #[test]
-    fn a_line_in_the_tail_with_the_lamps_words_is_marked_however_short() {
-        let read_back = Said {
-            words: "Send an email to Bob saying hi. Shall I send it?",
-            ..said()
-        };
-        for (heard, began_us, over, marked) in [
-            ("Send it.", UNTIL_US + 300_000, false, true),
-            ("Yes, send it.", UNTIL_US + 300_000, false, true),
-            ("Shall I send it?", UNTIL_US + 300_000, false, true),
-            ("Send it.", 0, true, true),
-            ("Yes.", UNTIL_US + 300_000, false, false),
-            ("Sure.", UNTIL_US + 300_000, false, false),
-            ("Okay.", UNTIL_US + 300_000, false, false),
-            ("Send it.", UNTIL_US + TAIL_US + 100_000, false, false),
-            ("Send it.", 0, false, false),
-        ] {
-            assert_eq!(
-                in_tail_with_its_words(&line(heard, began_us, over), Some(&read_back)),
-                marked,
-                "{heard} {began_us} {over}"
-            );
-        }
-        assert!(!in_tail_with_its_words(
-            &line("Yes.", UNTIL_US + 300_000, false),
-            None
         ));
     }
 }

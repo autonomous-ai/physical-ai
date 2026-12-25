@@ -17,6 +17,32 @@ use pai_msgs::memory_asked::{TOLD, TakeBack};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
 
+/// Whether what somebody said ends what they asked before: a question of its own, one word back, as
+/// the function that takes one back is called for 22 of 40 lines that do ("You can talk to me again"
+/// is a may, and asks for nothing). So asked: 26 of 32 lines that end one, and 1 of 32 that only
+/// touch it (core-loop-m2, 26 Dec).
+pub(crate) const OVER: &str = "A person asked a small lamp on a desk to do something from then on. You \
+are given what they asked, and something they have said to the lamp since. Does what they said now \
+end that wish: do they no longer want it, or say that the lamp may do again what it had stopped? \
+What is only about the same thing, for one time only, or said of somebody else ends nothing. Answer \
+with one word: yes or no.";
+
+/// What [`OVER`] is asked of.
+pub(crate) fn over_of(wish: &str, said: &str) -> String {
+    let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
+    let (wish, said) = (quoted(wish), quoted(said));
+    format!("What they asked: {wish}\nWhat they said now: {said}")
+}
+
+/// One thing asked of the lamp from then on, as it was told for a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wish {
+    pub text: String,
+    /// What takes it back. Memory counts each person's own from 1, so its number alone doesn't say
+    /// which is meant.
+    pub takes: TakeBack,
+}
+
 /// The function that thinks back.
 pub const RECALL: &str = "recall";
 /// The function that keeps what is right in place of what was kept.
@@ -101,15 +127,35 @@ impl Remembered {
         format!("\n\n{TOLD} {number}{text}")
     }
 
-    /// What takes back each one [`Self::told`] tells, in its order. Memory counts each person's own
-    /// from 1, so its numbers alone don't say which is meant. `person` is whom this was read for.
-    pub fn takes_back(&self, person: Option<&str>) -> Vec<TakeBack> {
+    /// Each one [`Self::told`] tells, in its order. `person` is whom this was read for.
+    pub fn wishes(&self, person: Option<&str>) -> Vec<Wish> {
+        let of = |person: Option<&str>, one: &pai_msgs::memory_asked::Asked| Wish {
+            text: one.text.clone(),
+            takes: TakeBack::of(person, one.id),
+        };
         let theirs = self.person.iter().flat_map(|one| &one.asked);
-        let theirs = theirs.map(|one| TakeBack::of(person, one.id));
+        let theirs = theirs.map(|one| of(person, one));
         let rooms = self.today.iter().flat_map(|today| &today.asked);
-        theirs
-            .chain(rooms.map(|one| TakeBack::of(None, one.id)))
-            .collect()
+        theirs.chain(rooms.map(|one| of(None, one))).collect()
+    }
+
+    /// The same once more, for just before the person's line in their own message; empty when nobody
+    /// asked anything. In the list alone, far above the line, the talk went by a wish in 11 of 24
+    /// answers; with this beside the line in 20 (core-loop-m2, 26 Dec).
+    pub fn still_holds(&self) -> String {
+        let name = self.person.as_ref().and_then(|one| one.name.as_deref());
+        let theirs = self.person.iter().map(|one| &one.asked);
+        let theirs = theirs.map(|asked| (name.unwrap_or("They"), asked));
+        let rooms = self.today.iter().map(|today| ("Somebody", &today.asked));
+        let mut text = String::new();
+        for (who, asked) in theirs.chain(rooms).filter(|(_, asked)| !asked.is_empty()) {
+            let all: Vec<&str> = asked.iter().map(|one| one.text.as_str()).collect();
+            let all = all.join(" ");
+            text.push_str(&format!(
+                "({who} asked you for this before, and it still holds: {all})\n"
+            ));
+        }
+        text
     }
 }
 
@@ -296,11 +342,22 @@ mod tests {
         );
         // Both are memory's number 7: each is taken back as whose it is.
         assert_eq!(
-            all.takes_back(Some("p-0123456789abcdef")),
+            all.wishes(Some("p-0123456789abcdef")),
             [
-                TakeBack::of(Some("p-0123456789abcdef"), 7),
-                TakeBack::of(None, 7)
+                Wish {
+                    text: "never tell me the weather".into(),
+                    takes: TakeBack::of(Some("p-0123456789abcdef"), 7)
+                },
+                Wish {
+                    text: "speak softly".into(),
+                    takes: TakeBack::of(None, 7)
+                }
             ]
+        );
+        assert_eq!(
+            all.still_holds(),
+            "(Ana asked you for this before, and it still holds: never tell me the weather)\n\
+             (Somebody asked you for this before, and it still holds: speak softly)\n"
         );
     }
 
@@ -312,6 +369,7 @@ mod tests {
             today: Some(MemoryToday::default()),
         };
         assert_eq!(empty.told(), "");
+        assert_eq!(empty.still_holds(), "");
         assert_eq!(Remembered::default().told(), "");
     }
 

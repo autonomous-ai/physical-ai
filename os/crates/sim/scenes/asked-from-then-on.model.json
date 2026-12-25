@@ -1,6 +1,7 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"when": "what they said now", "again": true, "first_ms": 200, "say": "no"},
     {"when": "unless i ask you", "first_ms": 400, "calls": [{"name": "from_now_on", "arguments": {"text": "Speak to them only when they ask you something."}}]},
     {"role": "tool", "first_ms": 300, "say": "Okay, only when you ask."},
     {"when": "what time is it", "first_ms": 400, "say": "Just past ten."},

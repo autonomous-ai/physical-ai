@@ -113,21 +113,7 @@ name (`STIR_HOLD_US`); its answer in that time (the voice speaking)
 begins the full wake from where the stir holds the head. With no answer
 (a name held back, nobody going on, a TV) it settles back to its bow over
 2 s and the sleep is unbroken: still asleep, no wake. A false name from a TV costs a stir, never a wake.
-The voice keeps its side of that (`pai-voice` reads the same switch,
-second route): while `expression/state` names `resting_through_sounds`
-(beside `asleep`, only in the night's sleep with the switch), a line that
-is only the lamp's name ("Lamp.", "Hey Lamp", or the name the coordinator
-heard with nothing more) is held back, not answered as a call, since the
-"Yes?" would wake it: a bare name stirs it, a line going on from the name
-("Lamp, what time is it?", or said by it within the stir's hold) is
-answered and wakes it. A name held back so keeps its wait open for the
-stir's hold, 5 s (`NIGHT_NAME_CARRIES_FOR`, equal to `STIR_HOLD_US`), not
-`NAME_CARRIES_FOR`'s 2.5 s: "Lamp.", a pause while the head lifts, then
-"What time is it?" from the same person is answered. Past 5 s the line is
-judged as its own, so the room still can't wake it. On lamp-06c1 at 03:20 on 4 Nov a lone "Lamp." was
-answered as a call after its 2.5 s wait and the answer woke the lamp.
-Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds`,
-`name_carries.rs` `asleep_for_the_night_the_lamps_name_alone_is_held_back`
+Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds`
 and `only_expressions_state_says_it_rests_through_sounds`.
 `expression/state` names it `stirring`. The ring is not lifted: the
 voice's ring worker owns the ring at night and reads nothing of
@@ -251,17 +237,38 @@ the light answers first (`crates/expression/src/notice.rs`).
   lifted for as long as the line is named, renewed under one `id`, and is back
   within a second of its end: once the line is over, or it is settled that it
   was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
-  is named, so nothing lifts. Nor does it for people who talk to each other: while the last
-  line judged (`happened`) was not for the lamp and no conversation is open, a
-  line lifts the ring only once it is called. Over a light someone works by, levels 3 to 5
+  is named, so nothing lifts. Nor does it for people who talk to each other: a line that isn't called
+  lifts the ring only where the last line judged (`happened`) was for the lamp, in an open conversation
+  too, and none does before any was judged. With no conversation open, over a light someone works by, levels 3 to 5
   (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
   meant for somebody else. It lifts the whole ring; the side they are on isn't shown
   yet.
+- **A call** (contract 0.258) is for the lamp and nobody else, so it is answered over every light, a
+  work light and a dance's too. The ring lifts at its name's first sign (`name/rising`, in
+  `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
+  it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
+  at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
+  conversation unless the last line judged was for somebody else. The line is `signals.turn`'s and not a
+  face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
+  no hold on the lamp's own light is on it: the first call after a stop is answered. One level up; at the two brightest, where one
+  more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the
+  brightest. A light they put out comes on warm at its lowest. It is asked with `cause: "called"`, and
+  `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
+  `expression-called`.
+- **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
+  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
+  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+  some seconds after its answer the voice says so of every line: one that follows a line to somebody else
+  shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
+  still owed, goes on whatever they say to each other.
+- **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
+  ring goes on in the lamp's own light, in a turn as at rest, and shows these. `world/state`'s
+  `self.light` stays the light under them.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says
   `light/command`), it lifts the light the ring rests in then: warm at its
-  lowest, to warm 2. Nothing when their light is off,
+  lowest, to warm 2. Nothing but a call lifts a light that is off. Nothing lifts
   while the gate holds the lamp's own light, paused, in shadow, or as the lamp
   is put down to unplug. It asks on `act/request`, and `pai-act` gives it to the
   ring at `idle` as `expression-notice`, a source of its own, so a turn's, a skill's or a person's light
@@ -352,7 +359,8 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
 - **A hand kept on the head a second** (Controls' head Stroke) is leaned
   into: the head lifts a hair and tilts toward it (`LEAN`: pitch -0.015,
   roll 0.02 rad, authored, to be looked at on a lamp), easing in over 0.5 s.
-  It lasts while the head's state says that contact is still there, and eases
+  It lasts while the head's state says that contact is still there, or that it
+  pets the head (`world/state`'s `signals.pat`), and eases
   out over 0.6 s once it is gone, or once the state has said nothing for
   0.5 s, so a stopped Controls never leaves it leaning. Only awake, and only
   with the body free.

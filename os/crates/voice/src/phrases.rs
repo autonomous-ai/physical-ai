@@ -20,10 +20,6 @@ use std::{
 /// still coming: 15 a second (measured: 15.5, from 13.8 to 17.2).
 const CHARACTER_SAMPLES: u64 = pai_audio::RENDER_RATE as u64 / 15;
 
-/// The longest an answer cut unheard may still be said in another line's
-/// place (`kept_round::KEPT_FOR`).
-const KEPT_FOR_US: u64 = 20_000_000;
-
 /// A piece of the answer, as it is sent to the speaker.
 #[derive(Debug, Default)]
 struct Piece {
@@ -97,23 +93,14 @@ struct Held {
     gone: Vec<VoicePhrase>,
     /// The last answer told over: what still comes of it is nothing's.
     over: Option<u64>,
-    /// The end of an answer cut before any of it was heard, and until when
-    /// it is kept back: a line with no words says that answer in its own
-    /// place (`kept_round`), under the same `of`, and then it was no end.
-    kept: Option<(VoicePhrase, u64)>,
     /// The request answered last, the line it answers, and whether it has
     /// been the reply in hand.
     line: Option<(u64, String, bool)>,
-    /// The mind's own line a newer line cut, and its words not said whole.
-    cut_line: Option<(u64, Vec<String>)>,
     /// The talks the say door has open.
     talks: Vec<Talk>,
     /// The newest talks: a cut answer's line is told after its talk is
     /// closed.
     opened: VecDeque<Opened>,
-    /// The line of a talk cut before any of it was heard, and until when its
-    /// end is kept back, as [`Self::kept`]'s.
-    kept_talk: Option<(String, u64)>,
 }
 
 /// A talk the say door opened.
@@ -124,7 +111,7 @@ struct Opened {
     remark: bool,
     /// The ask that said it, if it is one.
     ask: Option<String>,
-    /// Its asker took it back: nothing more of it is said, in no line's place.
+    /// Its asker took it back: nothing more of it is said.
     taken_back: bool,
 }
 
@@ -151,41 +138,21 @@ impl Held {
         }
     }
 
-    /// Nothing of the talk that answers `line` was heard, and it may still be
-    /// said in another line's place.
-    fn keep_talk(&mut self, line: String, now_us: u64) {
-        if self.taken_back(&line) {
-            return self.unheard(&line);
-        }
-        let until_us = now_us.saturating_add(KEPT_FOR_US);
-        if let Some((older, _)) = self.kept_talk.replace((line, until_us)) {
-            self.unheard(&older);
-        }
-    }
-
+    /// The talk that answers `line` was cut with nothing of it heard.
     fn unheard(&mut self, line: &str) {
         let how = PhrasesEnd::Cut;
         self.talk_over(Some(line), TalkEnd { how, heard: 0 });
     }
 
-    /// `answer` was cut: its end, told now if any of it was heard.
+    /// `answer` was cut: its end, told now.
     fn cut(&mut self, answer: Answer, now_us: u64) {
-        let sounded = answer.sounded;
-        if sounded {
+        if answer.sounded {
             let end = answer.talk_end(PhrasesEnd::Cut);
             self.talk_over(answer.line.as_deref(), end);
         } else if let Some(line) = answer.line.clone() {
-            self.keep_talk(line, now_us);
+            self.unheard(&line);
         }
-        for end in answer.ended(PhrasesEnd::Cut, now_us) {
-            if sounded {
-                self.gone.push(end);
-            } else {
-                let until_us = now_us.saturating_add(KEPT_FOR_US);
-                let older = self.kept.replace((end, until_us));
-                self.gone.extend(older.map(|(end, _)| end));
-            }
-        }
+        self.gone.extend(answer.ended(PhrasesEnd::Cut, now_us));
     }
 }
 
@@ -233,56 +200,6 @@ fn spoken(words: &str) -> u64 {
 fn spoken_whole(words: &str) -> u64 {
     let last = |c: char| c.is_whitespace() || ",;:.!?".contains(c);
     spoken(words.trim_end_matches(last)) + 1
-}
-
-/// The sentences of a said line not played whole after `handed` samples of
-/// it: `words` are its pieces, `ends` where the sound of each one done ends
-/// and `put` how much has come ([`Phrases::laid`]). The one it was cut in is
-/// said from its start.
-pub fn rest_of_line(words: &[String], ends: &[u64], put: u64, handed: u64) -> Vec<String> {
-    let mut from = 0;
-    let mut pieces = Vec::new();
-    for (at, piece) in words.iter().enumerate() {
-        let whole = spoken_whole(piece);
-        let samples = match ends.get(at) {
-            Some(end) => end.saturating_sub(from),
-            // Not all here yet: as long as its words take, or as what has
-            // come of it, if that is more.
-            None => put.saturating_sub(from).max(whole * CHARACTER_SAMPLES),
-        };
-        from += samples;
-        let (mut said, mut told) = (String::new(), 0);
-        for sentence in sentences(piece) {
-            said.push_str(sentence);
-            let until = samples * spoken(&said).min(whole) / whole;
-            pieces.push(crate::said_as_heard::Piece {
-                words: Some(sentence.to_owned()),
-                samples: until - told,
-            });
-            told = until;
-        }
-        // Rounding, or a stop with no letters, leaves its end to its last.
-        if let Some(last) = pieces.last_mut() {
-            last.samples += samples - told;
-        }
-    }
-    crate::said_as_heard::unheard(&pieces, handed)
-}
-
-/// `words` cut after each stop that a space follows, every character kept.
-fn sentences(words: &str) -> Vec<&str> {
-    let mut all = Vec::new();
-    let mut from = 0;
-    let mut stopped = false;
-    for (at, c) in words.char_indices() {
-        if stopped && c.is_whitespace() {
-            all.push(&words[from..at]);
-            from = at;
-        }
-        stopped = matches!(c, '.' | '!' | '?');
-    }
-    all.push(&words[from..]);
-    all
 }
 
 impl Answer {
@@ -385,21 +302,6 @@ impl Phrases {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A newer line cut the mind's own line `request`: `rest` is what was not
-    /// said whole ([`rest_of_line`]).
-    pub fn line_cut(&self, request: u64, rest: Vec<String>) {
-        self.held().cut_line = (!rest.is_empty()).then_some((request, rest));
-    }
-
-    /// The rest of the mind's own line `request`, cut by a newer line.
-    pub fn rest_of(&self, request: u64) -> Option<Vec<String>> {
-        self.held()
-            .cut_line
-            .as_ref()
-            .filter(|(of, _)| *of == request)
-            .map(|(_, rest)| rest.clone())
-    }
-
     /// `request`'s answer, begun here if it is a new one: the one before it,
     /// never told over, was cut.
     fn with(&self, request: u64, change: impl FnOnce(&mut Answer)) {
@@ -484,8 +386,6 @@ impl Phrases {
             ProviderOutput::Answering { request, of } if pai_msgs::is_id(of) => {
                 let mut held = self.held();
                 held.line = Some((*request, of.clone(), false));
-                // One cut unheard is said after all.
-                held.kept_talk.take_if(|(line, _)| line == of);
                 if let Some(talk) = held.talk(of) {
                     talk.taken = true;
                 }
@@ -511,14 +411,8 @@ impl Phrases {
             .take_if(|(request, _, seen)| *seen && reply != Some(*request));
         // Over with no word of it here: cut before its first, if it isn't
         // told already.
-        if let Some((_, line, _)) = over
-            && held.talk(&line).is_some_and(|talk| talk.ended.is_none())
-            && held
-                .kept_talk
-                .as_ref()
-                .is_none_or(|(kept, _)| *kept != line)
-        {
-            held.keep_talk(line, pai_ipc::monotonic_us());
+        if let Some((_, line, _)) = over {
+            held.unheard(&line);
         }
         let (request, of, seen) = held.line.as_mut()?;
         *seen = reply == Some(*request);
@@ -560,18 +454,15 @@ impl Phrases {
     }
 
     /// Its asker takes back the talk that answers `line`, also one written whole: the turn that says
-    /// it is cut ([`Self::asker_stopped`]), and one cut before a word of it was heard is over.
+    /// it is cut ([`Self::asker_stopped`]).
     pub fn take_back(&self, line: &str) {
         let mut held = self.held();
         if let Some(talk) = held.opened.iter_mut().find(|talk| talk.line == line) {
             talk.taken_back = true;
         }
-        if held.kept_talk.take_if(|(kept, _)| kept == line).is_some() {
-            held.unheard(line);
-        }
     }
 
-    /// Whether what the turn `request` says is a talk its asker took back, in whichever line's place.
+    /// Whether what the turn `request` says is a talk its asker took back.
     pub fn asker_stopped(&self, request: u64) -> bool {
         let held = self.held();
         let said = held.line.as_ref().filter(|(by, _, _)| *by == request);
@@ -605,9 +496,6 @@ impl Phrases {
             let after = answer.marks.partition_point(|kept| kept.at <= mark.at);
             answer.marks.insert(after, mark);
         });
-        // An answer cut unheard goes on here: its cut was no end. After the
-        // answer begins, which may be what cut it.
-        self.held().kept.take_if(|(end, _)| end.of == of);
     }
 
     /// A piece of it goes to the speaker: its words, none for a wait sound.
@@ -713,11 +601,6 @@ impl Phrases {
             held.cut(cut, now_us);
         }
         let mut told = std::mem::take(&mut held.gone);
-        let let_go = held.kept.take_if(|(_, until_us)| now_us >= *until_us);
-        told.extend(let_go.map(|(end, _)| end));
-        if let Some((line, _)) = held.kept_talk.take_if(|(_, until_us)| now_us >= *until_us) {
-            held.unheard(&line);
-        }
         let Some(answer) = held
             .answer
             .as_mut()

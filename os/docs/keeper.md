@@ -87,7 +87,7 @@ together):
 |---|---|---|
 | 1 | memory, actions, controls | The voice reads what is kept before its first session and calls the actions for its functions. It starts after Controls, so at a shutdown it stops before Controls (#3697) |
 | 2 | voice | The lamp's reason to be: listening as early as it can. The ring is the voice's own, so "the light" comes with it |
-| 3 | body, name, policy | The body's mood comes from the voice; name and policy read and write the voice's topics |
+| 3 | body, name, policy | The body's mood comes from the voice (`voice/state`); name and policy read and write the voice's topics |
 | 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes say each look's faces on the bus, and send the body nothing; Expression's requests go to the body and the ring's owner |
 
 Health is ordered against none of them: it starts and stops with the
@@ -105,7 +105,7 @@ What is known and what is not:
   without a body work. They read its joints (`body/joint_states`), and go on
   without them.
 - **Voice before body**: as on lamp-4ace since 2026-10-13. Nothing needs it:
-  the voice sends moods without waiting. It is chosen so that the lamp can
+  the voice says what it is doing without waiting. It is chosen so that the lamp can
   talk before it can move, and a slow body start does not delay listening.
 - **Memory before voice**: from memory.md (what is kept is read before the
   first session). While memory is `Type=simple` this orders only the

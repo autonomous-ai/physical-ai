@@ -989,3 +989,123 @@ fn a_late_yes_to_a_line_from_before_the_stop_ends_no_quiet() {
     gate.verdict(&yes("line-3", 12 * S, 300), 12 * S);
     assert!(!quiet(&gate));
 }
+
+fn gate_mute(muted: bool, sleep: bool, by: pai_msgs::GateMuteBy) -> pai_msgs::GateMuteRequest {
+    use pai_msgs::{MuteReason, MutedBy};
+    pai_msgs::GateMuteRequest {
+        muted,
+        reason: (muted && sleep).then_some(MuteReason::Sleep),
+        muted_by: (muted && sleep).then_some(MutedBy::Sleep),
+        by,
+    }
+}
+
+/// Contract 0.19 and 0.21: a `gate/mute` ask is kept as what it is: a sleep
+/// a sleep, `muted_by` as asked, who asked; a lift with a reason is refused
+/// before anything is kept.
+#[test]
+fn an_ask_is_kept_as_what_it_is() {
+    use pai_msgs::{GateMuteBy, MutedBy};
+    let sleep = mute::Record::of_ask(&gate_mute(true, true, GateMuteBy::Head), 5);
+    assert_eq!(
+        (
+            sleep.muted,
+            sleep.sleep,
+            sleep.muted_by.as_deref(),
+            sleep.by.as_str()
+        ),
+        (true, true, Some("sleep"), "head")
+    );
+    assert_eq!(sleep.mute(), Mute::PutToSleep);
+    let mut guard = gate_mute(true, false, GateMuteBy::Button);
+    guard.muted_by = Some(MutedBy::RestartGuard);
+    let guard = mute::Record::of_ask(&guard, 6);
+    assert_eq!(guard.muted_by.as_deref(), Some("restart_guard"));
+    assert_eq!(guard.mute(), Mute::Muted);
+    let lift = gate_mute(false, false, GateMuteBy::Computer);
+    assert!(lift.check().is_ok());
+    assert_eq!(mute::Record::of_ask(&lift, 7).mute(), Mute::Open);
+    let mut wrong = lift.clone();
+    wrong.muted_by = Some(MutedBy::Button);
+    assert!(wrong.check().is_err(), "a lift says no muted_by");
+    let text = r#"{"muted":true,"reason":"sleep","muted_by":"sleep","by":"button"}"#;
+    let said: pai_msgs::GateMuteRequest = serde_json::from_str(text).unwrap();
+    assert_eq!(said, gate_mute(true, true, GateMuteBy::Button));
+}
+
+/// Contract 0.19, "A mute closes at once": a mute shuts the senses before it
+/// is kept, a lift opens them only once kept; a kept ask replaces a change of
+/// `voice/mute` still waiting, and survives a restart; a write that fails
+/// keeps nothing.
+#[test]
+fn a_mute_shuts_at_once_and_a_lift_opens_once_kept() {
+    use pai_msgs::GateMuteBy;
+    let open_slide = controls(Some(switch(Some(false))), false);
+    let mut gate = read_unmuted();
+    gate.controls(&open_slide, 10);
+    assert!(gate.senses(10).open);
+    let muted = mute::Record::of_ask(&gate_mute(true, false, GateMuteBy::Button), 1);
+    let before = mute::before_kept(&muted).expect("a mute shuts before it is kept");
+    gate.muted(before);
+    assert_eq!(shut_why(&gate, 11).as_deref(), Some("muted"));
+    let lift = mute::Record::of_ask(&gate_mute(false, false, GateMuteBy::Button), 2);
+    assert_eq!(mute::before_kept(&lift), None, "a lift waits for its keep");
+    let dir = tempfile::tempdir().unwrap();
+    let mut follow = mute::Follow::from(None);
+    // A change of voice/mute waiting to be kept, then an ask: the ask wins.
+    assert_eq!(
+        follow.said(&voice_mute(true, true, false), 3),
+        Some(Mute::PutToSleep)
+    );
+    follow.asked(dir.path(), muted).unwrap();
+    follow.keep_in(dir.path()).unwrap();
+    assert_eq!(mute::read(dir.path()).unwrap().by, "button");
+    // Restarted: still muted.
+    assert_eq!(
+        mute::load(dir.path(), &dir.path().join("none")),
+        Mute::Muted
+    );
+    // A lift that can't be written keeps nothing: the mute stays.
+    let gone = dir.path().join("gone");
+    assert!(follow.asked(&gone, lift.clone()).is_err());
+    assert!(follow.kept().muted);
+    assert!(mute::read(dir.path()).unwrap().muted);
+    // Kept, it opens.
+    follow.asked(dir.path(), lift).unwrap();
+    gate.muted(follow.kept().mute());
+    assert!(gate.senses(12).open);
+    assert_eq!(mute::load(dir.path(), &dir.path().join("none")), Mute::Open);
+}
+
+/// While the old voice still runs, it says "not muted" each second, and knows
+/// nothing of a mute asked on `gate/mute`: that one stays until it is lifted
+/// there, across a restart too, and the voice's own mute meanwhile takes
+/// nothing over.
+#[test]
+fn the_voice_never_lifts_a_mute_asked_of_the_gate() {
+    use pai_msgs::GateMuteBy;
+    let dir = tempfile::tempdir().unwrap();
+    let mut follow = mute::Follow::from(None);
+    let (open, muted) = (
+        voice_mute(false, false, false),
+        voice_mute(true, false, false),
+    );
+    assert_eq!(follow.said(&open, 1), None);
+    let ask = |on: bool| mute::Record::of_ask(&gate_mute(on, false, GateMuteBy::Button), 2);
+    follow.asked(dir.path(), ask(true)).unwrap();
+    assert_eq!(follow.said(&open, 3), None, "the republish");
+    assert_eq!(follow.said(&muted, 4), None);
+    assert_eq!(follow.said(&open, 5), None, "its own mute's lift");
+    let mut after = mute::Follow::from(mute::read(dir.path()));
+    assert_eq!(after.said(&open, 6), None, "its first word to a new gate");
+    assert_eq!(mute::read(dir.path()).unwrap().mute(), Mute::Muted);
+    // Lifted there while the voice says its own old mute: open, until it
+    // mutes anew.
+    after.said(&muted, 7);
+    after.asked(dir.path(), ask(false)).unwrap();
+    assert_eq!(after.said(&muted, 8), None, "the republish");
+    assert_eq!(after.said(&open, 9), None);
+    assert_eq!(after.said(&muted, 10), Some(Mute::Muted));
+    after.keep_in(dir.path()).unwrap();
+    assert_eq!(after.said(&open, 11), Some(Mute::Open), "the voice's own");
+}

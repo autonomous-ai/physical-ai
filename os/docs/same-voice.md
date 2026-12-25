@@ -712,22 +712,10 @@ prints for the services alone:
   while the linked services are on (its worker is given the services'
   folder): then the child starts whatever `PAI_SPOKEN_TO` and the other
   rules say. With no services it is not started, and the journal says so.
-- **The same-caller gate's own prints** (#9697, the PM's ruling of 12
-  Dec). With `PAI_SIMPLE_CALL`, where the services' child is not started
-  (the private room, or no service on), a child starts for the same-caller
-  gate alone (`Printing::ForTheGate`): every heard line is printed and only
-  the gate reads the prints (`Heeding::gate_prints_only`). The services'
-  judge, the owner's enrolled print, a write's wait, the join and the
-  window see none, as before. Nothing is kept past the process: no print is
-  offered to the owner's enrolment. Where the services' child does run (not
-  private, a service on), the gate has every line printed too, linked or not
-  (`prints_every_line`, as the join does), so it is never blind
-  between links. A privacy change (a mute, the camera closed) lets the
-  caller's print go (`Voices::forget_the_caller`): a going-on line after it
-  is never judged against a voice heard before it.
-  The Live route, which has no services' judge, starts none. The
-  coordinator passes it as `--same-voice-for-services`, right after the
-  model's path.
+  The coordinator passes it as `--same-voice-for-services`, right after the
+  model's path. In the private room (`PAI_PRIVATE_ROOM=on`) it is not started
+  either, as no line is held to a voice there. A privacy change (a mute, the
+  camera closed) lets the caller's print go (`Voices::forget_the_caller`).
 - **Only while a service is linked** (the reader's P3 on #5293). The
   services being on is only their folder being there, which every product
   lamp has. So a heard line is printed only while the owner has at least
@@ -741,42 +729,10 @@ prints for the services alone:
   (`Voices::asking_only_while`), so the line said right after a link, the
   one a write is prepared in, is printed, with no restart; after the last
   unlink, the next line is not. The journal says each change once. The
-  owner's enrolled print and its forgetting are as before. With
-  `PAI_JOIN_SAME_VOICE` (#8003) or the same-caller gate, which read
-  these prints, every heard line is printed, linked or not. In the private
-  room (`PAI_PRIVATE_ROOM=on`) or with no services the child is not
-  started, as no line is held to a voice there; with `PAI_JOIN_SAME_VOICE`
-  (on in the product unit) one starts for the join of cut words alone (`Printing::ForTheJoin`): its
-  prints are in RAM only, never written, and the services' judge, the
-  owner's enrolled print and a write's wait see none of them
-  (`Heeding::join_prints_only`).
-- **What is fed.** The prints are kept apart from the rules'
-  (`Heeding::for_services`, beside `Heeding::voices`, which stays empty).
-  Each line's sound and each verdict feed them as before
-  (`Heeding::kept_voices`: `began`, `heard`, `ended`, `decided`,
-  `seen_from_the_caller`), so the conversation's
-  voice the read asks about is kept as it would be. With no other hook on
-  the line's sound, its own hook feeds only the prints and the waiting
-  write's "a line began" (`Heeding::hear_for_services`), so nothing a rule
-  reads, such as which line began over the lamp, is marked that would not
-  be without the model. A print come late in another voice is not kept as
-  the conversation's and ends nothing (`Voices::for_services_only`).
-- **What reads nothing.** Every conversation decision reads
-  `Heeding::voices`, and so sees no print, exactly as without a model:
-  #829's conversation check (`voice_going_on_in`, `PAI_SPOKEN_TO`),
-  joining a cut line (`same_speaker`, `PAI_JOIN_CUT_WORDS`; with
-  `PAI_JOIN_SAME_VOICE=on` the join reads the services' prints, and with
-  `PAI_FOLLOW_UPS=on` so does `PAI_SAID_TO_ME`'s window, for another voice
-  than the conversation's (`Heeding::window_voices`, Twelve's P2 on #8656):
-  the two conversation decisions that do, every heard line then printed, linked or
-  not, so those prints also reach the services' judge and the owner's
-  enrolled print (`owner_voice::offer`); in the private
-  room the join's own prints reach neither, #8003), a line
-  kept unjudged, the Policy's `like_asker` (`addressed.rs`),
-  the memory that follows a face (`PAI_MEMORY_FOLLOWS_FACE`), and
-  `PAI_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
-  `PAI_SAME_VOICE_CALLER_ONLY` shapes only which prints are the
-  conversation's voice.
+  owner's enrolled print and its forgetting are as before.
+- **What is fed.** Each line's sound feeds the prints
+  (`LineVoices::hear`: `began`, `heard`, `ended`). They decide no line: whom a
+  line is for is `pai-call`'s to say.
 - **Any other value** (`Services`, `everything`, empty) fails closed, said
   once in the journal: the coordinator passes no model, so no print is made
   for anything, as without one; a read is brief (the reader's P3 on #5293: it had been every use, the
@@ -837,7 +793,7 @@ a send, and the rules below are otherwise as they were.
   next read, so the owner's id and the time are not kept longer. Anything else learns nothing (`thread::Thread::lamp_for` →
   `owner_voice::lamp_answered`).
 - **Learnt from the owner's next lines.** At each line's verdict
-  (`Heeding`, with the services' prints, `owner_voice::offer`), each line
+  (with the services' prints, `owner_voice::offer`), each line
   after the yes whose print has come and that the owner's face alone was
   seen saying is taken, unless its print is unlike the mean of those so far
   (cosine under `same_voice::DIFFERENT_BELOW`, 0.30): being seen saying a

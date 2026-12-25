@@ -91,6 +91,14 @@ pub trait Semantic: Send {
             .map(|scope| self.find(db, scope, query, k, true))
             .collect()
     }
+    /// The question's vector is begun beside whatever else is asked, for the
+    /// find of the same question that comes next.
+    fn begin(&mut self, _query: &str) {}
+    /// Ready to read when the backend has made what it was given, so that the
+    /// memory's loop comes to [`Self::idle`] then.
+    fn made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        None
+    }
     /// Nobody asks anything now: what isn't findable yet may be made so.
     fn idle(&mut self, _db: &Connection, _scopes: &[Person]) -> Result<()> {
         Ok(())
@@ -273,6 +281,18 @@ impl Days {
                     .collect()
             },
         )
+    }
+
+    /// The question's meaning begun ([`Semantic::begin`]).
+    pub(crate) fn meaning_begins(&mut self, query: &str) {
+        if let Some(backend) = self.semantic.as_mut() {
+            backend.begin(query);
+        }
+    }
+
+    /// Ready to read when [`Self::semantic_idle`] has more to do ([`Semantic::made`]).
+    pub fn semantic_made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        self.semantic.as_ref()?.made()
     }
 
     /// Nobody asks anything now: lines not findable by meaning yet, as those
@@ -1809,11 +1829,12 @@ mod tests {
             fake(text)
         };
         let (mut store, dir) = open("backlog-panic");
-        store
-            .remember(&olivia(), NOW, "this kept line breaks the model")
-            .unwrap();
+        // The newest is made first, so the other's vector comes only after the panic.
         let kept = store
-            .remember(&olivia(), NOW + 1, "allergic to peanuts")
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        store
+            .remember(&olivia(), NOW + 1, "this kept line breaks the model")
             .unwrap();
         store
             .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))
@@ -1856,6 +1877,59 @@ mod tests {
 
     const SAM: &str = "p-00000000000000aa";
     const MIA: &str = "p-00000000000000bb";
+
+    /// Contract 0.239: what words find is there at once, whatever the model takes, and asking for
+    /// it begins the question's meaning: the ask that follows waits for that one and makes no other.
+    #[test]
+    fn a_slow_model_never_takes_what_words_found_with_it() {
+        use std::sync::{Arc, Mutex, mpsc};
+        let (go, gate) = mpsc::channel::<()>();
+        let questions = Arc::new(Mutex::new(0));
+        let counted = Arc::clone(&questions);
+        let embed = move |text: &str| {
+            if text == "a dish and a car" {
+                *counted.lock().unwrap() += 1;
+                gate.recv().unwrap();
+            }
+            fake(text)
+        };
+        let (mut store, dir) = open("slow-model");
+        for (heard, at) in [("the crab salad was lovely", 1), ("which car is it", 2)] {
+            let kept =
+                json!({"op": "append", "at_unix_ms": NOW + at, "heard": heard, "said": "Okay."});
+            assert_eq!(op(&mut store, kept)["ok"], true);
+        }
+        let backend = Local::new("slow", Box::new(embed)).with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
+        caught_up(&mut store);
+        let ask = json!({"op": "recall", "query": "a dish and a car", "fused": true,
+            "with_room": true, "recall_v2": true, "stem": true});
+        let mut first = ask.clone();
+        first["words_first"] = json!(true);
+        let heard = |found: serde_json::Value| -> Vec<String> {
+            let entries = found["entries"].as_array().unwrap();
+            let heard = |entry: &serde_json::Value| entry["heard"].as_str().unwrap().to_owned();
+            entries.iter().map(heard).collect()
+        };
+        // Answered while the model is held, asked again too.
+        for _ in 0..2 {
+            assert_eq!(heard(op(&mut store, first.clone())), ["which car is it"]);
+        }
+        go.send(()).unwrap();
+        assert_eq!(heard(op(&mut store, ask)).len(), 2, "by meaning too");
+        assert_eq!(
+            *questions.lock().unwrap(),
+            1,
+            "the question went through the model once"
+        );
+        let alone = op(
+            &mut store,
+            json!({"op": "recall", "query": "car", "words_first": true}),
+        );
+        assert_eq!(alone["ok"], false);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     /// Contract 0.239: whoever speaks is given their own lines and the room's in one list by time,
     /// found by meaning too, each saying whose it is as far as memory knows. Another person's own is

@@ -11,6 +11,8 @@ publish.workspace = true
 # file, by a small streamed chat client of its own (no dependency on pai-voice).
 [dependencies]
 pai-bus = { path = "../bus" }
+# The same gesture for the same dials as a feeling in the thinking.
+pai-expression = { path = "../expression" }
 pai-msgs = { path = "../msgs" }
 # The voice's way of reading `PAI_TASKS_TARGET`.
 pai-env = { path = "../pai-env" }

@@ -7,10 +7,8 @@
 //! wasn't the last one played, so it is not the same twice running; of the head's few moves, the
 //! nearest, taking turns with one that is as near.
 //!
-//! A head's move is as lively as the feeling has energy, on the body's own scale of 1 to 5: an amused
-//! `bob` goes farther and quicker than a mild one. As drawn, at 1, it was too small to be seen
-//! (Pipeline's readers on #12872). The others have one size, and a gesture of v1's plays whole, as
-//! recorded.
+//! Each plays as its file draws it, which is to be seen and as far as every lamp goes: asked for more,
+//! a `tilt` or a `peek` would pass the reach of some (`sdk/python/tests/test_acts.py`).
 //!
 //! It is asked of `pai-act` as every act is, by the name of its file (contract 0.197), and a look as
 //! every look is, of the body. At the lowest rank there is: whatever a person, the
@@ -59,12 +57,6 @@ pub struct Moves {
     played: Option<&'static str>,
 }
 
-/// How lively the body plays a move of a feeling with that energy: all of the one scale on all of
-/// the other.
-fn liveliness(energy: f32) -> u8 {
-    1 + (energy.clamp(0.0, 1.0) * 4.0).round() as u8
-}
-
 impl Moves {
     /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
     /// feeling (`glow::May::begin`) and is free ([`Head::free`]).
@@ -85,10 +77,6 @@ impl Moves {
         let other = near.iter().find(|gesture| Some(**gesture) != self.played);
         let gesture = *other.or(near.first())?;
         self.played = Some(gesture);
-        // Only these have more than one size: a look has its own, and a gesture plays as recorded.
-        let args = pai_body::curious::NAMES
-            .contains(&gesture)
-            .then(|| ("level".to_owned(), liveliness(dials.energy).into()));
         let look = pai_body::clips::look(gesture, None).is_some();
         Some(ActRequest {
             id: format!("feeling-{since_us}"),
@@ -103,7 +91,7 @@ impl Moves {
                     ActionKind::Act
                 },
                 what: gesture.to_owned(),
-                args: args.into_iter().collect(),
+                args: Default::default(),
                 answers: None,
             },
             when: None,
@@ -178,8 +166,27 @@ mod tests {
                 assert_eq!(ask.from, ActFrom::Expression);
                 assert_eq!(ask.action.what, near[0]);
                 assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&near[0]));
+                // An act is called with its args by name, and one it doesn't take ends it before it moves.
+                if ask.action.kind == ActionKind::Act {
+                    let line = signature(near[0]);
+                    for arg in ask.action.args.keys() {
+                        assert!(
+                            line.contains(&format!(" {arg}=")),
+                            "{name}: {arg} in {line}"
+                        );
+                    }
+                }
             }
         }
+    }
+
+    /// An act's own line, `async def NAME(robot, ...)`.
+    fn signature(name: &str) -> String {
+        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        let file = std::fs::read_to_string(acts.join(format!("{name}.py"))).unwrap();
+        let mut lines = file.lines();
+        let own = lines.find(|line| line.starts_with(&format!("async def {name}(")));
+        own.unwrap().to_owned()
     }
 
     /// `pai-act` refuses an act it has no file for, and the feeling would then show no move.
@@ -210,41 +217,24 @@ mod tests {
         assert!(played.windows(2).all(|two| two[0] != two[1]), "{played:?}");
     }
 
-    /// As the body will play them. Whoever watches has to see it: the readers of the films saw moves
-    /// of 11 degrees and more, and not those of 3 to 6 (#12872).
+    /// The moves the body has itself are far enough to be seen; the drawn acts' files are measured in
+    /// `sdk/python/tests/test_acts.py`.
     #[test]
-    fn a_heads_move_is_as_lively_as_the_feeling() {
-        let farthest = |kind: FeltKind| {
-            let mut moves = Moves::default();
-            moves.step(S, None, true);
-            let felt = felt(kind, FeltStrength::Medium, 2 * S);
-            let action = moves.step(2 * S, Some(&felt), true).unwrap().action;
-            let level = action
-                .args
-                .get("level")
-                .map(|level| level.as_u64().unwrap() as u8);
-            let clip = pai_body::clips::look(&action.what, level)
-                .or_else(|| (action.what == "lean").then_some(&pai_body::clips::LEAN))
-                .or_else(|| pai_body::felt_moves::played(&action.what))
-                .or_else(|| pai_body::curious::played(&action.what, level?))
-                .unwrap();
+    fn the_bodys_own_moves_for_a_feeling_can_be_seen() {
+        let least = crate::feeling::SEEN.to_degrees() as f32;
+        let own = crate::gesture::names().filter_map(|name| {
+            pai_body::clips::look(name, None).or_else(|| pai_body::felt_moves::played(name))
+        });
+        let mut seen = Vec::new();
+        for clip in own {
             let counts = clip.frames.iter().flatten().map(|to| to.unsigned_abs());
             let degrees = f32::from(counts.max().unwrap()) * 360.0 / 4_096.0;
-            let lasts = clip.duration_us() as f32 / 1e6;
-            eprintln!(
-                "{kind:?}: {} at {level:?}, {degrees:.1} degrees, {lasts:.1} s",
-                action.what
-            );
-            degrees
-        };
-        for (kind, name) in FeltKind::NAMED {
-            let least = crate::feeling::SEEN.to_degrees() as f32;
-            assert!(
-                farthest(kind) > least,
-                "{name}: the head's servos don't follow it"
-            );
+            assert!(degrees > least, "{}: {degrees:.1} degrees", clip.name);
+            seen.push(clip.name);
         }
-        assert!(farthest(FeltKind::Happy) > 1.5 * farthest(FeltKind::Amused));
+        for name in ["look_up", "look_down", "recoil", "shrink", "hide"] {
+            assert!(seen.contains(&name), "{name} of {seen:?}");
+        }
     }
 
     /// Begun while the lamp speaks or is held, it waits for the head; begun before this program

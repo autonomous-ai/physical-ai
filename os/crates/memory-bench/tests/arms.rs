@@ -215,9 +215,10 @@ fn partial_uses_real_store_and_discards_probe_copy() {
         cadence: "nightly".into(),
     })
     .unwrap();
+    // A person's talk stays until they have it forgotten (contract 0.239).
     assert_eq!(
         a.inspect("owner-a").unwrap()["retained_record_ids"],
-        json!([])
+        json!(["one"])
     );
 }
 #[test]

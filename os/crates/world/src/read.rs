@@ -12,8 +12,8 @@ use pai_msgs::{
     FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
     RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress,
-    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -41,6 +41,8 @@ pub enum Input {
     Room,
     /// The first sign of the lamp's name, while it is still being said.
     NameRising,
+    /// `name/nearing`: something like the name, from its first sign (contract 0.259).
+    NameNearing,
     NameHeard,
     /// The slide, and a press that says stop.
     Controls,
@@ -120,6 +122,8 @@ pub enum Input {
     Next,
     /// `tasks/progress`: the work started, how each piece stands and who asked for it.
     Work,
+    /// `tasks/sign_in`: how far signing a person's computer in has come.
+    SignIn,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -144,12 +148,13 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 61] = [
+    pub const ALL: [Input; 63] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
         Input::Presence,
         Input::Room,
+        Input::NameNearing,
         Input::NameRising,
         Input::NameHeard,
         Input::Controls,
@@ -198,6 +203,7 @@ impl Input {
         Input::Meeting,
         Input::Next,
         Input::Work,
+        Input::SignIn,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -257,6 +263,7 @@ impl Input {
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
+            Input::SignIn => (TaskSignIn::TOPIC, TaskSignIn::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -285,6 +292,7 @@ impl Input {
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
             Input::Room => (RoomState::TOPIC, RoomState::TYPE),
             Input::NameRising => (NameHeard::RISING_TOPIC, NameHeard::TYPE),
+            Input::NameNearing => (NameHeard::NEARING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
             Input::Heard => (Speech::TOPICS[0], Speech::TYPE),
@@ -399,6 +407,9 @@ pub fn feed(
         Input::NameRising => message
             .parse::<NameHeard>()
             .map(|v| world.signals.name(&v, false, at)),
+        Input::NameNearing => message
+            .parse::<NameHeard>()
+            .map(|v| world.signals.nearly_name(&v, at)),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),
@@ -566,6 +577,11 @@ pub fn feed(
         Input::Work => message.parse::<TasksProgress>().map(|v| {
             if v.check().is_ok() {
                 world.work(v);
+            }
+        }),
+        Input::SignIn => message.parse::<TaskSignIn>().map(|v| {
+            if v.check().is_ok() {
+                world.sign_in(v);
             }
         }),
         Input::Next => message.parse::<ScheduleNext>().map(|v| {

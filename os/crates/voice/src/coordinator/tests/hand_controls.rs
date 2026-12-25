@@ -700,8 +700,6 @@ fn conversation_sends_hand_stop_before_a_provider_fault_queued_in_the_same_tick(
         paused: Box::new(|| false),
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
         unfinished_wait: false,
     };
     let (mut owner, current, permit) = active_reply();
@@ -1209,6 +1207,7 @@ fn silent_capture_frame(at: u64, privacy_generation: u64, frame_sequence: u64) -
     MicrophoneFrame {
         raw: None,
         linear: None,
+        over_voice: None,
         epoch: 1,
         dsp_epoch: 1,
         privacy_generation,
@@ -1719,8 +1718,6 @@ fn run_loop_ringed(
         paused: Box::new(|| false),
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
         unfinished_wait: false,
     };
     // Every worker's side is read while the loop runs, as a worker reads

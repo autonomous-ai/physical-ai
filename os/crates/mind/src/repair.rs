@@ -30,9 +30,15 @@ pub const REPLY: &str = "reply";
 /// The note the model is given beside the line that follows a cut-in.
 pub const CUT_NOTE: &str = "(For you to know, not to answer: the person cut in on your last answer before it ended, so they may not have heard the rest of it. Answer what they say now. Repeat what was cut only if they ask for it, and then briefly.)";
 
-/// Words that, anywhere in a line, take back what came before it: any no word of
-/// [`crate::tasks::NO_WORDS`], and these. Looser than [`crate::tasks::plain_no`] by design: "No,
-/// not that.", "Wait, no." and "Not now." are a correction, never a consent to anything.
+/// The words of a no: copies of the voice's `NO_WORDS` (`crates/voice/src/services.rs`), its
+/// Vietnamese words with them.
+const NO_WORDS: [&str; 13] = [
+    "no", "nope", "nah", "don't", "dont", "cancel", "stop", "không", "đừng", "thôi", "hủy", "huỷ",
+    "never",
+];
+
+/// Words that, anywhere in a line, take back what came before it: any of [`NO_WORDS`], and these.
+/// "No, not that.", "Wait, no." and "Not now." are a correction, never a consent to anything.
 pub const TAKING_BACK: [&str; 6] = ["not", "wait", "actually", "instead", "hold", "chờ"];
 
 /// Whether `words` take back the answer before them: a no word, or one of [`TAKING_BACK`],
@@ -46,7 +52,7 @@ pub fn takes_back(words: &str) -> bool {
                 .to_lowercase()
         })
         .any(|word| {
-            crate::tasks::NO_WORDS.contains(&word.as_str())
+            NO_WORDS.contains(&word.as_str())
                 || TAKING_BACK.contains(&word.as_str())
                 || word.ends_with("n't")
         })

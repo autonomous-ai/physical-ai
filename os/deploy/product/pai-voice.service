@@ -110,14 +110,9 @@ Environment=PAI_SECOND_CHAT=agent
 Environment=PAI_SECOND_AGENT_URL=bus:voice/say
 Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (PAI_OWN_KEYS) (#2978, #1934); no PAI_SECOND_DEEPSEEK_BASE_URL here (#2882).
-# PAI_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
-Environment=PAI_SECOND_NAME_CARRIES=on
-# PAI_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
-Environment=PAI_FIRST_SECONDS_QUIET=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): PAI_ROOM_HELD_TALK, PAI_EYES_SPEAKING.
 # PAI_SIMPLE_CALL accepts a detector wake or a direct "Hey Lamp" greeting.
 Environment=PAI_SIMPLE_CALL=on
-Environment=PAI_JOIN_CUT_WORDS=on
 # Its own voice heard back.
 Environment=PAI_SECOND_OWN_ECHO=on
 # A stop said over the lamp's answer, or within 3 s after it ended ("Stop", "Stop Lamp", "That's enough."), is
@@ -198,25 +193,12 @@ Environment=PAI_GUARD_NEVER_LISTENED=on
 Environment=PAI_NAME_IN_PASSING=ignored
 # PAI_SPOKEN_TO: its why and rules are its row in docs/switches.md (#828).
 Environment=PAI_SPOKEN_TO=on
-# PAI_SAID_TO_ME: its why and rules are its row in docs/switches.md (#7442).
-Environment=PAI_SAID_TO_ME=on
-# PAI_SAID_TO_ME_NAME_IN_LINE: its why and rules are its row in docs/switches.md (#8384). DEFAULT-ON asked of the first builder
-# on #8384.
-Environment=PAI_SAID_TO_ME_NAME_IN_LINE=on
-# PAI_FOLLOW_UPS: the product owner's rules of 25 Nov 2026 (#7570): in a conversation no line is held on a camera sign alone,
-# and a busy room's conversation goes on 20 s. Its why and rules are its row in docs/switches.md. DEFAULT-ON asked of its readers.
-Environment=PAI_FOLLOW_UPS=on
 # PAI_SPEAKING_READ_LOOKS: its why and rules are its row in docs/switches.md (#7442, #7419).
 Environment=PAI_SPEAKING_READ_LOOKS=on
-# PAI_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
-Environment=PAI_ONE_AS_LAMP=on
 Environment=PAI_FIRST_WORDS=kept
 # PAI_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.
 Environment=PAI_TASKS_AFTER_NEWS=on
-# PAI_TASKS_SIGN_IN: its why and rules are its row in docs/switches.md (#5198, #1676).
-Environment=PAI_TASKS_SIGN_IN=on
-Environment=PAI_TASKS_SIGN_IN_APP=on
 # PAI_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=PAI_TASKS_HARNESS_STATUS=on
 Environment=PAI_CUT_KEEPS_NAME=on
@@ -266,8 +248,6 @@ Environment=PAI_SERVICES=on
 # PAI_SAME_VOICE_MODEL: its why and rules are its row in docs/switches.md.
 Environment=PAI_SAME_VOICE_MODEL=/opt/pai/voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
 Environment=PAI_SAME_VOICE_FOR=services
-# The cut-words join also reads the voice, so one person's pieces join with no face in view (#8003); needs PAI_SAME_VOICE_FOR=services.
-Environment=PAI_JOIN_SAME_VOICE=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): the made-skill brief lets one read
 # through, passed to the provider and second routes. Played on lamp-9adf 5 Nov.
 Environment=PAI_SKILL_READS=on
@@ -350,8 +330,6 @@ Environment=PAI_MEMORY_FOLLOWS_FACE=on
 Environment=PAI_FACE_STICKY=on
 # PAI_FACE_NO_FACE_HOLD (the plan's T1): its row in docs/switches.md (the owner's call on #7933, 20 Nov 01:55).
 Environment=PAI_FACE_NO_FACE_HOLD=on
-# PAI_SESSION_PERSON: its why and rules are its row in docs/switches.md (the memory owner's session-person call, 23 Nov).
-Environment=PAI_SESSION_PERSON=on
 # PAI_MEMORY_STABLE_ID: its why and rules are its row in docs/switches.md (#2176, #4710).
 Environment=PAI_MEMORY_STABLE_ID=on
 # PAI_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).

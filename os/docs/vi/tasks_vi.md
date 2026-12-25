@@ -3828,7 +3828,9 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   trò chuyện duy nhất mà bản trước giữ cũng vậy.
 - **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
-  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Mô hình
+  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Nó có một
+  kết nối tới pai-control cho mọi việc, và mỗi lời gọi nêu số việc của nó ở đó
+  ([control_vi.md](control_vi.md)). Mô hình
   thấy ngay từng tool (`tools.tool_search` là `off`): nếu để mặc định, Hermes
   giấu tool của server và bắt mô hình phải tìm trước. Hermes riêng của một
   make không có cả hai: lượt chạy của nó không có số của việc.
@@ -5175,16 +5177,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   bằng `confirm_agent_task` thì chạy như đã gọi, không hỏi lại (P1 của
   Reviewer-lead trên #6786,
   `agent_tasks_named::an_agent_task_tool_with_the_agent_named_runs_as_called`).
-  Lần bắt này cũng chờ hết cửa sổ nối câu bên dưới; câu mới bắt đầu trong đó
-  được journal ghi `…: a newer line began within the join window: none run,
-  not asked again`. Chỉ hỏi lại khi cửa sổ nối câu (`JOIN_WITHIN`, 3 s tính từ lúc bắt đầu
-  trả lời, khoảng cuối câu nói) đã qua mà không có câu mới nào bắt đầu:
-  nửa sau của một lời nhờ có ngắt nghỉ, bắt đầu trong cửa sổ đó, được nối
-  vào nửa đầu (`PAI_JOIN_CUT_WORDS`), và nửa đầu không bao giờ bị hỏi lại
-  hay giao việc một mình (P1 của W3 trên #6572: "Make a file called
-  beach.md." đã được giao, phần còn lại đến sau 3392 ms và không được
-  nối). Câu mới bắt đầu trong cửa sổ sẽ kết thúc lượt này, journal ghi
-  `…: a newer line began within the join window: not asked again`. Mỗi
+  Mỗi
   request chỉ một lần (`agent_tasks::AskedAgain`, giữ 8 request gần nhất):
   lời của vòng 2 cũng bị giữ, chỉ nói khi có gọi hàm. Nếu vẫn chỉ trả lời
   bằng lời (hoặc được hỏi lại sau một công cụ riêng và không gọi hàm nào),

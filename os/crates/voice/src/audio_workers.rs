@@ -711,7 +711,8 @@ fn capture_loop<D: CaptureDevice>(
             ReferenceAssembly::recovering(RecoveryPolicy::BOUNDED)
         }
     };
-    let mut echo = EchoProcessor::with_reference(noise_suppression.enabled(), echo_reference);
+    let mut echo = EchoProcessor::with_reference(noise_suppression.enabled(), echo_reference)
+        .with_over_voice();
     let words_linear = stop_words == Source::Linear;
     // HAT v2's ReSpeaker Lite only: what the stream is sent, and the level
     // lines (#12192, the hearing fix (b)). Elsewhere the default, and no
@@ -1319,6 +1320,7 @@ fn capture_loop<D: CaptureDevice>(
             let words_linear_block = linear
                 .filter(|_| words_linear)
                 .map(|linear| linear.to_vec());
+            let over_voice = step.and(echo.over_voice()).map(|block| block.to_vec());
             words_said.1 += u64::from(words_linear);
             words_said.2 += u64::from(words_linear_block.is_some());
             // What the stream is sent: our canceller's output, except on the
@@ -1417,6 +1419,7 @@ fn capture_loop<D: CaptureDevice>(
                 samples: sent.to_vec(),
                 raw,
                 linear: words_linear_block,
+                over_voice,
             })?;
             cost.stage(Stage::Encode, from);
             cost.block();

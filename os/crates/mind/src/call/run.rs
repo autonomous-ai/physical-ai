@@ -127,6 +127,7 @@ impl Asking {
         now_us: u64,
         told: &mpsc::Sender<(String, Answer)>,
         talk: Option<Line>,
+        nearly: Option<f32>,
     ) -> bool {
         let world = bus
             .latest(WorldState::TOPIC)
@@ -137,6 +138,7 @@ impl Asking {
         let Some(heard) = world.and_then(|world| Heard::of(line, now_us, &world)) else {
             return false;
         };
+        let heard = Heard { nearly, ..heard };
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
@@ -421,9 +423,10 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let asked = asking
-                .zip(line)
-                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told, talk.clone()));
+            let nearly = call.nearly_named(&id);
+            let asked = asking.zip(line).filter(|(asking, line)| {
+                asking.ask(bus, line, now_us, &told, talk.clone(), nearly)
+            });
             if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
                     mind.begin(talk, &asking.runtime);

@@ -39,6 +39,7 @@ use services::Operation;
 use std::{
     fs::{self, DirBuilder, OpenOptions, Permissions},
     io::{self, Read, Write},
+    os::fd::BorrowedFd,
     os::unix::{
         fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt, PermissionsExt},
         net::{SocketAddr, UnixListener, UnixStream},
@@ -74,6 +75,11 @@ pub trait Memory {
         None
     }
 
+    /// Ready to read when [`Self::idle`] has more to do.
+    fn more_to_do(&self) -> Option<BorrowedFd<'_>> {
+        None
+    }
+
     /// Nobody asks anything now: work that no ask should wait for.
     fn idle(&mut self) -> io::Result<()> {
         Ok(())
@@ -106,6 +112,10 @@ impl Memory for crate::days::Days {
         Some(self.health_counts().map_err(io::Error::other))
     }
 
+    fn more_to_do(&self) -> Option<BorrowedFd<'_>> {
+        self.semantic_made()
+    }
+
     fn idle(&mut self) -> io::Result<()> {
         self.semantic_idle().map_err(io::Error::other)
     }
@@ -124,6 +134,8 @@ enum Ready {
     Service(usize),
     /// Nobody came within [`DAY_LOOKED_AT`].
     Nobody,
+    /// The store has more to do, and nobody asks anything ([`Memory::more_to_do`]).
+    MoreToDo,
 }
 
 /// How long the loop waits for somebody before it looks at the day: at midnight another page is
@@ -528,7 +540,7 @@ impl Server {
         let mut first = 0;
         self.tell_what_is_known(store, clock(), log);
         loop {
-            let ready = self.accept(&mut first)?;
+            let ready = self.accept(&mut first, store.more_to_do())?;
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(());
             }
@@ -539,8 +551,10 @@ impl Server {
                         self.tell_what_is_known(store, clock(), log);
                     }
                 }
-                Ready::Nobody => {
-                    self.tell_what_is_known(store, clock(), log);
+                Ready::Nobody | Ready::MoreToDo => {
+                    if matches!(ready, Ready::Nobody) {
+                        self.tell_what_is_known(store, clock(), log);
+                    }
                     if store.idle().is_err() {
                         log("memory's idle work failed");
                     }
@@ -562,7 +576,7 @@ impl Server {
 
     /// The next client, and which socket it came on. With one socket, a
     /// plain blocking accept; with more, whichever is ready first.
-    fn accept(&self, first: &mut usize) -> io::Result<Ready> {
+    fn accept(&self, first: &mut usize, more: Option<BorrowedFd<'_>>) -> io::Result<Ready> {
         if self.narrows.is_empty() && self.services.is_empty() {
             return Ok(Ready::Socket(self.listener.accept(), Door::Main));
         }
@@ -576,6 +590,8 @@ impl Server {
                 .iter()
                 .map(|(_, service)| PollFd::new(service, PollFlags::IN)),
         );
+        let asks = fds.len();
+        fds.extend(more.iter().map(|more| PollFd::new(more, PollFlags::IN)));
         let day = self.told.as_ref().map(|_| rustix::event::Timespec {
             tv_sec: DAY_LOOKED_AT.as_secs() as _,
             tv_nsec: 0,
@@ -593,12 +609,16 @@ impl Server {
         }
         // Rotate after each ready descriptor so a stream of bus calls
         // cannot starve the sockets, or one service the others.
-        let ready = (0..fds.len())
-            .map(|offset| (*first + offset) % fds.len())
-            .find(|&i| !fds[i].revents().is_empty())
-            .unwrap_or(0);
+        let ready = (0..asks)
+            .map(|offset| (*first + offset) % asks)
+            .find(|&i| !fds[i].revents().is_empty());
+        // Whoever asks comes before the store's own work.
+        if ready.is_none() && fds[asks..].iter().any(|more| !more.revents().is_empty()) {
+            return Ok(Ready::MoreToDo);
+        }
+        let ready = ready.unwrap_or(0);
         if !self.services.is_empty() {
-            *first = (ready + 1) % fds.len();
+            *first = (ready + 1) % asks;
         }
         if ready >= sockets {
             return Ok(Ready::Service(ready - sockets));
@@ -775,7 +795,7 @@ impl Server {
             if changes_what_was_asked(line) && done(&answer.line) {
                 pages.asked_changed();
             }
-            if forgot_something(line, &answer.line) {
+            if forgets && forgot_something(line, &answer.line) {
                 if pages.forget_list().is_err() {
                     eprintln!("pai-memory: a forget could not reach the learned list");
                 }
@@ -943,6 +963,46 @@ mod tests {
         assert_eq!(call_result(false, true, b""), ServiceResult::WriteFailed);
         assert_eq!(call_result(true, true, b""), ServiceResult::StorageFault);
         assert_eq!(call_result(true, false, b"{}"), ServiceResult::Refused);
+    }
+
+    /// "You can talk to me again" takes one thing back that was asked of the lamp. What it learned and
+    /// the mark by which the others forget stay; a forget of a kept thing takes both.
+    #[test]
+    fn taking_back_what_was_asked_leaves_what_the_lamp_learned() {
+        let root = PathBuf::from(format!("/tmp/lmtb{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut server = Server::bind(&root.join("m")).unwrap();
+        let pages =
+            crate::pages::Pages::open(&root, crate::store::LocalTime::Offset(0), 30).unwrap();
+        pages
+            .learned(None, &["The kettle whistles.".to_owned()])
+            .unwrap();
+        server.keeping_pages(pages);
+        let pages = server.pages.as_ref().unwrap();
+        let now = 1_800_000_000_000;
+        let options = crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        let mut store = crate::days::Days::open(options, now).unwrap();
+        let mut ask = |line: serde_json::Value| -> serde_json::Value {
+            let line = line.to_string();
+            let answer = server.answer(line.as_bytes(), &mut store, &mut || now, None);
+            serde_json::from_str(&answer.line).unwrap()
+        };
+        for (person, forgets) in [("r-everyone", false), ("everyone", true)] {
+            let kept = ask(serde_json::json!({"op": "remember", "person": person,
+                "at_unix_ms": now, "text": "Talk only when asked."}));
+            let mark = pages.forgot();
+            let gone = ask(serde_json::json!({"op": "forget", "person": person, "id": kept["id"]}));
+            assert_eq!(gone["removed"], 1, "{person}: {kept} {gone}");
+            assert_eq!(pages.forgot() != mark, forgets, "{person}");
+            assert_eq!(pages.counts().learned, 1 + u64::from(forgets), "{person}");
+        }
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// Every request that forgets empties the day's record, whichever end of its name says so and

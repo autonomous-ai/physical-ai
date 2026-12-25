@@ -118,7 +118,11 @@ impl Looked {
             .collect();
         let again = if self.reached() {
             format!(
-                " If what they asked isn't in it, you can look again with other words: call {}.",
+                " They still wait for an answer if what they asked isn't in it, if it is too old \
+                 to hold now, or if the pages disagree. Then you look again with other words, and \
+                 tell them what comes in another turn: call {}. They asked already, so you don't \
+                 ask whether to. When other words brought no more, say what you have and how old \
+                 it is.",
                 search::NAME
             )
         } else {
@@ -220,9 +224,11 @@ impl Mind {
 
     /// The turn `ids`, which tells what was looked up for `asked`, called `calls`: another look, with
     /// other words. It takes the place of the one before, which it knows of, and has its own turn
-    /// once it is there.
+    /// once it is there. None after a person ended what they asked, also while the model was writing.
     pub(crate) fn look_again(&self, ids: &[String], asked: Option<AskedFor>, calls: &[Call]) {
-        let Some(asked) = asked else { return };
+        let Some(asked) = asked.filter(|asked| !self.ended_by_them(asked)) else {
+            return;
+        };
         for query in (calls.iter())
             .filter(|call| call.name == search::NAME)
             .filter_map(|call| search::query_of(&call.args))
@@ -286,12 +292,16 @@ impl Mind {
         }
     }
 
+    /// Whether a person has said stop, muted the lamp or had it forget since `asked`.
+    fn ended_by_them(&self, asked: &AskedFor) -> bool {
+        self.senses.stopped_us() > asked.said_us
+            || self.senses.shut_us() > asked.began_us
+            || self.senses.forgot_us() > asked.began_us
+    }
+
     /// Whether `one` is to be told to nobody any more.
     fn let_go_of(&self, one: &Looked, world: &Value) -> bool {
-        let ended = self.senses.stopped_us() > one.asked.said_us
-            || self.senses.shut_us() > one.asked.began_us
-            || self.senses.forgot_us() > one.asked.began_us;
-        ended || world["here"]["someone"] == false && one.found.is_some()
+        self.ended_by_them(&one.asked) || world["here"]["someone"] == false && one.found.is_some()
     }
 
     /// Whether the known person who asked is out of view while somebody else is there, who is not to
@@ -907,6 +917,41 @@ mod tests {
             assert!(worded(&mind, &second).await.said);
             assert_eq!(room.said.lock().unwrap().last().unwrap(), "Rain until six.");
             assert_eq!(model.asked().len(), 3);
+        }
+    }
+
+    /// A stop, a mute or a forget while the model still writes, too late or in time: it calls for
+    /// another look, and none goes out.
+    #[tokio::test]
+    async fn after_a_stop_no_other_look_goes_out() {
+        type Then = fn(&Room) -> &AtomicU64;
+        let ends: [Then; 3] = [|r| &r.stopped_us, |r| &r.shut_us, |r| &r.forgot_us];
+        for (every, end) in [100, 3_200]
+            .into_iter()
+            .flat_map(|every| ends.map(|end| (every, end)))
+        {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["Not there."])
+                    .calling(search::NAME, json!({"query": "Hue tonight"}))
+                    .every(Duration::from_millis(every)),
+            ]);
+            asked(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            web.send(Ok(rain())).unwrap();
+            let first = turn_asked(&room, 1).await;
+            let writes = async {
+                while model.asked().len() < 3 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                end(&room).store(u64::MAX, Ordering::SeqCst);
+                mind.tell_found();
+            };
+            tokio::join!(worded(&mind, &first), writes);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert_eq!(room.queries.lock().unwrap().len(), 1, "{every}");
+            assert!(mind.looked.lock().unwrap().is_empty());
         }
     }
 

@@ -328,8 +328,8 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   `look_down` for sad and sleepy. Surprised, scared and shy have a move each (`recoil`, `shrink`
   and `hide`, contract 0.164), told apart by how they go: a jolt and then still, away at once
   with a quick look back, and slowly aside. On a lamp whose roll has no reach, only the lift of
-  `tilt` shows. The curious moves (`curious::NAMES`) are asked at the `level` of the feeling's
-  energy, 0 to 1 over the body's 1 to 5; the others have one size.
+  `tilt` shows. Each is asked as its file in `os/acts/acts` draws it, with no size of its own: the
+  files are drawn to be seen, and as far as every lamp goes.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
   rest. Begun under the lamp's words, it waits for their end, and while another's move has
   the head or waits for it (`act/now`), for that one's, if the feeling is still held then.
@@ -648,8 +648,8 @@ that holds (`Service::go_on`): `pai-world` says an unchanged picture only once a
 a line go within half a second of its last word. What the first picture holds happened before this program began, and
 wakes nothing. With no `pai-world` the lamp nods at nobody's pause, and wakes for no name and no touch.
 
-The existing `voice/state` does not carry the private BodyLink's pre-audio
-speaking state or duplex-yield mapping, so it cannot substitute for the
+The existing `voice/state` does not carry the pre-audio speaking state or
+the duplex yield, so it cannot substitute for the
 three Voice publications. The useful speaker boundary is
 `WorkerEvent::Playback` in `voice/src/wire.rs`: owner, cursors, observed time,
 accepted frames and queue observation. The coordinator labels the first write

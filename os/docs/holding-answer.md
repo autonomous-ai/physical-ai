@@ -161,8 +161,7 @@ whole, so the check is made there once the turn's words are out:
 A holding line said before a call is not this: the turn goes on to the
 call's round. If that turn ends before any words after the call's round (a
 newer line cuts it while the search runs), it is left on its holding line,
-and the next turn can still see that exchange in its history. See
-[second-voice.md](second-voice.md), "Words cut short by the next line".
+and the next turn can still see that exchange in its history.
 
 Tests: `second_provider`'s
 `a_holding_only_answer_is_told_so_the_route_is_asked_to_go_on` (the route),
