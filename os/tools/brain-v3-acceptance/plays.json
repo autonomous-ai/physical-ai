@@ -1,1 +1,1 @@
-{"build_run": 51863241892, "build": "c2dbd01bae64119c754750444d89f51e8516ea36", "row": "pai-posture pilot", "scene": "posture", "machines": 3, "plays_each": 1, "first_seed": 1}
+{"build_run": 51863241892, "build": "c2dbd01bae64119c754750444d89f51e8516ea36", "row": "pai-posture", "scene": "posture", "machines": 3, "plays_each": 10, "first_seed": 1}

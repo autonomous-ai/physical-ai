@@ -1,12 +1,12 @@
 """One play on the real-time virtual lamp. No synthetic joint, hand or posture messages."""
 
-from pathlib import Path
 import json
 import os
 import runpy
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 here = Path(__file__).resolve().parent
 runner = runpy.run_path(str(here / "run-scene.py"))
@@ -25,7 +25,7 @@ def begin(name, args):
     return runner["start"](pids, name, args, name + ".log", env, str(folder))
 
 
-case = dict(seed=seed, kind=label)
+case = {"seed": seed, "kind": label}
 script = []
 if label == "aside":
     case["move"] = "aim_left" if n % 2 == 0 else "aim_right"
