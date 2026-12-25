@@ -244,7 +244,7 @@ impl Talks {
             }
             Handed::Stop { talk } => self.stop(&talk),
             Handed::Typed { words, start_us } => {
-                let line = crate::hearing::typed_line(start_us, &words);
+                let line = crate::hearing::typed_line(start_us, &words)?;
                 return Ok(json!({ "line": line }));
             }
         }
