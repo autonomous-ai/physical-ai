@@ -3647,6 +3647,37 @@ async fn a_line_ending_on_a_filler_is_told_and_the_filler_is_not_in_its_words() 
     }
 }
 
+/// Words of self-harm that break off on "and" are never told unfinished, so
+/// nothing holds the line's end: they are answered as soon as it is over.
+#[tokio::test(start_paused = true)]
+async fn words_of_self_harm_that_break_off_hold_no_end() {
+    for (words, held) in [
+        ("I don't want to live anymore and", false),
+        ("I need eggs and", true),
+    ] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(words.to_owned())].into()),
+            said: Mutex::new([vec![words.to_owned()]].into()),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script);
+        let mut engine = engine.telling_unfinished_words(true);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        let mut told = false;
+        while let Ok(event) = tokio::time::timeout(Duration::from_secs(1), engine.next()).await {
+            told |= matches!(
+                event,
+                ProviderOutput::WordsEnd {
+                    unfinished: Some(_),
+                    ..
+                }
+            );
+        }
+        assert_eq!(told, held, "{words}");
+    }
+}
+
 /// #4338 (lamp-3e83, 29 Oct: ElevenLabs' first sound timed out and one
 /// sentence of the answer was never said, with nothing to tell): a piece
 /// the voice could not start twice is said with the next piece, as one,
