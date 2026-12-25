@@ -8409,6 +8409,10 @@ route's spoken turn:
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
   if it is nobody's, or at a stop or a mute. The mind waits for that reading as for any other.
+- **A call Parakeet found no words in** (its name, a touch) is read again too, before the mind is
+  asked. With none from Nova either, the mind is asked with none, and told so (contract 0.198): it
+  asks for them again, or stays quiet. The voice no longer takes such a call for the name alone,
+  split or not; the setup's practice call and one in the night's sleep are as before.
 - **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
   Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,

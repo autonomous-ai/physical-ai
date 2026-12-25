@@ -326,14 +326,28 @@ fn on_the_desks_clock_a_move_is_asked_at_the_desks_time() {
 #[test]
 #[ignore = "writes the requests os/tools/stop-count sends"]
 fn the_requests_for_the_stop_count() {
+    let cases = include_str!("../../../tools/stop-count/cases.json");
+    write_requests(cases, "STOP_ASKS");
+}
+
+/// Not a check: the same for `os/tools/call-count`, calls of the lamp no words came of (contract
+/// 0.198), to `$CALL_ASKS`.
+#[test]
+#[ignore = "writes the requests os/tools/call-count sends"]
+fn the_requests_for_the_call_count() {
+    let cases = include_str!("../../../tools/call-count/cases.json");
+    write_requests(cases, "CALL_ASKS");
+}
+
+/// Adds the first request for each of `cases` to the file the variable `to` names.
+fn write_requests(cases: &str, to: &str) {
     use std::os::unix::fs::OpenOptionsExt;
-    let cases: Vec<serde_json::Value> =
-        serde_json::from_str(include_str!("../../../tools/stop-count/cases.json")).unwrap();
+    let cases: Vec<serde_json::Value> = serde_json::from_str(cases).unwrap();
     let mut out = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .mode(0o600)
-        .open(std::env::var("STOP_ASKS").expect("STOP_ASKS, the file to add to"))
+        .open(std::env::var(to).expect("the file to add to"))
         .unwrap();
     // A few at a time: each waits on its own program.
     for some in cases.chunks(6) {
@@ -398,7 +412,11 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
             "was": {"over": case["over"], "stop_sound": case["stop_sound"], "ended_us": now}});
     let deadline = Instant::now() + Duration::from_secs(10);
     // The door opens a moment before the service does.
-    loop {
+    let called = case["for_ms"].as_u64();
+    if let Some(for_ms) = called {
+        call_without_words(&bus, case, for_ms);
+    }
+    while called.is_none() {
         let asked = pai_bus::service::Client::new_private(
             &bus,
             pai_msgs::MindHearRequest::SERVICE,
@@ -420,4 +438,39 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
         std::thread::sleep(Duration::from_millis(20));
     };
     serde_json::json!({"by": "talker", "case": case, "body": body})
+}
+
+/// A person's call that no words came of, as a lamp's programs say it on the bus: by its name
+/// (`name/heard`) or a touch, with `for_ms` of speech.
+fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
+    use pai_msgs::{HearingLine, NameHeard};
+    // The judge, inside the mind, reads both.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 3
+        || bus.subscribers(NameHeard::TOPIC).unwrap().is_empty()
+    {
+        assert!(Instant::now() < deadline, "the judge never listened");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let now = pai_bus::monotonic_us();
+    let touched = case["why"] == "touch";
+    if !touched {
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        names
+            .publish_json(now, &serde_json::json!({"score": 0.98, "ago_ms": for_ms}))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    let mut line = serde_json::json!({"line": "line-7", "final": true, "called": {"open": false},
+            "start_us": now - for_ms * 1_000,
+            "sound": {"for_ms": for_ms, "over_room_db": case["over_room_db"]}});
+    if touched {
+        line["opened"] = "touch".into();
+    }
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    voice.publish_json(pai_bus::monotonic_us(), &line).unwrap();
 }

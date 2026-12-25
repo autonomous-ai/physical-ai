@@ -1085,3 +1085,143 @@ async fn a_line_whose_end_was_not_kept_is_not_read_again() {
         assert_eq!(script.models.lock().unwrap().len(), words.iter().len());
     }
 }
+
+/// A call no words came of (contract 0.198): the mind is asked with none, and what it says is
+/// said, at once and not after the name's wait. A sound that called nobody asks nothing, and
+/// neither does a line the stream alone took.
+#[tokio::test(start_paused = true)]
+async fn a_call_with_no_words_of_it_is_the_minds_to_answer() {
+    for (request, why, marked, asked) in [
+        (9_981, Some(CalledWhy::Name), true, 1),
+        // The coordinator's own wait didn't end it as a call.
+        (9_982, Some(CalledWhy::Touch), false, 1),
+        (9_983, None, false, 0),
+        (9_984, Some(CalledWhy::ForMe), false, 0),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(String::new())].into()),
+            chats: Mutex::new([vec![text("Say that again?"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (tell, judge) = (settled.clone(), settled.clone());
+        let mut engine = engine
+            .carrying_the_name(true)
+            .looking_at_its_name(true)
+            .telling_every_line(Arc::new(move |request, words| {
+                assert_eq!(words, "");
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                tell.take(verdict(&line, why, None));
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged only once settled");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled);
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        if marked {
+            engine.submit(ProviderInput::Called {
+                request,
+                privacy_generation: 1,
+            });
+        }
+        engine.submit(end(request));
+        let began = tokio::time::Instant::now();
+        let events = turn(&mut engine).await;
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            asked,
+            "{why:?}: {events:?}"
+        );
+        assert_eq!(
+            events.iter().any(|event| event == "said:Say that again?"),
+            asked == 1,
+            "{why:?}: {events:?}"
+        );
+        assert!(began.elapsed() < Duration::from_secs(1), "{why:?}");
+    }
+}
+
+/// Such a call, and a noise begun before its answer: it is asked in the noise's turn, as a line
+/// with words is.
+#[tokio::test(start_paused = true)]
+async fn a_call_with_no_words_overtaken_by_a_noise_is_still_asked() {
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        finish_after: Some(Duration::from_millis(800)),
+        heard: Mutex::new([Ok(String::new()), Ok(String::new())].into()),
+        chats: Mutex::new([vec![text("Say that again?"), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _) = scripted(script.clone());
+    let settled = Arc::new(Settled::default());
+    let tell = settled.clone();
+    let mut engine = engine
+        .telling_every_line(Arc::new(move |request, _| {
+            let line = format!("settled-line-{request}");
+            crate::hearing::line_is(request, Some(&line));
+            let why = (request == 9_986).then_some(CalledWhy::Name);
+            tell.take(verdict(&line, why, None));
+        }))
+        .settling(settled);
+    long_line(&mut engine, 9_986).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    engine.submit(start(9_987));
+    engine.submit(audio(9_987, 1));
+    engine.submit(end(9_987));
+    let events = turn_within(&mut engine, Duration::from_secs(5)).await;
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "{events:?}");
+    assert!(
+        events.iter().any(|event| event == "said:Say that again?"),
+        "{events:?}"
+    );
+}
+
+/// Under the split, a call Parakeet found no words in is read again by Nova before the mind is
+/// asked: with Nova's words, or with none, and the mind, which waits for that reading, is told.
+#[tokio::test]
+async fn under_the_split_a_call_with_no_words_is_read_again_before_it_is_asked() {
+    use crate::second_config::SttModel;
+    for (request, novas) in [(9_991, "What time is it?"), (9_992, "")] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            splits: true,
+            heard: Mutex::new(["", novas].map(|words| Ok(words.to_owned())).into()),
+            chats: Mutex::new([vec![text("Hm?"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                told.take(verdict(&line, Some(CalledWhy::Name), None));
+            }))
+            .settling(settled);
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        assert_eq!(
+            *script.models.lock().unwrap(),
+            [SttModel::Parakeet, SttModel::Nova]
+        );
+        assert_eq!(
+            *script.asked.lock().unwrap(),
+            [vec![Message::user(novas.to_owned())]]
+        );
+        assert_eq!(
+            *script.read_again.lock().unwrap(),
+            [(request, novas.to_owned(), false)]
+        );
+    }
+}

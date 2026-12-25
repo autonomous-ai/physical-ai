@@ -8,7 +8,8 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
-/// A line called and not asked: its number, its words, and what called it.
+/// A line called and not asked: its number, its words (none, for a call whose
+/// words didn't come), and what called it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overtook {
     pub request: u64,
@@ -118,7 +119,7 @@ impl Overtaken {
             lines.out.retain(|(of, _)| *of != request);
             // Let go meanwhile: nobody asks it.
             if lines.out.len() < before
-                && let Some(line) = called.filter(|line| !line.words.trim().is_empty())
+                && let Some(line) = called
             {
                 lines.called.push(line);
                 lines.called.sort_by_key(|line| line.request);
