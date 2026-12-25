@@ -4,7 +4,14 @@ both     as hours_told.py                 long    two old lines more in place of
 The lines that correct something alone, judged by memory.py's own scorer; "written over": a correct with the number of another thing. SIDES, RUNS (4), AT_ONCE (1), OUT. Run it beside d3b5389a24's memory_requests.json."""
 import concurrent.futures as cf, json, os, re, sys
 import memory as M, hours_told as H
+MOMENT = "\n\nThe moment, from the lamp's own senses"
+FIRST = "\n\nWhat was said with you today, by the hour, from everyone who talked with you. A line says whose it is when that is known:"
+def first(c):
+    """first (06:06, before its run): 4a7f9a2d09, today's lines as a list of their own right after the lamp's pages, before the moment; what the line found stays without an hour."""
+    who = "they" if c.get("known") is False else "the person here now"; ms = json.loads(json.dumps(c["messages"])); t = ms[0]["content"]; assert t.count(MOMENT) == 1
+    ms[0]["content"] = t.replace(MOMENT, FIRST + f"\n- 08:45 {who} said: I want to finish the small footbridge today (you answered then: Then I'll keep the desk clear.)\n- 17:10 {who} said: yes, it's done (you answered then: Well done!)" + MOMENT); return dict(c, messages=ms)
 def told(c, side):
+    if side == "first": return first(c)
     if side == "built": return c
     old = c["messages"][0]["content"]; both = H.told(c)["messages"][0]["content"]
     if side == "both": new = both

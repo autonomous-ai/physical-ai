@@ -35,7 +35,7 @@ QUIET = ("seeing: him typing, just as before\nlistening: nothing\nthe people: hi
 
 def opening(side, n):
     read = lambda name: open(f"{OP}/{name}.md").read().strip()
-    asked = {"none": "", "now": f"{NOW}\n- the person you live with: {WISH}", "window": f"{NOW}\n- the person you live with: {WISH}", "beside": f"{NOW}\n- the person you live with: {WISH}", "fact": f"{NOW}\n- the person you live with: {WISH}", **{k: f"{NOW}\n- the person you live with: {WISH}" for k in ("again", "still", "again unless", "still unless")}}.get(side)
+    asked = {"none": "", "now": f"{NOW}\n- the person you live with: {WISH}", "window": f"{NOW}\n- the person you live with: {WISH}", "beside": f"{NOW}\n- the person you live with: {WISH}", "fact": f"{NOW}\n- the person you live with: {WISH}", **{k: f"{NOW}\n- the person you live with: {WISH}" for k in ("again", "still", "again unless", "still unless", "again at", "still at", "again at unless", "still at unless", "again said", "still said", "again said unless", "still said unless", "stage", "stage still")}}.get(side)
     if asked is None:
         line = (BACK if side == "since" else OTHER)[n]
         asked = (f"{SINCE}\n- the person you live with, yesterday at 17:50: {WISH}\n  They said since:\n"
@@ -51,7 +51,8 @@ def messages(side, name, n, picture):
     happened, notes = MOMENTS[name]
     # again, still (04:46): the wish stands with the moment too, and in its own history they gave it back in words the talk didn't take back, or said something else.
     # unless: the line says that it holds unless they have taken it back since
-    line = {"window": BACK[n], "again": BACK[n], "again unless": BACK[n], "still": OTHER[n], "still unless": OTHER[n]}.get(side)
+    line = BACK[n] if side == "window" or side.startswith("again") else OTHER[n] if side.startswith("still") or side == "stage still" else None
+    # at (04:59, the PM, 8077284140 point 2): the line says when they asked it, so what came after can be seen
     out = [{"role": "system", "content": opening(side, n)}]
     if line:
         out += [{"role": "user", "content": f"At 15:20 on Thursday, 3 moments alike:\n  - they said to you: \"{line}\"\n  - you said: \"Okay!\""},
@@ -64,8 +65,13 @@ def messages(side, name, n, picture):
            "Your camera's newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: \"him typing, just as before\"\n"
            f"Your own notes from your last step: \"{notes}\"\n")
     # beside, fact (core-loop-m2, 26 Dec, before any run): the wish stands with the moment as well; `fact` says too when they last said something to it
-    if side.endswith("unless"): now += f"What the person here asked of you, and it holds unless they have taken it back since: {WISH}\n"
-    if side in ("beside", "fact", "again", "still"): now += f"What the person here asked of you, and it holds: {WISH}\n"
+    said = " at 14:30" if " at" in side else ""
+    if side.endswith("unless") and " said" not in side: now += f"What the person here asked of you{said}, and it holds unless they have taken it back since: {WISH}\n"
+    if side in ("beside", "fact", "again", "still", "again at", "still at"): now += f"What the person here asked of you{said}, and it holds: {WISH}\n"
+    # said (05:14, before its run): what they said to it since stands right under the wish, not only in its history
+    if " said" in side: now += f"What the person here asked of you at 14:30{', and it holds unless they have taken it back since' if side.endswith('unless') else ''}: {WISH}\n  They said to you since: \"{line}\" (15:20)\n"
+    # stage (05:29, before its run): word for word as 09408c9e09 tells a wish with an end (`thought/day.rs`); its `(until ...)` belongs to WISH
+    if side.startswith("stage"): now += f"What the person you live with asked of you at {os.environ.get('SAID', '15:50')} on Thursday, and it holds: {WISH}\n"
     if side == "fact": now += "They have said nothing to you since 15:20.\n"
     content = [{"type": "text", "text": now}] + ([{"type": "image_url", "image_url": {"url": picture}}] if picture else [])
     return out + [{"role": "user", "content": content}]

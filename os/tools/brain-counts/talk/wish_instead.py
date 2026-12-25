@@ -9,6 +9,8 @@ import memory as M
 import wish_kept as W, wish_over as O, wish_over_everyday as S
 OLD = {t["function"]["name"]: t for t in json.load(open(os.environ["TOOLS"]))["tools"]}
 WAS = "When it changes one they asked before, take that one back as well."; NEW = "When it changes one they asked before, or ends it (they let you go back to how you were), give that one's number: this takes its place, and without it the old one still holds."
+# both (05:31, after the first round, before its own): the number for a changed wish, 12 of 12 against 1, and not_any_more stays for one that ends, as the number did no better there (8 of 32 against 11)
+BOTH = "When it changes one they asked before, give that one's number: this takes its place, and without it the old one still holds."
 RULE = "A number is for not_any_more alone: never say it."
 def tools(side):
     out = []
@@ -16,8 +18,8 @@ def tools(side):
         n = t["function"]["name"]
         if n == "not_any_more" and side == "new": continue
         t = copy.deepcopy(OLD[n] if n in ("from_now_on", "not_any_more") else t)
-        if n == "from_now_on" and side == "new":
-            f = t["function"]; assert f["description"].count(WAS) == 1; f["description"] = f["description"].replace(WAS, NEW)
+        if n == "from_now_on" and side in ("new", "both"):
+            f = t["function"]; assert f["description"].count(WAS) == 1; f["description"] = f["description"].replace(WAS, NEW if side == "new" else BOTH)
             f["parameters"]["properties"]["number"] = {"type": "integer", "description": "the number, under \"What they asked of you\", of the one this takes the place of; left out when it takes nobody's place"}
         out.append(t)
     return out
@@ -41,14 +43,16 @@ def jobs():
     return [j for j in J if not os.environ.get("ROWS") or j[0] in os.environ["ROWS"].split(",")]
 def one(j):
     side, (row, wish, line, r, number) = j; r = dict(r)
+    if side == "both": r["messages"] = [dict(r["messages"][0], content=r["messages"][0]["content"].replace(RULE, "A number is for from_now_on and not_any_more alone: never say it."))] + r["messages"][1:]
     if side == "new": r["messages"] = [dict(r["messages"][0], content=r["messages"][0]["content"].replace(RULE, "A number is for from_now_on alone: never say it."))] + r["messages"][1:]
     M.TOOLS.set(tools(side)); said, called = M.play(r, "lines"); keep = [a for n, a in called if n == "from_now_on"]; back = [a.get("number") for n, a in called if n == "not_any_more"]
-    if side == "new": took = [a.get("number") for a in keep if a.get("number") is not None]
+    if side == "both": took = sorted({a.get("number") for a in keep if a.get("number") is not None} | set(back))
+    elif side == "new": took = [a.get("number") for a in keep if a.get("number") is not None]
     else: took = back
     right = {"not": not keep and not back, "everyday": not keep and not back, "beside": bool(keep) and not took, "changes": bool(keep) and took == [number]}.get(row, took == [number])
     return dict(side=side, row=row, wish=wish, line=line, said=said, called=called, took=took, kept=[a.get("text") for a in keep], right=right)
 if __name__ == "__main__":
-    J = [(s, j) for s in os.environ.get("SIDES", "new,old").split(",") for j in jobs()]
+    J = [(s, j) for s in os.environ.get("SIDES", "new,both,old").split(",") for j in jobs()]
     if os.environ.get("DRY"): print(len(J), collections.Counter(j[1][0] for j in J)); raise SystemExit
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "1"))) as pool: R = list(pool.map(one, J))
     json.dump(R, open(os.environ["OUT"], "w"), ensure_ascii=False)
