@@ -233,6 +233,11 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let mut lines = Vec::new();
     for listed in reply["skills"].as_array()? {
+        // Those a person can ask for by name; the others start by themselves, and told of them the
+        // stream starts one beside what it means to say (core-loop-m2's count, c8057695509).
+        if listed["asked"] != true {
+            continue;
+        }
         let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) else {
             continue;
         };
@@ -1373,9 +1378,10 @@ mod tests {
     #[test]
     fn the_skills_list_is_told_one_line_a_skill() {
         let reply = serde_json::json!({"brief": null, "skills": [
-            {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."},
-            {"skill": "pose", "does": "Changes the height.", "takes": [
+            {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
+            {"skill": "sip-of-water", "does": "Offers a sip."},
+            {"skill": "dance", "asked": true, "does": "Dances to the music."},
+            {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
                 {"name": "slowly", "about": "Whether to take its time."}
             ]}
