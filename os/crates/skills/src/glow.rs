@@ -227,8 +227,11 @@ pub struct Glow {
     /// What the run's light steps have made of the light so far: the light
     /// shown before the run, then each step's.
     light: Option<Light>,
-    /// Once asked: what is asked again, and by whom.
+    /// Once asked: what is asked again, taken or not, as what held it may be over soon.
     renewing: Option<Renewing>,
+    /// It is owed ([`Self::owed`]).
+    owed: bool,
+    answers: Arc<Mutex<Answers>>,
 }
 
 /// What is asked of the ring: the light, how it moves, and how slowly it
@@ -341,6 +344,8 @@ impl Glow {
             cause: None,
             light: shown,
             renewing: None,
+            owed: false,
+            answers: Arc::default(),
         }
     }
 
@@ -350,9 +355,20 @@ impl Glow {
         self
     }
 
-    /// Whether the ring was asked for any of the run's light.
-    pub fn is_asked(&self) -> bool {
-        self.renewing.is_some()
+    /// The same, as a light that is owed ([`ActRequest::owed`]) or isn't.
+    pub fn owed(mut self, owed: bool) -> Self {
+        self.owed = owed;
+        self
+    }
+
+    /// The id its light is asked under, which the ring's outcome of it names.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Why its light, asked last, was not taken.
+    pub fn refused(&self) -> Option<String> {
+        locked(&self.answers).refused.clone()
     }
 
     /// Asks the ring for what `call`, a light, a dim or the light going
@@ -392,26 +408,25 @@ impl Glow {
             None => (outranked(&self.glows.bus), reached(&self.glows.bus)),
         };
         let asking = (light.clone(), pattern, fade);
-        let whose = (
-            self.source.as_str(),
-            self.id.as_str(),
-            self.cause.as_deref(),
-        );
-        match ask_light(&self.glows, whose, &asking) {
-            Ok(Ok(())) => {}
-            Ok(Err(why)) => {
-                return (
-                    format!("{what}: left alone ({why})"),
-                    Some((Went::Dropped, "refused")),
-                );
-            }
-            Err(error) => {
-                return (
-                    format!("{what}: not asked ({error})"),
-                    Some((Went::Failed, "not_reached")),
-                );
-            }
-        }
+        let whose = Whose {
+            source: self.source.clone(),
+            id: self.id.clone(),
+            cause: self.cause.clone(),
+            owed: self.owed,
+        };
+        let answer = ask_light(&self.glows, &whose, &asking);
+        locked(&self.answers).add(&answer);
+        let not = match answer {
+            Ok(Ok(())) => None,
+            Ok(Err(why)) => Some((
+                format!("{what}: left alone ({why})"),
+                Some((Went::Dropped, "refused")),
+            )),
+            Err(error) => Some((
+                format!("{what}: not asked ({error})"),
+                Some((Went::Failed, "not_reached")),
+            )),
+        };
         let level = light.level;
         let moving = pattern.map_or(String::new(), |pattern| self.moving(pattern));
         let fading = fade.map_or(String::new(), |ms| format!(", faded into over {ms} ms"));
@@ -422,7 +437,7 @@ impl Glow {
                 let (stop, stopped) = mpsc::channel::<()>();
                 let (glows, source, again) =
                     (self.glows.clone(), self.source.clone(), Arc::clone(&held));
-                let (id, cause) = (self.id.clone(), self.cause.clone());
+                let answers = Arc::clone(&self.answers);
                 let thread = std::thread::spawn(move || {
                     let mut by = Vec::new();
                     // Asked again on the program's clock.
@@ -432,13 +447,12 @@ impl Glow {
                         heard(told.as_mut(), &source, &mut by);
                         seen(drawn.as_mut(), &source, &again, &glows.pulses);
                         let asked = locked(&again).clone();
-                        let not = match ask_light(&glows, (&source, &id, cause.as_deref()), &asked)
-                        {
-                            Ok(Ok(())) => continue,
-                            Ok(Err(why)) => why,
-                            Err(error) => error.to_string(),
-                        };
-                        eprintln!("pai-skills: {source}'s light not asked again: {not}");
+                        let answer = ask_light(&glows, &whose, &asked);
+                        let mut answers = locked(&answers);
+                        answers.add(&answer);
+                        if let Some(not) = &answers.refused {
+                            eprintln!("pai-skills: {source}'s light not taken: {not}");
+                        }
                     }
                     heard(told.as_mut(), &source, &mut by);
                     seen(drawn.as_mut(), &source, &again, &glows.pulses);
@@ -446,6 +460,9 @@ impl Glow {
                 });
                 self.renewing = Some(Renewing { held, stop, thread });
             }
+        }
+        if let Some(not) = not {
+            return not;
         }
         if matches!(call, Call::Out { .. }) {
             return (format!("{what}: asked of the ring{fading}"), None);
@@ -491,11 +508,15 @@ impl Glow {
             id,
             cause,
             renewing,
+            answers,
             ..
         } = self;
         let Renewing { stop, thread, .. } = renewing?;
         drop(stop);
         let by = thread.join().unwrap_or_default();
+        if !locked(&answers).taken {
+            return None;
+        }
         // The ring lets it go at once, and shows the person's light again.
         let taking_back = pai_ipc::actions_call::call_id("skill");
         let args = serde_json::json!({ ActRequest::SOURCE: source });
@@ -548,16 +569,46 @@ pub fn asked(call: &Call, from: Option<&Light>) -> Option<Light> {
     }
 }
 
-/// `source`'s light, its pattern and its fade, asked for [`GLOW_HOLDS_MS`] under `id`: taken, or why
-/// not.
+/// What `pai-act` answered the asks of one light.
+#[derive(Default)]
+struct Answers {
+    /// Why the last was not taken, until one is.
+    refused: Option<String>,
+    /// Any was, so there is a light to give back.
+    taken: bool,
+}
+
+impl Answers {
+    fn add(&mut self, answer: &io::Result<Result<(), String>>) {
+        self.refused = match answer {
+            Ok(Ok(())) => None,
+            Ok(Err(why)) => Some(why.clone()),
+            Err(error) => Some(error.to_string()),
+        };
+        self.taken |= self.refused.is_none();
+    }
+}
+
+/// Whose light is asked for, under which id, what for, and whether it is owed.
+struct Whose {
+    source: String,
+    id: String,
+    cause: Option<String>,
+    owed: bool,
+}
+
+/// `whose` light, its pattern and its fade, asked for [`GLOW_HOLDS_MS`]: taken, or why not.
 fn ask_light(
     glows: &Glows,
-    (source, id, cause): (&str, &str, Option<&str>),
+    whose: &Whose,
     (light, pattern, fade_ms): &Asked,
 ) -> io::Result<Result<(), String>> {
     let mut args = serde_json::json!({
-        ActRequest::SOURCE: source, "level": light.level, "lasts_ms": GLOW_HOLDS_MS,
+        ActRequest::SOURCE: whose.source, "level": light.level, "lasts_ms": GLOW_HOLDS_MS,
     });
+    if whose.owed {
+        args[ActRequest::OWED] = true.into();
+    }
     if let Some(pattern) = pattern {
         args["pattern"] = serde_json::json!(pattern);
     }
@@ -566,7 +617,8 @@ fn ask_light(
     }
     let what = if light.on { &light.colour } else { "off" };
     let now_us = crate::clock::stamp_us();
-    let ask = act(ActionKind::Light, id.to_owned(), cause, what, args, now_us);
+    let (id, cause) = (whose.id.clone(), whose.cause.as_deref());
+    let ask = act(ActionKind::Light, id, cause, what, args, now_us);
     glows.acts.ask(&ask, ANSWER_WITHIN)
 }
 
@@ -855,6 +907,30 @@ mod tests {
         );
         assert_eq!(glow.give_back(), None);
         assert!(act.asked().is_empty());
+    }
+
+    /// A light whose first ask was refused is asked again until it is taken, and says meanwhile why it
+    /// isn't. Each ask of one that is owed says so.
+    #[test]
+    fn a_light_refused_is_asked_again_until_it_is_taken() {
+        let (_dir, glows) = a_bus(Duration::from_millis(50));
+        let act = ActStandIn::on(&glows.bus);
+        act.refuse(Some("held"));
+        let mut glow = Glow::new(&glows, "guard-mode", None).owed(true);
+        assert_eq!(
+            glow.ask(&colour("blue", Some(1))),
+            "light blue: left alone (held)"
+        );
+        assert_eq!(glow.refused().as_deref(), Some("held"));
+        act.refuse(None);
+        let until = Instant::now() + Duration::from_secs(5);
+        while glow.refused().is_some() {
+            assert!(Instant::now() < until, "never asked again");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let asked = act.asked();
+        assert!(asked.iter().all(|ask| ask.owed() && ask.id == glow.id()));
+        assert_eq!(glow.give_back().as_deref(), Some("light given back"));
     }
 
     /// The seventh on #1132: a light taken only from the run's second step on steps from the first.

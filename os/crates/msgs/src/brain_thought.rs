@@ -680,6 +680,8 @@ impl ActRequest {
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.
     pub const SOURCE: &str = "source";
+    /// `true` on a skill's light that is owed ([`Self::owed`]).
+    pub const OWED: &str = "owed";
     /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
     pub const PRIORITY: &str = "priority";
     /// The app's name at the ring, over a paired computer's light: the person's own preview.
@@ -714,6 +716,13 @@ impl ActRequest {
             ActFrom::Skill | ActFrom::Computer => self.action.args.get(Self::SOURCE)?.as_str(),
             _ => None,
         }
+    }
+
+    /// Whether it is a light that is owed ([`crate::ActFor::Owed`]): the sign that the lamp keeps
+    /// watch, so that nobody is watched without it, a warning's, or that of news a person waits for.
+    /// No hold and no stop puts it out: its asker takes it back.
+    pub fn owed(&self) -> bool {
+        self.action.args.contains_key(Self::OWED)
     }
 
     /// Whether `source` is a name the lamp itself shows light under: the app's, its programs', a
@@ -757,6 +766,14 @@ impl ActRequest {
             && self.priority().is_none()
         {
             return invalid("args.priority is one of the claims' priorities".into());
+        }
+        if let Some(owed) = self.action.args.get(Self::OWED) {
+            let lights = self.from == ActFrom::Skill && self.action.kind == ActionKind::Light;
+            if !lights || !said || *owed != true {
+                return invalid(
+                    "args.owed is true, on a light a skill asks in its own name".into(),
+                );
+            }
         }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {

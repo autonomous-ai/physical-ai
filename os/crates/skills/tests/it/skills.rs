@@ -11539,7 +11539,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
-    let _act = ActStandIn::on(&bus);
+    let act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut presence = bus
@@ -11690,6 +11690,42 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         "its mark shows: counting visits",
         "initial or re-asked mark",
     );
+    // It is asked for as a light that is owed, which a stop leaves on.
+    let marks = act.asked();
+    assert!(marks.iter().any(pai_msgs::ActRequest::owed), "{marks:?}");
+    // Its next renewal refused: nothing is counted from then on, until one is taken and shows.
+    let not_shown =
+        |why: &str| format!("its mark is not shown ({why}): no visit counted until it is");
+    act.refuse(Some("held"));
+    clock.skip(pai_skills::glow::GLOW_EVERY);
+    watch_said(&mut events, &not_shown("held"), "a refused renewal");
+    act.refuse(None);
+    act.asked();
+    clock.skip(pai_skills::glow::GLOW_EVERY);
+    let until = Instant::now() + Duration::from_secs(5);
+    while act.asked().is_empty() {
+        assert!(Instant::now() < until, "the mark was not asked for again");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The ring's light ended, by the ring's own word: the same.
+    let mut shown = |events: &mut pai_bus::Subscriber, after| {
+        still_shows(&mut reached, &mark, events, after);
+    };
+    shown(&mut events, "a renewal taken again");
+    bus.publisher_declared(
+        pai_msgs::RobotOutcome::TOPIC,
+        &pai_msgs::RobotOutcome::declaration(),
+        "ring",
+    )
+    .unwrap()
+    .publish_json(
+        1,
+        &serde_json::json!({"ask": mark.id, "who": "light", "what": "light.blue",
+                "outcome": "cut", "why": "stopped", "at_us": 1, "took_ms": 1}),
+    )
+    .unwrap();
+    watch_said(&mut events, &not_shown("stopped"), "the ring ended it");
+    shown(&mut events, "shown again");
     // A leaves; someone comes and stays two minutes, then goes.
     eyes.know(None);
     eyes.heard();

@@ -885,7 +885,10 @@ skills".)
   person's light shows again by itself. A person who asks for their light
   meanwhile ends the glow at once (the ring's rule). An ask `pai-act` refuses
   is `left alone` in `done`, with its why; with no `pai-act` it is `not
-  asked`, and the run goes on. A light file's `pattern` rides
+  asked`. Either way the run goes on and asks for it again every 10 s, as what
+  held it may be over soon. A warning's light, that of a run that says what is
+  owed and a watch's mark are asked as owed (`args.owed`): neither the gate's
+  hold nor a stop keeps `pai-act` from passing them on. A light file's `pattern` rides
   on each ask and renewal (a dim is steady), and `done` says it (`light
   warm: asked of the ring at level 3, breathing every 6000 ms down to 1`,
   `flickering as a candle every 1500 ms`, `with one pulse of 4000 ms`).

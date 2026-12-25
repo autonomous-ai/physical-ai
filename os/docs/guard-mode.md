@@ -54,7 +54,11 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   on. While it's on, the ring keeps a faint mark, blue at level 1, asked of
   the ring at skill priority on `light/request` and renewed every 10 s, so
   nobody is watched without a sign. Without `pai-act` to ask it of, it
-  refuses to turn on. **While the mark isn't
+  refuses to turn on. The mark is asked for as a light that is owed
+  (`args.owed`, [act.md](act.md)): a person's "stop" leaves the watch on, so
+  its mark stays on too, and so it does while the lamp sleeps. If `pai-act`
+  doesn't take it, or the ring ends it, the watch counts nothing from then on,
+  until a renewal is taken and the ring says the mark shows. **While the mark isn't
   shown, nothing is counted** (the peer read's P2 on #1807): until the ring
   says it is shown (`light/reached`), no visit begins, ends or is texted,
   and the journal and `skills/events` say so. That holds from the moment

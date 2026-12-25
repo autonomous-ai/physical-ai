@@ -227,7 +227,9 @@ before that.
   it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry
   `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
-  10 s.
+  10 s. A skill's may say `owed: true`: the sign that the lamp keeps watch, a
+  warning's light, or that of news a person waits for (`pai_msgs::ActFor::Owed`).
+  No hold and no stop puts it out, and its asker takes it back.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every

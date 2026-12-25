@@ -3722,9 +3722,9 @@ struct Watching {
     /// (`known::Eyes`), so the loop, a watch, a hello and a tool call never
     /// wait on them.
     eyes: pai_skills::known::Eyes,
-    /// The ring's word on the marks: `light/outranked` and `light/reached`,
-    /// subscribed to before the first mark is asked, so no answer is missed.
-    signs: Option<(Option<Subscriber>, Option<Subscriber>)>,
+    /// The ring's word on the marks: `light/outranked`, `light/reached` and each light's end on
+    /// `robot/outcome`, subscribed to before the first mark is asked, so no answer is missed.
+    signs: Option<[Option<Subscriber>; 3]>,
     /// When each mark was last asked for again with a new claim.
     retaken: HashMap<String, Instant>,
 }
@@ -3794,12 +3794,14 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                             })
                             .ok()
                     };
-                    watching.signs = Some((
+                    watching.signs = Some([
                         subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
                         subscribe(LightReached::TOPIC, LightReached::TYPE),
-                    ));
+                        subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE),
+                    ]);
                 }
-                let mut glow = Glow::new(&runner.glows, &skill, light_now(&runner.bus));
+                let shown = light_now(&runner.bus);
+                let mut glow = Glow::new(&runner.glows, &skill, shown).owed(true);
                 let how = glow.ask(&call);
                 watching.marks.insert(skill.clone(), glow);
                 said(out, format!("mark: {how}"));
@@ -4029,13 +4031,21 @@ fn watch_look(out: &mut Publisher, runner: &Runner) {
 /// (`light/outranked`), it counts nothing. By another program's light, its
 /// mark is asked for again with a new claim, which the ring hears over an
 /// older one of the same priority, at most once each `MARK_AGAIN`; by the
-/// person's own light, never: the watch pauses until they ask again. Each
+/// person's own light, never: the watch pauses until they ask again. With a mark
+/// `pai-act` did not take, or one the ring ended, it counts nothing either, and the
+/// mark's renewals go on. Each
 /// word is taken at `now_us`: a mark the ring has not said shows for 30 s
 /// counts nothing ([`watch::CONFIRMED_WITHIN_US`], Third's privacy read on
 /// #1963).
 fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs {
     let mut said: Vec<(String, bool, Option<String>)> = Vec::new();
-    if let Some((outranked, reached)) = &mut watching.signs {
+    let mut ended: Vec<RobotOutcome> = Vec::new();
+    if let Some([outranked, reached, outcomes]) = &mut watching.signs {
+        if let Some(outcomes) = outcomes {
+            while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
+                ended.extend(message.parse::<RobotOutcome>().ok());
+            }
+        }
         if let Some(outranked) = outranked {
             while let Ok(Some(message)) = outranked.recv(Duration::ZERO) {
                 if let Ok(told) = message.parse::<LightOutranked>() {
@@ -4089,6 +4099,15 @@ fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs
                     allowed: None,
                 },
             );
+        }
+    }
+    // After the ring's word of before: a mark that ended, or whose newest ask was not taken, counts
+    // nothing from now on, and its next renewal the ring shows counts again.
+    for (skill, mark) in &watching.marks {
+        let over = ended.iter().find(|end| end.ask == mark.id());
+        let over = over.map(|end| end.why.clone().unwrap_or_else(|| "over".into()));
+        if let Some(why) = mark.refused().or(over) {
+            outs.extend(watching.watches.mark_out(skill, &why));
         }
     }
     outs
@@ -6520,8 +6539,9 @@ fn perform(
     let mut said = RunSaid::default();
     let asker = asks_body.then_some(skill);
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
-    let mut glow =
-        (calls.iter().any(is_light)).then(|| Glow::new(glows, lit_as, before).caused_by(asked));
+    let owed = pai_skills::gate::warning(skill) || pai_skills::gate::owed(calls);
+    let glow = || Glow::new(glows, lit_as, before).caused_by(asked);
+    let mut glow = (calls.iter().any(is_light)).then(|| glow().owed(owed));
     let (first, after) = match calls.iter().position(|call| *call == Call::AfterSay) {
         Some(at) => (&calls[..at], &calls[at + 1..]),
         None => (calls, &[][..]),
@@ -13183,6 +13203,57 @@ mod tests {
         );
         assert_eq!(ran.went.undone.len(), 1, "{said}");
         assert_eq!(ran.went.undone[0].what, "move.nod");
+    }
+
+    /// A warning's light and that of news a person waits for are asked as owed, so that `pai-act` holds
+    /// neither; any other skill's isn't.
+    #[test]
+    fn a_warnings_light_and_the_news_are_owed() {
+        let dir = tempfile::Builder::new()
+            .prefix("ow")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let act = ActStandIn::on(&bus);
+        let glows = Glows::on(&bus);
+        let may = Permissions {
+            light: true,
+            speak: true,
+            ..Permissions::default()
+        };
+        let sockets = nowhere(dir.path(), may);
+        let amber = Call::Light {
+            colour: "warm".into(),
+            level: Some(2),
+            lasting: None,
+            pattern: None,
+            keep: false,
+            until_ends: false,
+            no_brighter: false,
+        };
+        let _voice = muted_voice(UnixListener::bind(&sockets.say).unwrap(), 0);
+        let news = Call::SayFrom(pai_skills::Source::Tasks, Some(1));
+        for (skill, calls, owed) in [
+            (pai_skills::gate::WARNINGS[0], vec![amber.clone()], true),
+            ("task-news", vec![amber.clone(), news], true),
+            ("stuffy-air", vec![amber], false),
+        ] {
+            let (made, _) = mpsc::channel();
+            let asked = (&glows, false, false, None);
+            let said = perform(
+                skill,
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                asked,
+                (made, None),
+            );
+            let lights = act.asked();
+            let light = lights.iter().find(|ask| ask.action.what == "warm");
+            let light = light.unwrap_or_else(|| panic!("{skill}: {}", said.joined()));
+            assert_eq!(light.owed(), owed, "{skill}");
+        }
     }
 
     /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
