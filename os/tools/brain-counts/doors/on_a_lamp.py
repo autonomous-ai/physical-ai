@@ -40,12 +40,16 @@ def main():
                 env["PYTHONPATH"] = folder
             env.update({"PYTHONPYCACHEPREFIX": kept} if keep else {"PYTHONDONTWRITEBYTECODE": "1"})
             began = time.perf_counter()
-            subprocess.run([sys.executable, "-c", code], env=env, check=True)
+            subprocess.run([sys.executable, "-c", code], env=env, check=True, capture_output=True, text=True)
             return (time.perf_counter() - began) * 1000
 
-        for way in ways:  # the first writes the compiled files, and reads all from the disk
-            times[way, "first"] = [once(way, False)]
-            once(way, True)
+        for way in list(ways):  # the first writes the compiled files, and reads all from the disk
+            try:
+                times[way, "first"] = [once(way, False)]
+                once(way, True)
+            except subprocess.CalledProcessError as no:
+                print(f"{way}: this Python can't: {no.stderr.strip().splitlines()[-1]}")
+                del ways[way]
         for _ in range(args.runs):  # by turns, so that a busy moment meets them all
             for way in ways:
                 for keep in (False, True):
