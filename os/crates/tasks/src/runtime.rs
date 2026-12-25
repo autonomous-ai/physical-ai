@@ -1639,6 +1639,14 @@ impl Production {
             })
     }
 }
+/// The lamp's adapter with these direct sessions alone, the first innermost.
+#[cfg(test)]
+pub(crate) fn around(directs: Vec<Arc<crate::direct::Direct>>) -> impl Adapter {
+    let inside = Production::Absent;
+    directs.into_iter().fold(inside, |inside, direct| {
+        Production::Direct(direct, Box::new(inside))
+    })
+}
 impl Adapter for Production {
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         match self {
@@ -1702,7 +1710,7 @@ impl Adapter for Production {
         match self {
             Self::Direct(direct, harness) => direct
                 .launch_work(Some(work), launch)
-                .unwrap_or_else(|| harness.launch(launch)),
+                .unwrap_or_else(|| harness.launch_work(work, launch)),
             _ => self.launch(launch),
         }
     }
