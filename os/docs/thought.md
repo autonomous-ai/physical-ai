@@ -83,7 +83,7 @@ go. What is queued when the forget comes is let go first, before memory is asked
 second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
 line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
 
-**The skills' list.** It holds the skills a person can ask for by a function of their own (`asked`, contract 0.201); the others start by themselves. At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
+**The skills' list.** It holds the skills a person can ask for by a function of their own (`asked`, contract 0.203); the others start by themselves. At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
 it does and, for one with several steps, their names. A forget keeps it. At a switch every
 program starts at once, so a list may not be given in those 5 s. `pai-skills` says on
