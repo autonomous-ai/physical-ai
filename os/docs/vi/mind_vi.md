@@ -65,7 +65,10 @@ một tư thế đứng hay một kỹ năng khi người chưa nghe thấy gì:
 lặng), rồi báo cho mô hình
 `state` của từng hành động: `done` khi là `did`; `failed`, `dropped` hoặc `cut` kèm `ok: false` và
 lý do của bên hành động; hoặc `started` khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
-dài), được nói là đang làm, không bao giờ là đã xong. Một yêu cầu bị bên hành động từ chối thì không
+dài), được nói là đang làm, không bao giờ là đã xong. Một hành động trong thư viện còn đang diễn ra
+có thêm tên của nó, `doing`: lời kết cũng đánh dấu được hành động, và khi chỉ được báo `started`, mô
+hình đánh dấu lại đúng hành động đó. Hành động còn chờ tới lượt ở `pai-act` được báo là `waits`, vì
+nó chưa bắt đầu. Một yêu cầu bị bên hành động từ chối thì không
 có kết quả và không được chờ. Trên Linux, kết quả chỉ được nhận từ `pai-body`, `pai-actions`,
 `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` và `pai-world`.
 

@@ -155,7 +155,7 @@ pub fn keep_from(mut subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Re
 
 /// What the model is told of an act its actor took (`taken`, `{ok: true, ...}`), once its outcome
 /// came or the wait ended: done only on `did`; not done, with the actor's reason or how it went,
-/// otherwise; and started, not done, while no outcome has come.
+/// otherwise; and started, not done, while no outcome has come, or still waiting for its turn.
 pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
     match outcome {
         Some(outcome) if outcome.outcome == Went::Did => taken["state"] = "done".into(),
@@ -170,7 +170,9 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
             taken["state"] = went.into();
             taken["why"] = outcome.why.as_deref().unwrap_or(went).into();
         }
-        None => taken["state"] = "started".into(),
+        // One that waits its turn ([`crate::acts::act`]) has not started.
+        None if taken["state"].is_null() => taken["state"] = "started".into(),
+        None => {}
     }
     // A run that was done may still have a step that wasn't: which one matters is the model's.
     if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {

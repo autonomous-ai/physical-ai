@@ -134,8 +134,18 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
                 && (all_did(std::slice::from_ref(result))
                     || (goes_on(&call.name)
                         && result["ok"] == true
-                        && result["state"] == "started"))
+                        && matches!(result["state"].as_str(), Some("started" | "waits"))))
         })
+}
+
+/// What the closing words are told of an act of the library that goes on as they are written: its
+/// name, as what the lamp is doing. Told only that it had started, the model marked the same act
+/// on its words, and the body did it twice or refused the second (the test lamp, 25 Dec).
+pub fn doing(call: &Call, mut result: Value) -> Value {
+    if call.name == ACT && result["state"] == "started" {
+        result["doing"] = call.args["name"].clone();
+    }
+    result
 }
 
 /// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
@@ -526,7 +536,7 @@ fn closed(args: &Value) -> Option<String> {
 }
 
 /// An act's answer as the model is told it: taken, or a short code why not, with the note and the
-/// result its actor gave. One that waits its turn is taken: its outcome says when it is done.
+/// result its actor gave. One that waits its turn is taken, and told as waiting: it has not begun.
 fn told_act(reply: Result<ActAskReply, String>) -> Value {
     let reply = match reply {
         Ok(reply) => reply,
@@ -534,6 +544,9 @@ fn told_act(reply: Result<ActAskReply, String>) -> Value {
     };
     let taken = reply.turn != "refused";
     let mut told = json!({"ok": taken});
+    if reply.turn == "waits" {
+        told["state"] = json!("waits");
+    }
     if let Some(why) = reply.why {
         told["why"] = json!(why);
     }

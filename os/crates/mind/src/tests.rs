@@ -267,7 +267,12 @@ impl acts::Actors for Stage {
         let taken = reply["accepted"] == true || reply["ok"] == true;
         let error = (reply.get("error")).map(|error| json!({"error": error}));
         Ok(pai_msgs::ActAskReply {
-            turn: if taken { "given" } else { "refused" }.into(),
+            turn: match (taken, reply["waits"] == true) {
+                (true, true) => "waits",
+                (true, false) => "given",
+                (false, _) => "refused",
+            }
+            .into(),
             behind: None,
             why: (!taken).then(|| reply["why"].as_str().unwrap_or("refused").to_owned()),
             next: reply["next"].as_str().map(str::to_owned),
@@ -4800,7 +4805,7 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     assert_eq!(
         told_of_acts(&model),
         [
-            json!({"ok": true, "state": "started"}),
+            json!({"ok": true, "state": "started", "doing": "nod"}),
             json!({"ok": true, "state": "started"})
         ]
     );
@@ -4810,6 +4815,29 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
         took >= bound && took < bound + Duration::from_millis(500),
         "{took:?} against one bound of {bound:?}"
     );
+}
+
+/// An act that waits its turn behind another's is told as waiting, with no name as being done: it
+/// has not begun. The words already heard are still the whole answer to it.
+#[tokio::test]
+async fn an_act_that_waits_its_turn_is_not_told_as_started() {
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true, "waits": true})));
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling(acts::ACT, json!({"name": "nod"})),
+            Turn::says(&["In a moment."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-37", "nod")).await;
+    let told = told_of_acts(&model);
+    assert_eq!(told, [json!({"ok": true, "state": "waits"})]);
+    let nod = crate::model::Call {
+        id: "c1".into(),
+        name: acts::ACT.into(),
+        args: json!({"name": "nod"}),
+    };
+    assert!(acts::said_already(&[nod], &told));
 }
 
 /// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`has_outcome`), so

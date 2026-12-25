@@ -2081,7 +2081,8 @@ impl Mind {
                 .await
                 .ok()
                 .flatten();
-            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
+            let told = outcomes::told(results[at].take(), outcome.as_ref());
+            results[at] = acts::doing(&calls[at], told);
         }
         self.not_done(cause, calls, &results);
         results
