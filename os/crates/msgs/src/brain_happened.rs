@@ -47,7 +47,7 @@ pub struct Happened {
     /// Given exactly with `heard`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<HappenedLine>,
-    /// Given exactly with `judged`: `pai-call`'s last word on a line told before.
+    /// Given exactly with `judged`: `pai-mind`'s last word on a line told before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judged: Option<Called>,
     /// Given exactly with `said`.
@@ -77,7 +77,7 @@ pub struct HappenedLine {
     pub person: Option<String>,
     /// Someone was turned to the lamp as it was said.
     pub faced: bool,
-    /// Whether it was for the lamp, when `pai-call` had settled it by then. Absent, it comes later
+    /// Whether it was for the lamp, when `pai-mind` had settled it by then. Absent, it comes later
     /// as `judged`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called: Option<Called>,

@@ -46,16 +46,18 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Nothing else |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
+| `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages") |
 | `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
-| `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the list's mark, and `{op: learned, from: mark, list: [text]}`, at most 40: the `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
+| `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
 | `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
 
 Use the socket request fields inside the service body. All five services
@@ -122,6 +124,8 @@ for the place and one for the lamp itself. They are Markdown under `Pages/` in
 memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
 `self.md`), 0700 directories and 0600 files, and memory is their only writer.
 No store takes `Pages` for a person: a person's directory name is lowercase.
+Memory's own folders are listed once (`MEMORY_FOLDERS` in `pai-msgs`): the updater
+reads every other one as a person's when a lamp moves to new program names or back.
 They start with `--bus-root`.
 
 - **Written from the stream's notes.** Each `note` action comes through the
@@ -139,7 +143,7 @@ They start with `--bus-root`.
   it, the PM's 02:04 ruling 2) goes on that person's page instead, as
   `- YYYY-MM-DD what`. A person's page stops taking notes at 64 KiB. An
   `about` that is no fit id leaves the note on today's page.
-- **Never the owner's name, but on the `learned` page** (below). A person's name passes between programs only by
+- **Never the owner's name, but on the `learned` pages** (below). A person's name passes between programs only by
   `memory/person`, to `pai-skills` alone, and the pages go into the stream's
   opening. So every other page line has the owner's name as "the person", wherever
   the whole name or one of its parts of two or more letters stands as a whole
@@ -149,9 +153,11 @@ They start with `--bus-root`.
   takes neither "an" nor "AN".
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
-- **`pai-learn`'s list** (contract 0.100), `learned.md`: a heading, then one
+- **`pai-learn`'s lists** (contract 0.100): one for each person memory has an id for,
+  `learned/<id>.md`, from what they said themselves, and the room's, `learned.md`, from
+  what was said by nobody known and the day's notes. Each is a heading, then one
   `- sentence` a line, at most 40 of at most 200 characters, each one line
-  with the owner's own name kept, on this page alone, since a wrong name is
+  with the owner's own name kept, on these pages alone, since a wrong name is
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
   old one, so a reader sees one list whole. An empty list removes it.
@@ -175,14 +181,16 @@ They start with `--bus-root`.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`
   and `pai-learn.service` (contract 0.100) as root, and by `pai-mind.service` as `pai`:
   `yesterday` (the newest day before today with a page), `today`, `place`,
-  `self`, `learned`, `moments`, or `person` with memory's id for them. The answer is the page as
+  `self`, `learned` (the room's, or one person's with their id as `who`), `moments`, or
+  `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
-  A forget of one person removes their own page, every day's page, the
-  `learned` list and every moment, since none can yet be told apart by person.
+  A forget of one person removes their own page and learned list, and every day's page, the
+  room's learned list and every moment, since those can't yet be told apart by person.
+  Another person's list stays: it holds what that person said.
   A forget about one thing (0.105) removes its lines, and a moment about it
-  whole. A forget of one thing that removed something takes the `learned` list
-  too, and `pai-learn` makes it again from the talk that's left.
+  whole. A forget of one thing that removed something takes every learned list
+  too, and `pai-learn` makes them again from the talk that's left.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the rest of the night's tidy, which would rewrite a day's page and fold what
   it learnt into the place and self pages through memory. Its routines part is
@@ -404,6 +412,34 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   (`"person": "<id>"`, as the voice can) gets it only if it is that same
   person. The store is not asked. pai-voice and pai-mind may ask.
 
+## What is remembered, told on the bus
+
+With `--bus-root`, memory says what it holds for the mind to have before it
+(contract [0.150](contract/0.150.md), `src/told.rs`), each as it changes:
+`memory/today` (today's page, and what the room asked of the lamp),
+`memory/week` (the pages of the seven days before) and
+`memory/people/<person>` (one person's `about`, their newest week as the night
+wrote it, and what they asked). Everything longer stays in memory, and
+`memory/recall` finds it.
+
+- **`about`** holds their routines whole, then who they are, then the notes, in
+  60 lines and 2 KiB. When that is too long, the end of the summary and the
+  oldest notes give way.
+- **Made again from the pages and the store** after each ask that may have
+  changed them, and said only when it differs from what was last said. A
+  recall, a search and an appended line aren't such asks, on a socket or over
+  the bus, so a turn never waits on this. At midnight another page is today's:
+  the first ask of the new day tells it, after its answer, and without one the
+  loop looks once a minute.
+- **A forget** empties them before `memory/forgot` is said, and each says the
+  newest forget's mark (`forgot`, as `memory/pages` has it), so a reader that
+  missed the event still finds it. A person's topic
+  from an earlier run is looked at too, and emptied when memory no longer knows
+  them.
+- **A lamp whose clock isn't set** says no day.
+- **A bus that can't be written to:** the journal says "what is remembered could
+  not all be told on the bus", and it is tried again at the next look.
+
 ## Forgets told on the bus (`memory/forgot`)
 
 With `--bus-root`, each `forget_all` that was done is told on
@@ -418,7 +454,8 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   Never a name or anything kept: a forget of any other id memory takes (a
   slug a caller chose, such as a name) is done but never told
   (`MemoryForgot::check`, the reviewer's P3 1 on #2488).
-- **When:** after the asker has its answer, so a forget never waits for the
+- **When:** after the asker has its answer, and after what is told of the
+  days and the people is without it, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
 - **Not told:** a refused forget, a forget of one thing, and every other

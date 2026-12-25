@@ -6,7 +6,6 @@ use crate::{provider_link::LinkFailure, visual_context::Source as VisualSource};
 use serde::{Deserialize, Serialize};
 use std::{io, str::FromStr};
 
-mod reminder_policy;
 /// Files the provider worker is told of by its flags.
 #[derive(Default)]
 pub struct Files {
@@ -548,35 +547,6 @@ pub enum ProviderInput {
         privacy_generation: u64,
         name: String,
     },
-    /// A due occurrence whose durable identity is owned by the coordinator's
-    /// consumer. The provider receives data, never permission to run tools.
-    Reminder {
-        request: u64,
-        session: u64,
-        privacy_generation: u64,
-        text: String,
-        late: bool,
-        late_by_ms: Option<u64>,
-        /// Others as late, said with it in one line (29e7, 2 Nov).
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        also: Vec<String>,
-        /// Said once more after a line cut it with some of it played: a
-        /// repeat ([`crate::reminders::Offer::again`]).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        again: bool,
-        /// The Schedule ids said in it, its own then those joined, for the
-        /// second route's reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`,
-        /// [`crate::service_records::reminder_rows::said`]). Given only
-        /// with that switch on, so the packet is as before when off.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        ids: Vec<u64>,
-        /// A timer (Schedule's `kind`), not a reminder: at the usage limit
-        /// the second route rings it with its own fixed line
-        /// (#7642). Sent only when true, so an
-        /// older build's packet is a reminder's.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        timer: bool,
-    },
 }
 /// First and last microphone read completions of one setup-control input.
 /// These are capture times, never transcript-delivery times.
@@ -767,9 +737,7 @@ pub enum ProviderOutput {
         key: String,
     },
     /// The second route answered `request` as a stop said over, or just
-    /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`): a reminder's ring
-    /// that line cut is held, not rung once more (always, the
-    /// Reviewer-lead's P2 on #5351).
+    /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`).
     StopAnswered {
         request: u64,
     },
@@ -934,13 +902,6 @@ pub enum ProviderOutput {
         stage: FailedStage,
         reason: Fault,
     },
-    /// A local policy refusal, not completion or a provider failure. The due
-    /// occurrence stays pending and ordinary input remains available.
-    ReminderDeferred {
-        request: u64,
-        session: u64,
-        reason: ReminderDeferral,
-    },
     /// Input up to `request` was abandoned, not continued, while the
     /// transport still kept some of it or had written some of it without an
     /// End. Only under `Continuation::KeptStart`. `dropped_samples` were
@@ -964,33 +925,6 @@ pub enum ProviderOutput {
         fault: Fault,
         attempts: u32,
     },
-}
-/// What a voice route is asked to say for a due item's `text`, or why it
-/// cannot be said.
-pub(crate) fn reminder_note(
-    text: &str,
-    also: &[String],
-    late: bool,
-    late_by_ms: Option<u64>,
-    again: bool,
-) -> std::result::Result<String, ReminderDeferral> {
-    reminder_policy::checked_note(text, also, late, late_by_ms, again)
-}
-/// Whether a due item is said on time, alone and not again
-/// (`PAI_REMINDER_SAID_FIXED`, #9784).
-pub(crate) fn reminder_plain(
-    also: &[String],
-    late: bool,
-    late_by_ms: Option<u64>,
-    again: bool,
-) -> bool {
-    reminder_policy::plain(also, late, late_by_ms, again)
-}
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReminderDeferral {
-    Disabled,
-    Invalid,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1442,7 +1376,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn ordinary_written_wire_bytes_stay_exact_and_reminder_is_a_separate_variant() {
+    fn ordinary_written_wire_bytes_stay_exact() {
         let old = r#"{"kind":"written","request":7,"session":4,"privacy_generation":2,"text":"note","look":false}"#;
         let input: ProviderInput = serde_json::from_str(old).unwrap();
         assert_eq!(serde_json::to_string(&input).unwrap(), old);
@@ -1454,19 +1388,5 @@ pub(crate) mod tests {
         let input: ProviderInput = serde_json::from_str(sound_end).unwrap();
         assert!(matches!(input, ProviderInput::End { sound: true, .. }));
         assert_eq!(serde_json::to_string(&input).unwrap(), sound_end);
-        let new = r#"{"kind":"reminder","request":7,"session":4,"privacy_generation":2,"text":"Tea","late":true,"late_by_ms":1200}"#;
-        let input: ProviderInput = serde_json::from_str(new).unwrap();
-        assert_eq!(serde_json::to_string(&input).unwrap(), new);
-        let mut value: serde_json::Value = serde_json::from_str(new).unwrap();
-        value["look"] = json!(true);
-        assert!(serde_json::from_value::<ProviderInput>(value).is_err());
-        for missing in ["request", "session", "privacy_generation", "text", "late"] {
-            let mut value: serde_json::Value = serde_json::from_str(new).unwrap();
-            value.as_object_mut().unwrap().remove(missing);
-            assert!(
-                serde_json::from_value::<ProviderInput>(value).is_err(),
-                "{missing}"
-            );
-        }
     }
 }

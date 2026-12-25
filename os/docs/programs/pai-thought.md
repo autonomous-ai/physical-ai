@@ -6,6 +6,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
+- **What it wants to know:** a `search` on the web, which it asks for itself. What came is told to a later step.
 - **Whether a line it heard was meant for the lamp,** as the model reads it, on `thought/listening`.
 - **The feeling held, and awake or asleep,** on `mood/state`. Sleep is parked in the code today: the lamp is always awake, though [brain-v3.md](../brain-v3.md) still describes the sleep rule.
 - **Its own notes of what it saw today,** in words, kept for one day.
@@ -14,7 +15,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 - It does not write the lamp's words. It says "greet him"; `pai-mind` writes the line.
 - It does not reach a motor, a light or a skill, or decide who goes first. That is `pai-act`.
-- It does not have the last word on whether a line was for the lamp. That is `pai-call`, which takes the stream's yes.
+- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge, which takes the stream's yes.
 - It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -24,14 +25,15 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `call/verdict` | kept | `pai-call` |
+| `call/verdict` | kept | `pai-mind` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
 | `hearing/line` | event | `pai-voice` |
-| `learn/notes` | event | `pai-learn` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
+| `memory/today` (the design's; not seen in the code) | kept | `pai-memory` |
+| `memory/week` (the design's; not seen in the code) | kept | `pai-memory` |
 | `name/heard` | – | `pai-name` |
 | `robot/online` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
@@ -46,13 +48,17 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `mind/state` | kept | `pai-world` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-world` |
-| `thought/listening` | – | `pai-call` |
+| `thought/listening` | – | no program |
 | `thought/step` | event | `pai-mind` |
 
 ## Asks
+
+| It answers | Asked by |
+|---|---|
+| `mood/feel` | no program |
 
 | It asks | Answered by |
 |---|---|
@@ -60,6 +66,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-eyes` |
 | `memory/page` | `pai-memory` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
+| `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
 
 ## Its code and tests
@@ -68,7 +75,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-thought`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `idle-feeling`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
 
 <!-- /facts -->
 

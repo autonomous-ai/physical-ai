@@ -10,13 +10,14 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// The one fixed order of who goes first on a device: a lower number goes
-/// before a higher one (the PM's 10:05 on #12464). 1, a stop and safety,
-/// keeps its own straight path to the motors and never comes on
-/// `act/request`; 2 is a person's own app or computer, once it asks here. A
+/// before a higher one (the PM's 10:05 on #12464). 1 is a person's
+/// stop (0.151), which ends what plays and takes no turn; safety is the
+/// body's own and never comes here. 2 is a person's own app or computer, once it asks here. A
 /// lower number cuts a higher one on the same device; a higher one waits or
 /// is passed over.
 pub fn rank(from: ActFrom) -> u8 {
     match from {
+        ActFrom::Gate => 1,
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
@@ -260,8 +261,12 @@ impl ActAskReply {
     pub const TOPIC: &str = "act/ask/reply";
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
-    /// Its askers, as the kernel names them: the talker.
-    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    /// Its askers, as the kernel names them: the talker, and a skill's run, whose step may be part
+    /// of what a person asked for and has to know how it went.
+    pub const CALLERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-skills.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

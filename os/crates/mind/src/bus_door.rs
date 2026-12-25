@@ -103,6 +103,10 @@ pub struct BusSenses {
     page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
+    /// `tasks/targets`' client, made at the first question about the computer.
+    computers: Mutex<Option<Client>>,
+    /// What people let it look at (`consent/state`).
+    consents: Arc<Consents>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
@@ -119,9 +123,10 @@ pub struct BusSenses {
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
+    care: Arc<Mutex<Care>>,
 }
 
-/// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
+/// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -133,7 +138,7 @@ pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subs
     )
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-mind.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -184,18 +189,43 @@ fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
     mark
 }
 
-/// `gate/stop`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+/// A person's stops on `act/request`, from their one sender (`pai-gate.service`), checked by the
+/// kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateStop;
-    bus.subscribe_from(GateStop::TOPIC, "mind", GateStop::TYPE, GateStop::WRITERS)
+    use pai_msgs::{ActRequest, GateStop};
+    bus.subscribe_from(
+        ActRequest::TOPIC,
+        "mind",
+        ActRequest::TYPE,
+        GateStop::WRITERS,
+    )
 }
 
 /// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateStop;
-    bus.subscribe_typed(GateStop::TOPIC, "mind", GateStop::TYPE)
+    use pai_msgs::ActRequest;
+    bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
+}
+
+/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateSenses;
+    bus.subscribe_from(
+        GateSenses::TOPIC,
+        "mind",
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateSenses;
+    bus.subscribe_typed(GateSenses::TOPIC, "mind", GateSenses::TYPE)
 }
 
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
@@ -212,33 +242,71 @@ fn keep_calls(verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
 /// Reads `stops` into `calls`, as [`keep_calls`].
 fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(stops, "mind-stops", calls, |calls, message| {
-        if let Ok(stop) = message.parse::<pai_msgs::GateStop>()
-            && stop.check().is_ok()
-        {
+        if let Some(stop) = pai_msgs::GateStop::read(message) {
             calls.keep_stop(&stop);
         }
     });
 }
 
+/// Reads `senses` into `calls`, as [`keep_calls`].
+fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(senses, "mind-senses", calls, |calls, message| {
+        if let Ok(senses) = message.parse::<pai_msgs::GateSenses>()
+            && senses.check().is_ok()
+        {
+            calls.keep_senses(&senses);
+        }
+    });
+}
+
+/// The person's yeses as `pai-voice` last said them, and when that came.
+type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
+
+/// `consent/state`, from its one writer (`pai-voice.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ConsentState;
+    let (topic, kind) = (ConsentState::TOPIC, ConsentState::TYPE);
+    bus.subscribe_from(topic, "mind", kind, ConsentState::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ConsentState;
+    bus.subscribe_typed(ConsentState::TOPIC, "mind", ConsentState::TYPE)
+}
+
+/// Reads `said` into `consents`, as [`keep_calls`].
+fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
+    keep(said, "mind-consents", consents, |consents, message| {
+        if let Ok(now) = message.parse::<pai_msgs::ConsentState>()
+            && let Ok(mut consents) = consents.lock()
+        {
+            *consents = Some((Instant::now(), now));
+        }
+    });
+}
+
 /// Hands `take` each message of `topic` as it comes, on a thread of its own, for as long as anyone
-/// holds `calls`.
-fn keep(
+/// holds `held`.
+fn keep<T: Send + Sync + 'static>(
     mut topic: pai_bus::Subscriber,
     name: &str,
-    calls: Arc<crate::held::Calls>,
-    take: fn(&crate::held::Calls, &pai_bus::Message),
+    held: Arc<T>,
+    take: fn(&T, &pai_bus::Message),
 ) {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let calls = Arc::downgrade(&calls);
+    let held = Arc::downgrade(&held);
     let named = topic.topic().to_owned();
     let reading = std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
-            while calls.strong_count() > 0 {
+            while held.strong_count() > 0 {
                 match topic.recv(READ_EVERY) {
                     Ok(Some(message)) => {
-                        if let Some(calls) = calls.upgrade() {
-                            take(&calls, &message);
+                        if let Some(held) = held.upgrade() {
+                            take(&held, &message);
                         }
                     }
                     Ok(None) => {}
@@ -412,6 +480,60 @@ fn keep_said(said: &Arc<Mutex<SaidLately>>) {
     }
 }
 
+/// `voice/care`, and the newest it said. Read as a line is answered, and by a thread of its own
+/// ([`keep_care`]): it is said each second, and a full queue loses the newest.
+struct Care {
+    told: Option<pai_bus::Subscriber>,
+    newest: Option<pai_msgs::VoiceCare>,
+}
+
+impl Care {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            if let Ok(care) = message.parse::<pai_msgs::VoiceCare>()
+                && care.check().is_ok()
+            {
+                self.newest = Some(care);
+            }
+        }
+    }
+}
+
+/// Reads `care` for as long as anyone else holds it.
+fn keep_care(care: &Arc<Mutex<Care>>) {
+    let care = Arc::downgrade(care);
+    let reading = std::thread::Builder::new()
+        .name("mind-care".into())
+        .spawn(move || {
+            while let Some(care) = care.upgrade() {
+                if let Ok(mut care) = care.lock() {
+                    care.read();
+                }
+                drop(care);
+                std::thread::sleep(pai_msgs::VoiceCare::EVERY);
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: the care line is read only as a line is answered: {error}");
+    }
+}
+
+/// `voice/care`, from its one writer, checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::VoiceCare;
+    let (topic, kind) = (VoiceCare::TOPIC, VoiceCare::TYPE);
+    bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::VoiceCare;
+    bus.subscribe_typed(VoiceCare::TOPIC, "mind", VoiceCare::TYPE)
+}
+
 /// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
 #[cfg(target_os = "linux")]
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -494,6 +616,21 @@ impl BusSenses {
         }
     }
 
+    fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
+        let care = Arc::new(Mutex::new(Care { told, newest: None }));
+        keep_care(&care);
+        care
+    }
+
+    /// As [`Self::with_steps`], for `voice/care`.
+    #[cfg(test)]
+    pub(crate) fn with_care(self, told: pai_bus::Subscriber) -> Self {
+        Self {
+            care: Self::caring(Some(told)),
+            ..self
+        }
+    }
+
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
@@ -517,14 +654,31 @@ impl BusSenses {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
         }
+        match subscribe_senses(&bus) {
+            Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
+            Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
+        }
+        let consents = Arc::default();
+        match subscribe_consents(&bus) {
+            Ok(said) => keep_consents(said, Arc::clone(&consents)),
+            Err(error) => eprintln!("pai-mind: whether it may look is not known: {error}"),
+        }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
+        let told = subscribe_care(&bus);
+        if let Err(error) = &told {
+            eprintln!("pai-mind: the voice's care line is not read: {error}");
+        }
+        let care = Self::caring(told.ok());
         Self {
             said,
+            care,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
             search: Mutex::new(None),
+            computers: Mutex::new(None),
+            consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
             skills_mark: keep_skills_mark(&asks),
@@ -565,6 +719,33 @@ impl BusSenses {
             Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
         };
         client
+    }
+
+    /// [`crate::status::COMPUTERS`]' client: replies taken only from `pai-tasks`' unit.
+    fn computers_client(&self) -> io::Result<Client> {
+        use crate::status::{COMPUTERS, COMPUTERS_TYPE, TASKS};
+        #[cfg(target_os = "linux")]
+        let client =
+            Client::new_private_from(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE, &[TASKS]);
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = {
+            let _ = TASKS;
+            Client::new_private(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// The value `topic` keeps, while it is in date.
+    fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
+        let message = self.bus.latest(topic).ok()??;
+        (!message.expired).then(|| message.parse().ok())?
+    }
+
+    fn consents(&self) -> Option<pai_msgs::ConsentState> {
+        let held = self.consents.lock().ok()?;
+        let (at, said) = held.as_ref()?;
+        (at.elapsed() < pai_msgs::ConsentState::LASTS).then(|| said.clone())
     }
 
     fn client(&self) -> io::Result<Client> {
@@ -724,6 +905,13 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn open(&self) -> bool {
+        use pai_msgs::GateSenses;
+        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
+        gate.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<GateSenses>().ok())
+            .is_some_and(|gate| gate.open)
+    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
@@ -737,6 +925,9 @@ impl Senses for BusSenses {
     }
     fn stopped_us(&self) -> u64 {
         self.judged.stopped_us()
+    }
+    fn shut_us(&self) -> u64 {
+        self.judged.shut_us()
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut held = self.verdicts.lock().ok()?;
@@ -762,6 +953,12 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
+        let mut care = self.care.lock().ok()?;
+        care.read();
+        care.newest.clone()
     }
 
     /// Asked anew at every line, so a forget is gone from the very next one.
@@ -796,6 +993,7 @@ impl Senses for BusSenses {
             .map(|line| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
+                face: None,
                 text: line.text.clone(),
                 cut: line.cut,
             })
@@ -913,6 +1111,40 @@ impl Senses for BusSenses {
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
     }
+
+    fn status(&self, of: &str) -> Value {
+        use crate::status::{self, why};
+        match of {
+            status::REPORTS => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                status::reports(
+                    self.kept(pai_msgs::ReportsState::TOPIC).as_ref(),
+                    now.map_or(0, |since| since.as_secs()),
+                )
+            }
+            status::SETTINGS => status::settings(
+                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                self.open(),
+                self.consents().as_ref(),
+            ),
+            status::COMPUTER => lent(
+                &self.computers,
+                || self.computers_client(),
+                |client| match client.call(&crate::new_id("status"), &json!({}), status::WITHIN) {
+                    Ok(answer) => status::computer(&answer),
+                    Err(error) => status::none(match error.kind() {
+                        io::ErrorKind::NotConnected => why::AWAY,
+                        io::ErrorKind::TimedOut => why::LATE,
+                        _ => why::FAILED,
+                    }),
+                },
+            )
+            .unwrap_or_else(|| status::none(why::AWAY)),
+            _ => status::none(why::UNKNOWN),
+        }
+    }
+
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
             return None;

@@ -358,6 +358,10 @@ pub enum FocusWhy {
 pub struct WorldFocus {
     pub track: String,
     pub why: FocusWhy,
+    /// The line they say now, when the lamp hears one of theirs, as
+    /// `hearing/turn` names it. It stays on the lamp ([`WorldView::FOCUS_LINE`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
 }
 
 /// Whether someone is at the lamp, as `room/presence` says it, held a minute
@@ -418,6 +422,10 @@ pub struct WorldView {
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
+    /// The time zone the lamp is in (`Asia/Ho_Chi_Minh`), once a person has given one
+    /// (`setup/zone`). Absent before: the image's own zone says nothing of where the lamp is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
     /// What the senses said, for the programs that act by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<crate::WorldSignals>,
@@ -516,14 +524,22 @@ impl WorldView {
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
+    /// Which line the one attended to says ([`WorldFocus::line`]).
+    pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
 
-    /// A message on `topic` as skills may see it: `world/state` without those three parts, whoever
+    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS, Self::PERSON];
+        let private = [
+            Self::HAPPENED,
+            Self::MEMORY,
+            Self::SIGNALS,
+            Self::PERSON,
+            Self::FOCUS_LINE,
+        ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
             .flatten()
@@ -546,6 +562,7 @@ impl WorldView {
             seen: None,
             news: None,
             watching_s: None,
+            zone: None,
             signals: None,
             happened: None,
         }
@@ -561,6 +578,13 @@ impl WorldView {
             && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
         {
             return invalid(format!("news: one line of 1 to {} bytes", Self::NEWS_MOST));
+        }
+        if self
+            .zone
+            .as_deref()
+            .is_some_and(|zone| !crate::setup_zone::named(zone))
+        {
+            return invalid("zone: an IANA name".into());
         }
         if self.people.len() > Self::PEOPLE_MOST {
             return invalid(format!(
@@ -608,6 +632,9 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+            if let Some(line) = &focus.line {
+                check_id("focus.line", line)?;
+            }
         }
         if let Some(signals) = &self.signals {
             signals.check()?;
@@ -802,42 +829,6 @@ impl WorldEvent {
     }
 }
 
-/// What a person did after an act.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NoteWhat {
-    Repeated,
-    Corrected,
-    CutIn,
-    Left,
-    Thanked,
-    WentOn,
-}
-
-/// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-choice`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LearnNote {
-    /// The outcome's ask id.
-    pub after: String,
-    pub what: NoteWhat,
-    pub within_ms: u32,
-}
-
-impl LearnNote {
-    pub const TYPE: &str = "pai_msgs/LearnNote";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "learn/notes";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_id("after", &self.after)
-    }
-}
-
 /// Whether the senses may take anything in (`gate/senses`). Written by
 /// `pai-gate` (later), read by every sense.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -881,25 +872,25 @@ impl GateSenses {
     }
 }
 
-/// What said a person's stop on `gate/stop`.
+/// How a person asked a stop ([`GateStop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopBy {
-    /// A line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`).
+    /// A line `pai-mind` judged a stop (`call/verdict`'s `kind: "stop"`).
     Said,
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
     Touch,
 }
 
-/// A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone:
+/// A person's stop (contract 0.57), as `pai-gate` alone asks it on
+/// `act/request` since 0.151 ([`GateStop::asks`], [`GateStop::of`]):
 /// every output's act under way when it comes ends now, a person's own
 /// included, which no `gate/hold` scope ever holds. After it the gate also
 /// holds `all` (why `stop`) until someone speaks to the lamp or touches it,
 /// and for [`GateStop::HOLDS`] at least, so the lamp's own acts don't start
-/// back up by themselves. Kept, and said once for each stop: a reader
-/// acts on each `id` once, and only on one read within [`GateStop::FRESH`] of
-/// `at_us`, so a reader that starts late never stops for an old one.
+/// back up by themselves. Said once for each stop, and never kept: a
+/// reader acts on each `id` once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
@@ -919,9 +910,6 @@ pub struct GateStop {
 }
 
 impl GateStop {
-    pub const TYPE: &str = "pai_msgs/GateStop";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "gate/stop";
     /// A stop, or the verdict that says it, older than this when read is not
     /// acted on.
     pub const FRESH: Duration = Duration::from_secs(1);
@@ -934,9 +922,58 @@ impl GateStop {
     /// that ends what it does on a stop takes it from `pai-gate` alone.
     pub const WRITERS: &[pai_bus::Writer] = GateSenses::WRITERS;
 
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    /// The request that asks it.
+    pub fn asks(&self) -> crate::ActRequest {
+        let what = match self.by {
+            StopBy::Said => Self::SAID,
+            StopBy::Touch => Self::TOUCH,
+        };
+        crate::ActRequest {
+            id: self.id.clone(),
+            at_us: self.at_us,
+            cause: None,
+            asked_by: Some(self.id.clone()),
+            from: crate::ActFrom::Gate,
+            action: crate::StepAction {
+                kind: crate::ActionKind::Stop,
+                what: what.into(),
+                answers: None,
+                args: Default::default(),
+            },
+            when: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: Some(self.said()),
+        }
     }
+
+    /// The stop `request` asks, none if it asks anything else.
+    pub fn of(request: &crate::ActRequest) -> Option<Self> {
+        if request.action.kind != crate::ActionKind::Stop {
+            return None;
+        }
+        let by = match request.action.what.as_str() {
+            Self::SAID => StopBy::Said,
+            Self::TOUCH => StopBy::Touch,
+            _ => return None,
+        };
+        Some(Self {
+            id: request.id.clone(),
+            by,
+            at_us: request.at_us,
+            said_us: request.said_us,
+        })
+    }
+
+    /// [`Self::of`] a message on `act/request`, none if it is out of its bounds.
+    pub fn read(message: &pai_bus::Message) -> Option<Self> {
+        let request = message.parse::<crate::ActRequest>().ok()?;
+        request.check().ok().and_then(|()| Self::of(&request))
+    }
+
+    const SAID: &str = "said";
+    const TOUCH: &str = "touch";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -1003,7 +1040,7 @@ impl GateAskStopRequest {
 /// `gate/ask_stop`'s answer: the lamp is stopped, for this ask or already.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateAskStopReply {
-    /// `gate/stop` was said for it. False when a stop asked no earlier than
+    /// The stop was asked for it. False when a stop asked no earlier than
     /// this one had already ended everything it would end: an ask repeated,
     /// or a press since.
     pub said: bool,
@@ -1227,10 +1264,8 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
-        (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
-        (GateStop::TOPIC, GateStop::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),
         (GateAskStopReply::TOPIC, GateAskStopReply::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),

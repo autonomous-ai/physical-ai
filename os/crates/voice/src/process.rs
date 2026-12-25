@@ -829,6 +829,51 @@ impl Worker {
         }
     }
 
+    /// After a kill and reap, the worker's own two sockets ([`WorkerChannels`]'
+    /// peers, `<role>.c.w` and `<role>.d.w`), which only the worker removes
+    /// on its way out: a killed one can't, and the cycle's directory then
+    /// can't be removed either, so the voice exited 1 (lamp-bde1, 24 Dec
+    /// 08:52, the second route's worker killed at a physical mute:
+    /// `verified cleanup failed: Directory not empty`). Once the worker is
+    /// reaped no process owns them: they are removed, and only they, only
+    /// while each is a socket (never through a symlink), as the privacy
+    /// worker's are (`service_privacy_controls::killed_privacy_worker`,
+    /// #4332). A worker not reaped, or a path that is not a socket, is an
+    /// error, with that path left as it is.
+    pub(crate) fn remove_reaped_sockets(&mut self) -> io::Result<()> {
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            return Err(io::Error::other(format!(
+                "{} worker not reaped: its sockets are left",
+                self.role
+            )));
+        }
+        let paths: Vec<std::path::PathBuf> = [&self.channels.control, &self.channels.data]
+            .into_iter()
+            .filter_map(|channel| channel.peer_path().map(Path::to_path_buf))
+            .collect();
+        for path in &paths {
+            match fs::symlink_metadata(path) {
+                Ok(metadata) if metadata.file_type().is_socket() => {}
+                Ok(_) => {
+                    return Err(io::Error::other(format!(
+                        "{} is not its socket, left",
+                        path.display()
+                    )));
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        for path in &paths {
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
     /// Always attempt wait, even if kill races a child that has already exited.
     /// Preserve both cleanup errors rather than returning early and losing a reap.
     pub(crate) fn terminate_and_reap(&mut self, kind: io::ErrorKind, reason: String) -> io::Error {
@@ -1930,11 +1975,6 @@ fn worker_command(
             role,
             var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
         ))
-        .envs(ledger_refence_worker_environment(
-            role,
-            var(crate::reminders::REFENCE_VARIABLE).as_deref(),
-            var(crate::reminders::LEDGER_VARIABLE).as_deref(),
-        ))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit());
@@ -2451,32 +2491,6 @@ fn private_room_worker_environment(
         .then_some((crate::person::PRIVATE_ROOM_ENVIRONMENT, "on"))
 }
 
-// The setup walk's file (`PAI_ONBOARDING`, `PAI_ONBOARDING_FILE`), to the
-// second route alone: a held setup face save it drops or takes posts the
-// walk's let-go there (`second_provider::let_the_walk_go`). Cleared like
-// every other switch, it never reached the worker, so on lamp-52e6 the step
-// waited out the whole hold after a drop (Fifth's row 6 on 10441, #5139).
-// Only as the walk itself reads it: the exact `on` and an absolute path.
-// The ledger's re-fence (#5560): both routes run `set_timer`, which is not set
-// while the consumer keeps its cannot-ring file (`reminders::cannot_ring`).
-// The exact `on`, and the delivery directory, each as given; the worker
-// refuses a set only with both.
-fn ledger_refence_worker_environment(
-    role: &str,
-    switch: Option<&std::ffi::OsStr>,
-    directory: Option<&std::ffi::OsStr>,
-) -> Vec<(&'static str, std::ffi::OsString)> {
-    if !matches!(role, "provider" | "second") {
-        return Vec::new();
-    }
-    let switch = switch
-        .filter(|switch| *switch == "on")
-        .map(|_| (crate::reminders::REFENCE_VARIABLE, "on".into()));
-    let directory =
-        directory.map(|directory| (crate::reminders::LEDGER_VARIABLE, directory.to_owned()));
-    switch.into_iter().chain(directory).collect()
-}
-
 fn onboarding_worker_environment(
     role: &str,
     switch: Option<&std::ffi::OsStr>,
@@ -2975,7 +2989,6 @@ fn second_route_worker_environment(
         crate::live_fact::ENVIRONMENT,
         crate::live_fact::SEEN_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
-        // A plain due reminder said as a fixed line (#9784).
         // An empty answer to a line said by name asked again (#3704).
         // A wordless cut-in that ended the answer asks a short question.
         crate::cut_in_wordless::ENVIRONMENT,
@@ -3241,34 +3254,6 @@ mod tests {
                 "{role}"
             );
         }
-    }
-
-    /// The ledger's re-fence (#5560) reaches both routes, the switch only as
-    /// the exact `on`, with the delivery directory; no other worker gets
-    /// either.
-    #[test]
-    fn the_ledger_refence_reaches_both_routes_with_its_directory_only_when_on() {
-        use std::ffi::OsStr;
-        let dir = Some(OsStr::new("/var/lib/pai-voice/delivery"));
-        let given = (
-            "PAI_SCHEDULE_DELIVERY_DIR",
-            "/var/lib/pai-voice/delivery".into(),
-        );
-        for role in ["provider", "second"] {
-            assert_eq!(
-                ledger_refence_worker_environment(role, Some(OsStr::new("on")), dir),
-                vec![("PAI_LEDGER_REFENCE", "on".into()), given.clone()]
-            );
-            for off in [None, Some("ON"), Some("1"), Some("")] {
-                assert_eq!(
-                    ledger_refence_worker_environment(role, off.map(OsStr::new), dir),
-                    vec![given.clone()]
-                );
-            }
-        }
-        assert!(
-            ledger_refence_worker_environment("capture", Some(OsStr::new("on")), dir).is_empty()
-        );
     }
 
     /// lamp-52e6, 27 Oct 17:16:43 (#3697): Controls stopped under a running
@@ -4295,7 +4280,6 @@ mod tests {
                     crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     pai_msgs::known::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
-                    crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
@@ -4315,8 +4299,6 @@ mod tests {
                 .contains(&name)
                 {
                     "on"
-                } else if name == crate::reminders::LEDGER_VARIABLE {
-                    "/var/lib/pai/voice/delivery"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
@@ -4483,7 +4465,6 @@ mod tests {
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_STICKY=on",
                     "PAI_KERNEL_CLOCK=on",
-                    "PAI_LEDGER_REFENCE=on",
                     "PAI_MEMORY_DAYS=on",
                     "PAI_MEMORY_EVENTS=on",
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
@@ -4504,7 +4485,6 @@ mod tests {
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
                     "PAI_PERSON_NAME=/etc/pai/person/name",
                     "PAI_PERSON_NAME_OWNER_ONLY=on",
-                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
                     "PAI_SERVICES_TOLD=on",
                     "PAI_TASKS_TOLD=/var/lib/pai/voice/tasks-told",
                     "PAI_TOLD_DATES=on",
@@ -4546,7 +4526,6 @@ mod tests {
                     "PAI_KERNEL_CLOCK=on",
                     "PAI_LAMP_LINES_OWNER=on",
                     "PAI_LANGUAGE_FILE=/etc/pai/setup/language",
-                    "PAI_LEDGER_REFENCE=on",
                     "PAI_LIGHT_TOLD=on",
                     "PAI_LIVE_FACT_CHECKED=on",
                     "PAI_LOOK_ANSWER_OUTLASTS=on",
@@ -4632,7 +4611,6 @@ mod tests {
                     "PAI_SAID_TO_ME=on",
                     "PAI_SAID_TO_ME_NAME_IN_LINE=on",
                     "PAI_SCHEDULE_ASKED=on",
-                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
                     "PAI_SECOND_AGENT_URL=bus:mind/hear",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_MEMORY_HITS=on",
@@ -4996,6 +4974,64 @@ mod tests {
         assert!(!worker.child.try_wait().unwrap().unwrap().success());
         // This is observed test behavior with slack, not a hard OS deadline claim.
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    /// lamp-bde1, 24 Dec 08:52: the second route's worker, killed at a
+    /// physical mute, left its two sockets, and the cycle's directory could
+    /// not be removed (`Directory not empty`): the voice exited 1. Reaped,
+    /// its sockets go, and only they, and the directory with them.
+    #[test]
+    fn a_killed_workers_own_sockets_are_removed_once_it_is_reaped() {
+        let directory = SessionDirectory::create().unwrap();
+        let (mut worker, peer) = Worker::sleeping_fixture(&directory.path, "second");
+        // A killed worker never runs its own unlinks: the fixture's peer
+        // sockets stay where the worker's would.
+        std::mem::forget(peer);
+        let own = ["second.c.w", "second.d.w"].map(|name| directory.path.join(name));
+        let kept = directory.path.join("kept");
+        fs::write(&kept, b"").unwrap();
+        // Not reaped yet: nothing is removed.
+        assert!(worker.remove_reaped_sockets().is_err());
+        assert!(own.iter().all(|path| path.exists()));
+        let (verified, _) = worker.kill_and_reap(io::ErrorKind::TimedOut, "test".into());
+        assert!(verified);
+        worker.remove_reaped_sockets().unwrap();
+        assert!(own.iter().all(|path| !path.exists()));
+        assert!(kept.exists(), "only the worker's own sockets go");
+        // Once more is nothing to do.
+        worker.remove_reaped_sockets().unwrap();
+        drop(worker);
+        fs::remove_file(&kept).unwrap();
+        fs::remove_dir(&directory.path).unwrap();
+    }
+
+    /// A path of the worker's that is not a socket is left, and said.
+    #[test]
+    fn a_killed_workers_path_that_is_not_a_socket_is_left() {
+        let directory = SessionDirectory::create().unwrap();
+        let (mut worker, peer) = Worker::sleeping_fixture(&directory.path, "second");
+        std::mem::forget(peer);
+        let control = directory.path.join("second.c.w");
+        fs::remove_file(&control).unwrap();
+        std::os::unix::fs::symlink("/dev/null", &control).unwrap();
+        let (verified, _) = worker.kill_and_reap(io::ErrorKind::TimedOut, "test".into());
+        assert!(verified);
+        let error = worker.remove_reaped_sockets().unwrap_err();
+        assert!(
+            error.to_string().contains("is not its socket, left"),
+            "{error}"
+        );
+        assert!(
+            fs::symlink_metadata(&control)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert!(directory.path.join("second.d.w").exists());
+        drop(worker);
+        let _ = fs::remove_file(&control);
+        let _ = fs::remove_file(directory.path.join("second.d.w"));
+        let _ = fs::remove_dir(&directory.path);
     }
 }
 

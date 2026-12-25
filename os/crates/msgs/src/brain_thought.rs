@@ -109,6 +109,15 @@ pub enum ActionKind {
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
     Withdraw,
+    /// A person's stop (contract 0.151): `what` is how it was asked, `said` or
+    /// `touch`, and [`ActRequest::said_us`] when. [`ActFrom::Gate`]'s alone,
+    /// and never waits: `pai-act` ends every turn asked before it, and the
+    /// voice, the body, the skills and the talker each take it from this same
+    /// message, waiting for nobody ([`crate::GateStop`]).
+    Stop,
+    /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
+    /// A read: the stream asks for it itself, no part does, and is told what came of it later.
+    Search,
 }
 
 /// One action of a step.
@@ -119,7 +128,7 @@ pub struct StepAction {
     pub what: String,
     /// The line it answers (`hearing/line`'s `line`): for a
     /// [`ActionKind::Talk`], the line spoken to, and such a talk goes only once
-    /// `pai-call` says that line was for the lamp; for any other act, the line
+    /// `pai-mind` says that line was for the lamp; for any other act, the line
     /// in which a person asked for it (stage 1, seam 1). None is the lamp's own
     /// idea, answering nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -581,6 +590,8 @@ pub enum ActFrom {
     App,
     /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
     Skill,
+    /// A person's stop, from the reflexes (`pai-gate`).
+    Gate,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -621,6 +632,9 @@ pub struct ActRequest {
     /// [`crate::ActAskReply::SERVICE`] alone, which is private: no topic carries a word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<crate::TalkPiece>,
+    /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -638,6 +652,11 @@ impl ActRequest {
     pub const TOPIC: &str = "act/request";
     /// A task's arg that starts work: the id of the ask that offered it.
     pub const START: &str = "start";
+    /// A task's arg that stops work under way: its number, or `true` for the only one going.
+    pub const STOP: &str = "stop";
+    /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
+    /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
+    pub const PERSON: &str = "person";
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
@@ -648,7 +667,10 @@ impl ActRequest {
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
-        // The ring's lift for someone, and the light of a feeling.
+        // A person's stop. Who acts on one takes it from this sender alone
+        // ([`crate::GateStop::WRITERS`]).
+        pai_bus::Writer::new("pai-gate.service", "pai"),
+        // The ring's lift for someone, the light of a feeling, and a medium or big one's gesture.
         pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
 
@@ -663,6 +685,13 @@ impl ActRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
+        let stop = self.action.kind == ActionKind::Stop;
+        if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
+            return invalid("a stop is the gate's, and says when it was asked".into());
+        }
+        if stop && crate::GateStop::of(self).is_none_or(|stop| stop.check().is_err()) {
+            return invalid("a stop out of its bounds".into());
+        }
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
@@ -685,14 +714,29 @@ impl ActRequest {
             }
             drawn.check()?;
         }
-        if self.action.kind == ActionKind::Intention {
-            return invalid("an intention stays in the stream".into());
+        if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
+            return invalid("an intention or a search stays in the stream".into());
         }
         if self.action.kind == ActionKind::Task {
             match self.action.args.get(Self::START) {
                 Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
                 Some(_) => return invalid("args.start is an ask's id".into()),
                 None => {}
+            }
+            let stop = self.action.args.get(Self::STOP);
+            if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {
+                return invalid("args.stop is a work's number, or true".into());
+            }
+            if stop.is_some() && self.action.args.contains_key(Self::START) {
+                return invalid("a task starts work or stops it".into());
+            }
+            let person = self.action.args.get(Self::PERSON);
+            if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
+                return invalid("args.person is memory's id of a person".into());
+            }
+            // Both are a person's line's: the thinking has neither.
+            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
+                return invalid("only the talk stops work, or says who asks".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());

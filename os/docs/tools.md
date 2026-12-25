@@ -507,20 +507,7 @@ uncertainty; read current reminders first. The new exchange has a 1,250 ms
 Actions deadline across all hops and a 1,500 ms Voice deadline; ordinary tools
 keep their existing transport.
 
-`PAI_SCHEDULE_SPEAK=on` (or `skill`, as the product's unit sets it;
-`reminders::speaks`) is independent of tool declaration. It starts Voice's
-single optional delivery consumer, requiring an explicit persistent
-`PAI_SCHEDULE_DELIVERY_DIR`. The due text is JSON-quoted reminder data in a
-fixed instruction. Every tool call on that autonomous request is denied before
-the tool desk, so reminder text cannot change the light, memory, schedule or
-another tool. Privacy, current input, normal readiness and final output
-ownership remain authoritative. Unknown, Busy and Quiet room classifications
-all allow a due reminder at the next local silence; they do not defer an
-already requested timer or reminder. A deferral has no failure announcement and
-does not stop ordinary intake. Whole playout evidence is persisted before Ack;
-interrupted or uncertain speech remains pending. Provisioning, recovery and
-the requested-reminder admission policy are described in
-[the consumer contract](schedule.md#optional-voice-consumer).
+How a due one is said: [schedule.md](schedule.md#how-a-due-one-is-said).
 
 The schema review used Google's official
 [Live tool guide](https://ai.google.dev/gemini-api/docs/live-api/tools),
@@ -1128,8 +1115,7 @@ Task 31's new fixtures use synthetic provider events, real local Actions and
 Schedule sockets, the durable consumer, and Voice's owner/playout handling.
 They do not qualify the six new schemas on the installed model, faithful
 spoken reminder wording, room admission or final acoustic completion on a
-lamp. Its separate opt-in contract and lamp cases are in
-[schedule.md](schedule.md#task-31-lamp-qualification). The older counts and
+lamp. The older counts and
 lamp observations below concern the previously existing tools.
 
 Host tests: the router and the executive's client against a scripted

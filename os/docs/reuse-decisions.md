@@ -2026,7 +2026,7 @@ physical privacy/Stop latency, actual ALSA/acoustic end, Orange Pi flash stall
 cost or power-cut survival. The completion-before-Ack design also cannot close
 the interval after sound finishes but before completion persistence: it keeps
 that occurrence uncertain. The exact boundaries and First's lamp cases are in
-[Schedule](schedule.md#optional-voice-consumer) and [Actions](actions.md).
+[Schedule](schedule.md#how-a-due-one-is-said) and [Actions](actions.md).
 
 ## Second voice route (task 11, #754, 2026-10-15)
 

@@ -19,7 +19,9 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// asks it to keep (`remember`) and journals each line it answers (`append`,
 /// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
 /// 21:18 item 3 on #12464), and has one thing of the room's forgotten when a
-/// person asks (`forget_about`, contract 0.105). No other forget.
+/// person asks (`forget_about`, contract 0.105). It also keeps what a person
+/// asks of the lamp from then on (`asked`) and takes one back (`asked_back`,
+/// `crate::asked`). No other forget.
 const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
@@ -108,6 +110,21 @@ impl Operation {
     // In particular a read cannot smuggle a write or bypass deduplication.
     pub(super) fn line(self, unit: Option<&str>, mut body: Value) -> Result<Vec<u8>, String> {
         let denied = || "not allowed".to_owned();
+        // What a person asked of the lamp from then on, and one of it taken back
+        // (`crate::asked`): the mind's alone, each in its one shape.
+        if unit == Some(MIND.unit) {
+            use pai_msgs::memory_asked::{KEEP, TAKE_BACK};
+            let own = match (self, body["op"].as_str()) {
+                (Self::Remember, Some(KEEP)) => Some(crate::asked::keep(&body)),
+                (Self::Forget, Some(TAKE_BACK)) => Some(crate::asked::take_back(&body)),
+                _ => None,
+            };
+            if let Some(own) = own {
+                return own
+                    .map(|line| line.to_string().into_bytes())
+                    .ok_or_else(denied);
+            }
+        }
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
         match self {
@@ -209,8 +226,9 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
 enum Learned {
     /// `{"op": "learned", "begin": true}`: the list's mark, before the talk is read.
     Begin,
-    /// `{"op": "learned", "from": MARK, "list": [text]}`: the list made since that mark.
-    List(u64, Vec<String>),
+    /// `{"op": "learned", "from": MARK, "list": [text]}`: the room's list made since that mark,
+    /// or, with `person`, that person's.
+    List(u64, Option<String>, Vec<String>),
 }
 
 /// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
@@ -223,7 +241,15 @@ fn learned_ask(body: &Value) -> Option<Learned> {
     if ask.len() == 2 && ask.get("begin") == Some(&Value::Bool(true)) {
         return Some(Learned::Begin);
     }
-    if ask.len() != 3 {
+    let person = match ask.get("person") {
+        None => None,
+        Some(id) => Some(
+            id.as_str()
+                .filter(|id| pai_msgs::memory_page::person_id(id))?
+                .to_owned(),
+        ),
+    };
+    if ask.len() != 3 + usize::from(person.is_some()) {
         return None;
     }
     let from = ask.get("from")?.as_u64()?;
@@ -235,7 +261,7 @@ fn learned_ask(body: &Value) -> Option<Learned> {
         .iter()
         .map(|entry| entry.as_str().map(str::to_owned))
         .collect();
-    Some(Learned::List(from, list?))
+    Some(Learned::List(from, person, list?))
 }
 
 impl Server {
@@ -303,6 +329,9 @@ impl Server {
         }
     }
 
+    /// Answers one call. True when it may have changed what is told (`crate::told`), to be told
+    /// after it: a line of the talk kept is no such call, and every answer keeps one. A forget tells
+    /// it itself, before it is said on `memory/forgot`.
     pub(super) fn call(
         &mut self,
         index: usize,
@@ -310,15 +339,15 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         log: &mut dyn FnMut(&str),
         health: Option<&crate::health::State>,
-    ) {
+    ) -> bool {
         let (op, server) = &mut self.services[index];
         let op = *op;
         let mut request = match server.recv(Duration::ZERO) {
             Ok(Some(request)) => request,
-            Ok(None) => return,
+            Ok(None) => return false,
             Err(_) => {
                 log("memory service receive failed");
-                return;
+                return false;
             }
         };
         // A person's name (#10709's A42): only the owner's, only to
@@ -337,7 +366,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return false;
         }
         // `pai-learn`'s list (contract 0.100): the whole `learned` page,
         // replaced, from it alone; never the store, and nothing else of its.
@@ -347,11 +376,11 @@ impl Server {
                     Ok(serde_json::json!({"ok": true, "from": pages.list_mark()}))
                 }
                 // Something was forgotten since the talk was read.
-                (Some(Learned::List(from, _)), Some(pages)) if from != pages.list_mark() => {
+                (Some(Learned::List(from, ..)), Some(pages)) if from != pages.list_mark() => {
                     Err("forgotten".to_owned())
                 }
-                (Some(Learned::List(_, list)), Some(pages)) => pages
-                    .learned(&list)
+                (Some(Learned::List(_, person, list)), Some(pages)) => pages
+                    .learned(person.as_deref(), &list)
                     .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
                     .map_err(|_| "failed".to_owned()),
                 (Some(_), None) => Err("none".to_owned()),
@@ -360,7 +389,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return false;
         }
         // A moment kept for good (contract 0.103), from the stream alone and
         // nothing else of its: the page and its picture, never the store.
@@ -379,7 +408,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return false;
         }
         // A page (piece 13): to the stream, and to `pai-mind` and
         // `pai-learn` (contract 0.100), from the pages, never the store. No
@@ -408,7 +437,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return false;
         }
         // A note (piece I): only from `pai-act`, onto the pages, never the store. The unit is
         // checked again here, as for a page, and never a uid of its own.
@@ -426,7 +455,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return true;
         }
         // A row of the day's record (contract 0.124), whose it is by the caller's own unit: never
         // the store.
@@ -457,13 +486,15 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return false;
         }
         // A person's routines ("Routines"): only from `pai-tasks`, onto the pages, never the
         // store. The unit is checked again here, as for a page, and never a uid of its own.
         if op == Operation::Routines {
+            // The night's tidy reads the days first, and that changes nothing.
+            let read = request.body.get("days").is_some();
             let result = if request.caller.unit.as_deref() == Some(TASKS.unit) {
-                if request.body.get("days").is_some() {
+                if read {
                     read_for_tidy(&request.body, self.pages.as_deref())
                 } else {
                     take_routines(&request.body, self.pages.as_deref())
@@ -474,7 +505,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return !read;
         }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
@@ -504,7 +535,7 @@ impl Server {
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
             }
-            return;
+            return false;
         }
         // Whose each of a recall's entries is (the PM's 21:18 item 3, World's
         // ask on #12464): every request is for one person, so every entry of
@@ -526,9 +557,11 @@ impl Server {
         .then(|| request.body.as_object().and_then(forgotten_subjects))
         .flatten();
         let mut forgot = None;
+        let mut changes = false;
         let mut result = op
             .line(request.caller.unit.as_deref(), request.body.take())
             .and_then(|line| {
+                changes = op == Operation::Remember && super::may_change_what_is_told(&line);
                 let answer = self.answer(&line, store, clock, health);
                 if op != Operation::Recall {
                     self.clear_recalls();
@@ -569,10 +602,16 @@ impl Server {
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
         }
+        self.pages_forget(forgot.as_ref(), log);
+        // What is told is without it first: a part told of the forget reads it again.
+        if op == Operation::Forget {
+            self.tell_what_is_known(store, clock(), log);
+        }
         self.tell(forgot, log);
         if one {
             self.tell_one(log);
         }
+        changes
     }
 }
 

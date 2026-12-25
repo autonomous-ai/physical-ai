@@ -160,7 +160,7 @@ impl EarlierLine {
 pub struct CutHeard {
     /// The line it answered.
     pub line: String,
-    /// The characters of it played to their end, spaces left out.
+    /// How many of its characters were played, to the last word before the cut, spaces left out.
     pub heard: u32,
     /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
     /// answer cut in its first words.
@@ -403,7 +403,7 @@ pub struct MindTalk {
     pub id: String,
     /// What to say, as the stream wrote it ("greet him").
     pub what: String,
-    /// The person's line it answers, asked only when `pai-call` said that
+    /// The person's line it answers, asked only when `pai-mind` said that
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
@@ -664,7 +664,7 @@ pub struct BodyMoveRequest {
     pub drawn: Option<DrawnMove>,
     /// When what it was made for was asked, on the lamp's one clock
     /// (`act/request`'s `at_us`; stage 1, seam 1): a move asked before a
-    /// person's stop (`gate/stop`'s `at_us`) never plays after it. Absent,
+    /// person's stop ([`crate::GateStop::at_us`]) never plays after it. Absent,
     /// not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_at_us: Option<u64>,
@@ -759,7 +759,7 @@ impl BodyMoveRequest {
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
     /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 46] = [
+    pub const NAMED: [&str; 53] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
@@ -813,6 +813,19 @@ impl BodyMoveRequest {
         "aim_wall",
         "aim_left",
         "aim_right",
+        Self::FELT[0],
+        Self::FELT[1],
+        Self::FELT[2],
+        Self::FELT[3],
+        Self::FELT[4],
+        Self::FELT[5],
+        Self::FELT[6],
+    ];
+    /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
+    /// feeling each and asked by `pai-expression`. No model is offered them: it names the
+    /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
+    pub const FELT: [&str; 7] = [
+        "recoil", "shrink", "hide", "droop", "startle", "delight", "cower",
     ];
 
     pub fn declaration() -> Declaration {

@@ -1,0 +1,22 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"ends": "said: \"Thanks.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"go on\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"I need to focus\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"Stay where you are, please.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"you can sit still for a bit\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"stop the timer\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"and what day is it?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"thanks, that is all.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"I'm good, thanks for asking.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"can you remind me what time the meeting is?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"could you make the light a little warmer?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"Yes, go ahead.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"I'm back.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"Ha, yes, I saw that too.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"Why don't scientists trust atoms? They make up everything.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"so I was thinking about the trip next week and whether we should leave early on friday morning or wait until the afternoon when the traffic is lighter, what would you do?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
+  ]
+}

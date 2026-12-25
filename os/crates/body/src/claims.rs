@@ -338,6 +338,7 @@ fn admitted(
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::felt_moves::played(&ask.r#move))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))
@@ -398,6 +399,8 @@ struct End {
 fn reason(why: &str) -> &'static str {
     if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
         "stop"
+    } else if why == crate::body::ACT_GONE || why == crate::body::ACT_GONE_DROPPED {
+        "act_gone"
     } else if why == "dropped: no face in view" {
         "no_face"
     } else if why == "dropped: waiting for a hand" {

@@ -655,7 +655,13 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is a usage limit at once (`net::Error::UsageLimit`). Its time back is the
   body's `reset_at` (RFC 3339), else `now + retry-after` seconds (at most
   30 days). The journal: `the service's usage limit (HTTP 429, usage_limit)
-  resets at <unix s> (in N s)`, with no key and no account. Without that
+  resets at <unix s> (in N s)`, with no key and no account. With the mind on
+  the bus (`PAI_SECOND_AGENT_URL=bus:mind/hear`), `pai-mind` reads that word
+  and gives it on `mind/words` (`why: "usage_limit"` and `back_at`, contract
+  0.93), and the voice says the same line (`agent_reply::say_the_limit`): to
+  every spoken line let in, each time. In every language each line still goes
+  to the mind, never held for 429s alone, and no light, volume or timer is
+  done without it. A written line has no such line, as before. Without that
   word (an older relay, another service, a body that isn't JSON), the
   fallback is persistence: the route keeps when the first 429 before any
   word came, and a 429 that comes `LIMIT_AFTER` (2 min) or more after it,
@@ -2161,7 +2167,9 @@ order is kept. A written turn is the same from the chat on.
   finalize at <P> ms, answered|unanswered at End[, sound after it],
   loudest after it <L> dBFS][, a pause finalize never answered][; closed by
   the service <C> ms after finalize, before its answer: settled=…, finals
-  cover … of … ms sent, …, <W> words][, finalize answered in <A> ms to <E>
+  cover … of … ms sent, …, <W> words][, <W> words before the wait, sound to
+  <S> ms][, close asked: last words <in Q ms|none>, last final <in Q ms to E
+  ms|none>, the close <came|not waited for> at <Q> ms][, finalize answered in <A> ms to <E>
   ms|, finalize unanswered], results <N> with words, <M> without, words
   from=<settled|flush|finalize|close_stream|closed_early>[+interim][, the
   rest quiet: sound to <S> ms], peak <X.X> dBFS, rms <Y.Y> dBFS, clipped
@@ -2197,6 +2205,11 @@ order is kept. A written turn is the same from the chat on.
   they cover all the audio sent, without waiting for the socket's close
   (#1712: on lamp-4ace on 19 Oct most lines took `close_stream`, 0.8 to
   1.0 s after the line, against 275 ms for the one that took `finalize`).
+  A request's words are taken too when they cover its sound and only its
+  quiet end is left, as `Finalize`'s are (#12831, 25 Dec). `close asked`
+  tells, from when `CloseStream` went, when the last final with words and the
+  last final at all came, where in the audio that one ends, and when the wait
+  was over: so a wait for the words is told from a wait for the close.
 
 - **The first words go early.** Until some of the answer is on its way, a
   clause of at least four words ending in a comma, semicolon or colon is
@@ -2822,6 +2835,8 @@ that follows their cut care turn, below), never on its own.
   line word for word, no other number, unless a note says the lamp says it
   itself. So a line the check misses, and the Live route, still get it from
   the model. Built when the worker starts.
+  `pai-mind` tells its model the same, with the line and whether the lamp says
+  it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
@@ -3485,8 +3500,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 **Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
 `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
 drop-in set them before. The voice hands every line it would answer to `pai-mind`
-over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
-and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
+over the bus's private ask and speaks the mind's words; `pai-mind` is a product unit
+beside it ([mind.md](mind.md)). The per-lamp units
 above keep `deepseek` until the voice's own chat is removed.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
@@ -3596,8 +3611,14 @@ record is written.
   Before, such a worker missed 300 ms in about one mute in five while it
   was answering (a computer's mute, measured on 14967), the cleanup failure
   dropped the mute from the run's result, the voice exited 1 and the restart
-  guard left the lamp muted until the owner unmuted it. A kill or reap that
-  failed is still a failure. Speech to text,
+  guard left the lamp muted until the owner unmuted it. Once reaped, its
+  own two sockets (`second.c.w`, `second.d.w`), which a killed worker can't
+  remove, are removed, only while each is a socket
+  (`Worker::remove_reaped_sockets`); before, they stayed in the cycle's
+  directory, its removal failed (`Directory not empty`) and the voice exited
+  1 all the same (lamp-bde1, 24 Dec 08:52, a physical mute; any board). A
+  path there that isn't a socket keeps the kill a failure. A kill or reap
+  that failed is still a failure. Speech to text,
   the chat and the voice are tasks inside this one process, not children of
   their own; the endpoint is the session's, on either route. Tested
   mid-request and for a worker that ignores Stop
@@ -5909,7 +5930,7 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
-    - **`pai-call` says which lines are answered** (`settled.rs`;
+    - **`pai-mind` says which lines are answered** (`settled.rs`;
       [call.md](call.md)): the turn waits for its line's settled verdict. One
       that comes after a newer line began is asked in that line's turn. The
       rule below is the voice's own copy, used only where there is no bus.
@@ -9659,7 +9680,7 @@ asked, and the stream hears it.
   refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
   talks over a person.
 - **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-call` judges it as it does a spoken one. It is
+  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one. It is
   accepted with no `request`, since a stop is not answered.
 - **What it says:** its words go on `voice/heard` as one finished piece with its request, so
   `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,

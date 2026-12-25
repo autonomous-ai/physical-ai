@@ -553,8 +553,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
-        | ProviderInput::Talk { request, .. }
-        | ProviderInput::Reminder { request, .. } => *request,
+        | ProviderInput::Talk { request, .. } => *request,
     }
 }
 
@@ -2154,7 +2153,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         &Termination::inactive(),
         &notices,
         &mut controls,
-        &mut None,
     );
     let result = finish_active_run(
         &mut rig, &mut owner, &mut reply, &mut trace, &mut None, result,
@@ -2815,23 +2813,43 @@ fn pushed_search_answering(
 }
 
 /// `pai-call` judges a line a pause while the lamp answers (#12464), or
-/// `pai-gate` says a stop: the speech is cut at once, each with its own
-/// reason, and the conversation stays open. Without one the answer is played
-/// whole.
+/// `pai-gate` says a stop, or `pai-act` goes, so that nobody else could end
+/// it: the speech is cut at once, each with its own reason. A pause and a
+/// lost `pai-act` leave the conversation open. Without one the answer is
+/// played whole, with `pai-act` there or never there.
 #[test]
-fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
-    use crate::receipt_history::{SPOKEN_PAUSE, SPOKEN_STOP};
+fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
+    use crate::receipt_history::{ACT_GONE, SPOKEN_PAUSE, SPOKEN_STOP};
     let _one = super::pilot_faults::one_session();
-    let session = |stop: bool, when: Option<When>| {
+    let session = |by: &str, when: Option<When>| {
         let root = PathBuf::from(format!("/tmp/lv-pause-loop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
-        let says: Says = if stop {
+        let says: Says = if by == "act" {
+            let mut act = bus
+                .publisher_declared(
+                    pai_msgs::ActNow::TOPIC,
+                    &pai_msgs::ActNow::declaration(),
+                    "act",
+                )
+                .unwrap();
+            let now = pai_msgs::ActNow::default();
+            act.publish_json(pai_bus::monotonic_us(), &now).unwrap();
+            // As it is found once it has said nothing for that long.
+            let old = pai_msgs::ActNow::LASTS.as_micros() as u64 + 1;
+            Box::new(move |_| {
+                act.publish_json(pai_bus::monotonic_us() - old, &now)
+                    .unwrap();
+                // It is looked at ten times a second by the host's clock, and the answer plays
+                // faster than that here: the next look comes before it is over.
+                std::thread::sleep(Duration::from_millis(100));
+            })
+        } else if by == "stop" {
             let mut gate = bus
                 .publisher_declared(
-                    pai_msgs::GateStop::TOPIC,
-                    &pai_msgs::GateStop::declaration(),
+                    pai_msgs::ActRequest::TOPIC,
+                    &pai_msgs::ActRequest::declaration(),
                     "gate",
                 )
                 .unwrap();
@@ -2842,7 +2860,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     at_us,
                     said_us: None,
                 };
-                gate.publish_json(at_us, &stop).unwrap();
+                gate.publish_json(at_us, &stop.asks()).unwrap();
             })
         } else {
             let mut call = bus
@@ -2889,18 +2907,22 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         run
     };
     let cuts = |run: &Run| {
-        [SPOKEN_PAUSE, SPOKEN_STOP].map(|reason| {
+        [SPOKEN_PAUSE, SPOKEN_STOP, ACT_GONE].map(|reason| {
             run.events("hand_control_cancel")
                 .iter()
                 .filter(|event| event["reason"] == reason)
                 .count()
         })
     };
-    let whole = session(false, None);
+    let whole = session("pause", None);
     whole.assert_clean();
-    assert_eq!(cuts(&whole), [0, 0], "{}", whole.summary());
-    for (stop, told) in [(false, [1, 0]), (true, [0, 1])] {
-        let cut = session(stop, Some(When::Accepted(3)));
+    assert_eq!(cuts(&whole), [0, 0, 0], "{}", whole.summary());
+    for (by, told) in [
+        ("pause", [1, 0, 0]),
+        ("stop", [0, 1, 0]),
+        ("act", [0, 0, 1]),
+    ] {
+        let cut = session(by, Some(When::Accepted(3)));
         cut.assert_clean();
         assert_eq!(cuts(&cut), told, "{}", cut.summary());
         assert!(
@@ -2910,6 +2932,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         );
     }
     assert!(!super::super::closes_conversation(SPOKEN_PAUSE, false));
+    assert!(!super::super::closes_conversation(ACT_GONE, false));
 }
 
 /// In a busy room nothing said over the start of an answer makes a line. A

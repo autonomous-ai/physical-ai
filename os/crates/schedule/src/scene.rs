@@ -1,8 +1,8 @@
 //! A scene's clock for the schedule's topics (`--clock-file FILE
 //! --clock-boot-id ID`, the virtual lamp's `pai-sim scene-clock`). On a scene
-//! every reader of `schedule/due` (`pai-skills`, `pai-world`, the choice) runs
+//! every reader of `schedule/due` (`pai-mind`, `pai-world`) runs
 //! on the scene's clock and passes over a value stamped on another boot, so a
-//! reminder that fell due raised no owed impulse there. With it, `schedule/due`
+//! reminder that fell due was never said there. With it, `schedule/due`
 //! and `diagnostics` are stamped on the scene's clock and boot; the store, the
 //! due times and `schedule/call` stay on the host's, as every ask does (the
 //! contract's "On a scene's clock"). A scene that sets a reminder plays at real

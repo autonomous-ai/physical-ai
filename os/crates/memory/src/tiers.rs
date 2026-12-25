@@ -66,7 +66,7 @@ use std::{
 pub const SWITCH: &str = "PAI_MEMORY_TIERS";
 /// Beside the Days database. Its dot keeps it from being read as a legacy
 /// person's directory (a person id has none).
-pub const DIR: &str = "memory-tiers.d";
+pub const DIR: &str = pai_msgs::known::MEMORY_TIERS;
 const MIRROR: &str = "mirror.sqlite3";
 /// Jobs waiting for the worker. A burst past it empties the tiers (above).
 pub const QUEUE: usize = 256;
@@ -769,6 +769,10 @@ fn asked(log: &str) -> (&str, &str, bool) {
 }
 
 impl Memory for Tiered {
+    fn written_of(&mut self, id: &str) -> std::io::Result<crate::told::Written> {
+        self.days.written_of(id).map_err(std::io::Error::other)
+    }
+
     fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {
         if self.link.is_some()
             && let Some(answer) = self.night_op(line)

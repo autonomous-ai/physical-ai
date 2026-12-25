@@ -528,13 +528,6 @@ fn nonstop_steps_back_to_back() {
             "body",
         )
         .unwrap();
-    let mut notes = bus
-        .publisher_declared(
-            pai_msgs::LearnNote::TOPIC,
-            &pai_msgs::LearnNote::declaration(),
-            "learn",
-        )
-        .unwrap();
     let mut said = bus
         .publisher_declared(
             pai_msgs::SaidLine::TOPIC,
@@ -623,21 +616,6 @@ fn nonstop_steps_back_to_back() {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
     }
-    // What he did just after that look is told by the act it followed.
-    let note = serde_json::json!({"after": "a-1", "what": "cut_in", "within_ms": 800});
-    notes.publish_json(monotonic_us(), &note).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !standin.asked().iter().any(|asked| {
-        asked.body["messages"]
-            .to_string()
-            .contains("they: cut in, 0.8 s after")
-    }) {
-        assert!(
-            Instant::now() < deadline,
-            "what he did after its act never told"
-        );
-        thread::sleep(Duration::from_millis(50));
-    }
     // Five more within a second or so: no 5 s clock between them.
     assert!(
         began.elapsed() < Duration::from_secs(3),
@@ -653,6 +631,95 @@ fn nonstop_steps_back_to_back() {
         ),
         "{stderr}"
     );
+}
+
+/// Contract 0.180, in the program itself: what a step asks to know goes to no part, no step waits
+/// for it, and a later step is told what came. Here `pai-search` isn't there, so it is told that.
+/// The words are in no journal.
+#[test]
+fn what_it_asks_to_know_is_told_to_a_later_step() {
+    let root = root("thk");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let asks = format!("{RECORD}- search: small blue bird\n");
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": asks}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut acts = bus
+        .subscribe_typed(
+            pai_msgs::ActRequest::TOPIC,
+            "test_acts",
+            pai_msgs::ActRequest::TYPE,
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let picture = serde_json::json!({"people_in_view": 1, "muted": false, "privacy": "open"});
+    let told = |words: &str| {
+        (standin.asked().iter()).any(|asked| asked.body["messages"].to_string().contains(words))
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !told("you looked up \\\"small blue bird\\\" on the web: it can't be asked now") {
+        assert!(Instant::now() < deadline, "never told: {}", {
+            let _ = program.0.kill();
+            program.stderr()
+        });
+        world.publish_json(monotonic_us(), &picture).unwrap();
+        let _ = steps.recv(Duration::from_millis(50)).unwrap();
+    }
+    while let Some(message) = acts.recv(Duration::ZERO).unwrap() {
+        let act = message.parse::<pai_msgs::ActRequest>().unwrap();
+        assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
+    }
+    let _ = program.0.kill();
+    let stderr = program.stderr();
+    assert!(
+        stderr.contains("it looked something up on the web: it can't be asked now"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("small blue bird"), "{stderr}");
 }
 
 /// Sleep is parked (the product owner's, 23 Dec 2026): in the program itself, with no model and no

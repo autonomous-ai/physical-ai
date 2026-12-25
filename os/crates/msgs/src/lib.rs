@@ -113,6 +113,11 @@ mod changed;
 pub use changed::*;
 mod people_topics;
 pub use people_topics::*;
+/// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
+pub mod memory_told;
+pub use memory_told::{
+    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+};
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -127,7 +132,9 @@ pub use people_topics::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
+/// contract 0.186).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -148,6 +155,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
+    MemoryToday::TOPIC,
+    MemoryWeek::TOPIC,
+    VoiceCare::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -164,6 +174,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FOCUS_LINE),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -289,6 +300,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_zone;
+pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -332,6 +345,8 @@ pub use world::*;
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// What a person asked of the lamp from then on: its list, and the asks that change it.
+pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
@@ -430,6 +445,13 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// played from the voice's speech cache (rendered at start). The cache is
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
+
+/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
+/// no model words it (contract 0.177). The voice says it in the owner's language
+/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+pub const RING_TIMER_DONE: &str = "Your timer is done.";
+/// [`RING_TIMER_DONE`] for a reminder.
+pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2890,6 +2912,12 @@ pub struct UpdateResult {
     /// that ended before its first phase, and for legacy records without a phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// For a round that refused, was unreachable or found no quiet moment,
+    /// and a deferred migration, a fixed name for what stopped it, one of
+    /// [`UpdateResult::DETAILS`] (`other` for one with no name of its own):
+    /// never text. None for any other end, and from an older lamp-update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
     /// When the round began, its `checking`, in Unix milliseconds. None for
     /// one that ended before its first phase (its lock taken), and for one
     /// read back from the records at start.
@@ -2908,6 +2936,113 @@ impl UpdateResult {
         "watching",
         "restoring",
         "models",
+    ];
+
+    /// The names `detail` may be; what each means is in
+    /// `docs/updates.md`, "Why a round was refused".
+    pub const DETAILS: [&str; 102] = [
+        "job_start",
+        "local_override",
+        "needs_migration",
+        "updater_too_old",
+        "hat_unsure",
+        "hatv2_hold",
+        "rollout_no_grant",
+        "rollout_wave",
+        "rollout_grant_invalid",
+        "rollout_identity",
+        "rollout_record",
+        "rollout_refused",
+        "feed_unreachable",
+        "file_missing",
+        "checksum_mismatch",
+        "release_policy",
+        "feed_unapproved",
+        "manifest_rejected",
+        "wrong_channel",
+        "older_build",
+        "build_put_back",
+        "retry_spent",
+        "own_switch_unconfirmed",
+        "migration_held",
+        "migration_running",
+        "migration_fenced",
+        "product_layout",
+        "head_pins",
+        "settings_writer",
+        "unit_start_mismatch",
+        "disk_full",
+        "skills_incompatible",
+        "unit_failed",
+        "target_inactive",
+        "unit_result",
+        "unit_not_ready",
+        "unit_restarted",
+        "unit_skipped",
+        "unit_no_process",
+        "lamp_part_missing",
+        "part_unwell",
+        "auto_update_off",
+        "setup_walk",
+        "reset_hold",
+        "no_quiet_moment",
+        "updater_busy",
+        "migration_unavailable",
+        "migration_blocked",
+        "target_state",
+        "activation_receipt",
+        "dormant_unit",
+        "unit_not_started",
+        "runtime_path",
+        "unreviewed_baseline",
+        "activation_without_unit",
+        "unit_inventory",
+        "unknown_activation",
+        "model_inventory",
+        "sysstat_condition",
+        "unit_overrides",
+        "units_changed",
+        "agent_entry",
+        "harness_unit",
+        "robot_profile",
+        "control_settings",
+        "developer_access",
+        "lamp_body_v2",
+        "setting_path",
+        "settings_unverified",
+        "sdk_contents",
+        "late_install",
+        "systemctl_query",
+        "unit_snapshot",
+        "observation_incomplete",
+        "gateway_unit",
+        "unit_not_loaded",
+        "product_files",
+        "executable_wrong",
+        "bridge_inconsistent",
+        "health_missing",
+        "health_invalid",
+        "health_degraded",
+        "ask_unsaved",
+        "recovery_not_ready",
+        "stepup_inputs",
+        "stepup_intent",
+        "stepup_previous",
+        "stepup_not_settled",
+        "stepup_receipt",
+        "rename_changed",
+        "recovery_pending",
+        "stepup_refused",
+        "stepup_failed",
+        "updater_not_confirmed",
+        "updater_not_current",
+        "not_rename_build",
+        "unsupported_product",
+        "product_missing",
+        "legacy_not_set_up",
+        "image_journal_layout",
+        "models_off",
+        "other",
     ];
 }
 
@@ -3535,6 +3670,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
+        .or_else(|| person_of_topic(topic).map(|_| MemoryOfPerson::declaration()))
 }
 
 /// Optional operational logs; the original first-topic inventory stays intact.
@@ -3601,6 +3737,9 @@ mod tests {
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
+                super::MemoryToday::TOPIC,
+                super::MemoryWeek::TOPIC,
+                super::VoiceCare::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3613,6 +3752,7 @@ mod tests {
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
+        assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3630,6 +3770,7 @@ mod tests {
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "focus.line"),
             ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;

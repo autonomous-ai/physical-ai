@@ -336,7 +336,6 @@ pub struct FixtureProvider {
     retained_input: Option<RetainedInput>,
     highest_seen: u64,
     retired_through: u64,
-    reminder_refused_through: u64,
     output_sequence: u64,
     output_flow: OutputSender,
     last_control_us: u64,
@@ -360,7 +359,6 @@ impl FixtureProvider {
             retained_input: None,
             highest_seen: 0,
             retired_through: 0,
-            reminder_refused_through: 0,
             output_sequence: 0,
             output_flow: OutputSender::default(),
             last_control_us: now_us,
@@ -411,7 +409,7 @@ impl FixtureProvider {
                 return Err(invalid("fixture authority resurrected a retired owner"));
             }
             // A timed fixture keeps the reply for its own written turn.
-            if !self.timed && owner.turn() > self.reminder_refused_through {
+            if !self.timed {
                 self.first_owner.get_or_insert(owner);
             }
             self.highest_seen = owner.turn();
@@ -572,11 +570,6 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
                 ..
-            }
-            | ProviderInput::Reminder {
-                request,
-                privacy_generation,
-                ..
             } => (*request, *privacy_generation),
         };
         if request == 0
@@ -585,7 +578,7 @@ impl FixtureProvider {
         {
             return Err(invalid("fixture input lost privacy or retention authority"));
         }
-        if request <= self.retired_through || request <= self.reminder_refused_through {
+        if request <= self.retired_through {
             return Ok(());
         }
         let owner = state
@@ -593,24 +586,6 @@ impl FixtureProvider {
             .filter(|owner| owner.turn() == request)
             .ok_or_else(|| invalid("fixture input has no matching admitted owner"))?;
         match command {
-            ProviderInput::Reminder { session, .. } => {
-                if self.input.is_none() && self.reply.is_none() && self.first_owner == Some(owner) {
-                    self.first_owner = None;
-                }
-                self.reminder_refused_through = request;
-                self.input = None;
-                self.reply = None;
-                if self.pending.as_ref().and_then(output_request) == Some(request) {
-                    self.pending = None;
-                }
-                self.events
-                    .retain(|event| output_request(event) != Some(request));
-                self.event(ProviderOutput::ReminderDeferred {
-                    request,
-                    session,
-                    reason: crate::provider_worker::ReminderDeferral::Disabled,
-                })?;
-            }
             ProviderInput::Start { session, .. } => {
                 if session != 1 {
                     return Err(invalid(
@@ -802,7 +777,7 @@ impl FixtureProvider {
                 Some(Control::ProviderOutputCapacity { through }) => {
                     self.output_flow.grant(through)?;
                 }
-                Some(Control::CheckLink | Control::AirSaid { .. }) => {}
+                Some(Control::AirSaid { .. }) => {}
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
@@ -897,7 +872,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
     match event {
         ProviderOutput::Ready { .. }
         | ProviderOutput::TurnFailed { .. }
-        | ProviderOutput::ReminderDeferred { .. }
         // A fixture keeps no input and never reports one.
         | ProviderOutput::InputDiscarded { .. }
         | ProviderOutput::OwnershipAssumed { .. }
@@ -935,113 +909,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
-    }
-}
-
-#[cfg(test)]
-mod reminder_tests {
-    use super::*;
-    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
-
-    #[test]
-    fn fixture_refuses_a_reminder_once_without_audio_or_disabling_later_ordinary_input() {
-        let now_us = 10_000;
-        let at = MonoTime::from_micros(now_us);
-        let boot = BootId::new([7; 16]).unwrap();
-        let mut owner = Controller::new(boot, at);
-        owner
-            .set_microphone_permission(at, Permission::Allowed)
-            .unwrap();
-        owner
-            .set_capture(
-                at,
-                CaptureState::RetainingUntil(MonoTime::from_micros(now_us + 100_000)),
-            )
-            .unwrap();
-        owner
-            .set_admission(
-                at,
-                AdmissionState::OpenUntil(MonoTime::from_micros(now_us + 100_000)),
-            )
-            .unwrap();
-        let mut fixture = FixtureProvider::new(
-            Fixture {
-                info: FixtureInfo {
-                    wav_sha256: String::new(),
-                    pcm_sha256: String::new(),
-                    rate: 24_000,
-                    channels: 1,
-                    frames: 240,
-                    rail_samples: 0,
-                },
-                samples: vec![1; 240],
-            },
-            boot,
-            now_us,
-        );
-        let first = owner.admit(at, AdmittedInput::NewTurn).unwrap();
-        let state = owner.snapshot(at).unwrap();
-        fixture.install(now_us, state).unwrap();
-        for _ in 0..3 {
-            fixture
-                .submit(
-                    now_us,
-                    ProviderInput::Reminder {
-                        request: first.turn(),
-                        session: 1,
-                        privacy_generation: state.microphone_generation(),
-                        text: "Tea".into(),
-                        late: false,
-                        late_by_ms: None,
-                        also: Vec::new(),
-                        again: false,
-                        ids: Vec::new(),
-                        timer: false,
-                    },
-                )
-                .unwrap();
-            fixture
-                .install(now_us, owner.snapshot(at).unwrap())
-                .unwrap();
-        }
-        assert!(!fixture.stopped);
-        assert!(fixture.input.is_none() && fixture.reply.is_none());
-        assert_eq!(fixture.events.len(), 1);
-        assert!(matches!(
-            fixture.events.front(),
-            Some(ProviderOutput::ReminderDeferred {
-                reason: crate::provider_worker::ReminderDeferral::Disabled,
-                ..
-            })
-        ));
-        owner.input_ended(at, first).unwrap();
-        owner.complete_turn(at, first).unwrap();
-        fixture
-            .install(now_us, owner.snapshot(at).unwrap())
-            .unwrap();
-        let next = owner.admit(at, AdmittedInput::NewTurn).unwrap();
-        let state = owner.snapshot(at).unwrap();
-        fixture.install(now_us, state).unwrap();
-        fixture
-            .submit(
-                now_us,
-                ProviderInput::Start {
-                    request: next.turn(),
-                    session: 1,
-                    privacy_generation: state.microphone_generation(),
-                    continues: false,
-                    continues_cut_off: false,
-                    over_the_lamp: false,
-                    after_stop: false,
-                    follows_on: false,
-                    over_the_lamps_voice: false,
-                    heard_of_cut: None,
-                    soft_lead_us: 0,
-                },
-            )
-            .unwrap();
-        assert_eq!(fixture.first_owner, Some(next));
-        assert_eq!(fixture.input.as_ref().unwrap().owner, next);
     }
 }
 

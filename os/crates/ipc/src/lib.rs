@@ -37,6 +37,7 @@ pub mod private_store;
 pub mod receipts;
 pub mod robot_outcome;
 pub mod service_call;
+pub mod settled;
 pub mod skills_call;
 pub mod stalls;
 mod wait;
@@ -223,6 +224,15 @@ impl Endpoint {
         })?;
         self.peer = Peer::Named(path.to_owned());
         Ok(())
+    }
+
+    /// The named peer this endpoint is connected to, as its bound address
+    /// gave it; `None` before [`connect`](Self::connect) or for a pair.
+    pub fn peer_path(&self) -> Option<&Path> {
+        match &self.peer {
+            Peer::Named(path) => Some(path),
+            Peer::Unconnected | Peer::UnnamedPair => None,
+        }
     }
 
     /// Send one complete payload or return an error. Never split or queue payloads.
