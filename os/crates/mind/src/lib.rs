@@ -86,6 +86,8 @@ pub struct EarlierLine {
     pub start_us: u64,
     /// As [`Line::early`].
     pub early: bool,
+    /// As [`Line::none_heard`].
+    pub none_heard: bool,
 }
 
 /// What a line was said over, and when it ended ([`Line::was`]), as its settled `call/verdict` says.
@@ -144,6 +146,9 @@ pub struct Line {
     pub was: Option<LineWas>,
     /// Its words are those speech to text had while it was being said.
     pub early: bool,
+    /// Its sound was read again to its end, and there were no words in it: `words` are the first
+    /// reading's alone (contract 0.224).
+    pub none_heard: bool,
 }
 
 impl Line {
@@ -231,6 +236,8 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
             earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
+            } else if earlier.none_heard {
+                " (as first heard: listening to its sound again, you heard no words in it)"
             } else {
                 ""
             }
@@ -307,12 +314,15 @@ fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
-/// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
-/// other.
+/// What the model is told of a line whose words are early ones (contract 0.133), or are not borne
+/// out by its second reading (contract 0.224); nothing for any other.
 fn early_note(line: &Line) -> &'static str {
     if line.early {
         "\n\nThe words of this line are as you first heard them, while it was being said: some may \
          be wrong or missing."
+    } else if line.none_heard && !line.words.trim().is_empty() {
+        "\n\nThe words of this line are as you first heard them. Listening to its sound again, you \
+         heard no words in it."
     } else {
         ""
     }

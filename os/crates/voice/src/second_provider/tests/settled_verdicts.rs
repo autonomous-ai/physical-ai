@@ -5,6 +5,14 @@ use super::*;
 use crate::settled::{Settled, tests::verdict};
 use pai_msgs::{CallKind, CallVerdict, CalledWhy};
 
+/// A second reading that brought `words`, or that wasn't made.
+fn brought(words: &str) -> ReadAgain {
+    ReadAgain {
+        words: words.to_owned(),
+        none_heard: false,
+    }
+}
+
 /// One line, "Stop the timer.", said over the lamp's answer and settled as
 /// `why` and `kind`: its events, and how often the model was asked for it.
 async fn settled_as(
@@ -984,7 +992,7 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
 /// Under the split, a line the lamp is called by while it is still being said is
 /// Nova's from there: it gets all of the line, its words are the line's, and
 /// nothing is read again. With none of Nova's words, Parakeet's answer, and the
-/// mind is told at once that no second reading comes.
+/// mind is told at once that Nova heard none.
 #[tokio::test]
 async fn under_the_split_a_line_called_as_it_is_said_is_novas_from_there() {
     use crate::second_config::SttModel;
@@ -1044,7 +1052,11 @@ async fn under_the_split_a_line_called_as_it_is_said_is_novas_from_there() {
             [vec![Message::user(asked.to_owned())]]
         );
         let owed = script.read_again.lock().unwrap().clone();
-        let none = vec![(request, String::new(), false)];
+        let read = ReadAgain {
+            words: String::new(),
+            none_heard: true,
+        };
+        let none = vec![(request, read, false)];
         assert_eq!(owed, if novas.is_empty() { none } else { vec![] });
     }
 }
@@ -1123,7 +1135,7 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
         assert_eq!(models.contains(&SttModel::Nova), nova, "{request}");
         assert_eq!(
             *script.read_again.lock().unwrap(),
-            [(request, words.to_owned(), false)]
+            [(request, brought(words), false)]
         );
         assert!(
             script.asked.lock().unwrap().is_empty(),
@@ -1149,7 +1161,8 @@ async fn a_line_whose_end_was_not_kept_is_not_read_again() {
         let (sound, said) = (vec![1; samples], Mutex::default());
         let sound = (&sound[..], None);
         let read = reread(&engine.shared, 9_971, sound, &said, &Marks::default()).await;
-        assert_eq!(read.as_deref(), words);
+        assert_eq!(read.found().then_some(&read.words[..]), words);
+        assert!(!read.none_heard, "not read is not none heard");
         assert_eq!(script.models.lock().unwrap().len(), words.iter().len());
     }
 }
@@ -1310,7 +1323,11 @@ async fn under_the_split_the_lamps_own_words_over_a_call_are_no_words_of_the_cal
             "{events:?}"
         );
         let read = script.read_again.lock().unwrap().clone();
-        assert_eq!(read.last(), Some(&(2, String::new(), false)), "{stream:?}");
+        assert_eq!(
+            read.last(),
+            Some(&(2, ReadAgain::default(), false)),
+            "{stream:?}"
+        );
         let asked = script.asked.lock().unwrap().clone();
         assert_eq!(asked.len(), asks, "{stream:?}: {asked:?} {events:?}");
         if asks == 2 {
@@ -1447,7 +1464,7 @@ async fn under_the_split_the_lamps_own_words_in_a_second_reading_are_taken_out()
         let read = script.read_again.lock().unwrap().clone();
         assert_eq!(
             read.last(),
-            Some(&(2, better.to_owned(), false)),
+            Some(&(2, brought(better), false)),
             "late {late}"
         );
     }
@@ -1596,9 +1613,10 @@ async fn under_the_split_a_call_with_no_words_is_read_again_before_it_is_asked()
             .map(|words| vec![Message::user(words.to_owned())])
             .collect();
         assert_eq!(*script.asked.lock().unwrap(), asks, "{request}: {events:?}");
-        assert_eq!(
-            *script.read_again.lock().unwrap(),
-            [(request, found.to_owned(), false)]
-        );
+        let read = ReadAgain {
+            none_heard: found.is_empty(),
+            ..brought(found)
+        };
+        assert_eq!(*script.read_again.lock().unwrap(), [(request, read, false)]);
     }
 }
