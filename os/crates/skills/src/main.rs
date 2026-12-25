@@ -3116,6 +3116,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             skill: skill.name.clone(),
             does,
             page: skill.page,
+            asked: skill.tool.is_some(),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.

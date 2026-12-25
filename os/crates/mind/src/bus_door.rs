@@ -658,6 +658,8 @@ impl BusSenses {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
         }
         let care = Self::caring(told.ok());
+        // A topic, so on the topics' clock: on the asks' it would be dropped on a scene without a word.
+        let library = crate::library::Library::read(&bus, SOURCE);
         Self {
             said,
             care,
@@ -671,7 +673,7 @@ impl BusSenses {
             briefs: Mutex::new((None, Briefs::default())),
             paged: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
-            library: crate::library::Library::read(&asks, SOURCE),
+            library,
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
             step_withheld: Mutex::default(),

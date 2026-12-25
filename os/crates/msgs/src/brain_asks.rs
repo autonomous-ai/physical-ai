@@ -815,6 +815,10 @@ pub struct SkillListed {
     /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
+    /// The others start by themselves. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed

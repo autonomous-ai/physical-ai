@@ -233,9 +233,9 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let mut lines = Vec::new();
     for listed in reply["skills"].as_array()? {
-        // An agent does it by its page (contract 0.200): `skills/run` refuses it, and the thinking
-        // has no way to start it yet.
-        if listed["page"] == true {
+        // Those a person can ask for by name; the others start by themselves, and told of them the
+        // stream starts one beside what it means to say (core-loop-m2's count, c8057695509).
+        if listed["asked"] != true {
             continue;
         }
         let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) else {
@@ -581,7 +581,8 @@ fn run(args: Args) -> Result<(), String> {
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
     let mut skills_told = skills;
-    let library = pai_mind::library::Library::read(&asks, SOURCE);
+    // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
+    let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
     let opening_alone = opening;
     let mut base_opening = with_acts(
@@ -1377,10 +1378,11 @@ mod tests {
     #[test]
     fn the_skills_list_is_told_one_line_a_skill() {
         let reply = serde_json::json!({"brief": null, "skills": [
-            {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."},
+            {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
+            {"skill": "sip-of-water", "does": "Offers a sip."},
             {"skill": "find", "does": "Looks for a thing.", "page": true},
-            {"skill": "pose", "does": "Changes the height.", "takes": [
+            {"skill": "dance", "asked": true, "does": "Dances to the music."},
+            {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
                 {"name": "slowly", "about": "Whether to take its time."}
             ]}
