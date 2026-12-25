@@ -248,6 +248,8 @@ export const topics = Object.freeze({
   name_heard: new Topic("name/heard"),
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
   name_near: new Topic("name/near"),
+  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
+  name_nearing: new Topic("name/nearing"),
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   name_rising: new Topic("name/rising"),
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
