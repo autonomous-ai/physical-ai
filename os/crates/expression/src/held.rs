@@ -4,9 +4,7 @@
 //! and the body and the ring show it from there.
 use pai_bus::service::{Request, Server};
 use pai_bus::{Bus, Writer};
-use pai_msgs::{
-    Dials, FeelAsk, Felt, FeltKind, FeltStrength, Mood, MoodBreath, mood_pace, plain_breath_phase,
-};
+use pai_msgs::{FeelAsk, Felt, FeltKind, Mood, MoodBreath, mood_pace, plain_breath_phase};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -57,70 +55,69 @@ impl Held {
     /// for why it isn't taken, and nothing has changed.
     pub fn asked(&mut self, ask: &FeelAsk, now_us: u64) -> Result<Option<String>, &'static str> {
         let kind = FeelAsk::named(&ask.kind).ok_or(NO_SUCH)?;
-        let taken = match (kind, &ask.id) {
-            (None, Some(_)) => self.calm(now_us).map(|()| None),
-            // A test's own waits for nothing.
-            (None, None) => {
+        let talk = ask.from == Some(pai_msgs::ActFrom::Talk) && ask.id.is_some();
+        let taken = match kind {
+            None => {
+                // A line names its change once. A step that cannot see it (0.116)
+                // cannot end it with its ordinary calm. A test may always clear it.
+                if ask.id.is_some()
+                    && let Some(felt) = &self.felt
+                {
+                    if felt.by_talk != talk {
+                        return Err("held_by_other");
+                    }
+                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US {
+                        return Err(TOO_SOON);
+                    }
+                }
                 self.felt = None;
-                Ok(None)
+                None
             }
-            (Some(kind), id) => {
-                let dials = ask.dials.unwrap_or_else(|| kind.dials());
-                dials.check().map_err(|_| BAD_DIALS)?;
-                let step = id
-                    .clone()
-                    .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
-                self.named(kind, dials, ask.strength, step, id.is_none(), now_us)
-                    .map(Some)
-            }
+            Some(kind) => Some(self.named(kind, ask, talk, now_us)?),
         };
         self.pace(now_us);
-        taken
+        Ok(taken)
     }
 
-    /// Named again, a feeling goes on. Named stronger than it is, it begins anew at that; weaker, it
-    /// stays as it began: nothing is played twice for one feeling. A test's (`anew`) begins anew each
-    /// time, unless one has only just begun.
+    /// A thought may renew its feeling or give it more strength. A line already knows
+    /// what is held: echoing that name must not keep it alive (0.116, 0.262).
     fn named(
         &mut self,
         kind: FeltKind,
-        dials: Dials,
-        strength: FeltStrength,
-        step: String,
-        anew: bool,
+        ask: &FeelAsk,
+        talk: bool,
         now_us: u64,
     ) -> Result<String, &'static str> {
+        let dials = ask.dials.unwrap_or_else(|| kind.dials());
+        dials.check().map_err(|_| BAD_DIALS)?;
+        let step = ask
+            .id
+            .clone()
+            .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
         let until_us = now_us.saturating_add(FELT_HOLD_US);
         if let Some(felt) = &mut self.felt {
-            let same = felt.kind == kind && !anew;
-            if same && strength <= felt.strength {
+            let same = felt.kind == kind && ask.id.is_some();
+            if same && (talk || felt.by_talk) {
+                return Ok(felt.step.clone().unwrap_or(step));
+            }
+            if same && ask.strength <= felt.strength {
                 felt.until_us = until_us;
                 return Ok(felt.step.clone().unwrap_or(step));
             }
-            if !same && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
+            if !talk && !same && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
                 return Err(TOO_SOON);
             }
         }
         self.felt = Some(Felt {
+            by_talk: talk,
             kind,
             until_us,
             dials: Some(dials),
-            strength,
+            strength: ask.strength,
             since_us: Some(now_us),
             step: Some(step.clone()),
         });
         Ok(step)
-    }
-
-    /// The mind says `calm`: the feeling goes, once it has had its time.
-    fn calm(&mut self, now_us: u64) -> Result<(), &'static str> {
-        if let Some(felt) = &self.felt
-            && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US
-        {
-            return Err(TOO_SOON);
-        }
-        self.felt = None;
-        Ok(())
     }
 
     /// Time passes: one that nobody named for [`FELT_HOLD_US`] goes.
@@ -249,6 +246,7 @@ impl Asks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::FeltStrength;
 
     const S: u64 = 1_000_000;
 
@@ -266,6 +264,53 @@ mod tests {
 
     fn kind(held: &Held) -> Option<FeltKind> {
         held.felt().map(|felt| felt.kind)
+    }
+
+    #[test]
+    fn a_spoken_change_is_taken_once_and_only_the_talk_can_let_it_go_early() {
+        let mut held = Held::new(S);
+        let line = |kind| ask(json!({"id":"line", "from":"talk", "kind":kind}));
+        assert!(mind(&mut held, "curious", "small", "t-1", S));
+        assert!(held.asked(&line("sad"), 2 * S).is_ok());
+        assert_eq!(kind(&held), Some(FeltKind::Sad));
+        assert!(!mind(&mut held, "calm", "small", "t-2", 24 * S));
+        let once = held.felt().unwrap().clone();
+        assert!(once.by_talk);
+        assert!(held.asked(&line("sad"), 26 * S).is_ok());
+        assert!(mind(&mut held, "sad", "big", "t-3", 27 * S));
+        assert_eq!(held.felt(), Some(&once));
+        held.tick(2 * S + FELT_HOLD_US);
+        assert_eq!(kind(&held), None);
+        assert!(held.asked(&line("happy"), 93 * S).is_ok());
+        assert!(held.asked(&line("calm"), 94 * S).is_ok());
+        assert_eq!(kind(&held), None);
+    }
+
+    #[test]
+    fn a_spoken_echo_cannot_take_or_renew_a_thoughts_feeling() {
+        let mut held = Held::new(S);
+        assert!(mind(&mut held, "sad", "small", "t-1", S));
+        let original = held.felt().unwrap().clone();
+        assert!(!original.by_talk);
+        let echo = ask(json!({"id":"line", "from":"talk", "kind":"sad"}));
+        assert_eq!(held.asked(&echo, 9 * S), Ok(Some("t-1".into())));
+        assert_eq!(held.felt(), Some(&original));
+        assert!(mind(&mut held, "calm", "small", "t-2", S + CALM_WAITS_US));
+        assert_eq!(kind(&held), None);
+    }
+
+    #[test]
+    fn a_different_thought_can_still_change_a_feeling_after_its_move() {
+        let mut held = Held::new(S);
+        let line = ask(json!({"id":"line", "from":"talk", "kind":"sad"}));
+        assert!(held.asked(&line, S).is_ok());
+        assert!(!mind(&mut held, "excited", "small", "t-2", 2 * S));
+        assert!(mind(&mut held, "excited", "small", "t-3", 6 * S));
+        let release = ask(json!({"id":"next", "from":"talk", "kind":"calm"}));
+        assert_eq!(held.asked(&release, 26 * S), Err("held_by_other"));
+        assert_eq!(kind(&held), Some(FeltKind::Excited));
+        assert!(mind(&mut held, "calm", "small", "t-4", 26 * S));
+        assert_eq!(kind(&held), None);
     }
 
     #[test]

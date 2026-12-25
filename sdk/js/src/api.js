@@ -94,8 +94,6 @@ export const topics = Object.freeze({
   brain_config: new Topic("brain/config"),
   /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
   brain_cut: new Topic("brain/cut"),
-  /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
-  brain_events: new Topic("brain/events"),
   /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
   brain_reply: new Topic("brain/reply"),
   /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
@@ -164,6 +162,10 @@ export const topics = Object.freeze({
   gate_ask_stop_request: new Topic("gate/ask_stop/request"),
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   gate_hold: new Topic("gate/hold"),
+  /** `muted`, the mute as it now is, and `kept: true`, on disk. */
+  gate_mute_reply: new Topic("gate/mute/reply"),
+  /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
+  gate_mute_request: new Topic("gate/mute/request"),
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   gate_senses: new Topic("gate/senses"),
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
@@ -244,6 +246,8 @@ export const topics = Object.freeze({
   name_heard: new Topic("name/heard"),
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
   name_near: new Topic("name/near"),
+  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
+  name_nearing: new Topic("name/nearing"),
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   name_rising: new Topic("name/rising"),
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
@@ -328,6 +332,10 @@ export const topics = Object.freeze({
   skills_tools: new Topic("skills/tools"),
   /** A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. */
   speaker_audio: new Topic("speaker/audio"),
+  /** The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`. */
+  speaker_play: new Topic("speaker/play"),
+  /** What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or… */
+  speaker_played: new Topic("speaker/played"),
   /** The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… */
   speaker_state: new Topic("speaker/state"),
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */

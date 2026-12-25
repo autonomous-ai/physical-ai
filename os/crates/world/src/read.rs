@@ -700,15 +700,18 @@ pub fn look(
     boot: Option<&str>,
     counts: &mut Counts,
 ) -> bool {
-    look_on(world, ears, boot, counts, &|| (monotonic_us(), unix_ms()))
+    let now = || (monotonic_us(), unix_ms());
+    look_on(world, ears, None, boot, counts, &now)
 }
 
 /// [`look`], on the clocks `now` gives, `(monotonic_us, unix_ms)`: the
 /// host's, or the virtual lamp's scripted desk's (`--clock-file`, Brain v3's
-/// rig), so a message stamped on the desk's clock is judged on it.
+/// rig), so a message stamped on the desk's clock is judged on it. With `ready`, as a wait on the
+/// same `ears` gave it, only at those with a message waiting; without, at every one.
 pub fn look_on(
     world: &mut World,
     ears: &mut [(Input, Subscriber)],
+    ready: Option<&pai_bus::Ready>,
     boot: Option<&str>,
     counts: &mut Counts,
     now: &dyn Fn() -> (u64, u64),
@@ -722,7 +725,10 @@ pub fn look_on(
         }
     };
     let mut any = false;
-    for (input, subscriber) in ears.iter_mut() {
+    for (at, (input, subscriber)) in ears.iter_mut().enumerate() {
+        if ready.is_some_and(|ready| ready.one.get(at) == Some(&false)) {
+            continue;
+        }
         let input = *input;
         // Of the slide's readings waiting, the newest is the truth: each
         // is whole, as the voice's own reader takes them.

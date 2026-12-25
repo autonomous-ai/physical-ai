@@ -181,16 +181,6 @@ pub const AFTER_NEWS_ENVIRONMENT: &str = "PAI_TASKS_AFTER_NEWS";
 /// the same ask said again made task 87). Always on: this is the removed
 /// switch's name (11 Dec), kept as the name the coordinator passes on.
 pub const BEHIND_ENVIRONMENT: &str = "PAI_TASKS_BEHIND";
-/// Signing the lamp's Harness in by voice (#1676, [`crate::sign_in`]):
-/// `on`, and nothing else. Needs `pai-tasks serve --sign-in-by-code`.
-pub const SIGN_IN_ENVIRONMENT: &str = "PAI_TASKS_SIGN_IN";
-pub const SIGN_IN_FLAG: &str = "--tasks-sign-in";
-/// Harness signed in from the owner's app too (#5198): `on`, and only with
-/// [`SIGN_IN_ENVIRONMENT`]. pai-cloud reads the same switch for the app's
-/// kinds. In the voice, the code is said more slowly, digit by digit with a
-/// pause after each, and a sign-in the app started is never said.
-pub const SIGN_IN_APP_ENVIRONMENT: &str = "PAI_TASKS_SIGN_IN_APP";
-pub const SIGN_IN_APP_FLAG: &str = "--tasks-sign-in-app";
 pub const QUESTIONS_FLAG: &str = "--tasks-questions";
 pub const NOW_FLAG: &str = "--tasks-now";
 /// Where it reads whether the model may ask how the lamp's Harness is
@@ -2298,9 +2288,6 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
     if lamp && let Some(tool) = default_agent_tool() {
         tools.push(tool);
     }
-    if place.sign_in {
-        tools.extend(crate::sign_in::tools());
-    }
     tools
 }
 
@@ -2417,7 +2404,7 @@ fn yes_to_the_ask_back(words: &str, last: Option<(&str, Duration, bool)>, agent:
     {
         return false;
     }
-    computers_said(line).len() <= 1 && (plain_yes(words) || crate::sign_in::vi_plain_yes(words))
+    computers_said(line).len() <= 1 && (plain_yes(words) || vi_plain_yes(words))
 }
 
 /// The aliases of the computers the line names.
@@ -2438,11 +2425,99 @@ fn computers_said(line: &str) -> Vec<String> {
 /// A task read-back naming one agent ("Codex on your Mac will tidy the
 /// desktop. Shall I start it?") is not.
 fn about_the_default(line: &str) -> bool {
-    let words = crate::sign_in::vi_words(line);
+    let words = vi_words(line);
     words.iter().any(|word| word == "default")
-        || words.windows(2).any(|pair| {
-            crate::sign_in::bare(&pair[0]) == "mac" && crate::sign_in::bare(&pair[1]) == "dinh"
-        })
+        || words
+            .windows(2)
+            .any(|pair| bare(&pair[0]) == "mac" && bare(&pair[1]) == "dinh")
+}
+
+/// A plain yes to the lamp's offer, alone or together: "ừ", "vâng",
+/// "được", "ừ, làm đi", "dạ, đồng ý", "đăng nhập đi".
+const VI_YES: [&str; 11] = [
+    "ừ",
+    "ừm",
+    "có",
+    "vâng",
+    "dạ",
+    "được",
+    "ok",
+    "okay",
+    "làm đi",
+    "đăng nhập đi",
+    "đồng ý",
+];
+
+/// Words beside a plain yes that change nothing: "vâng ạ", "được, làm
+/// giúp tôi nhé".
+const VI_BESIDE: [&str; 13] = [
+    "ạ", "nhé", "nha", "luôn", "giúp", "tôi", "mình", "em", "anh", "chị", "bạn", "rồi", "ơi",
+];
+
+/// The words of `text`, composed (NFC), lower case ([`plain_words`]).
+fn vi_words(text: &str) -> Vec<String> {
+    use unicode_normalization::UnicodeNormalization;
+    plain_words(&text.nfc().collect::<String>())
+}
+
+/// `word` with its marks taken off: "đăng" is "dang", "được" "duoc".
+fn bare(word: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    word.nfd()
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .map(|c| if c == 'đ' { 'd' } else { c })
+        .collect()
+}
+
+/// Whether the heard `word` is the word `said`: the same, or, with no
+/// marks at all, its bare form ([`bare`]).
+fn vi_is(word: &str, said: &str) -> bool {
+    word == said || (word.is_ascii() && word == bare(said))
+}
+
+/// How many words of `words` from `at` the phrase `said` takes ("đăng
+/// nhập" two), or none when they are not it.
+fn vi_phrase_at(words: &[String], at: usize, said: &str) -> Option<usize> {
+    let said: Vec<&str> = said.split(' ').collect();
+    (words.len() - at >= said.len()
+        && said
+            .iter()
+            .zip(&words[at..])
+            .all(|(said, word)| vi_is(word, said)))
+    .then_some(said.len())
+}
+
+/// The first of `phrases` at `at` and how many words it takes.
+fn vi_any_at(words: &[String], at: usize, phrases: &[&str]) -> Option<usize> {
+    phrases
+        .iter()
+        .find_map(|said| vi_phrase_at(words, at, said))
+}
+
+/// Whether `text` is a plain yes in Vietnamese and nothing else: [`VI_YES`]
+/// with only [`VI_BESIDE`] around it, at most eight words (a word is a
+/// syllable), no question. "Có không?" and "ừ, nhưng để sau" are not.
+fn vi_plain_yes(text: &str) -> bool {
+    if text.trim_end().ends_with('?') {
+        return false;
+    }
+    let words = vi_words(text);
+    if words.is_empty() || words.len() > 8 {
+        return false;
+    }
+    let mut yes = false;
+    let mut at = 0;
+    while at < words.len() {
+        if let Some(taken) = vi_any_at(&words, at, &VI_YES) {
+            yes = true;
+            at += taken;
+        } else if let Some(taken) = vi_any_at(&words, at, &VI_BESIDE) {
+            at += taken;
+        } else {
+            return false;
+        }
+    }
+    yes
 }
 
 /// The lamp's line just before `request`'s, how long ago, and whether it
@@ -3883,7 +3958,6 @@ pub fn is_tool(name: &str) -> bool {
         || name == NOW
         || name == STATUS
         || name == DEFAULT_AGENT
-        || crate::sign_in::is_tool(name)
 }
 
 /// What the tasks part is reached by.
@@ -3913,11 +3987,6 @@ pub struct Place {
     /// place of the one waiting, which this voice no longer confirms ([`CORRECT_FLAG`],
     /// #2838).
     pub correct: bool,
-    /// The person may sign the lamp's Harness in by voice
-    /// ([`SIGN_IN_FLAG`], `crate::sign_in`).
-    pub sign_in: bool,
-    /// The code is said more slowly ([`SIGN_IN_APP_FLAG`], #5198).
-    pub sign_in_app: bool,
     /// A question about or for one of the staff is handed to them as a
     /// question task ([`QUESTIONS_FLAG`], [`QUESTION`]).
     pub questions: bool,
@@ -3948,13 +4017,9 @@ pub fn arguments_from_environment() -> Vec<String> {
         var(ENVIRONMENT).as_deref(),
         var(TARGET_ENVIRONMENT).as_deref(),
         var(NEEDS_ENVIRONMENT).as_deref(),
-        var(SIGN_IN_ENVIRONMENT).as_deref(),
     );
     if arguments.is_empty() {
         return arguments;
-    }
-    if sign_in_app(&arguments, var(SIGN_IN_APP_ENVIRONMENT).as_deref()) {
-        arguments.push(SIGN_IN_APP_FLAG.to_owned());
     }
     arguments.push(ONE_YES_FLAG.to_owned());
     arguments.push(REPLY_NAMED_FLAG.to_owned());
@@ -3968,12 +4033,6 @@ pub fn arguments_from_environment() -> Vec<String> {
 /// tasks part; it needs no other switch.
 fn harness_status(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && !arguments.is_empty()
-}
-
-/// Whether [`SIGN_IN_APP_FLAG`] goes after `arguments`: `on`, and only
-/// with [`SIGN_IN_FLAG`].
-pub(crate) fn sign_in_app(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && arguments.iter().any(|flag| flag == SIGN_IN_FLAG)
 }
 
 /// Whether [`NOW_FLAG`] goes after `arguments`: `on`, and only with the
@@ -3992,12 +4051,7 @@ fn questions(arguments: &[String], value: Option<&str>) -> bool {
 
 // One value a switch, as the environment gives them, in their flags' order;
 // the flags that are always on with the tasks part among them.
-fn arguments(
-    directory: Option<&str>,
-    target: Option<&str>,
-    needs: Option<&str>,
-    sign_in: Option<&str>,
-) -> Vec<String> {
+fn arguments(directory: Option<&str>, target: Option<&str>, needs: Option<&str>) -> Vec<String> {
     let Some(directory) = directory.filter(|path| Path::new(path).is_absolute()) else {
         return Vec::new();
     };
@@ -4010,9 +4064,6 @@ fn arguments(
     if let Some(needs) = needs.filter(|path| Path::new(path).is_absolute()) {
         arguments.push(NEEDS_FLAG.to_owned());
         arguments.push(needs.to_owned());
-    }
-    if sign_in == Some("on") {
-        arguments.push(SIGN_IN_FLAG.to_owned());
     }
     arguments.extend([NAMED_ONLY_FLAG, CORRECT_FLAG].map(str::to_owned));
     arguments
@@ -4073,15 +4124,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
         }
         _ => (None, rest),
     };
-    let (sign_in, rest) = match rest {
-        [flag, rest @ ..] if flag == SIGN_IN_FLAG => (true, rest),
-        _ => (false, rest),
-    };
-    if sign_in {
-        // This worker reads a sign-in's code and account from the tasks
-        // part when it is given its news (`crate::sign_in::written`).
-        crate::sign_in::serve_from(Path::new(directory));
-    }
     let (named_only, rest) = match rest {
         [flag, rest @ ..] if flag == NAMED_ONLY_FLAG && who => (true, rest),
         _ => (false, rest),
@@ -4092,10 +4134,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
     };
     let (questions, rest) = match rest {
         [flag, rest @ ..] if flag == QUESTIONS_FLAG && asked => (true, rest),
-        _ => (false, rest),
-    };
-    let (sign_in_app, rest) = match rest {
-        [flag, rest @ ..] if flag == SIGN_IN_APP_FLAG && sign_in => (true, rest),
         _ => (false, rest),
     };
     let (now, rest) = match rest {
@@ -4125,8 +4163,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
             staff_note: false,
             named_only,
             correct,
-            sign_in,
-            sign_in_app,
             questions,
             now,
             one_yes,
@@ -4783,7 +4819,7 @@ const NUMBER_WORDS: [(&str, &str); 24] = [
 /// Whether `text` names an agent the voice knows ([`KINDS`]: its name, the
 /// forms heard and the close forms, each a whole run of words) or says
 /// "agent": work for one, never the lamp's own sign-in
-/// (`crate::sign_in::asks_to_sign_in`, #8700).
+/// (#8700).
 pub(crate) fn names_an_agent(text: &str) -> bool {
     let words: Vec<String> = text
         .split(|c: char| !c.is_alphanumeric())
@@ -5660,20 +5696,6 @@ fn run_for_asked(
     let started = Instant::now();
     let left = || deadline.saturating_sub(started.elapsed());
     match call.name.as_str() {
-        // Never without its switch, whatever the model calls (#1676).
-        name if crate::sign_in::is_tool(name) => {
-            if !place.sign_in {
-                return (crate::tools::unavailable(), false);
-            }
-            crate::sign_in::run(
-                &place.directory,
-                call,
-                request,
-                heard,
-                left(),
-                place.sign_in_app,
-            )
-        }
         DEFAULT_AGENT => default_agent(place, call, request, asker, left()),
         START => {
             // A start on the person's plain yes (#8022 case 2, lamp-52e6's
@@ -6327,18 +6349,6 @@ fn run_for_asked(
                         pending.engine.as_deref(),
                         pai_msgs::HandStage::Started,
                     );
-                    // Whose yes started it, for its news (`task_asked`).
-                    if let Some(store) = status.get("store_id").and_then(Value::as_str) {
-                        crate::task_asked::keep_handed_by(
-                            store,
-                            pending.id,
-                            asker.person.as_deref(),
-                            (
-                                &format!("{}: {}", pending.who, pending.text),
-                                pending.request,
-                            ),
-                        );
-                    }
                     // Its linked record, for the person whose yes it was
                     // (`PAI_SERVICE_RECORDS_TASKS`); a skill's brief is
                     // the lamp's own make, never one.
@@ -7854,7 +7864,7 @@ fn harness_state(place: &Place, deadline: Duration) -> (Value, bool) {
     let mut answered = json!({
         "signed_in": signed_in,
         "computers": listed,
-        "next": status_next(signed_in, place.sign_in, lamp_here),
+        "next": status_next(signed_in, lamp_here),
     });
     if computers.len() > MOST_STATUS_COMPUTERS {
         answered["more_computers"] = json!(computers.len() - MOST_STATUS_COMPUTERS);
@@ -7889,24 +7899,17 @@ fn refusal_code(answer: &Value) -> String {
 }
 
 /// What the model is told to do with [`STATUS`]'s answer: answer only what
-/// was asked, short; with Harness signed out, how to sign it in, by voice
-/// only when the lamp can ([`SIGN_IN_FLAG`]). Signed out with the lamp's
+/// was asked, short; with Harness signed out, how to sign it in. Signed out with the lamp's
 /// own target (`lamp_here`, #6407), work still goes to the lamp's own
 /// agent: only the computers need the sign-in.
-fn status_next(signed_in: &str, sign_in: bool, lamp_here: bool) -> String {
+fn status_next(signed_in: &str, lamp_here: bool) -> String {
     let how = match signed_in {
-        "no" if lamp_here && sign_in => {
-            "signed_in no: Harness is not signed in, so work goes to the lamp's own agent; sign in to hand tasks to your computers. Offer to sign it in now, and do it only if they say yes."
-        }
         "no" if lamp_here => {
             "signed_in no: Harness is not signed in, so work goes to the lamp's own agent; sign in to hand tasks to your computers. They can sign it in from the app."
         }
         "yes" => "signed_in yes: Harness is signed in to their account.",
         "offline" => {
             "signed_in offline: Harness is signed in, but can't reach its service just now, so work may wait until it can."
-        }
-        "no" if sign_in => {
-            "signed_in no: Harness is not signed in; offer to sign it in now, and do it only if they say yes."
         }
         "no" => "signed_in no: Harness is not signed in; they can sign it in from the app.",
         _ => {
@@ -8107,7 +8110,7 @@ fn next(
         }
         "needs-input" => {
             return crate::task_news::waiting(
-                &crate::skill_words::NewsWords::installed(),
+                &crate::skill_words::NewsWords::built_in(),
                 who,
                 "their computer",
                 answer,
@@ -8534,8 +8537,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let told = |place: &Place, name: &str, args: Value| {
             let call = ToolCall {
@@ -10273,26 +10274,23 @@ pub(crate) mod tests {
 
     #[test]
     fn the_switch_is_an_absolute_directory_and_an_alias_and_is_taken_from_the_front() {
-        assert!(arguments(None, None, None, None).is_empty());
-        assert!(arguments(Some("relative"), None, None, None).is_empty());
+        assert!(arguments(None, None, None).is_empty());
+        assert!(arguments(Some("relative"), None, None).is_empty());
+        assert_eq!(arguments(Some("/run/t"), None, None), always_with(&[], &[]));
         assert_eq!(
-            arguments(Some("/run/t"), None, None, None),
-            always_with(&[], &[])
-        );
-        assert_eq!(
-            arguments(Some("/run/t"), Some("m2"), None, None),
+            arguments(Some("/run/t"), Some("m2"), None),
             always_with(&[TARGET_FLAG, "m2"], &[])
         );
         assert_eq!(
-            arguments(Some("/run/t"), Some("no spaces"), None, None),
+            arguments(Some("/run/t"), Some("no spaces"), None),
             always_with(&[], &[])
         );
         assert_eq!(
-            arguments(Some("/run/t"), None, Some("/usr/local/bin/harness"), None),
+            arguments(Some("/run/t"), None, Some("/usr/local/bin/harness")),
             always_with(&[], &[NEEDS_FLAG, "/usr/local/bin/harness"])
         );
         assert_eq!(
-            arguments(Some("/run/t"), None, Some("relative"), None),
+            arguments(Some("/run/t"), None, Some("relative")),
             always_with(&[], &[])
         );
         let needs: Vec<String> = [
@@ -10330,8 +10328,6 @@ pub(crate) mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                sign_in: false,
-                sign_in_app: false,
             })
         );
         assert_eq!(rest, &flags[2..]);
@@ -10452,12 +10448,6 @@ pub(crate) mod tests {
         flags.extend(middle);
         flags.extend([NAMED_ONLY_FLAG, CORRECT_FLAG]);
         flags.into_iter().map(str::to_owned).collect()
-    }
-
-    /// The worker's flags for a tasks folder and the sign-in's switch
-    /// (`crate::sign_in`'s tests).
-    pub(crate) fn arguments_for_sign_in(sign_in: Option<&str>) -> Vec<String> {
-        arguments(Some("/run/t"), None, None, sign_in)
     }
 
     /// Held by each test that prepares and confirms: they share [`PENDING`].
@@ -10584,8 +10574,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let not_set_up = "Claude Code isn't set up for the lamp yet, so this can't be handed over. \
                           Say so plainly in a few words: it needs setting up on the computer first.";
@@ -10839,8 +10827,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let call = |name: &str, args: Value| ToolCall {
             id: "c".into(),
@@ -10925,8 +10911,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let call = |name: &str, args: Value| ToolCall {
             id: "c".into(),
@@ -11019,8 +11003,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let call = |name: &str, args: Value| ToolCall {
             id: "c".into(),
@@ -11078,8 +11060,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let call = |task: &str| ToolCall {
             id: "c".into(),
@@ -11193,8 +11173,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let task = json!({"ok":true,"text":"Suggest three names","target":{"engine":"claude"},
             "observations":[{"id":4,"state":"idle"}]});
@@ -11299,8 +11277,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         }
     }
 
@@ -12396,8 +12372,6 @@ pub(crate) mod tests {
         product.staff_note = true;
         product.named_only = true;
         product.correct = true;
-        product.sign_in = true;
-        product.sign_in_app = true;
         product.reply_named = true;
         product.harness_status = true;
         *STAFF.lock().unwrap() = vec![member("office", "claude")];
@@ -12641,8 +12615,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         }
     }
 
@@ -12864,7 +12836,7 @@ pub(crate) mod tests {
         );
         // Always given with the tasks part, after the target.
         assert_eq!(
-            arguments(Some("/run/t"), Some("m2"), None, None),
+            arguments(Some("/run/t"), Some("m2"), None),
             always_with(&[TARGET_FLAG, "m2"], &[])
         );
         let flags: Vec<String> = [FLAG, "/run/t", WHO_FLAG, LEAD_IN_FLAG, "--other"]
@@ -13457,24 +13429,18 @@ pub(crate) mod tests {
         assert!(!answered.to_string().contains("MacBook"), "{answered}");
         std::fs::remove_dir_all(&directory).unwrap();
 
-        // Each sign-in, by voice only where the lamp can sign in.
-        for (said, sign_in, begins) in [
-            (Some("offline"), false, "signed_in offline:"),
+        // Each sign-in.
+        for (said, begins) in [
+            (Some("offline"), "signed_in offline:"),
             (
                 Some("no"),
-                true,
-                "signed_in no: Harness is not signed in; offer",
-            ),
-            (
-                Some("no"),
-                false,
                 "signed_in no: Harness is not signed in; they can sign it in from the app.",
             ),
-            (None, false, "signed_in unknown:"),
-            (Some("maybe"), false, "signed_in unknown:"),
+            (None, "signed_in unknown:"),
+            (Some("maybe"), "signed_in unknown:"),
         ] {
             let directory = std::env::temp_dir().join(format!(
-                "agent-tasks-status-{}-{}-{sign_in}",
+                "agent-tasks-status-{}-{}",
                 std::process::id(),
                 said.unwrap_or("none")
             ));
@@ -13494,7 +13460,6 @@ pub(crate) mod tests {
             );
             let place = Place {
                 harness_status: true,
-                sign_in,
                 ..serving_place(&directory)
             };
             let (answered, ok) = run_for(&place, &[], &call, 3, true, PEER_WAIT);
@@ -13521,44 +13486,39 @@ pub(crate) mod tests {
             name: STATUS.into(),
             args: json!({}),
         };
-        for sign_in in [true, false] {
-            let directory = std::env::temp_dir().join(format!(
-                "agent-tasks-status-here-{}-{sign_in}",
-                std::process::id()
-            ));
-            let _ = std::fs::remove_dir_all(&directory);
-            std::fs::create_dir_all(&directory).unwrap();
-            let _seen = tasks_part(
-                &directory,
-                vec![
-                    (
-                        "request.sock",
-                        json!({"ok":true,"store_id":"s1","revision":3,"signed_in":"no","summary":{}}),
-                    ),
-                    (
-                        "request.sock",
-                        json!({"ok":true,"targets":[{"alias":"lamp","engine":"hermes"}]}),
-                    ),
-                    ("request.sock", json!({"ok":false,"error":"progress_off"})),
-                ],
-            );
-            let place = Place {
-                harness_status: true,
-                sign_in,
-                ..serving_place(&directory)
-            };
-            let (answered, ok) = run_for(&place, &[], &call, 3, true, PEER_WAIT);
-            assert!(ok, "{answered}");
-            assert_eq!(answered["signed_in"], "no");
-            let next = answered["next"].as_str().unwrap();
-            assert!(
-                next.starts_with(
-                    "signed_in no: Harness is not signed in, so work goes to the lamp's own agent; sign in to hand tasks to your computers"
+        let directory =
+            std::env::temp_dir().join(format!("agent-tasks-status-here-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let _seen = tasks_part(
+            &directory,
+            vec![
+                (
+                    "request.sock",
+                    json!({"ok":true,"store_id":"s1","revision":3,"signed_in":"no","summary":{}}),
                 ),
-                "{next}"
-            );
-            std::fs::remove_dir_all(&directory).unwrap();
-        }
+                (
+                    "request.sock",
+                    json!({"ok":true,"targets":[{"alias":"lamp","engine":"hermes"}]}),
+                ),
+                ("request.sock", json!({"ok":false,"error":"progress_off"})),
+            ],
+        );
+        let place = Place {
+            harness_status: true,
+            ..serving_place(&directory)
+        };
+        let (answered, ok) = run_for(&place, &[], &call, 3, true, PEER_WAIT);
+        assert!(ok, "{answered}");
+        assert_eq!(answered["signed_in"], "no");
+        let next = answered["next"].as_str().unwrap();
+        assert!(
+            next.starts_with(
+                "signed_in no: Harness is not signed in, so work goes to the lamp's own agent; sign in to hand tasks to your computers"
+            ),
+            "{next}"
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     /// #6061 part B: a `status` the tasks part refuses is the light words of
@@ -14522,10 +14482,10 @@ pub(crate) mod tests {
     #[test]
     fn the_switch_to_name_who_is_on_only_and_follows_the_target() {
         assert_eq!(
-            arguments(Some("/run/t"), Some("office-claude"), None, None),
+            arguments(Some("/run/t"), Some("office-claude"), None),
             always_with(&[TARGET_FLAG, "office-claude"], &[])
         );
-        assert!(arguments(None, None, None, None).is_empty());
+        assert!(arguments(None, None, None).is_empty());
         let flags: Vec<String> = [
             FLAG,
             "/run/t",
@@ -14554,8 +14514,6 @@ pub(crate) mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                sign_in: false,
-                sign_in_app: false,
             })
         );
         assert_eq!(rest, ["--other"]);
@@ -14754,10 +14712,7 @@ pub(crate) mod tests {
         );
         assert_eq!(noted(None, Some(&on)), Some(note));
 
-        assert_eq!(
-            arguments(Some("/run/t"), None, None, None),
-            always_with(&[], &[])
-        );
+        assert_eq!(arguments(Some("/run/t"), None, None), always_with(&[], &[]));
         let flags: Vec<String> = [FLAG, "/run/t", LEAD_IN_FLAG, ASKED_FLAG, "--other"]
             .map(String::from)
             .into();
@@ -15095,8 +15050,6 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         }
     }
 

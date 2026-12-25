@@ -79,6 +79,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
+| `call/pause` | event | `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
@@ -110,6 +111,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/run` (not yet) | `pai-tasks` |
 | `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
+| `tasks/work_told` | `pai-tasks` |
 | `voice/say` | `pai-voice` |
 
 ## Its code and tests

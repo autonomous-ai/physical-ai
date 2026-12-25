@@ -91,7 +91,8 @@ def going_on(state, gone_us, asked, messages):
         now = (last("act/now").get("head") or {}).get("now") or {}
         return None if "dance" in str(now.get("what")) else "no dance was going on: nothing shown"
     told = [a for a in asked if a.get("answer", "").startswith(STORY[:9]) and gone_us - 60 * S < a["at_us"] <= gone_us]
-    if any(a["ended_us"] > gone_us or a["end"] != "whole" for a in told) or told and last("voice/state").get("state") == "speaking":
+    # Its end is stamped as the stand finds the line dead, on a clock that stands still from the cut on: half a second either way.
+    if any(a["ended_us"] >= gone_us - S // 2 for a in told) or told and last("voice/state").get("state") == "speaking":
         return None
     return "no answer was going on: nothing shown"
 

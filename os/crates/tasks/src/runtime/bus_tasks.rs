@@ -43,6 +43,8 @@ const ACT_OPS: &[&str] = &[
 /// The talker, for a person's question about their computers: this read alone (contract 0.188).
 const MIND: &str = "pai-mind.service";
 const MIND_READS: &[&str] = &["targets"];
+/// And that somebody was told what came of their work, from the one who tells it.
+const MIND_TOLD: &str = "work_told";
 /// Signing a person's computer in by a spoken code ([`crate::sign_in`]), for the action layer alone:
 /// the code and the address it gives are for the talk that says them, and an answer needs a person's
 /// line (`yes`).
@@ -136,7 +138,7 @@ impl Waiting {
 struct Confirmation {
     /// None for a skill, which is asked for on `tasks/request`.
     goal: Option<action::Goal>,
-    /// The offer it starts; a skill has none, and its number comes with the answer.
+    /// The work it starts; a skill has none, and its number comes with the answer.
     id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
@@ -177,7 +179,7 @@ pub(super) struct Bridge {
     outcomes: Option<Publisher>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
-    /// The action layer's offers and the lines called for the lamp, for its confirms' yes.
+    /// The sign-in being asked about and the lines called for the lamp, for its answer.
     yeses: yes::Yeses,
     /// The skills either mind asks for (`tasks/request`), when that could be read.
     starts: Option<Starts>,
@@ -266,6 +268,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         }
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
+        Some(MIND) if request.name() == MIND_TOLD => Ok(Route::Voice),
         _ => Err("untrusted"),
     }
 }
@@ -276,6 +279,9 @@ fn writers(op: &str) -> Vec<Writer> {
     }
     if SIGN_IN.contains(&op) {
         return vec![Writer::new(ACT, "pai")];
+    }
+    if op == MIND_TOLD {
+        return vec![Writer::new(MIND, "pai")];
     }
     let mut writers = if APP.contains(&op) {
         vec![Writer::new(APP_CALLER_UNIT, "pai")]
@@ -360,6 +366,7 @@ impl Bridge {
             .iter()
             .chain(VOICE_OPS)
             .chain(SIGN_IN)
+            .chain(&[MIND_TOLD])
             .chain(if app { APP } else { &[] })
             .chain(if port.is_some() { &["answer"][..] } else { &[] })
         {
@@ -398,14 +405,6 @@ impl Bridge {
         for i in (0..self.calls.len()).rev() {
             if let Some(result) = self.calls[i].2.take() {
                 let (index, req, _) = self.calls.swap_remove(i);
-                // An offer the action layer prepared: its confirm needs a yes after it (`yes`).
-                if self.services[index].op == "prepare"
-                    && req.caller.unit.as_deref() == Some(ACT)
-                    && let Ok(Some(id)) = result.as_ref().map(|answer| answer["id"].as_u64())
-                {
-                    let cause = req.body["cause"].as_str().map(str::to_owned);
-                    self.yeses.prepared(id, cause, Instant::now());
-                }
                 // Its question given to be asked: an answer to it needs a line after this.
                 if SIGN_IN.contains(&self.services[index].op)
                     && let Ok(view) = &result
@@ -527,9 +526,9 @@ impl Bridge {
                 Request::Confirm { id, cause, .. } => (*id, cause.clone()),
                 _ => return Err("bad_request"),
             };
-            // The action layer's confirm starts work only on a person's yes, checked here.
+            // The action layer's confirm starts work only for a person's line, named here.
             if goal.caller.unit.as_deref() == Some(ACT) {
-                self.yeses.confirm(id, cause.as_deref(), Instant::now())?;
+                yes::asked(cause.as_deref())?;
             }
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == Some(id))
@@ -642,15 +641,6 @@ impl Bridge {
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
                 let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
-                // A refusal that shows nothing began leaves the offer for a later yes.
-                if let Some(id) = id
-                    && match &answer {
-                        Ok(v) => v["ok"] == true,
-                        Err(code) => may_have_begun(code),
-                    }
-                {
-                    self.yeses.spent(id);
-                }
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
@@ -916,6 +906,14 @@ mod tests {
             }
             assert_eq!(writers(op), [Writer::new(ACT, "pai")]);
         }
+        // That they were told what came of their work is the mind's word alone.
+        let told = json!({"store_id": "s", "id": 1, "word": 2});
+        let told = parse(MIND_TOLD, &told).unwrap();
+        assert_eq!(route(&told, Some(MIND)), Ok(Route::Voice));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&told, Some(unit)).is_err(), "{unit}");
+        }
+        assert_eq!(writers(MIND_TOLD), [Writer::new(MIND, "pai")]);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {
             assert!(!op.contains("sign_in"));
             assert!(stem(op).strip_prefix("pai_msgs/").unwrap().len() <= 25);

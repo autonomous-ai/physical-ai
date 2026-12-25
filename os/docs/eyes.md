@@ -2593,6 +2593,30 @@ hold, which needs the match's id, let them go. With both on:
 
 With either switch off nothing is followed and no `follows` is said.
 
+**Here before, by its print** (#12964, contract 0.267). A passing id belongs
+to a place in the picture for 1.5 s, so somebody who hid, turned away or
+moved past their own box for longer came back as somebody new. Each face
+near enough for a print (`NEAR_ENOUGH`) is now printed once, when it is new,
+one a look, whoever sits nearer; the recognition above prints only the
+nearest. That print says whether the face was here before
+(`bus_out::Ids::printed`): the one most alike of those out of view, when the
+two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
+`"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
+id is kept.
+
+- **Of all the times they came:** what is held of a person is the sum of
+  one print from each time, so one poor look (turned, or cut by the
+  picture's side) doesn't make them a stranger. Somebody missed for once is
+  kept as two; a later print alike to both makes them one again, unless the
+  two were ever in one look.
+- **Two faces in one look are two people**, however alike, and a face too
+  small or too turned for a print is told as nobody's.
+- **Not `follows`:** no name hangs on it, no line waits for it, and the hold
+  above never carries over it. It is for who counts people.
+- **In memory only,** one print a person and at most 16 (`PRINTED_IDS_KEPT`),
+  never written, said or compared with the people kept. They go when the
+  camera closes, and all of them when somebody asks to be forgotten.
+
 
 Off, nothing changes: each miss lets go, as before. The lamp check: on
 lamp-52e6, the lead's face from a seat with the switch on and off, the

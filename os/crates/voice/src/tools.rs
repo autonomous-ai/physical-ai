@@ -3455,8 +3455,6 @@ mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                sign_in: false,
-                sign_in_app: false,
             }),
             make_skill: false,
             schedule_tools: true,
@@ -3624,8 +3622,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         assert_eq!(
             settings,
@@ -5532,8 +5528,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let with = Settings {
             tasks: Some(place.clone()),
@@ -8331,8 +8325,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let start = |make_skill: bool| {
             let settings = Settings {
@@ -8410,8 +8402,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let recall = |tasks: bool, described: usize| {
             let settings = Settings {

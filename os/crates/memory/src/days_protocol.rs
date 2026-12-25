@@ -688,6 +688,12 @@ enum Extra {
     /// Everybody who said something, with where their newest `back` lines
     /// begin (`Days::said_by`), for `pai-learn`'s lists.
     SaidBy { back: u64 },
+    /// Room lines, by id and time, whose speaker the eyes know only now
+    /// (`Days::whose`).
+    Whose {
+        speaker: String,
+        lines: Vec<(u64, u64)>,
+    },
     /// What one person said, or the room's, wherever it stands
     /// (`Days::said_after`).
     SaidAfter {
@@ -2076,6 +2082,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
+        Extra::Whose { speaker, lines } => {
+            json!({"ok":true,"theirs":store.whose(&speaker, &lines)?})
+        }
         Extra::SaidBy { back } => {
             let said: serde_json::Map<String, Value> = store
                 .said_by(back)?
@@ -2234,6 +2243,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             crate::history_store::ISSUED_OP,
             "exchanges_after",
             "said_by",
+            "whose",
             "said_after",
             "correct",
         ];
