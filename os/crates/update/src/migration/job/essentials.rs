@@ -284,8 +284,8 @@ mod tests {
                 queued,
                 [
                     "pai-body.service",
-                    "pai-mood.service",
                     "pai-health.service",
+                    "pai-mood.service",
                     "pai-voice.service",
                     "pai.target"
                 ]

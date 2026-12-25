@@ -341,10 +341,10 @@ fn overrides() -> BTreeMap<String, String> {
     let mut pins = BTreeMap::new();
     for name in install::EXIT_NOTE_UNITS
         .iter()
-        .filter_map(|n| n.strip_prefix("pai-"))
+        .filter_map(|n| crate::unit::names::before(n))
     {
         pins.insert(
-            format!("{}lamp-{name}.d/exit-note.conf", install::UNITS),
+            format!("{}{name}.d/exit-note.conf", install::UNITS),
             EXIT.into(),
         );
     }

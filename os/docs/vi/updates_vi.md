@@ -297,6 +297,24 @@ không bị ảnh hưởng: bước chuyển tự gỡ `lamp-addons.service` và
 `lamp-policy.service` (`catalog::RETIRED`). Các đèn phát triển trên 22896 cần
 chạy `lamp-update install` một lần sau bản dựng gỡ chúng; để đợt cập nhật tự
 làm việc này là việc tiếp theo (Reviewer 4 trên #11999).
+
+<!-- old names from here -->
+**Ba chương trình mang tên mới** (#12831, 25/12/2026): `pai-mind` là `pai-talk`,
+`pai-thought` là `pai-think` và `pai-expression` là `pai-mood`. Lần cài đặt gỡ ba
+unit cũ như mọi unit mà sản phẩm không còn mang, trước khi viết các unit mới, nên
+không bao giờ có hai chương trình cùng loại chạy một lúc. Những gì giữ trong ngày ở
+`/var/lib/pai-thought` vẫn ở chỗ cũ: việc đặt lại xóa nó theo tên ấy. Tên của một
+unit trước thời `pai-`, theo cả hai chiều, nằm trong một bảng, `unit/names.rs`.
+
+**Tên được trao lại** (`Retired::name_goes_to`). `main` có `pai-mood`
+của riêng nó, và tên ấy nay thuộc về chương trình của `pai-expression`. Tệp unit
+không cho biết nó là cái nào, nên cái cũ được nhận ra nhờ unit đi cùng: nó chỉ
+có đó khi `pai-expression.service` còn. Lần cài như vậy gỡ `pai-mood.service` cũ,
+rồi `pai-expression.service`, sau đó mới viết unit mới. Trong `/opt/pai/mood`, nơi
+cả hai chương trình dùng, bản mà `current` trỏ tới được giữ lại, vì chương trình
+mới đã được đặt vào trước khi động tới unit nào.
+<!-- old names to here -->
+
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh

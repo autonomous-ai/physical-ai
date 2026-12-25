@@ -33,21 +33,28 @@ class MindJournal(unittest.TestCase):
                          ("mline", "h-12", "whole", 640, 2100, 2))
         self.assertEqual(ev["rounds"], [[40, 400, 2000], [2010, None, None]])
 
+    def test_both_names_are_read(self):
+        for name in ("pai-mind", "pai-talk"):
+            ev = journal_filter.reduce(f"1766300000.5 {name}: line h-13: no_words; first words none, the end 3 ms after it came; 0 acts")
+            self.assertEqual(ev["k"], "mline")
+        for name in ("pai-thought", "pai-think"):
+            self.assertIsNotNone(journal_filter.reduce(f"1766300000.5 {name}: step t-1: clock, 0 actions, 900 ms"))
+
     def test_a_line_with_no_words(self):
         ev = journal_filter.reduce("1766300000.5 pai-mind: line h-13: no_words; first words none, the end 3 ms after it came; 0 acts")
         self.assertEqual((ev["ended"], ev["first_ms"], ev["rounds"]), ("no_words", None, []))
 
     def test_the_minds_own_format_is_what_the_rule_reads(self):
         """The mind's format string, read from its source, still has the parts the rule reads."""
-        src = os.path.join(HERE, "..", "os", "crates", "mind", "src", "lib.rs")
+        src = os.path.join(HERE, "..", "os", "crates", "talk", "src", "lib.rs")
         if not os.path.exists(src):
-            self.skipTest("no mind crate beside this tool")
+            self.skipTest("no talk crate beside this tool")
         with open(src) as f:
             text = f.read()
-        self.assertIn('"pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}"', text)
+        self.assertIn('"pai-talk: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}"', text)
         self.assertIn('"; model {}: {}, {}, {}"', text)
-        with open(os.path.join(HERE, "..", "os", "crates", "mind", "src", "bus_door.rs")) as f:
-            self.assertIn('"pai-mind: decision {} for {}: said {}, quiet {}"', f.read())
+        with open(os.path.join(HERE, "..", "os", "crates", "talk", "src", "bus_door.rs")) as f:
+            self.assertIn('"pai-talk: decision {} for {}: said {}, quiet {}"', f.read())
 
 
 class Reaching(unittest.TestCase):

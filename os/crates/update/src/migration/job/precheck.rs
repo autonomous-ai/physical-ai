@@ -705,13 +705,11 @@ mod tests {
             // (`catalog::BRAIN_V3_ADDED`).
             let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
                 .iter()
-                .filter(|unit| {
-                    !crate::migration::catalog::BRAIN_V3_ADDED
-                        .contains(&unit.replacen("pai-", "lamp-", 1).as_str())
-                })
+                .map(|unit| crate::unit::names::before(unit).unwrap_or((*unit).to_owned()))
+                .filter(|unit| !crate::migration::catalog::BRAIN_V3_ADDED.contains(&unit.as_str()))
                 .map(|unit| {
                     (
-                        format!("{}.d/exit-note.conf", unit.replacen("pai-", "lamp-", 1)),
+                        format!("{unit}.d/exit-note.conf"),
                         fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
                     )
                 })

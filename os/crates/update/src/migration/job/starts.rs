@@ -64,15 +64,8 @@ fn plan(
     }
     let mut units = Vec::new();
     for old in running {
-        let suffix = old
-            .strip_prefix("lamp-")
-            .or_else(|| old.strip_prefix("lampos-"))
-            .ok_or("unexpected activation name")?;
-        units.push(if forward {
-            format!("pai-{suffix}")
-        } else {
-            old.clone()
-        });
+        let today = crate::unit::names::today(old).ok_or("unexpected activation name")?;
+        units.push(if forward { today } else { old.clone() });
     }
     units.push(
         if forward {

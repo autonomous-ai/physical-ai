@@ -9,11 +9,10 @@ fn counterpart(name: &str) -> Option<String> {
     if !(crate::manifest::is_unit_name(name) || crate::companion::kind(name).is_some()) {
         return None;
     }
-    if let Some(stem) = name.strip_prefix("lamp-") {
-        let renamed = format!("pai-{stem}");
-        (!crate::rollout::reserved(&renamed)).then_some(renamed)
+    if name.starts_with("lamp-") {
+        super::names::today(name).filter(|renamed| !crate::rollout::reserved(renamed))
     } else {
-        name.strip_prefix("pai-").map(|stem| format!("lamp-{stem}"))
+        super::names::before(name)
     }
 }
 

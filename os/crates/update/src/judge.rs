@@ -93,8 +93,12 @@ const CONDITION_OWN_RULES: &[&str] = &[SETUP, "pai-setup.service"];
 /// without the marker, or skipped by its condition is still not well.
 const SETUP: &str = "lamp-setup.service";
 
-/// A part's name in the lamp's health: its binary's without `lamp-`.
+/// A part's name in the lamp's health: its binary's without `lamp-`. `pai-mood` still says its
+/// health as `expression`, the name lamps and the cloud know it by.
 pub fn part_of(binary: &str) -> &str {
+    if binary == "pai-mood" {
+        return "expression";
+    }
     binary
         .strip_prefix("lamp-")
         .or_else(|| binary.strip_prefix("pai-"))

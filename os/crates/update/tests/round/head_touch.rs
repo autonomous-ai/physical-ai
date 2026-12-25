@@ -33,7 +33,10 @@ static OLD_UNITS: std::sync::LazyLock<[(&str, String); 4]> = std::sync::LazyLock
             text.replace("/lampOS/", "/pai/")
                 .replace("lampos-", "pai-")
                 .replace("lamp-", "pai-")
-                .replace("LAMP_", "PAI_"),
+                .replace("LAMP_", "PAI_")
+                // The program that shows what the lamp feels is `pai-mood` since (#12831).
+                .replace(concat!("pai-", "expression"), "pai-mood")
+                .replace("/opt/pai/expression/", "/opt/pai/mood/"), // old name
         )
     })
 });
@@ -494,7 +497,7 @@ fn cut_after_pins_apply_restarts_unchanged_controls_after_restoring_old_pins() {
     let mut lamp = old_product(true);
     let files = expected_after_apply(&lamp);
     let settings = lamp.state()["settings"].clone();
-    let links: Vec<_> = ["voice", "expression", "controls", "body"]
+    let links: Vec<_> = ["voice", "mood", "controls", "body"]
         .into_iter()
         .map(|part| {
             let path = lamp.root.join(format!("opt/pai/{part}/current"));
