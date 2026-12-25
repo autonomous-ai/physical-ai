@@ -1274,7 +1274,7 @@ fn recalled_entries_become_lines_for_the_model() {
         bus_door::recalled_lines(&reply, None),
         [
             "earlier, they said: how do I take my coffee (you answered then: Black.)",
-            "kept: takes coffee black"
+            "kept (number 2): takes coffee black"
         ]
     );
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
@@ -1312,14 +1312,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
         entry(json!("this")),
         [
             "earlier, from the person here now, they said: I'm Sam (you answered then: Hi.)",
-            "kept, from the person here now: has a cat"
+            "kept (number 2), from the person here now: has a cat"
         ]
     );
     assert_eq!(
         entry(json!("other")),
         [
             "earlier, from somebody else, they said: I'm Sam (you answered then: Hi.)",
-            "kept, from somebody else: has a cat"
+            "kept (number 2), from somebody else: has a cat"
         ]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
@@ -1327,7 +1327,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             entry(unknown),
             [
                 "earlier, they said: I'm Sam (you answered then: Hi.)",
-                "kept: has a cat"
+                "kept (number 2): has a cat"
             ]
         );
     }
@@ -1352,7 +1352,7 @@ fn a_recalled_exchange_says_its_day_and_the_days_before_and_after() {
             "earlier, on Thursday 17 December (the day before was Wednesday 16 December; the day \
              after was Friday 18 December), they said: my sister came over yesterday (you \
              answered then: Nice.)",
-            "kept: sister visits often"
+            "kept (number 2): sister visits often"
         ]
     );
 }
@@ -1371,7 +1371,7 @@ fn a_recall_made_ahead_becomes_lines_for_the_model() {
         bus_door::ahead_lines(&reply, None),
         [
             "about them: Sails on weekends.",
-            "kept: likes short answers",
+            "kept (number 9): likes short answers",
             "known: prefers tea"
         ]
     );
@@ -1394,9 +1394,12 @@ fn the_recall_made_ahead_is_asked_by_its_own_line_and_stays_out_of_the_call_for_
 /// and not "Biscuit chewed my guitar strap".
 #[test]
 fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
-    let ask = bus_door::recall_ask("What did Biscuit chew?");
+    let ask = bus_door::recall_ask(&crate::remembered::Asked {
+        words: "What did Biscuit chew?".into(),
+        ..Default::default()
+    });
     assert_eq!(ask["query"], "What did Biscuit chew?");
-    for asked in ["recall_v2", "stem", "told_first"] {
+    for asked in ["recall_v2", "stem", "told_first", "fused", "with_room"] {
         assert_eq!(ask[asked], true, "{asked}");
     }
 }
@@ -2031,11 +2034,13 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "set_pose",
             "stop",
             "remember",
+            "correct",
             "forget",
             "look",
             "set_setting",
             search::NAME,
             status::NAME,
+            crate::remembered::RECALL,
             crate::time::THERE
         ]
     );
@@ -3138,6 +3143,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_pose",
             "stop",
             "remember",
+            "correct",
             "forget",
             "look"
         ]
@@ -3155,6 +3161,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_pose",
             "stop",
             "remember",
+            "correct",
             "forget",
             "look",
             "set_setting"
@@ -3444,6 +3451,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "set_pose",
             "stop",
             "remember",
+            "correct",
             "forget",
             "look",
             "set_setting",
@@ -3451,6 +3459,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "set_timer",
             search::NAME,
             status::NAME,
+            crate::remembered::RECALL,
             crate::time::THERE
         ]
     );
@@ -3601,6 +3610,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         fresh: None,
         read_back: false,
         which: None,
+        kept: Vec::new(),
         heard: false,
         stopped: None,
         text: String::new(),
@@ -11035,4 +11045,230 @@ async fn a_begun_talk_the_room_has_left_behind_is_asked_anew() {
         assert_eq!(model.asked().len(), 2, "{forget}");
         assert_eq!(stage.said.lock().unwrap()[0].1, "New.", "{forget}");
     }
+}
+
+const ANA: &str = "p-0123456789abcdef";
+
+/// A lamp that remembers: its pages, what it finds, and what it was asked to find.
+#[derive(Default)]
+struct Remembers {
+    /// Whom its pages were read for.
+    of: Mutex<Vec<Option<String>>>,
+    asked: Mutex<Vec<crate::remembered::Asked>>,
+}
+
+impl Senses for Remembers {
+    fn world(&self) -> Option<Value> {
+        let mut world = standing();
+        world["people"] = json!([{"track": "7", "person": ANA}, {"track": "8"}]);
+        Some(world)
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        unreachable!("asked for whom it is")
+    }
+    fn find(&self, asked: &crate::remembered::Asked) -> crate::remembered::Found {
+        self.asked.lock().unwrap().push(asked.clone());
+        crate::remembered::Found {
+            lines: vec!["kept (number 4): her sister is Eva".into()],
+            kept: vec![4],
+        }
+    }
+    fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+        self.of.lock().unwrap().push(person.map(str::to_owned));
+        crate::remembered::Remembered {
+            person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
+                name: Some("Ana".into()),
+                ..Default::default()
+            }),
+            today: Some(pai_msgs::memory_told::MemoryToday {
+                text: "- 08:00 good morning".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+}
+
+fn remembering(
+    turns: Vec<Turn>,
+    stage: Stage,
+) -> (Arc<Mind>, Arc<Scripted>, Arc<Remembers>, Arc<Stage>) {
+    let (model, senses, stage) = (
+        Scripted::new(turns),
+        Arc::new(Remembers::default()),
+        Arc::new(stage),
+    );
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses.clone(), kept, stage.clone());
+    (mind, model, senses, stage)
+}
+
+fn from(face: &str, words: &str) -> Line {
+    Line {
+        face: Some(face.into()),
+        ..line("l-1", words)
+    }
+}
+
+/// Who speaks is asked of memory by the face that said the line, and what the lamp wrote down
+/// stands before anything that moves: the model keeps the start of what it read. Said by a face
+/// memory doesn't know, or by nobody seen, the page of nobody is read.
+#[tokio::test]
+async fn what_it_remembers_stands_first_and_is_of_whoever_speaks() {
+    for (face, whose) in [("7", Some(ANA)), ("8", None), ("9", None)] {
+        let (mind, model, senses, stage) =
+            remembering(vec![Turn::says(&["Eva."])], Stage::default());
+        hear(&mind, from(face, "who is my sister?")).await;
+        assert_eq!(senses.of.lock().unwrap()[..], [whose.map(str::to_owned)]);
+        let asked = senses.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].person.as_deref(), whose);
+        let told = model.asked()[0].messages[0]["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let at = |words: &str| {
+            told.find(words)
+                .unwrap_or_else(|| panic!("{words}: {told}"))
+        };
+        assert!(at("08:00 good morning") < at("The moment, from the lamp's own senses"));
+        assert!(at("The moment, from the lamp's own senses") < at("her sister is Eva"));
+        assert_eq!(told.contains("with you now, from before"), whose.is_some());
+        // Kept as who said it, when the lamp knows; never as theirs alone.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while stage.journalled.lock().unwrap().is_empty() {
+            assert!(std::time::Instant::now() < until, "never journalled");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let kept = stage.journalled.lock().unwrap()[0].clone();
+        assert_eq!(kept["speaker"].as_str(), whose);
+        assert!(kept.get("person").is_none());
+    }
+}
+
+/// Asked for what it wasn't told, it thinks back by its own words and the days, of whoever asked,
+/// and words what came.
+#[tokio::test]
+async fn it_thinks_back_and_answers_from_what_came() {
+    let args = json!({"words": "sister", "from": "2026-12-20", "to": "2026-12-24"});
+    let (mind, model, senses, _) = remembering(
+        vec![
+            Turn::says(&[]).calling(crate::remembered::RECALL, args),
+            Turn::says(&["Eva."]),
+        ],
+        Stage::default(),
+    );
+    let (decision, out) = hear(&mind, from("7", "who did I talk about?")).await;
+    assert_eq!(out.concat(), "Eva.");
+    assert!(decision.acts.is_empty(), "a read is no act");
+    let asked = senses.asked.lock().unwrap()[1].clone();
+    assert_eq!(
+        (asked.words.as_str(), asked.person.as_deref()),
+        ("sister", Some(ANA))
+    );
+    let days = asked.days.unwrap();
+    assert_eq!(days, ("2026-12-20".into(), "2026-12-24".into()));
+    let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+    assert!(told.as_str().unwrap().contains("her sister is Eva"));
+}
+
+/// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
+/// lamp was told, and as who said it. The model's own word for either counts for nothing. What
+/// memory keeps no such thing of is kept plainly, so what is right is never lost.
+#[tokio::test]
+async fn a_correction_takes_the_old_ones_place() {
+    let args = json!({"text": "Her sister is Hannah.", "number": 4,
+        "speaker": "p-fedcba9876543210", "shown": [1, 2]});
+    for (reply, asks) in [
+        (json!({"ok": true, "id": 9, "replaced": 4}), 1),
+        (
+            json!({"ok": false, "error": "refused", "reason": "not_kept"}),
+            2,
+        ),
+    ] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
+                Turn::says(&["Hannah, then."]),
+            ],
+            stage,
+        );
+        hear(&mind, from("7", "no, my sister is Hannah")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), asks, "{asked:?}");
+        let first = &asked[0].2;
+        assert_eq!(first["op"], "remember");
+        assert_eq!(first["text"], "Her sister is Hannah.");
+        assert_eq!(
+            (&first["replaces"], &first["shown"], &first["speaker"]),
+            (&json!(4), &json!([4]), &json!(ANA))
+        );
+        if let Some(plainly) = asked.get(1) {
+            assert_ne!(plainly.1, asked[0].1, "an ask of its own");
+            assert!(plainly.2.get("replaces").is_none());
+            assert_eq!(plainly.2["text"], "Her sister is Hannah.");
+        }
+    }
+}
+
+/// A program's note is no person's word: nothing is corrected by it.
+#[tokio::test]
+async fn a_note_corrects_nothing() {
+    let call = json!({"text": "The meeting is at five.", "number": 4});
+    let (mind, model, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling(crate::remembered::CORRECT, call),
+            Turn::says(&["Your meeting moved."]),
+        ],
+        Stage::default(),
+    );
+    hear(&mind, note("n-1", "The meeting moved to five.")).await;
+    assert!(stage.asked().is_empty());
+    assert!(!model.asked()[0].tools.iter().any(|name| name == "correct"));
+}
+
+/// Over the real bus: the pages are read as they are kept now, a person's only by their id, and a
+/// page emptied by a forget says nothing at the very next line.
+#[test]
+fn its_pages_are_read_anew_from_the_bus() {
+    use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday};
+    let root = tempfile::Builder::new()
+        .prefix("mrm")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.remembered(Some(ANA)).told(), "");
+    let topic = pai_msgs::person_topic(ANA).unwrap();
+    let mut of_ana = bus
+        .publisher_declared(&topic, &MemoryOfPerson::declaration(), "memory")
+        .unwrap();
+    let mut today = bus
+        .publisher_declared(MemoryToday::TOPIC, &MemoryToday::declaration(), "memory")
+        .unwrap();
+    let ana = |about: &str| {
+        json!(MemoryOfPerson {
+            about: about.into(),
+            forgot: "17f".into(),
+            ..Default::default()
+        })
+    };
+    of_ana.publish_json(1, &ana("- likes tea")).unwrap();
+    let page = MemoryToday {
+        day: "2026-12-25".into(),
+        text: "- 08:00 rain".into(),
+        forgot: "17f".into(),
+        ..Default::default()
+    };
+    today.publish_json(1, &json!(page)).unwrap();
+    let told = senses.remembered(Some(ANA)).told();
+    assert!(
+        told.contains("likes tea") && told.contains("rain"),
+        "{told}"
+    );
+    let told = senses.remembered(None).told();
+    assert!(!told.contains("tea") && told.contains("rain"), "{told}");
+    of_ana.publish_json(1, &ana("")).unwrap();
+    assert!(!senses.remembered(Some(ANA)).told().contains("tea"));
 }

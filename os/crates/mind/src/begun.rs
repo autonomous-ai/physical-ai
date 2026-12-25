@@ -8,10 +8,12 @@
 use crate::acts::{self, SkillFunction};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
+use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, set_note, status, tasks, timed, timers, who_note, work,
+    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of,
+    prompt_remembering, repair, rules, search, set_note, status, tasks, timed, timers, who_note,
+    work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -23,7 +25,8 @@ use tokio::task::JoinHandle;
 struct Read {
     world: Option<Value>,
     time: Option<String>,
-    recalled: Vec<String>,
+    recalled: Found,
+    remembered: Remembered,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
@@ -41,6 +44,8 @@ pub(crate) struct First {
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
     pub world: Option<Value>,
+    /// Memory's numbers of the kept things it tells.
+    pub kept: Vec<u64>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -221,10 +226,12 @@ impl Mind {
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
-            timed(self.world()),
+        // Who speaks is asked of the world first: theirs is found beside the room's.
+        let world = timed(self.world()).await;
+        let person = person_of(line, world.0.as_ref());
+        let (time, recalled, offered, aware, own, learned, remembered) = tokio::join!(
             timed(self.time()),
-            timed(self.recall(&line.line, &words)),
+            timed(self.recall(&line.line, &words, person.clone())),
             timed(async {
                 tokio::join!(
                     self.settings(),
@@ -235,7 +242,8 @@ impl Mind {
             }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
-            self.learned()
+            self.learned(),
+            self.remembered(person)
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -245,6 +253,7 @@ impl Mind {
             world: world.0,
             time: time.0,
             recalled: recalled.0,
+            remembered,
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
@@ -349,11 +358,17 @@ impl Mind {
         let missing = [
             read.world.is_none(),
             time.is_none(),
-            read.recalled.is_empty(),
+            read.recalled.lines.is_empty(),
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let mut system = prompt(&acts, world, time.as_deref(), &read.recalled);
+        let mut system = prompt_remembering(
+            &acts,
+            &read.remembered,
+            world,
+            time.as_deref(),
+            &read.recalled.lines,
+        );
         let person = person_of(line, world);
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -405,6 +420,7 @@ impl Mind {
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
+        tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
@@ -460,6 +476,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            kept: read.recalled.kept,
             took: read.took,
         }
     }
