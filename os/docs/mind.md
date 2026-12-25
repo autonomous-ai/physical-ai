@@ -189,7 +189,7 @@ goes as the voice begins that phrase (`voice/phrase`), and a cut drops those sti
 words at all, or on the chat door, whose caller says no phrase begun, it goes at once. In a moment or a
 talk the marks go with the words on `voice/say`, and the moves are asked with their phrases once the
 voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A
-move a person asks for is still the function `act`, whose outcome the model hears. The first mark of an act that the
+move a person asks for is still the function `act`, whose outcome the model hears. The model is told how the two end: a marked act at the next mark or as the lamp turns to somebody, a called one at its own end. The first mark of an act that the
 same answer has just called, and that was taken, is that act: it isn't asked again ("[bob] Like this!"). A second one is
 one more ("[bob] And again!"). Words an act says its own way ("whispers") are
 still said so. A mark may name any act of the

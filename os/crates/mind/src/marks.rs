@@ -383,7 +383,10 @@ const STORY: [&str; 4] = [
 /// wiggle" worked 0 times in 8, and 8 with square ones; all asks, 220 in 232, and 231 (24 Dec).
 /// The names are the library's, each with its line, and stand here alone: the `act` function points
 /// to them. An example is told only while the lamp has every act it marks. With no library yet,
-/// nothing is said of marks.
+/// nothing is said of marks. How the two ways to an act end is `pai-act`'s to say: told here, a
+/// dance or a move somebody asked for was called in 16 of 16 and not 8, one they said yes to in 22 of
+/// 36 and not 16, and small talk had no more calls; told in the function alone, no better
+/// (core-loop-m2, 25 Dec).
 pub fn note(acts: &ActLibrary) -> String {
     let Some(list) = crate::library::told(acts) else {
         return String::new();
@@ -404,7 +407,10 @@ that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In
 answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. {} What you say your body or your light does, its mark does: \
-\"[dim] I'll turn my light down for you.\" The names are never heard. The \
+\"[dim] I'll turn my light down for you.\" The names are never heard. A \
+move written like this ends at your next one, and as soon as you turn to somebody. One they asked \
+you for, or said yes to, you do with its function instead, dance for a dance and act for any other: \
+it goes on to its end. The \
 lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
