@@ -40,6 +40,11 @@ usage: pai-setup COMMAND [OPTIONS]
       The owner's language on the bus (setup/language, kept): the code the
       configuration's language file names, or none. Run at each start of the
       lamp (pai-setup-language.service). Without --enable, only printed.
+  meeting --config FILE [--bus-root PATH] [--seconds N] [--enable]
+      What a new lamp has met (setup/meeting, kept): read from pai-world,
+      kept beside the setup marker, and ended once all of it has come true.
+      Nothing on a lamp set up before there was a file. Without --enable,
+      only printed.
   watch-reset --plan FILE [--bus-root PATH] [--clock-id ID] [--seconds N] [--enable]
       Watch controls/touch for the reset button held 5 s and released (and,
       with PAI_RESET_OPENS_SETUP=on, pressed 1 to 4 s: recover is asked for
@@ -263,6 +268,9 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     }
     if command == "language" {
         return publish_language(given);
+    }
+    if command == "meeting" {
+        return meeting(given);
     }
     if command == "wifi" {
         return wifi_change(given);
@@ -1226,6 +1234,36 @@ fn watch_options(
         return Err("watch-reset does not take that option".into());
     }
     Ok((bus, clock, until))
+}
+
+/// `meeting`: `setup/meeting`, until nothing is left to come true. Without `--enable`, only what the
+/// file says.
+fn meeting(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    let config = serve_config(&config_path)?;
+    if !enabled {
+        let met = pai_setup::meeting::read(&pai_setup::meeting::beside(&config.marker))?;
+        println!("{}", serde_json::json!({"enabled": false, "meeting": met}));
+        return Ok(true);
+    }
+    let until = match options.remove("--seconds") {
+        Some(seconds) => Some(Instant::now() + Duration::from_secs(seconds.parse()?)),
+        None => None,
+    };
+    let bus = match options.remove("--bus-root") {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    if !options.is_empty() {
+        return Err("meeting takes --config, --bus-root, --seconds and --enable".into());
+    }
+    let ended = pai_setup::meeting::run(&bus, &config.marker, until)?;
+    println!(
+        "{}",
+        serde_json::json!({"enabled": true, "ended": format!("{ended:?}")})
+    );
+    Ok(true)
 }
 
 /// `watch-reset` with a plan this build refuses (#2060): each valid reset is

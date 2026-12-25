@@ -408,6 +408,9 @@ impl<S: Save> Save for ReleasingSave<'_, S> {
     fn first_update(&mut self) {
         self.save.first_update()
     }
+    fn first_meeting(&mut self) {
+        self.save.first_meeting()
+    }
     fn start_parts(&mut self) {
         self.save.start_parts()
     }

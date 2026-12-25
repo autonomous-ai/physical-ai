@@ -1049,6 +1049,14 @@ The time zone a person gave goes the same way, as `setup/zone`
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
+What a new lamp has met goes as `setup/meeting` (`pai_msgs::SetupMeeting`,
+contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
+met, just before its marker. `pai-setup meeting --config FILE --bus-root
+/run/pai-bus --enable` reads `pai-world`, keeps each fact there the first time it
+is true, says it, and ends after the last. A lamp with no such file was set up
+before it, and nothing is said. No unit runs it yet
+([brain-v3-first-talk.md](brain-v3-first-talk.md)).
+
 The voice the lamp speaks in goes with them, as `setup/voice`
 (`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
 or the person's own with its service in `own`. The change helper publishes it
