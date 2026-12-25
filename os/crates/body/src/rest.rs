@@ -62,6 +62,8 @@ pub struct Rest {
     /// Another posture was asked for ([`Self::leave`]), and it isn't wholly
     /// out of this one yet.
     leaving: bool,
+    /// How much of it is left as another height is gone to ([`Self::along`]): 1 while none is.
+    left: f32,
 }
 
 impl Rest {
@@ -71,6 +73,7 @@ impl Rest {
             posture: 0,
             come: 0.0,
             leaving: false,
+            left: 1.0,
         }
     }
 
@@ -88,6 +91,9 @@ impl Rest {
         let Some(energy) = energy.filter(|_| !self.leaving) else {
             self.come = (self.come - step / EASE_SECONDS).max(0.0);
             self.leaving &= self.come > 0.0;
+            if self.come == 0.0 {
+                self.left = 1.0;
+            }
             return;
         };
         if self.come == 0.0 {
@@ -95,6 +101,17 @@ impl Rest {
         }
         // Settling is slower than reacting: twice as slow.
         self.come = (self.come + step / (2.0 * EASE_SECONDS)).min(1.0);
+    }
+
+    /// It goes to another height, or folds: `left` of the way that was there a step before is there
+    /// now, and so much of its posture is left. Both end together, so the arm goes straight from
+    /// where it sat to where it is asked to be. Eased out by its own time instead, the posture was
+    /// gone before the height had begun to come down, and a lamp asked lower first rose.
+    pub fn along(&mut self, left: f32) {
+        self.left *= left;
+        if self.left <= 0.0 {
+            self.forget();
+        }
     }
 
     /// How far down each joint is now.
@@ -107,18 +124,21 @@ impl Rest {
     pub fn down_after(&self, seconds: f32) -> [f32; 2] {
         let come = (self.come - seconds / EASE_SECONDS).max(0.0);
         let eased = come * come * (3.0 - 2.0 * come);
-        POSTURES[self.posture].down.map(|share| share * eased)
+        POSTURES[self.posture]
+            .down
+            .map(|share| share * eased * self.left)
     }
 
     /// It stands as asked at once: folded, or let go.
     pub fn forget(&mut self) {
         self.come = 0.0;
         self.leaving = false;
+        self.left = 1.0;
     }
 
     /// The posture it is in, once it has settled.
     pub fn posture(&self) -> Option<&'static str> {
-        (self.come == 1.0 && !self.leaving).then(|| POSTURES[self.posture].name)
+        (self.come == 1.0 && !self.leaving && self.left == 1.0).then(|| POSTURES[self.posture].name)
     }
 
     /// Another posture than the last, each as likely as it is close to how

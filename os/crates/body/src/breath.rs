@@ -81,6 +81,8 @@ pub struct Breath {
     /// Where in a breath it is, 0 to 1: 0 is the top.
     phase: f32,
     look: Look,
+    /// How much of it is left as another height is gone to ([`Self::along`]): 1 while none is.
+    left: f32,
 }
 
 impl Default for Breath {
@@ -89,6 +91,7 @@ impl Default for Breath {
             come: 0.0,
             phase: 0.0,
             look: CALM,
+            left: 1.0,
         }
     }
 }
@@ -101,6 +104,9 @@ impl Breath {
         let by = step / EASE_SECONDS;
         let Some(look) = look else {
             self.come = (self.come - by).max(0.0);
+            if self.come == 0.0 {
+                self.left = 1.0;
+            }
             return;
         };
         if self.come == 0.0 && !sways && look == CALM {
@@ -123,6 +129,14 @@ impl Breath {
         }
     }
 
+    /// It goes to another height, or folds: as `crate::rest::Rest::along`.
+    pub fn along(&mut self, left: f32) {
+        self.left *= left;
+        if self.left <= 0.0 {
+            *self = Self::default();
+        }
+    }
+
     /// How far under its asked height the arm is now, as a share of its way
     /// from its stand to its fold.
     pub fn under(&self) -> f32 {
@@ -134,7 +148,7 @@ impl Breath {
         let come = (self.come - seconds / EASE_SECONDS).max(0.0);
         let eased = come * come * (3.0 - 2.0 * come);
         let down = 0.5 - 0.5 * (std::f32::consts::TAU * self.phase).cos();
-        eased * (self.look.under + SWING * down)
+        eased * self.left * (self.look.under + SWING * down)
     }
 }
 

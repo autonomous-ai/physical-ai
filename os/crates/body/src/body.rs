@@ -8441,6 +8441,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut breath = crate::breath::Breath::default();
     // The posture it sits in at rest (`crate::rest`).
     let mut rest = crate::rest::Rest::new(standing.map_or(0, |up| up.idle_seed));
+    // The height it goes to, and the one it was at a step ago, as the arm's way (`smooth`).
+    let (mut going_to, mut lift_before) = (0.0f32, 0.0f32);
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -9460,6 +9462,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
+            going_to = smooth(wanted);
             if !blind {
                 let rate = 1.0 / up.seconds;
                 let pull = FOLLOW * FOLLOW * (wanted - stand) - 2.0 * FOLLOW * stand_velocity;
@@ -11480,7 +11483,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 || app_plays
                 || stalls[3..].iter().any(|stall| stall.hold.is_some())
                 || look.is_some_and(|asked| asked.still);
-            if !kept || leaving.is_some() {
+            let way = |lift: f32| (going_to - lift).abs();
+            let lift = smooth(stand);
+            // What is kept where it is keeps all it has, and eases out by its own time after.
+            let was = way(std::mem::replace(&mut lift_before, lift));
+            if (!kept || leaving.is_some()) && was > 0.0 {
+                // To another height: what it sat and breathed under the last one goes with the way there.
+                let left = (way(lift) / was).min(1.0);
+                breath.along(left);
+                rest.along(left);
+            } else if !kept || leaving.is_some() {
                 breath.step(
                     look.map(|asked| asked.look),
                     shifts && mood == Mood::Resting,
