@@ -639,7 +639,8 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
-        let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
+        let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
+        let (world, time, own, aware, recalled, learned, offer, had) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(&answering),
@@ -651,8 +652,18 @@ impl Mind {
                 &cause_id,
                 talk.task.as_deref(),
                 by.checked_sub(TO_WORD_IT)
-            )
+            ),
+            had
         );
+        if had == Ok(true) {
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            return self
+                .quiet(&mut reply, kept, decide(false, Some(quiet::UNSAID)))
+                .await;
+        }
         let offer = match offer {
             None => None,
             Some((act, prepared)) => {
