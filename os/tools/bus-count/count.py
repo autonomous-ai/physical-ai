@@ -188,7 +188,8 @@ class Play:
                     to = TO.search(header[3])
                     if to:
                         self.answers[to[1], to[2], int(to[3])].append((at, its, to[4]))
-        self.last = events[-1][0] if events else 0.0
+        # Once the play is over every program is ended, and what is sent then is nobody's loss.
+        self.last = min([events[-1][0] if events else 0.0] + [json.loads(line)["at"] for line in self.others["marks.jsonl"] if '"over"' in line])
         self.sockets()
         self.situations()
 

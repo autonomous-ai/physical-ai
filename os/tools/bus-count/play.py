@@ -19,7 +19,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
@@ -55,10 +54,6 @@ class Script:
         self.turns.append({"when": own, "first_ms": 300, "every_ms": 20, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
         return f"say {says} {own}"
 
-    def then(self, found, calls):
-        """What it asks for once it has read `found` in a tool's answer: by then the words it said with that first call are being spoken."""
-        self.turns.append({"when": found, "role": "tool", "first_ms": 700, "say": "", "calls": list(calls)})
-
     def write(self, path):
         turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}, *self.turns,
                  {"again": True, "first_ms": 200, "say": "Okay."}]
@@ -71,8 +66,8 @@ def situation(events, script, draw, words, begin, name):
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
-    # A line of the person's ends what goes on, and an answer is spoken once it is whole. So what is asked for while it talks or dances is asked
-    # for after a look-up, whose first answer is being said, or danced, by then.
+    # The mind asks for its tools just before an answer is spoken, never within it. What is asked for in the middle of a talk or a dance the
+    # thinking asks for (`scenes`).
     dance = "[dance_529] Here I go."
     over = {"talk": SEA, "dance": f"{dance} {SEA}"}.get(name, "")
 
@@ -96,13 +91,7 @@ def situation(events, script, draw, words, begin, name):
                                                                                                               "seconds": 15}}])))
         now = again(now + 3.5)
         gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
-        found = f"tide-{script.number}."
-        events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": found}}])))
-        if over:
-            script.then(found, [{"name": "web_search", "arguments": {"query": f"moon-{script.number}."}},
-                                {"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}},
-                                *({"name": "forget", "arguments": {"words": [word]}} for word in gone)])
-            now, gone = now + 1.0, []
+        events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
         now = again(now + 3.5)
         if gone:
             events.append((now, call("forget these", over, [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
@@ -134,7 +123,8 @@ def scenes(folder, seed):
         with open(os.path.join(folder, f"{number}.scene"), "w") as out:
             out.write("".join(f"{clock(when)} {what}\n" for when, what in events))
     script.write(os.path.join(folder, "mind.json"))
-    # Its thinking: it keeps a note now and then, so that today's page and the person's change.
+    # Its thinking goes on whatever the lamp does: it keeps a note now and then, so that today's page and the person's change, looks something
+    # up, and starts a skill by itself.
     note = ("seeing: nothing\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: nothing new\nthought: {0}\nhabits: nothing\n"
             "action selection: a note\nlearning: nothing\nactions:\n- note: today: {0}\n- body: nod")
     rest = ("seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
@@ -142,7 +132,9 @@ def scenes(folder, seed):
     turns = []
     for at in range(60):
         turns.append({"first_ms": 900, "every_ms": 5, "say": note.format(f"the {draw.choice(WORDS)} came up, {at}")})
-        turns += [{"first_ms": 900, "every_ms": 5, "say": rest}] * 3
+        search = rest.replace("actions: nothing", f"actions:\n- search: tide {at}")
+        skill = rest.replace("actions: nothing", "actions:\n- skill: act-it-out")
+        turns += [{"first_ms": 900, "every_ms": 5, "say": say} for say in (rest, search, skill if at % 3 == 1 else rest)]
     with open(os.path.join(folder, "thought.json"), "w") as out:
         json.dump({"model": "lamp-stream", "turns": turns + [{"again": True, "first_ms": 900, "every_ms": 5, "say": rest}]}, out)
     return spans
@@ -167,9 +159,7 @@ class Found(http.server.BaseHTTPRequestHandler):
     """In pai-cloud's place: every search finds one page."""
 
     def do_GET(self):
-        asked = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-        content = "High at six. " + " ".join(value for values in asked.values() for value in values)
-        body = json.dumps({"results": [{"title": "Tides", "url": "https://example.org/tides", "content": content}]}).encode()
+        body = json.dumps({"results": [{"title": "Tides", "url": "https://example.org/tides", "content": "High at six."}]}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
