@@ -11,7 +11,7 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  room/presence, room/state
  name/heard ───────────┤
  voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
- voice/mute, voice/privacy ─► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
+ voice/mute, gate/senses ───► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
  humans/gestures ──────┤                         │
