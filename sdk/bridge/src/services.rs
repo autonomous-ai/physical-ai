@@ -532,7 +532,8 @@ async fn moved(
 const SCHEDULE_READS: [&str; 4] = ["status", "list", "list_set", "get"];
 
 /// The one name under which a program's own line of a change is asked of `act/ask`.
-const SCHEDULE_CHANGE: &str = "schedule_change";
+#[cfg(test)]
+const SCHEDULE_CHANGE: &str = pai_msgs::Actor::SCHEDULE_CHANGE;
 
 /// `schedule/call`: a line that only reads goes to the schedule's socket, and so does every line
 /// on an older lamp. Any other is a change, asked of `act/ask` whole, so that the schedule checks
@@ -555,43 +556,21 @@ async fn schedule_call(
         .map_err(|_| "the ask for the schedule was lost".to_owned())?
 }
 
-/// `line` asked of `act/ask` as a person's own app asks: the schedule's own reply, or its refusal
-/// with the code it gave.
+/// `line` asked of `act/ask` as a person's own app asks: the schedule's own reply, whole, or the
+/// action layer's refusal with its code.
 fn change_of_the_schedule(root: &Path, line: Value) -> Result<Value, String> {
-    use pai_msgs::ActAskReply;
-    const ACT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pai")];
-    let id = pai_ipc::actions_call::call_id(VOLUME_SOURCE);
-    let request = json!({"id": id, "at_us": pai_ipc::monotonic_us().max(1), "cause": null,
-        "asked_by": id, "from": "app",
-        "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": line}});
-    let fits = serde_json::from_value::<pai_msgs::ActRequest>(request.clone())
-        .is_ok_and(|request| request.check().is_ok());
-    if !fits {
-        return Ok(json!({"ok": false, "code": "bad_request",
-            "error": "that line is too long for the lamp to take"}));
-    }
-    let unsure = |_| "no answer came: the change may have been made".to_owned();
-    let reply = pai_ipc::private_call::ask(
-        root,
-        ActAskReply::SERVICE,
-        ActAskReply::STEM,
-        ACT,
-        VOLUME_SOURCE,
-        &request,
-        pai_schedule::door::WITHIN,
-    )
-    .map_err(unsure)?;
-    let mut reply: ActAskReply =
-        serde_json::from_value(reply).map_err(|_| "the lamp's answer can't be read".to_owned())?;
-    let result = reply.result.take().unwrap_or_default();
-    if result["ok"].is_boolean() {
-        return Ok(result);
-    }
-    match (reply.turn.as_str(), reply.why) {
-        ("refused", Some(code)) => Ok(json!({"ok": false, "code": code,
-            "error": result["error"].as_str().unwrap_or("the lamp didn't change its timers")})),
-        _ => Err("no answer came: the change may have been made".to_owned()),
-    }
+    let why = match act_ask::schedule_change(root, VOLUME_SOURCE, &line, pai_schedule::door::WITHIN)
+    {
+        Ok(said) => return Ok(said),
+        Err(NotDone::NotAsked(why)) => why,
+        Err(_) => return Err("no answer came: the change may have been made".to_owned()),
+    };
+    let error = if why == "bad_request" {
+        "that line is too long for the lamp to take"
+    } else {
+        "the lamp didn't change its timers"
+    };
+    Ok(json!({"ok": false, "code": why, "error": error}))
 }
 
 /// Whether `pai-actions` lists `name` among its functions: on a lamp from before the timers and
