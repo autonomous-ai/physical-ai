@@ -320,7 +320,7 @@ impl ClockStamp {
     }
 }
 
-fn identifier(value: &str, field: &str) -> Result<(), Invalid> {
+pub(crate) fn identifier(value: &str, field: &str) -> Result<(), Invalid> {
     if value.is_empty() || value.len() > 128 || value.chars().any(char::is_control) {
         return Err(Invalid(format!(
             "{field} must have 1..128 bytes without controls"

@@ -3885,6 +3885,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-sound"
+version = "0.1.0"
+dependencies = [
+ "pai-audio",
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-ring-loop",
+ "pai-turn-owner",
+ "pai-voice",
+ "pai-volume",
+ "serde_json",
+ "signal-hook",
+ "thread-priority",
+]
+
+[[package]]
 name = "pai-sound-fixtures"
 version = "0.1.0"
 dependencies = [

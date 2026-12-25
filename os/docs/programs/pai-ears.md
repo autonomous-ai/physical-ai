@@ -7,8 +7,10 @@ It hears the room, not the words. It owns microphone 1, in the base, and says:
 - **how loud the room is** (`ears/level`), beside the room's own quiet, which it
   measures over the last 30 s;
 - **a sudden sound** (`ears/sudden`), short and far above that quiet;
-- **what kind of sound it is** (`ears/classes`): speech, music, laughter, a door
-  or a knock, footsteps, from a small model on the lamp.
+- **what kind of sound it is** (`ears/classes`): the likeliest five of the 521
+  kinds a small model on the lamp knows, by name ("Dog", "Alarm clock"), each
+  with how sure it is. It puts no bar on them: who reads them decides. Beside
+  them the scores of speech, music, laughter, a door and footsteps, always.
 
 It listens only while the voice's lease on `voice/privacy` says yes. It names
 sounds only with a person's yes to room sounds. It keeps no sound.
@@ -56,12 +58,10 @@ From the hardware: microphone 1.
 
 ## Rules to go
 
-The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 51 fixed rules here and marked 8 to go. The ones people notice most:
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 51 fixed rules here and marked 8 to go. One is gone since: a quiet moment was never put to the model and told as five zeros. The ones people notice most:
 
 | Rule | What replaces it |
 |---|---|
-| Of 521 kinds of sound, five are passed on: speech, music, laughter, footsteps, a door (`SPEECH`, `MUSIC`, `LAUGHTER`, `FOOTSTEPS`, `DOOR_GROUP`) | The top few by name, and the stream decides what matters |
-| A quiet moment is published as five scores of exactly 0 (`NEAR_FLOOR_DB`) | It says "not scored" |
 | After a sudden sound, none for 1 s (`rest_ms`) | Nothing: `pai-world` already merges them |
 
 ## Run it alone

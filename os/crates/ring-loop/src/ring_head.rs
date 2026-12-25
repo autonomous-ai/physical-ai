@@ -16,7 +16,7 @@
 //! slow bus never stands between the loop and its Stop, Authority and
 //! expiry (#849 review). The loop only reads what the thread last found.
 use pai_bus::{Bus, Message};
-use pai_msgs::{TOUCH_STATE_TTL_US, TouchSource, TouchState};
+use pai_msgs::{HeadPet, TOUCH_STATE_TTL_US, TouchSource, TouchState};
 use std::{
     io,
     path::Path,
@@ -59,18 +59,32 @@ impl RingHead {
     /// the shutdown's warning while it is held (#3697, [`crate::ring_worker`]).
     pub fn on_source(root: &Path, source: TouchSource) -> io::Result<Self> {
         let bus = Bus::new(root)?;
+        // A pet is said as it goes, not kept: heard from the start. Only the head is petted.
+        let mut pets = match source {
+            TouchSource::Head => {
+                Some(bus.subscribe_typed(HeadPet::TOPIC, "ring_head", HeadPet::TYPE)?)
+            }
+            _ => None,
+        };
         let found = Arc::new(Found::default());
         let reading = Arc::clone(&found);
         thread::Builder::new()
             .name("voice-ring-head".into())
             .spawn(move || {
+                let mut petted = None;
                 while !reading.stop.load(Ordering::Acquire) {
+                    while let Some(Ok(Some(message))) =
+                        pets.as_mut().map(|pets| pets.recv(Duration::ZERO))
+                    {
+                        petted = pet_of(&message);
+                    }
                     // A bus that cannot be read is no hand.
                     let held = bus
                         .latest(TouchState::TOPIC)
                         .ok()
                         .flatten()
-                        .and_then(|message| held_of(&message, source));
+                        .and_then(|message| held_of(&message, source))
+                        .or(petted);
                     if let Ok(mut slot) = reading.held.lock() {
                         *slot = held;
                     }
@@ -81,7 +95,8 @@ impl RingHead {
     }
 
     /// Call from the ring's loop with its clock: how long a hand has been
-    /// on the head, as Controls counts it, or `None`. It reads no bus and
+    /// on the head, as Controls counts it towards sleep (0 for one that pets
+    /// it), or `None`. It reads no bus and
     /// never waits. A hand whose state has outlived Controls' 300 ms is no
     /// hand, whatever the head's thread last found (#849 review).
     pub fn tick(&mut self, now_us: u64) -> Option<u64> {
@@ -140,6 +155,18 @@ pub fn arguments(on: bool) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// A pet that goes on (`controls/pet`), and until when its word holds. Controls gives a pet no time, for it never
+/// leads to sleep; the hand is there all the same, so its time towards sleep is none: 0.
+pub fn pet_of(message: &Message) -> Option<(u64, u64)> {
+    if message.expired || message.header.source != "controls" {
+        return None;
+    }
+    let pet = message.parse::<HeadPet>().ok()?;
+    let lasts_us = HeadPet::declaration().lifespan_ms? * 1_000;
+    (pet.check().is_ok() && pet.enabled && !pet.ended)
+        .then(|| (0, pet.stamp.at_us.saturating_add(lasts_us)))
 }
 
 /// Take a leading `--head-touch` off the ring worker's flags.
@@ -234,6 +261,51 @@ mod tests {
         other.publish_json(2, &state).unwrap();
         soon(None, || head.tick(pai_ipc::monotonic_us()));
         drop((said, other));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A stroked head has a hand on it for as long as the pet goes on, with no time towards sleep.
+    #[test]
+    fn a_pet_is_a_hand_that_never_counts_towards_sleep() {
+        let root = std::path::PathBuf::from(format!("/tmp/lrp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut head = RingHead::on(&root).unwrap();
+        let mut button = RingHead::on_source(&root, TouchSource::Primary).unwrap();
+        let mut said = bus
+            .publisher_declared(HeadPet::TOPIC, &HeadPet::declaration(), "controls")
+            .unwrap();
+        let mut say = |sequence: u64, ended: bool| {
+            let now_us = pai_ipc::monotonic_us();
+            let pet = HeadPet {
+                stamp: pai_msgs::ClockStamp {
+                    clock_id: "boot".into(),
+                    at_us: now_us,
+                    sequence,
+                },
+                session_id: "controls".into(),
+                reader_session_id: "reader".into(),
+                enabled: true,
+                contact_id: 1,
+                began_us: now_us - 1_200_000,
+                petted_us: now_us,
+                observed_us: now_us,
+                swaps: 3,
+                swaps_per_second: 2.5,
+                resting: ended,
+                ended,
+            };
+            pet.check().unwrap();
+            said.publish_json(now_us, &pet).unwrap();
+            now_us
+        };
+        let at = say(1, false);
+        soon(Some(0), || head.tick(at));
+        assert_eq!(button.tick(at), None);
+        // Its word runs out with a Controls that stopped, and its end is said.
+        assert_eq!(head.tick(at + 500_000), None);
+        let at = say(2, true);
+        soon(None, || head.tick(at));
         std::fs::remove_dir_all(root).unwrap();
     }
 

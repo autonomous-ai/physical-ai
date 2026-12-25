@@ -139,7 +139,7 @@ class topics:
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
-    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st…"""
+    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles…"""
     ears_level = Topic("ears/level")
     """The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it"""
     ears_sudden = Topic("ears/sudden")
@@ -230,6 +230,8 @@ class topics:
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_audio = Topic("mic2/audio")
     """A block's header: sample rate, channels, sample format, the block's count."""
+    mic2_over_voice = Topic("mic2/over_voice")
+    """Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
     """Legacy audio topic."""
     mind_decision = Topic("mind/decision")
@@ -333,6 +335,10 @@ class topics:
     """Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file."""
     speaker_audio = Topic("speaker/audio")
     """A computer's sound for the lamp's speaker (`speaker.stream`, control.md 'The speaker'): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms."""
+    speaker_play = Topic("speaker/play")
+    """The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`."""
+    speaker_played = Topic("speaker/played")
+    """What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or…"""
     speaker_state = Topic("speaker/state")
     """The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran…"""
     speaker_volume = Topic("speaker/volume")

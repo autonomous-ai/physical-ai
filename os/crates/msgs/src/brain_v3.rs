@@ -1556,7 +1556,7 @@ pub enum MindCause {
 
 /// One act the mind asked for: the actor, the verb, and a closed setting:
 /// one short code, as every act's is. A tasks act (`prepare`, `run`,
-/// `stop`, `cancel`) says `accepted` or its refusal's code, and never its target
+/// `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code, and never its target
 /// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
@@ -1568,7 +1568,7 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 4] = ["prepare", "run", "stop", "cancel"];
+    pub const TASK_VERBS: [&str; 5] = ["prepare", "run", "stop", "cancel", "sign_in"];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;
@@ -1608,6 +1608,10 @@ pub struct MindDecision {
     /// Why it stayed quiet, as a short code: never with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+    /// Its own words may be in no record, and why: it was given a sign-in's code or account to say
+    /// (contract 0.235). Told before those words are heard, for who keeps what the lamp says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
 }
 
 impl MindDecision {

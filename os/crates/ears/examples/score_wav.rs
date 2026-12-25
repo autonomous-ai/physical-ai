@@ -54,7 +54,6 @@ fn main() -> Result<(), String> {
                 capture_epoch: 1,
                 fence: 1,
                 own: false,
-                quiet: false,
             };
             let told = styles.told(&heard, &patch);
             if !told.is_empty() {

@@ -1,0 +1,388 @@
+//! Which sound is next, which has sounded, and how each ask ended. No device and no clock in here.
+use pai_audio::RENDER_RATE;
+use pai_msgs::{PlayedEnd, SpeakerPlay, SpeakerPlayed};
+use std::{collections::VecDeque, sync::Arc};
+
+/// How many asks that are over it remembers, to answer a `last` or `drop` told again and to know their late blocks.
+const REMEMBERED: usize = 64;
+/// The most sound of one ask in hand, 10 s: a writer that never stops can't fill the memory. A block beyond it is lost
+/// like one lost on the way, and counted.
+const MOST_IN_HAND: usize = RENDER_RATE as usize * 10;
+/// A stretch on `speaker/played`, 20 ms.
+const STRETCH: usize = RENDER_RATE as usize / 50;
+
+/// An ask whose sound is still to come or to play.
+struct Ask {
+    of: Arc<str>,
+    /// Its samples before this one are played, or lost.
+    next: u64,
+    /// How many it has in all, once `last` said so.
+    total: Option<u64>,
+    /// Whether a sample of it was lost.
+    gap: bool,
+    /// In order, with the place of each block's first sample.
+    blocks: VecDeque<(u64, Vec<i16>)>,
+    in_hand: usize,
+}
+
+/// What a block for the card is made of, in order.
+enum Part {
+    Silence(usize),
+    Sound {
+        of: Arc<str>,
+        from: u64,
+        /// When its first sample sounds.
+        start_us: u64,
+        samples: Vec<i16>,
+    },
+    /// The ask's last sample is before this; none for every ask's.
+    Over(Option<Arc<str>>, PlayedEnd),
+}
+
+/// Sound that has been heard and not been told yet.
+struct Stretch {
+    of: Arc<str>,
+    from: u64,
+    start_us: u64,
+    samples: Vec<i16>,
+}
+
+fn us(frames: usize) -> u64 {
+    frames as u64 * 1_000_000 / u64::from(RENDER_RATE)
+}
+
+impl Stretch {
+    fn to(&self) -> u64 {
+        self.from + self.samples.len() as u64
+    }
+
+    fn told(self) -> SpeakerPlayed {
+        SpeakerPlayed {
+            from: self.from,
+            to: self.to(),
+            start_us: self.start_us,
+            end_us: self.start_us + us(self.samples.len()),
+            level: f32::from(pai_ring_loop::ring_face::level_of(&self.samples)) / 255.0,
+            ended: None,
+            of: Some(self.of.to_string()),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Player {
+    asks: VecDeque<Ask>,
+    over: VecDeque<(Arc<str>, PlayedEnd)>,
+    /// Made and not yet given to the card.
+    made: VecDeque<Part>,
+    /// Given to the card and not yet heard.
+    given: VecDeque<Part>,
+    heard: Option<Stretch>,
+    /// Samples lost on the way, or not taken.
+    pub lost: u64,
+}
+
+impl Player {
+    fn ends(&mut self, of: Arc<str>, how: PlayedEnd) {
+        self.made.push_back(Part::Over(Some(Arc::clone(&of)), how));
+        if self.over.len() == REMEMBERED {
+            self.over.pop_front();
+        }
+        self.over.push_back((of, how));
+    }
+
+    /// One message of `speaker/play`.
+    pub fn take(&mut self, play: SpeakerPlay, samples: Vec<i16>) {
+        let Some(of) = play.of else {
+            for ask in std::mem::take(&mut self.asks) {
+                self.ends(ask.of, PlayedEnd::Dropped);
+            }
+            self.made.push_back(Part::Over(None, PlayedEnd::Dropped));
+            return;
+        };
+        if let Some((of, how)) = self.over.iter().find(|(over, _)| **over == *of) {
+            // Late sound of an ask that is over is nobody's; who asks again how it ended is told again.
+            if play.last || play.drop {
+                self.made.push_back(Part::Over(Some(Arc::clone(of)), *how));
+            }
+            return;
+        }
+        let known = self.asks.iter().position(|ask| *ask.of == *of);
+        if play.drop {
+            let how = if known.is_some() {
+                PlayedEnd::Dropped
+            } else {
+                PlayedEnd::Failed
+            };
+            if let Some(ask) = known {
+                self.asks.remove(ask);
+            }
+            return self.ends(of.into(), how);
+        }
+        let at = match known {
+            Some(at) => at,
+            None if play.from == 0 => {
+                self.asks.push_back(Ask {
+                    of: of.into(),
+                    next: 0,
+                    total: None,
+                    gap: false,
+                    blocks: VecDeque::new(),
+                    in_hand: 0,
+                });
+                self.asks.len() - 1
+            }
+            // Its beginning never came here.
+            None => return self.ends(of.into(), PlayedEnd::Failed),
+        };
+        let ask = &mut self.asks[at];
+        if play.last {
+            ask.total = Some(play.from + samples.len() as u64);
+        }
+        if ask.in_hand + samples.len() > MOST_IN_HAND {
+            return;
+        }
+        if !samples.is_empty() {
+            ask.in_hand += samples.len();
+            ask.blocks.push_back((play.from, samples));
+        }
+    }
+
+    /// The next block for the card: sound in hand, silence where there is none.
+    pub fn fill(&mut self, block: &mut [i16]) {
+        let mut at = 0;
+        while let Some(ask) = self.asks.front_mut() {
+            let room = block.len() - at;
+            while let Some((from, samples)) = ask.blocks.front_mut() {
+                // Told twice, or later than what has been played since.
+                let old = ask.next.saturating_sub(*from).min(samples.len() as u64) as usize;
+                samples.drain(..old);
+                ask.in_hand -= old;
+                *from += old as u64;
+                if !samples.is_empty() {
+                    break;
+                }
+                ask.blocks.pop_front();
+            }
+            // Where its next sound begins; with none in hand, where the ask ends. What is missing before that was lost.
+            let next = ask.blocks.front().map(|(from, _)| *from).or(ask.total);
+            let Some(next) = next else {
+                // Its sound comes too slowly: a pause.
+                break;
+            };
+            if ask.blocks.is_empty() && next <= ask.next {
+                let ask = self.asks.pop_front().expect("the first ask");
+                let how = if ask.gap {
+                    PlayedEnd::Failed
+                } else {
+                    PlayedEnd::Whole
+                };
+                self.ends(ask.of, how);
+                continue;
+            }
+            if room == 0 {
+                break;
+            }
+            if next > ask.next {
+                let gap = (next - ask.next).min(room as u64) as usize;
+                block[at..at + gap].fill(0);
+                ask.next += gap as u64;
+                ask.gap = true;
+                self.lost += gap as u64;
+                self.made.push_back(Part::Silence(gap));
+                at += gap;
+                continue;
+            }
+            let Some((from, samples)) = ask.blocks.front_mut() else {
+                break;
+            };
+            let frames = samples.len().min(room);
+            let sound: Vec<i16> = samples.drain(..frames).collect();
+            block[at..at + frames].copy_from_slice(&sound);
+            self.made.push_back(Part::Sound {
+                of: Arc::clone(&ask.of),
+                from: *from,
+                start_us: 0,
+                samples: sound,
+            });
+            *from += frames as u64;
+            ask.next = *from;
+            ask.in_hand -= frames;
+            at += frames;
+        }
+        if at < block.len() {
+            block[at..].fill(0);
+            self.made.push_back(Part::Silence(block.len() - at));
+        }
+    }
+
+    /// The card took the next `frames` of what [`Self::fill`] made; the first of them sounds at `start_us`.
+    pub fn given(&mut self, mut frames: usize, mut start_us: u64) {
+        while frames > 0 {
+            let Some(part) = self.made.pop_front() else {
+                return;
+            };
+            let taken = match part {
+                Part::Over(..) => {
+                    self.given.push_back(part);
+                    continue;
+                }
+                Part::Silence(all) => {
+                    let taken = all.min(frames);
+                    if taken < all {
+                        self.made.push_front(Part::Silence(all - taken));
+                    }
+                    self.given.push_back(Part::Silence(taken));
+                    taken
+                }
+                Part::Sound {
+                    of,
+                    from,
+                    mut samples,
+                    ..
+                } => {
+                    let taken = samples.len().min(frames);
+                    let rest = samples.split_off(taken);
+                    if !rest.is_empty() {
+                        self.made.push_front(Part::Sound {
+                            of: Arc::clone(&of),
+                            from: from + taken as u64,
+                            start_us: 0,
+                            samples: rest,
+                        });
+                    }
+                    self.given.push_back(Part::Sound {
+                        of,
+                        from,
+                        start_us,
+                        samples,
+                    });
+                    taken
+                }
+            };
+            frames -= taken;
+            start_us += us(taken);
+        }
+        // What ended with the last of them.
+        while matches!(self.made.front(), Some(Part::Over(..))) {
+            self.given.extend(self.made.pop_front());
+        }
+    }
+
+    /// The card still has `queued` samples to play: what has sounded since the last look, told in order.
+    pub fn sounded(&mut self, queued: usize, now_us: u64) -> Vec<SpeakerPlayed> {
+        let frames = |part: &Part| match part {
+            Part::Silence(frames) => *frames,
+            Part::Sound { samples, .. } => samples.len(),
+            Part::Over(..) => 0,
+        };
+        let mut ahead: usize = self.given.iter().map(frames).sum();
+        let mut told = Vec::new();
+        while let Some(part) = self.given.front() {
+            ahead -= frames(part);
+            if ahead < queued && frames(part) > 0 {
+                break;
+            }
+            match self.given.pop_front().expect("the first part") {
+                Part::Silence(_) => told.extend(self.heard.take().map(Stretch::told)),
+                Part::Over(of, how) => self.tell_over(of, how, now_us, &mut told),
+                Part::Sound {
+                    of,
+                    from,
+                    start_us,
+                    samples,
+                } => match &mut self.heard {
+                    Some(heard) if heard.of == of && heard.to() == from => {
+                        heard.samples.extend(samples);
+                    }
+                    heard => {
+                        told.extend(heard.take().map(Stretch::told));
+                        *heard = Some(Stretch {
+                            of,
+                            from,
+                            start_us,
+                            samples,
+                        });
+                    }
+                },
+            }
+            if self
+                .heard
+                .as_ref()
+                .is_some_and(|heard| heard.samples.len() >= STRETCH)
+            {
+                told.extend(self.heard.take().map(Stretch::told));
+            }
+        }
+        told
+    }
+
+    fn tell_over(
+        &mut self,
+        of: Option<Arc<str>>,
+        how: PlayedEnd,
+        now_us: u64,
+        told: &mut Vec<SpeakerPlayed>,
+    ) {
+        told.extend(self.heard.take().map(Stretch::told));
+        // On its last stretch, when that is told just now.
+        if let Some(last) = told.last_mut()
+            && last.ended.is_none()
+            && last.of.as_deref() == of.as_deref()
+        {
+            last.ended = Some(how);
+            return;
+        }
+        told.push(SpeakerPlayed {
+            of: of.map(|of| of.to_string()),
+            from: 0,
+            to: 0,
+            start_us: now_us,
+            end_us: now_us,
+            level: 0.0,
+            ended: Some(how),
+        });
+    }
+
+    /// The speaker is gone: what it hadn't played by then nobody hears, and each ask has failed.
+    pub fn fail(&mut self, now_us: u64) -> Vec<SpeakerPlayed> {
+        let mut told: Vec<_> = self.heard.take().map(Stretch::told).into_iter().collect();
+        let mut cut = Vec::new();
+        for part in self.given.drain(..).chain(self.made.drain(..)) {
+            match part {
+                Part::Sound { of, .. } if !cut.contains(&of) => cut.push(of),
+                Part::Over(of, how) => {
+                    let missed = of
+                        .as_ref()
+                        .is_some_and(|of| cut.contains(of) && how == PlayedEnd::Whole);
+                    let how = if missed { PlayedEnd::Failed } else { how };
+                    for (over, ended) in &mut self.over {
+                        if missed && of.as_ref() == Some(over) {
+                            *ended = how;
+                        }
+                    }
+                    told.push(SpeakerPlayed {
+                        of: of.map(|of| of.to_string()),
+                        from: 0,
+                        to: 0,
+                        start_us: now_us,
+                        end_us: now_us,
+                        level: 0.0,
+                        ended: Some(how),
+                    });
+                }
+                Part::Sound { .. } | Part::Silence(_) => {}
+            }
+        }
+        for ask in std::mem::take(&mut self.asks) {
+            self.ends(ask.of, PlayedEnd::Failed);
+        }
+        while let Some(Part::Over(of, how)) = self.made.pop_front() {
+            self.tell_over(of, how, now_us, &mut told);
+        }
+        told
+    }
+}
+
+#[cfg(test)]
+mod tests;
