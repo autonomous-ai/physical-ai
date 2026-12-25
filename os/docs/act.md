@@ -172,7 +172,9 @@ before that.
 - **One turn per device:** the head, the voice and the skills. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
-  a person asked for it.
+  a person asked for it, or it is the lamp's own remark or a move of the thinking's: these
+  wait behind that, each in one place, and a newer one takes the older's (`withdrawn`). The
+  thinking's move also waits while a skill that moves the head is under way, between two of its moves too.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
   volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
   (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
@@ -205,8 +207,8 @@ before that.
   goes as the person's; not called, or never judged, it is the lamp's own idea.
 - **While the body looks to someone who called** (`body/now`'s `reflex`), or a move
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
-  head isn't free: what a person asks waits for that to end, and the lamp's
-  own new idea is passed over as `busy`.
+  head isn't free: what a person asks waits for that to end, and a move of the
+  thinking's behind it.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
   an answer the stream asks for waits, and so does the lamp's own remark.
@@ -286,13 +288,13 @@ before that.
     reflex's (6) under way is cut: `body/move` has no cancel, so the look is
     asked at attention's claim (`conversation`), and the body's stronger claim
     ends the move playing and turns to the face. What waited behind that move
-    is passed over as `busy`.
+    in its step is passed over as `busy`.
   - A turn for a call that what plays already answers is `busy`: the call's line
     (`args.line`) is the one the act was asked in, or ended before it (0.205).
     Somebody who calls from out of view is found once their dance has begun, and
     the turn would cut it. A newer call takes the head.
-  - Through the turn, their moves are `busy`. It is a turn's length, not a
-    rate: the stream asks again in its next step if it still wants the move.
+  - Through the turn, a move of the thinking's waits, and any other own idea is
+    `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
 - **A move or a light marked in the lamp's words waits for its phrase** (the

@@ -380,9 +380,9 @@ pub fn feed(
         Input::Privacy => return slide(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
             world.eyes_boot(&message.header.boot);
-            world.faces(&v.faces, at);
-            world.signals.faces(&v, at);
-            if let Some(age_ms) = v.age_ms {
+            let age_ms = v.age_ms;
+            world.look(v, at);
+            if let Some(age_ms) = age_ms {
                 world.picture(at.saturating_sub(u64::from(age_ms) * 1_000));
             }
         }),

@@ -310,18 +310,16 @@ the coordinated opt-in across Controls, Voice and Ears.
 
 ## Optional microphone permission contract (#755)
 
-`privacy_topics()` declares three new topics, separate from the original
+`privacy_topics()` declares two new topics, separate from the original
 seventeen. Only Voice's selected privacy worker publishes `voice/privacy`;
-only the eyes publish `eyes/camera_closed`; only Voice's service run as root
-writes `voice/camera_permit`, and the eyes take it from nobody else
+only Voice's service run as root writes `voice/camera_permit`, and the eyes take it from nobody else
 (`CameraPermit::WRITERS`, checked by the kernel's naming of each sender:
 [bus.md](bus.md), "Writers checked").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `MicrophonePrivacy` | `voice/privacy` | latest | 10 / 50 ms | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| `CameraClosed` | `eyes/camera_closed` | latest | on ask | The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a fault; said only once the camera is shut |
-| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no asks the eyes for a receipt (#1802). The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
+| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
 
 Version 1 of `pai_msgs/MicrophonePrivacy` carries a publication `ClockStamp`,
 16-character hexadecimal Bus `session_id`, 32-character hexadecimal
@@ -902,9 +900,8 @@ and are re-exported at the crate root; `reports_topics()` and
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
 | `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
 
-Published by the voice's `reports_stop` (`reports/request`) and
-`pai-cloud` (`reports/state`), only with `PAI_REPORTS=on`; the voice's
-`reports_state` reads `reports/state`.
+Published by `pai-act` (`reports/request`) and
+`pai-cloud` (`reports/state`), the latter only with `PAI_REPORTS=on`.
 `pai-voice` starts without a `voice/turn_time` publisher. Tests create
 one with `TurnTimeOut::on`. The reader in `pai-cloud` is `cloud_turn_times`.
 Counting requires consent and is disabled in the shipped build (#6256 F8).
