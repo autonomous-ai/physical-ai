@@ -415,7 +415,7 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.run_script("on").returncode, 0)
         checked = self.run_script("check")
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertIn("PAI_SECOND_AGENT_URL=bus:mind/hear\n", checked.stdout)
+        self.assertIn("PAI_SECOND_AGENT_URL=bus:voice/say\n", checked.stdout)
         self.assertNotIn("http://127.0.0.1", checked.stdout)
         self.assertEqual(self.run_script("back").returncode, 0)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])

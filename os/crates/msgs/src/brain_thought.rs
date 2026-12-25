@@ -593,6 +593,8 @@ pub enum ActFrom {
     Skill,
     /// A person's stop, from the reflexes (`pai-gate`).
     Gate,
+    /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
+    Agent,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -636,6 +638,10 @@ pub struct ActRequest {
     /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_us: Option<u64>,
+    /// The work an agent's act is for: its number in `pai-tasks`. The door fills it in, never the
+    /// model. It says whose act it is and gives no right (contract 0.188).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<u64>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -695,6 +701,20 @@ impl ActRequest {
         }
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        let agent = self.from == ActFrom::Agent;
+        if agent != self.task.is_some_and(|task| task > 0) || agent != self.task.is_some() {
+            return invalid("an agent's act names its work, and no other act does".into());
+        }
+        if agent {
+            // Who asked for the work is known by the work: an agent doesn't say it.
+            if self.asked_by.is_some() || self.action.answers.is_some() || self.when.is_some() {
+                return invalid("an agent says nothing of who asked".into());
+            }
+            let kinds = [ActionKind::Body, ActionKind::Light, ActionKind::Withdraw];
+            if !kinds.contains(&self.action.kind) {
+                return invalid("an agent moves, lights, and takes its own acts back".into());
+            }
         }
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;

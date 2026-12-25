@@ -1,9 +1,10 @@
 //! `status`: what is set up on this robot, read when a person asks about it (contract 0.188): the
 //! computer work goes to, the health and crash reports, the settings. A read, as a search is: it
 //! changes nothing, so it is no act of the decision and has no outcome. Each part is told by the
-//! program that holds it, and one that is away is told as away: the model never guesses it.
+//! program that holds it, and one that doesn't answer is told as not known ([`told`]): the model
+//! never guesses it.
 //!
-//! - `reports`: `pai-cloud`'s kept `reports/state`.
+//! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
 //! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language (`setup/language`,
 //!   setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
 //!   looking (`consent/state`, `pai-voice`), each as what it allows.
@@ -18,7 +19,7 @@ use std::time::Duration;
 /// The function's name, as the model calls it.
 pub const NAME: &str = "status";
 /// What it can be asked about.
-pub const REPORTS: &str = "reports";
+pub const REPORTS: &str = "usage_reports";
 pub const SETTINGS: &str = "settings";
 pub const COMPUTER: &str = "computer";
 pub const OF: [&str; 3] = [COMPUTER, REPORTS, SETTINGS];
@@ -35,7 +36,7 @@ const OWN_TARGET: &str = "lamp";
 /// The first computer's alias, the one made from no name.
 const OFFICE: &str = "office";
 
-/// Why there is nothing to tell.
+/// Why there is nothing to tell, as the journal says it ([`told`] words it for the model).
 pub mod why {
     /// The call named none of [`super::OF`].
     pub const UNKNOWN: &str = "unknown_ask";
@@ -52,10 +53,10 @@ pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
         "description": "Read what is set up, when someone asks about it. \"computer\": whether \
-            Harness is signed in, and the computers work can go to. \"reports\": whether you send \
-            health and crash reports to Autonomous. \"settings\": your volume, your language, \
-            whether your camera is open, and whether you may notice what people do and read their \
-            faces.",
+            Harness is signed in, the computers and agents work can go to, and which are on. \
+            \"usage_reports\": whether you send health and crash reports to Autonomous. \
+            \"settings\": your volume, your language, whether your camera is open, and whether \
+            you may notice what people do and read their faces.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string", "enum": OF}},
             "required": ["of"]},
     }})
@@ -64,6 +65,21 @@ pub fn tool() -> Value {
 /// Told in place of an answer.
 pub fn none(why: &str) -> Value {
     json!({"ok": false, "why": why})
+}
+
+/// What the model is told in place of a part nobody answered for. It read the code `away` as
+/// itself being away, or as something not allowed, and said so.
+const NOT_KNOWN: &str = "not known just now: the part of you that knows doesn't answer";
+
+/// `answer` as the model is told it: no answer in words, whichever way it failed to come.
+pub fn told(mut answer: Value) -> Value {
+    if matches!(
+        answer["why"].as_str(),
+        Some(why::AWAY | why::LATE | why::FAILED)
+    ) {
+        answer["why"] = json!(NOT_KNOWN);
+    }
+    answer
 }
 
 /// Whether the reports are sent, and who stopped them and when.
@@ -90,7 +106,7 @@ pub fn reports(state: Option<&ReportsState>, now_s: u64) -> Value {
 }
 
 /// The settings as their programs say them; one that isn't said, or not as the contract has it, is
-/// named in `away`. `camera` is whether it is open now: the slide or a mute shuts it.
+/// named in `not_known_just_now`. `camera` is whether it is open now: the slide or a mute shuts it.
 pub fn settings(
     volume: Option<&SpeakerVolume>,
     language: Option<&SetupLanguage>,
@@ -116,7 +132,7 @@ pub fn settings(
         None => away.extend(["may_notice_what_people_do", "may_read_faces"]),
     }
     if !away.is_empty() {
-        told["away"] = json!(away);
+        told["not_known_just_now"] = json!(away);
     }
     told
 }
@@ -203,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn a_setting_nobody_says_is_told_as_away_and_the_rest_still_told() {
+    fn a_setting_nobody_says_is_told_as_not_known_and_the_rest_still_told() {
         let volume = SpeakerVolume {
             volume: 40,
             muted: false,
@@ -230,7 +246,7 @@ mod tests {
                 Some(&consents)
             ),
             json!({"ok": true, "language": "en", "camera": "shut",
-                "may_notice_what_people_do": false, "may_read_faces": true, "away": ["volume"]})
+                "may_notice_what_people_do": false, "may_read_faces": true, "not_known_just_now": ["volume"]})
         );
         // Not as the contract has it: not told.
         let odd = SpeakerVolume {
@@ -239,7 +255,7 @@ mod tests {
         };
         assert_eq!(
             settings(Some(&odd), None, true, None),
-            json!({"ok": true, "camera": "open", "away": ["volume", "language",
+            json!({"ok": true, "camera": "open", "not_known_just_now": ["volume", "language",
                 "may_notice_what_people_do", "may_read_faces"]})
         );
     }
@@ -269,6 +285,17 @@ mod tests {
         let told = told.to_string().to_lowercase();
         for name in ["sam", "macbook", "studio"] {
             assert!(!told.contains(name), "{name}");
+        }
+    }
+
+    /// The journal's codes never reach the model: it took `away` for itself.
+    #[test]
+    fn no_answer_is_told_in_words_and_every_other_answer_as_it_is() {
+        for why in [why::AWAY, why::LATE, why::FAILED] {
+            assert_eq!(told(none(why)), json!({"ok": false, "why": NOT_KNOWN}));
+        }
+        for answer in [none(why::UNKNOWN), json!({"ok": true, "sending": true})] {
+            assert_eq!(told(answer.clone()), answer);
         }
     }
 

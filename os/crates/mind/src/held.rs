@@ -3,7 +3,7 @@
 //!
 //! - The mind keeps the words of its last answer, while it says them and after ([`Held::telling`]).
 //! - `pai-call` judges the "wait" (`call/verdict`, `kind: "pause"`); the voice cuts the speech, and
-//!   tells how much was heard with the next line it hands over (`mind/hear`'s `cut`).
+//!   tells how much was heard with the next line it hands over ([`crate::Line::cut`]).
 //! - The "wait" itself never comes here, nor does a "stop": the voice hands over only a line
 //!   `pai-call` settled as called (contract 0.114).
 //! - The next line is given what was heard and what was not, once ([`Held::for_the_next`]), and the
@@ -14,9 +14,8 @@
 //!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
-use pai_msgs::{
-    CallKind, CallVerdict, CutHeard, GateSenses, GateStop, HearingLine, LineWas, OverWhat, StopBy,
-};
+use crate::{CutHeard, LineWas};
+use pai_msgs::{CallKind, CallVerdict, GateSenses, GateStop, HearingLine, OverWhat, StopBy};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
