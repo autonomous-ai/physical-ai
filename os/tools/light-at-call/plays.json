@@ -1,0 +1,3 @@
+{"build": "703a2d75f4ee414c8854ddd19bebbfafc51eebc3", "machines": [
+ {"name": "with", "build_run": 51866730912, "lamps": ["pilot"], "apart": 1},
+ {"name": "without", "build_run": 51863241892, "lamps": ["pilot"], "apart": 1}]}
