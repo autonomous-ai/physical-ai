@@ -10,6 +10,8 @@ Off the lamp, the bodies pretended; nothing here is the product's. The pages are
 | `hermes_side.py` | Hermes itself as the hands. By itself: from a run's start to its first act, warm, 20 runs in one kept session and 20 in fresh ones |
 | `sip.py` | sip-of-water on the thinking's route: 20 invented sittings, half of them to be left alone |
 | `three.py` | one ask of the robot, which way costs the least time: the talk's own tools, an agent with the SDK's tool server (tools searched for, told whole, or Builder #2's short list of twelve, `three/` through `twelve.py`), a page with its own script, a Python program the agent writes. Three asks: one act, six fixed moves, looking twice and telling. Model calls, tokens in, seconds to the first word, first act and the end |
+| `find.py` | the first skill moved over as a page, "look for things", with the twelve tools: the page opened by the agent, or sent along with the words. Model calls, tokens in, seconds to the first look and the end |
+| `halt.py` | a run stopped halfway through a dance: when it ends, what the body still does, when the next run can act (a made-up model) |
 | `task_start.py` | from a bus recording: how long `pai-tasks` takes from a start to its engine's first step |
 | `test_five.py` | their own tests: no route, no Hermes |
 
@@ -36,6 +38,7 @@ H/venv/bin/python hermes_side.py            # the talk's route. The number that 
 EAGER=1 H/venv/bin/python hermes_side.py    # the same, with the robot's tools told whole
 H/venv/bin/python five.py                   # the talk's route, at most 8 asks at once
 H/venv/bin/python three.py                  # the talk's route, six ways side by side, one ask each at once
+H/venv/bin/python find.py                   # the talk's route, two ways side by side, one ask each at once
 python3.12 sip.py                           # the thinking's route, at most 10 at once
 ```
 
@@ -76,3 +79,5 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
   of each time to the end. The agent has only what its way needs: no other skills in its index, no terminal beside the tools.
 - **Hermes drops a call that is the same as another in one answer** (`_deduplicate_tool_calls`, in 0.22.2, 0.23.4 and 1.1.1). Two `bob`s
   asked side by side are one. So the dance here has no move twice; one tool that takes the whole list doesn't lose any.
+- **Hermes makes one call at a time to each tool server, over all its runs** (`_rpc_lock`, in 0.22.2 and 1.1.1), and a stopped run's call goes on
+  in the server. So a stop has to reach the body itself, and a second run's act waits until the first one's call is over.

@@ -2,7 +2,7 @@
 import base64, json, os, subprocess, sys, unittest
 
 os.environ["DRY"] = "1"
-import five, sip, task_start, three
+import find, five, sip, task_start, three
 
 L, A, W, O, X = (lambda w: ("line", w)), (lambda w: ("act", w)), (lambda w: ("said", w)), (lambda w: ("open", w)), ("stop", "stop")
 log = lambda *rows: [{"at": float(i), "kind": k, "what": w, "by": ""} for i, (k, w) in enumerate(rows)]
@@ -150,6 +150,17 @@ class Three(unittest.TestCase):
 
     def test_the_moves_are_the_robots_own(self):
         self.assertLessEqual(set(three.DANCE), set(five.T["moves"]))
+
+
+class Find(unittest.TestCase):
+    def test_the_made_up_model_goes_by_what_the_person_said_and_what_it_saw(self):
+        page = {"role": "user", "content": "# Look for things\nsuch as keys\n" + "." * 200 + "I think my red pen is on the left somewhere, do you see it?"}
+        first = find.made_up([page], {})["tool_calls"][0]["function"]
+        self.assertEqual((first["name"], json.loads(first["arguments"])), ("mcp__robot__look", {"where": "left"}))
+        self.assertIn("plant", find.made_up([page, {"role": "tool", "content": '{"you_see": "a red pen lying by a plant"}'}], {})["content"])
+
+    def test_a_page_not_sent_is_opened(self):
+        self.assertEqual(find.made_up([{"role": "user", "content": "Where are my keys?"}], {})["tool_calls"][0]["function"]["name"], "skill_view")
 
 
 class Sip(unittest.TestCase):
