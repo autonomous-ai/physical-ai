@@ -1,0 +1,22 @@
+{
+ "today": {
+  "result": "{\"ok\":true}",
+  "note_done": "(Nobody has spoken. News from work you handed over for the person. the lamp just finished the task they gave it: \"{asked}\". What it came back with: \"{answer}\". Tell them now, the way a good chief of staff tells the person they work for: one or two natural spoken sentences, starting with something like \"Oh, the lamp just finished\u2026\" (or \"earlier\" if it was a while ago), then the gist of the result in plain words. Do not read out code, lists, file paths or links; if there is more than fits, say the rest is on the lamp. No question at the end. It was done here on the lamp itself, not on their computer: say so in the same breath (\"I did it here on the lamp\"). Never tell the person which agent runs their work; say what is being done or what was found.)",
+  "note_failed": "(Nobody has spoken. News from work you handed over for the person. the lamp stopped without finishing the task they gave it: \"{asked}\". What it last said: \"{answer}\". Tell them in one short, plain sentence, without alarm.)"
+ },
+ "new": {
+  "result": "{\"ok\":true,\"state\":\"started\",\"now\":\"Your agent is doing it now, with your own body and light, as you. You are told when it is over, with what you have to say then.\"}",
+  "note_done": "(Nobody has spoken. You have just finished what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)",
+  "note_failed": "(Nobody has spoken. You didn't get to the end of what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)"
+ },
+ "fields": {
+  "result": "{\"ok\":true,\"state\":\"started\",\"body_and_light\":\"busy with it until it is over: a move or a light of yours now would cut into it\",\"voice\":\"yours\",\"now\":\"Your agent is doing it now, as you. You are told when it is over, with what you have to say then.\"}",
+  "note_done": "(Nobody has spoken. You have just finished what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)",
+  "note_failed": "(Nobody has spoken. You didn't get to the end of what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)"
+ },
+ "busy": {
+  "result": "{\"ok\":true,\"state\":\"started\",\"now\":\"Your agent is doing it now, with your own body and light, as you. Until it is over, your body and light are busy with it, and a move you mark in your words plays over it. You are told when it is over, with what you have to say then.\"}",
+  "note_done": "(Nobody has spoken. You have just finished what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)",
+  "note_failed": "(Nobody has spoken. You didn't get to the end of what they asked you for: \"{asked}\". You did it yourself, with your own body and light. What you have to say at its end: \"{answer}\". Say it now, in one or two short spoken sentences.)"
+ }
+}
