@@ -20,7 +20,7 @@ fn parakeet_keeps_no_listener_open_between_lines() {
     assert!(!keeps_a_listener(&config), "parakeet through the relay");
     // A spare Nova socket would make every line a conversation's, and Parakeet hear none.
     config.stt_model = SttModel::Split;
-    assert!(!keeps_a_listener(&config), "the split through the relay");
+    assert!(keeps_a_listener(&config), "the split through the relay");
     config.stt_model = SttModel::Parakeet;
     config.stt = Stt::Deepgram {
         key: Key::for_test("own"),

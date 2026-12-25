@@ -302,13 +302,9 @@ impl Teller {
     /// Declared on `bus` as the voice's source. One that cannot be declared
     /// is said once, and the say action goes on without telling.
     pub(super) fn start(bus: &Bus) -> Self {
-        match bus.publisher_declared(
-            RobotOutcome::TOPIC,
-            &RobotOutcome::declaration(),
-            crate::bus_out::SOURCE,
-        ) {
-            Ok(mut publisher) => Self::with(move |outcome: &RobotOutcome| {
-                if publisher.publish_json(outcome.at_us, outcome).is_err() {
+        match pai_ipc::act_ends::ActEnds::on(bus, crate::bus_out::SOURCE) {
+            Ok(mut ends) => Self::with(move |outcome: &RobotOutcome| {
+                if ends.tell(outcome.at_us, outcome).is_err() {
                     eprintln!("pai-voice: a say's robot/outcome was not published");
                 }
             }),

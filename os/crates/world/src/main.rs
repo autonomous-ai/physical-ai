@@ -5,7 +5,7 @@
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
-use pai_world::contract::{RobotOutcome, WorldEvent};
+use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::read::{Counts, Input, look_on, unix_ms};
 use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
@@ -120,8 +120,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         .collect::<std::io::Result<Vec<_>>>()?;
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
-    let mut outcomes =
-        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), OUTCOMES)?;
+    let mut outcomes = pai_ipc::act_ends::ActEnds::on(&bus, OUTCOMES)?;
     // What the person at the desk is doing, for pai-mind alone (contract
     // 0.5): it stays on the lamp and no skill reads it.
     let mut doing_out =
@@ -136,15 +135,10 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // the desk's own (the acceptance check's one clock). On a lamp, the
     // headers stay as they are.
     if on_desk {
-        for publisher in [
-            &mut out,
-            &mut outcomes,
-            &mut doing_out,
-            &mut events,
-            &mut diagnostics,
-        ] {
+        for publisher in [&mut out, &mut doing_out, &mut events, &mut diagnostics] {
             publisher.stamp_monotonic_clock();
         }
+        outcomes.stamp_monotonic_clock();
     }
     let mut world = World::new();
     // What happened is told from this start on: a forget may have come since an earlier one. Its
@@ -178,7 +172,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
         for outcome in world.take_outcomes() {
-            let _ = outcomes.publish_json(now, &outcome);
+            let _ = outcomes.tell(now, &outcome);
         }
         let view = world.view(now, quiet);
         if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
