@@ -104,6 +104,7 @@ SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.jso
 # With `--kit`: the talk is offered the skills `pai-skills` lists, and the virtual lamp runs it for the kit alone.
 THOUGHT_SKILL = ("--kit", "--brain", "--tasks", "--tasks-for", "60", "--thought-script", os.path.join(SCENE_FILES, "thought-skill.thought.json"))
 THOUGHT_SKILL_ASKED = (*THOUGHT_SKILL, "--mind-script", os.path.join(SCENE_FILES, "thought-skill-asked.model.json"))
+THOUGHT_SKILL_TWICE = (*THOUGHT_SKILL[:-1], os.path.join(SCENE_FILES, "thought-skill-twice.thought.json"))
 ANSWER_NOISE = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "answer-noise.model.json"))
 ACT_TWO_MARKS = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-two-marks.model.json"))
 ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod-called.model.json"),
@@ -328,6 +329,7 @@ SCENES = {
     "thought-feelings": dict(file="thought-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELINGS)),
     "thought-skill": dict(file="thought-skill.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL),
     "thought-skill-asked": dict(file="thought-skill-asked.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL_ASKED),
+    "thought-skill-twice": dict(file="thought-skill-twice.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL_TWICE),
     "thought-feeling-acts": dict(file="thought-feeling-acts.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELING_ACTS)),
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),

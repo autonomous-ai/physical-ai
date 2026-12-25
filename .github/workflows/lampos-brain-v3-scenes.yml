@@ -372,6 +372,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill-asked --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "that skill asked for again in the same words while it is under way: one work"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill-twice --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "short noises right after a question: the answer comes whole and at once, with its nod"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py answer-noise --root "$HOME/.lampsim" --no-build
