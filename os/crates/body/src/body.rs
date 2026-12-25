@@ -11490,8 +11490,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if (!kept || leaving.is_some()) && was > 0.0 {
                 // To another height: what it sat and breathed under the last one goes with the way there.
                 let left = (way(lift) / was).min(1.0);
-                breath.along(left);
-                rest.along(left);
+                breath.along(left, step);
+                rest.along(left, step);
             } else if !kept || leaving.is_some() {
                 breath.step(
                     look.map(|asked| asked.look),

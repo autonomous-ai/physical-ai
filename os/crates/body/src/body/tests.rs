@@ -5224,8 +5224,9 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
     };
     let quiet = move |_| (Mood::Resting, calm(), false);
     let plain = |_| (Mood::Resting, None, false);
-    // The first is under the lowest it sits, the second above it.
-    for lower in [0.3, 0.9] {
+    // The first is under the lowest it sits, the others above it. Up, it goes hardly
+    // quicker than out of its posture and its breath by itself, however short the way is.
+    for lower in [0.3, 0.9, 0.95, 0.99] {
         let height = move |at: Duration| Some(if at.as_secs() < 30 { 1.0 } else { lower });
         let (report, seen, sits) = shifting_run(quiet, 45, true, height, None);
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
@@ -5249,6 +5250,29 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
             let within = (least - 1..=most + 1).contains(shoulder);
             assert!(within, "from {from} to {to} by {shoulder}: {went:?}");
         }
+        let quickest = |went: &[u16]| {
+            went.windows(2)
+                .map(|two| two[1].saturating_sub(two[0]))
+                .max()
+        };
+        let own = {
+            let (_, taken_out, _) = shifting_run(
+                move |at: Duration| match at.as_secs() {
+                    0..30 => (Mood::Resting, calm(), false),
+                    _ => (Mood::Resting, None, false),
+                },
+                45,
+                true,
+                |_| None,
+                None,
+            );
+            quickest(&after(&taken_out))
+        };
+        assert!(
+            quickest(&went) <= own.map(|own| own + own / 2),
+            "to {lower} it comes up by {:?} a step, by itself {own:?}",
+            quickest(&went)
+        );
         let there = |went: &[u16]| went.iter().position(|at| at.abs_diff(to) <= 2).unwrap();
         let sooner = there(&went) <= there(&tall);
         assert!(

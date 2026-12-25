@@ -61,6 +61,64 @@ pub fn look(felt: Option<Dials>) -> Look {
     }
 }
 
+/// How far the breath, or a posture (`crate::rest`), has come in: 0 to 1, before easing.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Come {
+    by: f32,
+    /// As another height is gone to ([`Self::along`]): how much of it is left by the way there, eased.
+    way: Option<f32>,
+}
+
+impl Come {
+    #[cfg(test)]
+    pub(crate) const WHOLE: Self = Self { by: 1.0, way: None };
+
+    fn eased(by: f32) -> f32 {
+        by * by * (3.0 - 2.0 * by)
+    }
+
+    /// The other way round: how far in it is at `share`.
+    fn uneased(share: f32) -> f32 {
+        0.5 - ((1.0 - 2.0 * share).clamp(-1.0, 1.0).asin() / 3.0).sin()
+    }
+
+    /// How far in it is now, by its own time or by the way, whichever leaves more.
+    fn at(&self) -> f32 {
+        self.way
+            .map_or(self.by, |left| self.by.max(Self::uneased(left)))
+    }
+
+    /// How much of it is there `seconds` after something takes it out.
+    pub(crate) fn share_after(&self, seconds: f32) -> f32 {
+        Self::eased((self.at() - seconds / EASE_SECONDS).max(0.0))
+    }
+
+    /// In (`by` over 0) or out, from where it is.
+    pub(crate) fn step(&mut self, by: f32) {
+        *self = Self {
+            by: (self.at() + by).clamp(0.0, 1.0),
+            way: None,
+        };
+    }
+
+    /// It goes to another height, or folds: `left` of the way that was there a step before is there
+    /// now, and so much of it is left too, so that the arm goes straight to where it is asked to be.
+    /// By its own time alone it was gone before the height had begun to come down, and a lamp asked
+    /// lower first rose. Never quicker than that time, for a way that is short.
+    pub(crate) fn along(&mut self, left: f32, step: f32) {
+        self.way = Some(self.way.unwrap_or(Self::eased(self.by)) * left);
+        self.by = (self.by - step / EASE_SECONDS).max(0.0);
+    }
+
+    pub(crate) fn is_out(&self) -> bool {
+        self.by == 0.0 && self.way.is_none_or(|left| left <= 0.0)
+    }
+
+    pub(crate) fn is_in(&self) -> bool {
+        self.by == 1.0 && self.way.is_none()
+    }
+}
+
 /// What the body is asked of the breath this step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Asked {
@@ -76,22 +134,18 @@ pub struct Asked {
 /// The breath as it goes.
 #[derive(Clone, Copy, Debug)]
 pub struct Breath {
-    /// How far it has come in, 0 to 1, before easing.
-    come: f32,
+    come: Come,
     /// Where in a breath it is, 0 to 1: 0 is the top.
     phase: f32,
     look: Look,
-    /// How much of it is left as another height is gone to ([`Self::along`]): 1 while none is.
-    left: f32,
 }
 
 impl Default for Breath {
     fn default() -> Self {
         Self {
-            come: 0.0,
+            come: Come::default(),
             phase: 0.0,
             look: CALM,
-            left: 1.0,
         }
     }
 }
@@ -103,24 +157,21 @@ impl Breath {
     pub fn step(&mut self, look: Option<Look>, sways: bool, step: f32) {
         let by = step / EASE_SECONDS;
         let Some(look) = look else {
-            self.come = (self.come - by).max(0.0);
-            if self.come == 0.0 {
-                self.left = 1.0;
-            }
+            self.come.step(-by);
             return;
         };
-        if self.come == 0.0 && !sways && look == CALM {
+        if self.come.is_out() && !sways && look == CALM {
             // A talk that began without it goes on so, until something is
             // felt: a calm lamp does not move because someone talks.
             return;
         }
-        if self.come == 0.0 {
+        if self.come.is_out() {
             *self = Self {
                 look,
                 ..Self::default()
             };
         }
-        self.come = (self.come + by).min(1.0);
+        self.come.step(by);
         let turn = (step / TURN_SECONDS).min(1.0);
         self.look.under += (look.under - self.look.under) * turn;
         self.look.seconds += (look.seconds - self.look.seconds) * turn;
@@ -129,12 +180,9 @@ impl Breath {
         }
     }
 
-    /// It goes to another height, or folds: as `crate::rest::Rest::along`.
-    pub fn along(&mut self, left: f32) {
-        self.left *= left;
-        if self.left <= 0.0 {
-            *self = Self::default();
-        }
+    /// It goes to another height, or folds, `left` as [`Come::along`] has it.
+    pub fn along(&mut self, left: f32, step: f32) {
+        self.come.along(left, step);
     }
 
     /// How far under its asked height the arm is now, as a share of its way
@@ -145,10 +193,8 @@ impl Breath {
 
     /// The same `seconds` after something other than the breath has the arm.
     pub fn under_after(&self, seconds: f32) -> f32 {
-        let come = (self.come - seconds / EASE_SECONDS).max(0.0);
-        let eased = come * come * (3.0 - 2.0 * come);
         let down = 0.5 - 0.5 * (std::f32::consts::TAU * self.phase).cos();
-        eased * self.left * (self.look.under + SWING * down)
+        self.come.share_after(seconds) * (self.look.under + SWING * down)
     }
 }
 
