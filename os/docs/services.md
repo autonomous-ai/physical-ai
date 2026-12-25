@@ -1673,7 +1673,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   and the model prepares it anew. That request's own send, after words such
   as "Sure, sending it now.", still goes. A line of no words (a noise), or
   one whose answer only declined so the words it cut short were answered in
-  its place (`PAI_CUT_ASK_ANSWERED`), is no such answer
+  its place, is no such answer
   (`services::answered_in_place`, `Pending.in_place`, as the lamp asking
   once more is not): on a tester's lamp on 11 Nov a 0-word noise cut the
   lamp's answer to the yes, was answered in its place, and the next yes

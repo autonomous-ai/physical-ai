@@ -414,9 +414,8 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Se cerró mi sesión. Configúrame de nuevo en la app, por favor.",
         ],
     ),
-    // Its down lines (always on) and a look that never began
-    // (`PAI_SECOND_LOOK`, on in the product): said in the owner's
-    // language too, never English to an owner who chose another (#4473).
+    // Its down lines (always on) and a look that never began:
+    // said in the owner's language too, never English to an owner who chose another (#4473).
     (
         crate::second_provider::DOWN_LINE,
         [

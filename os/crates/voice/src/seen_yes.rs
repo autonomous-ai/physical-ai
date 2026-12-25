@@ -908,8 +908,7 @@ pub fn lamp_cut(request: u64) {
 }
 
 /// Request `to` answers in its place the words of request `from` it cut
-/// short (`second_provider`: a held line's, or one that only declined with
-/// `PAI_CUT_ASK_ANSWERED`), as `services::answered_in_place` keeps a
+/// short (`second_provider`: a held line's, or one that only declined), as `services::answered_in_place` keeps a
 /// write's read-back: an offer given in `from` goes with them, held to
 /// being played whole and uncut in `to`, and answered by the line after it
 /// (lamp-06c1, 17 Nov: a 0-word line cut the offer before any word of it,
