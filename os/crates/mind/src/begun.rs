@@ -269,8 +269,10 @@ impl Mind {
         let last = self.held.decision();
         let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
         // Told of the words a person cut, to go on with them.
-        if (held.is_some()) && self.is_untold(&last) {
-            self.may_say_a_sign_in(answer);
+        if held.is_some()
+            && let Some(secret) = self.untold(&last)
+        {
+            self.may_say_a_sign_in(secret, answer);
         }
         let declined = self.tasks.is_some() && self.declined(line, answer);
         let which = self.asked_which(line);

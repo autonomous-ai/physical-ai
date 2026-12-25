@@ -4,7 +4,7 @@
 //! - [`SIGN_IN`] with nothing gives the code to say, or, once they approved it on their computer, the
 //!   account to ask them about. With `answer` it brings what they said to that question.
 //! - The code and the account are asked for only as they are about to be said, and no record keeps the
-//!   words of an answer that was given them ([`is_secret`]).
+//!   words of an answer that was given them ([`secret_of`]).
 use pai_msgs::{SignInStands, TaskSignIn};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -144,13 +144,40 @@ pub fn answered(said: &Result<Value, String>) -> Value {
     }
 }
 
-/// What stands for the lamp's own words with the code or the account in them wherever they are told
-/// again: whoever wants them asks [`SIGN_IN`], so only an answer that did may say them.
+/// What stands for the lamp's own words with the code or the account in them where which of the two
+/// isn't known (`mind/decision` has only that they are a sign-in's): whoever wants them asks
+/// [`SIGN_IN`], so only an answer that did may say them.
 pub const UNTOLD: &str = "(the code or the account sign_in_computer gave you)";
 
-/// Whether what `pai-tasks` answered has the code or the account in it, which no record may have.
-pub fn is_secret(said: &Result<Value, String>) -> bool {
-    (said.as_ref()).is_ok_and(|said| matches!(said["sign_in"].as_str(), Some("code" | "asking")))
+/// Which of the two an answer was given, and so what the lamp did with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Secret {
+    Code,
+    Account,
+}
+
+impl Secret {
+    /// What stands for those words where the talk is told what the lamp said: what it did, so that
+    /// a "yes" after it is known for an answer to that question.
+    pub fn told(self) -> &'static str {
+        match self {
+            Self::Code => {
+                "(you told them the code sign_in_computer gave you, and where to type it)"
+            }
+            Self::Account => {
+                "(you asked them whether to sign in as the account sign_in_computer gave you)"
+            }
+        }
+    }
+}
+
+/// Which of the two what `pai-tasks` answered has in it, which no record may have.
+pub fn secret_of(said: &Result<Value, String>) -> Option<Secret> {
+    match said.as_ref().ok()?["sign_in"].as_str()? {
+        "code" => Some(Secret::Code),
+        "asking" => Some(Secret::Account),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -214,7 +241,8 @@ mod tests {
         );
         let done = Ok(json!({"sign_in": "done", "result": "error", "code": "DENIED"}));
         assert_eq!(answered(&done)["why"], "it was not approved");
-        assert!(is_secret(&code) && is_secret(&asking));
-        assert!(!is_secret(&early) && !is_secret(&done));
+        assert_eq!(secret_of(&code), Some(Secret::Code));
+        assert_eq!(secret_of(&asking), Some(Secret::Account));
+        assert_eq!((secret_of(&early), secret_of(&done)), (None, None));
     }
 }

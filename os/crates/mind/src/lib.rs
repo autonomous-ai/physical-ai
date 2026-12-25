@@ -875,8 +875,8 @@ pub struct Mind {
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
-    /// lamp's only once it is over ([`Self::saying_note`]). True: told as [`sign_in::UNTOLD`].
-    saying: std::sync::Mutex<Option<(u64, String, bool)>>,
+    /// lamp's only once it is over ([`Self::saying_note`]). With a secret: told as [`sign_in::Secret::told`].
+    saying: std::sync::Mutex<Option<(u64, String, Option<sign_in::Secret>)>>,
     /// The last answer said by the mind's own asks, until the voice has told its line.
     just_said: std::sync::Mutex<Option<JustSaid>>,
     line_ended: tokio::sync::Notify,
@@ -886,8 +886,8 @@ pub struct Mind {
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
     /// The lines, decisions and asks whose words have a sign-in's code or account in them: told
-    /// again as [`sign_in::UNTOLD`].
-    untold: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// again as what the lamp did ([`sign_in::Secret::told`]).
+    untold: std::sync::Mutex<std::collections::VecDeque<(String, sign_in::Secret)>>,
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
@@ -900,7 +900,7 @@ pub struct Mind {
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
 pub const LINES_KEPT: usize = 16;
 
-/// How many ids of words told as [`sign_in::UNTOLD`] are kept: a sign-in's answers have two each,
+/// How many ids of words told as [`sign_in::Secret::told`] are kept: a sign-in's answers have two each,
 /// and the lines they stand for go after [`OWN_KEEPS`].
 const UNTOLD_KEPT: usize = 64;
 
@@ -1296,7 +1296,7 @@ impl Mind {
     /// answer is told of it.
     fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
         if decision.said
-            // A sign-in's are told to nobody again ([`sign_in::UNTOLD`]).
+            // A sign-in's are told to nobody again ([`sign_in::Secret::told`]).
             && let Some(why) = (telling.withheld())
                 .filter(|why| *why != Withheld::SignIn)
                 .or_else(|| self.withheld())
@@ -1313,26 +1313,26 @@ impl Mind {
         }
     }
 
-    /// The words said for these were given a sign-in's code or account: no line after them is told
-    /// those words.
-    fn keep_untold(&self, of: impl IntoIterator<Item = String>) {
+    /// The words said for these were given `secret`: no line after them is told those words.
+    fn keep_untold(&self, secret: sign_in::Secret, of: impl IntoIterator<Item = String>) {
         if let Ok(mut untold) = self.untold.lock() {
-            untold.extend(of);
+            untold.extend(of.into_iter().map(|id| (id, secret)));
             let over = untold.len().saturating_sub(UNTOLD_KEPT);
             untold.drain(..over);
         }
     }
 
-    /// Whether words said for one of these are among them.
-    fn is_untold<'a>(&self, of: impl IntoIterator<Item = &'a String>) -> bool {
-        let untold = self.untold.lock();
-        untold.is_ok_and(|untold| of.into_iter().any(|id| untold.contains(id)))
+    /// What the words said for one of these were given, the newest first; none when none was.
+    fn untold<'a>(&self, of: impl IntoIterator<Item = &'a String>) -> Option<sign_in::Secret> {
+        let untold = self.untold.lock().ok()?;
+        let given = |id: &String| untold.iter().rev().find(|(had, _)| had == id);
+        of.into_iter().find_map(given).map(|(_, secret)| *secret)
     }
 
     /// `answer` is given a sign-in's code or account to say.
-    fn may_say_a_sign_in(&self, answer: &mut Answer) {
+    fn may_say_a_sign_in(&self, secret: sign_in::Secret, answer: &mut Answer) {
         answer.telling.withhold(Withheld::SignIn);
-        self.keep_untold([answer.cause_id.clone(), answer.id.clone()]);
+        self.keep_untold(secret, [answer.cause_id.clone(), answer.id.clone()]);
     }
 
     /// Whether an answer now is told of words the record may not have, a care turn's: the talker is
@@ -1611,7 +1611,7 @@ impl Mind {
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
-            let untold = answer.telling.sign_in().is_some();
+            let untold = (answer.telling.sign_in()).and_then(|_| self.untold([&line.line]));
             // One said by the mind's own asks is over by now.
             *saying = (answer.said && !answer.forgot && !by_ask)
                 .then(|| (began_us, text.to_owned(), untold));
@@ -1744,8 +1744,8 @@ impl Mind {
         let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
-        if self.is_untold(&self.held.decision()) {
-            self.may_say_a_sign_in(answer);
+        if let Some(secret) = self.untold(&self.held.decision()) {
+            self.may_say_a_sign_in(secret, answer);
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
@@ -2507,8 +2507,8 @@ impl Mind {
                 true => Err("not_asking".to_owned()),
                 false => blocking(move || tasks.sign_in(&ask, what)).await,
             };
-            if sign_in::is_secret(&said) {
-                self.may_say_a_sign_in(answer);
+            if let Some(secret) = sign_in::secret_of(&said) {
+                self.may_say_a_sign_in(secret, answer);
                 // Told already, by words before the call ("One moment."): told again with the mark
                 // before the secret's own words go.
                 if answer.told_acts.is_some() {
@@ -2776,8 +2776,8 @@ impl Mind {
         let now_us = clock();
         self.withhold_while_told(&said, now_us);
         for line in &mut said {
-            if self.is_untold(&line.of) {
-                line.text = sign_in::UNTOLD.to_owned();
+            if let Some(secret) = self.untold(&line.of) {
+                line.text = secret.told().to_owned();
             }
         }
         if let Ok(mut saying) = self.saying.lock() {
@@ -2857,10 +2857,7 @@ impl Mind {
         let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
         let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
         let over = since > lasts || own.iter().any(|line| line.lamps() && line.ago < since);
-        let text = match untold {
-            true => sign_in::UNTOLD.to_owned(),
-            false => text,
-        };
+        let text = untold.map_or(text, |secret| secret.told().to_owned());
         (!over).then_some(text)
     }
 

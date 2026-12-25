@@ -5344,7 +5344,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
-        // The voice's line of the code, once it is over.
+        // The voice's line of the code, or of the question once that was asked, when it is over.
         fn own_lines(&self) -> Vec<Own> {
             let over = self.1.load(Ordering::SeqCst);
             over.then(|| Own {
@@ -5354,7 +5354,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 text: "Type 1 2 3 4, 5 6 7 8.".to_owned(),
                 cut: false,
                 as_is: false,
-                of: vec!["l-3".to_owned()],
+                of: vec!["l-4".to_owned(), "l-3".to_owned()],
                 misnamed: false,
             })
             .into_iter()
@@ -5408,7 +5408,9 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
         ("l-5", "Yes.", asking),
     ] {
         *senses.0.lock().unwrap() = open;
-        senses.1.store(id == "l-3b", Ordering::SeqCst);
+        senses
+            .1
+            .store(matches!(id, "l-3b" | "l-5"), Ordering::SeqCst);
         let cut = (id == "l-3c").then(|| crate::CutHeard {
             line: "l-3b".to_owned(),
             heard: 16,
@@ -5426,11 +5428,22 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
         assert_eq!(published.check(), Ok(()), "{id}");
         // While it is said, the lamp's own talk is told as much.
         let saying = mind.saying_note(&[]);
-        assert_eq!(
-            saying.contains(crate::sign_in::UNTOLD),
-            published.withheld.is_some(),
-            "{id}: {saying}"
-        );
+        let was = match id {
+            "l-3" | "l-3b" | "l-3c" => Some(crate::sign_in::Secret::Code),
+            "l-4" => Some(crate::sign_in::Secret::Account),
+            _ => None,
+        };
+        assert_eq!(was.is_some(), published.withheld.is_some(), "{id}");
+        for one in [
+            crate::sign_in::Secret::Code,
+            crate::sign_in::Secret::Account,
+        ] {
+            assert_eq!(
+                saying.contains(one.told()),
+                was == Some(one),
+                "{id}: {saying}"
+            );
+        }
         marked.push(published.withheld);
     }
     let secret = Some(Withheld::SignIn);
@@ -5477,7 +5490,14 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
             one.system
         );
     }
-    assert!(asked[6].system.contains(crate::sign_in::UNTOLD));
+    // Each as what the lamp did, so that their "Yes" is known for the answer to its question.
+    let (code, account) = (
+        crate::sign_in::Secret::Code.told(),
+        crate::sign_in::Secret::Account.told(),
+    );
+    assert!(asked[6].system.contains(code) && !asked[6].system.contains(account));
+    let to_their_yes = &asked[11].system;
+    assert!(to_their_yes.contains(account), "{to_their_yes}");
     let rows: Vec<_> = rows.try_iter().collect();
     let kept = json!(rows).to_string();
     assert!(kept.contains("How is the weather?"), "{kept}");
@@ -5592,7 +5612,9 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
         serde_json::from_value(json!({"id": "s-8-1", "what": "ask them again"})).unwrap();
     let after = mind.talk_by(mind.talk_of(&next), by(), |_| {}).await;
     assert!(after.said && after.withheld.is_none(), "{after:?}");
-    assert!(mind.is_untold([&decision.cause_id]) && mind.is_untold(&decision.says));
+    let account = Some(crate::sign_in::Secret::Account);
+    assert_eq!(mind.untold([&decision.cause_id]), account);
+    assert_eq!(mind.untold(&decision.says), account);
     let alone = with(None);
     let unsaid = alone.talk_by(alone.talk_of(&asked), by(), |_| {}).await;
     assert_eq!(unsaid.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
