@@ -268,32 +268,4 @@ impl Reply {
             }
         )
     }
-
-    /// News spoken in the confirmation is acknowledged only after the entire
-    /// handoff completes. A retired confirmation alone cannot acknowledge a
-    /// cancelled, gapped or expired recording. This does not widen Say or
-    /// reminder delivery, which still require the provider's own origin.
-    pub(super) fn requested_audio_heard_whole(
-        &self,
-        pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-    ) -> bool {
-        self.media.completed
-            && self.requested_audio_retired_whole()
-            && self.media.confirmation_retired_at_us.is_some()
-            && self.settled(pending)
-            && snapshot.owner().is_none()
-            && snapshot.boot() == self.owner.boot()
-            && Some(snapshot.generation()) == self.owner.generation().checked_add(1)
-            && snapshot.microphone_permission() == Permission::Allowed
-            && self.media.binding.as_ref().is_some_and(|binding| {
-                binding.request == self.owner.turn()
-                    && binding.provider_session == self.cloud.session
-                    && binding.privacy_generation == snapshot.microphone_generation()
-            })
-            && matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
-            && self.had_audio
-            && self.media.spoken_audio
-            && self.playback_gaps == 0
-    }
 }

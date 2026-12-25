@@ -483,6 +483,7 @@ impl Call {
             over: Vec::new(),
             stop_sound: false,
             ended_us,
+            again: None,
         });
     }
 
@@ -707,6 +708,7 @@ impl Call {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                again: None,
             });
         }
         for index in 0..self.lines.len() {
@@ -848,6 +850,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         over,
         stop_sound: settled && line.stop_at_us.is_some(),
         ended_us: line.ended_us.filter(|_| settled),
+        again: None,
     }
 }
 

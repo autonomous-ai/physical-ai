@@ -3516,8 +3516,11 @@ fn owner<C: Clock>(
                     );
                     // The voice told this task's news: kept for "tasks now",
                     // also when nothing is written (without `--close-told`).
-                    if let (Request::Told { id, .. }, Ok(_), Some(record)) =
-                        (&work.request, &answer, tasks_now.as_mut())
+                    if let (
+                        Request::Told { id, .. } | Request::WorkTold { id, .. },
+                        Ok(_),
+                        Some(record),
+                    ) = (&work.request, &answer, tasks_now.as_mut())
                     {
                         record.told(*id, unix_ms());
                     }

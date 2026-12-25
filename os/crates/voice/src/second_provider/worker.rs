@@ -2527,14 +2527,6 @@ pub(super) fn keep_heard(
     let Some((said, sent)) = engine.said_as_heard(*cut) else {
         return;
     };
-    // The engine's own played words never go round `leaving`: a sign-in's
-    // are its one line, and any other's are scrubbed (Jarvis's P2 2 on
-    // #2137).
-    let said = if crate::sign_in::marked(cut.request) {
-        crate::sign_in::SAID_LINE.to_owned()
-    } else {
-        crate::sign_in::scrub_piece(&said)
-    };
     thread.heard_only(cut.request, &said);
     eprintln!(
         "pai-voice second: request {}: {} of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked with only those as the lamp's",
@@ -2813,9 +2805,6 @@ fn written_here(command: &mut ProviderInput) {
         ..
     } = command
     {
-        // What became of an agent's task, its tag taken off
-        // before anything reads the note (#10672).
-        *text = crate::task_news::kept_here(*request, std::mem::take(text));
         // A skill with code of its own made from the app, said back
         // in this written request (#6307): its yes awaited from it
         // on, as a voice make's is, or, outside the private room
@@ -2831,25 +2820,6 @@ fn written_here(command: &mut ProviderInput) {
         // person's idle moment: acted on here (#6811).
         *text = crate::long_make::told_here(*request, std::mem::take(text));
     }
-}
-
-/// A sign-in's news marks its request, before anything of it is kept
-/// (#1676, `crate::sign_in::written`).
-fn sign_in_written(command: &ProviderInput) {
-    if let ProviderInput::Written { request, text, .. } = command {
-        crate::sign_in::written(*request, text);
-    }
-}
-
-/// The engine's next output, with a sign-in's code and account taken out
-/// of its words (#1676, `crate::sign_in::leaving`): before the thread keeps
-/// them, and before they are sent.
-fn next_output(engine: &mut Engine) -> Option<ProviderOutput> {
-    let mut event = engine.try_output();
-    if let Some(event) = event.as_mut() {
-        crate::sign_in::leaving(event);
-    }
-    event
 }
 
 pub(crate) async fn run(
@@ -2944,9 +2914,6 @@ pub(crate) async fn run(
             if gate.admits(monotonic_us(), &command)? {
                 let mut command = command;
                 written_here(&mut command);
-                // A written request is kept for the thread as the note it
-                // is, with the answer to it (`Thread::written`).
-                sign_in_written(&command);
                 // A skill run's write read back waits for its yes (#6432).
                 if let ProviderInput::Written { request, text, .. } = &command {
                     crate::run_write_yes::written(*request, text);
@@ -2995,7 +2962,7 @@ pub(crate) async fn run(
             pending = None;
         }
         if pending.is_none() {
-            pending = next_output(&mut engine);
+            pending = engine.try_output();
             if let Some(event) = &pending {
                 let lease = engine.memory_lease();
                 keep_scoped(
@@ -3880,7 +3847,6 @@ mod tests {
                 privacy_generation: before.microphone_generation(),
                 text: "(A skill says: the plants on the desk need water.)".into(),
                 quoted: false,
-                news: false,
                 moment: false,
             });
             engine.urgent.clear();
@@ -4271,8 +4237,8 @@ mod tests {
         let mut off = engine(false);
         let mut on = engine(true);
         let making = crate::make_skill_local::MakeUnderWay::begin(7_418_002);
-        assert!(next_output(&mut off).is_none());
-        match next_output(&mut on) {
+        assert!(off.try_output().is_none());
+        match on.try_output() {
             Some(ProviderOutput::MakesUnderWay { count, within_ms }) => {
                 // Other tests' makes may run beside this one.
                 assert!(count >= 1, "{count}");
@@ -4286,95 +4252,13 @@ mod tests {
         // Told once a change: nothing more until it changes again.
         assert!(
             !matches!(
-                next_output(&mut on),
+                on.try_output(),
                 Some(ProviderOutput::MakesUnderWay { count: 0, .. })
             ),
             "the make is still under way"
         );
         drop(making);
-        assert!(next_output(&mut off).is_none());
-    }
-
-    /// #10672, through the worker's intake: a tagged note of what became
-    /// of an agent's task reaches the engine untagged, as the note it was,
-    /// its tasks kept for its request, so its line is its asker's.
-    #[test]
-    fn an_agent_task_news_note_reaches_the_engine_untagged() {
-        crate::task_asked::keep_handed_by(
-            "s10672r",
-            8,
-            Some("p-owner"),
-            ("Claude Code: sum up my inbox", 77),
-        );
-        let mut command = ProviderInput::Written {
-            request: 10_672_201,
-            session: 1,
-            privacy_generation: 1,
-            text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
-            quoted: false,
-            news: true,
-            moment: false,
-        };
-        written_here(&mut command);
-        let ProviderInput::Written { text, .. } = &command else {
-            unreachable!()
-        };
-        assert_eq!(text, "(Nobody has spoken. News.)");
-        assert_eq!(
-            crate::task_news::asked_in(10_672_201, "p-owner"),
-            Some(vec![(
-                "Claude Code: sum up my inbox".to_owned(),
-                77,
-                "failed".to_owned(),
-                crate::task_news::Handle::default()
-            )])
-        );
-    }
-
-    /// #2137's redesign, step 5: the second worker's own path, not only
-    /// `sign_in`'s functions. A sign-in's news marks the request it is
-    /// written in, and the lamp's words of that request leave the engine as
-    /// one line however they were split; another request's are untouched.
-    #[test]
-    fn the_second_worker_sends_a_sign_ins_words_as_one_line() {
-        let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        crate::sign_in::forget();
-        let mut engine = Engine::new(Arc::new(Silent));
-        let written = |request: u64, text: String| ProviderInput::Written {
-            moment: false,
-            request,
-            session: 1,
-            privacy_generation: 1,
-            text,
-            quoted: false,
-            news: false,
-        };
-        sign_in_written(&written(3, "Claude Code just finished.".into()));
-        sign_in_written(&written(
-            4,
-            format!(
-                "{}Ask whether to sign in as someone at example dot com.",
-                crate::sign_in::NEWS_TAG
-            ),
-        ));
-        let words = |request: u64, text: &str| ProviderOutput::Transcript {
-            request: Some(request),
-            text: text.into(),
-            finished: false,
-        };
-        engine.queue_for_test(words(4, "Shall I sign in as someone at"));
-        engine.queue_for_test(words(4, " example dot com?"));
-        engine.queue_for_test(words(3, "It wrote the story."));
-        let said: Vec<String> = std::iter::from_fn(|| next_output(&mut engine))
-            .map(|event| match event {
-                ProviderOutput::Transcript { text, .. } => text,
-                other => panic!("{other:?}"),
-            })
-            .collect();
-        assert_eq!(said, [crate::sign_in::SAID_LINE, "", "It wrote the story."]);
-        crate::sign_in::forget();
+        assert!(off.try_output().is_none());
     }
 
     fn strings(flags: &[&str]) -> Vec<String> {
@@ -4425,7 +4309,6 @@ mod tests {
             privacy_generation: 1,
             text: "Hermes: the report is done.".to_owned(),
             quoted: true,
-            news: false,
         };
         let mut thread = crate::thread::Thread::new();
         keep_written(&mut thread, &quoted, true, None);
@@ -4450,7 +4333,6 @@ mod tests {
             privacy_generation: 1,
             text: "(Sip of water: suggest a glass of water.)".into(),
             quoted: false,
-            news: false,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -4496,7 +4378,6 @@ mod tests {
             privacy_generation: 1,
             text: text.to_owned(),
             quoted,
-            news: false,
         };
         let said = [
             (

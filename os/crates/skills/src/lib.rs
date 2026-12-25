@@ -206,7 +206,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// (contract 0.235) how far a person is with signing their computer in.
 /// `voice/care` (contract 0.186) is for the mind alone.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
-pub const NEVER_READ: [&str; 34] = [
+/// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
+pub const NEVER_READ: [&str; 35] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -233,6 +234,7 @@ pub const NEVER_READ: [&str; 34] = [
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
+    pai_msgs::HearingLine::BESIDE,
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
@@ -374,10 +376,6 @@ struct SkillFile {
     /// What the room's presence was over the last hours, for the model
     /// (#1685, "was anyone here while I was out?").
     history: Option<HistoryFile>,
-    /// What the voice says of the news a `say = { from = "tasks" }` asks
-    /// for, in the skill's own words (`[news.words]`, #940): the voice
-    /// reads them from the installed file; here they are checked.
-    news: Option<pai_voice::skill_words::Section<pai_voice::skill_words::NewsWords>>,
     /// The startle's move (#2822): Expression reads it from the installed
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
@@ -1244,8 +1242,7 @@ struct AskFile {
 struct StepFile {
     body: Option<BodyFile>,
     light: Option<LightStep>,
-    /// A note in words, or `{ from = "tasks" }` for words the
-    /// voice keeps itself (#939): read by hand ([`say_step`]), so that a
+    /// A note in words, or a table: read by hand ([`say_step`]), so that a
     /// wrong one is told in plain words.
     say: Option<toml::Value>,
     /// A file in `sounds/`, by its name without `.wav`.
@@ -1446,88 +1443,6 @@ pub fn ended_unsaid(outcome: &str) -> bool {
     outcome
         .split("; ")
         .any(|part| part == UNSAID || part.starts_with("say: unsaid ("))
-}
-
-/// The longest a news say (`say = { from = "tasks" }`) refused because the
-/// lamp is muted or listening is held, and asked again, before it is
-/// dropped (lamp-c0a4, 16 Nov 15:35: a task settled while the voice was
-/// restarting, its say service refused "the lamp is muted", and the news
-/// waited 12 minutes for the person's next line).
-pub const NEWS_HELD_MOST_MS: u64 = 5 * 60_000;
-/// How often held news is asked of the voice again ([`say_held`]).
-pub const NEWS_HELD_RETRY_MS: u64 = 2_000;
-/// The say outcomes, as pai-skills writes them, that hold news for later:
-/// the voice's own refusals while the microphones are closed (its privacy
-/// wait, a restart's included) or someone is heard (`pai_voice::say`),
-/// never one for any other reason.
-const NEWS_HELD_FOR: [&str; 2] = [
-    "say: refused (the lamp is muted)",
-    "say: refused (the lamp is listening)",
-];
-
-/// Asks `ask` (one say of the voice for `task`'s news, its outcome as
-/// pai-skills writes it) and, while the voice refuses it because the lamp
-/// is muted or listening, holds it and asks again each
-/// [`NEWS_HELD_RETRY_MS`], so the news is told once the lamp is free. The
-/// skill's runs queue behind this one, so held news is told in order.
-/// Told once: each ask is the voice's one piece of news, which it tells
-/// once whoever asks. With the lamp private (`private`, the privacy switch
-/// closed or the voice muted by the person) it is not held, and waits for
-/// the next reply as before. Bounded: past [`NEWS_HELD_MOST_MS`] from the
-/// first refusal it is dropped, and the outcome says so. `journal` is
-/// given one line when it is held and one when it is told, let go or
-/// dropped: the task's number, counts and codes, never the news's words.
-pub fn say_held(
-    task: Option<u64>,
-    mut ask: impl FnMut() -> String,
-    mut private: impl FnMut() -> Option<&'static str>,
-    mut now_ms: impl FnMut() -> u64,
-    mut wait: impl FnMut(std::time::Duration),
-    mut journal: impl FnMut(String),
-) -> String {
-    let mut outcome = ask();
-    if !NEWS_HELD_FOR.contains(&outcome.as_str()) || private().is_some() {
-        return outcome;
-    }
-    let task = task.map_or_else(|| "no task named".to_owned(), |task| format!("task {task}"));
-    let first_ms = now_ms();
-    let mut asks = 1_u64;
-    journal(format!(
-        "news held ({task}): {outcome}; asked again each {} s, at most {} s",
-        NEWS_HELD_RETRY_MS / 1_000,
-        NEWS_HELD_MOST_MS / 1_000
-    ));
-    loop {
-        let held_ms = now_ms().saturating_sub(first_ms);
-        if held_ms >= NEWS_HELD_MOST_MS {
-            let dropped = format!(
-                "dropped: held {} s ({asks} asks) for the lamp to be free, past its {} s bound",
-                held_ms / 1_000,
-                NEWS_HELD_MOST_MS / 1_000
-            );
-            journal(format!("news {dropped} ({task})"));
-            return format!("{outcome}; {dropped}");
-        }
-        wait(std::time::Duration::from_millis(
-            NEWS_HELD_RETRY_MS.min(NEWS_HELD_MOST_MS - held_ms),
-        ));
-        if let Some(why) = private() {
-            journal(format!(
-                "news let go after {} s held ({task}, {asks} asks): {why}, so it waits for the next reply",
-                now_ms().saturating_sub(first_ms) / 1_000
-            ));
-            return outcome;
-        }
-        outcome = ask();
-        asks += 1;
-        if !NEWS_HELD_FOR.contains(&outcome.as_str()) {
-            journal(format!(
-                "news asked again after {} s held ({task}, {asks} asks): {outcome}",
-                now_ms().saturating_sub(first_ms) / 1_000
-            ));
-            return outcome;
-        }
-    }
 }
 
 /// What a skill granted `prepare_unplug` says at each of the operation's
@@ -1800,8 +1715,8 @@ fn note_count(note: &str) -> Option<Count> {
         .then_some(count)
 }
 
-/// What a `say` asks of the voice: a note it phrases, its exact words, or
-/// what it keeps; or one of several lines of words, picked as it runs.
+/// What a `say` asks of the voice: a note it phrases or its exact words;
+/// or one of several lines of words, picked as it runs.
 fn say_step(say: toml::Value) -> Result<Step, String> {
     say_call(say).map(|(call, lines)| match lines {
         Some(lines) => Step::Lines(lines),
@@ -1811,21 +1726,11 @@ fn say_step(say: toml::Value) -> Result<Step, String> {
 
 /// A say's call, and with a list of lines, each line's.
 fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
-    const WHAT: &str = "say is a note in words, or { from = \"tasks\" }, \
+    const WHAT: &str = "say is a note in words, \
                         or { text = ... } or { note = ... } with an optional priority and expires";
     match say {
         toml::Value::String(note) if note.trim().is_empty() => Err(WHAT.into()),
         toml::Value::String(note) => Ok((Call::Say(note), None)),
-        toml::Value::Table(table) if table.contains_key("from") => {
-            if table.len() != 1 {
-                return Err(format!("{WHAT}: a say table has from and nothing else"));
-            }
-            match table["from"].as_str() {
-                Some("tasks") => Ok((Call::SayFrom(Source::Tasks, None), None)),
-                Some(other) => Err(format!("say.from is \"tasks\", not {other:?}")),
-                None => Err(format!("{WHAT}: from is a word")),
-            }
-        }
         toml::Value::Table(table) => {
             if let Some(key) = table
                 .keys()
@@ -2090,8 +1995,7 @@ const MOST_PERMITTED: usize = 32;
 pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions
     /// name, `humans/faces/tracked` for a look at a face, `voice/heard`
-    /// for a tool's `[again]`, `voice/state` for a routine's quiet gate,
-    /// and `tasks/status` for a say from the voice's task news
+    /// for a tool's `[again]`, and `voice/state` for a routine's quiet gate
     /// ([`Skill::reads`]).
     #[serde(default, deserialize_with = "native_topics")]
     pub topics: Vec<String>,
@@ -2220,7 +2124,6 @@ impl Permissions {
             | Call::Show { .. } => ("light", self.light),
             Call::Say(_)
             | Call::Words(_)
-            | Call::SayFrom(..)
             | Call::Sound { .. }
             | Call::Cue
             | Call::RequestedAudio(_) => ("speak", self.speak),
@@ -2861,10 +2764,7 @@ impl Skill {
             || trigger.is_some_and(|trigger| trigger.during.is_some() || trigger.once_per_day)
     }
     /// Every topic the skill reads, once each, and what reads it: what the
-    /// program listens to for it ([`Skill::listens`]), and the topic of what
-    /// a `say = { from = … }` has the voice say, `tasks/status` for the news of their work
-    /// ([`Source::topic`]). A skill may have the person's own words said at
-    /// its moment only if it declares them. A routine also declares the
+    /// program listens to for it ([`Skill::listens`]). A routine also declares the
     /// voice state its quiet gate requires, even without a `[[while]]`.
     /// Output-owner receipts and other safety bookkeeping (the light shown,
     /// the body's clips, a hand, the pause) belong to the program itself.
@@ -2882,25 +2782,13 @@ impl Skill {
                 }
             }
         }
-        for (_, step) in &self.steps {
-            if let Step::Call(Call::SayFrom(source, _)) = step
-                && !reads.iter().any(|(topic, _)| topic == source.topic())
-            {
-                let by = match source {
-                    Source::Tasks => "a say from tasks",
-                };
-                reads.push((source.topic().to_owned(), by));
-            }
-        }
         reads
     }
 
     /// The topics the program subscribes to for the skill ([`Engine::topics`]),
     /// once each, and what reads it: its triggers, its `[[while]]`
     /// conditions, a look at a face (the faces the eyes see), and a tool's
-    /// `[again]` (what was heard), and a routine's quiet Voice gate. A say's
-    /// words come from the voice, so their topic is read ([`Skill::reads`])
-    /// and not listened to.
+    /// `[again]` (what was heard), and a routine's quiet Voice gate.
     fn listens(&self) -> Vec<(String, &'static str)> {
         let looks = self
             .steps
@@ -3692,14 +3580,6 @@ pub enum Call {
     /// written (`text`) or phrased by the model (`note`), at a priority, and
     /// spent if not begun within a while.
     Words(Words),
-    /// Words the voice keeps itself and says when asked (#939, (c)): the
-    /// news of work handed over. The voice keeps the
-    /// words and their delivery (news told
-    /// once); the skill says when, and moves with them.
-    /// With the task an item's run is for (a trigger with `each` and a
-    /// numeric key), sent as `"task"` so the voice gives that task's news
-    /// and no other (#1237).
-    SayFrom(Source, Option<u64>),
     /// The voice's full look (#836), which it takes when the lamp says it
     /// will look. Only in a skill its tool starts.
     Look,
@@ -3783,37 +3663,6 @@ impl Words {
     /// `text` for exact words, `note` for a note.
     pub fn key(&self) -> &'static str {
         if self.exact { "text" } else { "note" }
-    }
-}
-
-/// Where the words of a [`Call::SayFrom`] are kept, in the voice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// The news of work handed to an agent (`tasks/status`).
-    Tasks,
-}
-
-impl Source {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Tasks => "tasks",
-        }
-    }
-
-    /// The topic its words are of, which a skill having the voice say them
-    /// reads ([`Skill::reads`]): the news of their work.
-    pub fn topic(self) -> &'static str {
-        match self {
-            Self::Tasks => pai_msgs::TaskStatus::TOPIC,
-        }
-    }
-
-    /// The say service's priority: news in a pause, after
-    /// 15 s of quiet (5, as the voice's own news).
-    pub fn priority(self) -> u8 {
-        match self {
-            Self::Tasks => 5,
-        }
     }
 }
 
@@ -3924,13 +3773,6 @@ impl Call {
                 let mut args =
                     json!({ "priority": words.priority, "expires_ms": words.expires_ms });
                 args[words.key()] = json!(words.words);
-                ("say", args)
-            }
-            Self::SayFrom(source, task) => {
-                let mut args = json!({ "from": source.name() });
-                if let Some(task) = task {
-                    args["task"] = json!(task);
-                }
                 ("say", args)
             }
             Self::Look => ("look", json!({})),
@@ -6060,14 +5902,6 @@ fn manifest(
                 Step::Call(call) => call.clone(),
                 Step::Gesture { .. } => unreachable!("a say is never a gesture"),
             };
-            // A tool's run tells the model what to say, and what the voice
-            // keeps is not the model's to say (Fourth on #1033).
-            if matches!(call, Call::SayFrom(..)) && file.tool.is_some() {
-                return Err(
-                    "say.from, in a skill with a tool: what the voice keeps is said when a trigger starts the skill, never from the model's call"
-                        .into(),
-                );
-            }
             // A tool's say is the note for the model's own answer, said in
             // its turn: there is no say of the skill's to word or rank.
             if matches!(call, Call::Words(_)) && file.tool.is_some() {
@@ -6178,13 +6012,8 @@ fn manifest(
             .filter(|(on, step)| {
                 matches!(
                     step,
-                    Step::Call(
-                        Call::Say(_)
-                            | Call::Words(_)
-                            | Call::SayFrom(..)
-                            | Call::Sound { .. }
-                            | Call::Cue
-                    ) | Step::Lines(_)
+                    Step::Call(Call::Say(_) | Call::Words(_) | Call::Sound { .. } | Call::Cue)
+                        | Step::Lines(_)
                 ) && match on {
                     None => true,
                     Some(Only::Trigger(on)) => Some(on) == name,
@@ -6428,22 +6257,6 @@ fn manifest(
             Some(loaded)
         }
     };
-    // The words the voice says for a `say = { from = ... }` are the skill
-    // whose say it is (#940): checked here as the voice checks them, and
-    // only in a skill with that say.
-    let says_from = |source: Source| {
-        steps
-            .iter()
-            .any(|(_, step)| matches!(step, Step::Call(Call::SayFrom(from, _)) if *from == source))
-    };
-    if let Some(news) = file.news {
-        if !says_from(Source::Tasks) {
-            return Err(
-                "[news] is the words of a say = { from = \"tasks\" }: only with one".into(),
-            );
-        }
-        news.words.checked()?;
-    }
     // The words are the grant's: a skill granted it says them all, and no
     // other skill has them (#940).
     let unplug = match (file.unplug, file.permissions.grants("prepare_unplug")) {
@@ -7001,6 +6814,7 @@ fn retired(folder: &Path) -> bool {
         "stand-up",
         "stretch-break",
         "stuffy-air",
+        "task-news",
         "wind-down",
     ];
     let named = folder.file_name().and_then(|name| name.to_str());
@@ -10577,7 +10391,6 @@ impl Engine {
                 .any(|(index, trigger)| holds(index, trigger, None))
                 .then_some(None)?,
         };
-        let run_item = run.from.as_ref().and_then(|(_, item)| item.as_deref());
         Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us).then(|| {
             calls_with(
                 seen!(self, skill),
@@ -10586,7 +10399,6 @@ impl Engine {
                 trigger,
                 now_us,
                 &Value::Null,
-                run_item,
                 self.desk_time.then_some(self.clock),
             )
         })
@@ -10948,7 +10760,6 @@ impl Engine {
                                     Some(trigger),
                                     now_us,
                                     &Value::Null,
-                                    Some(&name),
                                     self.desk_time.then_some(self.clock),
                                 )
                             },
@@ -12094,7 +11905,6 @@ impl Engine {
                             Some(trigger),
                             now_us,
                             &Value::Null,
-                            None,
                             self.desk_time.then_some(self.clock),
                         )
                     },
@@ -12290,7 +12100,6 @@ impl Engine {
                         None,
                         now_us,
                         args,
-                        None,
                         self.desk_time.then_some(self.clock),
                     ),
                     now_us,
@@ -12362,7 +12171,6 @@ impl Engine {
             trigger,
             now_us,
             &Value::Null,
-            None,
             self.desk_time.then_some(self.clock),
         );
         if calls.is_empty() {
@@ -12655,9 +12463,8 @@ fn calls(
     trigger: Option<&Trigger>,
     now_us: u64,
     args: &Value,
-    item: Option<&str>,
 ) -> Vec<Call> {
-    calls_with(latest, picked, skill, trigger, now_us, args, item, None)
+    calls_with(latest, picked, skill, trigger, now_us, args, None)
 }
 
 /// A skill's steps as calls now. The face to look at: the largest in the
@@ -12676,7 +12483,6 @@ fn calls_with(
     trigger: Option<&Trigger>,
     now_us: u64,
     args: &Value,
-    item: Option<&str>,
     sitting: Option<Option<(i32, u64, u64)>>,
 ) -> Vec<Call> {
     let fired = trigger.and_then(|trigger| trigger.name.as_ref());
@@ -12735,15 +12541,6 @@ fn calls_with(
                 .map(|face| Call::Gaze { face: Some(face) })
                 .into_iter()
                 .collect(),
-            // An item's run names its task to the voice, by a numeric key,
-            // and only on a `from = "tasks"` ask: the voice refuses `task`
-            // on any other (#1237).
-            Step::Call(Call::SayFrom(source, _)) => {
-                let task = (*source == Source::Tasks)
-                    .then(|| item.and_then(|name| name.parse().ok()))
-                    .flatten();
-                vec![Call::SayFrom(*source, task)]
-            }
             Step::Call(Call::Words(words)) => vec![Call::Words(counted(words))],
             Step::Call(Call::Say(note)) => vec![Call::Say(sitting_told(
                 note,
@@ -14129,7 +13926,7 @@ not a name!
                 .into_iter()
                 .map(|value| ("air/state".to_owned(), (value, 0, None)))
                 .collect();
-            let ran = calls(&latest, &picked, skill, trigger, 0, &json!({}), None);
+            let ran = calls(&latest, &picked, skill, trigger, 0, &json!({}));
             let [Call::Words(words)] = ran.as_slice() else {
                 panic!("{ran:?}")
             };
@@ -14181,7 +13978,7 @@ not a name!
         // A tool's run has no reading: the note without its number.
         let latest = HashMap::from([("air/state".to_owned(), (json!({"pm2_5": 3}), 0, None))]);
         assert_eq!(
-            calls(&latest, &picked, &skill, None, 0, &json!({}), None),
+            calls(&latest, &picked, &skill, None, 0, &json!({})),
             [Call::Words(Words {
                 words: "Say drinks this sitting, kindly.".into(),
                 exact: false,
@@ -14333,7 +14130,6 @@ not a name!
             say.triggers.first(),
             0,
             &json!({}),
-            None,
         );
         assert_eq!(ran, [Call::Say("It is {pm2_5}.".into())]);
         assert_eq!(say.made_refuses(), Some(COUNT_IN_A_TABLE));
@@ -14377,7 +14173,6 @@ not a name!
                 skill.triggers.first(),
                 now_us,
                 &Value::Null,
-                None,
                 sitting,
             )
             .into_iter()
@@ -14451,41 +14246,6 @@ not a name!
             ..sip
         };
         assert_eq!(note(&not_core, &fresh, Some(Some(clock))), before);
-    }
-
-    /// #939, (c): `say = { from = ... }` is a say of what the voice keeps,
-    /// by where, at that kind's priority.
-    #[test]
-    fn a_say_from_names_where_the_voice_keeps_the_words() {
-        let dir = tempfile::tempdir().unwrap();
-        let (from, source, priority) = ("tasks", Source::Tasks, 5);
-        let skill = dir.path().join(from);
-        std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(
-            skill.join("SKILL.md"),
-            format!("---\nname: {from}\ndescription: A test.\n---\n"),
-        )
-        .unwrap();
-        std::fs::write(
-            skill.join("skill.toml"),
-            format!(
-                // It reads its words' topic.
-                "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
-                 [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
-                 [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
-            ),
-        )
-        .unwrap();
-        let loaded = load(&skill).unwrap();
-        assert_eq!(
-            loaded.steps,
-            [(None, Step::Call(Call::SayFrom(source, None)))]
-        );
-        let (_, Step::Call(call)) = &loaded.steps[0] else {
-            panic!("{:?}", loaded.steps)
-        };
-        assert_eq!(call.named(), ("say", json!({ "from": from })));
-        assert_eq!((source.name(), source.priority()), (from, priority));
     }
 
     /// Build 10300's round on lamp-9adf (5 Nov) refused to switch: a skill
@@ -14640,7 +14400,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 49);
+        assert_eq!(all.len(), 48);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14680,7 +14440,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 49);
+        assert_eq!(skills.len(), 48);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
@@ -16405,168 +16165,6 @@ not a name!
         // A remove goes on with pai-control not reached.
         package::remove(&root, Some(&state), "photo-booth").unwrap();
         assert!(!folder.exists());
-    }
-
-    /// A voice for [`say_held`]'s tests on a driven clock: muted until
-    /// `free_ms`, then each ask tells its task's news, once.
-    struct HeldVoice {
-        now: std::cell::Cell<u64>,
-        free_ms: u64,
-        told: std::cell::RefCell<Vec<u64>>,
-        asked: std::cell::Cell<u32>,
-        lines: std::cell::RefCell<Vec<String>>,
-    }
-
-    impl HeldVoice {
-        fn new(free_ms: u64) -> Self {
-            Self {
-                now: std::cell::Cell::new(1_000),
-                free_ms,
-                told: Default::default(),
-                asked: Default::default(),
-                lines: Default::default(),
-            }
-        }
-
-        /// `task`'s news asked as task-news's run asks it, `refused` while
-        /// the lamp is not free.
-        fn news(&self, task: u64, refused: &str) -> String {
-            say_held(
-                Some(task),
-                || {
-                    self.asked.set(self.asked.get() + 1);
-                    if self.now.get() < self.free_ms {
-                        return format!("say: refused ({refused})");
-                    }
-                    let mut told = self.told.borrow_mut();
-                    if told.contains(&task) {
-                        return "say: expired".into();
-                    }
-                    told.push(task);
-                    "say: spoken".into()
-                },
-                || None,
-                || self.now.get(),
-                |wait| self.now.set(self.now.get() + wait.as_millis() as u64),
-                |line| self.lines.borrow_mut().push(line),
-            )
-        }
-    }
-
-    /// News asked while the lamp is muted, or while it listens, is held, not
-    /// told; once the lamp is free it is told, exactly once, and nothing is
-    /// asked after it (lamp-c0a4, 16 Nov 15:35). One line when held, one
-    /// when told, with no words of the news.
-    #[test]
-    fn news_refused_while_muted_or_listening_is_held_then_told_once() {
-        for refused in ["the lamp is muted", "the lamp is listening"] {
-            let voice = HeldVoice::new(1_000 + 3 * NEWS_HELD_RETRY_MS);
-            assert_eq!(voice.news(62, refused), "say: spoken");
-            assert_eq!(*voice.told.borrow(), [62], "told exactly once");
-            assert_eq!(voice.asked.get(), 4, "nothing asked after it was told");
-            assert_eq!(voice.now.get(), voice.free_ms);
-            assert_eq!(
-                *voice.lines.borrow(),
-                [
-                    format!(
-                        "news held (task 62): say: refused ({refused}); asked again each 2 s, at most 300 s"
-                    ),
-                    "news asked again after 6 s held (task 62, 4 asks): say: spoken".to_owned(),
-                ]
-            );
-        }
-        // Any other refusal is not held: asked once, its outcome as it was.
-        let voice = HeldVoice::new(u64::MAX);
-        assert_eq!(
-            voice.news(62, "the lamp is paused"),
-            "say: refused (the lamp is paused)"
-        );
-        assert_eq!((voice.asked.get(), voice.now.get()), (1, 1_000));
-        assert!(voice.lines.borrow().is_empty());
-    }
-
-    /// Two pieces of news held while the lamp is muted are told in order,
-    /// each once, as the skill's runs queue one behind the other.
-    #[test]
-    fn two_held_news_items_are_told_in_order() {
-        let voice = HeldVoice::new(1_000 + 5 * NEWS_HELD_RETRY_MS);
-        assert_eq!(voice.news(62, "the lamp is muted"), "say: spoken");
-        assert_eq!(voice.news(63, "the lamp is muted"), "say: spoken");
-        assert_eq!(*voice.told.borrow(), [62, 63]);
-        assert_eq!(
-            voice.lines.borrow().len(),
-            2,
-            "62 held and told; 63 told at once"
-        );
-    }
-
-    /// News the lamp stays muted for past [`NEWS_HELD_MOST_MS`] is dropped,
-    /// never told, and one line says so, as does its run's Done line.
-    #[test]
-    fn news_held_past_its_bound_is_dropped_with_its_line() {
-        let voice = HeldVoice::new(u64::MAX);
-        let outcome = voice.news(62, "the lamp is muted");
-        assert_eq!(voice.now.get(), 1_000 + NEWS_HELD_MOST_MS);
-        assert_eq!(
-            u64::from(voice.asked.get()),
-            NEWS_HELD_MOST_MS / NEWS_HELD_RETRY_MS + 1
-        );
-        assert!(voice.told.borrow().is_empty());
-        assert_eq!(
-            outcome,
-            "say: refused (the lamp is muted); dropped: held 300 s (151 asks) for the lamp to be free, past its 300 s bound"
-        );
-        assert_eq!(
-            voice.lines.borrow().last().map(String::as_str),
-            Some(
-                "news dropped: held 300 s (151 asks) for the lamp to be free, past its 300 s bound (task 62)"
-            )
-        );
-        assert_eq!(voice.lines.borrow().len(), 2);
-    }
-
-    /// With the lamp private, news refused is not held: asked once, its
-    /// outcome as before, no line; it waits for the next reply. Private
-    /// while held, it is let go to that, with its line.
-    #[test]
-    fn news_refused_with_privacy_on_waits_for_the_next_reply_as_before() {
-        let mut asked = 0;
-        let outcome = say_held(
-            Some(62),
-            || {
-                asked += 1;
-                "say: refused (the lamp is muted)".to_owned()
-            },
-            || Some("the privacy switch is closed"),
-            || 0,
-            |_| panic!("held"),
-            |line| panic!("a line: {line}"),
-        );
-        assert_eq!(
-            (outcome.as_str(), asked),
-            ("say: refused (the lamp is muted)", 1)
-        );
-        let looks = std::cell::Cell::new(0);
-        let mut lines = Vec::new();
-        let outcome = say_held(
-            Some(62),
-            || "say: refused (the lamp is muted)".to_owned(),
-            || {
-                looks.set(looks.get() + 1);
-                (looks.get() > 1).then_some("the privacy switch is closed")
-            },
-            || 0,
-            |_| {},
-            |line| lines.push(line),
-        );
-        assert_eq!(outcome, "say: refused (the lamp is muted)");
-        assert_eq!(lines.len(), 2);
-        assert!(
-            lines[1].starts_with(
-                "news let go after 0 s held (task 62, 1 asks): the privacy switch is closed"
-            ),
-            "{lines:?}"
-        );
     }
 
     /// Who was here's spells read `room/presence` held 20 s

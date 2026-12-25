@@ -29,7 +29,6 @@ impl Client {
             Words::Text(_) => "text",
             Words::Agent { .. } => "agent",
             Words::Made(_) => "made",
-            Words::From(_) => "from",
             Words::SoundAt(_) | Words::Sound(_) => "sound",
             Words::Recording(_) => "recording",
             Words::Cached(_) => "cached",

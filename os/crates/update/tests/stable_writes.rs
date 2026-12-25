@@ -134,6 +134,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # setting\"). It ends well only once the door is as the setting says.\n\
          ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n",
     ),
+    // The sign-in said aloud is the talk's (contract 0.235): the voice has no switch for it.
+    (
+        "product/pai-cloud.service",
+        "# never on the broker. The same switch as pai-voice.service's, with PAI_TASKS_SIGN_IN there.\n",
+        "# never on the broker.\n",
+    ),
+    (
+        "product/pai-tasks.service",
+        "by voice (PAI_TASKS_SIGN_IN in\n\
+         # pai-voice.service, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in both,\n",
+        "by voice (contract\n\
+         # 0.235, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in pai-cloud.service,\n",
+    ),
     // #11536 (#10751): with no setup account (a robot set up on the network it
     // is already on), pai-cloud runs the agents' forwarder alone with the
     // voice's key: no account condition, an empty account credential, and
@@ -397,12 +410,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // 0.235 takes out its own sign-in, `PAI_TASKS_SIGN_IN`: the talk has it.
         // Its own functions for the settings are out (`pai-act` has `set_setting`),
         // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
+        // Ended work is told by the mind (0.261): `PAI_TASK_NEWS` and `PAI_TASK_NEWS_AT_PAUSE` are out.
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "86b4bb63c9036f0ad68e3a7a4b545e028d48ac4956c9d287de87e9ee0f9e7c42",
+            "13e218cc805cd60919ec8f880c92304a30ac0004b8f4d29ff090922cdfa37de1",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -445,9 +459,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: act-it-out, a skill the agent does by its page, is new.
         // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
+        // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "aab57398772a540d3da848805ac928460cb3593ee6ece276df1a6b639b085a32",
+            "ac8214f35ce49f8e85b8e1365303c8263344abe33ae289d4f52ea5ed08da4c36",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -481,9 +496,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // and `[reminder]` and `from = "schedule"`: only reminders did.
         // #12831: `page`, a skill an agent does by its page alone.
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
+        // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "32ae2feffe36fff71c1445c383747597b9fa3da7b6b53ef150e767469261d957",
+            "3c453d49dc1b450d61f8e7be1be67d5cd0d26e60a4c686a613af3c0fc93c9790",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -527,9 +543,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // gone app tools switch is no longer named. Text only.
         // #11312: the control schema names the grokbot service.
         // #12831: the door of an agent at its work.
+        // One connection carries all of an agent's work.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
+            "bcfae859223b264a0f0e5ab96d50be01439bd7d10a2c74d865a15f41e6136e0c",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",

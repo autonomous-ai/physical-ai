@@ -43,6 +43,8 @@ const ACT_OPS: &[&str] = &[
 /// The talker, for a person's question about their computers: this read alone (contract 0.188).
 const MIND: &str = "pai-mind.service";
 const MIND_READS: &[&str] = &["targets"];
+/// And that somebody was told what came of their work, from the one who tells it.
+const MIND_TOLD: &str = "work_told";
 /// Signing a person's computer in by a spoken code ([`crate::sign_in`]), for the action layer alone:
 /// the code and the address it gives are for the talk that says them, and an answer needs a person's
 /// line (`yes`).
@@ -266,6 +268,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         }
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
+        Some(MIND) if request.name() == MIND_TOLD => Ok(Route::Voice),
         _ => Err("untrusted"),
     }
 }
@@ -276,6 +279,9 @@ fn writers(op: &str) -> Vec<Writer> {
     }
     if SIGN_IN.contains(&op) {
         return vec![Writer::new(ACT, "pai")];
+    }
+    if op == MIND_TOLD {
+        return vec![Writer::new(MIND, "pai")];
     }
     let mut writers = if APP.contains(&op) {
         vec![Writer::new(APP_CALLER_UNIT, "pai")]
@@ -360,6 +366,7 @@ impl Bridge {
             .iter()
             .chain(VOICE_OPS)
             .chain(SIGN_IN)
+            .chain(&[MIND_TOLD])
             .chain(if app { APP } else { &[] })
             .chain(if port.is_some() { &["answer"][..] } else { &[] })
         {
@@ -899,6 +906,14 @@ mod tests {
             }
             assert_eq!(writers(op), [Writer::new(ACT, "pai")]);
         }
+        // That they were told what came of their work is the mind's word alone.
+        let told = json!({"store_id": "s", "id": 1, "word": 2});
+        let told = parse(MIND_TOLD, &told).unwrap();
+        assert_eq!(route(&told, Some(MIND)), Ok(Route::Voice));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&told, Some(unit)).is_err(), "{unit}");
+        }
+        assert_eq!(writers(MIND_TOLD), [Writer::new(MIND, "pai")]);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {
             assert!(!op.contains("sign_in"));
             assert!(stem(op).strip_prefix("pai_msgs/").unwrap().len() <= 25);

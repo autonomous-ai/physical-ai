@@ -4876,14 +4876,6 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
             .iter()
             .any(|line| line.starts_with("Environment=PAI_SPEAK_FIRST="))
     );
-    // The news of a task waits up to 10 s for its skill's ask, then the voice
-    // says it itself: never both, never neither. Set once, so no later line
-    // puts the voice's own timing back.
-    let set: Vec<&str> = service
-        .iter()
-        .filter_map(|line| line.strip_prefix("Environment=PAI_TASK_NEWS="))
-        .collect();
-    assert_eq!(set, ["skill"]);
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
@@ -4960,7 +4952,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 19);
+    assert_eq!(installed.len(), 18);
     assert!(
         installed
             .iter()

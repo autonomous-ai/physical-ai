@@ -902,49 +902,6 @@ and `familiar` (above); never the words), the lamp's own turn to the attention r
 Policy's hold. The Policy is not asked here: whoever asks the voice to
 speak has asked the Policy's gate first ([skills.md](skills.md)).
 
-**What the voice keeps: `from` (#939, (c), the first builder's 12:32).**
-`{"skill":"task-news","from":"tasks","priority":8,"expires_in_ms":30000}`
-asks for the news of
-work handed over. The skill says when, and moves and lights with the
-words; the voice keeps their delivery, as it always did: news told once.
-The words are the skill's own
-(`[news.words]`, #940), read by the voice from the
-installed `skill.toml`. `pai-skills` sends it
-for `say = { from = "tasks" }` ([skills.md](skills.md)).
-- Such an ask is never said on its own: the general say passes it by, its
-  quiet included. It waits for its source's turn, which takes it
-  (`Says::take_from`) and says the news as it always did,
-  with the ask's ticket on that turn: `begun` as the turn is committed, and
-  `spoken` once it played whole, or
-  `dropped`. Not taken in time, it is `expired`: a `from` ask lives at most
-  20 s from when its line was read (`say::FROM_LIVES_US`), whatever its
-  `expires_in_ms`, so one that came too late for its news is never
-  taken for the next (Fourth on #1038).
-- **A news ask may name its task:** `"from":"tasks","task":10`. It is
-  given that task's news and no other; an ask naming none takes any, as
-  before. `task` goes only with `from: tasks`. Without it, task 9 done and
-  task 10 failed in one message, asked for in the order 10, 9, drooped
-  and dimmed the lamp while it said 9 was done (the reviewer on #1042).
-  With `PAI_TASK_NEWS=skill`, news waits for an ask for its own task
-  until 10 s after the voice had it (`TaskNews::found_at`), then is said
-  by the voice: the Task news skill asks the moment the work settles, and
-  its ask is gone 20 s later, so news held back longer (nobody there, a
-  talk) is said at once when it can be, not 10 s later still (the
-  reviewer's P2 on #1667). With `PAI_TASK_NEWS_AT_PAUSE=on`, news
-  told with a skill's ask, or while another such ask waits, is told one
-  at a time, not together (the reviewer on #1223): each run takes its own
-  task's news.
-- With **`PAI_TASK_NEWS=skill`** news of work finished, stopped or asking waits
-  for such an ask, at most 10 s from when the voice had it (above;
-  `say::SKILL_WAITS_US`), then the voice says it itself; progress is the
-  Policy's to time already and is told as it
-  was. Without it nothing waits, and a `from` ask that is waiting is
-  taken whenever its source next says one, so the skill still moves with
-  the words. With the switch but no say service (`PAI_SAY` off), nothing
-  can ask, and nothing waits.
-- Tests: `say::tests::an_ask_for_what_the_voice_keeps_waits_for_its_own_source`,
-  `coordinator::tests::say::news_waits_for_a_skill_at_most_its_time`.
-
 **Most likely wrong:** a say of priority 8 or more in the second after a
 conversation's last turn: a reminder takes that second today, and a skill
 may not need it.

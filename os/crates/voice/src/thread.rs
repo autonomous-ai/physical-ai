@@ -748,8 +748,6 @@ impl Thread {
 
     /// A piece of what the provider heard a person say.
     pub fn person(&mut self, text: &str, finished: bool, now: Instant) {
-        // A sign-in's code or email is never kept (#1676).
-        let text = &crate::sign_in::scrub(text);
         // Something new after something that was never answered: the old
         // was not said to the lamp.
         let stale = self
@@ -768,10 +766,6 @@ impl Thread {
         }
         add(&mut self.heard, text, PERSON_BYTES);
         add(&mut self.heard_whole, text, HEARD_BYTES);
-        // Scrubbed joined too: a code or an account split across pieces is
-        // whole only here (Jarvis's P2 on #2137).
-        self.heard = crate::sign_in::scrub_piece(&self.heard);
-        self.heard_whole = crate::sign_in::scrub_piece(&self.heard_whole);
         self.heard_at = Some(now);
         self.heard_done = finished;
     }
@@ -851,9 +845,8 @@ impl Thread {
         if self.lines.iter().any(|(held, _)| *held == request) {
             return;
         }
-        let words = crate::sign_in::scrub(words);
         let mut line = String::new();
-        add(&mut line, &words, PERSON_BYTES);
+        add(&mut line, words, PERSON_BYTES);
         if self.lines.len() == LINES {
             self.lines.pop_front();
         }
@@ -880,7 +873,6 @@ impl Thread {
 
     /// Keep a written note under its admitted scope, including explicit room scope.
     pub fn written_for(&mut self, request: u64, text: &str, scope: Option<&str>) {
-        let text = &crate::sign_in::scrub(text);
         let mut note = String::new();
         add(&mut note, text, PERSON_BYTES);
         self.note = Some(Pending {
@@ -977,7 +969,6 @@ impl Thread {
         agent: bool,
     ) {
         let words = text;
-        let text = &crate::sign_in::scrub(text);
         // The name of a function said where it should have been called is
         // not something the lamp said: neither that piece nor what follows
         // it in the same answer is kept, told again or taken for a
@@ -1112,10 +1103,6 @@ impl Thread {
             add(&mut last.lamp, text, PAI_BYTES);
             keep_end(&mut last.tail, text, TAIL_BYTES);
             add(&mut last.said, text, SAID_BYTES);
-            // Scrubbed joined too (Jarvis's P2 on #2137).
-            last.lamp = crate::sign_in::scrub_piece(&last.lamp);
-            last.tail = crate::sign_in::scrub_piece(&last.tail);
-            last.said = crate::sign_in::scrub_piece(&last.said);
             self.changed = true;
         }
     }
@@ -1320,8 +1307,6 @@ impl Thread {
         } else {
             said
         };
-        // A sign-in's code or account is never kept (#1676), here either.
-        let said = &crate::sign_in::scrub_piece(said);
         exchange.lamp.clear();
         exchange.tail.clear();
         exchange.said.clear();

@@ -1737,6 +1737,7 @@ fn when_a_line_began_is_known_by_its_id() {
         harm: false,
         cut_answer: false,
         words_unknown: false,
+        again: None,
     };
     let id = format!("began{}-line-1", std::process::id());
     assert_eq!(began(&id), None);

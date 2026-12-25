@@ -2737,7 +2737,6 @@ impl Engine {
                 session,
                 text,
                 quoted,
-                news,
                 moment,
                 ..
             } => {
@@ -2774,11 +2773,7 @@ impl Engine {
                         &shared,
                         (request, lease),
                         text,
-                        Asker::Written {
-                            quoted,
-                            news,
-                            moment,
-                        },
+                        Asker::Written { quoted, moment },
                         Times::new(begun, shared.measure_stages),
                     )
                     .await
@@ -2990,13 +2985,6 @@ impl Engine {
         }
     }
 
-    /// `event`, as if the engine had made it, for a test of what the worker
-    /// does with its output.
-    #[cfg(test)]
-    pub(crate) fn queue_for_test(&mut self, event: ProviderOutput) {
-        self.urgent.push_back(event);
-    }
-
     /// The next output, waiting for it.
     #[cfg(test)]
     async fn next(&mut self) -> ProviderOutput {
@@ -3072,7 +3060,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
-        | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
@@ -4471,15 +4458,9 @@ enum Asker {
     Spoken,
     /// The lamp wrote it (a hello, a "Sorry?", a skill's say); with `quoted`, an add-on's
     /// line, asked with no functions and running none (#2530 part 2); with
-    /// `news`, a finished task's news (`ProviderInput::Written`'s `news`),
-    /// whose first round waits [`WRITTEN_NEWS_BEGIN_WITHIN`] (#10162); with
     /// `moment`, a skill's own note marked so (#10683), framed as a moment
     /// and offered `stay_quiet`.
-    Written {
-        quoted: bool,
-        news: bool,
-        moment: bool,
-    },
+    Written { quoted: bool, moment: bool },
 }
 
 /// A request's times for [`ProviderOutput::Stages`], from `from` (a spoken
