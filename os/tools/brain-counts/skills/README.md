@@ -58,6 +58,8 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
 - **A line ends** once the lamp has both spoken and begun to act. So "right skill" is the first one opened, not the whole work done.
 - **"Promised, and nothing done"** goes by a pattern of words (`PROMISE`) and no act at all. Every such line is printed: read them.
 - **"Stop."** here goes to the model. In the product `pai-stop` hears it first, whichever way is taken.
+- **The moves' names** are told to Hermes here as the talk is told them. `pai mcp` itself says only "such as `nod`". A name the
+  body doesn't have is refused.
 - **The SDK's server runs with private access** here: without it, it refuses `stop` and `set_pose`.
 - **Today's look brings the talk nothing back.** `pai-skills` answers "when the picture comes", and no picture and no words
   for one come to `pai-mind`. So `today` can't find a thing, whatever the model does.

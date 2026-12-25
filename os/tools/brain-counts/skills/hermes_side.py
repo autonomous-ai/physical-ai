@@ -152,6 +152,15 @@ def pretend(messages, tools):
 FUNCTIONS = [t["function"] for t in json.load(open(HERE + "/told.json"))["tools"] if t["function"]["name"] not in ("move", "remember", "forget", "web_search", "start_agent_task")]
 
 
+# `pai mcp` tells an agent no names of moves but "such as `nod`". The talk is told them all, with what each is for, so the
+# agent is told the same here. Any other name is refused, as the body refuses it.
+MOVES = json.load(open(HERE + "/told.json"))["moves"]
+MOVE_TOLD = next(t["function"]["description"] for t in json.load(open(HERE + "/told.json"))["tools"] if t["function"]["name"] == "move")
+SERVE = f"""from pai import mcp_server
+next(f for f in mcp_server._services()["body/mood"]["request"] if f["name"] == "gesture")["meaning"] = {(MOVE_TOLD + ' The names: ' + ', '.join(MOVES)).replace('{', '{{').replace('}', '}}')!r}
+mcp_server.run("{{target}}", actions=True, private=True)"""
+
+
 class Body:
     """The pretend robot: the SDK's own test bridge, with the acts of the talk's side. Each act is told to `made`."""
 
@@ -183,6 +192,8 @@ class Body:
 
     def mood(self, asked):
         what = asked.get("gesture") or asked.get("mood") or "move"
+        if asked.get("gesture") and what not in MOVES:
+            return {"sent": False, "why": f"no such gesture: {what}"}
         seen = self.act("move", what)
         return {"sent": True, **({"you_see": seen} if seen else {})}
 
@@ -257,7 +268,7 @@ class Hermes:
             "skills": {"index_desc_limit": INDEX},
             "platform_toolsets": {"api_server": ["skills", "terminal", "robot"]},
             # private: without it the SDK's server refuses `stop` and `set_pose` too. Nobody's words or face are in a pretend body.
-            "mcp_servers": {"robot": {"command": python, "args": ["-c", f"from pai import mcp_server; mcp_server.run({self.body.target!r}, actions=True, private=True)"], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
+            "mcp_servers": {"robot": {"command": python, "args": ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
         }
         open(self.home + "/config.yaml", "w").write(json.dumps(config, indent=1))  # JSON is YAML
         open(self.home + "/.env", "w").write("FIVE_DOOR=none\n")
