@@ -2300,8 +2300,11 @@ mod tests {
             "cause": "line-1", "asked_by": "line-1", "from": "talk",
             "action": {"kind": "task", "what": "start", "args": {"start": "d0-a1"}}}))
         .unwrap();
+        // An unheard gate holds everything, a person's too: here it is heard, and open.
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
         let gate = act.gate(now);
-        act.turns.request(&start, &gate, &|_| Some(true), now);
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
         act.turns.work_started("d1-a1", 7);
         let asker = thread::spawn(move || {
             let mut client =
@@ -2327,7 +2330,9 @@ mod tests {
         });
         let mut shone = false;
         while !asker.is_finished() {
-            act.poll(pai_ipc::monotonic_us());
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
             shone |= !act.lit.is_empty();
             thread::sleep(Duration::from_millis(2));
         }
