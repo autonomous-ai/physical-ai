@@ -506,6 +506,14 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+    /// Who asks, as `pai-act` was asked by them (contract 0.194). It names the asker from the
+    /// caller the kernel names, so the body takes it from `pai-act` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::ActFrom>,
+    /// A skill's move that nobody asked for just now: the body plays it only when the lamp has the
+    /// energy, as `body/request`'s `lively` says (contract 0.194).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lively: bool,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.
