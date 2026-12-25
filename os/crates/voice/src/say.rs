@@ -37,15 +37,6 @@
 //!   begun is `dropped`, never tried again here: the asker decides.
 //! - **The Policy is not asked here.** Whoever asks the voice to speak has
 //!   asked the Policy's gate first (`docs/skills.md`).
-//! - **What the voice keeps** (#939, (c), the first builder's 12:32): in
-//!   place of `note` or `text`, `from` asks for words the voice keeps
-//!   itself: `tasks` (the news of work handed over). Such an ask is never taken as a say of its own
-//!   ([`Says::take`] passes it by): it waits for its source's turn, which
-//!   takes it with [`Says::take_from`] and says it as it always did, with
-//!   the ask's ticket, so that the skill moves with the words and is told
-//!   `spoken` on the same proof. With
-//!   `PAI_TASK_NEWS=skill`, the source waits for such an ask, at most
-//!   [`SKILL_WAITS_US`], and then says it itself.
 //! - **A skill's own sound** (#938, `sounds/`): in place of the words,
 //!   `sound` is the absolute path of a short WAV under the skills folder
 //!   ([`crate::skill_words::installed_folder`], as `skills/folder` says it
@@ -226,16 +217,6 @@ pub const MOST_WORDS_BYTES: usize = 900;
 pub const MOST_WAITING: usize = 16;
 /// The longest an ask may wait to be begun.
 pub const LONGEST_EXPIRY_MS: u64 = 3_600_000;
-/// How long a reminder or news due waits for a skill to ask for it before
-/// the voice says it itself: a reminder never waits on `pai-skills` being
-/// up. Authored, not measured.
-pub const SKILL_WAITS_US: u64 = 10_000_000;
-/// The longest a `from` ask waits, whatever its `expires_in_ms`: it is for
-/// the news due as the skill asked, and the voice says that
-/// one itself after [`SKILL_WAITS_US`]. An ask still waiting later is
-/// `expired`, never taken for the next one due (Fourth on #1038). Twice the
-/// wait, for news, which the voice reads every 10 s.
-pub const FROM_LIVES_US: u64 = 2 * SKILL_WAITS_US;
 /// The priority when none is given, from 0 to 9.
 pub const NORMAL_PRIORITY: u8 = 5;
 /// From this priority up, a say needs only [`URGENT_QUIET_US`] after the
@@ -529,13 +510,12 @@ enum Taking {
 }
 
 /// Whether `request` is taken by [`Says::take`] as a turn: every kind but
-/// those left to their own takers (a skill's `from` ask, sounds, exact
+/// those left to their own takers (sounds, exact
 /// lines, a computer's turn, a stream).
 fn taken_as_a_turn(request: &Request) -> bool {
     !matches!(
         request.words,
-        Words::From(_)
-            | Words::SoundAt(_)
+        Words::SoundAt(_)
             | Words::Recording(_)
             | Words::Cached(_)
             | Words::Sound(_)
@@ -574,7 +554,6 @@ pub enum Words {
     /// the agent's answer is, so its words can never run as an
     /// instruction with the voice's tools.
     Made(String),
-    From(Source),
     SoundAt(PathBuf),
     /// One of [`RECORDINGS`], by name, until the client's thread takes its
     /// samples from [`Recordings`].
@@ -654,8 +633,7 @@ impl Words {
             Self::Text(text) => Some(format!("{AS_WRITTEN} {text}")),
             Self::Agent { words, .. } => Some(agent_turn(words)),
             Self::Made(text) => Some(made_turn(text)),
-            Self::From(_)
-            | Self::SoundAt(_)
+            Self::SoundAt(_)
             | Self::Recording(_)
             | Self::Cached(_)
             | Self::Sound(_)
@@ -713,22 +691,6 @@ pub(crate) fn quoted_words(turn: &str) -> Option<&str> {
         .then_some(words)
 }
 
-/// Where the words of a `from` ask are kept, in the voice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// The news of work handed over ([`crate::task_news`]).
-    Tasks,
-}
-
-impl Source {
-    fn named(name: &str) -> Option<Self> {
-        match name {
-            "tasks" => Some(Self::Tasks),
-            _ => None,
-        }
-    }
-}
-
 /// One request, read and checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -739,10 +701,6 @@ pub struct Request {
     /// An optional same-host monotonic start deadline, never refreshed by
     /// reading the line or taking it on a later voice pass.
     start_before_us: Option<u64>,
-    /// For a `from: tasks` ask, the task whose news it is for: it is
-    /// given that task's news and no other, so that the skill's moves go
-    /// with its own task (the reviewer on #1042). None: any news.
-    pub task: Option<u64>,
     /// Correlated body readiness, rechecked until this say ends.
     pub unplug_request: Option<String>,
     /// A note to be told who is at the lamp when it is said (#2825): a
@@ -799,6 +757,8 @@ pub struct LineMeta {
     /// The heard line it answers (`voice/say`'s `answers_line`, contract
     /// 0.146), on its `voice/line` as `answers`. Boxed, as `app` is.
     pub answers: Option<Box<str>>,
+    /// It is what an act of the library says itself (`act`, contract 0.256).
+    pub act: Option<crate::act_sounds::ActSound>,
     /// Asked at a person's rank (its claim's, contract 0.177): it is what a
     /// person asked for, so a computer's stream that plays ends for it.
     pub for_person: bool,
@@ -814,7 +774,6 @@ impl Request {
             priority: NORMAL_PRIORITY,
             expires_in_ms: LONGEST_EXPIRY_MS,
             start_before_us,
-            task: None,
             unplug_request: None,
             who: false,
             question: false,
@@ -864,10 +823,6 @@ struct Wire {
     #[serde(default)]
     quoted: Option<String>,
     #[serde(default)]
-    from: Option<String>,
-    #[serde(default)]
-    task: Option<u64>,
-    #[serde(default)]
     sound: Option<String>,
     /// A paired computer's clip, by its absolute path under pai-control's
     /// clips folder ([`Words::ClipAt`]).
@@ -889,6 +844,12 @@ struct Wire {
     /// asks (#6062).
     #[serde(default)]
     made: bool,
+    /// With `exact`: an act's own sound (`pai-act`'s alone, contract 0.256), begun at once or not at
+    /// all; with `made_only`, only if it was rendered ahead ([`crate::act_sounds`]).
+    #[serde(default)]
+    act: bool,
+    #[serde(default)]
+    made_only: bool,
     /// With `exact`: a skill's step's line (#5999) also waits for the quiet
     /// a say at its priority waits for ([`may_play_exact_after`]).
     #[serde(default)]
@@ -1021,7 +982,7 @@ pub fn parse(line: &str) -> Result<Request, String> {
 }
 
 /// What a say asks for: one of these, and only one.
-const ONE_OF: &str = "exactly one of note, text, from, sound, clip, recording and cue";
+const ONE_OF: &str = "exactly one of note, text, sound, clip, recording and cue";
 
 /// Read and check one request line from `caller`. The reason, if refused,
 /// names the field and never repeats what was asked.
@@ -1079,7 +1040,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     if let Some(line) = wire.quoted {
         if wire.note.is_some()
             || wire.text.is_some()
-            || wire.from.is_some()
             || wire.sound.is_some()
             || wire.clip.is_some()
             || wire.recording.is_some()
@@ -1102,12 +1062,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
                 "quoted is 1 to {most} bytes on one line, with no control characters"
             ));
         }
-        if wire.task.is_some()
-            || wire.unplug_request.is_some()
-            || wire.who
-            || wire.question
-            || wire.made
-        {
+        if wire.unplug_request.is_some() || wire.who || wire.question || wire.made {
             return Err("quoted goes alone, with no task, unplug request or who".into());
         }
         let words = Words::Agent {
@@ -1126,7 +1081,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
                 .min(URGENT_FROM - 1),
             expires_in_ms,
             start_before_us: wire.start_before_us,
-            task: None,
             unplug_request: None,
             who: false,
             question: false,
@@ -1138,7 +1092,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     let words = if let Some(clip) = wire.clip {
         if wire.note.is_some()
             || wire.text.is_some()
-            || wire.from.is_some()
             || wire.sound.is_some()
             || wire.recording.is_some()
             || wire.cue.is_some()
@@ -1150,20 +1103,10 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         }
         Words::ClipAt(PathBuf::from(clip))
     } else {
-        match (
-            wire.note,
-            wire.text,
-            wire.from,
-            wire.sound,
-            wire.recording,
-            wire.cue,
-        ) {
-            (Some(note), None, None, None, None, None) => Words::Note(note),
-            (None, Some(text), None, None, None, None) => Words::Text(text),
-            (None, None, Some(from), None, None, None) => {
-                Words::From(Source::named(&from).ok_or_else(|| "from is tasks".to_owned())?)
-            }
-            (None, None, None, None, Some(name), None) => {
+        match (wire.note, wire.text, wire.sound, wire.recording, wire.cue) {
+            (Some(note), None, None, None, None) => Words::Note(note),
+            (None, Some(text), None, None, None) => Words::Text(text),
+            (None, None, None, Some(name), None) => {
                 if !RECORDINGS.contains(&name.as_str()) {
                     return Err(format!("recording is one of {}", RECORDINGS.join(", ")));
                 }
@@ -1172,7 +1115,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
                 }
                 Words::Recording(name)
             }
-            (None, None, None, Some(sound), None, None) => {
+            (None, None, Some(sound), None, None) => {
                 if !sound.starts_with('/')
                     || sound.len() > 1_024
                     || sound.chars().any(char::is_control)
@@ -1181,7 +1124,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
                 }
                 Words::SoundAt(PathBuf::from(sound))
             }
-            (None, None, None, None, None, Some(Cue::Hum)) => {
+            (None, None, None, None, Some(Cue::Hum)) => {
                 Words::Sound(crate::head_cue::hum(crate::head_cue::DBFS))
             }
             _ => return Err(ONE_OF.into()),
@@ -1201,9 +1144,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     }
     if wire.question && !wire.who {
         return Err("question goes only with who".into());
-    }
-    if wire.task.is_some() && words != Words::From(Source::Tasks) {
-        return Err("task goes only with from tasks".into());
     }
     if let Some(request) = &wire.unplug_request {
         if skill != "prepare-unplug"
@@ -1232,7 +1172,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
                 && !wire.cache
                 && !wire.who
                 && !wire.question
-                && wire.task.is_none()
                 && wire.unplug_request.is_none() =>
         {
             Words::Made(text)
@@ -1273,6 +1212,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         }
         _ => return Err("app and app_name go together".into()),
     };
+    if (wire.act || wire.made_only) && !(wire.act && matches!(words, Words::Exact(_))) {
+        return Err("act goes only with exact, and made_only only with act".into());
+    }
     if wire.quiet && !matches!(words, Words::Exact(_)) {
         return Err("quiet goes only with exact".into());
     }
@@ -1302,7 +1244,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         priority,
         expires_in_ms,
         start_before_us: wire.start_before_us,
-        task: wire.task,
         unplug_request: wire.unplug_request,
         who: wire.who,
         question: wire.question,
@@ -1316,6 +1257,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             ask: None,
             marks: None,
             answers: None,
+            act: wire.act.then_some(crate::act_sounds::ActSound {
+                made_only: wire.made_only,
+            }),
             for_person: false,
         },
         quiet: wire.quiet,
@@ -1355,8 +1299,6 @@ fn parse_task_yes(skill: String, expires_in_ms: u64, wire: &Wire) -> Result<Requ
     if wire.note.is_some()
         || wire.text.is_some()
         || wire.quoted.is_some()
-        || wire.from.is_some()
-        || wire.task.is_some()
         || wire.sound.is_some()
         || wire.clip.is_some()
         || wire.recording.is_some()
@@ -1393,7 +1335,6 @@ fn parse_task_yes(skill: String, expires_in_ms: u64, wire: &Wire) -> Result<Requ
         priority,
         expires_in_ms,
         start_before_us: wire.start_before_us,
-        task: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1413,12 +1354,10 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
     }
     if wire.note.is_some()
         || wire.quoted.is_some()
-        || wire.from.is_some()
         || wire.sound.is_some()
         || wire.clip.is_some()
         || wire.recording.is_some()
         || wire.cue.is_some()
-        || wire.task.is_some()
         || wire.unplug_request.is_some()
         || wire.cache
         || wire.exact
@@ -1490,7 +1429,6 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
         priority: NORMAL_PRIORITY,
         expires_in_ms,
         start_before_us: wire.start_before_us,
-        task: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1520,7 +1458,6 @@ fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String>
         priority: NORMAL_PRIORITY,
         expires_in_ms: TURN_END_EXPIRY_MS,
         start_before_us: None,
-        task: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1554,7 +1491,6 @@ fn parse_stream(skill: String, stream: StreamWire, wire: &Wire) -> Result<Reques
         priority: NORMAL_PRIORITY,
         expires_in_ms,
         start_before_us: None,
-        task: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1570,8 +1506,6 @@ fn asks_for_more(wire: &Wire) -> bool {
     wire.note.is_some()
         || wire.text.is_some()
         || wire.quoted.is_some()
-        || wire.from.is_some()
-        || wire.task.is_some()
         || wire.sound.is_some()
         || wire.clip.is_some()
         || wire.recording.is_some()
@@ -1865,13 +1799,6 @@ impl Ticket {
         })
     }
 
-    /// [`Self::words`] of a line the mind says of its own ([`MIND_SKILL`]).
-    /// No other asker's: a skill, an app or a computer is told its line was
-    /// dropped and may ask it again.
-    pub(crate) fn minds_words(&self) -> Option<Vec<String>> {
-        (self.skill == MIND_SKILL).then(|| self.words())?
-    }
-
     /// The line this ticket plays, as `voice/line` tells it: an exact or
     /// cached line taken to play. None for a clip, a sound or a model's
     /// turn, whose words the voice does not hold.
@@ -1916,6 +1843,11 @@ impl Ticket {
     /// The words of the exact line it asked, if it was one with words.
     pub fn said(&self) -> Option<&str> {
         self.said.as_deref()
+    }
+
+    /// Whether it is an act's own sound.
+    pub fn of_an_act(&self) -> bool {
+        self.line.act.is_some()
     }
 
     /// Whether its asker cancelled it on its own connection
@@ -2463,56 +2395,6 @@ impl Says {
         (says, line, answered)
     }
 
-    /// For a test of the voice's turn: one `from` ask for what `source`
-    /// keeps, waiting until `expires_at_us`, and where its answer goes.
-    #[cfg(test)]
-    pub(crate) fn asking_for_test(
-        source: Source,
-        skill: &str,
-        expires_at_us: u64,
-    ) -> (Self, mpsc::Receiver<Answer>) {
-        Self::asking_for_task_test(source, skill, None, expires_at_us)
-    }
-
-    /// [`Self::asking_for_test`], the ask naming `task`.
-    #[cfg(test)]
-    pub(crate) fn asking_for_task_test(
-        source: Source,
-        skill: &str,
-        task: Option<u64>,
-        expires_at_us: u64,
-    ) -> (Self, mpsc::Receiver<Answer>) {
-        let (mut says, ask) = Self::by_hand();
-        let (answer, answered) = mpsc::channel();
-        ask.send(Asked {
-            request: Request {
-                may_end_unsaid: false,
-                moment: false,
-                skill: skill.into(),
-                words: Words::From(source),
-                priority: NORMAL_PRIORITY,
-                expires_in_ms: 60_000,
-                start_before_us: None,
-                task,
-                unplug_request: None,
-                who: false,
-                question: false,
-                line: Default::default(),
-                quiet: false,
-                answers: false,
-            },
-            answer,
-            read_at_us: expires_at_us.saturating_sub(60_000_000),
-            guard: None,
-            gone: None,
-            cancel: Default::default(),
-            expires_at_us,
-        })
-        .unwrap();
-        says.poll(0);
-        (says, answered)
-    }
-
     /// For a test of the voice's turn: one skill's sound, read, waiting,
     /// and where its answer goes.
     #[cfg(test)]
@@ -2528,7 +2410,6 @@ impl Says {
                 priority: NORMAL_PRIORITY,
                 expires_in_ms: 60_000,
                 start_before_us: None,
-                task: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -2630,6 +2511,7 @@ impl Says {
             ask: None,
             marks: None,
             answers: None,
+            act: None,
             for_person: false,
         };
         (says, answered)
@@ -2686,7 +2568,6 @@ impl Says {
                 priority,
                 expires_in_ms: 60_000,
                 start_before_us: None,
-                task: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -2736,14 +2617,7 @@ impl Says {
     pub fn poll(&mut self, now_us: u64) {
         while let Ok(asked) = self.incoming.try_recv() {
             self.order += 1;
-            // A `from` ask lives at most `FROM_LIVES_US` from when its line
-            // was read.
-            let expires_at_us = match asked.request.words {
-                Words::From(_) => asked
-                    .expires_at_us
-                    .min(asked.read_at_us.saturating_add(FROM_LIVES_US)),
-                _ => asked.expires_at_us,
-            };
+            let expires_at_us = asked.expires_at_us;
             self.waiting.push(Waiting {
                 request: asked.request,
                 answer: asked.answer,
@@ -2757,6 +2631,25 @@ impl Says {
             });
         }
         self.expire(now_us);
+    }
+
+    /// Asks for a turn to say that the line `line` has no answer: what is kept
+    /// for it is a failed one.
+    pub fn answer_lost(&mut self, line: String, now_us: u64) {
+        const WITHIN_US: u64 = 10_000_000;
+        let (answer, _) = mpsc::channel();
+        self.order += 1;
+        self.waiting.push(Waiting {
+            request: Request::for_talk(line, true, Some(now_us + WITHIN_US)),
+            answer,
+            guard: None,
+            gone: None,
+            cancel: Cancel::default(),
+            expires_at_us: now_us + WITHIN_US,
+            order: self.order,
+            asked_at_us: now_us,
+            held_since_us: None,
+        });
     }
 
     /// Answers those not begun by `now_us` `expired`, an ask its asker
@@ -2846,6 +2739,7 @@ impl Says {
         let name = name.clone();
         let waiting = self.waiting.remove(index);
         self.begun_after_hold(&waiting);
+        let answers = waiting.request.answers;
         Some((
             name,
             Ticket {
@@ -2858,7 +2752,9 @@ impl Says {
                 line: waiting.request.line,
                 said: None,
                 pieces: None,
-                unasked: true,
+                // An answer is what a person asked for, also after words of
+                // self-harm: no care hold cuts it.
+                unasked: !answers,
                 moment: false,
             },
         ))
@@ -3434,39 +3330,6 @@ impl Says {
         ))
     }
 
-    /// Whether an ask for what `source` keeps waits, not yet expired, for
-    /// any task.
-    pub fn asks_for(&self, source: Source, now_us: u64) -> bool {
-        self.waiting.iter().any(|waiting| {
-            waiting.request.words == Words::From(source) && now_us < waiting.expires_at_us
-        })
-    }
-
-    /// Take the next ask for what `source` keeps, as its source begins to
-    /// say it at `now_us`: its ticket. For news of `task`, an ask for that
-    /// task or for none; an ask for another task waits for its own. Those
-    /// whose time ran out are answered `expired` first.
-    pub fn take_from(&mut self, source: Source, task: Option<u64>, now_us: u64) -> Option<Ticket> {
-        self.expire(now_us);
-        let waiting = self.waiting.remove(self.next_of_waiting(|waiting| {
-            waiting.request.words == Words::From(source)
-                && waiting.request.task.is_none_or(|asked| Some(asked) == task)
-        })?);
-        Some(Ticket {
-            skill: waiting.request.skill,
-            answer: Some(waiting.answer),
-            guard: waiting.guard,
-            cancel: waiting.cancel,
-            who: false,
-            question: false,
-            line: Default::default(),
-            said: None,
-            pieces: None,
-            unasked: false,
-            moment: false,
-        })
-    }
-
     /// How many wait.
     pub fn waiting(&self) -> usize {
         self.waiting.len()
@@ -3685,6 +3548,14 @@ fn prepare(
         Words::Cached(text) => {
             request.line.said = Some((text.clone(), pai_msgs::LineSource::Cached));
             request.words = Words::Sound(recordings.cached(text)?);
+        }
+        // An act's own sound: told without its tags, and played as a sound is, now or not at all.
+        Words::Exact(text) if request.line.act.is_some() => {
+            let made_only = request.line.act.is_some_and(|act| act.made_only);
+            let samples = recordings.act_sound(text, made_only)?;
+            let said = crate::second_provider::net::without_tags(text);
+            request.line.said = Some((said.trim().to_owned(), pai_msgs::LineSource::Cached));
+            request.words = Words::Sound(samples);
         }
         Words::Exact(text) => {
             let given = text;
@@ -4252,6 +4123,19 @@ impl Recordings {
             .render_parts(parts, voice)
     }
 
+    /// An act's own sound, from the clip rendered ahead, or, unless it is `made_only`, rendered now.
+    fn act_sound(&self, text: &str, made_only: bool) -> Result<Vec<i16>, String> {
+        let cache = self
+            .cache
+            .now()
+            .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
+        match crate::ring_clips::Clips::of_acts().kept(&cache, text) {
+            Some(samples) => Ok(samples),
+            None if made_only => Err("not_made".to_owned()),
+            None => cache.render_once(text),
+        }
+    }
+
     /// An exact `text` rendered now in the lamp's voice named `voice`, never
     /// kept (the app's voice preview, #7485), or why not.
     pub fn rendered_in(&self, text: &str, voice: &str) -> Result<Vec<i16>, String> {
@@ -4524,6 +4408,23 @@ pub fn may_play_sound(now: &SoundNow) -> Result<(), &'static str> {
         .is_some_and(|since| since < SOUND_EVERY_US)
     {
         Err("a sound played less than 30 s ago")
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether an act's own sound plays now, or why not: the voice says one thing at a time, and what it
+/// says to somebody goes first; it speaks into nobody's words. A conversation that goes on doesn't hold
+/// it, as the act is often what was asked for there.
+pub fn may_play_act_sound(now: &SoundNow) -> Result<(), &'static str> {
+    if now.paused {
+        Err("the lamp is paused")
+    } else if now.muted {
+        Err("the lamp is muted")
+    } else if now.speaking || now.playing {
+        Err("the lamp is speaking")
+    } else if now.talked_over {
+        Err(SOMEONE_TALKING)
     } else {
         Ok(())
     }
@@ -4827,6 +4728,71 @@ mod tests {
         ] {
             assert_eq!(may_play_sound(&now), Err(why));
         }
+    }
+
+    /// An act's sound comes as the lamp's own nod does: in a conversation too, and as often as the act asks,
+    /// but never with another sound, over somebody's words, or while the lamp is muted or paused.
+    #[test]
+    fn an_acts_sound_plays_unless_the_voice_or_somebody_has_the_floor() {
+        let talk = SoundNow {
+            since_turn_us: 0,
+            since_sound_us: Some(0),
+            conversing: true,
+            ..REST
+        };
+        assert_eq!(may_play_act_sound(&talk), Ok(()));
+        let with = |change: fn(&mut SoundNow)| {
+            let mut now = talk;
+            change(&mut now);
+            may_play_act_sound(&now)
+        };
+        assert_eq!(with(|now| now.paused = true), Err("the lamp is paused"));
+        assert_eq!(with(|now| now.muted = true), Err("the lamp is muted"));
+        assert_eq!(with(|now| now.speaking = true), Err("the lamp is speaking"));
+        assert_eq!(with(|now| now.playing = true), Err("the lamp is speaking"));
+        assert_eq!(with(|now| now.talked_over = true), Err(SOMEONE_TALKING));
+    }
+
+    /// It is said from its clip or, when no move waits for it, rendered; with its tags to the voice, and
+    /// told without them.
+    #[test]
+    fn an_acts_sound_goes_with_its_tags_and_is_told_without() {
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&asked);
+        let render: tts_cache::Render = Box::new(move |text: &str| {
+            seen.lock().unwrap().push(text.to_owned());
+            Ok(vec![5; 480])
+        });
+        let dir = std::env::temp_dir().join(format!("lamp-act-say-{}", std::process::id()));
+        let cache = tts_cache::TtsCache::new(&dir, "Rachel", "m", "en", render);
+        let recordings = Recordings::none().with_cache(Some(Arc::new(cache)));
+        let folders = Folders {
+            sounds: dir.clone(),
+            clips: dir.clone(),
+        };
+        let ask = |more: &str| {
+            let body = format!(
+                r#"{{"skill":"act","text":"[sleepy, soft] Mrrrow?","exact":true,"act":true,"expires_in_ms":9000{more}}}"#
+            );
+            prepare(parse(&body).unwrap(), &folders, &recordings)
+        };
+        // Beside a move, one that isn't made is left out: nothing is rendered for it.
+        assert_eq!(ask(r#","made_only":true"#).unwrap_err(), "not_made");
+        assert!(asked.lock().unwrap().is_empty());
+        let now = ask("").unwrap();
+        assert_eq!(now.words, Words::Sound(vec![5; 480]));
+        let told = Some(("Mrrrow?".to_owned(), pai_msgs::LineSource::Cached));
+        assert_eq!(now.line.said, told);
+        assert_eq!(*asked.lock().unwrap(), ["[sleepy, soft] Mrrrow?"]);
+        // Only exact words are an act's, and only an act's are asked for so.
+        let refused = |body: &str| parse(body).unwrap_err();
+        let why = "act goes only with exact, and made_only only with act";
+        let spoken = r#"{"skill":"act","text":"Hi.","act":true,"expires_in_ms":9000}"#;
+        assert_eq!(refused(spoken), why);
+        let made =
+            r#"{"skill":"x","text":"Hi.","exact":true,"made_only":true,"expires_in_ms":9000}"#;
+        assert_eq!(refused(made), why);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -5493,12 +5459,7 @@ mod tests {
             let line = json!({"skill":"daily-start", "cue":cue, "expires_in_ms":60000}).to_string();
             assert!(parse(&line).is_err());
         }
-        for (field, value) in [
-            ("note", "hello"),
-            ("text", "hello"),
-            ("from", "schedule"),
-            ("sound", "/a.wav"),
-        ] {
+        for (field, value) in [("note", "hello"), ("text", "hello"), ("sound", "/a.wav")] {
             let mut line = json!({"skill":"daily-start", "cue":"hum", "expires_in_ms":60000});
             line[field] = value.into();
             assert!(
@@ -5588,7 +5549,6 @@ mod tests {
                     priority,
                     expires_in_ms: 60_000,
                     start_before_us: None,
-                    task: None,
                     unplug_request: None,
                     who: false,
                     question: false,
@@ -5804,7 +5764,6 @@ mod tests {
                 priority: 8,
                 expires_in_ms: 120_000,
                 start_before_us: None,
-                task: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -5969,34 +5928,6 @@ mod tests {
             assert!(says.take_sound(taken_at).is_none());
             assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Expired)));
         }
-    }
-
-    #[test]
-    fn an_absolute_deadline_does_not_move_a_source_asks_read_time_backwards() {
-        let read_at_us = 100_000_000;
-        let deadline = read_at_us + FROM_LIVES_US / 2;
-        let request = parse(
-            &json!({"skill":"task-news", "from":"tasks", "expires_in_ms":60000,
-                "start_before_us":deadline})
-            .to_string(),
-        )
-        .unwrap();
-        let (answer, answered) = mpsc::channel();
-        let (mut says, ask) = Says::by_hand();
-        ask.send(Asked {
-            expires_at_us: request.expires_at_us(read_at_us),
-            request,
-            answer,
-            read_at_us,
-            guard: None,
-            gone: None,
-            cancel: Default::default(),
-        })
-        .unwrap();
-        says.poll(deadline - 1);
-        assert!(says.asks_for(Source::Tasks, deadline - 1));
-        assert!(says.take_from(Source::Tasks, None, deadline).is_none());
-        assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Expired)));
     }
 
     #[test]
@@ -6493,21 +6424,28 @@ mod tests {
         talk.voice(Voice::Listening, true, 10 * S);
         let (mut says, ask) = Says::by_hand();
         let mut answers = Vec::new();
-        for second in 20..620 {
-            if (second - 20) % 130 == 0 {
+        let mut asks = |second: u64| {
+            if (second - 20).is_multiple_of(130) {
                 let (line, answered) = skills_ask("seen", 120_000, second * S);
                 ask.send(line).unwrap();
                 answers.push(answered);
             }
+        };
+        for second in 20..620 {
+            asks(second);
             assert_eq!(pass(&mut says, &talk, true, 10 * S, second * S), None);
             assert!(says.waiting() <= 1, "{second} s: {} wait", says.waiting());
         }
-        assert_eq!(answers.len(), 5);
+        // Its asker goes on after the talk.
         talk.voice(Voice::Resting, false, 620 * S);
         let said: Vec<_> = (620..760)
-            .filter_map(|second| pass(&mut says, &talk, true, 620 * S, second * S))
+            .filter_map(|second| {
+                asks(second);
+                pass(&mut says, &talk, true, 620 * S, second * S)
+            })
             .collect();
-        assert!(said.len() <= 1, "{said:?}");
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(answers.len(), 6);
         for (n, answered) in answers.iter().enumerate().take(4) {
             assert_eq!(
                 answered.try_iter().collect::<Vec<_>>(),
@@ -6802,7 +6740,7 @@ mod tests {
     /// note, text or quoted line, or its fixed line asked `quiet`, under 8,
     /// that nobody asked for. Never an urgent one, the shutdown's last words,
     /// the lamp's agent's answer, a line marked as answering the person,
-    /// what the voice keeps, a sound, or an exact line not asked `quiet`.
+    /// a sound, or an exact line not asked `quiet`.
     #[test]
     fn a_conversation_holds_only_a_skills_say_under_eight_that_nobody_asked_for() {
         let now = Instant::now();
@@ -6828,10 +6766,6 @@ mod tests {
             (false, request("smoky-air", URGENT_FROM, note())),
             (false, request(AGENT_SKILL, NORMAL_PRIORITY, note())),
             (false, request(SHUTDOWN_SKILL, NORMAL_PRIORITY, note())),
-            (
-                false,
-                request("news", NORMAL_PRIORITY, Words::From(Source::Tasks)),
-            ),
             (
                 false,
                 request("chime", NORMAL_PRIORITY, Words::Sound(vec![1; 8])),
@@ -6963,148 +6897,6 @@ mod tests {
             }),
             Err("the lamp is paused")
         );
-    }
-
-    /// #939, (c): `from` asks for what the voice keeps. Read as exactly one
-    /// of note, text and from; never taken as a say of its own; taken by
-    /// its source, the highest priority then the oldest; expired as any.
-    #[test]
-    fn an_ask_for_what_the_voice_keeps_waits_for_its_own_source() {
-        assert_eq!(
-            parse(r#"{"skill":"task-news","from":"tasks","expires_in_ms":30000}"#).unwrap(),
-            Request {
-                may_end_unsaid: false,
-                moment: false,
-                skill: "task-news".into(),
-                words: Words::From(Source::Tasks),
-                priority: NORMAL_PRIORITY,
-                expires_in_ms: 30_000,
-                start_before_us: None,
-                task: None,
-                unplug_request: None,
-                who: false,
-                question: false,
-                line: Default::default(),
-                quiet: false,
-                answers: false,
-            }
-        );
-        for (line, why) in [
-            (
-                r#"{"skill":"x","from":"calendar","expires_in_ms":5}"#,
-                "from is tasks",
-            ),
-            (
-                r#"{"skill":"x","from":"schedule","expires_in_ms":5}"#,
-                "from is tasks",
-            ),
-            (
-                r#"{"skill":"x","from":"tasks","note":"n","expires_in_ms":5}"#,
-                ONE_OF,
-            ),
-        ] {
-            assert_eq!(parse(line).unwrap_err(), why, "{line}");
-        }
-        assert_eq!(Words::From(Source::Tasks).turn(), None);
-        let (mut says, ask) = Says::by_hand();
-        let from = |skill: &str, source: Source, priority: u8, expires_at_us: u64| {
-            let (mut one, answered) = asked(skill, priority, expires_at_us);
-            one.request.words = Words::From(source);
-            (one, answered)
-        };
-        let (invited, invited_answer) = from("first-news", Source::Tasks, 8, 61_000_000);
-        let (news, _) = from("task-news", Source::Tasks, 5, 61_000_000);
-        let (soon, soon_answer) = from("late-news", Source::Tasks, 8, 1_500_000);
-        let (note, _) = asked("stretch", 3, 61_000_000);
-        for one in [invited, news, soon, note] {
-            ask.send(one).unwrap();
-        }
-        says.poll(1_000_000);
-        assert_eq!(says.waiting(), 4);
-        // A say of its own passes them by, its quiet too.
-        assert_eq!(says.quiet_needed_us(), Some(QUIET_US));
-        assert_eq!(says.take(1_000_000).unwrap().2.skill(), "stretch");
-        assert!(says.take(1_000_000).is_none());
-        assert!(says.asks_for(Source::Tasks, 1_000_000));
-        // Taken by its source, the older of two at 8 first, and answered.
-        let ticket = says.take_from(Source::Tasks, None, 1_000_000).unwrap();
-        assert_eq!(ticket.skill(), "first-news");
-        ticket.answer(Outcome::Spoken);
-        assert_eq!(invited_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        // One whose time ran out is expired, not taken.
-        assert_eq!(
-            says.take_from(Source::Tasks, None, 2_000_000)
-                .unwrap()
-                .skill(),
-            "task-news"
-        );
-        assert_eq!(soon_answer.try_recv(), Ok(Answer::Done(Outcome::Expired)));
-        assert_eq!(says.waiting(), 0);
-        // A `from` ask lives at most `FROM_LIVES_US` from when it was read,
-        // whatever it asked for, so it is never taken for a later one
-        // (Fourth on #1038); a note keeps its own time.
-        let (mut says, ask) = Says::by_hand();
-        let (mut late, late_answer) = asked("task-news", 8, 3_600_000_000);
-        late.request.words = Words::From(Source::Tasks);
-        late.request.expires_in_ms = 3_600_000;
-        late.read_at_us = 0;
-        let (note, _) = asked("stretch", 3, 3_600_000_000);
-        ask.send(late).unwrap();
-        ask.send(note).unwrap();
-        says.poll(0);
-        assert!(says.asks_for(Source::Tasks, FROM_LIVES_US - 1));
-        assert!(says.take_from(Source::Tasks, None, FROM_LIVES_US).is_none());
-        assert_eq!(late_answer.try_recv(), Ok(Answer::Done(Outcome::Expired)));
-        assert_eq!(says.waiting(), 1, "the note waits on");
-    }
-
-    /// The reviewer on #1042: task 9 finished and task 10 failed, and the
-    /// skill asked for 10 first (its runs came in the key's text order).
-    /// An ask that names its task is given that task's news and no other,
-    /// so the lamp never droops while it says 9 is done. An ask naming no
-    /// task takes any news, as before; `task` goes only with `from: tasks`.
-    #[test]
-    fn an_ask_that_names_its_task_is_given_that_tasks_news_only() {
-        assert_eq!(
-            parse(r#"{"skill":"task-news","from":"tasks","task":10,"expires_in_ms":30000}"#)
-                .unwrap()
-                .task,
-            Some(10)
-        );
-        assert_eq!(
-            parse(r#"{"skill":"x","note":"n","task":10,"expires_in_ms":5}"#).unwrap_err(),
-            "task goes only with from tasks"
-        );
-        let (mut says, ask) = Says::by_hand();
-        let for_task = |task: Option<u64>| {
-            let (mut one, answered) = asked("task-news", NORMAL_PRIORITY, 61_000_000);
-            one.request.words = Words::From(Source::Tasks);
-            one.request.task = task;
-            (one, answered)
-        };
-        let (ten, ten_answer) = for_task(Some(10));
-        let (nine, nine_answer) = for_task(Some(9));
-        ask.send(ten).unwrap();
-        ask.send(nine).unwrap();
-        says.poll(1_000_000);
-        // News of another task takes neither.
-        assert!(says.take_from(Source::Tasks, Some(11), 1_000_000).is_none());
-        assert!(says.take_from(Source::Tasks, None, 1_000_000).is_none());
-        // 9's news takes 9's ask, though 10's is older.
-        says.take_from(Source::Tasks, Some(9), 1_000_000)
-            .unwrap()
-            .answer(Outcome::Spoken);
-        assert_eq!(nine_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        assert!(ten_answer.try_recv().is_err());
-        says.take_from(Source::Tasks, Some(10), 1_000_000)
-            .unwrap()
-            .answer(Outcome::Spoken);
-        assert_eq!(ten_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        // An ask naming no task takes any task's news.
-        let (any, _) = for_task(None);
-        ask.send(any).unwrap();
-        says.poll(1_000_000);
-        assert!(says.take_from(Source::Tasks, Some(11), 1_000_000).is_some());
     }
 
     /// The reviewer on #954: a say is never begun after its time, however
@@ -7582,7 +7374,6 @@ mod tests {
         );
         for line in [
             r#"{"skill":"sip","text":"Water?","expires_in_ms":500,"may_end_unsaid":true}"#,
-            r#"{"skill":"sip","from":"tasks","expires_in_ms":500,"may_end_unsaid":true}"#,
             r#"{"skill":"sip","quoted":"Water?","expires_in_ms":500,"may_end_unsaid":true}"#,
         ] {
             assert_eq!(
@@ -9147,7 +8938,6 @@ mod tests {
                     priority: NORMAL_PRIORITY,
                     expires_in_ms: 60_000,
                     start_before_us: None,
-                    task: None,
                     unplug_request: None,
                     who: false,
                     question: false,

@@ -9,13 +9,14 @@ from pai_act.flow import Flow, glow
 async def tilt(robot, size=1.0, speed=1.0):
     """Tips its head to one side, coming down a little, and holds it: listening, or not quite sure."""
     side = random.choice((-1, 1))
-    cocked = {"turn": 21 * side, "shoulder": 19, "elbow": -3, "nod": 17, "tilt": 17 * side}
+    # The base turns a little against the tilt, so the face stays with the person.
+    cocked = {"turn": 10 * side, "shoulder": 14, "elbow": -3, "nod": 8, "tilt": -24 * side}
 
-    # Give the round face a brow that tips even on a lamp without roll.
+    # A brow of light on the side that is up.
     def brow(beat, pixel):
         progress = min(1, beat / 2, (7 - beat) / 2)
         arc = (1 - math.cos(math.pi * progress)) / 2
-        angle = math.tau * pixel / 32 + side * arc
+        angle = math.tau * pixel / 32 - side * arc
         light = 0.1 + 0.9 * max(0, math.cos(angle))
         return light, 0.75 * light, 0.32 * light
 

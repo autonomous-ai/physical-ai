@@ -30,6 +30,7 @@ Its log, serve.log, goes in --state, by default ~/.cache/robot-monitor/<robot>; 
 """
 import argparse
 import collections
+import glob
 import http.server
 import json
 import os
@@ -150,9 +151,19 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def named_topic(repo, of, name):
+    """The one topic `impl of` in pai_msgs gives its constant `name`; None when it gives none, or two."""
+    found = set()
+    for path in glob.glob(os.path.join(repo, "os", "crates", "msgs", "src", "**", "*.rs"), recursive=True):
+        with open(path, encoding="utf-8") as f:
+            for body in re.findall(r"^impl %s \{\n(.*?)^\}" % of, f.read(), re.S | re.M):
+                found.update(re.findall(r'pub const %s: &(?:\'static )?str = "([a-z0-9_/]+)";' % name, body))
+    return found.pop() if len(found) == 1 else None
+
+
 def stays_on_the_lamp(repo=REPO):
     """pai_msgs' STAYS_ON_THE_LAMP, read from this checkout: each `Type::TOPIC` in the list, by the topic
-    brain_design reads for the type (its impl's `const TOPIC`). The topics are not named in any tool file, as
+    brain_design reads for the type (its impl's `const TOPIC`), and a type's second topic by its own constant. The topics are not named in any tool file, as
     the crates' stay-home tests require; the loop takes them as `--stay` and never listens to one. Raises when
     any entry can't be read: the loop never runs without the whole list."""
     with open(os.path.join(repo, "os", "crates", "msgs", "src", "lib.rs"), encoding="utf-8") as f:
@@ -168,9 +179,12 @@ def stays_on_the_lamp(repo=REPO):
         sys.path.pop(0)
     out = []
     for entry in [e.strip() for e in m.group(1).split(",") if e.strip()]:
-        t = re.fullmatch(r"([A-Z][A-Za-z0-9_]*)::TOPIC", entry)
+        t = re.fullmatch(r"([A-Z][A-Za-z0-9_]*)::([A-Z][A-Z0-9_]*)", entry)
         q = re.fullmatch(r'"([a-z0-9_/]+)"', entry)
-        topic = by_type.get(t.group(1)) if t else (q.group(1) if q else None)
+        if t:
+            topic = by_type.get(t.group(1)) if t.group(2) == "TOPIC" else named_topic(repo, *t.groups())
+        else:
+            topic = q.group(1) if q else None
         if not topic:
             raise ValueError("a STAYS_ON_THE_LAMP entry not read: %s" % entry[:60])
         out.append(topic)

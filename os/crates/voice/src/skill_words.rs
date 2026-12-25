@@ -1,17 +1,6 @@
-//! What a core skill's `say = { from = "tasks" | "schedule" }` has the voice
-//! say, in the skill's own words (#940, "Everything is a skill"): Task news'
-//! `[news.words]` and Reminders' `[reminder.words]`, each line put together
-//! from its slots. The voice keeps what is core: the framing, the person's
-//! and the agent's words quoted and cut as data, and the delivery and its
-//! proof; only the words the person hears move.
-//!
-//! The voice reads them from the installed skill's `skill.toml` each time
-//! it tells a piece of news or a reminder, whether the skill asked or not
-//! (with no ask in 10 s it tells it itself, `docs/install.md`), so both
-//! ways say the same words. pai-skills holds the same lines to the same
-//! check at load ([`checked_words`]), and refuses a skill whose words fail.
-use serde::Deserialize;
-use std::path::{Path, PathBuf};
+//! What the voice tells its model of work handed over, each line put together from its slots
+//! ([`NewsWords`]), and where the lamp's skills are installed.
+use std::path::PathBuf;
 
 /// Where the lamp's skills are installed (`pai-skills --dir` in the
 /// product's unit), each in a folder of its name.
@@ -39,91 +28,6 @@ pub fn installed_folder_on(bus: Option<&pai_bus::Bus>) -> PathBuf {
     }
 }
 
-/// Each line of a skill's own words (`section`, #940) is words of 1 to
-/// [`crate::say::MOST_WORDS_BYTES`] bytes with no control characters, with
-/// exactly its slots, sorted: a slot named twice is there twice.
-pub fn checked_words(section: &str, lines: &[(&str, &String, &[&str])]) -> Result<(), String> {
-    for (name, text, slots) in lines {
-        if text.trim().is_empty()
-            || text.len() > crate::say::MOST_WORDS_BYTES
-            || text.chars().any(char::is_control)
-        {
-            return Err(format!(
-                "{section} {name} is words, 1 to {} bytes, with no control characters",
-                crate::say::MOST_WORDS_BYTES
-            ));
-        }
-        let mut found = slots_in(text)
-            .ok_or_else(|| format!("{section} {name} has a brace that opens no slot"))?;
-        found.sort_unstable();
-        if found != *slots {
-            return Err(format!(
-                "{section} {name} has the slots {slots:?}, each once, and no others"
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Each note joined from a skill's lines (`notes`, `section`) fits one
-/// written turn, `pai_gemini::wire::MAX_NOTE_BYTES`, with the data its
-/// caller fills in (news: every slot of data empty; a reminder: its data
-/// at the most): each line is bounded alone, and several near that bound
-/// would make a note too long to send (the reviewer's P3 on #2781).
-fn joined_fit(section: &str, notes: &[(&str, String)]) -> Result<(), String> {
-    let most = pai_gemini::wire::MAX_NOTE_BYTES;
-    for (name, note) in notes {
-        if note.len() > most {
-            return Err(format!(
-                "{section} {name}, joined with its parts, is {} bytes, over the {most} one note carries",
-                note.len()
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// `line` with the `given` slots filled and every other one empty.
-fn emptied(line: &str, given: &[(&str, &str)]) -> String {
-    let mut slots = given.to_vec();
-    slots.extend(
-        slots_in(line)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|slot| (slot, "")),
-    );
-    fill(line, &slots)
-}
-
-/// The longest of `lines`.
-fn longest(lines: &[&str]) -> String {
-    lines
-        .iter()
-        .max_by_key(|line| line.len())
-        .map(|line| line.to_string())
-        .unwrap_or_default()
-}
-
-/// The `{name}` slots in `text`, in order; none for a brace that opens no
-/// slot.
-fn slots_in(text: &str) -> Option<Vec<&str>> {
-    let mut slots = Vec::new();
-    let mut rest = text;
-    while let Some(open) = rest.find(['{', '}']) {
-        if rest[open..].starts_with('}') {
-            return None;
-        }
-        let close = rest[open..].find('}')? + open;
-        let name = &rest[open + 1..close];
-        if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
-            return None;
-        }
-        slots.push(name);
-        rest = &rest[close + 1..];
-    }
-    Some(slots)
-}
-
 /// `text` with each `{slot}` filled, in one pass, so a filled value (a
 /// task's words, an agent's answer) is never read as a slot.
 pub fn fill(text: &str, slots: &[(&str, &str)]) -> String {
@@ -145,56 +49,10 @@ pub fn fill(text: &str, slots: &[(&str, &str)]) -> String {
     out
 }
 
-/// A `[<section>]` table of words: `words` and nothing else.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Section<W> {
-    pub words: W,
-}
-
-/// The `[<section>.words]` of the skill `skill` installed in `dir`, checked
-/// by `checked`.
-fn read<W: serde::de::DeserializeOwned>(
-    dir: &Path,
-    skill: &str,
-    section: &str,
-    checked: fn(W) -> Result<W, String>,
-) -> Result<W, String> {
-    let path = dir.join(skill).join("skill.toml");
-    let text =
-        std::fs::read_to_string(&path).map_err(|why| format!("{}: {why}", path.display()))?;
-    let mut table: toml::Table = toml::from_str(&text).map_err(|why| why.to_string())?;
-    let found = table
-        .remove(section)
-        .ok_or_else(|| format!("it has no [{section}.words]"))?;
-    let found: Section<W> = found.try_into().map_err(|why| why.to_string())?;
-    checked(found.words)
-}
-
-/// The words of `skill` in `dir`, or, failing them, `built_in`, with one
-/// journal line.
-fn or_built_in<W: serde::de::DeserializeOwned>(
-    dir: &Path,
-    skill: &str,
-    section: &str,
-    checked: fn(W) -> Result<W, String>,
-    built_in: fn() -> W,
-) -> W {
-    read(dir, skill, section, checked).unwrap_or_else(|why| {
-        // FALLBACK (#940): the words the voice said before they were the
-        // skill's, for this release only; the next removes them.
-        eprintln!(
-            "pai-voice: {skill}'s [{section}.words] can't be read ({why}): the built-in ones are said, for this release only (#940)"
-        );
-        built_in()
-    })
-}
-
 /// What the news of work handed over says (Task news' `[news.words]`):
 /// each told inside the voice's "(Nobody has spoken. …)", the task's and
 /// the answer's words quoted and cut by the voice (`task_news`).
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewsWords {
     /// Finished, with its answer whole: `{who}` (twice), `{when}`,
     /// `{asked}`, `{answer}`, `{computer}` and `{no_question}`.
@@ -218,7 +76,6 @@ pub struct NewsWords {
     /// said whole, once, with `{asked}` and `{who}`; never a stop told, and
     /// never those words quoted as the agent's. A skill without it says the
     /// built-in words.
-    #[serde(default = "lost_track")]
     pub lost_track: String,
     /// `{when}`: within ten minutes...
     pub just: String,
@@ -242,24 +99,20 @@ pub struct NewsWords {
     /// ...or did not, as the folder it works in isn't on `{computer}`
     /// (pai-tasks' `serve --folder-missing`, #2840). A skill without it
     /// says the built-in words, so one written before it still passes.
-    #[serde(default = "failed_folder")]
     pub failed_folder: String,
     /// ...or did not, as `{who}` isn't signed in on `{computer}`
     /// (pai-tasks' `serve --engines-ready`, openharness#1788). A skill
     /// without it says the built-in words, so one written before it still
     /// passes.
-    #[serde(default = "failed_signed_out")]
     pub failed_signed_out: String,
     /// ...or did not, as Harness on `{computer}` can't hand `{who}` a first
     /// prompt (pai-tasks' `engine_no_prompt`): no retry helps until it is
     /// updated there. A skill without it says the built-in words.
-    #[serde(default = "failed_no_prompt")]
     pub failed_no_prompt: String,
     /// ...or did not, as the session the router chose for it on
     /// `{computer}` is busy (pai-tasks' `agent_busy`):
     /// nothing was typed into it, and no new one was started. A skill
     /// without it says the built-in words.
-    #[serde(default = "failed_busy")]
     pub failed_busy: String,
     /// ...or did not, as the earlier session the person named is closed
     /// (pai-tasks' `session_closed`, Harness's `NOT_RUNNING`, or
@@ -267,122 +120,63 @@ pub struct NewsWords {
     /// and nothing new started, and the person is told how to open it
     /// again or to ask for a new one. A skill without it says the built-in
     /// words.
-    #[serde(default = "failed_closed")]
     pub failed_closed: String,
     /// ...or as reopening it could not be confirmed yet (pai-tasks'
     /// `session_resume_unconfirmed`): the same,
     /// and that they may try again in a moment. A skill without it says
     /// the built-in words.
-    #[serde(default = "failed_closed_soon")]
     pub failed_closed_soon: String,
     /// ...or was not sent, as the lamp is still getting ready (pai-tasks'
     /// `openclaw_gateway_not_ready`, or `harness_not_running`, #7282):
     /// told at once in [`NOT_READY_LINE`]'s words, not as a plain
     /// failure. A skill without it says the built-in words.
-    #[serde(default = "failed_not_ready")]
     pub failed_not_ready: String,
     /// ...or was ended as the lamp's kept session got stuck and was
     /// restarted under it (pai-tasks' `one_session_stuck`, #7906 sign 5):
     /// told at once in [`STUCK_LINE`]'s words. A skill without it says the
     /// built-in words.
-    #[serde(default = "failed_stuck")]
     pub failed_stuck: String,
     /// ...or was not sent, as the agent it was for (OpenClaw) is not the
     /// lamp's agent now (pai-tasks' `agent_not_lamp_default`,
     /// `direct::NOT_DEFAULT`): told at once in [`NOT_DEFAULT_LINE`]'s
     /// words, not as a plain failure. A skill without it says the built-in
     /// words.
-    #[serde(default = "failed_not_default")]
     pub failed_not_default: String,
     /// A new start that timed out, being checked (pai-tasks'
     /// `start_checking`, #8170): `{asked}` and `{who}`. Never said as
     /// failed, and no retry offered. A skill without it says the built-in
     /// words.
-    #[serde(default = "checking")]
     pub checking: String,
     /// ...checked, and never begun (`not_started`): said plainly as not
     /// started. A skill without it says the built-in words.
-    #[serde(default = "failed_not_started")]
     pub failed_not_started: String,
     /// ...checked, and not sure (`start_unsure`: two sessions fit, or the
     /// computer could not be read): never said as failed. A skill without
     /// it says the built-in words.
-    #[serde(default = "start_unsure")]
     pub start_unsure: String,
     /// A hand-over that went into an earlier session of the person's, by
     /// its name (pai-tasks' `serve --reply-named`, #5535): `{asked}`,
     /// `{who}` and `{session}`, so a wrong one is heard at once. A skill
     /// without it says the built-in words.
-    #[serde(default = "joined")]
     pub joined: String,
     /// ...or, with no name of its own, by what it was first asked:
     /// `{asked}`, `{who}` and `{earlier}`.
-    #[serde(default = "joined_asked")]
     pub joined_asked: String,
     /// Said after [`Self::joined`] or [`Self::joined_asked`] for a session
     /// that was closed and reopened for the work (pai-tasks'
     /// `dispatch.joined.resumed`): with its earlier
     /// conversation...
-    #[serde(default = "joined_reopened")]
     pub joined_reopened: String,
     /// ...or in a new one. No slots; a skill without them says the
     /// built-in words.
-    #[serde(default = "joined_fresh")]
     pub joined_fresh: String,
     /// A question task answered (`agent_tasks::QUESTION`), with its answer
     /// whole: the slots of [`Self::done`], `{asked}` the person's question.
     /// A skill without it says the built-in words, so one written before it
     /// still passes.
-    #[serde(default = "answered")]
     pub answered: String,
     /// ...or cut: the same slots.
-    #[serde(default = "answered_cut")]
     pub answered_cut: String,
-    /// Two or three finished, told together: `{how_many}`, `{each}`,
-    /// `{first}` and `{goes_on}`.
-    pub together: String,
-    /// `{each}`, one for each: `{who}`, `{asked}`, `{when}`, `{answer}`.
-    pub together_each: String,
-    /// `{how_many}`.
-    pub two: String,
-    pub three: String,
-    /// `{when}` told together: within ten minutes...
-    pub just_now: String,
-    /// ...or longer ago.
-    pub a_while_ago: String,
-    /// `{goes_on}` where an answer is cut; nothing where none is.
-    pub together_goes_on: String,
-    /// Progress: `{who}` (twice), `{asked}`, `{about}`, `{signs}` and
-    /// `{time}`.
-    pub progress: String,
-    /// `{signs}`, with `{signs}` the signs joined by ", "; nothing with
-    /// none.
-    pub progress_signs: String,
-    /// `{time}`: about a minute...
-    pub progress_a_minute: String,
-    /// ...or `{minutes}`; nothing when not known.
-    pub progress_minutes: String,
-    /// The still-working beats' lines, kept so the installed skill still
-    /// parses (the beats themselves are gone); once said as they
-    /// are: the first...
-    #[serde(default = "still_0")]
-    pub still_0: String,
-    /// ...the second and third, in turn while more are due...
-    #[serde(default = "still_1")]
-    pub still_1: String,
-    #[serde(default = "still_2")]
-    pub still_2: String,
-    /// ...and the last. No slots; a skill without them says the built-in
-    /// words.
-    #[serde(default = "still_3")]
-    pub still_3: String,
-    /// Each sign.
-    pub tests_pass: String,
-    pub build_works: String,
-    pub fixed: String,
-    pub found: String,
-    pub part_done: String,
-    pub pull_request: String,
 }
 
 /// [`NewsWords::failed_folder`]'s words, built in.
@@ -479,19 +273,6 @@ fn failed_not_default() -> String {
 pub const SWITCHED_LINE: &str =
     "That stopped because I switched to another agent. Please ask me again.";
 
-/// [`NewsWords::still_0`] to `still_3`, built in.
-fn still_0() -> String {
-    "Still on it, I'll tell you when it's ready.".into()
-}
-fn still_1() -> String {
-    "Still working on that, hang on.".into()
-}
-fn still_2() -> String {
-    "Taking a bit longer, I'm still on it.".into()
-}
-fn still_3() -> String {
-    "This one's a long one. I'll tell you as soon as it's done.".into()
-}
 /// [`NewsWords::checking`]'s words, built in (#8170).
 fn checking() -> String {
     "The work the person asked you to hand over, \"{asked}\", was slow to start with {who}, and you are not sure yet whether it started: it can still begin there in the next few minutes. Tell them that honestly in one or two plain, light sentences with no technical words, such as \"I'm not sure it started yet. I'll tell you if it does.\": never that it did not start or failed, and do not offer to start it again.".into()
@@ -586,253 +367,13 @@ impl NewsWords {
             joined_fresh: joined_fresh(),
             answered: answered(),
             answered_cut: answered_cut(),
-            together: "News from {how_many} pieces of work you handed over for the person. {each} Tell them now, together, in one turn: one plain spoken sentence for each, starting with something like \"Oh, {first} just finished…\" (\"earlier\" for one a while ago), each with the gist of its result. No code, lists, file paths or links.{goes_on} No question.".into(),
-            together_each: "{who} finished \"{asked}\" {when}: \"{answer}\".".into(),
-            two: "two".into(),
-            three: "three".into(),
-            just_now: "just now".into(),
-            a_while_ago: "a while ago".into(),
-            together_goes_on: " Where an answer goes on, give its gist in one plain line from that beginning, then that the rest is on their computer: never only that.".into(),
-            progress: "Progress on work you handed over for the person: {who} is still working on the task they gave it: \"{asked}\". Its latest progress line: \"{about}\".{signs}{time} Tell them how it is going in one short, natural sentence, the way a good chief of staff mentions it in passing, starting with something like \"Oh, {who} has…\". Do not read the line out word for word, and no code, file paths or links. No question at the end.".into(),
-            progress_signs: " Signs of a step forward in it: {signs}.".into(),
-            progress_a_minute: " It has been at it for about a minute.".into(),
-            progress_minutes: " It has been at it for about {minutes} minutes.".into(),
-            still_0: still_0(),
-            still_1: still_1(),
-            still_2: still_2(),
-            still_3: still_3(),
-            tests_pass: "the tests pass".into(),
-            build_works: "the build works".into(),
-            fixed: "something was fixed".into(),
-            found: "something was found".into(),
-            part_done: "a part was done".into(),
-            pull_request: "a pull request was opened".into(),
         }
-    }
-
-    /// Each is words with exactly its own slots.
-    pub fn checked(self) -> Result<Self, String> {
-        let done = &[
-            "answer",
-            "asked",
-            "computer",
-            "no_question",
-            "when",
-            "who",
-            "who",
-        ][..];
-        checked_words(
-            "[news.words]",
-            &[
-                ("done", &self.done, done),
-                ("done_cut", &self.done_cut, done),
-                ("asking", &self.asking, &["asked", "waiting", "who"]),
-                (
-                    "asking_said",
-                    &self.asking_said,
-                    &["answer", "asked", "waiting", "who"],
-                ),
-                ("waiting", &self.waiting, &["computer", "who"]),
-                ("waiting_said", &self.waiting_said, &["computer", "who"]),
-                ("stopped", &self.stopped, &["answer", "asked", "who"]),
-                ("lost_track", &self.lost_track, &["asked", "who"]),
-                ("just", &self.just, &[]),
-                ("while_ago", &self.while_ago, &[]),
-                ("no_question", &self.no_question, &[]),
-                ("and_no_question", &self.and_no_question, &[]),
-                ("no_question_asks", &self.no_question_asks, &["asks"]),
-                (
-                    "and_no_question_asks",
-                    &self.and_no_question_asks,
-                    &["asks"],
-                ),
-                ("asks", &self.asks, &["computer"]),
-                ("failed", &self.failed, &["asked", "who"]),
-                ("failed_unsure", &self.failed_unsure, &["asked", "who"]),
-                (
-                    "failed_folder",
-                    &self.failed_folder,
-                    &["asked", "computer", "who"],
-                ),
-                (
-                    "failed_signed_out",
-                    &self.failed_signed_out,
-                    &["asked", "computer", "who"],
-                ),
-                ("answered", &self.answered, done),
-                ("answered_cut", &self.answered_cut, done),
-                (
-                    "failed_no_prompt",
-                    &self.failed_no_prompt,
-                    &["asked", "computer", "who"],
-                ),
-                (
-                    "failed_busy",
-                    &self.failed_busy,
-                    &["asked", "computer", "who", "who"],
-                ),
-                ("failed_closed", &self.failed_closed, &["asked", "who"]),
-                (
-                    "failed_closed_soon",
-                    &self.failed_closed_soon,
-                    &["asked", "who"],
-                ),
-                (
-                    "failed_not_ready",
-                    &self.failed_not_ready,
-                    &["asked", "who"],
-                ),
-                ("failed_stuck", &self.failed_stuck, &["asked", "who"]),
-                ("failed_not_default", &self.failed_not_default, &["asked"]),
-                ("checking", &self.checking, &["asked", "who"]),
-                (
-                    "failed_not_started",
-                    &self.failed_not_started,
-                    &["asked", "who"],
-                ),
-                ("start_unsure", &self.start_unsure, &["asked", "who"]),
-                ("joined_reopened", &self.joined_reopened, &[]),
-                ("joined_fresh", &self.joined_fresh, &[]),
-                ("joined", &self.joined, &["asked", "session", "who"]),
-                (
-                    "joined_asked",
-                    &self.joined_asked,
-                    &["asked", "earlier", "who"],
-                ),
-                (
-                    "together",
-                    &self.together,
-                    &["each", "first", "goes_on", "how_many"],
-                ),
-                (
-                    "together_each",
-                    &self.together_each,
-                    &["answer", "asked", "when", "who"],
-                ),
-                ("two", &self.two, &[]),
-                ("three", &self.three, &[]),
-                ("just_now", &self.just_now, &[]),
-                ("a_while_ago", &self.a_while_ago, &[]),
-                ("together_goes_on", &self.together_goes_on, &[]),
-                (
-                    "progress",
-                    &self.progress,
-                    &["about", "asked", "signs", "time", "who", "who"],
-                ),
-                ("progress_signs", &self.progress_signs, &["signs"]),
-                ("progress_a_minute", &self.progress_a_minute, &[]),
-                ("progress_minutes", &self.progress_minutes, &["minutes"]),
-                ("still_0", &self.still_0, &[]),
-                ("still_1", &self.still_1, &[]),
-                ("still_2", &self.still_2, &[]),
-                ("still_3", &self.still_3, &[]),
-                ("tests_pass", &self.tests_pass, &[]),
-                ("build_works", &self.build_works, &[]),
-                ("fixed", &self.fixed, &[]),
-                ("found", &self.found, &[]),
-                ("part_done", &self.part_done, &[]),
-                ("pull_request", &self.pull_request, &[]),
-            ],
-        )?;
-        let note = |line: &str, given: &[(&str, &str)]| {
-            crate::task_news::unprompted(&emptied(line, given))
-        };
-        let when = longest(&[&self.just, &self.while_ago]);
-        let asks = emptied(&self.asks, &[]);
-        let no_question = longest(&[
-            &self.no_question,
-            &self.and_no_question,
-            &emptied(&self.no_question_asks, &[("asks", &asks)]),
-            &emptied(&self.and_no_question_asks, &[("asks", &asks)]),
-        ]);
-        let waiting = longest(&[
-            &emptied(&self.waiting, &[]),
-            &emptied(&self.waiting_said, &[]),
-        ]);
-        let signs = [
-            &self.tests_pass,
-            &self.build_works,
-            &self.fixed,
-            &self.found,
-            &self.part_done,
-            &self.pull_request,
-        ]
-        .map(String::as_str)
-        .join(", ");
-        let signs = emptied(&self.progress_signs, &[("signs", &signs)]);
-        let time = longest(&[
-            &self.progress_a_minute,
-            &emptied(&self.progress_minutes, &[]),
-        ]);
-        let together_when = longest(&[&self.just_now, &self.a_while_ago]);
-        let each = vec![emptied(&self.together_each, &[("when", &together_when)]); 3].join(" ");
-        let how_many = longest(&[&self.two, &self.three]);
-        let done = [("when", when.as_str()), ("no_question", &no_question)];
-        let waiting = [("waiting", waiting.as_str())];
-        joined_fit(
-            "[news.words]",
-            &[
-                ("done", note(&self.done, &done)),
-                ("done_cut", note(&self.done_cut, &done)),
-                ("asking", note(&self.asking, &waiting)),
-                ("asking_said", note(&self.asking_said, &waiting)),
-                ("stopped", note(&self.stopped, &[])),
-                ("lost_track", note(&self.lost_track, &[])),
-                ("failed", note(&self.failed, &[])),
-                ("failed_unsure", note(&self.failed_unsure, &[])),
-                ("failed_folder", note(&self.failed_folder, &[])),
-                ("failed_signed_out", note(&self.failed_signed_out, &[])),
-                ("failed_no_prompt", note(&self.failed_no_prompt, &[])),
-                ("failed_busy", note(&self.failed_busy, &[])),
-                ("failed_closed", note(&self.failed_closed, &[])),
-                ("failed_closed_soon", note(&self.failed_closed_soon, &[])),
-                ("failed_not_ready", note(&self.failed_not_ready, &[])),
-                ("failed_stuck", note(&self.failed_stuck, &[])),
-                ("failed_not_default", note(&self.failed_not_default, &[])),
-                ("checking", note(&self.checking, &[])),
-                ("failed_not_started", note(&self.failed_not_started, &[])),
-                ("start_unsure", note(&self.start_unsure, &[])),
-                ("answered", note(&self.answered, &done)),
-                ("answered_cut", note(&self.answered_cut, &done)),
-                (
-                    "together",
-                    note(
-                        &self.together,
-                        &[
-                            ("how_many", &how_many),
-                            ("each", &each),
-                            ("goes_on", &self.together_goes_on),
-                        ],
-                    ),
-                ),
-                (
-                    "progress",
-                    note(&self.progress, &[("signs", &signs), ("time", &time)]),
-                ),
-            ],
-        )?;
-        Ok(self)
-    }
-
-    /// Task news' words as installed, or the built-in ones.
-    pub fn installed() -> Self {
-        Self::in_dir(&installed_folder())
-    }
-
-    /// Task news' words in the skills folder `dir`, or the built-in ones.
-    pub fn in_dir(dir: &Path) -> Self {
-        or_built_in(dir, "task-news", "news", Self::checked, Self::built_in)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The repository's skills folder.
-    fn skills() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
-    }
 
     /// #10709: the skills folder as `skills/folder` says it; the
     /// product's with nothing said, and the product's when another folder
@@ -842,8 +383,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("skills-folder-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = pai_bus::Bus::new(&root).unwrap();
-        assert_eq!(installed_folder_on(None), Path::new(INSTALLED));
-        assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
+        assert_eq!(installed_folder_on(None), std::path::Path::new(INSTALLED));
+        assert_eq!(
+            installed_folder_on(Some(&bus)),
+            std::path::Path::new(INSTALLED)
+        );
         let say = |folder: &str| {
             bus.publisher_declared(
                 pai_msgs::SkillFolder::TOPIC,
@@ -861,141 +405,15 @@ mod tests {
             .unwrap();
         };
         say("/home/someone/skills");
-        assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
-        say(INSTALLED);
-        assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    /// The skills' own words are read and pass; with none, or broken, the
-    /// built-in ones are said.
-    #[test]
-    fn the_skills_words_are_read_and_a_missing_or_broken_one_falls_back() {
-        let dir = skills();
-        assert!(read(&dir, "task-news", "news", NewsWords::checked).is_ok());
-        let none = std::env::temp_dir().join(format!("skill-words-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&none);
-        std::fs::create_dir_all(none.join("task-news")).unwrap();
-        assert!(read(&none, "task-news", "news", NewsWords::checked).is_err());
-        assert_eq!(NewsWords::in_dir(&none), NewsWords::built_in());
-        let toml = std::fs::read_to_string(dir.join("task-news/skill.toml")).unwrap();
-        let broken = toml.replace("{who}", "{whom}");
-        assert_ne!(broken, toml);
-        std::fs::write(none.join("task-news/skill.toml"), broken).unwrap();
-        let why = read(&none, "task-news", "news", NewsWords::checked).unwrap_err();
-        assert!(why.contains("has the slots"), "{why}");
-        assert_eq!(NewsWords::in_dir(&none), NewsWords::built_in());
-        std::fs::remove_dir_all(&none).unwrap();
-    }
-
-    /// Each line has exactly its slots, a slot named twice twice; and a
-    /// value filled in is never read as a slot.
-    /// A Task news written before `failed_folder` (#2840) and
-    /// `failed_signed_out` (openharness#1788), or before `answered` and
-    /// `answered_cut` (a question task's answer), still passes, with the
-    /// built-in words for them, and the skill's own are the same.
-    #[test]
-    fn a_task_news_without_the_folder_words_passes_with_the_built_in_ones() {
-        let text = std::fs::read_to_string(skills().join("task-news/skill.toml")).unwrap();
-        let older: String = text
-            .lines()
-            .filter(|line| {
-                ![
-                    "failed_folder = ",
-                    "failed_signed_out = ",
-                    "failed_no_prompt = ",
-                    "failed_busy = ",
-                    "lost_track = ",
-                    "failed_closed = ",
-                    "failed_closed_soon = ",
-                    "failed_not_ready = ",
-                    "failed_stuck = ",
-                    "failed_not_default = ",
-                    "joined_reopened = ",
-                    "joined_fresh = ",
-                    "answered = ",
-                    "answered_cut = ",
-                ]
-                .iter()
-                .any(|key| line.starts_with(key))
-            })
-            .map(|line| format!("{line}\n"))
-            .collect();
-        assert_ne!(older, text);
-        let dir = std::env::temp_dir().join(format!("skill-words-older-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("task-news")).unwrap();
-        std::fs::write(dir.join("task-news/skill.toml"), older).unwrap();
-        let read = read(&dir, "task-news", "news", NewsWords::checked);
-        std::fs::remove_dir_all(&dir).unwrap();
-        let read = read.unwrap();
-        assert_eq!(read.failed_folder, failed_folder());
-        assert_eq!(read.failed_signed_out, failed_signed_out());
-        assert_eq!(read.failed_no_prompt, failed_no_prompt());
-        assert_eq!(read.failed_busy, failed_busy());
-        assert_eq!(read.lost_track, lost_track());
-        assert_eq!(read.failed_closed, failed_closed());
-        assert_eq!(read.failed_closed_soon, failed_closed_soon());
-        assert_eq!(read.failed_not_ready, failed_not_ready());
-        assert_eq!(read.failed_stuck, failed_stuck());
-        assert_eq!(read.failed_not_default, failed_not_default());
-        assert_eq!(read.joined_reopened, joined_reopened());
-        assert_eq!(read.joined_fresh, joined_fresh());
-        assert_eq!(NewsWords::in_dir(&skills()).failed_closed, failed_closed());
-        let installed = NewsWords::in_dir(&skills());
-        assert_eq!(installed.failed_folder, failed_folder());
-        assert_eq!(installed.failed_signed_out, failed_signed_out());
-        assert_eq!(installed.failed_no_prompt, failed_no_prompt());
-        assert_eq!(installed.failed_not_ready, failed_not_ready());
-        assert_eq!(installed.failed_stuck, failed_stuck());
-        assert_eq!(installed.failed_not_default, failed_not_default());
-        assert_eq!(read.answered, answered());
-        assert_eq!(read.answered_cut, answered_cut());
-        let installed = NewsWords::in_dir(&skills());
-        assert_eq!(installed.failed_folder, failed_folder());
-        assert_eq!(installed.failed_signed_out, failed_signed_out());
-        assert_eq!(installed.answered, answered());
-        assert_eq!(installed.answered_cut, answered_cut());
-    }
-
-    #[test]
-    fn a_line_has_only_its_own_slots() {
-        assert!(NewsWords::built_in().checked().is_ok());
-        let broken = |change: fn(&mut NewsWords)| {
-            let mut words = NewsWords::built_in();
-            change(&mut words);
-            words.checked().unwrap_err()
-        };
-        assert!(broken(|w| w.done = w.done.replacen("{who}", "Codex", 1)).contains("done"));
-        assert!(broken(|w| w.failed = "{asked} {asked} {who}".into()).contains("failed"));
-        assert!(broken(|w| w.just = "just {when}".into()).contains("just"));
-        assert!(broken(|w| w.asks = "in {computer".into()).contains("brace"));
-        assert!(broken(|w| w.two = "a\u{7}b".into()).contains("control"));
-        assert!(broken(|w| w.three = " ".into()).contains("three"));
         assert_eq!(
-            fill(
-                "{who} said {answer}",
-                &[("who", "{answer}"), ("answer", "hi")]
-            ),
-            "{answer} said hi"
+            installed_folder_on(Some(&bus)),
+            std::path::Path::new(INSTALLED)
         );
-    }
-
-    /// Lines each within their bound that join into a note over the one a
-    /// written turn carries are refused, so the voice says words that fit
-    /// (the reviewer's P3 on #2781).
-    #[test]
-    fn lines_that_join_past_one_note_are_refused() {
-        let long =
-            |slots: &str| format!("{slots} {}", "w".repeat(crate::say::MOST_WORDS_BYTES - 40));
-        let mut news = NewsWords::built_in();
-        news.together_each = long("{who} {asked} {when} {answer}");
-        assert!(news.together_each.len() <= crate::say::MOST_WORDS_BYTES);
-        let why = news.checked().unwrap_err();
-        assert!(why.contains("[news.words] together, joined"), "{why}");
-        let mut news = NewsWords::built_in();
-        news.while_ago = long("");
-        news.no_question = long("");
-        assert!(news.checked().unwrap_err().contains("done, joined"));
+        say(INSTALLED);
+        assert_eq!(
+            installed_folder_on(Some(&bus)),
+            std::path::Path::new(INSTALLED)
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

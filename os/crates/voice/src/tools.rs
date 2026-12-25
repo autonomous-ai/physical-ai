@@ -342,9 +342,6 @@ pub struct Settings {
     /// A name is kept only if the person said it, and a face keeps one
     /// name (`PAI_NAMES=checked`, [`crate::known_faces::said_by_them`]).
     pub names_checked: bool,
-    /// A face added from a photo is asked about, and its person's yes or
-    /// no told to the eyes (`PAI_PHOTO_FACES=on`, [`crate::photo_faces`]).
-    pub photo_faces: bool,
     /// The serving session's folder, for marking a bad moment
     /// ([`crate::marked`]).
     pub mark: Option<PathBuf>,
@@ -405,9 +402,6 @@ pub fn arguments_from_environment() -> Vec<String> {
                 .ok()
                 .as_deref(),
         ));
-        if crate::photo_faces::on() {
-            flags.push(crate::photo_faces::FLAG.to_owned());
-        }
     }
     flags.extend(crate::marked::arguments_from_environment());
     flags.extend(crate::use_skill::arguments(
@@ -586,12 +580,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         if let [flag, rest @ ..] = flags
             && flag == "--remember-speaker"
         {
-            flags = rest;
-        }
-        if let [flag, rest @ ..] = flags
-            && flag == crate::photo_faces::FLAG
-        {
-            settings.photo_faces = asked;
             flags = rest;
         }
     }
@@ -1011,12 +999,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         // (#8008, [`crate::made_change::FUNCTION`]).
         tools.push(crate::made_change::tool());
     }
-    if settings.who.is_some() {
-        // A face added from a photo, asked about at the lamp (#1968).
-        if settings.photo_faces {
-            tools.extend(crate::photo_faces::tools());
-        }
-    }
     if settings.mark.is_some() {
         tools.push(crate::marked::tool());
     }
@@ -1173,7 +1155,6 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || name == THE_TIME
         || crate::remember::is_tool(name)
         || crate::agent_tasks::is_tool(name)
-        || crate::photo_faces::is_tool(name)
         || crate::marked::is_tool(name)
         || name == crate::use_skill::NAME
         || crate::devices_tools::is_tool(name)
@@ -1276,7 +1257,6 @@ pub enum Route {
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
     /// A yes or no to a face added from a photo, told to the eyes on this socket.
-    Faces(PathBuf),
     /// Mark the last minute of this session for review.
     Mark(PathBuf),
     /// The owner's desk or bottle read through `pai-cloud` on the bus
@@ -1358,9 +1338,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     }
     if crate::agent_tasks::is_tool(name) {
         return settings.tasks.clone().map_or(Route::Nobody, Route::Tasks);
-    }
-    if crate::photo_faces::is_tool(name) {
-        return settings.who.clone().map_or(Route::Nobody, Route::Faces);
     }
     if crate::marked::is_tool(name) {
         return settings.mark.clone().map_or(Route::Nobody, Route::Mark);
@@ -1665,11 +1642,6 @@ fn answer_inner(
 /// by `make_skill`'s path ([`crate::made_run::use_skill_off_here`]), as the
 /// journal says it.
 pub const MADE_RUN_WHOM: &str = "the made skill's run";
-
-/// What the model is told when a call about faces comes from anything but
-/// the person at the lamp.
-pub const FACES_IN_PERSON: &str =
-    "Faces are kept and forgotten only when the person asks at the lamp, in person.";
 
 /// [`answer`] for a typed conversation, a text from the Autonomous app
 /// (#1673): nobody at the lamp is the one asking, so nothing is run as
@@ -2609,11 +2581,6 @@ pub(crate) fn run_call_routed(
             );
             ("the schedule", (told, answered))
         }
-        // A face is the person's at the lamp: only words they said there
-        // may keep or forget one, never a request the lamp wrote or a text
-        // from the app (the reviewer on #1713), as for marks.
-        Route::Faces(..) if !heard => ("the eyes", (json!({"error": FACES_IN_PERSON}), false)),
-        Route::Faces(socket) => ("the eyes", crate::photo_faces::run(socket, call)),
         Route::Mark(session) => ("the marks", crate::marked::run(session, call, heard)),
         Route::Devices(read) => (
             "the devices",
@@ -3488,15 +3455,12 @@ mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                sign_in: false,
-                sign_in_app: false,
             }),
             make_skill: false,
             schedule_tools: true,
             who: Some("/run/pai-bus".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
-            photo_faces: false,
             mark: Some("/var/lib/pai-voice/session".into()),
             devices: false,
             watch: false,
@@ -3658,8 +3622,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         assert_eq!(
             settings,
@@ -3683,7 +3645,6 @@ mod tests {
                 schedule_tools: true,
                 who: Some("/run/pai-bus".into()),
                 names_checked: false,
-                photo_faces: false,
                 mark: None,
                 devices: false,
                 watch: false,
@@ -5377,19 +5338,17 @@ mod tests {
             crate::known_faces::OLD_FLAG,
             "/x",
             crate::known_faces::NAMES_FLAG,
-            crate::photo_faces::FLAG,
         ]
         .map(str::to_owned);
         let (settings, rest) = take(&old).unwrap();
         assert!(rest.is_empty(), "{rest:?}");
         assert_eq!(settings.who, None);
-        assert!(!settings.names_checked && !settings.photo_faces);
+        assert!(!settings.names_checked);
         let all = [
             crate::known_faces::OLD_FLAG,
             "/x",
             crate::known_faces::NAMES_FLAG,
             "--remember-speaker",
-            crate::photo_faces::FLAG,
             "rest",
         ]
         .map(str::to_owned);
@@ -5401,13 +5360,12 @@ mod tests {
             crate::known_faces::FLAG,
             "/run/pai-bus",
             crate::known_faces::NAMES_FLAG,
-            crate::photo_faces::FLAG,
         ]
         .map(str::to_owned);
         let (settings, rest) = take(&bus).unwrap();
         assert!(rest.is_empty());
         assert_eq!(settings.who.as_deref(), Some(Path::new("/run/pai-bus")));
-        assert!(settings.names_checked && settings.photo_faces);
+        assert!(settings.names_checked);
     }
 
     #[test]
@@ -5570,8 +5528,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let with = Settings {
             tasks: Some(place.clone()),
@@ -8369,8 +8325,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let start = |make_skill: bool| {
             let settings = Settings {
@@ -8448,8 +8402,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            sign_in: false,
-            sign_in_app: false,
         };
         let recall = |tasks: bool, described: usize| {
             let settings = Settings {

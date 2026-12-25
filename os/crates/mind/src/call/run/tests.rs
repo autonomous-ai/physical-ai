@@ -3,12 +3,12 @@
 use super::{Asking, SUBSCRIBER, serve};
 use crate::acts::BusActors;
 use crate::bus_door::{BusDecisions, BusSenses};
-use crate::model::{Model, Scripted, Turn};
+use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, GateSenses, HearingLine, OverWhat, RobotOutcome, SaidLine,
-    WorldState,
+    CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateSenses, HearingLine, OverWhat,
+    RobotOutcome, SaidLine, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -346,4 +346,208 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
     assert!(muted.elapsed() < Duration::from_secs(2), "{muted:?}");
     let mind = lamp.mind.clone().unwrap();
     assert!(!mind.has_a_talk_begun("l-1"));
+}
+
+/// Answers each of the two questions at a pause by its own script, whichever is asked first.
+struct AtAPause {
+    to_whom: Arc<Scripted>,
+    finished: Arc<Scripted>,
+}
+
+impl Model for AtAPause {
+    fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        let of_the_pause = ask.messages[0]["content"] == crate::for_me::AT_A_PAUSE.trim_end();
+        let model = if of_the_pause {
+            &self.finished
+        } else {
+            &self.to_whom
+        };
+        model.ask(ask)
+    }
+}
+
+/// Said on an open line: until when its words are.
+async fn paused(lamp: &mut Lamp, pauses: &mut Subscriber) -> (u64, CallPause) {
+    paused_in(lamp, pauses, "l-1").await
+}
+
+async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
+    lamp.room();
+    let until_us = monotonic_us();
+    let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
+        "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
+        "until_us": until_us});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    let by = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < by, "the pause was never answered");
+        if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+            return (until_us, message.parse().unwrap());
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+/// At a pause the judge asks both questions of the words so far and tells the voice whether they had
+/// finished. The line over with the same words needs no third one.
+#[tokio::test]
+async fn at_a_pause_the_voice_is_told_whether_they_have_finished() {
+    let to_whom = Scripted::new(vec![Turn::says(&["lamp"])]);
+    let finished = Scripted::new(vec![Turn::says(&["done"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: finished.clone(),
+    });
+    let mut lamp = Lamp::new("pause", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (until_us, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(
+        (said.line.as_str(), said.until_us, said.finished),
+        ("l-1", until_us, Finished::Yes)
+    );
+    lamp.says("l-1", "What time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    assert_eq!((to_whom.asked().len(), finished.asked().len()), (1, 1));
+}
+
+/// With no model to ask, the voice is told at once that nobody knows.
+#[tokio::test]
+async fn at_a_pause_with_no_model_the_voice_is_told_that_nobody_knows() {
+    let mut lamp = Lamp::new("pause-none", None);
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (until_us, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(
+        (said.until_us, said.finished),
+        (until_us, Finished::NotKnown)
+    );
+    lamp.says("l-1", "What time is it?");
+    assert!(!lamp.settled("l-1").await.called.open);
+}
+
+/// A model that failed the last time: the next pause is told so at once, before it answers, and its
+/// answer still counts. Then it is in reach again.
+#[tokio::test]
+async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
+    let finished = Scripted::new(vec![
+        Turn::says(&[]).ending(End::Failed),
+        Turn::says(&["done"]).every(Duration::from_millis(300)),
+    ]);
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: finished.clone(),
+    });
+    let mut lamp = Lamp::new("pause-failed", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, failed) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(failed.finished, Finished::NotKnown);
+    let (until_us, at_once) = paused_in(&mut lamp, &mut pauses, "l-2").await;
+    assert_eq!(
+        (at_once.line.as_str(), at_once.finished),
+        ("l-2", Finished::NotKnown)
+    );
+    let by = Instant::now() + Duration::from_secs(10);
+    let late: CallPause = loop {
+        assert!(Instant::now() < by, "its own answer never came");
+        if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+            break message.parse().unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    };
+    assert_eq!((late.until_us, late.finished), (until_us, Finished::Yes));
+}
+
+/// The line was over with the same words before the model failed on them: it is asked once more, with
+/// the line's own words.
+#[tokio::test]
+async fn a_line_over_before_no_answer_came_is_asked_once_more() {
+    let slow = Turn::says(&["la"]).every(Duration::from_millis(400));
+    let to_whom = Scripted::new(vec![slow.ending(End::Failed), Turn::says(&["lamp"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: Scripted::new(vec![Turn::says(&["done"])]),
+    });
+    let mut lamp = Lamp::new("pause-again", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(said.finished, Finished::Yes);
+    lamp.says("l-1", "What time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    assert_eq!(to_whom.asked().len(), 2);
+}
+
+/// The answer is begun at the pause, beside both questions. The line that ends there with the same
+/// words goes on with it, and the talker's model is asked once; one that went on is asked anew, of the
+/// whole line.
+#[tokio::test]
+async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
+    for (name, whole, asks) in [
+        ("pause-talk", "What time is it?", 1),
+        ("pause-more", "What time is it in London?", 2),
+    ] {
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+            finished: Scripted::new(vec![Turn::says(&["done"])]),
+        });
+        let turns = vec![Turn::says(&["Half past nine."]); 2];
+        let talker = Scripted::new(turns);
+        let mut lamp = Lamp::with_talker(name, Some(model), Some(talker.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+        let answering = lamp.answering();
+        let (until_us, _) = paused(&mut lamp, &mut pauses).await;
+        talk_begun(&talker).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": until_us - 900_000, "words": whole});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let decision = loop {
+            assert!(Instant::now() < by, "never answered");
+            if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse::<Decision>().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        assert_eq!(decision.cause_id, "l-1");
+        let asked = talker.asked();
+        assert_eq!(asked.len(), asks, "{whole}");
+        assert!(crate::aloud::same_words(&asked[asks - 1].words, whole));
+        lamp.stop.store(true, Ordering::Relaxed);
+        answering.join().unwrap().unwrap();
+    }
+}
+
+/// At a pause as well the sound near its name is told with whom the line was said to. Whether they
+/// have finished has nothing to do with it (hear-m2, #12964, 26 Dec: told there too, it made two of
+/// 80 whole questions look cut).
+#[tokio::test]
+async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
+    let to_whom = Scripted::new(vec![Turn::says(&["lamp"])]);
+    let finished = Scripted::new(vec![Turn::says(&["done"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: finished.clone(),
+    });
+    let mut lamp = Lamp::new("pause-near", Some(model));
+    let mut nears = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::NameHeard::NEAR_TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    nears
+        .publish_json(monotonic_us(), &json!({"score": 0.59, "ago_ms": 0}))
+        .unwrap();
+    // Read first in each look: 100 ms is ten of them.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    paused(&mut lamp, &mut pauses).await;
+    lamp.says("l-1", "What time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    let told = |model: &Scripted| -> Vec<bool> {
+        (model.asked().iter())
+            .map(|ask| ask.words.contains("sounded much like your name: 59 of 100"))
+            .collect()
+    };
+    assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
 }

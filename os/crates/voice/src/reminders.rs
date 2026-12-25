@@ -3,9 +3,7 @@
 use crate::going_on_asks::{names_a_schedule_item, names_the_schedule};
 
 /// Without eyes that say someone is there, something said this recently
-/// says it, for a skill run's held write: two minutes, as
-/// task news had it before #8783 (its own is about 15 s now,
-/// `task_news::HEARD_WITHIN_US`).
+/// says it, for a skill run's held write: two minutes.
 pub(crate) const HEARD_WITHIN_US: u64 = 120_000_000;
 
 #[cfg(test)]
@@ -52,7 +50,7 @@ fn asked_before(request: u64) -> Option<(String, String)> {
     let lines = thread.asked_before(
         request,
         std::time::Instant::now(),
-        crate::said_to_me::QUESTION_WAITS,
+        crate::services::PENDING_FOR,
     )?;
     Some((lines, thread.lamp_question_said(request)?.to_owned()))
 }

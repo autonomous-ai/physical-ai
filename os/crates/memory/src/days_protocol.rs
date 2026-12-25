@@ -225,6 +225,30 @@ enum Extra {
         /// Absent, as before.
         #[serde(default)]
         told_first: bool,
+        /// By meaning, words and names together (contract 0.239): with
+        /// `with_room` alone.
+        #[serde(default)]
+        fused: bool,
+        /// The room's lines too, in one list by time, each with its number in
+        /// the whole store as its `id` ([`Days::recall_with_room`]).
+        #[serde(default)]
+        with_room: bool,
+        /// With `with_room` and `fused`: what words and names find, at once. The
+        /// question's meaning is begun, for the same ask without this field.
+        #[serde(default)]
+        words_first: bool,
+    },
+    /// A correction by the number a `with_room` recall gave
+    /// (contract 0.239): the text takes the place of that kept thing, in
+    /// whosever scope it is. Checked as `remember`'s `replaces`.
+    Correct {
+        at_unix_ms: u64,
+        text: String,
+        replaces: u64,
+        #[serde(default)]
+        shown: Vec<u64>,
+        #[serde(default)]
+        speaker: Option<String>,
     },
     Forget {
         #[serde(default)]
@@ -661,6 +685,24 @@ enum Extra {
         #[serde(default)]
         limit: Option<u64>,
     },
+    /// Everybody who said something, with where their newest `back` lines
+    /// begin (`Days::said_by`), for `pai-learn`'s lists.
+    SaidBy { back: u64 },
+    /// Room lines, by id and time, whose speaker the eyes know only now
+    /// (`Days::whose`).
+    Whose {
+        speaker: String,
+        lines: Vec<(u64, u64)>,
+    },
+    /// What one person said, or the room's, wherever it stands
+    /// (`Days::said_after`).
+    SaidAfter {
+        #[serde(default)]
+        person: Who,
+        after: u64,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
     /// #9388: a known person's own kept things by meaning
     /// (`Days::semantic_find`), with `PAI_MEMORY_SEMANTIC=on` only; off,
     /// an unknown op as before.
@@ -872,6 +914,69 @@ fn recalled_with_days(
         }
     }
     Ok(answer)
+}
+
+/// The most lines a `with_room` recall gives, and of their words: with the
+/// rest of each entry they fit one message of the bus (contract 0.239).
+pub const ROOM_LINES: usize = 200;
+pub const ROOM_BYTES: usize = 32 * 1024;
+/// What of a message of the bus is left for them: its header takes some.
+const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
+
+/// A `with_room` recall ([`Days::recall_with_room`]): the best lines that fit,
+/// by time. `id` is the line's number in the whole store, which `correct`
+/// takes; `speaker` is `this` for the one asked for, `other` for another one
+/// memory knows, and absent when nobody knows.
+fn with_the_room(
+    store: &mut Days,
+    person: &Person,
+    asked: &Ask<'_>,
+    wider: crate::days::Wider,
+    strength: bool,
+    words_first: bool,
+) -> Result<Value> {
+    let (found, mut more) = store.recall_with_room(person, asked, wider, words_first)?;
+    // Each scope's days, tasks and guests are read once for all its lines.
+    let mut dressed = std::collections::HashMap::new();
+    for scope in [person, &Person::everyone()] {
+        let its: Vec<_> = found.iter().filter(|line| line.scope == *scope).collect();
+        let entries: Vec<Entry> = its.iter().map(|line| line.entry.clone()).collect();
+        let mut answer = recalled_with_days(store, scope, &entries, strength, usize::MAX)?;
+        let answers = answer["entries"].as_array_mut().into_iter().flatten();
+        for (line, entry) in its.iter().zip(answers) {
+            dressed.insert(line.number, entry.take());
+        }
+    }
+    let (mut words, mut bytes) = (0, 0);
+    let mut told = Vec::new();
+    for line in found {
+        let mut entry = dressed.remove(&line.number).unwrap_or_default();
+        entry["id"] = json!(line.number);
+        let whose = if line.scope.as_str() != Person::EVERYONE {
+            Some("this")
+        } else {
+            (store.speaker_of_line(line.number)?).map(|speaker| {
+                if speaker == person.as_str() {
+                    "this"
+                } else {
+                    "other"
+                }
+            })
+        };
+        if let Some(whose) = whose {
+            entry["speaker"] = json!(whose);
+        }
+        words += line.entry.bytes();
+        bytes += entry.to_string().len() + 1;
+        if told.len() == asked.limit || words > asked.max_bytes || bytes > ROOM_ANSWER {
+            more = true;
+            break;
+        }
+        told.push((line.entry.at_unix_ms(), line.number, entry));
+    }
+    told.sort_by_key(|(at, number, _)| (*at, *number));
+    let entries: Vec<Value> = told.into_iter().map(|(_, _, entry)| entry).collect();
+    Ok(json!({"ok":true,"entries":entries,"more":more}))
 }
 
 /// `strength` on a reply's entry when `words` are a plan or a maybe; none
@@ -1404,7 +1509,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             spread,
             alias,
             told_first,
+            fused,
+            with_room,
+            words_first,
         } => {
+            if (fused && !with_room) || (words_first && !fused) {
+                return Err(Error::new(
+                    "bad_request",
+                    "`fused` goes with `with_room`, and `words_first` with both",
+                ));
+            }
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
             let spanned = day_from.is_some();
@@ -1423,14 +1537,22 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 spread,
-                fused: false,
+                fused,
                 meaning_within: None,
                 meaning_query: None,
                 alias,
                 aliases: None,
                 told_first,
             };
-            let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            let mut asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            if with_room {
+                let most = |asked: Option<u64>, or: usize, most: usize| {
+                    asked.map_or(or, |asked| usize::try_from(asked).unwrap_or(most).min(most))
+                };
+                asked.limit = most(limit, asked.limit, ROOM_LINES);
+                asked.max_bytes = most(max_bytes, asked.max_bytes, ROOM_BYTES);
+                return with_the_room(store, &person, &asked, wider, strength, words_first);
+            }
             let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
             let mut recalled =
                 recalled_with_days(store, &person, &entries, strength, asked.max_bytes)?;
@@ -1457,6 +1579,37 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 )?);
             }
             recalled
+        }
+        Extra::Correct {
+            at_unix_ms,
+            text,
+            replaces,
+            shown,
+            speaker,
+        } => {
+            let refused = |code, message| Err(Error::refused(code, message));
+            if !shown.contains(&replaces) {
+                return refused(
+                    "not_shown",
+                    "only a kept thing that was shown can be replaced",
+                );
+            }
+            let Some((scope, id)) = store.numbered(replaces)? else {
+                return refused("unknown", "no line has this number");
+            };
+            // Who said it is kept beside the room's lines alone.
+            let speaker = speaker.filter(|_| scope.as_str() == Person::EVERYONE);
+            let id = store.remember_replacing_on_by(
+                &scope,
+                at_unix_ms,
+                &text,
+                &[],
+                id,
+                &[id],
+                None,
+                speaker.as_deref(),
+            )?;
+            json!({"ok":true,"id":id,"replaced":replaces})
         }
         Extra::Forget {
             person,
@@ -1929,6 +2082,25 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
+        Extra::Whose { speaker, lines } => {
+            json!({"ok":true,"theirs":store.whose(&speaker, &lines)?})
+        }
+        Extra::SaidBy { back } => {
+            let said: serde_json::Map<String, Value> = store
+                .said_by(back)?
+                .into_iter()
+                .map(|(who, after)| (who, json!(after)))
+                .collect();
+            json!({"ok":true,"said":said})
+        }
+        Extra::SaidAfter {
+            person,
+            after,
+            limit,
+        } => {
+            let (exchanges, more) = store.said_after(&one(person)?, after, limit.unwrap_or(20))?;
+            json!({"ok":true,"exchanges":exchanges,"more":more})
+        }
         Extra::Semantic {
             person,
             query,
@@ -2070,6 +2242,10 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP,
             crate::history_store::ISSUED_OP,
             "exchanges_after",
+            "said_by",
+            "whose",
+            "said_after",
+            "correct",
         ];
         const OLD: &[&str] = &[
             "append",
@@ -2111,6 +2287,9 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "spread",
                 "alias",
                 "told_first",
+                "fused",
+                "with_room",
+                "words_first",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
@@ -2177,7 +2356,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             // clear an earlier failure to add a record.
             let wrote = matches!(
                 op.as_str(),
-                "append" | "remember" | "append_linked" | "remember_app_fact"
+                "append" | "remember" | "correct" | "append_linked" | "remember_app_fact"
             ) && response["existing"] != true;
             (response, outcome, false, wrote)
         }

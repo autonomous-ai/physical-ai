@@ -6,8 +6,8 @@
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
     RobotOutcome, SelfDoing, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir, WorldEvent,
-    WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace,
-    WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView,
+    WorldEventKind, WorldFace, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson,
+    WorldPlace, WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView,
 };
 use serde::{Deserialize, Serialize};
 

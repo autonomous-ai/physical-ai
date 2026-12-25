@@ -67,7 +67,6 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         set_up: None,
         watched: vec![],
         prompts: BTreeMap::new(),
-        brain: Vec::new(),
         sign_in: Default::default(),
     });
     (bridge, current)
@@ -174,14 +173,14 @@ fn all_endpoints_bind_beside_the_existing_status_publisher() {
     let bridge = Bridge::bind(&bus, true, true, None).unwrap();
     assert_eq!(
         bridge.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + APP.len()
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + APP.len() + 1
     );
     assert!(Bridge::bind(&bus, true, true, None).is_err());
     drop(bridge);
     let without_app = Bridge::bind(&bus, false, true, None).unwrap();
     assert_eq!(
         without_app.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len()
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + 1
     );
 }
 
@@ -338,11 +337,10 @@ fn each_run_ask_ends_with_one_outcome() {
     }
 }
 
-/// The action layer's confirm starts work only on a person's yes, checked by pai-tasks itself
-/// (Reviewer 4's and Reviewer 1's HOLD on #12545): with none, the goal is refused and the owner
-/// is never asked; with a new line called for the lamp after the offer, it is confirmed and runs.
+/// The action layer's confirm starts work only for a person's line: naming none, the goal is refused
+/// and the owner is never asked; naming the line that asked for the work, it is confirmed and runs.
 #[test]
-fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
+fn the_action_layers_confirm_names_the_line_that_asked() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
     let (mut bridge, current) = act_fixture(&bus);
@@ -350,7 +348,8 @@ fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
     let goal = json!({"op":"confirm","id":4,"guard":{"store_id":"store","revision":2,"request_id":"r"},
         "prepared_digest":"d4","session_id":"sess","cause":"line-9"});
     let refused = {
-        let goal = goal.clone();
+        let mut goal = goal.clone();
+        goal["cause"] = json!(null);
         let bus = Bus::new(dir.path()).unwrap();
         thread::spawn(move || {
             let mut run =
@@ -362,18 +361,12 @@ fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
         bridge.tick(&owner, &current);
         assert!(
             rx.try_recv().is_err(),
-            "the owner is never asked without a yes"
+            "the owner is never asked for nobody"
         );
         thread::sleep(Duration::from_millis(2));
     }
     let answer = refused.join().unwrap().unwrap();
-    assert_eq!(answer, Err("not_offered".to_owned()));
-    // The offer, prepared on line 7; then line 9, called for the lamp: the yes.
-    let now = Instant::now();
-    bridge.yeses.prepared(4, Some("line-7".into()), now);
-    bridge
-        .yeses
-        .called("line-9".into(), true, now + Duration::from_millis(1));
+    assert_eq!(answer, Err("no_yes".to_owned()));
     let taken = {
         let bus = Bus::new(dir.path()).unwrap();
         thread::spawn(move || {
@@ -401,58 +394,6 @@ fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
     assert_eq!(result.goal_id, key);
     assert_eq!(result.outcome, Outcome::Succeeded);
     assert_eq!(asked, ["confirm"]);
-}
-
-/// A good yes whose confirm the owner refuses before anything began (another task moved the store)
-/// is not lost: a second yes, on a newer line, starts the work, once.
-#[test]
-fn a_yes_the_owner_could_not_take_leaves_the_offer_for_the_next_one() {
-    let dir = tempfile::tempdir_in("/tmp").unwrap();
-    let bus = Bus::new(dir.path()).unwrap();
-    let (mut bridge, current) = act_fixture(&bus);
-    let (owner, rx) = mpsc::sync_channel(1);
-    let now = Instant::now();
-    bridge.yeses.prepared(4, Some("line-7".into()), now);
-    for (n, line) in ["line-9", "line-10", "line-11"].into_iter().enumerate() {
-        let began = now + Duration::from_millis(1 + n as u64);
-        bridge.yeses.called(line.into(), true, began);
-    }
-    let asker = thread::spawn(move || {
-        let mut run =
-            action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
-        ["line-9", "line-10", "line-11"].map(|line| {
-            let goal = json!({"op":"confirm","id":4,"guard":{"store_id":"store","revision":2,"request_id":line},
-                "prepared_digest":"d4","session_id":"sess","cause":line});
-            let answer = run.goal(line, &goal, WAIT).unwrap();
-            // Done, so that what refuses the third yes is the spent offer and not work under way.
-            answer.map(|_| run.result(WAIT).unwrap().unwrap().outcome)
-        })
-    });
-    let mut asked = Vec::new();
-    while !asker.is_finished() {
-        bridge.tick(&owner, &current);
-        if let Ok(work) = rx.try_recv() {
-            let Request::Confirm { id, cause, .. } = work.request else {
-                panic!("unexpected {}", work.request.name())
-            };
-            asked.push(cause.unwrap());
-            let answer = if asked.len() == 1 {
-                Err(EngineError {
-                    code: "conflict",
-                    message: "",
-                })
-            } else {
-                Ok(json!({"ok":true,"id":id}))
-            };
-            work.response.send(answer).unwrap();
-        }
-        thread::sleep(Duration::from_millis(2));
-    }
-    let [first, second, third] = asker.join().unwrap();
-    assert_eq!(first, Err("conflict".to_owned()));
-    assert_eq!(second, Ok(Outcome::Succeeded));
-    assert_eq!(third, Err("not_offered".to_owned()));
-    assert_eq!(asked, ["line-9", "line-10"], "the owner is asked twice");
 }
 
 /// What a start is weighed by, said as its writers say it.

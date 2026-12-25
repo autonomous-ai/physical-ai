@@ -32,6 +32,10 @@ pub struct WorldSignals {
     pub line: Option<HearingLine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
+    /// Something like the lamp's name, from its first sign (`name/nearing`, contract 0.259). Never
+    /// a call: the name itself is `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearly_name: Option<NearlyNamed>,
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
@@ -97,6 +101,13 @@ pub struct NameSaid {
     pub at_us: u64,
     /// It was the name. False from its first sign until then, and for good after a near miss.
     pub sure: bool,
+}
+
+/// A hearing that reached `pai-name --nearing`'s bar, whatever it became.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NearlyNamed {
+    pub began_us: u64,
+    pub at_us: u64,
 }
 
 /// The newest stop a person asked for. What to do about it is `pai-gate`'s: it takes each `id`

@@ -920,8 +920,8 @@ fn toward_of(datagram: &[u8]) -> Option<f32> {
 
 /// Which of the moods heard in one step counts, in the order they came,
 /// given whether a skill said `reading` within `MOOD_STALE` before them.
-/// Otherwise the newest. The voice tells its own mood every 40 ms
-/// (`resting` between turns): while a skill holds the lamp reading, none of
+/// Otherwise the newest. The voice's own word (`voice/state`) is there at every
+/// step (`resting` between turns): while a skill holds the lamp reading, none of
 /// that takes the pose from it, or the two would take turns at the head.
 /// A `reading` heard in this step counts whatever came after it in the same
 /// step, so that the hold is renewed by every one the skill sends; with
@@ -2054,10 +2054,21 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))
         .inspect_err(|error| eprintln!("pai-body: mood command topic unavailable: {error}"))
         .ok();
+    let mut voice = pai_bus::Bus::from_environment()
+        .and_then(|bus| pai_body::voice_in::VoiceIn::on(&bus, scene_bus()?.as_ref()))
+        .inspect_err(|error| eprintln!("pai-body: voice/state unavailable: {error}"))
+        .ok();
     let news = || {
         paused.set(pause.as_mut().is_some_and(|pause| pause.paused()));
         // Everything waiting; which of it counts is `of_this_step`'s.
         let mut moods_heard = Vec::new();
+        // How loud it is moves the head through Expression (`voice/playout`).
+        if let Some(mood) = voice
+            .as_mut()
+            .and_then(|voice| voice.mood(pai_bus::monotonic_us()))
+        {
+            moods_heard.push((mood, 0));
+        }
         // A socket target wins a same-step tie. Reading still has its usual hold.
         if let Some(target) = mood_targets.as_mut().and_then(Targets::newest) {
             if target.mood == pai_body::gesture::Mood::Reading {
@@ -2990,6 +3001,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            let maybe_stop = hold_in.as_ref().is_some_and(|hold| hold.maybe_stop(now_us));
             if gesture.is_some_and(|clip| clip.name == pai_msgs::BodyMoveRequest::STAND)
                 && let Some(stand) = stand_asked.as_mut()
             {
@@ -3045,6 +3057,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
                 held_still,
+                maybe_stop,
                 program,
             };
             // Read all the same, so that nothing kept from before the pause

@@ -61,7 +61,7 @@ class Count(unittest.TestCase):
             with open(os.path.join(self.folder, "trace", f"t.{thread}"), "w") as out:
                 out.writelines(lines)
         with open(os.path.join(self.folder, "sockets.tsv"), "w") as out:
-            out.write("".join(f"{named.get(int(name.split('.')[1]), 89.9) + 0.1:.3f}\tthere\t{topic}\t{name}\n" for topic, name in sockets))
+            out.write("".join(f"{named.get(int(name.split('.')[1]), 90.02) - 0.02:.3f}\tthere\t{topic}\t{name}\n" for topic, name in sockets))
         with open(os.path.join(self.folder, "marks.jsonl"), "w") as out:
             out.write(json.dumps({"at": begins, "scene": 0, "began": begins}) + "\n")
         open(os.path.join(self.folder, "rec.jsonl"), "w").close()
@@ -123,8 +123,8 @@ class Count(unittest.TestCase):
         self.program(10, 91, "pai-schedule")
         self.program(20, 91, "pai-act")
         self.program(30, 91, "pai-body")
-        self.send(10, 110, "body.30.0.sock", words("schedule/due", 1))
-        self.take(30, 110.001, words("schedule/due", 1))
+        self.send(10, 110.49, "body.30.0.sock", words("schedule/due", 1))
+        self.take(30, 110.491, words("schedule/due", 1))
         for thread, reader in ((20, "act"), (30, "body")):
             self.send(10, 111, f"{reader}.{thread}.0.sock", words("schedule/due", 2))
             self.take(thread, 111.001, words("schedule/due", 2))

@@ -174,6 +174,9 @@ pub enum FeltStrength {
 /// A feeling and until when it holds, on the stamp's monotonic clock.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Felt {
+    /// True when a spoken line named this feeling (0.262). Only its owner may release it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_talk: bool,
     pub kind: FeltKind,
     pub until_us: u64,
     /// What it is made of. Absent from an older writer: its name's own ([`Self::dials`]).
@@ -193,6 +196,7 @@ impl Felt {
     /// `kind` as its name has it, small, until `until_us`.
     pub fn named(kind: FeltKind, until_us: u64) -> Self {
         Self {
+            by_talk: false,
             kind,
             until_us,
             dials: Some(kind.dials()),
@@ -213,6 +217,9 @@ impl Felt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeelAsk {
+    /// Who named it. Older steps omit this. A test has no id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::ActFrom>,
     /// The step that named it. A test says none, and [`Self::STEP`] begins the one it is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,

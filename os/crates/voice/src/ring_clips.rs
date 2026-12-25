@@ -53,6 +53,11 @@ impl Clips {
         Self::new(DIR)
     }
 
+    /// An act's own sounds ([`crate::act_sounds`]).
+    pub fn of_acts() -> Self {
+        Self::new(crate::act_sounds::DIR)
+    }
+
     fn path(&self, cache: &TtsCache, words: &str) -> PathBuf {
         self.dir.join(format!("{}.wav", cache.key(words)))
     }
@@ -93,18 +98,34 @@ impl Clips {
     }
 }
 
-/// Renders the clips, on [`spawn`]'s thread.
-struct Ahead {
+/// Renders the clips, on [`spawn`]'s thread, and an act's sounds on theirs ([`crate::act_sounds`]).
+pub(crate) struct Ahead {
     clips: Clips,
     cache: TtsCache,
     again: WarmAgain,
+    /// What a clip is of, for the journal.
+    of: &'static str,
+    /// What wasn't rendered goes last the next time, so that words the voice can't say hold up no others.
+    failed: BTreeSet<String>,
 }
 
 impl Ahead {
+    pub(crate) fn new(clips: Clips, cache: TtsCache, of: &'static str) -> Self {
+        Self {
+            clips,
+            cache,
+            again: WarmAgain::default(),
+            of,
+            failed: BTreeSet::new(),
+        }
+    }
+
     /// The clips of `words` alone, each rendered once. How long until a failed one is tried again.
-    fn pass(&mut self, words: &[String]) -> Option<Duration> {
+    pub(crate) fn pass(&mut self, words: &[String]) -> Option<Duration> {
         self.clips.keep_only(&self.cache, words);
-        for words in words {
+        let (last, first): (Vec<_>, Vec<_>) =
+            words.iter().partition(|words| self.failed.contains(*words));
+        for words in first.into_iter().chain(last) {
             if self.clips.path(&self.cache, words).is_file() {
                 continue;
             }
@@ -119,14 +140,19 @@ impl Ahead {
                         continue;
                     }
                     match self.clips.keep(&self.cache, words, &samples) {
-                        Ok(()) => continue,
+                        Ok(()) => {
+                            self.failed.remove(words);
+                            continue;
+                        }
                         Err(why) => (why.to_string(), self.again.failed()),
                     }
                 }
                 Err(why) => (why, self.again.failed()),
             };
+            self.failed.insert(words.clone());
             eprintln!(
-                "pai-voice: a reminder's words not rendered ahead ({why}): tried again in {} s",
+                "pai-voice: {} not rendered ahead ({why}): tried again in {} s",
+                self.of,
                 wait.as_secs()
             );
             return Some(wait);
@@ -173,11 +199,7 @@ pub fn spawn(bus: pai_bus::Bus) -> io::Result<()> {
         client::SERVER,
     )?;
     let calls = client::calls(&bus, "voice");
-    let mut ahead = Ahead {
-        clips: Clips::at_dir(),
-        cache,
-        again: WarmAgain::default(),
-    };
+    let mut ahead = Ahead::new(Clips::at_dir(), cache, "a reminder's words");
     std::thread::Builder::new()
         .name("ring-clips".into())
         .spawn(move || {
@@ -325,11 +347,8 @@ mod tests {
                 }
                 Ok(vec![text.len() as i16; 480])
             });
-            Ahead {
-                clips: Clips::new(&dir),
-                cache: TtsCache::new(dir.join("unused"), voice, "m", "en", render),
-                again: WarmAgain::default(),
-            }
+            let cache = TtsCache::new(dir.join("unused"), voice, "m", "en", render);
+            Ahead::new(Clips::new(&dir), cache, "a reminder's words")
         };
         let mut one = ahead("ana");
         let list = |request: &Request| {

@@ -35,7 +35,7 @@ const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// What `pai-learn` learns about the people (contract 0.100), root's as the
 /// stream is, since it reads the voice's model settings: it reads the talk
-/// that's new (`exchanges_after`, on `memory/recall`), reads its own list
+/// that's new (`said_after`, on `memory/recall`), reads its own list
 /// back (`memory/page`'s `learned`), and writes it (`learned`, on
 /// `memory/remember`), which replaces the `learned` page. Nothing else.
 const LEARN: Writer = Writer::new("pai-learn.service", "root");
@@ -144,21 +144,25 @@ impl Operation {
                 object.insert("op".into(), expected.into());
             }
             // The mind's two writes, on the one write service: a thing kept
-            // (`remember`, the default) or a line it answered (`append`).
+            // (`remember`, the default) or a line it answered (`append`),
+            // with who said it once the eyes know them (`whose`).
             Self::Remember if unit == Some(MIND.unit) => match op {
+                // In place of a kept thing, by the number a recall gave it (0.239).
+                None | Some("remember") if object.contains_key("replaces") => {
+                    object.insert("op".into(), "correct".into());
+                }
                 None => {
                     object.insert("op".into(), "remember".into());
                 }
-                Some("remember" | "append") => {}
+                Some("remember" | "append" | "whose") => {}
                 Some(_) => return Err(denied()),
             },
             // `pai-learn`'s two reads of the store: the talk after the last
-            // exchange it read, in the scope asked (the room's when none),
-            // and each scope's last id, to begin near the newest.
+            // exchange it read, of whoever is asked (the room's when none),
+            // and who said something, to begin near each one's newest.
             // Its `learned` write never reaches the store (`Server::call`).
             Self::Recall
-                if unit == Some(LEARN.unit)
-                    && matches!(op, Some("exchanges_after" | "history_issued")) => {}
+                if unit == Some(LEARN.unit) && matches!(op, Some("said_after" | "said_by")) => {}
             // One thing of the room's, by its key words, and no other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if op != Some("forget_about") || forgotten_subjects(object).is_none() {
@@ -410,6 +414,26 @@ impl Server {
             }
             return false;
         }
+        // All that is told (contract 0.239), as it is now: to the talk alone, from the pages and
+        // the store. The unit is checked again here, as for a page.
+        if op == Operation::Page
+            && request.caller.unit.as_deref() == Some(MIND.unit)
+            && let Some(who) = pai_msgs::MemoryTold::asked(&request.body)
+        {
+            if let (Some(id), Some(told)) = (&who, self.told.as_mut()) {
+                told.follow(id);
+            }
+            let result = match self.pages.as_deref() {
+                Some(pages) => crate::told::now(pages, store, who.as_deref(), clock())
+                    .and_then(|told| Ok(serde_json::to_value(told)?))
+                    .map_err(|_| "failed".to_owned()),
+                None => Err("none".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return false;
+        }
         // A page (piece 13): to the stream, and to `pai-mind` and
         // `pai-learn` (contract 0.100), from the pages, never the store. No
         // page is an empty text, not an error.
@@ -542,7 +566,8 @@ impl Server {
         // an answer is the person the ask names (`this`), or the room's,
         // `everyone`'s or every person's, whose speaker memory can't tell
         // (`unknown`). Said on each entry, where the mind reads it.
-        let speaker = if op == Operation::Recall {
+        // One with the room's lines says it of each itself (0.239).
+        let speaker = if op == Operation::Recall && request.body["with_room"] != true {
             match request.body.get("person").and_then(Value::as_str) {
                 Some(person) if person != crate::Person::EVERYONE => Some("this"),
                 _ => Some("unknown"),

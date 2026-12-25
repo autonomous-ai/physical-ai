@@ -28,7 +28,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ExpressionRestRequest>(&mut failed, "topics.md expression/rest_request", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "skill": "example", "skill_session_id": "example", "expression_session_id": "example", "episode": 1, "op": "rest", "valid_until_us": 1}"#);
     check::<pai_msgs::ExpressionRestState>(&mut failed, "topics.md expression/rest_state", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "expression_session_id": "example", "enabled": true, "request": {"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "skill": "example", "skill_session_id": "example", "expression_session_id": "example", "episode": 1, "op": "rest", "valid_until_us": 1}, "phase": "idle", "reason": "example"}"#);
     check::<pai_msgs::ExpressionSleepClaim>(&mut failed, "topics.md expression/sleep_claim", r#"{"skill": "example", "on": true}"#);
-    check::<pai_msgs::ExpressionState>(&mut failed, "topics.md expression/state", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "enabled": true, "turn": 1, "request": 1, "behaviours": ["example"], "missing": ["example"], "warnings": ["example"], "body": true, "light": true, "asleep": true, "mood": {"energy": 0.5, "warmth": 0.5, "breath": {"phase": 0.5, "pace": 0.5, "at_us": 1}, "felt": {"kind": "curious", "until_us": 1, "dials": {"energy": 0.5, "warmth": 0.5, "direction": 0.5}, "strength": "small", "since_us": 1, "step": "example"}}}"#);
+    check::<pai_msgs::ExpressionState>(&mut failed, "topics.md expression/state", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "enabled": true, "turn": 1, "request": 1, "behaviours": ["example"], "missing": ["example"], "warnings": ["example"], "body": true, "light": true, "asleep": true, "mood": {"energy": 0.5, "warmth": 0.5, "breath": {"phase": 0.5, "pace": 0.5, "at_us": 1}, "felt": {"by_talk": true, "kind": "curious", "until_us": 1, "dials": {"energy": 0.5, "warmth": 0.5, "direction": 0.5}, "strength": "small", "since_us": 1, "step": "example"}}}"#);
     check::<pai_msgs::AirState>(&mut failed, "topics.md air/state (as a lamp sent it)", r#"{"co2_ppm": 1275, "feel": "stuffy", "humidity": 28.52, "pm10": 91.0, "pm1_0": 87.5, "pm2_5": 91.0, "pm4_0": 91.0, "temperature": 34.97}"#);
     check::<pai_msgs::CameraDecoded>(&mut failed, "topics.md camera/decoded", r#"{"gen": 1, "frame": 1, "look": 1, "at_us": 1, "at_unix_ms": 1, "width": 1, "height": 1, "filled": 1, "closed": true}"#);
     check::<pai_msgs::ImageRef>(&mut failed, "topics.md camera/image", r#"{"path": "example", "width": 1, "height": 1, "encoding": "example", "stamp": 0.5}"#);
@@ -50,6 +50,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic2/sleep_audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/heard", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/near", r#"{"score": 0.5, "ago_ms": 1}"#);
+    check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/nearing", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/rising", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1, "word": "stop"}"#);
     check::<pai_msgs::Bodies>(&mut failed, "topics.md humans/bodies/tracked", r#"{"stamp": 0.5, "bodies": [{"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.5, "score": 0.5}]}], "model": "example"}"#);
@@ -119,7 +120,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::app_fact::AppSaid>(&mut failed, "topics.md apps/said", r#"{"app": "example", "name": "example", "words": "example"}"#);
     check::<pai_msgs::AppTook>(&mut failed, "topics.md apps/took", r#"{"turn": 1, "app": "example"}"#);
     check::<pai_msgs::AppTools>(&mut failed, "topics.md apps/tools", r#"{"apps": [{"app": "example", "title": "example", "since_ms": 1, "tools": [{"name": "example", "description": "example", "parameters": {}, "outside": true}], "phrases": ["example"]}]}"#);
-    check::<pai_msgs::AppTrigger>(&mut failed, "topics.md apps/trigger", r#"{"turn": 1, "app": "example", "trigger": "example", "phrase": "example", "at_ms": 1}"#);
+    check::<pai_msgs::AppTrigger>(&mut failed, "topics.md apps/trigger", r#"{"turn": 1, "line": "example", "app": "example", "trigger": "example", "phrase": "example", "at_ms": 1}"#);
     check::<pai_msgs::AppTriggers>(&mut failed, "topics.md apps/triggers", r#"{"apps": [{"app": "example", "triggers": ["example"]}]}"#);
     check::<pai_msgs::AttachRef>(&mut failed, "topics.md attachments/arrived", r#"{"path": "example", "id": "example", "kind": "example", "mime": "example", "bytes": 1, "sent_at": 1}"#);
     check::<pai_msgs::ChatIn>(&mut failed, "topics.md chat/in", r#"{"run_id": "example", "session_id": "example", "text": "example", "speak": true}"#);
@@ -179,7 +180,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::BrainCall>(&mut failed, "topics.md brain/calls", r#"{"kind": "skill_call", "caller": "example", "outcome": "example", "bytes_in": 1, "bytes_out": 1, "ms": 1, "at_unix_ms": 1}"#);
     check::<pai_msgs::BrainConfig>(&mut failed, "topics.md brain/config", r#"{"engines": [{"engine": "example", "config": {"path": "example", "there": true, "size": 1, "modified_unix_ms": 1}, "guidance": {"path": "example", "there": true, "size": 1, "modified_unix_ms": 1}, "skills": {"path": "example", "there": true, "size": 1, "modified_unix_ms": 1}, "memory": {"path": "example", "there": true, "size": 1, "modified_unix_ms": 1}}], "store": {"path": "example", "there": true, "size": 1, "modified_unix_ms": 1}, "dropped": 1, "not_published": 1}"#);
     check::<pai_msgs::BrainCut>(&mut failed, "topics.md brain/cut", r#"{"engine": "example", "agent": "example", "reason": "example", "outcome": "example", "ms": 1, "at_unix_ms": 1}"#);
-    check::<pai_msgs::BrainEvent>(&mut failed, "topics.md brain/events", r#"{"store_id": "example", "task": 1, "engine": "example", "revision": 1, "hand_over": "prepared", "result": {"observation": 1, "state": "working", "answer_bytes": 1}}"#);
     check::<pai_msgs::BrainReply>(&mut failed, "topics.md brain/reply", r#"{"engine": "example", "agent": "example", "hop": "spoken", "outcome": "example", "bytes": 1, "ms": 1, "tools_done": 1, "at_unix_ms": 1}"#);
     check::<pai_msgs::BrainRun>(&mut failed, "topics.md brain/run", r#"{"engine": "example", "agent": "example", "hop": "spoken", "phase": "example", "tool": "example", "running": true, "tools_done": 1, "at_unix_ms": 1}"#);
     check::<pai_msgs::BrainTurn>(&mut failed, "topics.md brain/turn", r#"{"engine": "example", "agent": "example", "hop": "spoken", "outcome": "example", "bytes": 1, "ms": 1, "at_unix_ms": 1}"#);
@@ -188,6 +188,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateAskStopReply>(&mut failed, "topics.md gate/ask_stop/reply", r#"{"said": true}"#);
     check::<pai_msgs::GateAskStopRequest>(&mut failed, "topics.md gate/ask_stop/request", r#"{"line": "example", "said_us": 1}"#);
     check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example"}"#);
+    check::<pai_msgs::GateMuteReply>(&mut failed, "topics.md gate/mute/reply", r#"{"muted": true, "kept": true}"#);
+    check::<pai_msgs::GateMuteRequest>(&mut failed, "topics.md gate/mute/request", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "button"}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example"}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example", "withheld": "care"}"#);

@@ -3,7 +3,7 @@
 //! take it as the lamp's.
 //!
 //! The detector opens a turn on any sound over its floor, room noise too,
-//! and the one rule's verdict (`Heeding::simple_verdict`) comes only after
+//! and the one rule's verdict (`call/verdict`) comes only after
 //! the line's words are in. Until then the turn was told to every reader of
 //! `voice/state` as listening, then thinking: 12 empty turns in 25 minutes
 //! on lamp-75c9 with nobody talking, and the ring lit for each. So the
@@ -24,9 +24,9 @@
 //! Expression acts on `voice/timing`, and its `voice/state` reading only
 //! says "legacy voice state differs" while a line is held.
 
-/// [`crate::second_provider::worker::CALL_CARRIES_FOR`], in microseconds:
-/// a line begun this soon after a call is the call's.
-const CALL_CARRIES_US: u64 = crate::second_provider::worker::CALL_CARRIES_FOR.as_micros() as u64;
+/// A line begun this soon after a call is shown as the call's. What the ring shows only: whom a line
+/// is for is `pai-call`'s to say.
+const CALL_CARRIES_US: u64 = 15_000_000;
 
 /// What the coordinator knows, this tick, of the rule's signs.
 #[derive(Clone, Copy, Debug, Default)]

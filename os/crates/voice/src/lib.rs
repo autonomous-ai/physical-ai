@@ -138,10 +138,10 @@ pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
 pub mod pause_in;
+pub mod pause_judged;
 pub mod person;
 pub mod photo_faces;
 pub mod setup_journal;
-pub mod sign_in;
 pub mod turn_language;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
 #[cfg(unix)]
@@ -149,7 +149,6 @@ pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
 pub mod typed_line;
-pub mod untied_going_on;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
 pub use pai_ring_loop::{
@@ -157,8 +156,8 @@ pub use pai_ring_loop::{
     ring_unplug, ring_update, ring_wire, ring_worker,
 };
 pub use termination::{exits_clean, is_sigterm_stop};
+pub mod act_sounds;
 pub mod head_cue;
-pub mod name_bright;
 pub mod name_or_follow_up;
 pub mod not_speech;
 pub mod ring_clips;
@@ -190,12 +189,9 @@ pub mod provider_link;
 pub mod provider_worker;
 pub mod quiet_pace;
 pub mod reference;
-pub mod remark_about_it;
 pub mod remarks;
 pub mod remember;
 pub mod reminders;
-#[cfg(test)]
-mod replay;
 pub mod requested_audio;
 pub mod ring_link;
 pub mod room_floor;
@@ -204,7 +200,6 @@ pub mod rules;
 pub mod run_write_yes;
 pub mod said_as_heard;
 pub mod said_scope;
-pub mod said_to_me;
 pub mod same_voice;
 pub mod say;
 pub mod second_config;
@@ -215,7 +210,6 @@ pub mod service_read_ids;
 pub mod service_records;
 pub mod services;
 pub mod services_told;
-pub mod session_person;
 pub mod session_tools;
 pub mod settings_asked;
 pub mod settled;
@@ -258,7 +252,6 @@ pub mod use_skill;
 pub mod visual_context;
 pub mod voices_lately;
 pub mod volume;
-pub mod wait_words;
 pub mod wire;
 pub mod without_a_tool;
 pub mod worker_scheduling;

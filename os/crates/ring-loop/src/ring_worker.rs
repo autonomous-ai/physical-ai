@@ -666,6 +666,8 @@ fn service(
     // Whether the last resting frame was painted: an update's look is drawn
     // only over a ring already showing its rest (#7516).
     let mut rested = false;
+    // How much of the resting light an update's look leaves, from the last pass.
+    let mut update_share = 1.0;
     // From zero, so a late startup black write in GuardedRing::new is said too.
     let mut late_said = LateSaid::default();
     let mut lapse = Lapse::default();
@@ -807,8 +809,14 @@ fn service(
                     {
                         reject(link, frame, reason.into())?;
                     } else {
-                        let ceiling = ChannelCeiling::new(frame.ceiling.min(cap_ceiling))
-                            .map_err(io::Error::other)?;
+                        let on_its_light = on_its_light(&frame, light.as_ref());
+                        // The lamp's own light is as bright in a turn as at rest.
+                        let most = match resting.filter(|_| on_its_light) {
+                            Some(resting) => frame.ceiling.min(u16::from(resting.get())),
+                            None => frame.ceiling,
+                        };
+                        let ceiling =
+                            ChannelCeiling::new(most.min(cap_ceiling)).map_err(io::Error::other)?;
                         if let Some(sight) = sight.as_mut() {
                             face.toward(sight.tick(monotonic_us()));
                         }
@@ -837,17 +845,26 @@ fn service(
                             .filter(|_| face.lit().on && warning.is_none())
                             .and_then(|unplug| unplug.prepare(at));
                         let pixels = warning.unwrap_or_else(|| {
-                            presentation.as_ref().map_or_else(
-                                || draw(&mut face, &frame, at, ceiling.get()),
-                                |presentation| presentation.pixels,
-                            )
+                            if let Some(presentation) = &presentation {
+                                return presentation.pixels;
+                            }
+                            if !on_its_light {
+                                return draw(&mut face, &frame, at, ceiling.get());
+                            }
+                            face.hears();
+                            own_light(&mut face, at, ceiling.get(), update_share, night.as_mut())
                         });
+                        let own = on_its_light && warning.is_none() && presentation.is_none();
                         match ring.show(&pixels, ceiling, frame.permit) {
                             Ok(write) => {
                                 if let (Some(unplug), Some(presentation)) =
                                     (unplug.as_mut(), presentation.as_ref())
                                 {
                                     unplug.drew(write.finished_at().as_micros(), presentation)?;
+                                }
+                                if let Some(light) = light.as_mut().filter(|_| own) {
+                                    let shows = face.rests_on_its_light(at);
+                                    light.drew(write.finished_at().as_micros(), shows);
                                 }
                                 link.publish(RingEvent::Ring {
                                     report: RingFeedback::Presented {
@@ -909,12 +926,18 @@ fn service(
                 };
                 update.tick(at, can)
             });
-        let (update_breath, update_share) = crate::ring_update::shaped(look, face.lit());
+        let update_breath;
+        (update_breath, update_share) = crate::ring_update::shaped(look, face.lit());
         // With neither, the face keeps the plain breath, as before.
         if update.is_some() || mood.is_some() {
             face.breath(update_breath.or(breath));
         }
+        // In a turn the voice asks for each frame, the lamp's own light too. A
+        // resting frame made then and refused would still draw the face to rest.
+        let in_turn = guard.state().is_some_and(|state| state.owner().is_some());
+        rested &= !in_turn;
         if let Some(ceiling) = resting
+            && !in_turn
             && pending.is_none()
             && budget > 0
             && !lapse.dark()
@@ -959,15 +982,7 @@ fn service(
                     unplug.drew(receipt.finished_at().as_micros(), presentation)?;
                 }
             } else {
-                let mut pixels = face.render(Mood::Resting, 0, at, ceiling.get());
-                pixels = crate::ring_update::scaled(&pixels, update_share, ceiling.get());
-                // Asleep at night, the asleep face eases in; the person's
-                // light, on, wins, as at a hand's sleep (#3748).
-                let lit = face.lit().on;
-                let share = night.as_mut().map_or(0.0, |night| night.tick(at, !lit));
-                if share > 0.0 {
-                    pixels = crate::ring_night::over(&pixels, share, at);
-                }
+                let pixels = own_light(&mut face, at, ceiling.get(), update_share, night.as_mut());
                 let own_light = face.rests_on_its_light(at);
                 rested = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
             }
@@ -1231,6 +1246,32 @@ fn rest<S: FrameSink>(
     Ok(true)
 }
 
+/// Whether a turn's frame is the lamp's own light: one that shows no face, or one of its words while an
+/// act of its own draws the ring, as a dance they asked for does. Who speaks over it is listened to, by its face.
+fn on_its_light(frame: &RingFrame, light: Option<&RingLight>) -> bool {
+    let speaks = frame.phase == RingPhase::Speaking && !frame.attending;
+    frame.own_light || speaks && light.is_some_and(RingLight::performs)
+}
+
+/// The lamp's own light at `at_us`, at rest or in a turn that shows no face:
+/// under an update's look, and asleep at night with the asleep face easing
+/// in; the person's light, on, wins, as at a hand's sleep (#3748).
+fn own_light(
+    face: &mut Face,
+    at_us: u64,
+    ceiling: u8,
+    update_share: f32,
+    night: Option<&mut crate::ring_night::RingNight>,
+) -> [pai_ring::Rgb; PIXEL_COUNT] {
+    let pixels = face.render(Mood::Resting, 0, at_us, ceiling);
+    let pixels = crate::ring_update::scaled(&pixels, update_share, ceiling);
+    let lit = face.lit().on;
+    match night.map_or(0.0, |night| night.tick(at_us, !lit)) {
+        share if share > 0.0 => crate::ring_night::over(&pixels, share, at_us),
+        _ => pixels,
+    }
+}
+
 /// A frame's face at `at_us`. A frame of the head tap's "hm?" starts the
 /// tap's window at rest (#711), so only a tap the voice answers gets the
 /// listening face after its turn.
@@ -1326,6 +1367,7 @@ mod drawn_tests {
             listening,
             accent: 0,
             accent_at_us: 0,
+            own_light: false,
         }
     }
 
@@ -1369,6 +1411,182 @@ mod drawn_tests {
         let drawn: Light = bus.latest(DRAWN_TOPIC).unwrap().unwrap().parse().unwrap();
         assert_eq!(&drawn, light.face());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A turn's frames every 20 ms for 700 ms, its phase waiting, then the end.
+    struct Turn {
+        controller: Controller,
+        owner: pai_turn_owner::TurnOwner,
+        own_light: bool,
+        speaks: bool,
+        began_us: u64,
+        asked_us: u64,
+        frame: Option<RingFrame>,
+    }
+    impl RingLink for Turn {
+        fn receive_control(&mut self) -> io::Result<Option<RingControl>> {
+            let at = monotonic_us();
+            if at >= self.began_us + 700_000 {
+                return Ok(Some(RingControl::Stop));
+            }
+            if at < self.asked_us + 20_000 {
+                return Ok(None);
+            }
+            self.asked_us = at;
+            let plan = self
+                .controller
+                .plan_output(now(), self.owner, OutputKind::Light, None)
+                .unwrap();
+            let permit = self.controller.issue_output(now(), plan, 100_000).unwrap();
+            let snapshot = self.controller.snapshot(now()).unwrap();
+            assert_eq!(snapshot.playback().is_some(), self.speaks);
+            self.frame = Some(RingFrame {
+                snapshot,
+                permit,
+                phase: RingPhase::from_snapshot(snapshot).unwrap(),
+                requested_at_us: monotonic_us(),
+                own_light: self.own_light,
+                ..turn_frame(false)
+            });
+            Ok(Some(RingControl::Authority { snapshot }))
+        }
+        fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
+            Ok(self.frame.take())
+        }
+        fn publish(&mut self, _: RingEvent) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A turn just taken, which may go on for longer than [`Turn`]'s frames.
+    fn admitted() -> (
+        pai_turn_owner::BootId,
+        Controller,
+        pai_turn_owner::TurnOwner,
+    ) {
+        let boot = crate::test_rig::new_boot().unwrap();
+        let mut controller = Controller::new(boot, now());
+        controller
+            .set_microphone_permission(now(), Permission::Allowed)
+            .unwrap();
+        let until = MonoTime::from_micros(now().as_micros() + 900_000);
+        controller
+            .set_capture(now(), CaptureState::RetainingUntil(until))
+            .unwrap();
+        controller
+            .set_admission(now(), AdmissionState::OpenUntil(until))
+            .unwrap();
+        let owner = controller
+            .admit(now(), pai_turn_owner::AdmittedInput::NewTurn)
+            .unwrap();
+        (boot, controller, owner)
+    }
+
+    /// In a turn that shows no face the ring goes on in the lamp's own light: one asked for meanwhile
+    /// is drawn, and said on `light/drawn`. A turn with a face says nothing of it.
+    #[test]
+    fn a_turn_with_no_face_shows_the_light_asked_for_meanwhile() {
+        for own_light in [true, false] {
+            let root = std::path::PathBuf::from(format!(
+                "/tmp/lv-own-light-{own_light}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let light = RingLight::on(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let asked = Light::new(true, "blue", 4).unwrap();
+            let declared = Light::declaration();
+            bus.publisher_declared(Light::TOPICS[0], &declared, "actions")
+                .unwrap()
+                .publish_json(monotonic_us(), &asked)
+                .unwrap();
+            let (boot, controller, owner) = admitted();
+            let link = Turn {
+                controller,
+                owner,
+                own_light,
+                speaks: false,
+                began_us: monotonic_us(),
+                asked_us: 0,
+                frame: None,
+            };
+            let senses = Senses {
+                light: Some(light),
+                ..Senses::default()
+            };
+            run_with_sink_senses(link, boot, Sink(0), Some(40), senses).unwrap();
+            let drawn = bus.latest(DRAWN_TOPIC).unwrap();
+            let drawn = drawn.map(|message| message.parse::<Light>().unwrap());
+            assert_eq!(drawn, own_light.then_some(asked));
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    /// While the lamp speaks, a dance's own pixels are what the ring shows; over a light of one colour that its mind
+    /// asked for it shows its speaking face.
+    #[test]
+    fn a_dance_is_seen_while_the_lamp_speaks() {
+        for dances in [true, false] {
+            let root =
+                std::path::PathBuf::from(format!("/tmp/lv-dance-{dances}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let mut light = crate::ring_light::rig::ring(&root, None).unwrap();
+            light.0.take_requests(&root, "boot-test").unwrap();
+            let asked = pai_msgs::LightRequest {
+                claim: pai_msgs::Claim {
+                    source: "pai-act".into(),
+                    priority: pai_msgs::Priority::Skill,
+                    clock_id: "boot-test".into(),
+                    until_us: monotonic_us() + 5_000_000,
+                },
+                light: Light::new(true, "green", 4).unwrap(),
+                pattern: None,
+                fade_ms: None,
+                pixels: dances.then(|| vec![[0, 255, 0]; pai_msgs::LightRequest::PIXELS]),
+                drawn: None,
+                id: None,
+                cause: None,
+            };
+            let show = pai_msgs::LightShow {
+                person: None,
+                person_at_ms: None,
+                request: Some(asked.clone()),
+                taken_at_us: Some(monotonic_us()),
+            };
+            let bus = Bus::new(&root).unwrap();
+            let declared = pai_msgs::LightShow::declaration();
+            bus.publisher_declared(pai_msgs::LightShow::TOPIC, &declared, "light")
+                .unwrap()
+                .publish_json(monotonic_us(), &show)
+                .unwrap();
+            let (boot, mut controller, owner) = admitted();
+            controller.input_ended(now(), owner).unwrap();
+            let speech = controller
+                .plan_output(now(), owner, OutputKind::Speech, None)
+                .unwrap();
+            let speech = controller.issue_output(now(), speech, 100_000).unwrap();
+            controller.playback_started(now(), speech).unwrap();
+            let link = Turn {
+                controller,
+                owner,
+                own_light: false,
+                speaks: true,
+                began_us: monotonic_us(),
+                asked_us: 0,
+                frame: None,
+            };
+            let senses = Senses {
+                light: Some(light),
+                ..Senses::default()
+            };
+            run_with_sink_senses(link, boot, Sink(0), Some(40), senses).unwrap();
+            let drawn = bus.latest(DRAWN_TOPIC).unwrap();
+            let drawn = drawn.map(|message| message.parse::<Light>().unwrap());
+            assert_eq!(drawn, dances.then_some(asked.light));
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     /// A paired computer's pixels reach the ring only as a resting frame:

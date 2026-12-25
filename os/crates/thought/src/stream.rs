@@ -2817,6 +2817,7 @@ pub fn picture(world: &Value) -> String {
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("face");
             person.remove("person");
         }
     }

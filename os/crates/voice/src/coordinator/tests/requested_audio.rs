@@ -228,7 +228,6 @@ struct Test {
     snapshot: Snapshot,
     mask: PlaybackMask,
     trace: SessionState,
-    heard_news: Vec<String>,
     cloud: CloudAvailability,
     sequence: u64,
     cursor: u64,
@@ -303,7 +302,6 @@ impl Test {
             snapshot,
             mask: PlaybackMask::new(TurnTaking::VadOnly),
             trace: SessionState::default(),
-            heard_news: Vec::new(),
             cloud: CloudAvailability::default(),
             sequence: 0,
             cursor: 0,
@@ -376,7 +374,6 @@ impl Test {
                 &mut queue,
                 accepted,
                 1,
-                false,
                 false,
                 false,
                 None,
@@ -655,19 +652,6 @@ impl Test {
             .complete_requested_audio(monotonic_us());
     }
 
-    fn answer_news(&mut self) {
-        let request = self.reply.as_ref().unwrap().owner.turn();
-        observe_provider_output(
-            &mut self.cloud,
-            &mut self.reply,
-            &ProviderOutput::NewsAnswered {
-                request,
-                key: "tasks-fixture:2:4".into(),
-            },
-        )
-        .unwrap();
-    }
-
     /// The production loop's completion order, including its news handoff.
     fn finish_if_settled(&mut self) -> bool {
         let Some(current) = self.reply.as_mut() else {
@@ -682,8 +666,6 @@ impl Test {
         self.speaker
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
-        self.heard_news
-            .extend(current.heard_news(&self.pending, self.snapshot));
         self.reply = None;
         true
     }
@@ -743,7 +725,7 @@ fn a_held_line_is_said_resting_on_voice_state() {
         (false, false, Voice::Thinking),
         (false, true, Voice::Listening),
     ] {
-        tell_voice_of_turn(&mut out, test.snapshot, None, held, late, monotonic_us());
+        out.state(voice_phase(test.snapshot, None, held, late), monotonic_us());
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
         assert_eq!(
             message.parse::<VoiceState>().unwrap().state,
@@ -760,12 +742,13 @@ fn requested_audio_keeps_voice_state_non_resting_until_final_retirement() {
     let bus = Bus::new(test._directory.path.join("bus")).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
     let mut state = |test: &Test, stage: &str, expected: Voice| {
-        tell_voice_of_turn(
-            &mut out,
-            test.snapshot,
-            test.reply.as_ref().map(|current| current.notice.origin()),
-            false,
-            false,
+        out.state(
+            voice_phase(
+                test.snapshot,
+                test.reply.as_ref().map(|current| current.notice.origin()),
+                false,
+                false,
+            ),
             monotonic_us(),
         );
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
@@ -921,110 +904,6 @@ fn a_confirmation_retired_before_its_offer_still_starts_the_recording() {
     assert!(test.reply.as_ref().unwrap().settled(&test.pending));
     test.skills
         .finished(&offer, RequestedAudioOutcome::Completed);
-}
-
-#[test]
-fn news_in_a_music_confirmation_is_heard_once_after_both_parts_retire() {
-    let _clock = fixture_clock();
-    let mut test = Test::new(Route::Spoken, REQUESTED_AUDIO_LEASE_US, false);
-    let offer = test.load(1);
-    test.answer_news();
-    let confirmation = test.generation();
-    test.provider_complete();
-    test.accept(&confirmation, 240);
-    assert!(
-        !test.finish_if_settled(),
-        "confirmation acceptance is not retirement"
-    );
-    test.retire(&confirmation);
-    assert!(!test.finish_if_settled(), "the recording is still owed");
-    assert!(test.prepare());
-    let first = test.dispatch().unwrap();
-    test.accept(&first, 240);
-    let last = test.dispatch().unwrap();
-    test.accept(&last, 240);
-    assert!(
-        !test.finish_if_settled(),
-        "recording acceptance is not retirement"
-    );
-    assert!(test.heard_news.is_empty());
-    test.skills.no_finish();
-    test.retire(&last);
-    assert!(test.finish_if_settled());
-    assert_eq!(test.heard_news, ["tasks-fixture:2:4"]);
-    test.skills
-        .finished(&offer, RequestedAudioOutcome::Completed);
-    assert!(
-        !test.finish_if_settled(),
-        "a completed turn cannot hand news on again"
-    );
-    assert_eq!(test.heard_news, ["tasks-fixture:2:4"]);
-}
-
-#[test]
-fn cancelled_gapped_or_expired_music_never_acknowledges_its_confirmation_news() {
-    let _clock = fixture_clock();
-    for reason in ["hand_stop", "new_owner", "privacy", "gap", "expiry"] {
-        let mut test = Test::new(Route::Spoken, REQUESTED_AUDIO_LEASE_US, false);
-        let offer = test.load(1);
-        test.answer_news();
-        test.confirmed();
-        assert!(test.prepare());
-        let first = test.dispatch().unwrap();
-        test.accept(&first, 240);
-        if reason == "gap" {
-            let at = monotonic_us();
-            test.event(WorkerEvent::PlaybackGap {
-                phase: PlaybackGapPhase::Started,
-                gap: PlaybackGap {
-                    owner: first.permit.owner(),
-                    first_sample: PlaybackCursor {
-                        epoch: 1,
-                        frame: test.cursor,
-                    },
-                    end_sample: PlaybackCursor {
-                        epoch: 1,
-                        frame: test.cursor + 240,
-                    },
-                    started_at_us: at,
-                    last_zero_accepted_at_us: at,
-                    zero_frames: 240,
-                },
-                observed_at_us: at,
-            });
-            // Accepted zeros occupy the physical cursor between the two
-            // recording chunks; they are a local gap, not a provider gap.
-            test.cursor += 240;
-            let current = test.reply.as_ref().unwrap();
-            assert_eq!(current.playback_gaps, 0);
-            assert_eq!(current.notice.evidence()["playback_gaps"], 1);
-        }
-        let last = test.dispatch().unwrap();
-        test.accept(&last, 240);
-        test.retire(&last);
-        match reason {
-            "expiry" => {
-                // Exercise the actual ticket deadline without waiting out a
-                // recording's duration. Expiry is terminal even with receipts.
-                assert!(test.reply.as_ref().unwrap().requested_audio_invalid(
-                    test.worker,
-                    test.snapshot,
-                    offer.finish_before_us,
-                ));
-                assert!(test.finish_if_settled());
-            }
-            "gap" => assert!(test.finish_if_settled()),
-            _ => {
-                // A final speaker receipt cannot turn cancellation into
-                // successful completion, or lend news to the next owner.
-                test.cancel(reason);
-                assert!(!test.finish_if_settled());
-            }
-        }
-        assert!(test.heard_news.is_empty(), "{reason}");
-        test.skills
-            .finished(&offer, RequestedAudioOutcome::Cancelled);
-    }
 }
 
 #[test]
@@ -1570,13 +1449,11 @@ fn an_empty_confirmation_cancels_instead_of_starting_the_recording() {
     let _clock = fixture_clock();
     let mut test = Test::new(Route::Spoken, REQUESTED_AUDIO_LEASE_US, false);
     let offer = test.load(1);
-    test.answer_news();
     test.provider_complete();
     assert!(!test.prepare());
     assert!(!test.reply.as_ref().unwrap().requested_audio_waiting());
     assert!(test.dispatch().is_none());
     assert!(test.finish_if_settled());
-    assert!(test.heard_news.is_empty());
     test.skills
         .finished(&offer, RequestedAudioOutcome::Cancelled);
 }
@@ -1638,7 +1515,6 @@ fn a_confirmation_after_a_wait_sound_and_a_gap_still_starts_the_recording() {
             observed_at_us: at,
         });
     };
-    test.answer_news();
     // The wait sound, then zeros while the chat's second round runs.
     piece(&mut test, false, false);
     gap(&mut test, PlaybackGapPhase::Started);
@@ -1664,7 +1540,6 @@ fn a_confirmation_after_a_wait_sound_and_a_gap_still_starts_the_recording() {
     test.accept(&final_chunk, 240);
     test.retire(&final_chunk);
     assert!(test.finish_if_settled());
-    assert!(test.heard_news.is_empty());
     test.skills
         .finished(&offer, RequestedAudioOutcome::Completed);
 }
@@ -1994,7 +1869,6 @@ fn a_wait_sound_and_gap_without_confirmation_words_must_not_start_recording() {
             observed_at_us: at,
         });
     };
-    test.answer_news();
     // The wait sound, then zeros while the chat's second round runs.
     piece(&mut test, false);
     gap(&mut test, PlaybackGapPhase::Started);

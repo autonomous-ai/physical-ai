@@ -119,7 +119,6 @@ impl Endpoint {
                         pending.cancel.store(true, Ordering::Release);
                     }
                     active.retain_mut(|pending| !pending.finished(&mut server, &teller));
-                    talks.read_verdicts();
                     let wait = if active.is_empty() {
                         Duration::from_millis(100)
                     } else {
@@ -197,6 +196,9 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
     };
     let request = parse_from(&body.to_string(), caller).map_err(|_| "invalid say line")?;
     if request.skill == TURN_SKILL && unit != CONTROL {
+        return Err("not allowed");
+    }
+    if request.line.act.is_some() && unit != ask::ACT {
         return Err("not allowed");
     }
     // This action speaks one line. In particular it never opens a turn,

@@ -124,7 +124,7 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay, memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
@@ -165,6 +165,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::BESIDE,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    CallPause::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
@@ -189,6 +190,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -483,6 +485,12 @@ pub const BACK_LINE: &str = "I'm back and listening.";
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
+
+/// The failed turn's line (`turn_lost`, #4883), also what `pai-mind` asks the voice to say when no
+/// model words what it looked up (contract 0.250): the key of its words in the owner's language.
+/// The release has no English file for it, so for a failed turn an English lamp still plays the sigh
+/// (`docs/failure-notices.md`).
+pub const TURN_LOST: &str = "Sorry, I couldn't answer that. Could you ask me again?";
 
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1018,6 +1026,12 @@ pub struct FacesAged {
     /// may be on different clocks (the virtual lamp's). Absent is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// Which faces of this look were here before under another passing id, by
+    /// the eyes' own print of each: this look's id, and the one they had
+    /// (contract 0.267). The same person of this stay, and never who they
+    /// are: no name hangs on it, and nobody waits for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub again: BTreeMap<String, String>,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -1077,6 +1091,8 @@ impl VoiceState {
     pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
+    /// Said each second, it holds this long: a voice gone quiet thinks no more.
+    pub const LASTS: Duration = Duration::from_secs(3);
 
     /// The state now replaces the one before. When it changes, and once a
     /// second.
@@ -2259,24 +2275,10 @@ impl NameHeard {
     /// reached the listener's bar is said here too. Nothing reads it as
     /// the name alone.
     pub const NEAR_TOPIC: &str = "name/near";
-    /// One step's score of the listener, at `pai-name --steps`' score or
-    /// over (#9697): said as it comes, about every 80 ms while the score is
-    /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
-    /// words rule (`PAI_NAME_WORDS`) reads a line's highest step so far and
-    /// where the score first rose from these. Nothing reads one as the name.
-    /// In no list of topics ([`name_topics`]): it is declared by its
-    /// publisher and off unless `--steps` is given.
-    pub const STEP_TOPIC: &str = "name/step";
-    /// A hearing in no line the voice took that the voice's quiet path
-    /// rules a call (`PAI_NAME_QUIET`, #9697): said by the voice's
-    /// coordinator, which alone has the measure of how bright the
-    /// hearing's sound was, with the hearing's top score and `ago_ms` from
-    /// its first step at 0.5. Its second route reads it and lets that
-    /// hearing be a call as pai-name's own hearing in no line is without
-    /// the words rule. In no list of topics ([`name_topics`]): declared by
-    /// its publisher, and never said unless that switch is on.
-    pub const QUIET_TOPIC: &str = "name/quiet";
-
+    /// The first sign of something so like the name that it may be it (`pai-name --nearing`,
+    /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
+    /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
+    pub const NEARING_TOPIC: &str = "name/nearing";
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -3680,6 +3682,7 @@ pub fn name_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (NameHeard::RISING_TOPIC, NameHeard::declaration()),
         (NameHeard::NEAR_TOPIC, NameHeard::declaration()),
+        (NameHeard::NEARING_TOPIC, NameHeard::declaration()),
     ]
 }
 
@@ -3882,6 +3885,7 @@ mod tests {
                 super::HearingLine::BESIDE,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::CallPause::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
@@ -3903,6 +3907,7 @@ mod tests {
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
@@ -3922,6 +3927,7 @@ mod tests {
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "people.face"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
@@ -4177,6 +4183,7 @@ mod tests {
         let aged = FacesAged {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
+            again: BTreeMap::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -4186,6 +4193,7 @@ mod tests {
         let unknown = FacesAged {
             faces: faces.clone(),
             age_ms: None,
+            again: BTreeMap::new(),
         };
         round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
@@ -5113,16 +5121,17 @@ mod tests {
             declaration_of(NameHeard::RISING_TOPIC),
             Some(declared.clone())
         );
-        assert_eq!(declaration_of(NameHeard::NEAR_TOPIC), Some(declared));
-        // `name/step` (#9697) is in no list: only `pai-name --steps` says
-        // it, declared by its publisher, for the voice's words rule alone.
-        assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
-        assert_eq!(declaration_of(NameHeard::QUIET_TOPIC), None);
+        assert_eq!(
+            declaration_of(NameHeard::NEAR_TOPIC),
+            Some(declared.clone())
+        );
+        assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
         assert!(
             first_topics()
                 .iter()
                 .all(|(topic, _)| *topic != NameHeard::RISING_TOPIC
-                    && *topic != NameHeard::NEAR_TOPIC)
+                    && *topic != NameHeard::NEAR_TOPIC
+                    && *topic != NameHeard::NEARING_TOPIC)
         );
     }
 

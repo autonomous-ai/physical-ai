@@ -93,7 +93,11 @@ const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
 /// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
-const VOICE_TELLS: [&str; 2] = ["held", "outranked"];
+/// What the voice says under an ask of its own, by name, on `robot/outcome`.
+const SAY: &str = "say";
+const VOICE_TELLS: [&str; 3] = ["held", "outranked", TAKEN_BACK];
+/// The voice had a talk's first piece after all, too late to tell: the talk was taken back from it.
+const TAKEN_BACK: &str = "taken_back";
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
@@ -855,6 +859,15 @@ impl Act {
                 self.more(call, request.id, piece, now_us);
                 return;
             }
+            // An answer that ends with no words is no act: it tells the voice that its line gets
+            // none. It takes no turn, so a stop, which leaves many lines so, never holds it back.
+            if piece.has_nothing()
+                && let Some(ask) = self.turns.ask(&request, now_us)
+            {
+                self.parts.send(ask);
+                self.asking.push((request.id, call));
+                return;
+            }
             if !self.pieces.first(&request.id, piece) {
                 self.reply(call, given());
                 return;
@@ -882,13 +895,7 @@ impl Act {
                 behind: self.turns.ahead_of(&request),
                 ..ActAskReply::default()
             },
-            // Refused here, so pai-tasks was never asked: an offer it was to start still stands.
-            turns::Taken::Passed(why) => ActAskReply {
-                result: (request.action.kind == ActionKind::Task
-                    && request.action.args.contains_key(ActRequest::START))
-                .then(|| json!({"waits": true})),
-                ..refused(why)
-            },
+            turns::Taken::Passed(why) => refused(why),
         };
         self.taken(&request, taken, now_us);
         if by_its_part {
@@ -1562,7 +1569,6 @@ impl Act {
                 line: self.stopped.clone(),
                 line_us: None,
                 work: String::new(),
-                start: None,
                 on: None,
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
@@ -1986,9 +1992,10 @@ impl Parts {
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Feel { .. } => &self.expression,
             turns::Ask::Task { .. } => &self.tasks,
-            turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
-                &self.voice
-            }
+            turns::Ask::Say { .. }
+            | turns::Ask::More { .. }
+            | turns::Ask::Sound { .. }
+            | turns::Ask::Hush { .. } => &self.voice,
             // An act is played here and never comes this way ([`Act::send`]).
             turns::Ask::Move { .. }
             | turns::Ask::End { .. }
@@ -2016,7 +2023,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut memory = None::<Client>;
         let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
-        let mut voice = None::<voice::Voice>;
+        let mut voice = voice::Voice::default();
         for ask in asks {
             let id = ask.id().to_owned();
             let talk = match &ask {
@@ -2029,18 +2036,17 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let say = match &ask {
-                turns::Ask::Say { cause, .. } => Some(Ended {
+                turns::Ask::Say { cause, .. } | turns::Ask::Sound { cause, .. } => Some(Ended {
                     ask: id.clone(),
                     cause: cause.clone(),
                     who: pai_msgs::Actor::Voice,
-                    what: "say".to_owned(),
+                    what: SAY.to_owned(),
                 }),
                 _ => None,
             };
             let work = match &ask {
                 turns::Ask::Task {
                     line,
-                    start,
                     stop,
                     sign_in,
                     ..
@@ -2048,11 +2054,10 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start, stop, sign_in) {
-                        (.., Some(_)) => "sign_in",
-                        (_, Some(_), None) => "stop",
-                        (Some(_), None, None) => "run",
-                        (None, None, None) => "prepare",
+                    what: match (stop, sign_in) {
+                        (_, Some(_)) => "sign_in",
+                        (Some(_), None) => "stop",
+                        (None, None) => "run",
                     }
                     .to_owned(),
                 }),
@@ -2123,7 +2128,7 @@ struct Clients<'a> {
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
     /// `pai-voice`, with the talk it says.
-    voice: &'a mut Option<voice::Voice>,
+    voice: &'a mut voice::Voice,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -2258,7 +2263,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             }
             replied
         }
-        Ask::Say { .. } | Ask::More { .. } | Ask::Hush { .. } => {
+        Ask::Say { .. } | Ask::More { .. } | Ask::Sound { .. } | Ask::Hush { .. } => {
             voice::ask(bus, clients.voice, ask)
         }
         Ask::End { id, of } => {
@@ -2413,7 +2418,6 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             line_us,
             work,
-            start,
             stop,
             sign_in,
             person,
@@ -2447,28 +2451,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
-            let started = match start {
-                Some(of) => tasks.start(&asked, &of),
-                None => {
-                    return match tasks.offer(&asked, &work) {
-                        // Nothing started: the asker still has to ask the person.
-                        Ok(target) => Replied {
-                            result: Some(json!({"prepared": true, "target": target})),
-                            ends: Some(Went::Did),
-                            ..Replied::taken()
-                        },
-                        Err(why) => Replied {
-                            ends: Some(Went::Dropped),
-                            ..Replied::refused(&why)
-                        },
-                    };
-                }
-            };
-            match started {
-                Ok(()) => Replied::taken(),
+            match tasks.start(&asked, &work) {
+                // `pai-tasks` tells how it goes, by this ask's id.
+                Ok(target) => Replied {
+                    result: Some(json!({"begun": true, "target": target})),
+                    ..Replied::taken()
+                },
                 Err(not) => Replied {
                     ends: (!not.sent).then_some(Went::Dropped),
-                    result: Some(json!({"waits": not.waits})),
                     ..Replied::refused(&not.why)
                 },
             }
@@ -3920,7 +3910,7 @@ mod tests {
             .expect("the feeling is asked of expression");
         assert_eq!(
             call.body,
-            json!({"id": "9", "kind": "happy", "strength": "big"})
+            json!({"from": "thought", "id": "9", "kind": "happy", "strength": "big"})
         );
         expression
             .reply(call, Ok(json!({"ok": true, "step": "9"})))
@@ -3928,6 +3918,22 @@ mod tests {
         // The same step's again is no second ask.
         let taken = act.weigh(&request, &gate, 8);
         assert!(matches!(taken, turns::Taken::Passed("seen")), "{taken:?}");
+        let talk: ActRequest = serde_json::from_value(json!({
+            "id": "l-2-feel", "at_us": 9, "cause": "l-2", "from": "talk",
+            "action": {"kind": "feel", "what": "sad", "args": {}}
+        }))
+        .unwrap();
+        talk.check().unwrap();
+        let taken = act.weigh(&talk, &gate, 9);
+        act.taken(&talk, taken, 9);
+        let call = expression.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(
+            call.body,
+            json!({"from": "talk", "id":"l-2", "kind":"sad", "strength":"small"})
+        );
+        expression
+            .reply(call, Ok(json!({"ok":true, "step":"l-2"})))
+            .unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -1,21 +1,19 @@
-//! The person's yes, checked here for the action layer (Reviewer 4's and Reviewer 1's HOLD on
-//! #12545). `pai-act` carries the stream's actions, and `pai-thought` steps nonstop on everything
-//! it hears and sees, so its model could confirm work in a step where nobody said yes. A confirm
-//! from `pai-act.service` therefore starts work only when its `cause` is a person's line that:
+//! A person's yes, checked here for the action layer (Reviewer 4's and Reviewer 1's HOLD on
+//! #12545).
 //!
-//! - is not the line the offer was prepared on (`same_line`), as the mind's `SAME_LINE`;
-//! - `pai-call` said was for the lamp on `call/verdict`, its one writer, and that *began* after
-//!   the offer was prepared (`not_called`): a verdict comes late by design (`waited_ms`, up to
-//!   the stream's `for me:`), so the line the person asked on, called after the offer it led to,
-//!   is no yes to it (Reviewer 1's and Reviewer 4's HOLD);
-//! - came within [`crate::engine::CONFIRM_MS`] of the offer (`lapsed`), as the mind's `LAPSED`;
+//! Work it starts names the person's line that asked for it: the asking is the yes ([`asked`]).
+//! `pai-act` takes work from the talk alone, for a person's line (`ActRequest::check`), and the talk
+//! is given only lines `pai-call` said were for the lamp.
 //!
-//! and the offer is one `pai-act` prepared here (`not_offered`), and the confirm names a line
-//! at all (`no_yes`). The voice keeps its own check, as before.
+//! Signing their computer in asks them something ("Sign in as …?"), so its answer is a later line:
 //!
-//! A good yes doesn't use the offer up by itself: the owner can still refuse the confirm before
-//! anything began (the store moved, `conflict`), and a later yes must then work. The offer is spent
-//! once the owner took the confirm, or may have ([`Yeses::spent`]).
+//! - one `pai-call` said was for the lamp on `call/verdict`, its one writer, and that *began* after
+//!   the question was given (`not_called`): a verdict comes late by design (`waited_ms`, up to the
+//!   stream's `for me:`), so a line begun before the question is no answer to it;
+//! - within [`crate::engine::CONFIRM_MS`] of it (`lapsed`);
+//! - to that sign-in's question (`not_offered`), and named at all (`no_yes`).
+//!
+//! The voice keeps its own check, as before.
 use super::*;
 use pai_bus::{Subscriber, Writer};
 use pai_msgs::{CallKind, CallVerdict};
@@ -24,24 +22,21 @@ use pai_msgs::{CallKind, CallVerdict};
 const NAME: &str = "tasks";
 /// The lines called for the lamp, newest kept.
 const CALLED_MOST: usize = 32;
-/// The action layer's offers kept, newest kept.
-const OFFERS_MOST: usize = 16;
-/// An offer counts this long, as the owner holds a prepared task.
-const OFFER_FOR: Duration = Duration::from_millis(crate::engine::CONFIRM_MS);
+/// A question waits this long for its answer.
+const ASKED_FOR: Duration = Duration::from_millis(crate::engine::CONFIRM_MS);
 
-/// A prepared offer of the action layer's: the line it was prepared on, and when.
-#[derive(Clone, Debug)]
-pub(super) struct Offer {
-    pub(super) cause: Option<String>,
-    pub(super) at: Instant,
+/// The yes to work the action layer starts: the line that asked for it, which it names.
+pub(super) fn asked(cause: Option<&str>) -> Result<(), &'static str> {
+    cause
+        .filter(|line| !line.is_empty())
+        .map_or(Err("no_yes"), |_| Ok(()))
 }
 
 pub(super) struct Yeses {
     verdicts: Option<Subscriber>,
     called: VecDeque<(String, Instant)>,
-    offers: BTreeMap<u64, Offer>,
     /// The sign-in whose question the action layer was given, and when.
-    sign_in: Option<(u64, Offer)>,
+    sign_in: Option<(u64, Instant)>,
 }
 
 #[cfg(all(target_os = "linux", not(test)))]
@@ -77,28 +72,25 @@ pub(super) fn is_a_yes(verdict: &CallVerdict) -> bool {
         && matches!(verdict.kind, None | Some(CallKind::Start))
 }
 
-/// Why a confirm from the action layer is refused, or `None` when its yes stands.
-pub(super) fn refusal(
-    offer: Option<&Offer>,
+/// Why a line is no answer to a question put at `at`, or `None` when it is one.
+fn refusal(
+    at: Option<Instant>,
     cause: Option<&str>,
     called: &VecDeque<(String, Instant)>,
     now: Instant,
 ) -> Option<&'static str> {
-    let Some(offer) = offer else {
+    let Some(at) = at else {
         return Some("not_offered");
     };
     let Some(line) = cause.filter(|line| !line.is_empty()) else {
         return Some("no_yes");
     };
-    if offer.cause.as_deref() == Some(line) {
-        return Some("same_line");
-    }
-    if now.saturating_duration_since(offer.at) > OFFER_FOR {
+    if now.saturating_duration_since(at) > ASKED_FOR {
         return Some("lapsed");
     }
     if !called
         .iter()
-        .any(|(called, began)| called == line && *began > offer.at)
+        .any(|(called, began)| called == line && *began > at)
     {
         return Some("not_called");
     }
@@ -118,7 +110,6 @@ impl Yeses {
             .inspect_err(|error| eprintln!("pai-tasks: call/verdict: {error}"))
             .ok(),
             called: VecDeque::new(),
-            offers: BTreeMap::new(),
             sign_in: None,
         }
     }
@@ -128,7 +119,6 @@ impl Yeses {
         Self {
             verdicts: None,
             called: VecDeque::new(),
-            offers: BTreeMap::new(),
             sign_in: None,
         }
     }
@@ -141,7 +131,7 @@ impl Yeses {
         };
         while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
             // Only a start is a yes: a person's "stop" or "wait" is a call too (contract 0.56),
-            // and one with no line names nothing a confirm could (Reviewer 4's HOLD).
+            // and one with no line names nothing an answer could (Reviewer 4's HOLD).
             if let Ok(verdict) = message.parse::<CallVerdict>()
                 && is_a_yes(&verdict)
             {
@@ -167,44 +157,18 @@ impl Yeses {
         self.called.push_back((line, began));
     }
 
-    /// An offer the action layer prepared, by its task id, with the line it was prepared on.
-    pub(super) fn prepared(&mut self, id: u64, cause: Option<String>, at: Instant) {
-        self.offers
-            .retain(|_, offer| at.saturating_duration_since(offer.at) <= OFFER_FOR);
-        if self.offers.len() == OFFERS_MOST
-            && let Some(oldest) = self
-                .offers
-                .iter()
-                .min_by_key(|(_, o)| o.at)
-                .map(|(id, _)| *id)
-        {
-            self.offers.remove(&oldest);
-        }
-        self.offers.insert(id, Offer { cause, at });
-    }
-
-    /// The action layer's confirm of `id` on `cause`: refused with a code, or good for the owner.
-    pub(super) fn confirm(
-        &self,
-        id: u64,
-        cause: Option<&str>,
-        now: Instant,
-    ) -> Result<(), &'static str> {
-        refusal(self.offers.get(&id), cause, &self.called, now).map_or(Ok(()), Err)
-    }
-
     /// The action layer was given sign-in `id`'s question ("Sign in as …?"). Read again while an answer
     /// to it still counts, it is the same question.
     pub(super) fn asking(&mut self, id: u64, at: Instant) {
-        let stands = self.sign_in.as_ref().is_some_and(|(asked, offer)| {
-            *asked == id && at.saturating_duration_since(offer.at) <= OFFER_FOR
+        let stands = self.sign_in.as_ref().is_some_and(|(asked, since)| {
+            *asked == id && at.saturating_duration_since(*since) <= ASKED_FOR
         });
         if !stands {
-            self.sign_in = Some((id, Offer { cause: None, at }));
+            self.sign_in = Some((id, at));
         }
     }
 
-    /// The answer in line `cause` to sign-in `id`'s question: checked as the yes to an offer is.
+    /// The answer in line `cause` to sign-in `id`'s question.
     pub(super) fn sign_in(
         &self,
         id: u64,
@@ -212,12 +176,7 @@ impl Yeses {
         now: Instant,
     ) -> Result<(), &'static str> {
         let asked = self.sign_in.as_ref().filter(|(asked, _)| *asked == id);
-        refusal(asked.map(|(_, offer)| offer), cause, &self.called, now).map_or(Ok(()), Err)
-    }
-
-    /// The owner took the confirm of `id`, or may have: no later yes starts it again.
-    pub(super) fn spent(&mut self, id: u64) {
-        self.offers.remove(&id);
+        refusal(asked.map(|(_, at)| *at), cause, &self.called, now).map_or(Ok(()), Err)
     }
 }
 
@@ -225,41 +184,12 @@ impl Yeses {
 mod tests {
     use super::*;
 
+    /// Work names the line that asked for it, and one that names none is nobody's.
     #[test]
-    fn the_yes_is_a_new_line_called_for_the_lamp_in_time() {
-        let t0 = Instant::now();
-        let mut yeses = Yeses::none();
-        // Only an offer the action layer prepared here.
-        assert_eq!(yeses.confirm(4, Some("line-8"), t0), Err("not_offered"));
-        yeses.prepared(4, Some("line-7".into()), t0);
-        // A confirm that names no line: nobody said yes.
-        assert_eq!(yeses.confirm(4, None, t0), Err("no_yes"));
-        // The offer's own line is no yes to it.
-        yeses.called("line-7".into(), true, t0);
-        assert_eq!(yeses.confirm(4, Some("line-7"), t0), Err("same_line"));
-        // A line pai-call didn't call for the lamp: a TV, a colleague.
-        let t1 = t0 + Duration::from_secs(3);
-        yeses.called("line-8".into(), false, t1);
-        assert_eq!(yeses.confirm(4, Some("line-8"), t1), Err("not_called"));
-        // A line called before the offer was prepared is no yes to it.
-        let mut early = Yeses::none();
-        early.called("line-6".into(), true, t0);
-        early.prepared(5, Some("line-5".into()), t0 + Duration::from_secs(1));
-        assert_eq!(early.confirm(5, Some("line-6"), t1), Err("not_called"));
-        // Nor is one begun at the offer's very instant.
-        let mut same = Yeses::none();
-        same.prepared(6, None, t0);
-        same.called("line-6".into(), true, t0);
-        assert_eq!(same.confirm(6, Some("line-6"), t1), Err("not_called"));
-        // Too late.
-        yeses.called("line-9".into(), true, t1);
-        let late = t0 + OFFER_FOR + Duration::from_secs(1);
-        assert_eq!(yeses.confirm(4, Some("line-9"), late), Err("lapsed"));
-        // A new line, called for the lamp, in time: good until the owner took it.
-        assert_eq!(yeses.confirm(4, Some("line-9"), t1), Ok(()));
-        assert_eq!(yeses.confirm(4, Some("line-9"), t1), Ok(()));
-        yeses.spent(4);
-        assert_eq!(yeses.confirm(4, Some("line-9"), t1), Err("not_offered"));
+    fn the_line_that_asked_is_the_yes() {
+        assert_eq!(asked(Some("line-7")), Ok(()));
+        assert_eq!(asked(Some("")), Err("no_yes"));
+        assert_eq!(asked(None), Err("no_yes"));
     }
 
     /// "Sign in as …?" is answered by a line called for the lamp that began after the question was given.
@@ -282,20 +212,16 @@ mod tests {
             Err("not_called")
         );
         yeses.called("line-3".into(), true, after(3));
-        // Another sign-in's question isn't this one's, and work offered is none.
+        // Another sign-in's question isn't this one's.
         assert_eq!(
             yeses.sign_in(8, Some("line-3"), after(4)),
-            Err("not_offered")
-        );
-        assert_eq!(
-            yeses.confirm(7, Some("line-3"), after(4)),
             Err("not_offered")
         );
         // Read again meanwhile: the yes said since the first time still counts.
         yeses.asking(7, after(4));
         assert_eq!(yeses.sign_in(7, Some("line-3"), after(5)), Ok(()));
         // Nobody answered in time: the question asked again takes a new line.
-        let late = t0 + OFFER_FOR + Duration::from_secs(10);
+        let late = t0 + ASKED_FOR + Duration::from_secs(10);
         assert_eq!(yeses.sign_in(7, Some("line-3"), late), Err("lapsed"));
         yeses.asking(7, late);
         assert_eq!(yeses.sign_in(7, Some("line-3"), late), Err("not_called"));
@@ -307,23 +233,19 @@ mod late {
     use super::*;
     use pai_msgs::{Called, CalledWhy};
 
-    /// The person's request, line 7, leads to the offer, and pai-call's verdict on line 7 comes
-    /// after the prepare (it waits for the stream's `for me:`). Read late, it is stamped by when
-    /// line 7 began, so it is no yes to the offer it led to; a line begun after the offer is.
+    /// Line 7 leads to the question, and pai-call's verdict on line 7 comes after it (it waits for the
+    /// stream's `for me:`). Read late, it is stamped by when line 7 began, so it is no answer; a line
+    /// begun after the question is.
     #[test]
-    fn the_offers_own_line_called_late_is_no_yes() {
+    fn a_line_begun_before_the_question_and_called_late_is_no_answer() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let mut yeses = Yeses::bind(&bus);
         let mut verdicts = bus
             .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
             .unwrap();
-        // Line 7 began 2 s ago; the offer was prepared from it 1 s ago, its cause the step.
-        yeses.prepared(
-            4,
-            Some("s-1".into()),
-            Instant::now() - Duration::from_secs(1),
-        );
+        // Line 7 began 2 s ago; the question was given 1 s ago.
+        yeses.asking(4, Instant::now() - Duration::from_secs(1));
         let verdict = |line: &str, waited_ms: u32| CallVerdict {
             line: line.into(),
             called: Called {
@@ -361,16 +283,16 @@ mod late {
         }
         assert_eq!(yeses.called.len(), 2);
         assert_eq!(
-            yeses.confirm(4, Some("line-7"), Instant::now()),
+            yeses.sign_in(4, Some("line-7"), Instant::now()),
             Err("not_called")
         );
         for stop in ["line-9", "line-10"] {
             assert_eq!(
-                yeses.confirm(4, Some(stop), Instant::now()),
+                yeses.sign_in(4, Some(stop), Instant::now()),
                 Err("not_called")
             );
         }
-        assert_eq!(yeses.confirm(4, Some(""), Instant::now()), Err("no_yes"));
-        assert_eq!(yeses.confirm(4, Some("line-8"), Instant::now()), Ok(()));
+        assert_eq!(yeses.sign_in(4, Some(""), Instant::now()), Err("no_yes"));
+        assert_eq!(yeses.sign_in(4, Some("line-8"), Instant::now()), Ok(()));
     }
 }

@@ -20,6 +20,7 @@
 //! never words (a thing remembered is no actor's act, and is not listed).
 use crate::Act;
 use crate::model::Call;
+use crate::remembered::CORRECT;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
@@ -98,6 +99,8 @@ pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
 /// (contract 0.105).
 pub const FORGET: &str = "forget";
+/// Why a [`FORGET`] did nothing: memory had nothing of it.
+pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -117,9 +120,13 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
+/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
+/// on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
+    matches!(
+        name,
+        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
+    )
 }
 
 /// Whether a call turns the head to stay where it goes, so that a picture asked after it is of there.
@@ -196,15 +203,18 @@ pub const GATE_ASK_STOP: Service = Service {
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
 /// What a person asks about their own face (contract 0.202).
-pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
+pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
     [
         FORGET,
+        CORRECT,
         SET_SETTING,
         REMEMBER_FACE,
         FORGET_FACE,
+        KEEP_PHOTO_FACE,
+        crate::tasks::START_TASK,
         crate::tasks::START_SKILL,
     ]
     .contains(&name)
@@ -214,6 +224,12 @@ pub fn is_a_persons(name: &str) -> bool {
 pub const SCHEDULE_CALL: Service = Service {
     name: pai_schedule::client::SERVICE,
     stem: pai_schedule::client::TYPE,
+    private: true,
+};
+/// `pai-tasks`: that whoever asked for work was told what came of it (`crate::owed`, contract 0.261).
+pub const WORK_TOLD: Service = Service {
+    name: "tasks/work_told",
+    stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
 pub const MEMORY_REMEMBER: Service = Service {
@@ -274,10 +290,11 @@ pub trait Actors: Send + Sync + 'static {
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
-    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
-    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
-        Ok(())
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
+    /// whose earlier ones were (`whose`): on the bus by [`BusActors`], nowhere by default. Memory's
+    /// answer, or the short code why it refused.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
+        Ok(Value::Null)
     }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
@@ -335,13 +352,13 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     crate::search::NAME
                         | crate::see::NAME
                         | crate::status::NAME
+                        | crate::remembered::RECALL
                         | crate::time::THERE
                 )
                 || matches!(
                     name,
                     crate::tasks::START_TASK
                         | crate::tasks::START_SKILL
-                        | crate::tasks::CONFIRM_TASK
                         | crate::tasks::STOP_TASK
                         | crate::sign_in::SIGN_IN
                 )
@@ -373,6 +390,16 @@ pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
         },
         None => call,
     }
+}
+
+/// The fields `memory/remember` takes beside the words: who said them, and the numbers of what the
+/// asker was told. The mind writes both ([`crate::Mind`]); a model's own are written over.
+pub(crate) const SPEAKER: &str = "speaker";
+pub(crate) const SHOWN: &str = "shown";
+
+/// Whether `name` has something kept in a person's words.
+pub(crate) fn keeps(name: &str) -> bool {
+    ["remember", CORRECT].contains(&name)
 }
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
@@ -424,6 +451,16 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Keep something the person asked you to remember, in their words.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
+        ),
+        function(
+            CORRECT,
+            "Keep what is right, when someone tells you that a thing you said or keep is wrong or has \
+             changed. It takes the old one's place.",
+            json!({"type": "object", "properties": {
+                "text": {"type": "string", "description": "what is right, as one whole sentence"},
+                "number": {"type": "integer", "description": "the number of the kept thing it \
+                    corrects, when what you were told gives one"}},
+                "required": ["text"]}),
         ),
         function(
             FORGET,
@@ -481,14 +518,17 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+        ACT | LOOK | "run_skill" | "remember" | CORRECT | FORGET | SET_POSE | STOP
     )
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, ACT | LOOK | SET_POSE | STOP | crate::see::NAME)
+    matches!(
+        name,
+        ACT | LOOK | SET_POSE | STOP | crate::see::NAME | crate::remembered::RECALL
+    )
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -672,7 +712,7 @@ pub fn act(
             let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
             (Some(act), by_act(ActionKind::Skill, POSE_SKILL, args))
         }
-        "remember" => {
+        name @ ("remember" | CORRECT) => {
             let Some(text) = call.args["text"]
                 .as_str()
                 .map(str::trim)
@@ -683,8 +723,24 @@ pub fn act(
             let at_unix_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
-            let body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
-            (None, told(actors.ask(MEMORY_REMEMBER, ask, &body)))
+            let mut body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
+            if let Some(speaker) = call.args[SPEAKER].as_str() {
+                body[SPEAKER] = speaker.into();
+            }
+            let plainly = |ask: &str| told(actors.ask(MEMORY_REMEMBER, ask, &body));
+            let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
+                return (None, plainly(ask));
+            };
+            let mut linked = body.clone();
+            linked["replaces"] = old.into();
+            linked[SHOWN] = call.args[SHOWN].clone();
+            let result = told(actors.ask(MEMORY_REMEMBER, ask, &linked));
+            // Memory keeps nothing by that number to put it in place of: what is right is kept all
+            // the same, and is the newer of the two.
+            if result["error"] == "refused" {
+                return (None, plainly(&format!("{ask}-n")));
+            }
+            (None, result)
         }
         FORGET => {
             let words = forget_words(&call.args["words"]);
@@ -695,7 +751,7 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(NOTHING_FOUND);
             }
             (None, result)
         }
@@ -796,6 +852,8 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == WORK_TOLD {
+        pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
     }
@@ -898,6 +956,7 @@ impl BusActors {
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -977,7 +1036,7 @@ impl Actors for BusActors {
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
-    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+    fn journal(&self, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut journal = self.journal.lock().map_err(|_| "busy".to_owned())?;
         if journal.is_none() {
             *journal = Some(self.client(MEMORY_REMEMBER).map_err(|error| code(&error))?);
@@ -986,7 +1045,6 @@ impl Actors for BusActors {
             .as_mut()
             .ok_or("busy")?
             .call(call_id, body, ASK_LIMIT)
-            .map(drop)
             .map_err(|error| code(&error))
     }
 
@@ -1149,7 +1207,7 @@ pub fn settings() -> Vec<Value> {
         "parameters": pai_msgs::Setting::parameters(),
     })];
     settings.extend(
-        [REMEMBER_FACE, FORGET_FACE]
+        [REMEMBER_FACE, FORGET_FACE, KEEP_PHOTO_FACE]
             .into_iter()
             .filter_map(pai_msgs::RobotTool::named)
             .filter_map(|tool| {
