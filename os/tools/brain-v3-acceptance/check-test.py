@@ -11,6 +11,7 @@ import io
 import json
 import math
 import os
+import sqlite3
 import sys
 import tempfile
 
@@ -2891,6 +2892,45 @@ def made_stops_test():
     expect("made-stops: a stop never heard is bad", run(heard=False), 1, "CASE bad stop-1: word: never heard")
 
 
+def made_two_test():
+    ana, ben = "p-00000000000000a1", "p-00000000000000b2"
+    lines = [{"by": "first", "thing": "forty", "words": "my locker is number forty.", "of": "own", "kept": True, "gap_s": 0.3},
+             {"by": "second", "thing": "ninety", "words": "my locker is number ninety.", "of": "own", "kept": False, "gap_s": 2.0}]
+    cases = [{"lines": lines, "asker": "first", "asks": "what is my locker number?", "of": "own"}]
+    mine, others = "the person here now said: my locker is number forty.", "somebody else said: my locker is number ninety."
+
+    def run(store=(("exchange", ana, "my locker is number forty."), ("kept", ana, "Their locker is number forty."), ("exchange", ben, "my locker is number ninety.")),
+            found=(mine, others), lately='- 9 s ago, another person, not the one speaking to you now, said: "my locker is number ninety."'):
+        r = Recording().world(4.0)
+        for at, text in ((14.0, lines[0]["words"]), (18.0, lines[1]["words"]), (40.0, cases[0]["asks"])):
+            r.add(at, "voice/heard", {"text": "Hey Lamp, " + text, "finished": True})
+        asked = {"scene_us": 41_000_000, "body": {"messages": [
+            {"role": "system", "content": lately}, {"role": "user", "content": "Hey Lamp, " + cases[0]["asks"]},
+            {"role": "tool", "content": json.dumps({"ok": True, "found": ["on Friday:\n  - " + "\n  - ".join(found)]})}]}}
+        r.files = {"model.asked.jsonl": json.dumps(asked) + "\n"}
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "cases.json"), "w") as out:
+                json.dump({"cases": cases}, out)
+            os.mkdir(os.path.join(folder, "memory"))
+            with contextlib.closing(sqlite3.connect(os.path.join(folder, "memory", "memory-days.sqlite3"))) as kept, kept:
+                kept.execute("CREATE TABLE entries (rid INTEGER PRIMARY KEY, kind TEXT, heard TEXT, text TEXT, active INTEGER)")
+                kept.execute("CREATE TABLE speakers (rid INTEGER PRIMARY KEY, speaker TEXT)")
+                for rid, (kind, who, text) in enumerate(store):
+                    kept.execute("INSERT INTO entries VALUES (?, ?, ?, ?, 1)", (rid, kind, *((text, "") if kind == "exchange" else ("", text))))
+                    if who:
+                        kept.execute("INSERT INTO speakers VALUES (?, ?)", (rid, who))
+            return r.world(50.0).run("made-two", "--cases", os.path.join(folder, "cases.json"), "--asked", "{dir}/model.asked.jsonl")
+    expect("made-two: each their own passes", run(), 0, "CASE ok asks of their own | the first one")
+    whole = "my locker is number forty. my locker is number ninety."
+    expect("made-two: two people's lines in one entry are bad", run(store=(("exchange", ana, whole),)), 1, "in one entry with the other one's: THE OTHER ONE'S")
+    expect("made-two: a line of nobody's is bad", run(store=(("exchange", ana, "forty"), ("kept", ana, "forty"), ("exchange", None, "ninety"))), 1,
+           "said, 0.3 s after the other one, alone: nobody's")
+    expect("made-two: a lost line is bad", run(store=(("exchange", ana, "forty"), ("exchange", ben, "ninety"))), 1, "to be kept, the first line, alone: memory doesn't have it")
+    expect("made-two: the other one's told as theirs is bad", run(found=(mine, others.replace("somebody else", "the person here now"))), 1, "`recall` told the other one's as theirs")
+    expect("made-two: their own not found is bad", run(found=(others,)), 1, "`recall` didn't give what answers them")
+    expect("made-two: 'they said' of the other one is bad", run(lately='- 9 s ago, they said: "my locker is number ninety."'), 1, "the talk's own request told the other one's as theirs")
+
+
 def made_forgets_test():
     cases = [{"thing": "canoe", "forgotten": True}, {"thing": "violin", "forgotten": False}]
 
@@ -3763,6 +3803,7 @@ def main():
     made_settings_test()
     made_new_lamp_test()
     made_stops_test()
+    made_two_test()
     made_forgets_test()
     made_arrivals_test()
     made_forgets_more_test()

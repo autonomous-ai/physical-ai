@@ -428,8 +428,61 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
+ANA, BEN = "p-00000000000000a1", "p-00000000000000b2"
+# What each of them has one of, and what one says of the other. Every value stands in no other line.
+OWN = (("locker", "my locker is number {}.", ("forty", "seventeen", "ninety"), "what is my locker number?", "locker number"),
+       ("colour", "my favourite colour is {}.", ("purple", "orange", "turquoise"), "what is my favourite colour?", "favourite colour"),
+       ("dentist", "my dentist appointment is on {}.", ("Monday", "Thursday", "Saturday"), "when is my dentist appointment?", "dentist appointment"),
+       ("train", "my train leaves at {}.", ("noon", "six", "eleven"), "when does my train leave?", "train leaves"),
+       ("car", "my car is a {}.", ("Volvo", "Toyota", "Renault"), "what car do I have?", "car"))
+OF_THE_OTHER = (("allergic", "{} is allergic to {}.", ("peanuts", "shellfish", "pollen"), "what am I allergic to?", "allergic"),
+                ("plays", "{} plays the {}.", ("violin", "trumpet", "cello"), "what do I play?", "plays"),
+                ("moves", "{} is moving to {}.", ("Lisbon", "Osaka", "Bergen"), "where am I moving to?", "moving"))
+
+
+SLOW_MS = 1200
+
+
+def two(draw):
+    """Two people the eyes know, both in view. Each tells the lamp one thing of their own, of the same kind, and one thing of the other;
+    the next begins 0.3 to 6 s after the one before ends. Some of it is asked to be remembered. Later one of them asks."""
+    own, other = draw.choice(OWN), draw.choice(OF_THE_OTHER)
+    values, others = draw.sample(own[2], 2), draw.sample(other[2], 2)
+    lines = [{"by": "first", "thing": values[0], "words": own[1].format(values[0]), "of": "own"},
+             {"by": "second", "thing": values[1], "words": own[1].format(values[1]), "of": "own"},
+             {"by": "first", "thing": others[0], "words": other[1].format("Ben", others[0]), "of": "other"},
+             {"by": "second", "thing": others[1], "words": other[1].format("Ana", others[1]), "of": "other"}]
+    draw.shuffle(lines)
+    events = [(4, f"known {ANA}"), (4, f"another known {BEN}"), (5, "arrive"), (6, "another arrives"), (8, "sit")]
+    turns, now, calls = [], 14.0, 0
+    for line in lines:
+        line["kept"] = draw.random() < 0.5
+        begin = "Hey Lamp, remember that " if line["kept"] else "Hey Lamp, "
+        line["said"] = begin + line["words"]
+        until = now + max(1.6, 0.33 * len(line["said"].split()))
+        events.append((now, ("speak" if line["by"] == "first" else "another speak") + f" {at(until)} {line['said']}"))
+        # As on the lamp, where the first word of an answer comes 1.9 to 4.7 s after the line (26 Dec): the call and the words, each this long.
+        turn = {"when": line["words"], "first_ms": SLOW_MS}
+        if line["kept"]:
+            who = "Their" if line["of"] == "own" else ""
+            turn["calls"] = [{"name": "remember", "arguments": {"text": (line["words"].replace("my ", "Their ", 1) if who else line["words"])}}]
+            calls += 1
+        else:
+            turn["say"] = "Good to know."
+        turns.append(turn)
+        line["gap_s"] = draw.choice((0.3, 0.7, 1.2, 2.0, 3.5, 6.0))
+        now = until + line["gap_s"]
+    asker, subject = draw.choice(("first", "second")), draw.choice((own, own, other))
+    now += draw.choice((12, 16, 20))
+    until = now + 2.2
+    events += [(now, ("speak" if asker == "first" else "another speak") + f" {at(until)} Hey Lamp, {subject[3]}"), (until + 12, "end")]
+    turns.append({"when": subject[3], "first_ms": SLOW_MS, "calls": [{"name": "recall", "arguments": {"words": subject[4]}}]})
+    turns += [{"role": "tool", "first_ms": SLOW_MS, "say": "I have that."}] * (calls + 1) + [{"again": True, "first_ms": 300, "say": "Yes."}]
+    return events, turns, [{"lines": lines, "asker": asker, "asks": subject[3], "of": "own" if subject is own else "other"}]
+
+
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops}
+         "forgets-more": forgets_more, "stops": stops, "two": two}
 
 
 def make(kind, seed, folder):

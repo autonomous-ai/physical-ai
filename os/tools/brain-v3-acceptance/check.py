@@ -27,6 +27,7 @@ import math
 from collections import Counter
 import os
 import re
+import sqlite3
 import struct
 import sys
 
@@ -44,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
-           "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
+           "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals", "made-two",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -5186,6 +5187,74 @@ def scene_made_stops(messages, report, args, requests):
             wrong.append("didn't go on within 3 s of \"go on\"")
         one_case(report, f"stop-{number}", [f"{how}: {what}" for what in wrong], f"{how}, {case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
     report.say("INFO", "quiet-after", f"longest {slowest:.1f} s")
+
+
+TOLD_AS = re.compile(r"(kept[^:]*|[^:]*\bsaid): ")
+
+
+def told_as(line):
+    """Whose a line is told to be in a request: "theirs", the asker's; "another's"; or "nobody's" when it isn't said."""
+    whose = TOLD_AS.match(line.strip(" -"))
+    if not whose:
+        return None
+    # In the list of the last ten minutes "they" are whoever speaks now.
+    if "the person here now" in whose[1] or re.search(r"\bago, they said", whose[1]):
+        return "theirs"
+    return "another's" if "somebody else" in whose[1] or "another person" in whose[1] else "nobody's"
+
+
+def scene_made_two(messages, report, args, requests):
+    """Two people the eyes know each told the lamp two things, close together, and one of them asks. Right is all of it: each line was heard
+    whole; memory has it, and what was to be kept of it, as said by the one who said it; the asking looked it up as the one who asked; and
+    of all it was given, their own is told as theirs, and nothing the other one said is."""
+    people = {"first": "p-00000000000000a1", "second": "p-00000000000000b2"}
+    files = glob.glob(os.path.join(os.path.dirname(args.cases or ""), "memory", "memory-days.sqlite3"))
+    if not report.check(bool(files), "memory-there", "memory's own store is there"):
+        return
+    with sqlite3.connect(f"file:{files[0]}?mode=ro", uri=True) as store:
+        rows = store.execute("SELECT e.kind, s.speaker, e.heard || e.text FROM entries e LEFT JOIN speakers s ON s.rid = e.rid WHERE e.active = 1").fetchall()
+    for case in the_cases(report, args):
+        wrong, name = [], f"asks of {'their own' if case['of'] == 'own' else 'what the other said of them'} | the {case['asker']} one"
+        before = None
+        for line in case["lines"]:
+            thing, who = line["thing"].lower(), people[line["by"]]
+            near = "the first line" if before is None else f"{before['gap_s']} s after {'their own' if before['by'] == line['by'] else 'the other one'}"
+            before = line
+            if not any(thing in m.payload["text"].lower() for m in heard_lines(messages)):
+                wrong.append("a line was never heard: not played")
+                continue
+            said = [(speaker, text.lower()) for kind, speaker, text in rows if kind == "exchange" and thing in text.lower()]
+            # Said before the one before was answered: one entry has both. The scripted model answers one of them, so what the other
+            # asked to be remembered is not looked for.
+            both = [one["by"] for one in case["lines"] if any(one["thing"].lower() in text for _, text in said)]
+            joined = "in one entry with the other one's" if len(set(both)) > 1 else "alone"
+            its = [("said", speaker) for speaker, _ in said] or [("said", "")]
+            if line["kept"]:
+                kept = [("to be kept", speaker) for kind, speaker, text in rows if kind == "kept" and thing in text.lower()]
+                its += kept or ([("to be kept", "")] if len(both) < 2 else [])
+            for what, speaker in its:
+                if speaker != who:
+                    whose = {"": "memory doesn't have it", None: "nobody's"}.get(speaker, "THE OTHER ONE'S")
+                    wrong.append(f"{what}, {near}, {joined}: {whose}")
+        backs = [m for r in requests or [] if any(case["asks"].lower() in t for t in texts(r)) for m in r.get("body", r)["messages"]]
+        found = [line for m in backs if m.get("role") == "tool" for line in str(m.get("content")).replace('",', "\n").replace("\\n", "\n").split("\n")]
+        given = [line for m in backs if m.get("role") == "system" for line in str(m.get("content")).split("\n")]
+        asked_of = [line for line in case["lines"] if line["of"] == case["of"]]
+        # What answers them: their own word of themselves, or the other one's word of them.
+        answer = next(line for line in asked_of if (line["by"] == case["asker"]) == (case["of"] == "own"))
+        if not any(answer["thing"].lower() in line.lower() for line in found):
+            wrong.append("`recall` didn't give what answers them")
+        for line in case["lines"]:
+            mine = line["by"] == case["asker"]
+            for where, told in (("`recall`", found), ("the talk's own request", given)):
+                as_whose = {told_as(one) for one in told if line["thing"].lower() in one.lower()} - {None}
+                if not mine and "theirs" in as_whose:
+                    wrong.append(f"{where} told the other one's as theirs")
+                if mine and "another's" in as_whose:
+                    wrong.append(f"{where} told their own as another's")
+                if where == "`recall`" and "nobody's" in as_whose:
+                    wrong.append(f"{where} didn't say whose {'theirs' if mine else 'the other one\'s'} was")
+        one_case(report, name, list(dict.fromkeys(wrong)), "all four are the right one's, and told as that")
 
 
 def scene_made_forgets(messages, report, args, requests):
