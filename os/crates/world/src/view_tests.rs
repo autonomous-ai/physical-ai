@@ -794,9 +794,13 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     // Neither of these is an act under way: what they caused is the lamp's own doing.
     run.feed(Input::Turns, "act", T0, turn("d-2-0", "body", "given"));
     run.feed(Input::Turns, "act", T0, turn("d-3-0", "act", "waits"));
+    // A nod asked for while the head turns to who called: it goes after that, and nothing more is told of it.
+    run.feed(Input::Turns, "act", T0, turn("d-4-0", "act", "waits"));
+    run.feed(Input::Turns, "act", T0, turn("d-4-0", "act", "follows"));
     assert_eq!(run.counts.unreadable, 0);
     for (who, ask, cause, what, went) in [
         ("body", "act-7-0", "d-1-0", "move.custom", "did"),
+        ("body", "act-7-4", "d-4-0", "move.drawn", "did"),
         ("light", "act-7-1", "d-1-0", "light.warm", "cut"),
         ("body", "act-7-2", "d-1-0", "move.custom", "failed"),
         ("body", "act-7-3", "d-1-0", "move.custom", "dropped"),

@@ -1105,9 +1105,11 @@ impl World {
         self.grown.settle();
     }
 
-    /// `act/turns`: an act of the library's begins.
+    /// `act/turns`: an act of the library's begins, or goes right after the one before it: then
+    /// nothing more is told of its turn.
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
-        if turn.kind != pai_msgs::ActionKind::Act || turn.turn != "given" {
+        let goes = matches!(turn.turn.as_str(), "given" | "follows");
+        if turn.kind != pai_msgs::ActionKind::Act || !goes {
             return;
         }
         // One act plays at a time, so an older one than those told has no piece left to end.
