@@ -58,7 +58,7 @@ pub enum View {
 }
 
 /// The line, and the room as it was said.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
     pub words: String,
     pub who: Who,
@@ -67,6 +67,9 @@ pub struct Heard {
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
+    /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough to
+    /// call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
+    pub nearly: Option<f32>,
 }
 
 impl Heard {
@@ -139,6 +142,7 @@ impl Heard {
             },
             before: before.collect(),
             who,
+            nearly: None,
         })
     }
 }
@@ -257,6 +261,14 @@ pub fn told(heard: &Heard) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
+    if let Some(score) = heard.nearly {
+        let near = (score * 100.0).round();
+        let sure = crate::call::LEAST_SCORE * 100.0;
+        let _ = writeln!(
+            text,
+            "The start of what was just said sounded much like your name: {near} of 100, and from {sure} you are sure. Either its words have another word there in place of your name, or it was somebody's name that sounds like yours."
+        );
+    }
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
     text
@@ -336,6 +348,7 @@ mod tests {
                 before(4, voice("v2"), "Which one?"),
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
+            nearly: None,
         }
     }
 
@@ -536,6 +549,7 @@ mod tests {
             turned: None,
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
+            nearly: None,
         };
         assert_eq!(
             told(&heard),
@@ -552,6 +566,19 @@ mod tests {
         assert!(
             told(&first).starts_with("In view: nobody.\nSaid before, oldest first:\n- nothing\n")
         );
+    }
+
+    /// "Calen, what's the population of India now?" on the test lamp, 25 Dec: the name's sound was
+    /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
+    #[test]
+    fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
+        let line = |nearly| Heard { nearly, ..logo() };
+        let (without, with) = (told(&line(None)), told(&line(Some(0.59))));
+        let near = "The start of what was just said sounded much like your name: 59 of 100, and from \
+                    90 you are sure. Either its words have another word there in place of your name, or \
+                    it was somebody's name that sounds like yours.\n";
+        assert!(with.contains(near), "{with}");
+        assert_eq!(with.replace(near, ""), without);
     }
 
     #[test]
