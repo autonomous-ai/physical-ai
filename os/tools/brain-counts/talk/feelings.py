@@ -1,6 +1,6 @@
 """Compare 0.262 on the talk relay. All inputs are invented. No lamp data.
 
-python3 feelings.py > count.jsonl   # one request at a time, 51 in all
+python3 feelings.py > count.jsonl   # one request at a time, 60 in all, last nine alone with ROWS=thought
 FAKE=1 python3 feelings.py          # offline check of the experiment only
 
 feelings_request.json is the outbound request of pai-mind at efc5711ee with
@@ -8,8 +8,9 @@ pai-world and the act library running on an isolated bus. The control takes
 out just the new paragraph and the held feeling, as on 9ae03697d5 with no
 thought step. Keep the time, room, tools and generation settings identical.
 Read the two answers side by side. A function call is recorded, never executed.
-The two follow-up rows begin from the same successful spoken mark. Age is
-given, so a change within six lines has to come from the model, not expiry.
+The ask and lunch rows begin from a successful spoken mark. On the thought
+row the thinking named sad first and sends calm at 20 seconds. Neither can
+release the other's feeling. No row runs long enough for natural expiry.
 """
 import json
 import os
@@ -104,16 +105,23 @@ def line(row, side, system, history, user):
 
 
 def run():
-    for group, lines in NEWS.items():
+    extra = os.environ.get("ROWS") == "thought"
+    for group, lines in ([] if extra else NEWS.items()):
         for n, user in enumerate(lines):
             for new in (n % 2 == 0, n % 2 != 0):
                 line(f"{group}-{n}", "new" if new else "old", SYSTEM if new else OLD, [], user)
     for n, sad in enumerate(NEWS["sad"][:3]):
-        for row, lines in [("ask", ["How do you feel?"]), ("lunch", LUNCH)]:
+        rows = [] if extra else [("ask", ["How do you feel?"]), ("lunch", LUNCH)]
+        for row, lines in rows + [("thought", LUNCH[:3])]:
             history = [message("user", sad), message("assistant", "I'm so sorry.")]
             held, since = "sad", 0
+            thought = row == "thought"
             for i, user in enumerate(lines, 1):
                 at = i * 8
+                if thought and at > 20:
+                    # An ordinary calm at 20 s still ends the original sadness
+                    # even if the talk echoed it. A changed name belongs to talk.
+                    held, since, thought = "calm", 20, False
                 fact = "You feel calm." if held == "calm" else f"You feel {held}, since {at - since} s ago."
                 system = SYSTEM.replace("You feel calm.", fact)
                 raw = line(f"{row}-{n}-{i}", held, system, history, user)
@@ -122,7 +130,9 @@ def run():
                     for name in re.findall(r"\[feel ([^\]]+)\]", raw):
                         name = name.strip().lower()
                         if name in [*NAMES, "calm"] and name != held:
-                            held, since = name, at
+                            if thought and name == "calm":
+                                continue
+                            held, since, thought = name, at, False
 
 
 if __name__ == "__main__":
