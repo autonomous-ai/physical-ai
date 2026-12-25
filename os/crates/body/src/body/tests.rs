@@ -17629,6 +17629,40 @@ fn a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds() {
     }
 }
 
+/// The laptop team's HOLD on #12831 (8060660503, 8060900145): past its window an arm joint is held
+/// only where a hand left it, carried away from its fold (`Bus::hand_hold`), never farther out, and
+/// that is forgotten once it reads inside its window again (and when the lamp slumps). Carried toward
+/// its fold, as weight takes it, or read past its window any other way, the window alone holds.
+#[test]
+fn an_arm_is_held_past_its_window_only_where_a_hand_carried_it_from_its_fold() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+    lamp.servos[2].status = 0;
+    lamp.servos[2].position = 3_100.0;
+    let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+    bus.samples().unwrap();
+    let elbow = Joint::ElbowPitch;
+    // Read past its window (3,022) with no hand that put it there: not held there.
+    assert!(bus.goal_refused(elbow, 3_100).is_some());
+    // Carried toward its fold (2,069) past the low end: weight's way, not kept.
+    bus.hand_hold(1, Some((2_600, 1_500)), true, 2_069);
+    assert_eq!(bus.hand_left, [None; 2]);
+    // A stall's hold that wasn't carried there: not kept.
+    bus.hand_hold(1, Some((2_600, 3_100)), false, 2_069);
+    assert_eq!(bus.hand_left, [None; 2]);
+    // A hand carried it up, away from its fold: held there, and no farther out.
+    bus.hand_hold(1, Some((2_600, 3_100)), true, 2_069);
+    assert!(bus.goal_refused(elbow, 3_100).is_none());
+    assert!(bus.goal_refused(elbow, 3_150).is_some());
+    // Still past its window, it is kept; read inside it again, it is forgotten.
+    bus.hand_hold(1, None, false, 2_069);
+    assert_eq!(bus.hand_left, [None, Some(3_100)]);
+    bus.good[elbow.index()] = Some(2_990);
+    bus.hand_hold(1, None, false, 2_069);
+    assert_eq!(bus.hand_left, [None; 2]);
+    bus.good[elbow.index()] = Some(3_100);
+    assert!(bus.goal_refused(elbow, 3_100).is_some());
+}
+
 /// The reviewer's 05:51 probe on #1192: a folded elbow at rest asked 2449,
 /// 400 from its goal and inside both its window and `ARM_EASE_REACH`. A
 /// resting arm has no hold to let go, so nothing eases it there: the guard

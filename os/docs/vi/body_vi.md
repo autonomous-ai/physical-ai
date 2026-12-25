@@ -66,15 +66,18 @@ tiêu của đầu được ghi khi mô-men đang bật đều được giữ tr
 **Tay đẩy cánh tay ra xa, thậm chí ra ngoài cửa sổ của nó** (nhóm laptop, #12831): khi đèn đang đứng, vai hoặc khuỷu
 được giữ đúng chỗ tay để. Khi tay buông, khớp quay về tư thế của nó, mỗi bước 50 đơn vị. Khoảng cách được tính từ
 mục tiêu riêng mà khớp có lúc bắt đầu được giữ, không tính từ chỗ tay để, nên tay đẩy xa hơn 400 đơn vị
-(`ARM_EASE_REACH`) vẫn quay về được. Một khớp đã được lần chạy ghi mục tiêu thì cũng được giữ ở ngoài cửa sổ, chỗ tay
-để nó, và quay về từ đó, trong dải của servo và không bao giờ xa hơn (`arm_reach`). Trước đây ở cả hai chỗ đó đèn buông
-cả năm khớp. Cánh tay được thấy nằm ngoài cửa sổ ngay lúc bắt đầu thì vẫn không được giữ ở đó (#6834).
+(`ARM_EASE_REACH`) vẫn quay về được. **Vì vậy sau một bàn tay, cửa sổ rộng hơn:** khớp bị tay đưa ra xa phía gập, ra
+ngoài cửa sổ, được giữ ở chỗ tay để và quay về từ đó, trong dải của servo và không bao giờ xa hơn (`arm_reach`,
+`Bus::hand_hold`). Chỗ đó bị quên khi khớp đọc lại trong cửa sổ, và khi đèn sụp. Trước đây ở đó đèn buông cả năm khớp.
+Về phía gập thì bàn tay đọc ra giống hệt trọng lượng, nên khớp ra ngoài cửa sổ ở phía đó, hoặc ra đó bằng cách khác
+(trọng lượng, rơi, tụt chậm), chỉ có cửa sổ như trước. Cánh tay được thấy nằm ngoài cửa sổ ngay lúc bắt đầu thì vẫn không
+được giữ ở đó (#6834).
 
 Cánh tay lệch khỏi mục tiêu hơn 160 đơn vị trong nửa giây thì đèn ngồi xuống, vì đó là cánh tay không tự đỡ nổi. Trọng
 lượng chỉ kéo nó về phía gập. Bị đẩy theo hướng ngược lại trong lúc vẫn bị ấn thì có cái gì đó đang đỡ nó, thường là
-bàn tay: body nhường như với mọi bàn tay, giữ khớp ở chỗ tay để và không ngồi xuống. Khi đã ngồi xuống, khớp đi trước
-đường gập thì không bị coi là tụt lại. Trước ngày 25 tháng 12, cả hai trường hợp đều làm đèn ngồi xuống, rồi 2 giây
-sau dừng lần chạy và buông cả năm khớp.
+bàn tay: body nhường như với mọi bàn tay, giữ khớp ở chỗ tay để và không ngồi xuống. Trước ngày 25 tháng 12, trường hợp
+đó làm đèn ngồi xuống, rồi 2 giây sau dừng lần chạy và buông cả năm khớp. Về phía gập thì bàn tay đọc ra giống trọng
+lượng, nên vẫn bị bắt như trọng lượng, như trên Build B.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 

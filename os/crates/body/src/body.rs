@@ -3124,6 +3124,11 @@ struct Bus<'a, P, R> {
     ranges: [(u16, u16); 5],
     /// An arm goal refused before it was written: the run ends on it.
     refused: Option<Stop>,
+    /// Where a hand left the shoulder and the elbow, by `ARM` index: a stall's hold of a joint a hand
+    /// carried there (`Stall::carried`). Only so far past its window may it be held and come back
+    /// (`arm_reach`); forgotten once it reads inside its window again, and when the lamp slumps
+    /// (the laptop team's HOLD on #12831, 8060660503).
+    hand_left: [Option<u16>; 2],
     /// The folded shoulder and elbow with `Limits::arm_support`: no arm goal
     /// is written past them (`on_arm_support`). `None` is the body as before.
     arm_floor: Option<[u16; 2]>,
@@ -3204,6 +3209,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             windows: [(0, 4_095); 5],
             ranges: [(0, 4_095); 5],
             refused: None,
+            hand_left: [None; 2],
             arm_floor: None,
             on_support: false,
             read_at: None,
@@ -3893,18 +3899,39 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
-    /// The goals an arm joint the run has given a goal may be given: its window, and of one a hand
-    /// carried past it, the way back toward it from where it was last held or read, inside its stored
-    /// range, never farther out (the laptop team's push on #12831, 8059696444).
+    /// The goals an arm joint may be given: its window, and of one a hand carried past it
+    /// (`hand_left`), the way back toward it from where the hand left it, inside its stored range and
+    /// never farther out (the laptop team's push on #12831, 8059696444). A joint that came past its
+    /// window any other way (its own weight, a fall, a goal of the body's) has its window alone.
     fn arm_reach(&self, joint: Joint) -> (u16, u16) {
-        let index = joint.index();
-        let (min, max) = self.ranges[index];
-        [self.good[index], self.goals[index]]
-            .into_iter()
-            .flatten()
+        let (min, max) = self.ranges[joint.index()];
+        let left = ARM
+            .iter()
+            .position(|arm| *arm == joint)
+            .and_then(|index| self.hand_left[index]);
+        left.into_iter()
             .fold(self.window(joint), |(low, high), at| {
                 (low.min(at.max(min)), high.max(at.min(max)))
             })
+    }
+
+    /// One step of an arm joint's hold (`Stall::hold`, and whether it was `carried` there while
+    /// pressed), with its `folded` count. Where a hand left it is kept for `arm_reach`, and forgotten
+    /// once it reads inside its window. Only a hold carried away from its fold is a hand's: its weight
+    /// takes it toward the fold, and a sag reads as pressed and carried as well. Past its window on the
+    /// fold's side an arm is never held, so whatever put it there is let go of, as before (a finger
+    /// caught in the fold is freed so: the laptop team on #12831, 8060660503).
+    fn hand_hold(&mut self, index: usize, hold: Option<(u16, u16)>, carried: bool, folded: u16) {
+        let joint = ARM[index];
+        let (low, high) = self.window(joint);
+        match hold {
+            Some((was, at)) if carried && (at < was) == (folded < was) => {}
+            Some((_, at)) if carried => self.hand_left[index] = Some(at),
+            _ if self.good[joint.index()].is_some_and(|at| (low..=high).contains(&at)) => {
+                self.hand_left[index] = None;
+            }
+            _ => {}
+        }
     }
 
     /// The goals a head or base joint may be given: its window, and of a joint resting past it
@@ -3932,9 +3959,8 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     /// stored range: back toward the window, never farther out (#3504).
     /// Their goals are bounded where they are made, and the head is sent
     /// home in one write at the end. An arm goal must be inside
-    /// its joint's window, or once the run has given it a goal, between where a hand
-    /// left it past that window and the window (`arm_reach`); an arm
-    /// found past its window is still not taken hold of there (#6834). And either
+    /// its joint's window, or between where a hand left it past that window and the window
+    /// (`arm_reach`); an arm found past its window is still not taken hold of there (#6834). And either
     /// within `ARM_GOAL_STEP` of the goal last written to it (before one,
     /// of where it was read), or between that goal and where it was last
     /// read, a reading within `ARM_GOAL_STEP` of the one before it: a hold
@@ -3945,9 +3971,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let (low, high) = self.window(joint);
         let read = self.good[joint.index()];
         let from = self.goals[joint.index()].or(read);
-        // Before its first goal (taking hold of an arm found past its window), only the window.
         let (least, most) = match arm {
-            Some(_) if self.goals[joint.index()].is_none() => (low, high),
             Some(_) => self.arm_reach(joint),
             None => self.head_window(joint),
         };
@@ -12482,6 +12506,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 if let Some((was, _)) = stalls[3 + index].hold {
                     arm_own_goal[index] = Some(was);
                 }
+                if let Some(up) = standing {
+                    let stall = &stalls[3 + index];
+                    bus.hand_hold(index, stall.hold, stall.carried, up.folded[index]);
+                }
                 let wanted = arm_goals[index];
                 arm_goals[index] = bus.eased(
                     joint,
@@ -13285,20 +13313,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 };
                 // Astray is an arm that can't hold itself up, which its weight takes toward its
                 // fold. Carried the other way while pressed, something holds it up, most likely a
-                // hand, and it gives way as to any hand; and once it sits down, one already
-                // farther on its way down than its goal is not left behind (the laptop team's push
-                // on #12831, 8059696444). Neither sits it down or ends the run.
+                // hand: it gives way as to any hand, and nothing sits down or ends the run (the
+                // laptop team's push on #12831, 8059696444). Toward the fold a hand reads as weight
+                // does, so it is caught as weight is (their HOLD, 8060900145).
                 let goal = arm_written[index];
                 let toward_fold = (is.position < goal) == (up.folded[index] < goal);
-                let sitting = tired_until.is_some_and(|until| now < until);
                 let held_up = !toward_fold && stalls[3 + index].pressed;
-                arm_off[index] =
-                    if goal.abs_diff(is.position) > astray && !held_up && !(toward_fold && sitting)
-                    {
-                        arm_off[index].saturating_add(1)
-                    } else {
-                        0
-                    };
+                arm_off[index] = if goal.abs_diff(is.position) > astray && !held_up {
+                    arm_off[index].saturating_add(1)
+                } else {
+                    0
+                };
                 // A replaced reading holds the streak (`Bus::judge_temperatures`).
                 arm_hot[index] = if bus.temperature_held[joint.index()] {
                     arm_hot[index]
@@ -14097,6 +14122,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             stand_velocity = 0.0;
             slumped = true;
+            // Taken up where it slumped: no hand left it there.
+            bus.hand_left = [None; 2];
             home_now = home_with(home, standing, stand);
             (low, high) = bounds(home_now, stand, limits.stand_roll);
             // The head, its roll and the base brought home as a lamp wakes
