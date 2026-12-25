@@ -229,6 +229,24 @@ fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
     assert_eq!(lamp.phrases.ask_of("t-1").as_deref(), Some("g-1"));
 }
 
+/// A due reminder is asked at a person's rank: the voice knows it as what a
+/// person asked for, and a remark of the lamp's own as none.
+#[test]
+fn a_talk_at_a_persons_rank_is_known_as_what_a_person_asked_for() {
+    for (priority, theirs) in [(Priority::Person, true), (Priority::Conversation, false)] {
+        let (mut lamp, _talks) = lamp();
+        let mut due = first("Your tea is ready.");
+        due.as_object_mut().unwrap().remove("answers_line");
+        due["cause"] = json!("due-s1-4-1");
+        due["claim"] = claimed(None, "talker", priority, soon())["claim"].clone();
+        lamp.client.goal("p-1", &due, WAIT).unwrap().unwrap();
+        lamp.says.poll(pai_ipc::monotonic_us());
+        assert!(lamp.says.talk_next());
+        assert_eq!(lamp.says.for_person_next(), theirs, "{priority:?}");
+        assert_eq!(lamp.turn_asked("t-1"), Some(false));
+    }
+}
+
 #[test]
 fn a_talk_whose_own_turn_never_begins_ends_as_that_does() {
     let (mut lamp, _talks) = lamp();

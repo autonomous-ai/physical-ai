@@ -5,7 +5,7 @@
 Turns. The lamp's own minds say what they want done; `pai-act` gives each device (head, voice, skills) to one of them at a time, and asks the part.
 
 - **Who goes first,** by one fixed rank (`pai_msgs::rank`): attention, then a talk, then the stream's thought, then expression. A person's stop is above them all and ends every turn.
-- **What waits.** A step's second move waits for its first. A move or light marked in the lamp's words waits for its phrase. A talk that answers a line waits for `pai-call`'s verdict on that line.
+- **What waits.** A step's second move waits for its first. A move or light marked in the lamp's words waits for its phrase. A talk that answers a line waits for `pai-mind`'s verdict on that line.
 - **The asks themselves.** Only `pai-act` asks the parts for what the stream, attention and the marks in the lamp's words want. It turns the stream's words for moves and lights into the names the parts know.
 - **What became of each request,** on `act/turns`: given, passed over or ended, and why. Codes only, never words.
 
@@ -13,7 +13,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 - It does not decide to move or speak, or what it means. That is `pai-thought`, and `pai-mind` for what a person asked.
 - It does not write or say the words. `pai-mind` writes them, `pai-voice` says them.
-- It does not judge whether a line was for the lamp, or was a stop. That is `pai-call`. The holds and the stop itself come from `pai-gate`; `pai-act` obeys them.
+- It does not judge whether a line was for the lamp, or was a stop. That is `pai-mind`. The holds and the stop itself come from `pai-gate`; `pai-act` obeys them.
 - It does not drive a motor or draw a light. That is `pai-body` and `pai-light`.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -26,7 +26,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | `pai-call` |
+| `call/verdict` | kept | `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `light/show` | kept | `pai-light` |
@@ -46,8 +46,8 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `act/now` | – | `pai-body`, `pai-thought` |
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
-| `policy/decisions` | event | by the design, not seen in the code: `pai-learn` |
-| `robot/outcome` | event | `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `policy/decisions` | event | no program |
+| `robot/outcome` | event | `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
@@ -73,7 +73,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

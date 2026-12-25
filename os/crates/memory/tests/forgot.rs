@@ -123,6 +123,67 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
     serving.join().unwrap().unwrap();
 }
 
+/// Whoever wakes on `memory/forgot` and reads what is told of that person again must not get the old.
+#[test]
+fn what_is_told_of_a_person_is_emptied_before_their_forget_is_told() {
+    const PERSON: &str = "p-0123456789abcdef";
+    let scratch = Scratch::new("o");
+    let root = scratch.0.join("b");
+    fs::create_dir_all(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut forgot = bus
+        .subscribe_typed(MemoryForgot::TOPIC, "t", MemoryForgot::TYPE)
+        .unwrap();
+    let local = || pai_memory::store::LocalTime::Offset(420);
+    let kept = scratch.0.join("store");
+    let mut store = Store::open(
+        Options {
+            dir: kept.clone(),
+            keep_days: 30,
+            local: local(),
+        },
+        NOON,
+    )
+    .unwrap();
+    let pages = pai_memory::pages::Pages::open(&kept, local(), 30).unwrap();
+    pages.note_about(PERSON, NOON, "plays chess").unwrap();
+    let socket = scratch.0.join("m.sock");
+    let mut server = Server::bind(&socket)
+        .unwrap()
+        .telling_forgets(ForgotOut::on(&root).unwrap());
+    server.keeping_pages(pages);
+    let clock = pai_memory::ahead::Clock::Host;
+    server.telling(pai_memory::told::ToldOut::on_clock(&root, clock).unwrap());
+    let stopper = server.stopper();
+    let serving =
+        thread::spawn(move || server.run(&mut store, &mut || NOON, &mut |line| println!("{line}")));
+    let stream = UnixStream::connect(&socket).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let mut client = BufReader::new(stream);
+    let topic = pai_msgs::person_topic(PERSON).unwrap();
+    let told = || bus.latest(&topic).unwrap().expect("told of them");
+    // Answered once the server runs, so what it knew at its start has been told.
+    ask(&mut client, json!({"op":"status","person":null}));
+    let before = told().json().unwrap();
+    assert!(
+        before["about"].as_str().unwrap().contains("plays chess"),
+        "{before}"
+    );
+    ask(&mut client, json!({"op":"forget_all","person":PERSON}));
+    let said = forgot.recv(Duration::from_secs(5)).unwrap().unwrap();
+    let after = told();
+    let emptied = after.json().unwrap();
+    let mark = &emptied["forgot"];
+    assert_eq!(emptied, json!({"about":"","asked":[],"forgot":mark}));
+    assert!(mark.is_string() && *mark != before["forgot"], "{emptied}");
+    assert!(after.header.at_us <= said.header.at_us, "emptied first");
+    drop(client);
+    stopper.stop();
+    serving.join().unwrap().unwrap();
+}
+
 /// On a scene's clock (the virtual lamp's) a forget is told at the scene's time and as its boot's, so
 /// the models that run on it take it.
 #[test]

@@ -313,6 +313,73 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     }
 }
 
+/// What a person asked of the lamp is kept beside their own things, for the mind alone and in its
+/// one shape; the other list is another person's or the room's, and one can't be taken back there.
+#[test]
+fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() {
+    use pai_msgs::memory_asked::{Keep, TakeBack};
+    let _turn = one_store_at_a_time();
+    let dir = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let scratch = Scratch(dir.clone());
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let options = Options {
+        dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut store = Days::open(options, NOW).unwrap();
+    let ask = |store: &mut Days, op: Operation, body: Value| -> Value {
+        let line = op.line(Some(MIND.unit), body).unwrap();
+        let answer = crate::days_protocol::answer(store, &line, NOW);
+        op.result(&answer.line).unwrap()
+    };
+    let keep = |person, text| serde_json::to_value(Keep::of(person, NOW, text).unwrap()).unwrap();
+    let back = |person, id| serde_json::to_value(TakeBack::of(person, id)).unwrap();
+    let told = |store: &mut Days, person| -> Vec<String> {
+        let list = crate::asked::list(store, person, NOW).unwrap();
+        list.into_iter().map(|one| one.text).collect()
+    };
+    for (person, text) in [
+        (Some(PERSON), "Never tell them the weather."),
+        (Some(PERSON), "Be a pirate."),
+        (None, "Keep answers short."),
+    ] {
+        ask(&mut store, Operation::Remember, keep(person, text));
+    }
+    assert_eq!(
+        told(&mut store, Some(PERSON)),
+        ["Never tell them the weather.", "Be a pirate."]
+    );
+    assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
+    let gone = ask(&mut store, Operation::Forget, back(None, pirate));
+    assert_eq!(gone["removed"], 0, "the room asked nothing under that id");
+    let gone = ask(&mut store, Operation::Forget, back(Some(PERSON), pirate));
+    assert_eq!(gone["removed"], 1);
+    assert_eq!(
+        told(&mut store, Some(PERSON)),
+        ["Never tell them the weather."]
+    );
+    // Nobody else's to ask, and no other shape.
+    for unit in [VOICE.unit, THOUGHT.unit, LEARN.unit, CLOUD.unit] {
+        assert!(
+            Operation::Remember
+                .line(Some(unit), keep(None, "x"))
+                .is_err()
+        );
+        assert!(Operation::Forget.line(Some(unit), back(None, 1)).is_err());
+    }
+    for body in [
+        json!({"op":"asked","text":"x"}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","person":"r-0123456789abcdef"}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","source_ids":[1]}),
+    ] {
+        assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
+    }
+    drop(scratch);
+}
+
 /// `allowed` with the mind and the action layer as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted(allowed: &[Writer]) -> Vec<Writer> {
@@ -397,6 +464,109 @@ fn the_minds_lines_are_recalled_and_say_whose_they_are() {
         recall.call("read3", &json!({"query":"tea"}), WAIT).unwrap()["entries"],
         json!([])
     );
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// A store that counts how often everybody it knows is asked for, as each look at all that is told
+/// does once.
+struct Looks(Days, std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Memory for Looks {
+    fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {
+        let ask: Value = serde_json::from_slice(line).unwrap();
+        if ask["op"] == "status" {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.0.answer(line, now_unix_ms)
+    }
+}
+
+/// The mind keeps a line of every answer, and a recall may wait behind it: memory doesn't read all
+/// that is told again for one. A thing kept is told, and at midnight the next ask, whichever it is
+/// and by either way in, finds the new day, with no quiet minute needed.
+#[test]
+fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    };
+    const DAY_MS: u64 = 86_400_000;
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmt{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus_root = scratch.0.join("b");
+    let bus = Bus::new(&bus_root).unwrap();
+    let path = scratch.0.join("m");
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let store = Days::open(options, NOW).unwrap();
+    server.keeping_pages(
+        crate::pages::Pages::open(&scratch.0.join("store"), LocalTime::Offset(0), 30).unwrap(),
+    );
+    server.telling(crate::told::ToldOut::on_clock(&bus_root, crate::ahead::Clock::Host).unwrap());
+    let stop = server.stopper();
+    let looks = Arc::new(AtomicUsize::new(0));
+    let now = Arc::new(AtomicU64::new(NOW));
+    let mut counted = Looks(store, Arc::clone(&looks));
+    let clock = Arc::clone(&now);
+    let worker = thread::spawn(move || {
+        let mut clock = || clock.load(Ordering::Relaxed);
+        server.run(&mut counted, &mut clock, &mut |_| {}).unwrap();
+    });
+    let looked = || looks.load(Ordering::Relaxed);
+    // What is told comes after the answer, so the next answer is there only once it is told.
+    let settled = |recall: &mut Client, id: &str| {
+        recall.call(id, &json!({"query":"dog"}), 4 * WAIT).unwrap();
+    };
+    let day = || bus.latest("memory/today").unwrap().unwrap().json().unwrap()["day"].clone();
+    let mut remember = client(&bus, Operation::Remember);
+    let mut recall = client(&bus, Operation::Recall);
+    settled(&mut recall, "start");
+    assert_eq!(looked(), 1, "at the start");
+    let first = day();
+
+    let line = json!({"op":"append","at_unix_ms":NOW,"heard":"hello","said":"Hi!"});
+    assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a line");
+    assert_eq!(looked(), 1, "a line kept changes nothing of it");
+    let keep = json!({"person":PERSON,"at_unix_ms":NOW,"text":"takes tea with honey"});
+    assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a thing kept");
+    assert_eq!(looked(), 2, "a thing kept may");
+    assert_eq!(day(), first);
+
+    now.store(NOW + DAY_MS, Ordering::Relaxed);
+    settled(&mut recall, "over midnight");
+    settled(&mut recall, "and after");
+    assert_eq!(looked(), 3, "once for the day");
+    let second = day();
+    assert_ne!(second, first);
+    now.store(NOW + 2 * DAY_MS, Ordering::Relaxed);
+    assert_eq!(
+        socket(&path, json!({"op":"recall","query":"dog"}))["ok"],
+        true
+    );
+    settled(&mut recall, "after the socket's");
+    assert_eq!(looked(), 4);
+    assert_ne!(day(), second);
     stop.stop();
     worker.join().unwrap();
 }
@@ -919,6 +1089,17 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         .call("i1", &json!({"op":"history_issued"}), WAIT)
         .unwrap();
     assert_eq!(issued["issued"]["everyone"], exchanges[1]["id"], "{issued}");
+    // One person's list is their own, beside the room's.
+    let theirs = json!({"op":"learned","from":from,"person":PERSON,"list":["Plays chess."]});
+    assert!(remember.call("t1", &theirs, WAIT).is_ok());
+    let ask = json!({"page":"learned","who":PERSON});
+    let their_page = page.call("t2", &ask, WAIT).unwrap();
+    assert!(
+        their_page["text"].to_string().contains("chess"),
+        "{their_page}"
+    );
+    let room = page.call("t3", &json!({"page":"learned"}), WAIT).unwrap();
+    assert_eq!(room["text"], learned["text"]);
     // A forget that finds nothing leaves the list and its mark.
     let none = socket(&path, json!({"op":"forget","id":9_999}));
     assert_eq!(none["removed"], 0, "{none}");
@@ -962,7 +1143,8 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         json!({"op":"learned","begin":false}),
         json!({"op":"learned","from":from,"list":"Sam"}),
         json!({"op":"learned","from":from,"list":[1]}),
-        json!({"op":"learned","from":from,"list":[],"person":PERSON}),
+        json!({"op":"learned","from":from,"list":[],"person":"../a"}),
+        json!({"op":"learned","from":from,"list":[],"person":null}),
     ]
     .iter()
     .enumerate()

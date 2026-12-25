@@ -222,22 +222,28 @@ fn speak(
     voices: &Voices,
 ) -> Ended {
     let turn = Arc::clone(&locked(&voices.state).turn);
-    let Some(_turn) = its_turn(&turn, cancelled) else {
-        return not_begun("cancelled", None);
-    };
     let start_by = [
         body["start_before_us"].as_u64(),
         ask.and_then(|ask| ask.claim.as_ref())
             .map(|claim| claim.until_us),
     ];
-    let late = start_by
-        .into_iter()
-        .flatten()
-        .any(|by| pai_ipc::monotonic_us() >= by)
-        || body["expires_in_ms"]
-            .as_u64()
-            .is_some_and(|ms| taken.elapsed() >= Duration::from_millis(ms));
-    if late {
+    let late = || {
+        start_by
+            .into_iter()
+            .flatten()
+            .any(|by| pai_ipc::monotonic_us() >= by)
+            || body["expires_in_ms"]
+                .as_u64()
+                .is_some_and(|ms| taken.elapsed() >= Duration::from_millis(ms))
+    };
+    // The mind's own line, which answers nobody, waits while anyone is heard (`exact_answers` in
+    // `crates/voice/src/say.rs`), for as long as it may begin.
+    let own = body["skill"] == "mind" && !body["answers_line"].is_string();
+    let ready = || !own || late() || !someone_talks(&voices.bus);
+    let Some(_turn) = its_turn(&turn, cancelled, ready) else {
+        return not_begun("cancelled", None);
+    };
+    if late() {
         return not_begun("expired", None);
     }
     let at_us = voices.bus.now().monotonic_us;
@@ -261,14 +267,29 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
     }
 }
 
-/// The voice's turn, one line at a time; none when `cancelled` first.
+/// Whether someone is talking, as `world/state` says now; no fresh view is nobody.
+fn someone_talks(bus: &Bus) -> bool {
+    bus.latest("world/state")
+        .ok()
+        .flatten()
+        .filter(|view| !view.expired)
+        .and_then(|view| view.parse::<Value>().ok())
+        .is_some_and(|view| view["someone_talking"] == true)
+}
+
+/// The voice's turn once it is `ready`, one line at a time; none when `cancelled` first.
 fn its_turn<'a>(
     turn: &'a Mutex<()>,
     cancelled: &AtomicBool,
+    ready: impl Fn() -> bool,
 ) -> Option<std::sync::MutexGuard<'a, ()>> {
     loop {
         if cancelled.load(Ordering::SeqCst) {
             return None;
+        }
+        if !ready() {
+            thread::sleep(POLL);
+            continue;
         }
         match turn.try_lock() {
             Ok(guard) => return Some(guard),
@@ -317,7 +338,7 @@ fn speak_talk(
         };
     }
     let turn = Arc::clone(&locked(&voices.state).turn);
-    let Some(_turn) = its_turn(&turn, cancelled) else {
+    let Some(_turn) = its_turn(&turn, cancelled, || true) else {
         return not_begun("cancelled", Some(0));
     };
     let mut topics = locked(&voices.talks);

@@ -2,6 +2,8 @@ voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, t
 voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
 voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
 voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts
+voice/ring_clips.rs ANSWERS_WITHIN	plumbing	how long pai-schedule has to answer the clips' thread; a late answer is asked again at the next change
+voice/ring_clips.rs LOOK_EVERY	plumbing	the clips' thread's longest wait for one message
 voice/say/action/talk.rs STOP_WITHIN	plumbing	How long a stop's call inside the voice waits for its reply; decides nothing the lamp does
 voice/second_provider/net/pcm_tts.rs HEYGEN_MINUTE	plumbing	the span of the service's own limit
 voice/second_provider/net/pcm_tts.rs HEYGEN_PER_MINUTE	plumbing	the service's own limit of requests

@@ -1,8 +1,8 @@
 # A stop in the words is the talker's model to judge (contract 0.122): both lines ask the lamp to stop, and neither has a word on
-# `pai-call`'s list or a "stop" in its sound, so before 0.122 the lamp danced on. (1) A laugh, and the stream asks four moves; he
+# the judge's list or a "stop" in its sound, so before 0.122 the lamp danced on. (1) A laugh, and the stream asks four moves; he
 # answers with no name in the open window, and the talker's model asks for the stop. (2) After a stop the lamp keeps still until
 # he speaks to it, so he does. Once that talk's window is over he looks away, the stream asks four more, and he says it with no
-# name: the stream says it was for the lamp, and the talker, which answers it then, asks for the stop. Each time the move under
+# name: the judge says it was for the lamp, and the talker, which answers it, asks for the stop. Each time the move under
 # way ends (or the head's turn to him has broken it off already), what follows it is passed over, and nothing is said. The first
 # move is `scanning`, about 11 s: a nod may be a short one, over before the stop comes. The models are scripted: this holds the path from their answer to the body, not
 # their judgment (`os/tools/stop-count`).

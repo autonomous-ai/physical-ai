@@ -94,9 +94,6 @@ pub const PLACES_FLAG: &str = "--time-places";
 /// Only the exact value `on` permits the six Schedule tool names.
 pub const SCHEDULE_TOOLS_ENVIRONMENT: &str = "PAI_SCHEDULE_TOOLS";
 pub const SCHEDULE_TOOLS_FLAG: &str = "--schedule-tools";
-/// Independent permission for provider requests carrying a due reminder.
-pub const SCHEDULE_SPEAK_ENVIRONMENT: &str = "PAI_SCHEDULE_SPEAK";
-pub const SCHEDULE_SPEAK_FLAG: &str = "--schedule-speak";
 pub const SCHEDULE_NAMES: [&str; 6] = [
     "set_timer",
     "set_reminder",
@@ -343,8 +340,6 @@ pub struct Settings {
     pub make_skill: bool,
     /// Schedule tools may be declared and routed to Actions.
     pub schedule_tools: bool,
-    /// A typed due-reminder request may be considered by the provider.
-    pub schedule_speak: bool,
     /// The eyes' bus root, for remembering faces
     /// ([`crate::known_faces`]).
     pub who: Option<PathBuf>,
@@ -424,7 +419,6 @@ pub fn arguments_from_environment() -> Vec<String> {
     flags.extend(crate::agent_tasks::arguments_from_environment());
     flags.extend(schedule_arguments(
         pai_env::var(SCHEDULE_TOOLS_ENVIRONMENT).ok().as_deref(),
-        pai_env::var(SCHEDULE_SPEAK_ENVIRONMENT).ok().as_deref(),
     ));
     // The eyes on the voice's bus (#10152): their address, the bus root.
     if let Some(root) =
@@ -497,14 +491,10 @@ pub fn arguments_from_environment() -> Vec<String> {
     flags
 }
 
-pub(crate) fn schedule_arguments(tools: Option<&str>, speak: Option<&str>) -> Vec<String> {
+pub(crate) fn schedule_arguments(tools: Option<&str>) -> Vec<String> {
     let mut flags = Vec::new();
     if tools == Some("on") {
         flags.push(SCHEDULE_TOOLS_FLAG.to_owned());
-    }
-    // Schedule speech by the parent's own rule: `on`, or `skill`.
-    if crate::reminders::speaks(speak) {
-        flags.push(SCHEDULE_SPEAK_FLAG.to_owned());
     }
     flags
 }
@@ -614,12 +604,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         && flag == SCHEDULE_TOOLS_FLAG
     {
         settings.schedule_tools = true;
-        flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
-        && flag == SCHEDULE_SPEAK_FLAG
-    {
-        settings.schedule_speak = true;
         flags = rest;
     }
     // The eyes: `--who-bus ROOT`, or an older coordinator's `--who-socket
@@ -3482,11 +3466,6 @@ pub fn ask_schedule_for(
     if !is_schedule_tool(&call.name) {
         return (unavailable(), false);
     }
-    // A ring the voice's ledger would refuse is never set, so no line says
-    // it is (#5560's fallback).
-    if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| pai_env::var_os(name)) {
-        return (told, false);
-    }
     let Some(until) = Instant::now().checked_add(deadline) else {
         return (unavailable(), false);
     };
@@ -4232,13 +4211,11 @@ mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             }),
             make_skill: false,
             schedule_tools: true,
-            schedule_speak: true,
             who: Some("/run/pai-bus".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
@@ -4317,7 +4294,7 @@ mod tests {
     }
 
     #[test]
-    fn schedule_flags_are_exact_independent_opt_ins_and_leave_old_arguments_unchanged() {
+    fn the_schedule_flag_is_an_exact_opt_in_and_leaves_old_arguments_unchanged() {
         let old = arguments(
             Some("on"),
             Some("/run/actions"),
@@ -4335,60 +4312,20 @@ mod tests {
             Some(""),
         ] {
             let mut flags = old.clone();
-            flags.extend(schedule_arguments(value, value));
+            flags.extend(schedule_arguments(value));
             assert_eq!(flags, old);
             let (settings, rest) = take(&flags).unwrap();
             assert!(rest.is_empty());
-            assert!(!settings.schedule_tools && !settings.schedule_speak);
+            assert!(!settings.schedule_tools);
         }
-        for (tools, speak) in [(true, false), (false, true), (true, true)] {
-            let mut flags = old.clone();
-            flags.extend(schedule_arguments(
-                tools.then_some("on"),
-                speak.then_some("on"),
-            ));
-            flags.push("remainder".into());
-            let (settings, rest) = take(&flags).unwrap();
-            assert_eq!(
-                (settings.schedule_tools, settings.schedule_speak),
-                (tools, speak)
-            );
-            assert_eq!(rest, ["remainder"]);
-            assert!(settings.decline && settings.clock);
-            assert_eq!(settings.exec, Some("/run/actions".into()));
-        }
-    }
-
-    /// The reviewer's P1 on #1038: `PAI_SCHEDULE_SPEAK=skill` is Schedule
-    /// speech on for the parent (`reminders::speaks`), so the provider
-    /// worker gets its flag too. The flag came only for `on`, and under
-    /// `skill` the worker refused every reminder, so none was said. Exactly
-    /// `on` and `skill`, as the parent reads them.
-    #[test]
-    fn schedule_speech_by_skill_gives_the_worker_its_flag() {
-        let old = arguments(
-            Some("on"),
-            Some("/run/actions"),
-            None,
-            None,
-            Some("on"),
-            None,
-        );
-        for (speak, on) in [
-            (Some("on"), true),
-            (Some("skill"), true),
-            (Some("SKILL"), false),
-            (Some("skills"), false),
-            (Some(" skill"), false),
-            (None, false),
-        ] {
-            let mut flags = old.clone();
-            flags.extend(schedule_arguments(None, speak));
-            let (settings, rest) = take(&flags).unwrap();
-            assert!(rest.is_empty());
-            assert_eq!(settings.schedule_speak, on, "{speak:?}");
-            assert_eq!(crate::reminders::speaks(speak), on, "{speak:?}");
-        }
+        let mut flags = old.clone();
+        flags.extend(schedule_arguments(Some("on")));
+        flags.push("remainder".into());
+        let (settings, rest) = take(&flags).unwrap();
+        assert!(settings.schedule_tools);
+        assert_eq!(rest, ["remainder"]);
+        assert!(settings.decline && settings.clock);
+        assert_eq!(settings.exec, Some("/run/actions".into()));
     }
 
     /// On lamp-52e6 (#3769) the model was told of face_expressions by `setup_step`
@@ -4529,7 +4466,7 @@ mod tests {
             crate::agent_tasks::TARGET_FLAG.into(),
             "workstation".into(),
         ]);
-        flags.extend(schedule_arguments(Some("on"), Some("on")));
+        flags.extend(schedule_arguments(Some("on")));
         flags.extend([crate::known_faces::FLAG.into(), "/run/pai-bus".into()]);
         flags.extend(["--session".into(), "7".into()]);
         let (settings, rest) = take(&flags).unwrap();
@@ -4548,7 +4485,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -4576,7 +4512,6 @@ mod tests {
                 tasks: Some(place.clone()),
                 make_skill: false,
                 schedule_tools: true,
-                schedule_speak: true,
                 who: Some("/run/pai-bus".into()),
                 names_checked: false,
                 remember_speaker: false,
@@ -4708,16 +4643,7 @@ mod tests {
         );
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&off, name), Route::Nobody);
-            assert_eq!(
-                route(
-                    &Settings {
-                        schedule_speak: true,
-                        ..off.clone()
-                    },
-                    name
-                ),
-                Route::Nobody
-            );
+            assert_eq!(route(&Settings { ..off.clone() }, name), Route::Nobody);
         }
         assert_eq!(route(&off, "light_on"), Route::Executive(dir.clone()));
         let on = Settings {
@@ -6540,7 +6466,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -9726,7 +9651,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -9806,7 +9730,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };

@@ -183,8 +183,6 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
-  /** What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` */
-  readonly learn_notes: Topic<"learn/notes", LearnNote>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -235,7 +233,7 @@ export declare const topics: {
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
   /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   readonly mind_state: Topic<"mind/state", MindState>;
-  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
+  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
@@ -483,7 +481,7 @@ export type ActionCoverage = { version: number; server: ActionServer; producer_b
 export type ActionDone = { server: ActionServer; caller: ActionCaller; operation: string; outcome: ActionOutcome; reason?: ActionReason | null; elapsed_us: number; request_id: number };
 
 /** What kind of act an action is, and so which actor `pai-choice` asks. */
-export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop";
+export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop" | "search";
 
 /** Done means the server's existing success receipt, not physical completion. */
 export type ActionOutcome = "done" | "refused" | "failed";
@@ -726,6 +724,9 @@ export type DevicesEvent = { device_id: string; device_type: DeviceType; event: 
 /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
+/** What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing. */
+export type Dials = { energy: number; warmth: number; direction: number };
+
 /** What the person was last seen doing, as a coarse kind: never the raw label ("eating burger"). */
 export type Doing = "drinking" | "eating" | "break" | "none";
 
@@ -811,10 +812,13 @@ export type Familiarity = "unknown";
 export type Fault = "local" | "transport" | "connect_timeout" | "response_timeout" | "authentication" | "quota_exceeded" | "rate_limited" | "server_unavailable" | "server_rejected" | "protocol";
 
 /** A feeling and until when it holds, on the stamp's monotonic clock. */
-export type Felt = { kind: FeltKind; until_us: number };
+export type Felt = { kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
 
 /** What the lamp feels, as its own mind names it. */
 export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
+
+/** How strongly it is felt, in the mind's own word, which sets the size of what shows. */
+export type FeltStrength = "small" | "medium" | "big";
 
 /** `gate/ask_stop`'s answer: the lamp is stopped, for this ask or already. */
 export type GateAskStopReply = { said: boolean };
@@ -930,9 +934,6 @@ export type KeyValue = { key: string; value: string };
 /** One body point: `x` a share of the frame's width from its left edge, `y` of its height from its top, each 0 to 1, and how sure the model is of it. */
 export type Keypoint = { x: number; y: number; score: number };
 
-/** What happened next (`learn/notes`). */
-export type LearnNote = { after: string; what: NoteWhat; within_ms: number };
-
 /** Who holds the body now, as its lease says (`body/lease`). */
 export type LeaseState = "free" | "held" | "suspended";
 
@@ -1045,9 +1046,6 @@ export type NameHeard = { score: number; ago_ms: number };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
-
-/** What a person did after an act. */
-export type NoteWhat = "repeated" | "corrected" | "cut_in" | "left" | "thanked" | "went_on";
 
 /** When the self-test ran. */
 export type Occasion = "factory" | "first_boot" | "on_demand";

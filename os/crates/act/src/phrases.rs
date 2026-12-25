@@ -38,8 +38,8 @@ pub struct Phrases {
     waiting: VecDeque<(ActRequest, u64)>,
     /// The newest phrases begun: the speech, its mark, and when it sounds.
     begun: VecDeque<(String, String, u64)>,
-    /// The newest speeches that are over.
-    over: VecDeque<String>,
+    /// What waited as its speech ended, to be told at the next look.
+    over: Vec<ActRequest>,
     /// When the voice last began a phrase of each speech, as read here.
     heard: VecDeque<(String, u64)>,
 }
@@ -68,21 +68,36 @@ impl Phrases {
         remember(&mut self.begun, (of.to_owned(), mark.to_owned(), at_us));
     }
 
-    /// The speech `of` is over: no phrase of it comes any more. Said to its
-    /// end, a phrase already begun still has its move, the last one above all
-    /// ("Like this!", then the wiggle). `cut`, nothing more of it goes, a
-    /// phrase announced and not yet sounded included.
+    /// The speech `of` is over, and what waits for a phrase of it goes no
+    /// further. One asked from now on is for another answer to the same line
+    /// (the talker writes it again after a cut, and the voice says it), so it
+    /// waits for that one's phrase. Said to its end, a phrase already begun
+    /// still has its move, the last one above all ("Like this!", then the
+    /// wiggle). `cut`, nothing more of it goes, a phrase announced and not yet
+    /// sounded included.
     pub fn ends(&mut self, of: &str, cut: bool) {
         if cut {
             self.begun.retain(|(speech, _, _)| speech != of);
         }
-        self.over.retain(|speech| speech != of);
-        remember(&mut self.over, of.to_owned());
+        let begun = |mark: &str| {
+            self.begun
+                .iter()
+                .any(|(speech, name, _)| speech == of && name == mark)
+        };
+        for (request, since_us) in std::mem::take(&mut self.waiting) {
+            let when = request.when.as_ref();
+            if when.is_some_and(|when| when.of == of && !begun(&when.mark)) {
+                self.over.push(request);
+            } else {
+                self.waiting.push_back((request, since_us));
+            }
+        }
     }
 
     /// What goes, and what goes no further, at `now_us`, in the order asked.
     pub fn poll(&mut self, now_us: u64) -> Vec<Out> {
-        let mut out = Vec::new();
+        let passed = |request| Out::Passed(request, "speech_over");
+        let mut out: Vec<Out> = self.over.drain(..).map(passed).collect();
         for (request, since_us) in std::mem::take(&mut self.waiting) {
             let Some(when) = &request.when else {
                 out.push(Out::Goes(request));
@@ -105,8 +120,6 @@ impl Phrases {
                 } else {
                     out.push(Out::Passed(request, "phrase_passed"));
                 }
-            } else if self.over.contains(&when.of) {
-                out.push(Out::Passed(request, "speech_over"));
             } else if now_us.saturating_sub(self.last_heard(&when.of).max(since_us))
                 >= SPEECH_WITHIN_US
             {
@@ -211,7 +224,7 @@ mod tests {
     }
 
     /// A speech cut drops what still waits, a phrase announced and not yet
-    /// sounded included, and a move asked after it.
+    /// sounded included. Another speech's still wait.
     #[test]
     fn a_speech_that_is_over_takes_its_waiting_moves_with_it() {
         let mut phrases = Phrases::default();
@@ -224,11 +237,40 @@ mod tests {
             told(&phrases.poll(250_000)),
             [("a1", "speech_over"), ("a2", "speech_over")]
         );
-        assert_eq!(phrases.wait(&marked("a3", "l-7", "m3"), 260_000), None);
-        assert_eq!(told(&phrases.poll(260_000)), [("a3", "speech_over")]);
-        // The other speech's move still waits.
+        assert!(phrases.poll(260_000).is_empty());
         assert_eq!(phrases.let_go(|_| false).len(), 0);
         assert_eq!(phrases.let_go(|_| true).len(), 1);
+    }
+
+    /// An answer cut, and another written to the same line two seconds later:
+    /// its marks have the same names, and its moves go with its own words (the
+    /// test lamp, 25 Dec: every move of such an answer was dropped as it was
+    /// asked). The first answer's don't come back, and the second's end takes
+    /// what still waits.
+    #[test]
+    fn a_second_answer_to_the_same_line_has_its_own_moves() {
+        const S: u64 = 1_000_000;
+        let mut phrases = Phrases::default();
+        for (id, mark) in [("a1", "m1"), ("a2", "m2"), ("a3", "m3")] {
+            assert_eq!(phrases.wait(&marked(id, "l-7", mark), 0), None);
+        }
+        phrases.begins("l-7", "m1", S);
+        assert_eq!(told(&phrases.poll(S)), [("a1", "goes")]);
+        phrases.ends("l-7", true);
+        assert_eq!(
+            told(&phrases.poll(2 * S)),
+            [("a2", "speech_over"), ("a3", "speech_over")]
+        );
+        for (id, mark) in [("b1", "m1"), ("b2", "m2"), ("b3", "m3")] {
+            assert_eq!(phrases.wait(&marked(id, "l-7", mark), 4 * S), None);
+        }
+        assert!(phrases.poll(4 * S).is_empty());
+        phrases.begins("l-7", "m1", 5 * S);
+        assert_eq!(told(&phrases.poll(5 * S)), [("b1", "goes")]);
+        phrases.begins("l-7", "m2", 7 * S);
+        assert_eq!(told(&phrases.poll(7 * S)), [("b2", "goes")]);
+        phrases.ends("l-7", false);
+        assert_eq!(told(&phrases.poll(8 * S)), [("b3", "speech_over")]);
     }
 
     /// The two topics keep no order between them: a move asked just after its

@@ -14,10 +14,12 @@
 //!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
-use pai_msgs::{CallKind, CallVerdict, CutHeard, GateStop, HearingLine, LineWas, OverWhat, StopBy};
+use pai_msgs::{
+    CallKind, CallVerdict, CutHeard, GateSenses, GateStop, HearingLine, LineWas, OverWhat, StopBy,
+};
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
@@ -35,6 +37,10 @@ pub struct Calls {
     last: Mutex<Option<Judged>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
+    /// Whether `gate/senses` last said open.
+    senses_open: AtomicBool,
+    /// When the senses last shut ([`Calls::shut_us`]): 0 before any.
+    shut_us: AtomicU64,
 }
 
 impl Calls {
@@ -85,6 +91,21 @@ impl Calls {
     /// one before its words are read.
     pub fn stopped_us(&self) -> u64 {
         self.stopped_us.load(Ordering::SeqCst)
+    }
+
+    /// `senses`, as the gate says them on each change and once a second. Timed as it is read, as the
+    /// gate times what it reads. Shut from the start, they never went shut.
+    pub fn keep_senses(&self, senses: &GateSenses) {
+        if self.senses_open.swap(senses.open, Ordering::SeqCst) && !senses.open {
+            self.shut_us
+                .fetch_max(crate::clock::now_us(), Ordering::SeqCst);
+        }
+    }
+
+    /// When the microphones last shut, by a person's mute, the slide or anything else the gate goes
+    /// by, on the lamp's one clock: 0 before any.
+    pub fn shut_us(&self) -> u64 {
+        self.shut_us.load(Ordering::SeqCst)
     }
 }
 
@@ -307,36 +328,62 @@ this one answer.)",
     /// What the next line is told of the last answer, when it was cut: after a pause, that they
     /// asked for it; else what was heard of it and what was not, once the voice has told how much.
     /// None after a stop, said or by a press (`stopped_us`, the last one's time): they wanted no
-    /// more of it. The last answer is let go here, cut or not:
-    /// any line that is no pause ends it.
+    /// more of it. The last answer is let go here, cut or not: any line that is no pause ends it.
     pub fn for_the_next(&self, last: Option<&Judged>, stopped_us: u64) -> Option<Cut> {
-        let told = self.telling.lock().ok()?.take()?;
-        let paused = last.is_some_and(|last| {
-            last.kind == CallKind::Pause && last.at >= told.began && last.at.elapsed() <= KEPT_FOR
-        });
-        if !told.cut {
+        let told = self.to_tell_next(None, None, last, stopped_us);
+        self.telling.lock().ok()?.take()?;
+        told
+    }
+
+    /// What [`Held::for_the_next`] would say once [`Held::cut`] was told the same: only looked at.
+    pub fn to_tell_next(
+        &self,
+        decision: Option<&str>,
+        heard: Option<&CutHeard>,
+        last: Option<&Judged>,
+        stopped_us: u64,
+    ) -> Option<Cut> {
+        let telling = self.telling.lock().ok()?;
+        let told = telling.as_ref()?;
+        let heard = heard.filter(|heard| heard.line == told.line);
+        let cut = told.cut || heard.is_some() || decision == Some(told.decision.as_str());
+        if !cut {
             return None;
         }
-        if paused {
-            return Some(Cut::Paused(note(&told.words, told.heard)));
+        let heard = heard.map(|heard| heard.heard).or(told.heard);
+        let since = last.filter(|last| last.at >= told.began);
+        if since.is_some_and(|last| last.kind == CallKind::Pause && last.at.elapsed() <= KEPT_FOR) {
+            return Some(Cut::Paused(note(&told.words, heard)));
         }
-        let stop_said =
-            last.is_some_and(|last| last.kind == CallKind::Stop && last.at >= told.began);
+        let stop_said = since.is_some_and(|last| last.kind == CallKind::Stop);
         if stop_said || stopped_us >= told.began_us {
             return None;
         }
-        let heard = told.heard?;
-        Some(Cut::Off(cut_off(&told.words, heard, told.began.elapsed())))
+        Some(Cut::Off {
+            was: was(&told.words, Some(heard?)),
+            began: told.began,
+        })
     }
 }
 
 /// The note on the last answer, by how it was cut.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cut {
     /// By a "wait".
     Paused(String),
-    /// By anything else said or heard over it.
-    Off(String),
+    /// By anything else said or heard over it: what was heard of it and what was not, and when it
+    /// began. How long ago that is, is told as the model is asked.
+    Off { was: String, began: Instant },
+}
+
+impl Cut {
+    /// What the model is told of it.
+    pub fn told(&self) -> String {
+        match self {
+            Self::Paused(note) => note.clone(),
+            Self::Off { was, began } => cut_off(was, began.elapsed()),
+        }
+    }
 }
 
 /// `words` where their first `heard` characters end, spaces left out.
@@ -364,8 +411,7 @@ fn note(words: &str, heard: Option<u32>) -> String {
 }
 
 /// What the model is told beside the line after words of the lamp's that were cut, begun `ago`.
-fn cut_off(words: &str, heard: u32, ago: Duration) -> String {
-    let was = was(words, Some(heard));
+fn cut_off(was: &str, ago: Duration) -> String {
     let ago = crate::ago(ago);
     format!(
         "(For you to know: your last answer, begun {ago}, was cut off as you were speaking. {was} \
@@ -629,9 +675,13 @@ moving too, which makes a sound of its own. "
         for last in [None, Some(before)] {
             let held = told();
             held.cut(None, Some(&cut));
-            let Some(Cut::Off(note)) = held.for_the_next(last.as_ref(), 0) else {
+            let looked = held.to_tell_next(None, None, last.as_ref(), 0);
+            let next = held.for_the_next(last.as_ref(), 0);
+            assert_eq!(looked, next, "looked at early, it is the same");
+            let Some(next @ Cut::Off { .. }) = next else {
                 panic!("{last:?}");
             };
+            let note = next.told();
             assert!(note.contains("not yet hear: \"Three four.\""), "{note}");
             assert!(!note.contains("asked you to wait"), "{note}");
         }

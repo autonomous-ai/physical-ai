@@ -176,7 +176,7 @@ impl Signals {
     pub fn mood(&mut self, mood: &MoodState, at_us: u64) {
         self.mood_at = at_us;
         self.now.asleep = Some(mood.asleep);
-        self.now.felt = mood.felt;
+        self.now.felt = mood.felt.clone();
     }
 
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {

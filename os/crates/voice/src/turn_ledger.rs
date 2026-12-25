@@ -266,7 +266,7 @@ const DELIVERY_OUTCOMES: [&str; 4] = [
 
 /// The first writes of the lamp's own clips (`SpeechOrigin::trace_name` with
 /// `_first_write`), apart from the provider's `speaker_first_write`.
-pub const LOCAL_WRITES: [&str; 10] = [
+pub const LOCAL_WRITES: [&str; 9] = [
     "failure_notice",
     "head_tap_cue",
     "unclear_hum",
@@ -276,7 +276,6 @@ pub const LOCAL_WRITES: [&str; 10] = [
     "exact_line",
     "requested_audio",
     "computer_stream",
-    "offline_ring",
 ];
 
 /// Every reason a turn is cancelled with (`cancel_reply`'s last argument) and
@@ -284,7 +283,7 @@ pub const LOCAL_WRITES: [&str; 10] = [
 /// lists every literal and named constant passed at a `cancel_reply` call
 /// site, and the reasons a say's guard gives (`cut_why`), so a new one fails
 /// the tests instead of reading as `cancelled_other` for weeks.
-pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
+pub const CANCEL_REASONS: [(&str, Terminal); 35] = [
     ("user_interrupted", Terminal::CancelledPerson),
     ("barge_in", Terminal::CancelledPerson),
     ("asker_stopped", Terminal::CancelledPerson),
@@ -301,7 +300,6 @@ pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
     ("capture_gap", Terminal::CancelledPrivacy),
     ("requested_audio_revoked", Terminal::CancelledPrivacy),
     ("deadline_cancelled", Terminal::CancelledDeadline),
-    ("reminder_lease_expired", Terminal::CancelledDeadline),
     ("runtime_failed", Terminal::CancelledFault),
     ("second_route_failed", Terminal::CancelledFault),
     ("speaker_lapsed", Terminal::CancelledFault),
@@ -309,8 +307,6 @@ pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
     ("playback_discarded", Terminal::CancelledFault),
     ("service_stopped", Terminal::CancelledOther),
     ("update_give_way", Terminal::CancelledOther),
-    ("reminder_authority_lost", Terminal::CancelledOther),
-    ("reminder_deferred", Terminal::CancelledOther),
     ("onboarding_sentence", Terminal::CancelledOther),
     ("onboarding_near_call", Terminal::CancelledOther),
     ("onboarding_face_absent", Terminal::CancelledOther),
@@ -321,7 +317,7 @@ pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
     ("care_held", Terminal::CancelledOther),
     ("last_words", Terminal::CancelledOther),
     ("stream_replaced", Terminal::CancelledOther),
-    ("stream_reminder_due", Terminal::CancelledOther),
+    ("stream_for_person", Terminal::CancelledOther),
     ("expected_discard", Terminal::CancelledOther),
 ];
 
@@ -341,7 +337,7 @@ pub fn terminal_known(reason: &str) -> bool {
 
 /// The origin a written turn's basis (`commit_written_turn`'s `basis`) is
 /// admitted as. A basis not listed is `other`; a test lists every one passed.
-pub const WRITTEN_ORIGINS: [(&str, Origin); 22] = [
+pub const WRITTEN_ORIGINS: [(&str, Origin); 21] = [
     ("lamp_looks", Origin::System),
     ("lamp_looks_again", Origin::System),
     ("asked_again", Origin::System),
@@ -361,7 +357,6 @@ pub const WRITTEN_ORIGINS: [(&str, Origin); 22] = [
     ("back_online", Origin::System),
     ("skill_says", Origin::App),
     ("control_turn_prompt", Origin::App),
-    ("schedule_reminder", Origin::Task),
     ("continued_after_early_end", Origin::Person),
     ("fixture_at_ms", Origin::Other),
 ];
@@ -376,16 +371,14 @@ pub fn written_origin(basis: &str) -> Origin {
 
 /// The origin each lamp-own sound turn's basis (`commit_sound_turn`'s
 /// `basis`, what it plays) is admitted as: an app's or a paired computer's
-/// say, stream or skill sound is `app`; an offline timer's or reminder's ring
-/// is `task`; the lamp's own cues (a tap, the sleep and wake cues, the
+/// say, stream or skill sound is `app`; the lamp's own cues (a tap, the sleep and wake cues, the
 /// unclear hum, an asked sleep line) are `system`. One not listed is `other`;
 /// a test lists every basis passed at a call site.
-pub const SOUND_ORIGINS: [(&str, Origin); 10] = [
+pub const SOUND_ORIGINS: [(&str, Origin); 9] = [
     ("exact_line", Origin::App),
     ("computer_stream", Origin::App),
     ("skill_sound", Origin::App),
     ("control_turn_cue", Origin::App),
-    ("offline_ring", Origin::Task),
     ("head_tap_cue", Origin::System),
     ("head_sleep_breath", Origin::System),
     ("head_sleep_line", Origin::System),
@@ -1490,8 +1483,8 @@ mod tests {
             (failed.provider_wrote, failed.local_wrote),
             (Evidence::No, Evidence::Yes)
         );
-        // A local clip (a skill's sound, an offline reminder), settled.
-        for clip in ["skill_sound", "offline_ring"] {
+        // A local clip (a skill's sound, an exact line), settled.
+        for clip in ["skill_sound", "exact_line"] {
             let local = one(
                 &[clip],
                 json!({"outcome":"no_audio_answer","playback_gaps":0,"settled":true,"provider_complete":false}),
@@ -1789,7 +1782,7 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked >= 25, "{checked}");
+        assert!(checked >= 22, "{checked}");
         // The say guard's one reason (`cut_why`), and the receipts' names.
         assert!(terminal_known(crate::say::unplug_guard::LOST));
         // And the reasons `cut_why` and the receipts name.
@@ -1798,7 +1791,7 @@ mod tests {
             "crate::receipt_history::CARE_HELD",
             "crate::receipt_history::LAST_WORDS",
             "crate::receipt_history::STREAM_REPLACED",
-            "crate::receipt_history::STREAM_REMINDER_DUE",
+            "crate::receipt_history::STREAM_FOR_PERSON",
             "SPEAKER_LAPSED",
         ] {
             let reason = constant(name).unwrap_or_else(|| panic!("no constant {name}"));
@@ -2008,7 +2001,6 @@ mod tests {
             ("exact_line", Origin::App),
             ("computer_stream", Origin::App),
             ("skill_sound", Origin::App),
-            ("offline_ring", Origin::Task),
             ("head_tap_cue", Origin::System),
             ("head_sleep_line", Origin::System),
             ("asked_sleep_line", Origin::System),

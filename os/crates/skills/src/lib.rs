@@ -195,8 +195,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
-/// (contract 0.155), for `call/verdict`'s reason.
-pub const NEVER_READ: [&str; 25] = [
+/// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
+/// what the lamp remembers of the days, the room's words and what it asked for among them.
+/// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
+pub const NEVER_READ: [&str; 28] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -222,6 +224,9 @@ pub const NEVER_READ: [&str; 25] = [
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
     pai_msgs::MindTurn::TOPIC,
+    pai_msgs::MemoryToday::TOPIC,
+    pai_msgs::MemoryWeek::TOPIC,
+    pai_msgs::VoiceCare::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -384,9 +389,6 @@ struct SkillFile {
     /// for, in the skill's own words (`[news.words]`, #940): the voice
     /// reads them from the installed file; here they are checked.
     news: Option<pai_voice::skill_words::Section<pai_voice::skill_words::NewsWords>>,
-    /// The same for a `say = { from = "schedule" }`, a due reminder
-    /// (`[reminder.words]`, #940).
-    reminder: Option<pai_voice::skill_words::Section<pai_voice::skill_words::ReminderWords>>,
     /// The core onboarding runner's order and words, checked by the same
     /// validator Voice uses when it takes its service-start snapshot.
     onboarding: Option<pai_voice::onboarding::skill::Definition>,
@@ -1256,7 +1258,7 @@ struct AskFile {
 struct StepFile {
     body: Option<BodyFile>,
     light: Option<LightStep>,
-    /// A note in words, or `{ from = "schedule" | "tasks" }` for words the
+    /// A note in words, or `{ from = "tasks" }` for words the
     /// voice keeps itself (#939): read by hand ([`say_step`]), so that a
     /// wrong one is told in plain words.
     say: Option<toml::Value>,
@@ -1823,7 +1825,7 @@ fn say_step(say: toml::Value) -> Result<Step, String> {
 
 /// A say's call, and with a list of lines, each line's.
 fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
-    const WHAT: &str = "say is a note in words, or { from = \"schedule\" } or { from = \"tasks\" }, \
+    const WHAT: &str = "say is a note in words, or { from = \"tasks\" }, \
                         or { text = ... } or { note = ... } with an optional priority and expires";
     match say {
         toml::Value::String(note) if note.trim().is_empty() => Err(WHAT.into()),
@@ -1833,12 +1835,9 @@ fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
                 return Err(format!("{WHAT}: a say table has from and nothing else"));
             }
             match table["from"].as_str() {
-                Some("schedule") => Ok((Call::SayFrom(Source::Schedule, None), None)),
                 Some("tasks") => Ok((Call::SayFrom(Source::Tasks, None), None)),
                 Some("onboarding") => Ok((Call::SayFrom(Source::Onboarding, None), None)),
-                Some(other) => Err(format!(
-                    "say.from is \"schedule\" or \"tasks\", not {other:?}"
-                )),
+                Some(other) => Err(format!("say.from is \"tasks\", not {other:?}")),
                 None => Err(format!("{WHAT}: from is a word")),
             }
         }
@@ -2105,8 +2104,8 @@ pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions
     /// name, `humans/faces/tracked` for a look at a face, `voice/heard`
     /// for a tool's `[again]`, `voice/state` for a routine's quiet gate,
-    /// and `schedule/due` or `tasks/status` for a say from the voice's
-    /// reminder or task news ([`Skill::reads`]).
+    /// and `tasks/status` for a say from the voice's task news
+    /// ([`Skill::reads`]).
     #[serde(default, deserialize_with = "native_topics")]
     pub topics: Vec<String>,
     /// The actions part's functions it may call by name, beyond the
@@ -2880,8 +2879,7 @@ impl Skill {
     }
     /// Every topic the skill reads, once each, and what reads it: what the
     /// program listens to for it ([`Skill::listens`]), and the topic of what
-    /// a `say = { from = … }` has the voice say, `schedule/due` for the
-    /// person's reminder and `tasks/status` for the news of their work
+    /// a `say = { from = … }` has the voice say, `tasks/status` for the news of their work
     /// ([`Source::topic`]). A skill may have the person's own words said at
     /// its moment only if it declares them. A routine also declares the
     /// voice state its quiet gate requires, even without a `[[while]]`.
@@ -2906,7 +2904,6 @@ impl Skill {
                 && !reads.iter().any(|(topic, _)| topic == source.topic())
             {
                 let by = match source {
-                    Source::Schedule => "a say from schedule",
                     Source::Tasks => "a say from tasks",
                     Source::Onboarding => "a say from onboarding",
                 };
@@ -3716,8 +3713,8 @@ pub enum Call {
     /// spent if not begun within a while.
     Words(Words),
     /// Words the voice keeps itself and says when asked (#939, (c)): the
-    /// reminder due, or the news of work handed over. The voice keeps the
-    /// words and their delivery (a reminder's acknowledgement, news told
+    /// news of work handed over. The voice keeps the
+    /// words and their delivery (news told
     /// once); the skill says when, and moves with them.
     /// With the task an item's run is for (a trigger with `each` and a
     /// numeric key), sent as `"task"` so the voice gives that task's news
@@ -3813,8 +3810,6 @@ impl Words {
 /// Where the words of a [`Call::SayFrom`] are kept, in the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// The reminder Schedule has due (`schedule/due`).
-    Schedule,
     /// The news of work handed to an agent (`tasks/status`).
     Tasks,
     /// A current invitation owned by the onboarding runner.
@@ -3824,29 +3819,24 @@ pub enum Source {
 impl Source {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Schedule => "schedule",
             Self::Tasks => "tasks",
             Self::Onboarding => "onboarding",
         }
     }
 
     /// The topic its words are of, which a skill having the voice say them
-    /// reads ([`Skill::reads`]): the person's reminder due, or the news of
-    /// their work.
+    /// reads ([`Skill::reads`]): the news of their work.
     pub fn topic(self) -> &'static str {
         match self {
-            Self::Schedule => pai_msgs::ScheduleDue::TOPIC,
             Self::Tasks => pai_msgs::TaskStatus::TOPIC,
             Self::Onboarding => pai_msgs::OnboardingPending::TOPIC,
         }
     }
 
-    /// The say service's priority: a reminder at its time, after a second
-    /// of quiet (8, as the voice's own reminders); news in a pause, after
+    /// The say service's priority: news in a pause, after
     /// 15 s of quiet (5, as the voice's own news).
     pub fn priority(self) -> u8 {
         match self {
-            Self::Schedule => 8,
             Self::Tasks | Self::Onboarding => 5,
         }
     }
@@ -6465,14 +6455,6 @@ fn manifest(
             );
         }
         news.words.checked()?;
-    }
-    if let Some(reminder) = file.reminder {
-        if !says_from(Source::Schedule) {
-            return Err(
-                "[reminder] is the words of a say = { from = \"schedule\" }: only with one".into(),
-            );
-        }
-        reminder.words.checked()?;
     }
     match (file.onboarding, file.permissions.grants("onboarding")) {
         (Some(definition), true) => {
@@ -10542,12 +10524,6 @@ impl Engine {
             })
     }
 
-    /// The newest value of `topic` the engine holds, if any (Brain v3's
-    /// impulses read `schedule/due` from it).
-    pub fn newest(&self, topic: &str) -> Option<&Value> {
-        self.latest.get(topic).map(|(value, _, _)| value)
-    }
-
     /// A run asked of the Policy, when its answer comes: its calls made
     /// again at `now_us` (a look at where the face is now), if one of its
     /// triggers still holds on its topic's newest value that lasts and its
@@ -14515,38 +14491,34 @@ not a name!
     #[test]
     fn a_say_from_names_where_the_voice_keeps_the_words() {
         let dir = tempfile::tempdir().unwrap();
-        for (from, source, priority) in [
-            ("schedule", Source::Schedule, 8),
-            ("tasks", Source::Tasks, 5),
-        ] {
-            let skill = dir.path().join(from);
-            std::fs::create_dir_all(&skill).unwrap();
-            std::fs::write(
-                skill.join("SKILL.md"),
-                format!("---\nname: {from}\ndescription: A test.\n---\n"),
-            )
-            .unwrap();
-            std::fs::write(
-                skill.join("skill.toml"),
-                format!(
-                    // A say of either kind reads its words' topic.
-                    "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
-                     [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
-                     [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
-                ),
-            )
-            .unwrap();
-            let loaded = load(&skill).unwrap();
-            assert_eq!(
-                loaded.steps,
-                [(None, Step::Call(Call::SayFrom(source, None)))]
-            );
-            let (_, Step::Call(call)) = &loaded.steps[0] else {
-                panic!("{:?}", loaded.steps)
-            };
-            assert_eq!(call.named(), ("say", json!({ "from": from })));
-            assert_eq!((source.name(), source.priority()), (from, priority));
-        }
+        let (from, source, priority) = ("tasks", Source::Tasks, 5);
+        let skill = dir.path().join(from);
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            format!("---\nname: {from}\ndescription: A test.\n---\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            skill.join("skill.toml"),
+            format!(
+                // It reads its words' topic.
+                "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
+                 [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
+                 [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
+            ),
+        )
+        .unwrap();
+        let loaded = load(&skill).unwrap();
+        assert_eq!(
+            loaded.steps,
+            [(None, Step::Call(Call::SayFrom(source, None)))]
+        );
+        let (_, Step::Call(call)) = &loaded.steps[0] else {
+            panic!("{:?}", loaded.steps)
+        };
+        assert_eq!(call.named(), ("say", json!({ "from": from })));
+        assert_eq!((source.name(), source.priority()), (from, priority));
     }
 
     /// Build 10300's round on lamp-9adf (5 Nov) refused to switch: a skill
@@ -14701,7 +14673,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 52);
+        assert_eq!(all.len(), 51);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14748,7 +14720,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 52);
+        assert_eq!(skills.len(), 51);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

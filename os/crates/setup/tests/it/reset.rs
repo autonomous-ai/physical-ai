@@ -1107,9 +1107,9 @@ const PERSON_STORES: [&str; 57] = [
     // from a clock far ahead would refuse every app yes after the reset.
     "/var/lib/pai/consent/seen-activity-mark.json",
     "/var/lib/pai/voice/schedule-delivery",
-    // Each reminder's offline clip, its words as sound (`PAI_OFFLINE_RINGS`,
-    // #8708): `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside
-    // the delivery folder above, which the plan wipes (#7771).
+    // Each reminder's words rendered ahead, as sound (#8708):
+    // `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside the
+    // folder above, which the plan wipes (#7771).
     "/var/lib/pai/voice/schedule-delivery/ring-clips",
     "/var/lib/pai/voice/first-output",
     "/run/pai-voice/thread.json",
