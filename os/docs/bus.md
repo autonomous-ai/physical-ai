@@ -487,7 +487,9 @@ and type before opening either service. Use at least two path components
 
 The client subscribes before submitting. Reuse the service call ID on a
 retry. Filter events by the returned goal ID. A client can observe other
-goals too. Events have the usual loss and queue limits. A late observer
+goals too. A caller that never reads feedback or results opens
+`asking_private`, which subscribes to neither: a queue nobody reads stays full,
+and every later event counts as lost. Events have the usual loss and queue limits. A late observer
 can read the last snapshot, which can be stale after a crash. A new server
 starts a fresh ID sequence under a new publisher boot ID.
 
