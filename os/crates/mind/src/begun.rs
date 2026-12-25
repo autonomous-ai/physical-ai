@@ -11,7 +11,7 @@ use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, tasks, timed, who_note,
+    rules, search, status, tasks, timed, who_note,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -366,6 +366,7 @@ impl Mind {
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
+        tools.push(status::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();

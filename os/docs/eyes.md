@@ -3774,6 +3774,11 @@ picture reaches `pai-thought` by a private call, never on a topic:
   picture given, never the picture, and count the cells that moved by
   `CELL_STEP` = 8 of 255 or more. It is left out when no picture was given in
   the 2 s before. The lamp's own turning head changes the picture too.
+- **Asked not to look, it gives none** (contract [0.168](contract/0.168.md)).
+  Each answer needs the yes to seen activity, as the voice says it on
+  `consent/state`. After that yes is taken back the next ask, a third of a
+  second later, is refused `no picture`, and the stream lets go of those it
+  kept. No yes heard for 3 s is no, as for every reader of it.
 - **Only `pai-thought.service` as root may ask**, as the kernel names the
   caller (`pai_msgs::camera_glimpse::CALLERS`), and the stream takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The picture goes

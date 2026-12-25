@@ -16,3 +16,5 @@ mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is s
 mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
+mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor

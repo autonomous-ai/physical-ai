@@ -152,6 +152,8 @@ struct Sockets {
     gaze: PathBuf,
     mood: PathBuf,
     actions: pai_skills::actions::Actions,
+    /// The action layer, asked for a light the person keeps; none before the bus is known.
+    acts: Option<pai_skills::acts::Acts>,
     say: PathBuf,
     /// Whose run these are for, and what that skill may use: checked where
     /// each call is sent. The program's own, before a run, may use nothing.
@@ -184,6 +186,8 @@ struct May {
     moment: bool,
     /// When what the run is for was asked ([`pai_skills::Run::said_us`]).
     said_us: Option<u64>,
+    /// The id of the ask it runs for ([`pai_skills::Run::asked`]): its steps' `cause`.
+    run: Option<String>,
 }
 
 impl May {
@@ -237,6 +241,7 @@ fn main() -> ExitCode {
         gaze: "/run/pai-body/gaze.sock".into(),
         mood: "/run/pai-body/mood.sock".into(),
         actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
+        acts: None,
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
         body_on_bus: named_on_bus(),
@@ -1350,6 +1355,7 @@ fn serve(
     // program, else on its socket (#10709), on the host's clock as any ask.
     let sockets = &Sockets {
         actions: sockets.actions.clone().on(&asks),
+        acts: Some(pai_skills::acts::Acts::on(&asks)),
         ..sockets.clone()
     };
     eprintln!("{}", sockets.actions.route());
@@ -4150,6 +4156,7 @@ impl Runner {
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
             moment: false,
             said_us: None,
+            run: None,
         };
         sockets
     }
@@ -4388,6 +4395,7 @@ fn start(
     );
     sockets.may.moment = moment;
     sockets.may.said_us = said_us;
+    sockets.may.run = asked.clone();
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -6920,7 +6928,7 @@ fn act(
         };
         match call {
             // The person's light, set as they asked: nothing to give back,
-            // and through the actions part, never the ring's skill light.
+            // and through the action layer, never the ring's skill light.
             Call::Light { keep: true, .. } => {}
             // Each frame in turn, then given back as any light the run made.
             Call::Show { name, frames } => {
@@ -7687,7 +7695,7 @@ fn answer(result: io::Result<Result<(), String>>) -> String {
     match result {
         Ok(Ok(())) => "done".into(),
         Ok(Err(refused)) => refused,
-        Err(error) => format!("the actions part was not reached ({error})"),
+        Err(error) => format!("it was not reached ({error})"),
     }
 }
 
@@ -9532,22 +9540,22 @@ fn request_route(sockets: &Sockets) -> String {
 /// `asker`'s, a skill's name, with `PAI_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step {
     let tell = |what: &str, text: String| told_body(bus, what, act_name(call), &text, sockets);
-    let actions =
-        |what: &str, name: &str, args: serde_json::Value| match action(sockets, name, args) {
-            Ok(Ok(())) => Step::done(format!("{what}: done")),
-            Ok(Err(refused)) => Step::undone(
-                format!("{what}: {refused}"),
-                act_name(call),
-                Went::Dropped,
-                "refused",
-            ),
-            Err(error) => Step::undone(
-                format!("{what}: the actions part was not reached ({error})"),
-                act_name(call),
-                Went::Failed,
-                "not_reached",
-            ),
-        };
+    let made = |what: &str, answer: io::Result<Result<(), String>>| match answer {
+        Ok(Ok(())) => Step::done(format!("{what}: done")),
+        Ok(Err(refused)) => Step::undone(
+            format!("{what}: {refused}"),
+            act_name(call),
+            Went::Dropped,
+            "refused",
+        ),
+        Err(error) => Step::undone(
+            format!("{what}: it was not reached ({error})"),
+            act_name(call),
+            Went::Failed,
+            "not_reached",
+        ),
+    };
+    let actions = |what: &str, name: &str, args| made(what, action(sockets, name, args));
     let not = |words: &str, why: &str| Step::undone(words, act_name(call), Went::Dropped, why);
     match call {
         Call::PrepareUnplug => not(
@@ -9591,9 +9599,20 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step 
             } else {
                 format!("light {colour}")
             };
-            let mut said = actions(&what, "light_colour", json!({ "colour": colour }));
-            // No call sets a level: it is stepped to, from the level shown.
-            if let Some(level) = level {
+            // The person's own light is an act like any other, asked through `pai-act`.
+            let mut said = made(
+                &what,
+                match *keep {
+                    true => ask_act(sockets, "light", json!({ "to": colour })),
+                    false => action(sockets, "light_colour", json!({ "colour": colour })),
+                },
+            );
+            if let (Some(level), true) = (level, *keep) {
+                let to = json!({ "to": level.to_string() });
+                let went = answer(ask_act(sockets, "light", to));
+                said.words.push_str(&format!(", to level {level}: {went}"));
+            } else if let Some(level) = level {
+                // No call of the actions part sets a level: it is stepped to, from the level shown.
                 match light_now(bus) {
                     Some(now) if now.level == *level => {}
                     Some(now) => {
@@ -9841,6 +9860,21 @@ fn body_subscribed(bus: &Bus) -> bool {
                     && subscriber.socket.split('.').next() == Some(pai_body::ask::SOURCE)
             })
         })
+}
+
+/// One setting asked of the action layer ([`pai_skills::acts::Acts`]) as a step of this run. Only
+/// one the run's skill may call, as [`action`].
+fn ask_act(
+    sockets: &Sockets,
+    name: &str,
+    args: serde_json::Value,
+) -> io::Result<Result<(), String>> {
+    if let Some(refused) = sockets.may.refuses_action(name) {
+        return Ok(Err(refused));
+    }
+    let acts = sockets.acts.as_ref().ok_or(io::ErrorKind::NotConnected)?;
+    let run = sockets.may.run.as_deref();
+    acts.call(run, name, args, clock::stamp_us(), ACTIONS_TIMEOUT)
 }
 
 /// One action of the actions part's ([`pai_skills::actions::Actions`]): on
@@ -11492,6 +11526,85 @@ mod tests {
         );
     }
 
+    /// A light the person keeps is their act: its colour and its level are asked of
+    /// `pai-act`, naming the run they are of, and what it answers is the step's own end.
+    /// `pai-actions` is not asked.
+    #[test]
+    fn a_kept_light_is_asked_of_pai_act_as_a_step_of_its_run() {
+        use pai_msgs::ActAskReply;
+        let dir = tempfile::Builder::new()
+            .prefix("al")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut server = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let mut ring = bus
+            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "light")
+            .unwrap();
+        ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
+            .unwrap();
+        let serving = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for why in [None, None, Some("not_shown")] {
+                let call = server.recv(Duration::from_secs(20)).unwrap().unwrap();
+                asked.push(call.body.clone());
+                let turn = if why.is_some() { "refused" } else { "given" };
+                let reply = ActAskReply {
+                    turn: turn.into(),
+                    why: why.map(str::to_owned),
+                    ..ActAskReply::default()
+                };
+                server.reply(call, Ok(json!(reply))).unwrap();
+            }
+            asked
+        });
+        let may_light = Permissions {
+            light: true,
+            ..Permissions::default()
+        };
+        let mut sockets = nowhere(dir.path(), may_light);
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        sockets.may.run = Some("talk-7".into());
+        let light = |level| Call::Light {
+            colour: "warm".into(),
+            level,
+            lasting: None,
+            pattern: None,
+            keep: true,
+            until_ends: false,
+            no_brighter: false,
+        };
+        let kept = make(&light(Some(4)), &sockets, &bus, None);
+        assert!(kept.undone.is_none(), "{}", kept.words);
+        let refused = make(&light(None), &sockets, &bus, None);
+        assert!(refused.undone.is_some(), "{}", refused.words);
+        let asked = serving.join().unwrap();
+        let to: Vec<_> = (asked.iter())
+            .map(|act| &act["action"]["args"]["to"])
+            .collect();
+        assert_eq!(to, ["warm", "4", "warm"]);
+        for act in &asked {
+            assert_eq!(act["action"]["what"], "light");
+            assert_eq!(
+                (&act["from"], &act["cause"]),
+                (&json!("skill"), &json!("talk-7"))
+            );
+            assert!(act.get("asked_by").is_none(), "{act}");
+        }
+    }
+
     /// Sockets where nothing answers, for a run of a skill that may use
     /// `permissions`: a call the gate lets through fails to connect.
     fn nowhere(dir: &Path, permissions: Permissions) -> Sockets {
@@ -11499,6 +11612,7 @@ mod tests {
             gaze: dir.join("gaze.sock"),
             mood: dir.join("mood.sock"),
             actions: pai_skills::actions::Actions::socket(dir.join("actions.sock")),
+            acts: None,
             say: dir.join("say.sock"),
             may: May {
                 skill: "test".into(),
@@ -11508,6 +11622,7 @@ mod tests {
                 lively: false,
                 moment: false,
                 said_us: None,
+                run: None,
             },
             body_on_bus: false,
         }
