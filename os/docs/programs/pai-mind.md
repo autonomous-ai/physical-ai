@@ -67,7 +67,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/line` | – | `pai-voice` |
 | `voice/link` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
-| `voice/say` | – | by the design, not seen in the code: `pai-gate` |
+| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
@@ -112,7 +112,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
-| `voice/say` | `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests
 
