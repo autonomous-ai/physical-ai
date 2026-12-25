@@ -2,7 +2,7 @@
 import base64, json, os, subprocess, sys, unittest
 
 os.environ["DRY"] = "1"
-import five, sip, task_start
+import five, sip, task_start, three
 
 L, A, W, O, X = (lambda w: ("line", w)), (lambda w: ("act", w)), (lambda w: ("said", w)), (lambda w: ("open", w)), ("stop", "stop")
 log = lambda *rows: [{"at": float(i), "kind": k, "what": w, "by": ""} for i, (k, w) in enumerate(rows)]
@@ -137,6 +137,19 @@ class Five(unittest.TestCase):
             self.assertIn("broke", [x["kind"] for x in five.play("a", five.SCENES["dance: jazz"])])
         finally:
             five.ask = was
+
+
+class Three(unittest.TestCase):
+    def test_each_ask_knows_a_right_one_from_a_wrong_one(self):
+        dance, both = [A(m) for m in three.DANCE], W("A plant on the left, tissues on the right.")
+        good = {"one act": [L("q"), A("light warm"), W("Done.")], "six moves": [L("q"), *dance], "look and tell": [L("q"), A("aim_left"), A("look_right"), both]}
+        bad = {"one act": [L("q"), W("Done.")], "six moves": [L("q"), *dance[:-1]], "look and tell": [L("q"), A("aim_left"), both]}
+        for name, (_, right) in three.ASKS.items():
+            self.assertTrue(right(log(*good[name])), name)
+            self.assertFalse(right(log(*bad[name])), name)
+
+    def test_the_moves_are_the_robots_own(self):
+        self.assertLessEqual(set(three.DANCE), set(five.T["moves"]))
 
 
 class Sip(unittest.TestCase):

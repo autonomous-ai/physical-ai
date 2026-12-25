@@ -48,13 +48,13 @@ HANDS = "You are the hands of Lamp, a desk lamp with a head that turns, a light 
 FOUR = {"look_for": "look-for-things", "check_my_work": "desk-tutor", "keep_watch": "guard-mode", "dance": "dance"}
 
 
-def ask(model, messages, tools):
+def ask(model, messages, tools, base=None):
     """One streamed ask: its text and calls, and when each began (seconds of time.monotonic)."""
-    if DRY:
+    if DRY and not base:
         return dry(messages, tools)
     body = {"model": model, "messages": messages, "temperature": 0.3, "thinking": {"type": "disabled"}, "stream": True, **({"tools": tools} if tools else {})}
     for again in range(4):
-        request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "User-Agent": "bench/1"})
+        request = urllib.request.Request(base or os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + ("none" if base else os.environ["LAMP_SENSOR_RELAY_KEY"]), "User-Agent": "bench/1"})
         text, calls, first, began = "", {}, None, time.monotonic()
         try:
             for line in urllib.request.urlopen(request, timeout=40):

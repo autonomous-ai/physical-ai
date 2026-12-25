@@ -77,6 +77,8 @@ class Door:
                 door.told = first if "<available_skills>" in first else door.told  # Hermes also asks for a title now and then
                 asked["thinking"] = {"type": "disabled"}
                 asked["model"] = MODEL
+                if asked.get("stream"):
+                    asked["stream_options"] = {"include_usage": True}
                 if DRY:
                     time.sleep(DRY_S)
                     row["first"] = now()
@@ -93,9 +95,14 @@ class Door:
                     row["refused"] = e.code
                     return self.give(e.code, {"error": {"message": f"the route refused the ask: {e.code}"}})
                 self.start(answer.headers.get("Content-Type", "application/json"))
+                last = b""
                 while piece := answer.read1(65536):
                     row.setdefault("first", now())
+                    last = (last + piece)[-4000:]
                     self.piece(piece)
+                for key, name in (("in", b"prompt_tokens"), ("out", b"completion_tokens"), ("kept", b"prompt_cache_hit_tokens|cached_tokens")):
+                    if told := re.findall(rb'"(?:' + name + rb')": ?(\d+)', last):
+                        row[key] = int(told[-1])
                 self.piece(b"")
 
             def start(self, kind):
@@ -228,7 +235,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")"""
 class Hermes:
     """One gateway of its own, in one temporary folder, with one body."""
 
-    def __init__(self, made, clip_s=8.0):
+    def __init__(self, made, clip_s=8.0, pages=None, others=True, tools=("skills", "terminal", "robot"), eager=bool(os.environ.get("EAGER"))):
+        self.wants = pages or os.environ.get("PAGES", HERE + "/pages"), others, tools, eager
         self.clip_s = clip_s  # how long a dance takes: a count of the start alone needs no whole one
         self.program, self.sdk = os.path.abspath(os.environ["HERMES"]), os.path.abspath(os.environ["SDK"])
         if self.sdk not in sys.path:
@@ -245,11 +253,12 @@ class Hermes:
             raise
 
     def write(self):
+        pages, others, tools, eager = self.wants
         os.makedirs(self.home)
-        shutil.copytree(os.environ.get("PAGES", HERE + "/pages"), self.home + "/skills")
+        shutil.copytree(pages, self.home + "/skills")
         open(self.home + "/.no-bundled-skills", "w").close()  # Hermes's own word for: none of the 56 it comes with
         # The product's other skills are in its index too, by their own words: it picks among all of them.
-        for skill in json.load(open(HERE + "/told.json"))["skills"]:
+        for skill in json.load(open(HERE + "/told.json"))["skills"] if others else ():
             page = f"{self.home}/skills/{skill['name']}"
             if skill["name"] not in ("move", "pose") and not os.path.exists(page):  # the robot's own acts here, as on the other sides
                 os.makedirs(page)
@@ -260,15 +269,27 @@ class Hermes:
             if os.path.isdir(scripts):
                 open(scripts + "/acts.url", "w").write(f"{self.body.acts_url} {self.clip_s}")
         python = os.path.join(os.path.dirname(self.program), "python")
+        # A Python that has `pai` and knows this robot, for a page's script or a program the agent writes.
+        robot_python = self.folder + "/robot-python"
+        with open(robot_python, "w") as file:
+            file.write(f'#!/bin/sh\nPYTHONPATH="{self.sdk}" ROBOT="{self.body.target}" HOME="{self.folder}" exec "{python}" "$@"\n')
+        os.chmod(robot_python, 0o755)
+        for folder, _, files in os.walk(self.home + "/skills"):
+            if "SKILL.md" in files:
+                with open(folder + "/SKILL.md") as file:
+                    text = file.read()
+                if "@PYTHON@" in text:
+                    with open(folder + "/SKILL.md", "w") as file:
+                        file.write(text.replace("@PYTHON@", robot_python).replace("@MOVES@", ", ".join(MOVES)))
         config = {
             "model": {"default": MODEL, "provider": "custom:lamp"},
             "providers": {"lamp": {"base_url": self.door.url, "api_mode": "chat_completions", "key_env": "FIVE_DOOR", "default_model": MODEL}},
             "approvals": {"mode": "manual"},  # nobody says yes here, so a dangerous command is never run
-            **({"tools": {"tool_search": {"enabled": "off"}}} if os.environ.get("EAGER") else {}),
+            **({"tools": {"tool_search": {"enabled": "off"}}} if eager else {}),
             "skills": {"index_desc_limit": INDEX},
-            "platform_toolsets": {"api_server": ["skills", "terminal", "robot"]},
+            "platform_toolsets": {"api_server": list(tools)},
             # private: without it the SDK's server refuses `stop` and `set_pose` too. Nobody's words or face are in a pretend body.
-            "mcp_servers": {"robot": {"command": python, "args": ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
+            "mcp_servers": {} if "robot" not in tools else {"robot": {"command": python, "args": ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
         }
         open(self.home + "/config.yaml", "w").write(json.dumps(config, indent=1))  # JSON is YAML
         open(self.home + "/.env", "w").write("FIVE_DOOR=none\n")
