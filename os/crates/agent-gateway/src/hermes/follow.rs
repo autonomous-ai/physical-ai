@@ -56,8 +56,8 @@ pub(crate) struct Ctx {
     /// The run's own session, deleted at its end.
     pub session: String,
     pub sessions: Arc<Sessions>,
-    /// Hermes' own folder, with the pictures its tools gave it.
-    pub home: PathBuf,
+    /// The folders the pictures its tools gave it are in.
+    pub pictures: Vec<PathBuf>,
     /// The bound on one status read, stop or approval answer.
     pub call_timeout: Duration,
     /// No byte on the stream this long (the server writes a keepalive every
@@ -151,7 +151,7 @@ fn delete_session(ctx: &Ctx) {
             &ctx.base,
             &ctx.key,
             &ctx.session,
-            &ctx.home,
+            &ctx.pictures,
             ctx.call_timeout,
         ) {
             Ok(()) => return ctx.sessions.gone(&ctx.session),

@@ -504,8 +504,9 @@ pai-setup reset-now`). That unit, in this order:
    `/run/pai-apps` (the apps' socket folder),
    `/run/pai-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
-   across a restart, eyes.md) and `/run/pai-eyes-image`
-   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
+   across a restart, eyes.md), `/run/pai-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md), `/run/pai-hermes-pictures`
+   (the pictures the lamp's agent was given, install.md), and the voice's, the records',
    pai-controls', the eyes' and the camera helper's own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
    the touch strip's device claim, the eyes'

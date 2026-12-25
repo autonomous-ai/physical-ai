@@ -61,6 +61,9 @@ pub const HOME: &str = "/var/lib/pai-hermes/.hermes";
 /// v0.22.2): the first when it is there, as its installer makes it, else the
 /// second.
 pub const PICTURES: [&str; 2] = ["image_cache", "cache/images"];
+/// The memory disk shown to the gateway in place of the first of them, where
+/// its pictures are while it runs (`pai_update::hermes_gateway::PICTURES_DIR`).
+pub const PICTURES_IN_MEMORY: &str = "/run/pai-hermes-pictures";
 /// The skill-start fence: the only command an approval may run.
 pub const SKILL_START: &str = crate::openclaw::SKILL_START;
 /// How long after a drop the same turn handed over again gets its ended
@@ -90,8 +93,9 @@ pub struct Config {
     pub key_path: PathBuf,
     /// The sessions' file; `None` keeps them in memory only.
     pub state_path: Option<PathBuf>,
-    /// Hermes' own folder, with its [`PICTURES`].
-    pub home: PathBuf,
+    /// The folders its tools' pictures are in: [`PICTURES_IN_MEMORY`], and
+    /// its [`PICTURES`].
+    pub pictures: Vec<PathBuf>,
     /// The one command path the default approval policy allows.
     pub fence: PathBuf,
     /// The bound on each call that takes no deadline of its own (`send`,
@@ -115,7 +119,9 @@ impl Default for Config {
             url: SERVER_URL.to_owned(),
             key_path: PathBuf::from(KEY_PATH),
             state_path: Some(PathBuf::from(STATE_PATH)),
-            home: PathBuf::from(HOME),
+            pictures: std::iter::once(PathBuf::from(PICTURES_IN_MEMORY))
+                .chain(PICTURES.map(|folder| PathBuf::from(HOME).join(folder)))
+                .collect(),
             fence: PathBuf::from(SKILL_START),
             call_timeout: Duration::from_secs(10),
             stream_idle: Duration::from_secs(30),
@@ -507,7 +513,7 @@ impl Session {
             stop: stop.clone(),
             session: session.clone(),
             sessions: self.sessions.clone(),
-            home: self.cfg.home.clone(),
+            pictures: self.cfg.pictures.clone(),
             call_timeout: self.cfg.call_timeout,
             stream_idle: self.cfg.stream_idle,
             settle: self.cfg.settle,
@@ -542,7 +548,7 @@ impl Session {
                 &self.cfg.url,
                 &self.key,
                 &id,
-                &self.cfg.home,
+                &self.cfg.pictures,
                 self.cfg.call_timeout,
             ) {
                 Ok(()) if self.unconfirmed.values().any(|key| *key == id) => {}

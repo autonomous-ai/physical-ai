@@ -56,6 +56,7 @@
 /run/pai-eyes/who.sock	moved	who: the eyes bind no socket, and every caller asks on the bus's eyes/who and eyes/known (#10152); lamp-4ace's units name it no longer either (the PM's c7879222928)
 /run/pai-gateway-bin	own	a folder
 /run/pai-gateway-bin/skill-start	own	one program's own
+/run/pai-hermes-pictures	own	a folder: the pictures the tools of the lamp's agent give it, in memory, from the Hermes gateway's unit; pai-tasks deletes a work's there (ruled c8063983025)
 /run/pai-keeper-restart	own	a folder
 /run/pai-keeper-restart/restart.sock	keep	a root helper's socket (keeper restart)
 /run/pai-locks	own	a folder
