@@ -104,10 +104,12 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
-/// The one writer of `voice/phrase` (each marked phrase as it begins to
-/// sound, and each speech as it ends) and of `voice/now`: `pai-voice`.
-pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-voice.service", "root")];
+/// Who says `voice/phrase` (each marked phrase as it begins to sound, and each speech as it ends) and `voice/line`:
+/// `pai-speak`, and `pai-voice` until it goes, which alone says `voice/now`. Only one of them runs.
+pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new("pai-voice.service", "root"),
+    pai_bus::Writer::new("pai-speak.service", "pai"),
+];
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -465,7 +467,7 @@ impl Act {
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
             plays: one_writer(bus, BodyNow::TOPIC, BodyNow::TYPE, BodyNow::WRITERS)?,
-            // The phrases the lamp speaks, as they begin (`pai-voice` alone).
+            // The phrases the lamp speaks, as they begin (the program that speaks alone).
             spoken: one_writer(
                 bus,
                 pai_msgs::VoicePhrase::TOPIC,
