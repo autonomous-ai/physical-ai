@@ -493,7 +493,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11312: the control schema names the grokbot service.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "af2bd0a8d26a031772f8ee1affe7fffaeb4e56907134d550ee585b983e980a13",
+            "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
