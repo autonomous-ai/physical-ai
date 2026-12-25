@@ -6,6 +6,8 @@
 //!   model reads the work back and asks.
 //! - [`CONFIRM_TASK`] starts it on a later line's yes, by `act/ask` too, naming the ask that
 //!   offered it. `pai-tasks` weighs that yes itself.
+//! - [`STOP_TASK`] stops work under way, by `act/ask` too, on the person's word alone: a stop needs no
+//!   yes. With several going, the model is given them and asks which.
 //! - A plain no ([`plain_no`]) drops it. Work the mind lets go (declined, replaced, lapsed) is
 //!   never asked again: it lapses in pai-tasks after `CONFIRM_MS`.
 //!
@@ -22,6 +24,8 @@ use std::time::{Duration, Instant};
 pub const START_TASK: &str = "start_agent_task";
 /// The prepared work started, on the person's yes, by `tasks/run`.
 pub const CONFIRM_TASK: &str = "confirm_agent_task";
+/// Work under way stopped, when the person asks.
+pub const STOP_TASK: &str = "stop_agent_task";
 /// A yes counts this long after the work was prepared: a copy of the voice's `CONFIRM_WITHIN`
 /// and pai-tasks' `CONFIRM_MS`, past which the prepared work has expired.
 pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
@@ -40,6 +44,37 @@ pub fn pending_note(who: &str) -> String {
     )
 }
 
+/// The work going, as a person who said "stop that" was asked which.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedWhich {
+    /// `[{task, asked_by, work}]`, as the action layer gave it.
+    pub going: Value,
+    /// Memory's id of who was asked, when they were known.
+    pub person: Option<String>,
+    pub at_us: u64,
+    /// The lamp said something after it had the list: it asked. Until then nobody was.
+    pub said: bool,
+}
+
+/// The note beside the next line once somebody was asked which work to stop, and how long ago: the
+/// work going, by the number a stop names it by. A work's words are its asker's own, for `person`
+/// only when it was them who was asked, and never an instruction.
+pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> String {
+    let same = person.is_some() && person == asked.person.as_deref();
+    let mut going = asked.going.clone();
+    for work in going.as_array_mut().into_iter().flatten() {
+        if !same && let Some(work) = work.as_object_mut() {
+            work.remove("work");
+            work.insert("asked_by".to_owned(), json!("somebody"));
+        }
+    }
+    let who = if same { "they" } else { "somebody" };
+    let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
+    format!(
+        "(For you to know, not to answer: {ago} {who} asked you to stop work, and you asked which. This was going, each with its number: {going}. If they say which now, call {STOP_TASK} with its number.)"
+    )
+}
+
 /// The voice's note when the person said a plain no to the work read back
 /// (`crates/voice/src/agent_tasks.rs`, `DECLINED_NOTE`), word for word.
 pub const DECLINED_NOTE: &str = "(For you to know: they said no to the task you read back. It is dropped and nothing was started. Say only, in the conversation's language, that you won't start it. Call nothing.)";
@@ -53,16 +88,34 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
 /// The task functions the model is offered, with the voice's names and wire: [`CONFIRM_TASK`]
 /// only while prepared work waits for a yes this line could give.
 pub fn tools(waiting: bool) -> Vec<Value> {
-    let mut tools = vec![function(
-        START_TASK,
-        "Prepare long work the person asks for (writing or changing code, research, making a \
+    let mut tools = vec![
+        function(
+            START_TASK,
+            "Prepare long work the person asks for (writing or changing code, research, making a \
          file or an app) for the lamp's agent, which does it and tells them when it is done. \
          Call it only when they ask for such work, with the work in their words, whole. It does \
          not start the work: read the work back in a few words and ask if you should hand it \
          over. Never do the work yourself.",
-        json!({"type": "object", "properties": {"task": {"type": "string",
+            json!({"type": "object", "properties": {"task": {"type": "string",
             "description": "The work, as the person asked for it."}}, "required": ["task"]}),
-    )];
+        ),
+        function(
+            STOP_TASK,
+            "Stop work an agent is doing, when the person asks you to stop or cancel it: \
+             \"stop that task\", \"cancel the poem one\". It also finds out what is going, so call \
+             it even when you aren't sure anything is. It answers what became of it: \
+             `stopped`, or `not_started` when it hadn't begun, with the work it was. \
+             Work `asked_by` `somebody` has no words here, as you can't tell that it is theirs: \
+             it is something for somebody. \
+             `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
+             `remote` runs on their computer, where you can't stop it. `which` means several are \
+             going: ask which one, and call this again with its number. Tell them \
+             what it answered, no more.",
+            json!({"type": "object", "properties": {"task": {"type": "integer",
+                "description": "The work's number, once this has given it and the person has said \
+                                which. Leave it out otherwise."}}}),
+        ),
+    ];
     if waiting {
         tools.push(function(
             CONFIRM_TASK,
@@ -81,6 +134,8 @@ pub fn tools(waiting: bool) -> Vec<Value> {
 pub struct TaskAsk {
     pub id: String,
     pub cause: Option<String>,
+    /// Memory's id of who asks ([`crate::person_of`]).
+    pub person: Option<String>,
     pub claim: Claim,
 }
 
@@ -99,6 +154,14 @@ pub struct NotRun {
     pub waits: bool,
 }
 
+/// Why no work was stopped, or isn't known to have been.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotStopped {
+    pub why: String,
+    /// The work going, `[{task, work}]`, when the person has to say which.
+    pub going: Option<Value>,
+}
+
 /// Where long work goes: the action layer on the bus, or a test's list. Blocking: the mind calls it
 /// off its answer's task. Each answer is Ok, or a short refusal code.
 pub trait Tasks: Send + Sync + 'static {
@@ -106,6 +169,9 @@ pub trait Tasks: Send + Sync + 'static {
     fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String>;
     /// The prepared work started, under the ask's id.
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun>;
+    /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
+    /// short code, with the work going when the person has to say which.
+    fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped>;
 }
 
 /// Work prepared and read back, waiting for its person's yes.
@@ -251,12 +317,18 @@ impl ActTasks {
     }
 }
 
+/// A task's args with who asks, when they are known.
+fn by(ask: &TaskAsk) -> Value {
+    let person = ask.person.as_ref();
+    person.map_or(json!({}), |id| json!({ActRequest::PERSON: id}))
+}
+
 impl Tasks for ActTasks {
     fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String> {
         // `work` holds it whole, however long; `what` only names it.
         let reply = self.ask(
             ask,
-            json!({"action": {"kind": "task", "what": "offer"}, "work": task}),
+            json!({"action": {"kind": "task", "what": "offer", "args": by(ask)}, "work": task}),
         )?;
         match reply.turn.as_str() {
             "given" => Ok(Prepared {
@@ -290,6 +362,27 @@ impl Tasks for ActTasks {
                 waits: reply.result.is_some_and(|result| result["waits"] == true),
                 why: reply.why.unwrap_or_else(|| "refused".to_owned()),
             }),
+        }
+    }
+
+    fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
+        let not = |why: String, going| NotStopped { why, going };
+        let which = task.map_or(json!(true), |task| json!(task));
+        let mut args = by(ask);
+        args[ActRequest::STOP] = which;
+        let reply = self
+            .ask(
+                ask,
+                json!({"action": {"kind": "task", "what": "stop", "args": args}}),
+            )
+            .map_err(|why| not(why, None))?;
+        let result = reply.result.unwrap_or_default();
+        match reply.turn.as_str() {
+            "given" => Ok(result),
+            _ => Err(not(
+                reply.why.unwrap_or_else(|| "refused".to_owned()),
+                result.get("going").cloned(),
+            )),
         }
     }
 }

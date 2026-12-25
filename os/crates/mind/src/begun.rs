@@ -6,11 +6,12 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
+use crate::held::Cut;
 use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, prompt, repair, rules,
-    search, tasks, timed, who_note,
+    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
+    rules, search, tasks, timed, who_note,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -50,11 +51,41 @@ struct Left {
     /// The person cut in on the last words.
     cut: bool,
     /// What they heard of them, and what they did not.
-    held: Option<String>,
+    held: Option<Held>,
     /// Work waited for a yes, and this line says no.
     declined: bool,
     /// Work waits for a yes, and this line may be one.
     waiting: Option<String>,
+    /// The work going, when somebody was asked which to stop, and who says this line.
+    which: Option<(tasks::AskedWhich, Option<String>)>,
+}
+
+/// What the line is told of the last answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Held {
+    /// They heard nothing of it.
+    Unheard(String),
+    /// It was cut.
+    Cut(Cut),
+}
+
+impl Held {
+    /// A "wait" comes before what nobody heard, and that before any other cut.
+    fn of(cut: Option<Cut>, unheard: Option<String>) -> Option<Self> {
+        match (cut, unheard) {
+            (Some(Cut::Off { .. }), Some(unheard)) | (None, Some(unheard)) => {
+                Some(Self::Unheard(unheard))
+            }
+            (cut, _) => cut.map(Self::Cut),
+        }
+    }
+
+    fn told(&self) -> String {
+        match self {
+            Self::Unheard(note) => note.clone(),
+            Self::Cut(cut) => cut.told(),
+        }
+    }
 }
 
 /// A first ask already with the model.
@@ -224,9 +255,17 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let held = self.held.for_the_next(judged.as_ref()).or(unheard);
+        let stopped_us = self.senses.stopped_us();
+        let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
         let declined = self.tasks.is_some() && self.declined(line, answer);
+        let which = self.asked_which(line);
+        if !line.is_note()
+            && let Ok(mut asked) = self.which.lock()
+        {
+            *asked = None;
+        }
         Left {
+            which,
             cut,
             held,
             declined,
@@ -246,13 +285,17 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let held = self
-            .held
-            .to_tell_next(cut.as_deref(), line.cut.as_ref(), judged.as_ref());
+        let held = self.held.to_tell_next(
+            cut.as_deref(),
+            line.cut.as_ref(),
+            judged.as_ref(),
+            self.senses.stopped_us(),
+        );
         let declined = self.tasks.is_some() && self.declines(line);
         Left {
+            which: self.asked_which(line),
             cut: cut.is_some(),
-            held: held.or(unheard),
+            held: Held::of(held, unheard),
             declined,
             waiting: self
                 .tasks
@@ -260,6 +303,17 @@ impl Mind {
                 .filter(|_| !declined)
                 .and_then(|_| self.waiting(line)),
         }
+    }
+
+    /// The work going, when somebody was asked which to stop before `line`, and who says `line`.
+    /// A program's note is nobody's answer, and nothing from before a forget is told.
+    fn asked_which(&self, line: &Line) -> Option<(tasks::AskedWhich, Option<String>)> {
+        if line.is_note() {
+            return None;
+        }
+        let asked = self.which.lock().ok()?.clone()?;
+        (asked.at_us > self.senses.forgot_us())
+            .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
     /// How to answer words that may mean harm, and whether the voice's own line follows ([`care`]).
@@ -296,7 +350,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(held);
+            system.push_str(&held.told());
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
@@ -331,7 +385,19 @@ impl Mind {
                 system.push_str("\n\n");
                 system.push_str(&tasks::pending_note(target));
             }
+            if let Some((asked, person)) = &left.which {
+                system.push_str("\n\n");
+                system.push_str(&tasks::which_note(
+                    asked,
+                    person.as_deref(),
+                    clock::now_us(),
+                ));
+            }
             tools.extend(tasks::tools(left.waiting.is_some()));
+            // Nobody asked for anything to be stopped.
+            if line.is_note() {
+                tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);
+            }
         }
         First {
             ask: Ask::line(&system, &line.words, tools),
