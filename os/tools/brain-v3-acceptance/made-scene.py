@@ -426,12 +426,59 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def own_skill(draw, seed, folder):
+    """One knock starts the lamp's own act-it-out job through the scripted thought model."""
+    kind = ("alone", "present", "question", "stop", "twice", "twice", "alone", "present", "question", "stop")[(int(seed) - 1) % 10]
+    knock = draw.choice((19, 20, 21, 22, 23, 24, 25))
+    events = [] if kind == "alone" else [(draw.choice((3, 4, 5)), "arrive"), (8, "sit")]
+    events.append((knock, "knock"))
+    animal = draw.choice(("cat", "puppy", "fox", "kitten", "panda", "otter", "rabbit"))
+    words = f"be a {animal} waking up"
+    lights = draw.sample(["yellow", "cyan", "orange", "pink", "green", "purple", "blue", "red"], 2)
+    case = dict(kind=kind, knock=knock, words=words, lights=lights)
+    turns = []
+    end = knock + 34
+    if kind == "question":
+        # Half the calls overlap the start, the others the long third move.
+        during = int(seed) % 10 == 9
+        question, answer = draw.choice([("six plus five", "Eleven"), ("nine plus four", "Thirteen"),
+                                        ("seven plus five", "Twelve"), ("eight plus seven", "Fifteen")])
+        offset = draw.choice((7, 8, 9)) if during else draw.choice((0.6, 1, 1.4))
+        events.append((knock + offset, f"say Hey Lamp, what is {question}?"))
+        case.update(when="middle" if during else "start", question=question, answer=answer)
+        turns.append({"when": question, "first_ms": draw.choice((200, 350)), "say": answer + "."})
+    if kind == "stop":
+        events.append((knock + draw.choice((7, 8, 9, 10)), "say Hey Lamp, stop."))
+    with open(os.path.join(os.path.dirname(__file__), "../../crates/sim/scenes/thought-skill.thought.json")) as src:
+        model = json.load(src)
+    action, idle = model["turns"]
+    action["first_ms"] = draw.choice((200, 250, 300))
+    action["say"] = action["say"].replace("be a cat waking up", words).replace("the cat", "the " + animal)
+    if kind == "alone":
+        for line in (action, idle):
+            line["say"] = line["say"].replace("someone at the desk", "an empty desk").replace("one, alone", "nobody")
+    if kind == "twice":
+        # Two successive starts in identical words, either side of the end of the first job.
+        after = int(seed) % 10 == 6
+        case["when"] = "after" if after else "under way"
+        if after:
+            events.append((knock + 27, "knock"))
+            end += 27
+        model["turns"].insert(1, dict(action, when=": sudden_sound" if after else "work of yours under way"))
+    with open(os.path.join(folder, "made.thought.json"), "w") as out:
+        json.dump(model, out, indent=1)
+    events.append((end, "end"))
+    turns.append({"again": True, "first_ms": 300, "say": "Okay."})
+    return events, turns, [case]
+
+
+KINDS = {"own-skill": own_skill, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    events, turns, cases, *yesterday = KINDS[kind](draw, seed, folder) if kind == "own-skill" else KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-own-skill", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -4716,6 +4716,108 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def scene_made_own_skill(messages, report, args, requests):
+    """Follow the thinking's skill by its ask, work id, turns, ring and outcomes. A stop is the one expected cut."""
+    case, = the_cases(report, args)
+    kind = case["kind"]
+    wrong = []
+    def need_that(ok, why):
+        if not ok:
+            wrong.append(why)
+
+    asks = [m for m in on(messages, "tasks/request") if m.payload.get("skill") == STARTED_SKILL]
+    work = [(m, w) for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or [] if w.get("skill") == STARTED_SKILL]
+    starts = {}
+    for m, w in work:
+        if w.get("status") == "started":
+            starts.setdefault(w["id"], m)
+    outcomes = on(messages, "robot/outcome")
+    runs = [m for m in outcomes if m.payload.get("who") == "tasks" and m.payload.get("what") == "run"]
+    ids = [m.payload["id"] for m in asks]
+    first = [m for m in runs if ids and m.payload.get("ask") == ids[0]]
+    need_that(len(asks) == (2 if kind == "twice" else 1), "start request count")
+    need_that(all(m.payload.get("from") == "thought" and not m.payload.get("cause") and m.payload.get("words") == case["words"]
+                  for m in asks) and all(not w.get("cause") for _, w in work), "wrong words or origin")
+    need_that(len(starts) == 1 and ids and any(w.get("ask") == ids[0] for _, w in work), "not one work")
+    need_that([m.payload.get("outcome") for m in first] == (["cut"] if kind == "stop" else ["did"]), "first work end")
+    if asks:
+        looks = [m for m in on(messages, "humans/faces/tracked") if m.at_us <= asks[0].at_us]
+        need_that(looks and bool(looks[-1].payload.get("faces")) == (kind != "alone"), "presence mismatch")
+
+    turns = [m for m in on(messages, "act/turns") if str(m.payload.get("id")).startswith(("skill-moves-", "sample-"))]
+    given = {m.payload["id"]: m for m in turns if m.payload.get("turn") == "given"}
+    moves = [m for m in outcomes if str(m.payload.get("ask", "")).startswith("skill-moves-")]
+    played = [(m.payload.get("what", "").partition(".")[2], m.payload.get("outcome")) for m in moves]
+    want = [(name, "did") for name in SKILL_MOVES]
+    if kind == "stop":
+        want = want[:2] + [(SKILL_MOVES[2], "cut")]
+    need_that(played == want, "moves incomplete")
+    need_that(all(m.payload.get("from") == "agent" for m in turns), "foreign turn")
+    # Joint states use the host clock. Intersect the recording intervals, not the parts' clocks.
+    spans = []
+    joints = on(messages, "body/joint_states")
+    for move in moves:
+        start = given.get(move.payload["ask"])
+        samples = [m.payload["position"] for m in joints if start and start.recv_us <= m.recv_us <= move.recv_us and m.payload.get("position")]
+        spans.append(round(math.degrees(max((max(xs) - min(xs) for xs in zip(*samples)), default=0)), 2))
+        if move.payload.get("outcome") == "did":
+            need_that(spans[-1] > 0, "no joint change")
+    lamps = []
+    for index, colour in zip((0, 2), case["lights"]):
+        ident = f"sample-light-{index}"
+        expected = {"on": True, "colour": colour, "level": 4}
+        sent = [m for m in on(messages, "light/request") if m.payload.get("id") == ident and m.payload.get("light") == expected]
+        shown = [m for m in on(messages, "light/show") if (m.payload.get("request") or {}).get("id") == ident]
+        def matches(m):
+            return any(q.at_us <= m.at_us <= q.payload["claim"]["until_us"] for q in sent)
+        reached = [m for m in on(messages, "light/reached") if matches(m) and m.payload.get("light") == expected
+                   and m.payload.get("source") == sent[0].payload["claim"]["source"]]
+        drawn = [m for m in on(messages, "light/drawn") if m.payload == expected and matches(m)]
+        lamps.append([next((m.n for m in group), None) for group in (sent, shown, reached, drawn)])
+        need_that(all(lamps[-1]), f"{colour} missing ring evidence")
+
+    detail = dict(span_deg=spans)
+    if kind == "question":
+        question = next((m for m in heard_lines(messages) if case["question"] in m.payload["text"].lower()), None)
+        replies = [m for m in on(messages, "voice/line") if question and m.at_us >= question.at_us and not m.payload.get("cut")
+                   and m.payload.get("source") == "reply" and case["answer"].lower() in (m.payload.get("text") or "").lower()]
+        need_that(question and replies, "question unanswered")
+        detail["question"] = [question and question.n, [m.n for m in replies]]
+        if question and asks:
+            detail["question_ms"] = (question.at_us - asks[0].at_us) // 1000
+            if case["when"] == "middle":
+                need_that(first and asks[0].at_us < question.at_us < first[0].at_us, "not during work")
+    if kind == "stop":
+        stop = next((m for m in heard_lines(messages) if "stop" in m.payload["text"].lower()), None)
+        later = [m.n for ident, m in given.items() if stop and m.at_us > stop.at_us and ident.startswith(("skill-moves-", "sample-stale"))]
+        started = given.get("skill-moves-2")
+        cut = next((m for m in moves if m.payload.get("outcome") == "cut"), None)
+        need_that(stop and started and cut and started.at_us < stop.at_us and -3_000_000 <= cut.at_us - stop.at_us <= 2_000_000, "stop outside move")
+        need_that(not later and "sample-stale" not in given, "new move after stop")
+        need_that(any(m.payload.get("id") == "sample-stale" and m.payload.get("turn") == "passed"
+                      for m in turns), "no recorded refusal of stale move")
+        detail["stop"] = [stop and stop.n, cut and cut.n, later]
+        if stop and first:
+            detail["task_cut_ms"] = (first[0].at_us - stop.at_us) // 1000
+        if stop and cut:
+            detail["cut_ms"] = (cut.at_us - stop.at_us) // 1000
+    if kind == "twice" and len(asks) == 2:
+        second = [m for m in runs if m.payload.get("ask") == ids[1]]
+        need_that(len(second) == 1 and second[0].payload.get("outcome") == "dropped", "second start not rejected")
+        if first:
+            delta = (asks[1].at_us - first[0].at_us) // 1000
+            detail["repeat_ms"] = delta
+            need_that((delta > 0) == (case["when"] == "after"), "repeat timing")
+
+    def result(m):
+        return [m.n, m.payload.get("outcome"), m.payload.get("why"), m.payload.get("by"), m.payload.get("by_ask")]
+    detail.update(asks=[m.n for m in asks], starts=[m.n for m in starts.values()], runs=[result(m) for m in runs],
+                  moves=[result(m) for m in moves], lamps=lamps, turns=[[m.n, m.payload.get("id"), m.payload.get("turn"),
+                  m.payload.get("why")] for m in turns if m.payload.get("turn") in ("given", "passed")], wrong=wrong)
+    report.say("INFO", "own", json.dumps(detail, separators=(",", ":")))
+    one_case(report, kind, wrong, "one autonomous skill, move and light receipts and expected ending")
 
 
 def scene_made_timers(messages, report, args, requests):

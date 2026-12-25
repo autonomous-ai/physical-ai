@@ -8,6 +8,7 @@ name: lampOS brain v3 plays
 on:
   push:
     branches: ['*/plays-*']
+    paths-ignore: ['COUNT.md']
 
 permissions:
   contents: read
@@ -91,6 +92,9 @@ jobs:
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
+            /home/runner/.p/**/scene.log
+            /home/runner/.p/**/beside.log
+            /home/runner/.p/**/made.*.json
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/brain/*.asked.jsonl
             /home/runner/.p/**/memory/Record/day.*.jsonl
@@ -121,3 +125,6 @@ jobs:
           subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
                           "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
           PY
+      - name: account for each planned skill
+        if: always()
+        run: python3 -I os/tools/brain-v3-acceptance/own-count.py "$RUNNER_TEMP/plays"
