@@ -18,8 +18,8 @@ async def shooting_star(robot, size=1.0, speed=1.0):
         """One dazzling head with a long tail, right round the ring."""
         at = beat / 3.6 * (PIXELS + 12) - 2
         behind = at - (i if side > 0 else (PIXELS - i) % PIXELS)
-        k = max(0.0, 1 - behind / 16) if behind >= 0 else max(0.0, 1 + behind)
-        return (0.1 * k + 0.9 * k**2, 0.3 * k + 0.7 * k**2, k)
+        k = max(0.0, 1 - behind / 24) if behind >= 0 else max(0.0, 1 + behind)
+        return (1.0 if k > 0.8 else 0.25 * k, 1.0 if k > 0.8 else 0.5 * k, k)
 
     def wish(beat, i):
         k = 0.12 + 0.55 * (1 - math.cos(2 * math.pi * min(1.0, beat / 5))) / 2
