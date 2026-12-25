@@ -1578,7 +1578,7 @@ fn whom_the_eyes_know_again_is_the_same_one_whatever_their_number() {
 
 /// A face that shows nobody by the eyes' own bar, small and unsure, is nobody here either: not in the
 /// list, no news, and not the one who was lost a moment ago. From the look that shows someone they
-/// are there, told once, and they stay when the detector is unsure of them again (contract 0.246).
+/// are there, told once, and they stay when the detector is unsure of them again (contract 0.247).
 #[test]
 fn a_face_that_shows_nobody_is_nobody_who_came() {
     let mut run = Replay::new();
