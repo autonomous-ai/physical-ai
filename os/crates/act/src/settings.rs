@@ -5,6 +5,7 @@
 //!   once its own `reports/state` says so.
 //! - `watching_desk`, `language`, `voice`: `pai-voice`, on `voice/set`.
 //! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
+//! - `tell_others_i_was_here`: `pai-eyes`, for who said the line ([`crate::own_face`]).
 //!
 //! The volume goes to `pai-actions` as every other call of its own does.
 use crate::Replied;
@@ -28,27 +29,44 @@ const KEPT_WITHIN: Duration = Duration::from_millis(2_500);
 /// How often `reports/state` is looked at meanwhile.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
-/// Whether the call `name` with `args` is a setting asked for here, not of `pai-actions`.
+/// Whether the call `name` with `args` is asked of its program here, not of `pai-actions`: such a
+/// setting, or what a person asks about their own face.
 pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
-    name == pai_msgs::SET_SETTING
-        && Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Actions)
+    let setting =
+        || Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Actions);
+    pai_msgs::is_their_face(name) || (name == pai_msgs::SET_SETTING && setting())
 }
 
-/// One setting asked of its program, for the line `cause`. Its end is told here: neither program
+/// The clients kept between asks.
+#[derive(Default)]
+pub(crate) struct Kept {
+    pub voice: Option<Client>,
+    pub eyes: Option<Client>,
+}
+
+/// The line an ask is for, and memory's id of who said it when somebody can tell.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Line<'a> {
+    pub id: Option<&'a str>,
+    pub person: Option<&'a str>,
+}
+
+/// One setting asked of its program, for the line `line`. Its end is told here: neither program
 /// tells one.
 pub(crate) fn set(
     bus: &Bus,
-    voice: &mut Option<Client>,
+    kept: &mut Kept,
     tasks: &mut Option<Work>,
     id: &str,
-    cause: Option<&str>,
+    line: Line,
     args: &Value,
 ) -> Replied {
+    let voice = &mut kept.voice;
     let came = match Setting::asked(args) {
         Some((setting, _)) if setting.owner == SettingOwner::Cloud => reports_off(bus),
         Some((setting, value)) if setting.owner == SettingOwner::Voice => {
             let ask = VoiceSetRequest {
-                line: cause.unwrap_or(id).to_owned(),
+                line: line.id.unwrap_or(id).to_owned(),
                 name: setting.name.to_owned(),
                 value,
             };
@@ -61,6 +79,9 @@ pub(crate) fn set(
         Some((setting, value)) if setting.owner == SettingOwner::Tasks => {
             let tasks = tasks.get_or_insert_with(|| Work::new(bus.clone()));
             tasks.goes_to(id, &value).map_err(io::Error::other)
+        }
+        Some((setting, value)) if setting.owner == SettingOwner::Eyes => {
+            return crate::own_face::tell_others(bus, &mut kept.eyes, id, &value, line.person);
         }
         _ => Err(io::Error::other("unknown_setting")),
     };
@@ -155,6 +176,13 @@ mod tests {
         (Bus::new(&root).unwrap(), root)
     }
 
+    fn the_line() -> Line<'static> {
+        Line {
+            id: Some("l-1"),
+            person: None,
+        }
+    }
+
     fn off(name: &str) -> Value {
         json!({"name": name, "value": "off"})
     }
@@ -173,6 +201,8 @@ mod tests {
             json!({"name": "volume", "value": "louder"})
         ));
         assert!(!here("volume_up", json!({})));
+        assert!(here("forget_face", json!({})));
+        assert!(here("remember_face", json!({"name": "Anna"})));
     }
 
     /// `pai-cloud`, played: the reports have stopped only once its own state says so.
@@ -194,10 +224,10 @@ mod tests {
         let set = |bus: &Bus| {
             set(
                 bus,
-                &mut None,
+                &mut Kept::default(),
                 &mut None,
                 "s-1",
-                Some("l-1"),
+                the_line(),
                 &off("usage_reports"),
             )
         };
@@ -258,14 +288,14 @@ mod tests {
                 keeper.reply(call, reply).unwrap();
             }
         });
-        let mut client = None;
+        let mut kept = Kept::default();
         let mut set = |id: &str| {
             set(
                 &bus,
-                &mut client,
+                &mut kept,
                 &mut None,
                 id,
-                Some("l-1"),
+                the_line(),
                 &off("watching_desk"),
             )
         };

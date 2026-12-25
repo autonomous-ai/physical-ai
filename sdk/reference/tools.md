@@ -87,9 +87,11 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
-Know this person again. Only when they ask.
+Know this person again. Only when they ask. It takes a few seconds, and they should face you.
 
-It takes nothing.
+- `name` (may be left out): string. Their own name, as they said it. Leave it out if they haven't said it.
+- `new_name` (may be left out): boolean. Only after you were told to ask whether they want to be called by the new name, and they said yes.
+- `spelled` (may be left out): boolean. Only after you were told to ask them to spell it, and they did.
 
 ## `forget_face`
 

@@ -28,6 +28,7 @@ pub mod acts;
 pub mod carried;
 mod fold;
 pub mod opening;
+mod own_face;
 pub mod phrases;
 mod pieces;
 mod playing;
@@ -1807,7 +1808,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
         let mut light = None::<Client>;
-        let mut kept = None::<Client>;
+        let mut kept = settings::Kept::default();
         let mut memory = None::<Client>;
         let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
@@ -1856,7 +1857,10 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     ask: id.clone(),
                     cause: cause.clone(),
                     who: pai_msgs::Actor::Actions,
-                    what: named_setting(args),
+                    what: match pai_msgs::is_their_face(name) {
+                        true => name.clone(),
+                        false => named_setting(args),
+                    },
                 }),
                 _ => None,
             };
@@ -1897,7 +1901,7 @@ struct Clients<'a> {
     actions: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
     /// `pai-voice`, for the settings it keeps.
-    kept: &'a mut Option<Client>,
+    kept: &'a mut settings::Kept,
     memory: &'a mut Option<Client>,
     expression: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
@@ -2073,14 +2077,15 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                return settings::set(
-                    bus,
-                    clients.kept,
-                    clients.tasks,
-                    &id,
-                    cause.as_deref(),
-                    &given,
-                );
+                let person = by.person.as_deref();
+                if pai_msgs::is_their_face(&name) {
+                    return own_face::call(bus, &mut clients.kept.eyes, &id, &name, &given, person);
+                }
+                let line = settings::Line {
+                    id: cause.as_deref(),
+                    person,
+                };
+                return settings::set(bus, clients.kept, clients.tasks, &id, line, &given);
             }
             let mut claim = claim(priority);
             if let Some(source) = source {

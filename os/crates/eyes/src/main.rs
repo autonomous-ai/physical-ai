@@ -2369,7 +2369,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
             }
             for (ask, asker, to) in asks {
+                let ask = match ask.map(|ask| ask.of_theirs(&who.people)).transpose() {
+                    Ok(ask) => ask,
+                    Err(answer) => {
+                        answer_to(&mut who.service, to, answer);
+                        continue;
+                    }
+                };
                 let reply = match ask {
+                    // Put as the ask it is, above.
+                    Some(Ask::Theirs(_)) => serde_json::json!({"error": "not_understood"}),
                     // The bus's match only while the camera is permitted, as
                     // its answer always was.
                     Some(Ask::Who) => pai_eyes::services::identity_permitted(
@@ -2381,7 +2390,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::KnownSubscribe) => serde_json::json!({"error": "not_understood"}),
                     // The waits are `eyes/known`'s alone (#10152).
                     Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
-                    Some(Ask::List) => serde_json::json!({"people": who.people.names()}),
+                    Some(Ask::List) => who
+                        .people
+                        .listed(pai_eyes::who_callers::known_in_full(asker)),
                     // The one known at the lamp (#10152): the voice's in
                     // full, the skills' the name and its id alone.
                     Some(Ask::Known) => {

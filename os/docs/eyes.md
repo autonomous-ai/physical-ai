@@ -1877,7 +1877,8 @@ this room" until someone asks to be recognised.
     crash left there (`….json.new`) is neither searched nor counted, and a
     `set-aside` that is a link is never followed (`forget` refuses with
     `{"error":"storage"}`, health counts it as one).
-  - `{"list":true}` answers the names (`people`), and never a face from a
+  - `{"list":true}` answers the names (`people`), to the voice each one's
+    memory id beside it (`ids`, 0.202), and never a face from a
     photo still waiting for its yes. `{"list":true,"waiting":true}`, which
     only pai-cloud asks for the owner's own page (`face.list`, #2192), and
     only pai-cloud is answered ([who may ask](#who-is-there)), names those
@@ -1937,7 +1938,9 @@ this room" until someone asks to be recognised.
 
   | Request | Who may ask | Why |
   |---|---|---|
-  | `remember` (plain, or `one_face`) | the voice; the kit's bridge | `remember_my_face`; the kit's documented `eyes/who` remember |
+  | `remember` (plain) | the voice; the kit's bridge | the kit's documented `eyes/who` remember |
+  | `remember` with `one_face` | the voice; the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.202) |
+  | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
