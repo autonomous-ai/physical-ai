@@ -3548,6 +3548,8 @@ mod tests {
             (lost.ask.as_str(), lost.outcome, lost.why.as_deref()),
             ("p-1", Went::Failed, Some("not_sent"))
         );
+        // A publisher looks for readers once a second at most: another `pai-act` finds the body at once.
+        drop(act);
         let mut body = bus
             .subscribe_typed(
                 body_command::REQUESTS_TOPIC,
@@ -3555,6 +3557,7 @@ mod tests {
                 body_command::REQUESTS_TYPE,
             )
             .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let mut back = ask(&mut act, "p-2", 8);
         let said = body.recv(Duration::from_secs(5)).unwrap().expect("said");
         assert_eq!(
@@ -3615,6 +3618,7 @@ mod tests {
                 args.insert(ActRequest::SHARE.into(), json!(share));
             }
             let taken = act.weigh(&request, &gate, 7);
+            assert!(matches!(taken, turns::Taken::Given(_)), "{n}: {taken:?}");
             act.taken(&request, taken, 7);
             let call = body
                 .recv(Duration::from_secs(5))
@@ -3628,6 +3632,8 @@ mod tests {
             let height: pai_msgs::StandAsked = height.parse().unwrap();
             assert_eq!(height.share, kept);
             body.reply(call, Ok(json!({"accepted": true}))).unwrap();
+            // Over, so that the next has the head.
+            act.turns.outcome(&request.id, &Went::Did, &gate, 7);
         }
         let _ = std::fs::remove_dir_all(&root);
     }

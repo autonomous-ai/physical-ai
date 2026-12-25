@@ -2748,6 +2748,17 @@ fn stood(
     mood: impl Fn(u64) -> Mood,
     more: impl Fn(u64, Asked) -> Asked,
 ) -> Stood {
+    stood_for(Priority::Conversation, seconds, asks, mood, more)
+}
+
+/// [`stood`], asked at this priority.
+fn stood_for(
+    priority: Priority,
+    seconds: u64,
+    asks: &[(u64, &'static str, Option<&str>)],
+    mood: impl Fn(u64) -> Mood,
+    more: impl Fn(u64, Asked) -> Asked,
+) -> Stood {
     let mut f = Fixture::new("pai-act.service");
     let frames: Vec<[i16; 5]> = (0..=30)
         .map(|at| {
@@ -2764,7 +2775,7 @@ fn stood(
     let mut due = std::collections::VecDeque::new();
     for (at, name, instead) in asks {
         let mut ask = json!({"instead": instead, "claim": {
-            "source": "mind", "priority": Priority::Conversation,
+            "source": "mind", "priority": priority,
             "clock_id": pai_bus::kernel_boot_id().unwrap(),
             "until_us": pai_bus::monotonic_us() + 25_000_000}});
         if *name != "wave" {
@@ -2792,7 +2803,7 @@ fn stood(
             let next = due.front().is_some_and(|(at, _)| time.get() >= *at);
             let (clip, by, source) = match next.then(|| due.pop_front()).flatten() {
                 Some((_, (clip, by, source))) => (Some(clip), by, Some(source)),
-                None => (None, Priority::Conversation, None),
+                None => (None, priority, None),
             };
             let asked = Asked {
                 gesture: clip,
@@ -2871,7 +2882,7 @@ fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
 
 /// A `stand` at another height (contract 0.194) is over once the lamp is at that height, on the way
 /// down too, where it was told as done before it moved. While an app holds the body the height
-/// waits, and so does the `stand`.
+/// waits, and so does the `stand` a person asked for, the one ask the hold lets in.
 #[test]
 fn a_stand_at_a_height_is_done_once_the_lamp_is_there() {
     let talk = |now: u64| match now {
@@ -2887,7 +2898,7 @@ fn a_stand_at_a_height_is_done_once_the_lamp_is_there() {
         // Asked while the lamp is on its way, or waits: refused, as the `stand` still has the head.
         let after = if held.is_empty() { 21 } else { 28 };
         let asks = [(20, "stand", None), (after, "nod", None)];
-        let was = stood(45, &asks, talk, lower);
+        let was = stood_for(Priority::Person, 45, &asks, talk, lower);
         assert_eq!(was.when(19), 1.0);
         assert_eq!(
             was.end("nod"),
