@@ -320,7 +320,22 @@ fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
         let (_, _, source) = act.door.borrow().take().unwrap();
         let asker = crate::claims::asker(Some(source));
         assert_eq!((asker.program, asker.app), told, "{id}");
+        assert!(!asker.replace, "{id}");
     }
+    // A paired computer's comes under its own name, which nobody else's may say.
+    let paired = |from: &str| {
+        let mut paired = ask(json!({"from": from}));
+        paired["claim"]["source"] = json!("control:c_1");
+        paired
+    };
+    let reply = act.draw("paired", "nod", &Value::Null, paired("computer"));
+    assert!(reply.accepted, "{reply:?}");
+    let (_, _, source) = act.door.borrow().take().unwrap();
+    assert!(crate::claims::asker(Some(source)).replace);
+    assert!(
+        !act.draw("not", "nod", &Value::Null, paired("skill"))
+            .accepted
+    );
     let long = ask(json!({"twice": true, "level": 2}));
     let reply = act.draw("long", "music_jazz", &Value::Null, long.clone());
     assert!(reply.accepted, "{reply:?}");
