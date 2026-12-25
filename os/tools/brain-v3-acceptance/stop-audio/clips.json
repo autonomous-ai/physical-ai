@@ -1,0 +1,702 @@
+[
+ {
+  "file": "00-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 7,
+  "samples": 32834,
+  "gain_db": 0
+ },
+ {
+  "file": "00-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 7,
+  "samples": 31874,
+  "gain_db": 0
+ },
+ {
+  "file": "00-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 7,
+  "samples": 28843,
+  "gain_db": 0
+ },
+ {
+  "file": "00-stop.pcm",
+  "text": "Stop.",
+  "speaker": 7,
+  "samples": 5384,
+  "gain_db": 0
+ },
+ {
+  "file": "00-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 7,
+  "samples": 5384,
+  "gain_db": -12
+ },
+ {
+  "file": "01-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 351,
+  "samples": 31120,
+  "gain_db": 0
+ },
+ {
+  "file": "01-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 351,
+  "samples": 26689,
+  "gain_db": 0
+ },
+ {
+  "file": "01-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 351,
+  "samples": 25449,
+  "gain_db": 0
+ },
+ {
+  "file": "01-stop.pcm",
+  "text": "Stop.",
+  "speaker": 351,
+  "samples": 7247,
+  "gain_db": 0
+ },
+ {
+  "file": "01-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 351,
+  "samples": 7247,
+  "gain_db": -12
+ },
+ {
+  "file": "02-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 695,
+  "samples": 34084,
+  "gain_db": 0
+ },
+ {
+  "file": "02-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 695,
+  "samples": 28831,
+  "gain_db": 0
+ },
+ {
+  "file": "02-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 695,
+  "samples": 27128,
+  "gain_db": 0
+ },
+ {
+  "file": "02-stop.pcm",
+  "text": "Stop.",
+  "speaker": 695,
+  "samples": 9206,
+  "gain_db": 0
+ },
+ {
+  "file": "02-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 695,
+  "samples": 9206,
+  "gain_db": -12
+ },
+ {
+  "file": "03-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 135,
+  "samples": 29029,
+  "gain_db": 0
+ },
+ {
+  "file": "03-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 135,
+  "samples": 26895,
+  "gain_db": 0
+ },
+ {
+  "file": "03-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 135,
+  "samples": 25779,
+  "gain_db": 0
+ },
+ {
+  "file": "03-stop.pcm",
+  "text": "Stop.",
+  "speaker": 135,
+  "samples": 6769,
+  "gain_db": 0
+ },
+ {
+  "file": "03-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 135,
+  "samples": 6769,
+  "gain_db": -12
+ },
+ {
+  "file": "04-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 479,
+  "samples": 36323,
+  "gain_db": 0
+ },
+ {
+  "file": "04-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 479,
+  "samples": 35473,
+  "gain_db": 0
+ },
+ {
+  "file": "04-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 479,
+  "samples": 34245,
+  "gain_db": 0
+ },
+ {
+  "file": "04-stop.pcm",
+  "text": "Stop.",
+  "speaker": 479,
+  "samples": 7942,
+  "gain_db": 0
+ },
+ {
+  "file": "04-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 479,
+  "samples": 7942,
+  "gain_db": -12
+ },
+ {
+  "file": "05-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 823,
+  "samples": 32508,
+  "gain_db": 0
+ },
+ {
+  "file": "05-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 823,
+  "samples": 36038,
+  "gain_db": 0
+ },
+ {
+  "file": "05-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 823,
+  "samples": 23592,
+  "gain_db": 0
+ },
+ {
+  "file": "05-stop.pcm",
+  "text": "Stop.",
+  "speaker": 823,
+  "samples": 8360,
+  "gain_db": 0
+ },
+ {
+  "file": "05-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 823,
+  "samples": 8360,
+  "gain_db": -12
+ },
+ {
+  "file": "06-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 263,
+  "samples": 32059,
+  "gain_db": 0
+ },
+ {
+  "file": "06-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 263,
+  "samples": 29575,
+  "gain_db": 0
+ },
+ {
+  "file": "06-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 263,
+  "samples": 24185,
+  "gain_db": 0
+ },
+ {
+  "file": "06-stop.pcm",
+  "text": "Stop.",
+  "speaker": 263,
+  "samples": 6059,
+  "gain_db": 0
+ },
+ {
+  "file": "06-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 263,
+  "samples": 6059,
+  "gain_db": -12
+ },
+ {
+  "file": "07-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 607,
+  "samples": 27864,
+  "gain_db": 0
+ },
+ {
+  "file": "07-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 607,
+  "samples": 31765,
+  "gain_db": 0
+ },
+ {
+  "file": "07-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 607,
+  "samples": 27864,
+  "gain_db": 0
+ },
+ {
+  "file": "07-stop.pcm",
+  "text": "Stop.",
+  "speaker": 607,
+  "samples": 9103,
+  "gain_db": 0
+ },
+ {
+  "file": "07-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 607,
+  "samples": 9103,
+  "gain_db": -12
+ },
+ {
+  "file": "08-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 47,
+  "samples": 33675,
+  "gain_db": 0
+ },
+ {
+  "file": "08-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 47,
+  "samples": 30943,
+  "gain_db": 0
+ },
+ {
+  "file": "08-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 47,
+  "samples": 34633,
+  "gain_db": 0
+ },
+ {
+  "file": "08-stop.pcm",
+  "text": "Stop.",
+  "speaker": 47,
+  "samples": 6557,
+  "gain_db": 0
+ },
+ {
+  "file": "08-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 47,
+  "samples": 6557,
+  "gain_db": -12
+ },
+ {
+  "file": "09-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 391,
+  "samples": 27991,
+  "gain_db": 0
+ },
+ {
+  "file": "09-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 391,
+  "samples": 31926,
+  "gain_db": 0
+ },
+ {
+  "file": "09-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 391,
+  "samples": 24458,
+  "gain_db": 0
+ },
+ {
+  "file": "09-stop.pcm",
+  "text": "Stop.",
+  "speaker": 391,
+  "samples": 8390,
+  "gain_db": 0
+ },
+ {
+  "file": "09-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 391,
+  "samples": 8390,
+  "gain_db": -12
+ },
+ {
+  "file": "10-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 735,
+  "samples": 28751,
+  "gain_db": 0
+ },
+ {
+  "file": "10-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 735,
+  "samples": 24843,
+  "gain_db": 0
+ },
+ {
+  "file": "10-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 735,
+  "samples": 22845,
+  "gain_db": 0
+ },
+ {
+  "file": "10-stop.pcm",
+  "text": "Stop.",
+  "speaker": 735,
+  "samples": 6125,
+  "gain_db": 0
+ },
+ {
+  "file": "10-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 735,
+  "samples": 6125,
+  "gain_db": -12
+ },
+ {
+  "file": "11-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 175,
+  "samples": 28190,
+  "gain_db": 0
+ },
+ {
+  "file": "11-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 175,
+  "samples": 30278,
+  "gain_db": 0
+ },
+ {
+  "file": "11-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 175,
+  "samples": 23675,
+  "gain_db": 0
+ },
+ {
+  "file": "11-stop.pcm",
+  "text": "Stop.",
+  "speaker": 175,
+  "samples": 8900,
+  "gain_db": 0
+ },
+ {
+  "file": "11-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 175,
+  "samples": 8900,
+  "gain_db": -12
+ },
+ {
+  "file": "12-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 519,
+  "samples": 27454,
+  "gain_db": 0
+ },
+ {
+  "file": "12-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 519,
+  "samples": 31477,
+  "gain_db": 0
+ },
+ {
+  "file": "12-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 519,
+  "samples": 25663,
+  "gain_db": 0
+ },
+ {
+  "file": "12-stop.pcm",
+  "text": "Stop.",
+  "speaker": 519,
+  "samples": 8159,
+  "gain_db": 0
+ },
+ {
+  "file": "12-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 519,
+  "samples": 8159,
+  "gain_db": -12
+ },
+ {
+  "file": "13-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 863,
+  "samples": 29207,
+  "gain_db": 0
+ },
+ {
+  "file": "13-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 863,
+  "samples": 30635,
+  "gain_db": 0
+ },
+ {
+  "file": "13-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 863,
+  "samples": 22022,
+  "gain_db": 0
+ },
+ {
+  "file": "13-stop.pcm",
+  "text": "Stop.",
+  "speaker": 863,
+  "samples": 8173,
+  "gain_db": 0
+ },
+ {
+  "file": "13-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 863,
+  "samples": 8173,
+  "gain_db": -12
+ },
+ {
+  "file": "14-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 303,
+  "samples": 30197,
+  "gain_db": 0
+ },
+ {
+  "file": "14-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 303,
+  "samples": 33673,
+  "gain_db": 0
+ },
+ {
+  "file": "14-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 303,
+  "samples": 25109,
+  "gain_db": 0
+ },
+ {
+  "file": "14-stop.pcm",
+  "text": "Stop.",
+  "speaker": 303,
+  "samples": 8814,
+  "gain_db": 0
+ },
+ {
+  "file": "14-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 303,
+  "samples": 8814,
+  "gain_db": -12
+ },
+ {
+  "file": "15-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 647,
+  "samples": 30942,
+  "gain_db": 0
+ },
+ {
+  "file": "15-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 647,
+  "samples": 30476,
+  "gain_db": 0
+ },
+ {
+  "file": "15-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 647,
+  "samples": 27363,
+  "gain_db": 0
+ },
+ {
+  "file": "15-stop.pcm",
+  "text": "Stop.",
+  "speaker": 647,
+  "samples": 9702,
+  "gain_db": 0
+ },
+ {
+  "file": "15-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 647,
+  "samples": 9702,
+  "gain_db": -12
+ },
+ {
+  "file": "16-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 87,
+  "samples": 27166,
+  "gain_db": 0
+ },
+ {
+  "file": "16-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 87,
+  "samples": 25848,
+  "gain_db": 0
+ },
+ {
+  "file": "16-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 87,
+  "samples": 22339,
+  "gain_db": 0
+ },
+ {
+  "file": "16-stop.pcm",
+  "text": "Stop.",
+  "speaker": 87,
+  "samples": 7967,
+  "gain_db": 0
+ },
+ {
+  "file": "16-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 87,
+  "samples": 7967,
+  "gain_db": -12
+ },
+ {
+  "file": "17-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 431,
+  "samples": 27897,
+  "gain_db": 0
+ },
+ {
+  "file": "17-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 431,
+  "samples": 31701,
+  "gain_db": 0
+ },
+ {
+  "file": "17-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 431,
+  "samples": 25215,
+  "gain_db": 0
+ },
+ {
+  "file": "17-stop.pcm",
+  "text": "Stop.",
+  "speaker": 431,
+  "samples": 9474,
+  "gain_db": 0
+ },
+ {
+  "file": "17-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 431,
+  "samples": 9474,
+  "gain_db": -12
+ },
+ {
+  "file": "18-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 775,
+  "samples": 35666,
+  "gain_db": 0
+ },
+ {
+  "file": "18-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 775,
+  "samples": 32133,
+  "gain_db": 0
+ },
+ {
+  "file": "18-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 775,
+  "samples": 35641,
+  "gain_db": 0
+ },
+ {
+  "file": "18-stop.pcm",
+  "text": "Stop.",
+  "speaker": 775,
+  "samples": 7238,
+  "gain_db": 0
+ },
+ {
+  "file": "18-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 775,
+  "samples": 7238,
+  "gain_db": -12
+ },
+ {
+  "file": "19-answer.pcm",
+  "text": "Hey Lamp, how do leaves change color?",
+  "speaker": 215,
+  "samples": 30695,
+  "gain_db": 0
+ },
+ {
+  "file": "19-dance.pcm",
+  "text": "Hey Lamp, do a body wave dance.",
+  "speaker": 215,
+  "samples": 29200,
+  "gain_db": 0
+ },
+ {
+  "file": "19-show.pcm",
+  "text": "Hey Lamp, give me a light show.",
+  "speaker": 215,
+  "samples": 31885,
+  "gain_db": 0
+ },
+ {
+  "file": "19-stop.pcm",
+  "text": "Stop.",
+  "speaker": 215,
+  "samples": 7784,
+  "gain_db": 0
+ },
+ {
+  "file": "19-stop-12.pcm",
+  "text": "Stop.",
+  "speaker": 215,
+  "samples": 7784,
+  "gain_db": -12
+ }
+]

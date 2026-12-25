@@ -135,6 +135,37 @@ class Table(unittest.TestCase):
         for name in ("line", "posture", "reminder", "reminder-stalled", "reminder-asked", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
+    def test_one_hundred_spoken_stops_have_only_one_text_input(self):
+        from array import array
+        from pathlib import Path
+        import math
+        made = load("made", "made-scene.py")
+        voices = {}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for seed in range(1, 101):
+                made.make("spoken-stop", str(seed), folder)
+                case, = json.loads((root / "cases.json").read_text())["cases"]
+                lines = (root / "made.scene").read_text().splitlines()[1:]
+                mode, word = case["mode"], case["word"]
+                self.assertEqual(sum(" say " in line for line in lines), 1)
+                self.assertNotIn("stop", " ".join(lines).lower())
+                self.assertEqual(case["request"]["speaker"] != word["speaker"], mode == "other")
+                self.assertEqual(word["speaker"] % 8, 7)
+                voices.setdefault(mode, set()).add(word["speaker"])
+                pcm = array("h", (root / "stop.pcm").read_bytes())
+                self.assertEqual(len(pcm), word["samples"])
+                if not case["act"]:
+                    self.assertLess(case["delay_us"] + len(pcm) * 1e6 / 16000, 2e6)
+                if mode == "soft":
+                    reference = Path(HERE) / "stop-audio" / word["file"].replace("-12.pcm", ".pcm")
+                    normal = array("h", reference.read_bytes())
+                    self.assertEqual(len(normal), len(pcm))
+                    gain = 10 * math.log10(sum(v*v for v in pcm) / sum(v*v for v in normal))
+                    self.assertAlmostEqual(gain, -12.0, delta=0.01)
+        self.assertEqual({mode: len(v) for mode, v in voices.items()},
+                         dict(short=20, dance=20, light=20, soft=20, other=20))
+
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
