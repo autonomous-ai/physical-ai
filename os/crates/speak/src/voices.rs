@@ -3,7 +3,7 @@
 //!
 //! An answer keeps the voice it goes on in: once one couldn't make a sentence of it, the later ones
 //! go to the next at once, and don't wait for the first again. The next answer begins with the first.
-use crate::service::{Fault, Service, Sound};
+use crate::service::{Fault, Provider, Service, Sound};
 use std::{
     io,
     sync::{
@@ -24,6 +24,8 @@ pub enum Made {
     Sound(Vec<i16>),
     /// That was all of it.
     Whole,
+    /// This voice couldn't begin it, and none of the ask is said in it from here on.
+    Passed(Provider, Fault),
     /// No voice could make it, or the one that did broke off in its middle.
     Lost(Fault),
 }
@@ -86,7 +88,7 @@ impl Making {
                     // Nobody listens any more: the program is ending.
                     let _ = news.send(News { ask, nth, made });
                 };
-                let end = match begin(&voices, &speaks, &words).await {
+                let end = match begin(&voices, &speaks, &words, &tell).await {
                     Ok((mut sound, mut next)) => loop {
                         match next {
                             Some(samples) => tell(Made::Sound(samples)),
@@ -111,6 +113,7 @@ async fn begin(
     voices: &[Arc<Service>],
     speaks: &AtomicUsize,
     words: &str,
+    tell: &(impl Fn(Made) + Sync),
 ) -> Result<(Sound, Option<Vec<i16>>), Fault> {
     let mut why = Fault::Setting;
     let first = speaks.load(Ordering::Relaxed);
@@ -139,7 +142,10 @@ async fn begin(
                 break;
             }
         }
-        speaks.fetch_max(at + 1, Ordering::Relaxed);
+        // Two parts may both have tried it: the first to give it up tells.
+        if speaks.fetch_max(at + 1, Ordering::Relaxed) <= at {
+            tell(Made::Passed(voice.provider(), why));
+        }
     }
     Err(why)
 }
@@ -147,7 +153,7 @@ async fn begin(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::{Provider, Setting};
+    use crate::service::Setting;
     use std::{
         io::{Read, Write},
         net::TcpListener,
@@ -204,7 +210,7 @@ mod tests {
             making.make(nth, (*words).to_owned());
             loop {
                 let one = told.recv_timeout(Duration::from_secs(20)).unwrap();
-                let more = matches!(one.made, Made::Sound(_));
+                let more = matches!(one.made, Made::Sound(_) | Made::Passed(..));
                 all.push((one.nth, one.made));
                 if !more {
                     break;
@@ -221,9 +227,11 @@ mod tests {
             let (good, answered) = service(Some(200));
             let all = made(vec![broken, good], &["One. ", "Two."]);
             let sound = || Made::Sound(vec![14]);
+            let passed = Made::Passed(Provider::ElevenLabs, Fault::Refused(status.unwrap()));
             assert_eq!(
                 all,
                 [
+                    (0, passed),
                     (0, sound()),
                     (0, Made::Whole),
                     (1, sound()),
@@ -241,7 +249,10 @@ mod tests {
         let (broken, _) = service(Some(500));
         assert_eq!(
             made(vec![broken], &["One."]),
-            [(0, Made::Lost(Fault::Refused(500)))]
+            [
+                (0, Made::Passed(Provider::ElevenLabs, Fault::Refused(500))),
+                (0, Made::Lost(Fault::Refused(500)))
+            ]
         );
         let (good, asked) = service(Some(200));
         assert_eq!(made(vec![good], &["[sighs]"]), [(0, Made::Whole)]);
@@ -331,7 +342,8 @@ mod tests {
         };
         let (lamps, asked) = service(Some(200));
         let one = made(vec![phonon(), lamps], &["One."]);
-        assert_eq!(one, [(0, Made::Sound(vec![14])), (0, Made::Whole)]);
+        assert_eq!(one[0].1, Made::Passed(Provider::Phonon, Fault::Lost));
+        assert_eq!(one[1..], [(0, Made::Sound(vec![14])), (0, Made::Whole)]);
         assert_eq!(asked.load(Ordering::Relaxed), 1);
 
         let listener = UnixListener::bind(&socket).unwrap();
@@ -380,7 +392,8 @@ mod tests {
         let (good, _) = service(Some(200));
         let began = std::time::Instant::now();
         let all = made(vec![silent, good], &["One."]);
-        assert_eq!(all[1], (0, Made::Whole));
+        assert_eq!(all[0].1, Made::Passed(Provider::ElevenLabs, Fault::Slow));
+        assert_eq!(all[2], (0, Made::Whole));
         assert!(began.elapsed() < Duration::from_secs(12));
         assert_eq!(asked.load(Ordering::Relaxed), 2);
     }

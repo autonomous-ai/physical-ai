@@ -7,8 +7,8 @@ use pai_bus::{
     service::Caller,
 };
 use pai_msgs::{
-    ActRequest, GateHold, GateStop, PlayedEnd, RobotOutcome, SpeakerPlay, SpeakerPlayed, StopBy,
-    VoicePhrase,
+    ActRequest, Diagnostic, GateHold, GateStop, PlayedEnd, RobotOutcome, SpeakerPlay,
+    SpeakerPlayed, StopBy, VoicePhrase,
 };
 use pai_speak::{
     serve::{Doors, NAME, SAY, Serve},
@@ -46,6 +46,21 @@ fn service() -> String {
             );
             stream.write_all(head.as_bytes()).unwrap();
             stream.write_all(&sound).unwrap();
+        }
+    });
+    at
+}
+
+/// It refuses every key.
+fn refuses() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut got = [0; 4_096];
+            let _ = stream.read(&mut got).unwrap();
+            let head = "HTTP/1.1 401 no\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+            stream.write_all(head.as_bytes()).unwrap();
         }
     });
     at
@@ -128,23 +143,33 @@ struct Lamp {
     outcomes: Subscriber,
     phrases: Subscriber,
     over: Arc<AtomicBool>,
+    /// What the program says of itself.
+    is: Arc<Mutex<Diagnostic>>,
     parts: Vec<thread::JoinHandle<()>>,
     _dir: tempfile::TempDir,
 }
 
 impl Lamp {
     fn new() -> Self {
+        Self::speaking_at(vec![service()])
+    }
+
+    /// Its voices' services, the first to speak first.
+    fn speaking_at(services: Vec<String>) -> Self {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let (heard, sound) = speaker(&bus, over.clone());
-        let (root, base_url, stopping) = (dir.path().to_owned(), service(), over.clone());
+        let (root, stopping) = (dir.path().to_owned(), over.clone());
+        let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
+        let told = is.clone();
         let (ready, is_ready) = std::sync::mpsc::channel();
         let speak = thread::spawn(move || {
-            let mut serve = serve(&root, base_url);
+            let mut serve = serve(&root, services);
             ready.send(()).unwrap();
             while !stopping.load(Ordering::Relaxed) {
                 serve.step().unwrap();
+                *told.lock().unwrap() = serve.is();
             }
         });
         is_ready.recv().unwrap();
@@ -155,6 +180,7 @@ impl Lamp {
             bus,
             heard,
             over,
+            is,
             parts: vec![sound, speak],
             _dir: dir,
         }
@@ -188,7 +214,7 @@ impl Drop for Lamp {
     }
 }
 
-fn serve(root: &Path, base_url: String) -> Serve {
+fn serve(root: &Path, services: Vec<String>) -> Serve {
     let bus = Bus::new(root).unwrap();
     let act = Caller {
         pid: std::process::id(),
@@ -204,15 +230,16 @@ fn serve(root: &Path, base_url: String) -> Serve {
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
     };
-    let setting = Setting {
+    let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
-        base_url,
+        base_url: base_url.clone(),
         key: "k".to_owned(),
         voice: "Piper".to_owned(),
         model: "m".to_owned(),
         speed: 1.0,
     };
-    Serve::on(&bus, doors, move || vec![setting.clone()]).unwrap()
+    let voices: Vec<Setting> = services.iter().map(of).collect();
+    Serve::on(&bus, doors, move || voices.clone()).unwrap()
 }
 
 fn talk(n: u32, text: &str, more: Value) -> Value {
@@ -258,6 +285,24 @@ fn a_talk_is_heard_and_ends_once() {
     }
     assert_eq!(phrases, [Some("m-1".to_owned()), None]);
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
+}
+
+/// A voice whose key is refused: the next one says it all, and the program tells which couldn't.
+#[test]
+fn a_refused_voice_is_told_and_the_next_one_speaks() {
+    let mut lamp = Lamp::speaking_at(vec![refuses(), service()]);
+    let whole = json!({"ended": "whole"});
+    lamp.goal("c-1", talk(1, "Hello there you two. Bye.", whole))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+    let is = lamp.is.lock().unwrap().clone();
+    let facts: Vec<(&str, &str)> = is
+        .values
+        .iter()
+        .map(|fact| (fact.key.as_str(), fact.value.as_str()))
+        .collect();
+    assert_eq!(facts, [("voice", "elevenlabs"), ("refused", "401")]);
 }
 
 /// Taken back while it sounds, it is quiet at once.

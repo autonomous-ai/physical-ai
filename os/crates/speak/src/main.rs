@@ -48,8 +48,7 @@ fn run(root: PathBuf, files: Files) -> io::Result<()> {
         serve.step()?;
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
-            let is = Diagnostic::ok(NAME);
-            health.publish_json(monotonic_us(), &is)?;
+            health.publish_json(monotonic_us(), &serve.is())?;
         }
     }
     health.publish_json(monotonic_us(), &Diagnostic::stopping(NAME))?;

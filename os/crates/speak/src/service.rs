@@ -242,6 +242,10 @@ impl Service {
         })
     }
 
+    pub fn provider(&self) -> Provider {
+        self.setting.provider
+    }
+
     /// How long this service may take for a sentence's first sound, each time it is asked.
     pub fn first_sound(&self) -> Duration {
         match self.setting.provider {

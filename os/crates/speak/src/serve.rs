@@ -3,7 +3,7 @@
 use crate::{
     desk::{Desk, Outcome, Tell},
     door::{self, Read},
-    service::{Service, Setting},
+    service::{Fault, Provider, Service, Setting},
     voices::{Made, Making, News, runtime},
 };
 use pai_bus::{
@@ -13,8 +13,8 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, GateHold, GateStop, PhrasesEnd, RobotOutcome,
-    SpeakerPlay, SpeakerPlayed, VoicePhrase, Went,
+    ActProgress, ActRequest, Actor, Audio, Diagnostic, GateHold, GateStop, Level, PhrasesEnd,
+    RobotOutcome, SpeakerPlay, SpeakerPlayed, VoicePhrase, Went,
 };
 use serde_json::json;
 use std::{collections::HashMap, io, sync::Arc, sync::mpsc, time::Duration};
@@ -75,6 +75,8 @@ struct Open {
     /// Its goal, as the action server names it.
     goal: String,
     making: Making,
+    /// The first voice that couldn't say it.
+    passed: Option<(Provider, Fault)>,
     /// Something goes with its phrases, so their end is told too.
     marked: bool,
 }
@@ -91,6 +93,8 @@ pub struct Serve {
     play: Publisher,
     phrases: Publisher,
     ends: ActEnds,
+    /// The voice that couldn't say the last answer, though it was to be its first.
+    passed: Option<(Provider, Fault)>,
 }
 
 /// The messages that wait on `subscriber`.
@@ -119,7 +123,22 @@ impl Serve {
                 NAME,
             )?,
             ends: ActEnds::on(bus, NAME)?,
+            passed: None,
         })
+    }
+
+    /// How it is, for `diagnostics`: which voice was set and couldn't speak in the last answer, so that
+    /// a person whose own key is refused can be told.
+    pub fn is(&self) -> Diagnostic {
+        let Some((provider, why)) = self.passed else {
+            return Diagnostic::ok(NAME);
+        };
+        let is = Diagnostic::new(Level::Warn, NAME, "a voice can't speak; the next one does")
+            .with("voice", format!("{provider:?}").to_lowercase());
+        match why {
+            Fault::Refused(status) => is.with("refused", status),
+            why => is.with("failed", format!("{why:?}").to_lowercase()),
+        }
     }
 
     /// One look at all that came, and what follows from it.
@@ -150,7 +169,18 @@ impl Serve {
             };
             match made {
                 Made::Sound(samples) => talk.sound(nth, &samples),
-                Made::Whole => talk.sounded(nth),
+                Made::Whole => {
+                    talk.sounded(nth);
+                    self.passed = self.open.get(&ask).and_then(|open| open.passed);
+                }
+                Made::Passed(voice, why) => {
+                    eprintln!(
+                        "pai-speak: {voice:?} can't say it ({why:?}); the next voice is asked"
+                    );
+                    if let Some(open) = self.open.get_mut(&ask) {
+                        open.passed.get_or_insert((voice, why));
+                    }
+                }
                 Made::Lost(why) => {
                     eprintln!("pai-speak: {ask}: no voice could say a part of it ({why:?})");
                     talk.lost(nth);
@@ -201,6 +231,7 @@ impl Serve {
                     self.open.entry(id).or_insert(Open {
                         goal,
                         making,
+                        passed: None,
                         marked,
                     });
                 }
