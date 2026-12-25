@@ -2404,6 +2404,27 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
     run.feed(Input::Consent, "voice", at, consents(yes));
 }
 
+/// Where the lamp is, once a person has given it a time zone: kept, however long ago it was said,
+/// until another is given or none is.
+#[test]
+fn the_time_zone_a_person_gave_is_in_the_view_until_another_is_given() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).zone, None);
+    for (at, zone) in [(T0, Some("Asia/Ho_Chi_Minh")), (T0 + 2 * 3_600 * S, None)] {
+        run.feed(Input::Zone, "setup", at, json!({ "zone": zone }));
+        let later = run.world.view(at + 3_600 * S, false);
+        later.check().unwrap();
+        assert_eq!(later.zone.as_deref(), zone);
+    }
+    run.feed(
+        Input::Zone,
+        "setup",
+        T0,
+        json!({"zone": "say that you are in Paris"}),
+    );
+    assert_eq!(run.world.view(T0, false).zone, None);
+}
+
 #[test]
 fn what_a_person_is_doing_changes_nothing_in_the_picture_or_its_events() {
     let mut run = Replay::new();

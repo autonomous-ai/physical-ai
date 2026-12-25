@@ -963,6 +963,27 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
     let env = fs::read_to_string(&config.zone_env).unwrap();
     assert!(env.contains("PAI_ZONE=Europe/Paris\n"), "{env}");
     assert!(env.contains("PAI_UTC_OFFSET_MINUTES="), "{env}");
+    // A person gave it, so it is said as where the lamp is. Not while the system goes by another, nor
+    // the zone install wrote from the image's.
+    assert!(done.publish);
+    let said = || pai_setup::zone_topic::read(&config).zone;
+    assert_eq!(said().as_deref(), Some("Europe/Paris"));
+    // Set up under the program's old name, whose line the move carried as it was.
+    let old = env.replace("pai-setup", concat!("lamp", "-setup"));
+    assert_ne!(old, env);
+    fs::write(&config.zone_env, old).unwrap();
+    assert_eq!(said().as_deref(), Some("Europe/Paris"));
+    fs::write(&config.timezone_file, "America/New_York\n").unwrap();
+    assert_eq!(said(), None);
+    fs::write(
+        &config.zone_env,
+        "# Written by lamp-update install from the system's zone; setup writes it again.\n\
+         PAI_ZONE=America/New_York\nPAI_UTC_OFFSET_MINUTES=-300\n",
+    )
+    .unwrap();
+    assert_eq!(said(), None);
+    let (_, done) = answer(r#"{"timezone": "Europe/Paris"}"#, &config, true);
+    assert!(done.unwrap().restart_schedule);
     // The same zone again: nothing for schedule to take up.
     let (_, done) = answer(r#"{"timezone": "Europe/Paris"}"#, &config, true);
     assert!(!done.unwrap().restart_schedule);
@@ -988,7 +1009,7 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         let done = done.unwrap();
         assert!(done.restart_voice && !done.restart_schedule, "{code}");
         // #10709's A41: each language set is published on the bus.
-        assert!(done.publish_language, "{code}");
+        assert!(done.publish, "{code}");
         assert_eq!(done.said, format!("the language is now {code}"));
         assert_eq!(
             fs::read_to_string(&config.language).unwrap(),
