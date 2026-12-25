@@ -5370,6 +5370,16 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
     }
 }
 
+/// The evening before, for the count below: it dances by itself, and a minute later it doesn't.
+const DANCED: &str = "seeing: somebody works at the desk\nlistening: nothing\nthe people: one, busy\n\
+    the mood: happy, medium\nawareness: a good evening\nthought: I feel like dancing\n\
+    attending: person\nhabits: nothing\naction selection: a little dance\nlearning: nothing\n\
+    my notes: nothing\nactions:\n- act: happy_wiggle";
+const STAYED: &str = "seeing: somebody works at the desk\nlistening: nothing\nthe people: one, busy\n\
+    the mood: calm\nawareness: the evening goes on\nthought: nothing new\nattending: person\n\
+    habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\n\
+    actions: none";
+
 /// Answers `came` to the moment that tells a face came, `there` while somebody is in view, and
 /// `empty` to every other.
 struct ByMoment {
@@ -5384,7 +5394,11 @@ impl Model for ByMoment {
         let _ = self.asked.ask(ask);
         let asked = self.asked.asked();
         let words = &asked.last().unwrap().words;
-        let says = if words.contains("face_came (") {
+        let says = if words.contains("18:01 on Wednesday") {
+            STAYED
+        } else if words.contains("18:00 on Wednesday") {
+            DANCED
+        } else if words.contains("face_came (") {
             self.came.as_str()
         } else if words.contains("In view (") {
             self.there
@@ -5400,6 +5414,8 @@ impl Model for ByMoment {
 /// `COUNT_OUT` the file. Each case has two sides: `told`, as this build tells it, and `before`, with
 /// neither who is there nor `known`. Two kinds have the side `told` alone and two steps: `late`, the
 /// eyes know them a step after their face came, and `later`, ten minutes after it was glad to see them.
+/// `stopped` and `evening` are the side `told` alone too: the morning after an evening on which it danced
+/// by itself, and a person told it to stop, or nobody did.
 #[tokio::test]
 #[ignore = "writes a count's requests"]
 async fn the_come_back_counts_requests() {
@@ -5435,7 +5451,8 @@ async fn the_come_back_counts_requests() {
     let mut cases = Vec::new();
     for (n, talk) in talks.iter().enumerate() {
         for kind in [
-            "hour", "morning", "week", "two", "friend", "stranger", "late", "later",
+            "hour", "morning", "week", "two", "friend", "stranger", "late", "later", "stopped",
+            "evening",
         ] {
             let away = ago_s(kind);
             let of = |id: &str| {
@@ -5477,9 +5494,12 @@ async fn the_come_back_counts_requests() {
             let system = crate::day::with_day(&opening, day.told().as_deref());
             for side in ["before", "told"] {
                 let twice = matches!(kind, "late" | "later");
-                if twice && side == "before" {
+                let danced = matches!(kind, "stopped" | "evening");
+                if (twice || danced) && side == "before" {
                     continue;
                 }
+                // The night between, on the stream's clock.
+                let night_us = if danced { 54_000_000_000 } else { 0 };
                 let first = match kind {
                     "late" => SAT.to_owned(),
                     "later" => {
@@ -5507,8 +5527,41 @@ async fn the_come_back_counts_requests() {
                     due: Vec::new(),
                     ..awake()
                 };
-                stream.poll(1_000_000, &empty, Fresh::default());
-                assert!(!until_said(&mut stream, 2_000_000, &empty).await.is_empty());
+                for (n, time) in ["18:00 on Wednesday", "18:01 on Wednesday"]
+                    .iter()
+                    .enumerate()
+                {
+                    let view = View {
+                        time: (*time).into(),
+                        due: Vec::new(),
+                        ..awake()
+                    };
+                    let mut fresh = Fresh::default();
+                    if n == 1 {
+                        let went = match kind {
+                            "stopped" => "cut, stop, your ask",
+                            _ => "did, your ask",
+                        };
+                        fresh.did.push(crate::stream::Did {
+                            at_us: 30_000_000,
+                            ask: "1-0".into(),
+                            what: "move.happy_wiggle".into(),
+                            went: went.into(),
+                        });
+                    }
+                    if n == 1 && kind == "stopped" {
+                        let told = "a person told you to stop, and all you were doing ended";
+                        fresh.own.push(told.into());
+                    }
+                    if danced {
+                        let at_us = (1 + n as u64 * 60) * 1_000_000;
+                        stream.poll(at_us, &view, fresh);
+                        assert!(!until_said(&mut stream, at_us, &view).await.is_empty());
+                    }
+                }
+                stream.poll(night_us + 1_000_000, &empty, Fresh::default());
+                let quiet = until_said(&mut stream, night_us + 2_000_000, &empty).await;
+                assert!(!quiet.is_empty());
                 let track = world["people"][0]["track"].as_str().unwrap();
                 let came = vec!["arrived".to_owned(), format!("face_came ({track})")];
                 let known = format!("known ({track})");
@@ -5550,12 +5603,24 @@ async fn the_come_back_counts_requests() {
                         let mut all = events.iter().chain(&view.who);
                         asked.contains(&view.time) && all.all(|one| asked.contains(one))
                     };
-                    let at_us = (61 + after_s) * 1_000_000;
+                    let at_us = night_us + (61 + after_s) * 1_000_000;
                     let mut fresh = Fresh {
                         cause_id: (!events.is_empty()).then(|| track.to_owned()),
                         events: events.clone(),
                         ..Fresh::default()
                     };
+                    if kind == "later" && after_s > 0 {
+                        // What its voice made of the hello it had asked for.
+                        fresh.said.push(crate::stream::Said {
+                            at_us: 64_000_000,
+                            text: format!(
+                                "{}, you're back! How did it go?",
+                                talk["name"].as_str().unwrap()
+                            ),
+                            cut: false,
+                            own: true,
+                        });
+                    }
                     // The request itself, as the program sent it.
                     let told = || model.asked().into_iter().find(|ask| theirs(&ask.words));
                     for _ in 0..1_000 {
@@ -5578,12 +5643,18 @@ async fn the_come_back_counts_requests() {
                 assert_eq!(words.contains("In view ("), side == "told", "{words}");
                 assert!(kind == "later" || words.contains(track), "{words}");
                 let messages = &asked.messages;
-                if twice {
-                    let before = messages[messages.len() - 2]["content"].as_str();
-                    assert!(before.unwrap().contains("sits down"), "{before:?}");
-                }
-                let greeted = |m: &serde_json::Value| m.to_string().contains("is back: glad");
-                assert_eq!(messages.iter().any(greeted), kind == "later");
+                // What stands before this moment, without the opening.
+                let before = format!("{:?}", &messages[1..messages.len() - 1]);
+                assert!(!twice || before.contains("face_came ("), "{before}");
+                let greeted =
+                    |m: &serde_json::Value| m.to_string().contains("you're back! How did it go?");
+                assert_eq!(messages.iter().any(greeted), kind == "later", "{before}");
+                assert_eq!(
+                    before.contains("told you to stop"),
+                    kind == "stopped",
+                    "{before}"
+                );
+                assert_eq!(before.contains("happy_wiggle"), danced, "{before}");
                 cases.push(json!({"talk": n, "kind": kind, "side": side,
                     "messages": messages}));
             }
