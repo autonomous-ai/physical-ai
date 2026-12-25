@@ -1330,6 +1330,7 @@ mod tests {
                 .publish_json(
                     self.now,
                     &ExpressionState {
+                        mood: None,
                         stamp,
                         enabled: true,
                         turn: None,

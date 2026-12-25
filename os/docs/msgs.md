@@ -56,7 +56,7 @@ additive catalogues. `logging_topics()` adds the optional operational log
 stream, `action_done_topics()` the content-free direct-call receipts
 ([actions-done.md](actions-done.md)), and `output_caps_topics()` the Actions-owned output restrictions.
 `declaration_of()` recognizes the catalogues it chains without changing
-`first_topics()`; `mood_topics()` (`mood/state`) is not among them. Some
+`first_topics()`. Some
 types are in no catalogue, so `declaration_of()` does not know their topics:
 `AirState`, `SelfTest`, `SpeakerCheckRequest`, `SpeakerCheck`, `RoomSound`,
 `SuddenSound`, `Addressed`, `UpdateStatus`, `UpdateCheck` and
@@ -123,7 +123,6 @@ publishers declare them with their own `declaration()`.
 | `UpdateCheck` | `update/check` | event | none | The app's Check for update (#4153, [cloud.md](cloud.md)): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. Said once by pai-cloud for each `update.check` it takes, at most once a minute (`UpdateCheck::AGAIN_AFTER`); read by `lamp-update serve --apply on` between rounds, whose next round then starts at once with all its own rules. A check that came during a round is dropped, and `serve` too takes at most one a minute. Nothing is kept, so a lamp-update that starts later reads no old one; an older lamp-update never subscribes ([updates.md](updates.md)) |
 | `EngineInstallAsk` | `update/engine_install` | event | none | The app's install of a missing agent (#6240, [cloud.md](cloud.md), "The lamp's agents"): `{"engine": "hermes"}`. Said once by pai-cloud for each `engines.install` it takes (with the agent `not_installed` or `failed` in `update/status`), at most once a minute (`EngineInstallAsk::AGAIN_AFTER`); read by `lamp-update serve --apply on` beside `update/check`: a tap for Hermes, on and missing or failed, ends the wait between rounds and lets the next round start its install past the quiet stretch and clock windows; any other is dropped with a journal line. Nothing is kept, so a lamp-update that starts later reads no old one |
 | `AirState` | `air/state` | latest | 5 s | The air at the lamp's sensor, from pai-air ([air.md](air.md)): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm) and how the air would feel from it (`feel`) |
-| `MoodState` | `mood/state` | latest | 1 s, each good for 2.5 s | The lamp's mood, from `pai-thought` alone ([mood.md](mood.md)): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`, `warmth`, `direction`}, `strength`, `since_us`, `step`: [mood.md](mood.md)). `felt` never reaches a client: the bridge takes it out of every state it sends (#1671). `attention` and `familiar` are no longer said. A reader takes it with `MoodState::fresh_in`. `mood_topics()` lists it |
 | `OnboardingPending` | `onboarding/pending` | latest | 500 ms, each good for 1.5 s | The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finished playing (or was cut, #6353) in Unix ms, as committed in its progress file (#5812; kept through a redo, absent while unknown and from an older voice), which pai-cloud tells the app once as `onboarding.done`; and `walk_id`, when the walk began in Unix ms, with `steps_ended`, `[{step, outcome, at}]` of the four walk steps that ended, in end order (#5979; absent from an older voice), which pai-cloud tells the app step by step as `onboarding.step`; and `walk_steps` (#8871), only with the voice's `PAI_ONBOARDING_WALK_V2` on, the walk's steps after Wi-Fi in order, `try_skill` and `make_skill` among them, with which `steps_ended` holds those two too and a step left for later says `later`, and `asking`, `{step, at}`, the step Lamp asks now, which pai-cloud tells the app once as `onboarding.step` with outcome `asked` (both absent otherwise and from an older voice); for `how_you_sound`, `asking` also has `tries`, `{ok, need}`, the calls accepted and needed, with a new `at` on each accepted call (#8871 phase 2; absent for every other step and from an older voice). Said by the voice ([onboarding.md](onboarding.md)). `onboarding_topics()` lists it |
 | `SelfTest` | `robot/selftest` | latest | none | The self-test's newest run, kept until the next ([selftest.md](selftest.md)) |
 | `SpeakerCheckRequest` | `selftest/speaker/request` | event | none, lasting 10 s | pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` ([speaker-check.md](speaker-check.md)) |
@@ -209,7 +208,7 @@ at the crate root. Their new topics do not change any existing type:
 | `VoiceLevel` | `voice/level` | latest | 20 / 250 ms | How loud the voice in play is, 0 to 255, for the ring of light's face alone (contract 0.23): the person's while listened to, the lamp's own while it speaks. Only while a face shows, and never with the microphone muted. Stays on the lamp, and no skill reads it. Nothing says it yet |
 | `ExpressionBody` | `expression/body` | latest | 20 / 200 ms | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
 | `ExpressionLight` | `expression/light` | latest | 20 / 200 ms | No longer published (Brain v3: no program read it); `pai-expression` still plans it. Face and brightness multiplier preserving the lasting `Light` setting |
-| `ExpressionState` | `expression/state` | latest | 200 / 500 ms | Planned behaviors, shadow/enabled status, missing facts and warnings |
+| `ExpressionState` | `expression/state` | latest | 200 / 500 ms | Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` ([mood.md](mood.md)). `mood.felt` never reaches a client: the bridge takes it out of every state it sends (#1671) |
 | `ExpressionRestRequest` | `expression/rest_request` | event | 1,000 / 500 ms | Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode |
 | `ExpressionRestState` | `expression/rest_state` | latest | 200 / 500 ms | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
 | `ExpressionSleepClaim` | `expression/sleep_claim` | latest | 60,000 / 180,000 ms | Said and read by no program since Mood says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)); to be taken out |
@@ -434,6 +433,7 @@ discover the topic; `first_topics()` remains the original seventeen topics.
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `ScheduleDue` | `schedule/due` | latest | 1 / 3 s | Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text |
+| `ScheduleNext` | `schedule/next` | latest | 1 / 3 s | The timers and reminders still to come, the soonest first, at most 16, and how many `more`: each one's `id`, `kind` (`timer` or `reminder`), `text`, `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local` and `again`. It stays on the lamp (contract 0.189) |
 
 `ScheduleDue` is version 1 of `pai_msgs/ScheduleDue`. It carries a
 `ClockStamp`, a persistent `store_id` of exactly 32 lowercase hexadecimal
@@ -667,12 +667,12 @@ to that. A part that carries the bus off
 the lamp, the developer kit's bridge to laptops (`sdk/bridge`), never lists or
 forwards one, whether or not it is switched on, and no client publishes on
 one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic
-leaves: `mood/state`'s `felt`, which a face read can start; such a part sends
+leaves: `expression/state`'s `mood.felt`, which a face read can start; such a part sends
 each message as `leaving_the_lamp` makes it, without them (a message that is
 not a JSON object goes as `{}`). A field is named by its dotted path
 (`world/state`'s `self.mood.felt`), and a path walks into every item of a
 list it meets. A skill sees `felt` only with the
-face-expressions yes (`MoodState::for_skills`, beside `Faces::for_skills`).
+face-expressions yes (`Mood::for_skills`, beside `Faces::for_skills`).
 `humans/doing_now` has its own guard, as `robot/did` has
 (`crates/msgs/tests/doing_now_stays_home.rs`): only the crates it names (msgs,
 eyes, skills' never-read list, voice-eval's count of left-out topics and the
@@ -771,7 +771,7 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `MindMomentReply` | `mind/moment/reply` | event | none / none | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; without `said`, the voice was asked and gave no answer, and that ask's own end tells whether they were said) |
 | `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outcome of its own), `skill`, `impulse`, `args` (facts, never words), `said_us` (0.122: when a person asked for it, as `body/move`'s) |
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
-| `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `frames`, `hand_over_at_ms`), and `level`, 1 to 5, how lively a curious move (contract 0.64) or one of v1's recorded moves (0.65, as recorded without one) is, `asked_at_us` (when the ask was made) and `said_us` (0.122: when a person asked for it, compared with a stop's own) |
+| `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `frames`, `hand_over_at_ms`, and `path`, `smooth` or for a recording `straight`, 0.197), and `level`, 1 to 5, how lively a curious move (contract 0.64) or one of v1's recorded moves (0.65, as recorded without one) is, `asked_at_us` (when the ask was made) and `said_us` (0.122: when a person asked for it, compared with a stop's own) |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
 | `SkillsBriefRequest` | `skills/brief/request` | event | none / none | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. Private, as its answer is words |
 | `SkillsBriefReply` | `skills/brief/reply` | event | none / none | `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own) |

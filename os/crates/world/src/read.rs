@@ -3,18 +3,17 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, MoodSeen,
-    RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, RobotOutcome,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict,
-    CameraPermit, ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet,
-    Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow,
-    MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, SetupZone, SoundClasses, Speech,
-    StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
+    Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light,
+    LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
+    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -97,7 +96,7 @@ pub enum Input {
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
-    /// Brain v3: `mood/state`, the feeling.
+    /// Brain v3: `expression/state`, for what the lamp feels.
     Mood,
     /// Brain v3: `robot/health`.
     Health,
@@ -112,6 +111,8 @@ pub enum Input {
     DoingNow,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
+    /// `schedule/next`: the timers and reminders still to come.
+    Next,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -136,7 +137,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 57] = [
+    pub const ALL: [Input; 58] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -185,6 +186,7 @@ impl Input {
         Input::Focus,
         Input::DoingNow,
         Input::Zone,
+        Input::Next,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -236,9 +238,10 @@ impl Input {
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
             Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
-            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
+            Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
+            Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -513,10 +516,9 @@ pub fn feed(
         Input::ForgotOne => message
             .parse::<MemoryForgotOne>()
             .map(|_| world.forget(clock.now_us)),
-        Input::Mood => message.parse::<MoodSeen>().map(|v| {
-            world.mood(&v, at);
-            if let Ok(whole) = message.parse::<MoodState>() {
-                world.signals.mood(&whole, at);
+        Input::Mood => message.parse::<ExpressionState>().map(|v| {
+            if let Some(mood) = v.mood {
+                world.mood(mood, at);
             }
         }),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
@@ -536,6 +538,11 @@ pub fn feed(
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
                 world.zone(v);
+            }
+        }),
+        Input::Next => message.parse::<ScheduleNext>().map(|v| {
+            if v.check().is_ok() {
+                world.next(v, at);
             }
         }),
         Input::Consent => match message.parse::<ConsentState>() {

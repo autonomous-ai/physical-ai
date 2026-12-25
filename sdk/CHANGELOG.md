@@ -32,6 +32,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   was lost without `pai.close()` or `pai.flush()`.
 - `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.
 - The simulator speaks with the lamp's new default voice.
+- `mood/state` is gone: the lamp's `energy`, `warmth` and `breath` are in `world/state`'s `self.mood`, and
+  `pai mcp`'s mood state reads them there. The lamp no longer sleeps by itself, so nothing says `awake` or `asleep`.
 - Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
   - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
   - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.

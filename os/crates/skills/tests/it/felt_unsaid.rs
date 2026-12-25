@@ -1,8 +1,8 @@
-//! What Mood felt stays on the lamp though the skills' events leave it
+//! What the lamp feels stays on the lamp though the skills' events leave it
 //! (#1671): the developer kit's bridge serves `skills/events` to any client,
-//! so a skill that reads `mood/state`'s `felt`, in a trigger or a `[[while]]`,
+//! so a skill that reads `world/state`'s `self.mood.felt`, in a trigger or a `[[while]]`,
 //! never names a trigger there, nor says what held one back or why its watch
-//! was reset: "low chance dropped" or "(held by mood/state felt.kind was low)"
+//! was reset: "low chance dropped" or "(held by world/state self.mood.felt.kind was low)"
 //! would tell a laptop that the lamp felt low. What its runs did is the
 //! program's to hide (`crates/skills/src/main.rs`, `publish_finished`).
 use pai_msgs::SkillStage;
@@ -28,7 +28,7 @@ fn skill_of(dir: &Path, toml: &str) -> pai_skills::Skill {
     fs::write(
         folder.join("skill.toml"),
         format!(
-            "[permissions]\ntopics = [\"mood/state\", \"voice/state\"]\nlight = true\nbody = true\n{toml}"
+            "[permissions]\ntopics = [\"world/state\", \"voice/state\"]\nlight = true\nbody = true\n{toml}"
         ),
     )
     .unwrap();
@@ -36,14 +36,14 @@ fn skill_of(dir: &Path, toml: &str) -> pai_skills::Skill {
 }
 
 /// The one event a chance held back past its 2 s wait gives, for a trigger
-/// named `low` on `mood/state` that tests `test`, held by `condition`, a
-/// `[[while]]` that does not hold while Mood feels low and someone talks.
+/// named `low` on `world/state` that tests `test`, held by `condition`, a
+/// `[[while]]` that does not hold while the lamp feels low and someone talks.
 fn dropped_note(test: &str, condition: &str) -> String {
     let dir = tempfile::tempdir().unwrap();
     let skill = skill_of(
         dir.path(),
         &format!(
-            "[trigger]\nname = \"low\"\ntopic = \"mood/state\"\n{test}\nrearm = \"ends\"\nwait = \"2s\"\n\n[[while]]\n{condition}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
+            "[trigger]\nname = \"low\"\ntopic = \"world/state\"\n{test}\nrearm = \"ends\"\nwait = \"2s\"\n\n[[while]]\n{condition}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
         ),
     );
     let mut engine = Engine::new(vec![skill]);
@@ -52,10 +52,11 @@ fn dropped_note(test: &str, condition: &str) -> String {
             .observe("voice/state", 0, br#"{"state":"listening"}"#, Some(10_000))
             .is_empty()
     );
-    let felt = br#"{"energy":0.2,"warmth":0.6,"felt":{"kind":"low","until_us":9}}"#;
+    let felt =
+        br#"{"self":{"mood":{"energy":0.2,"warmth":0.6,"felt":{"kind":"low","until_us":9}}}}"#;
     let mut notes = Vec::new();
     for at in 1..=4 {
-        for run in engine.observe("mood/state", at * S, felt, Some(2_500)) {
+        for run in engine.observe("world/state", at * S, felt, Some(2_500)) {
             for event in run.events {
                 assert_eq!(event.stage, SkillStage::Answered, "{}", event.why);
                 notes.push(event.why);
@@ -70,13 +71,13 @@ const TALKING: &str = "topic = \"voice/state\"\nfield = \"state\"\nequals = \"re
 
 #[test]
 fn a_trigger_on_what_mood_felt_is_never_named_in_its_events() {
-    let note = dropped_note("field = \"felt.kind\"\nequals = \"low\"", TALKING);
+    let note = dropped_note("field = \"self.mood.felt.kind\"\nequals = \"low\"", TALKING);
     assert!(note.starts_with("trigger chance dropped:"), "{note}");
     assert!(note.ends_with(" (held by a condition)"), "{note}");
     assert!(!note.contains("low"), "what the lamp felt leaked: {note}");
     // The same trigger on a field that leaves the lamp keeps its name, and
     // says what held it.
-    let note = dropped_note("field = \"energy\"\nbelow = 0.3", TALKING);
+    let note = dropped_note("field = \"self.mood.energy\"\nbelow = 0.3", TALKING);
     assert!(note.starts_with("low chance dropped:"), "{note}");
     assert!(
         note.ends_with(" (held by voice/state state was listening)"),
@@ -86,8 +87,8 @@ fn a_trigger_on_what_mood_felt_is_never_named_in_its_events() {
 
 #[test]
 fn a_skill_whose_while_reads_what_mood_felt_hides_its_names_too() {
-    let condition = "topic = \"mood/state\"\nfield = \"felt.kind\"\nequals = \"glad\"";
-    let note = dropped_note("field = \"energy\"\nbelow = 0.3", condition);
+    let condition = "topic = \"world/state\"\nfield = \"self.mood.felt.kind\"\nequals = \"glad\"";
+    let note = dropped_note("field = \"self.mood.energy\"\nbelow = 0.3", condition);
     assert!(note.starts_with("trigger chance dropped:"), "{note}");
     assert!(note.ends_with(" (held by a condition)"), "{note}");
     assert!(
@@ -98,7 +99,7 @@ fn a_skill_whose_while_reads_what_mood_felt_hides_its_names_too() {
     let skill = skill_of(
         dir.path(),
         &format!(
-            "[trigger]\nname = \"low\"\ntopic = \"mood/state\"\nfield = \"energy\"\nbelow = 0.3\n\n[[while]]\n{condition}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
+            "[trigger]\nname = \"low\"\ntopic = \"world/state\"\nfield = \"self.mood.energy\"\nbelow = 0.3\n\n[[while]]\n{condition}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
         ),
     );
     assert!(!skill.triggers[0].reads_what_stays_on_the_lamp());
@@ -115,10 +116,8 @@ fn a_sooner_on_what_mood_felt_hides_the_skill_too() {
             "[trigger]\nname = \"rested\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\nfor = \"10m\"\nrearm = \"ends\"\n{sooner}\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
         )
     };
-    let felt =
-        "sooner = { topic = \"mood/state\", field = \"felt.until_us\", above = 0, for = \"5m\" }";
-    let energy =
-        "sooner = { topic = \"mood/state\", field = \"energy\", above = 0.8, for = \"5m\" }";
+    let felt = "sooner = { topic = \"world/state\", field = \"self.mood.felt.until_us\", above = 0, for = \"5m\" }";
+    let energy = "sooner = { topic = \"world/state\", field = \"self.mood.energy\", above = 0.8, for = \"5m\" }";
     let skill = skill_of(&dir.path().join("a"), &trigger(felt));
     assert!(skill.triggers[0].reads_what_stays_on_the_lamp());
     assert!(skill.reads_what_stays_on_the_lamp());
@@ -126,13 +125,13 @@ fn a_sooner_on_what_mood_felt_hides_the_skill_too() {
     assert!(!skill.reads_what_stays_on_the_lamp());
     let condition = |field: &str| {
         format!(
-            "[trigger]\nname = \"low\"\ntopic = \"mood/state\"\nfield = \"energy\"\nbelow = 0.3\n\n[[while]]\ntopic = \"voice/state\"\nfield = \"quiet_s\"\nabove = 60\nsooner = {{ topic = \"mood/state\", field = \"{field}\", above = 0, above_to = 30 }}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
+            "[trigger]\nname = \"low\"\ntopic = \"world/state\"\nfield = \"self.mood.energy\"\nbelow = 0.3\n\n[[while]]\ntopic = \"voice/state\"\nfield = \"quiet_s\"\nabove = 60\nsooner = {{ topic = \"world/state\", field = \"{field}\", above = 0, above_to = 30 }}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
         )
     };
-    let skill = skill_of(&dir.path().join("c"), &condition("felt.until_us"));
+    let skill = skill_of(&dir.path().join("c"), &condition("self.mood.felt.until_us"));
     assert!(!skill.triggers[0].reads_what_stays_on_the_lamp());
     assert!(skill.reads_what_stays_on_the_lamp());
-    let skill = skill_of(&dir.path().join("d"), &condition("warmth"));
+    let skill = skill_of(&dir.path().join("d"), &condition("self.mood.warmth"));
     assert!(!skill.reads_what_stays_on_the_lamp());
 }
 
@@ -143,7 +142,7 @@ fn a_daily_watch_on_what_mood_felt_says_no_why_when_reset() {
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let skill = skill_of(
         dir.path(),
-        "[[trigger]]\nname = \"low\"\ntopic = \"mood/state\"\nfield = \"felt.kind\"\nequals = \"low\"\nfor = \"15m\"\nrearm = \"ends\"\nonce_per_day = true\nduring = { from = \"23:00\", to = \"06:00\" }\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\non = \"low\"\nlight = { dim = 1 }\n",
+        "[[trigger]]\nname = \"low\"\ntopic = \"world/state\"\nfield = \"self.mood.felt.kind\"\nequals = \"low\"\nfor = \"15m\"\nrearm = \"ends\"\nonce_per_day = true\nduring = { from = \"23:00\", to = \"06:00\" }\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\non = \"low\"\nlight = { dim = 1 }\n",
     );
     let mut engine =
         Engine::new(vec![skill]).with_daily_journal(crate::journal(dir.path().join("daily.json")));
@@ -151,9 +150,10 @@ fn a_daily_watch_on_what_mood_felt_says_no_why_when_reset() {
     let mut seen = |engine: &mut Engine, second: u64, kind: &str| {
         let now = second * S;
         engine.clock(0, now, MIDNIGHT + (23 * 60 + 10 + second / 60) * 60_000);
-        let felt =
-            format!(r#"{{"energy":0.2,"warmth":0.6,"felt":{{"kind":"{kind}","until_us":9}}}}"#);
-        for run in engine.observe("mood/state", now, felt.as_bytes(), Some(2_500)) {
+        let felt = format!(
+            r#"{{"self":{{"mood":{{"energy":0.2,"warmth":0.6,"felt":{{"kind":"{kind}","until_us":9}}}}}}}}"#
+        );
+        for run in engine.observe("world/state", now, felt.as_bytes(), Some(2_500)) {
             lines.extend(run.events.into_iter().map(|event| event.why));
         }
     };

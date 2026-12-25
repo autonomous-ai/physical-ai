@@ -1828,6 +1828,7 @@ fn a_move_may_be_sent_whole() {
             step_ms: 40,
             frames: vec![[0; 5]; frames],
             hand_over_at_ms: None,
+            path: Default::default(),
         };
         let ask = BodyMoveRequest {
             drawn: Some(drawn),

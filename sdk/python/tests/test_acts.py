@@ -229,6 +229,14 @@ def test_an_act_asks_line_by_line_and_a_light_goes_beside_a_move(tmp_path):
         assert script.run.wait(10) == 0
 
 
+def test_a_recording_goes_straight_and_a_drawn_move_smoothly():
+    for name, path in [("nod", "straight"), ("dance_529", None)]:
+        with Script(LAMP, act=name) as script:
+            while "drawn" not in (ask := script.hear()):
+                pass
+            assert ask["drawn"].get("path") == path
+
+
 def test_a_move_cut_ends_the_act_there():
     with Script(LAMP, act="dance_529") as script:
         while "drawn" not in (ask := script.hear()):

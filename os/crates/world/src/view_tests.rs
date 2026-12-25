@@ -2014,9 +2014,12 @@ fn at_most_four_people_are_held() {
 fn the_lamps_mood_and_health_show_while_fresh() {
     let mut run = Replay::new();
     let mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
-        "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
-        "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
-    run.feed(Input::Mood, "thought", T0, mood);
+        "enabled": true, "turn": null, "request": null, "behaviours": [], "missing": [],
+        "warnings": [], "body": false, "light": false,
+        "mood": { "energy": 0.5, "warmth": 0.6,
+                  "breath": { "phase": 0.25, "pace": 1.0, "at_us": T0 },
+                  "felt": { "kind": "happy", "until_us": T0 + S + 1 } } });
+    run.feed(Input::Mood, "expression", T0, mood);
     run.feed(
         Input::Health,
         "health",
@@ -2027,9 +2030,12 @@ fn the_lamps_mood_and_health_show_while_fresh() {
                 "missing": [] }),
     );
     let me = run.world.view(T0 + S, false).lamp.clone().unwrap();
-    let felt = me.mood.unwrap();
-    assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
-    assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
+    let mood = me.mood.unwrap();
+    assert_eq!((mood.energy, mood.warmth), (0.5, 0.6));
+    assert_eq!((mood.breath.phase, mood.breath.at_us), (0.25, T0));
+    assert_eq!(mood.felt.unwrap().kind, pai_msgs::FeltKind::Happy);
+    let over = run.world.view(T0 + S + 1, false).lamp.clone().unwrap();
+    assert_eq!(over.mood.unwrap().felt, None, "it no longer holds");
     assert_eq!(
         me.health.as_deref(),
         Some("warn:body"),
@@ -3965,4 +3971,35 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     run.world.voice_gone(T0 + 11 * S);
     let after = kinds(&mut run, T0 + 11 * S);
     assert_eq!(after[5..], [Outcome]);
+}
+
+/// `self.timers` (contract 0.189): as `pai-schedule` said them last, none set told as none, and
+/// nothing once it has been silent for longer than its word lasts.
+#[test]
+fn the_timers_still_to_come_are_in_the_view_while_the_schedule_says_them() {
+    let mut run = Replay::new();
+    let timers = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().timers;
+    assert_eq!(timers(&mut run, T0), None);
+    let none = json!({"items": [], "more": 0});
+    run.feed(Input::Next, "schedule", T0, none);
+    assert_eq!(timers(&mut run, T0 + S).unwrap().items, []);
+    let tea = |id: u64| {
+        json!({"items": [{"id": id, "kind": "timer", "text": "tea", "person": "p-0123456789abcdef",
+            "set_unix_ms": 1, "due_unix_ms": 240_000, "due_local": "2026-12-25T10:04"}], "more": 0})
+    };
+    run.feed(Input::Next, "schedule", T0 + 2 * S, tea(12));
+    // One without its number is not taken.
+    run.feed(Input::Next, "schedule", T0 + 2 * S, tea(0));
+    let view = run.world.view(T0 + 3 * S, false);
+    view.check().unwrap();
+    assert_eq!(
+        view.lamp.as_ref().unwrap().timers.as_ref().unwrap().items[0].id,
+        12
+    );
+    // They are people's words: no skill is given them.
+    let whole = serde_json::to_vec(&view).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &whole);
+    let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
+    assert_eq!(left["self"].get("timers"), None);
+    assert_eq!(timers(&mut run, T0 + 6 * S), None);
 }
