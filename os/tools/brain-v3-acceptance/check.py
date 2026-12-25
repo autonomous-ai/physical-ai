@@ -2166,7 +2166,7 @@ def setting_now(messages, name, before_us):
     """What the keeper of the setting `name` said last before `before_us`, by receipt: its state is on the host's clock."""
     topic, of = {"watching_desk": ("consent/state", lambda p: (p.get("seen_activity") or {}).get("allowed")),
                  "usage_reports": ("reports/state", lambda p: p.get("share")),
-                 "volume": ("speaker/volume", lambda p: p.get("volume"))}[name]
+                 "volume": ("speaker/volume", lambda p: p.get("volume")), "muted": ("speaker/volume", lambda p: p.get("muted"))}[name]
     said = [m for m in on(messages, topic) if m.recv_us <= before_us]
     return of(said[-1].payload) if said else None
 
@@ -4702,17 +4702,17 @@ def scene_made_settings(messages, report, args, requests):
             one_case(report, f"setting-{number}", [f"{name} {value}: the line was never heard"], "")
             continue
         until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
-        kept = name not in ("language", "voice")
-        was = setting_now(messages, name, line.recv_us) if kept else None
-        now = setting_now(messages, name, min(until, line.recv_us + SETTING_KEPT_US * args.speed)) if kept else None
+        kept, state = name not in ("language", "voice"), "muted" if value in ("mute", "unmute") else name
+        was = setting_now(messages, state, line.recv_us) if kept else None
+        now = setting_now(messages, state, min(until, line.recv_us + SETTING_KEPT_US * args.speed)) if kept else None
         # In words: what the keeper must say then, what the act's end is, and what the lamp says of it.
         if name == "usage_reports" and value == "on":
             right, end, tells = now == was, [], "only you can do that"
         elif not kept:
             right, end, tells = True, ["failed"], "i couldn't change that"
         else:
-            want = {"on": True, "off": False, "louder": min(100, (was or 0) + 20), "quieter": None}.get(value, value)
-            right = was is not None and (now < was if value == "quieter" else now == (int(want) if name == "volume" else want))
+            want = {"on": True, "off": False, "mute": True, "unmute": False, "louder": min(100, (was or 0) + 20), "quieter": None}.get(value, value)
+            right = was is not None and (now < was if value == "quieter" else now == (int(want) if state == "volume" else want))
             end, tells = ["did"], "it was so already" if now == was else "that's done"
         if not right:
             wrong.append(f"it went from {was} to {now}")
