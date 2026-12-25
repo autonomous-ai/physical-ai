@@ -371,6 +371,8 @@ struct Turn {
     act: ActHeld,
     /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
     source: Option<String>,
+    /// The speech it is marked in ([`speech_of`]).
+    speech: Option<String>,
     rank: u8,
     /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
     /// the turn to their call ([`reflex`]).
@@ -835,8 +837,8 @@ impl Turns {
             return self.wait_or_pass(request);
         }
         if let Some(turn) = self.held.get(&device) {
-            // A move marked in the lamp's words never follows another: played
-            // after it, it would land on other words.
+            // A move marked in the lamp's words never waits behind another: played
+            // after it, it would land on other words. It takes its place ([`Self::next_mark`]).
             let same_plan = device == Device::Head
                 && request.phrase().is_none()
                 && request.cause.is_some()
@@ -848,7 +850,8 @@ impl Turns {
             // A computer's newer move is what its program wants now: it takes the last one's place.
             // A paired one's takes any other's too: another computer's, a skill's, the lamp's own. Not
             // what a person asked for, nor a higher rank's.
-            let next_step = same_plan && request.from == ActFrom::Skill
+            let next_step = self.next_mark(request, turn, device)
+                || same_plan && request.from == ActFrom::Skill
                 || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
                 || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
             if same_plan && !next_step {
@@ -863,14 +866,16 @@ impl Turns {
             if !instead && (!goes_before(request, turn, device) || self.answered_by(request, turn))
             {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
-                // waits it out, where it was lost, and a second look too: a call asks for two. One marked move
-                // only, as a second would land on other words.
-                if request.phrase().is_some()
+                // waits it out, where it was lost, and a second look too: a call asks for two. The answer's
+                // next mark takes its place there too.
+                if let Some(speech) = speech_of(request)
                     && turn.rank == rank(ActFrom::Attention)
-                    && (self.following.iter()).all(|waits| waits.phrase().is_none())
                 {
-                    self.following.push_back(request.clone());
-                    return Taken::Follows;
+                    self.pass_older_mark(speech);
+                    if (self.following.iter()).all(|waits| waits.phrase().is_none()) {
+                        self.following.push_back(request.clone());
+                        return Taken::Follows;
+                    }
                 }
                 return self.wait_or_pass(request);
             }
@@ -895,6 +900,7 @@ impl Turns {
             device,
             Turn {
                 source: request.source().map(str::to_owned),
+                speech: speech_of(request).map(str::to_owned),
                 act: act_of(request, now_us),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
@@ -975,6 +981,7 @@ impl Turns {
             .entry(Device::Head)
             .or_insert_with(|| Turn {
                 source: act.source().map(str::to_owned),
+                speech: speech_of(act).map(str::to_owned),
                 act: act_of(act, now_us),
                 rank: rank_of(act),
                 asked: by_a_person(act),
@@ -1274,6 +1281,26 @@ impl Turns {
         let following = std::mem::take(&mut self.following);
         self.passed_over
             .extend(following.into_iter().map(|request| (request, why)));
+    }
+
+    /// Whether `request` is the next mark of the speech whose mark has the `device`: the words have
+    /// moved on, and the lamp with them. An act asked for with the tool has no mark, so none takes its
+    /// place, nor goes before one that waits.
+    fn next_mark(&self, request: &ActRequest, turn: &Turn, device: Device) -> bool {
+        let asked =
+            |act: &ActRequest| act.phrase().is_none() && device_of(act.action.kind) == Some(device);
+        let speech = speech_of(request);
+        speech.is_some()
+            && speech == turn.speech.as_deref()
+            && !self.asked.iter().chain(&self.following).any(asked)
+    }
+
+    /// The mark of `speech` that still waits out a look, now that the voice is at a newer one.
+    fn pass_older_mark(&mut self, speech: &str) {
+        let (older, kept): (Vec<_>, Vec<_>) =
+            (self.following.drain(..)).partition(|waiting| speech_of(waiting) == Some(speech));
+        self.following = kept.into();
+        (self.passed_over).extend(older.into_iter().map(|request| (request, "withdrawn")));
     }
 
     /// Whether a move a person asks for takes the place of the one they asked for before, which has
@@ -1609,6 +1636,7 @@ impl Turns {
                     Device::Head,
                     Turn {
                         source: request.source().map(str::to_owned),
+                        speech: speech_of(&request).map(str::to_owned),
                         act: act_of(&request, now_us),
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
@@ -1979,6 +2007,11 @@ fn called(request: &ActRequest) -> bool {
         && request.action.args.get("why").and_then(Value::as_str) == Some("called")
 }
 
+/// The speech a request is marked in: the line it answers, or the lamp's own say.
+fn speech_of(request: &ActRequest) -> Option<&str> {
+    request.phrase().map(|phrase| phrase.of.as_str())
+}
+
 /// Whether a request waits for nobody: turning to a call, or a person's own
 /// app or computer.
 fn reflex(request: &ActRequest) -> bool {
@@ -2245,6 +2278,7 @@ mod tests {
             frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
             hand_over_at_ms: Some(40),
             path: Default::default(),
+            as_it_is: true,
         };
         wave.drawn = Some(Drawn::Move(drawn.clone()));
         assert_eq!(wave.check(), Ok(()));
@@ -4466,38 +4500,58 @@ mod tests {
     }
 
     /// A move marked in the lamp's words takes its turn as its phrase begins:
-    /// over the brain's own move, and never queued behind the phrase before,
-    /// since after it the words have moved on.
+    /// over the brain's own move, and in the place of the phrase before, as the
+    /// words have moved on. What a person asked for with the tool is never cut
+    /// by a mark, and one that waits goes before the next mark.
     #[test]
-    fn a_marked_move_is_never_queued_behind_the_phrase_before() {
+    fn a_marked_move_takes_the_place_of_the_phrase_before() {
         let no = &unjudged;
         let mut turns = Turns::new();
-        let marked = |id: &str, mark: &str| {
+        let of = |id: &str, speech: &str| {
             let mut request = req(id, "l-7", "talk", "body", "nod");
             request.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
-                of: "l-7".into(),
-                mark: mark.into(),
+                of: speech.into(),
+                mark: id.into(),
             }));
             request
         };
+        let marked = |id: &str| of(id, "l-7");
         let brain = req("s1-0", "s1", "thought", "body", "glance");
         assert!(matches!(
             turns.request(&brain, &open(), no, 0),
             Taken::Given(_)
         ));
         assert!(matches!(
-            turns.request(&marked("a1", "m1"), &open(), no, 10),
+            turns.request(&marked("a1"), &open(), no, 10),
             Taken::Given(Ask::Move { .. })
         ));
-        assert_eq!(
-            turns.request(&marked("a2", "m2"), &open(), no, 20),
-            Taken::Passed("busy")
-        );
+        let next = turns.request(&marked("a2"), &open(), no, 20);
+        let Taken::Given(Ask::Move { instead, .. }) = &next else {
+            panic!("{next:?}");
+        };
+        assert_eq!(*instead, Some(Some("a1".into())));
+        // The end of the one before says nothing of this one's turn.
+        turns.outcome("a1", &Went::Cut, &open(), 30);
+        assert!(turns.has_head("a2"));
+        // Another speech's mark is no next one.
+        let other = turns.request(&of("b1", "say-9"), &open(), no, 40);
+        assert_eq!(other, Taken::Passed("busy"));
+        // Asked for with the tool: it waits for the mark's move, and the next mark doesn't go before it.
+        let shy = req("d1", "l-7", "talk", "body", "shy");
+        assert_eq!(turns.request(&shy, &open(), no, 50), Taken::Follows);
+        let third = turns.request(&marked("a3"), &open(), no, 60);
+        assert_eq!(third, Taken::Passed("busy"));
+        let next = turns.outcome("a2", &Went::Did, &open(), 70);
+        assert!(next.is_some_and(|next| next.id() == "d1"));
+        // Nor is it cut by one.
+        let fourth = turns.request(&marked("a4"), &open(), no, 80);
+        assert_eq!(fourth, Taken::Passed("busy"));
+        assert!(turns.has_head("d1"));
         assert_eq!(turns.waiting(), 0);
     }
 
     /// A move marked on the lamp's first words waits out its turn to who spoke, 2 s at most, and then plays: a laugh at
-    /// a joke, a shy look at a kind word. A second one is `busy`, and a stop drops it.
+    /// a joke, a shy look at a kind word. The next one takes its place there, and a stop drops it.
     #[test]
     fn the_first_marked_move_waits_out_the_turn_to_who_spoke() {
         let no = &unjudged;
@@ -4533,11 +4587,6 @@ mod tests {
         }
         let nod = marked("m1", "nod");
         assert_eq!(turns.request(&nod, &open(), no, 10), Taken::Follows);
-        let second = marked("m2", "nod");
-        assert_eq!(
-            turns.request(&second, &open(), no, 20),
-            Taken::Passed("busy")
-        );
         let look = turns.outcome("t1-0", &Went::Did, &open(), 700_000);
         assert!(look.is_some_and(|look| look.id() == "t2-0"));
         let next = turns.outcome("t2-0", &Went::Did, &open(), 730_000);
@@ -4547,13 +4596,16 @@ mod tests {
         );
         // The turn is done.
         let mut turns = turned();
-        let second = marked("m2", "nod");
-        assert_eq!(
-            turns.request(&second, &open(), no, 20),
-            Taken::Passed("busy")
-        );
         let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
         assert!(next.as_ref().is_some_and(laughs), "{next:?}");
+        // The words are at the next mark before the turn is done.
+        let mut turns = turned();
+        let second = marked("m2", "nod");
+        assert_eq!(turns.request(&second, &open(), no, 20), Taken::Follows);
+        let told = turns.passed_over();
+        assert!(matches!(&told[..], [(laugh, "withdrawn")] if laugh.id == "m1"));
+        let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
+        assert!(next.is_some_and(|next| next.id() == "m2"));
         // Or its 2 s are over with no word of how it went.
         let mut turns = turned();
         assert!(turns.poll(&open(), no, 1_999_999).is_empty());

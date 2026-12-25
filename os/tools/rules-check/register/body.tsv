@@ -12,6 +12,7 @@ body/moves.rs MOST_SENT_BYTES	plumbing	How much memory sent moves may take betwe
 body/moves.rs PLAYED_FASTEST	plumbing	The servos' own goal speed, to know how long positions last as they are played; the body slows them to it, and nothing is refused for its speed.
 body/moves.rs POSITIONS_LONGEST_US	safety	The longest one sent move holds the body: inside the 30 s an ask may hold it, and room for the longest recording, 16 s.
 body/moves.rs POSITIONS_STEP_MS	plumbing	The body's own tick: a finer step would change nothing.
+body/moves.rs kept::KEPT	plumbing	the table of the moves sent whole and how each is to be played: a lookup, not a limit
 body/placed.rs KEPT	signal	how far back joint readings are kept, to find the pose a picture was taken in
 body/placed.rs PITCH	plumbing	the head pitch joint's place in a pose; not a limit
 body/placed.rs YAW	plumbing	the base yaw joint's place in a pose; not a limit

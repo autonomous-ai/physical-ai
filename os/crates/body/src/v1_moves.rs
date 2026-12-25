@@ -88,6 +88,18 @@ pub fn is_asked_idle(clip: &Clip) -> bool {
             .any(|made| std::ptr::eq(made, clip))
 }
 
+/// Whether `clip` is one of the recordings the body came with, at any size or pace it plays them: by
+/// its name, as each size and pace is a clip of its own, and never a move that was sent, whatever that
+/// one is called.
+pub fn is_recording(clip: &Clip) -> bool {
+    let v1s = NAMES.iter().map(|(v1, _)| *v1);
+    let own = crate::clips::ALL.iter().chain(&crate::clips::V1_ONLY);
+    !crate::moves::is_move(clip)
+        && v1s
+            .chain(own.map(|own| own.name))
+            .any(|name| name == clip.name)
+}
+
 /// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so
 /// its `robot/outcome` names the move as it was asked (`move.fear`, not the
 /// clip's `move.scared`). None for any other name. Each made once and kept.
@@ -197,7 +209,7 @@ mod tests {
         let mut sent = crate::moves::Sent::within(250);
         let mut strict = 0;
         for (name, _) in NAMES {
-            let clip = sent.keep_positions(as_sent(name), straight).unwrap();
+            let clip = sent.keep_positions(as_sent(name), straight, false).unwrap();
             assert_eq!(clip.path(), straight, "{name}");
             assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
             strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
@@ -206,14 +218,14 @@ mod tests {
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;
-        let why = sent.keep_positions(far, straight).unwrap_err();
+        let why = sent.keep_positions(far, straight, false).unwrap_err();
         assert!(why.contains("farther than 360"), "{why}");
         let mut long = as_sent("nod");
         long.frames = (0..=600)
             .map(|at| [0, 0, 0, if at % 2 == 1 { 300 } else { 0 }, 0])
             .collect();
         long.step_ms = 20;
-        let why = sent.keep_positions(long, straight).unwrap_err();
+        let why = sent.keep_positions(long, straight, false).unwrap_err();
         assert!(why.contains("would last 180000 ms"), "{why}");
     }
 

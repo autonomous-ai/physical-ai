@@ -824,6 +824,29 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
 }
 
+/// He asks for a nod as the lamp turns to him: it waits for the look, is told `follows`, and nothing
+/// more as it begins (tests-9674 and Quiet 2 on #12831, 25 Dec 2026). It was told as two things done.
+#[test]
+fn an_act_that_waited_for_a_look_is_told_once_too() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    for turn in ["waits", "follows"] {
+        let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk", "kind": "act", "turn": turn, "at_us": T0});
+        run.feed(Input::Turns, "act", T0, turn);
+    }
+    for (ask, cause, what) in [
+        ("act-7-0", "d-1-0", "move.drawn"),
+        ("d-1-0", "l-1", "act.nod"),
+    ] {
+        let outcome = told("body", ask, Some(cause), what, "did", T0 + S);
+        run.feed(Input::Outcome, "body", T0 + S, outcome);
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let last = run.world.view(T0 + S, false).lamp.unwrap().last;
+    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.nod"]);
+}
+
 /// A busy lamp reads both in one look, one topic after the other: an act's turn first, so that a
 /// piece which failed at once is still known for one.
 #[test]

@@ -434,7 +434,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "4089d279e9ddbfee06a9efc17ec712f6b8ebe41616b81c8e7664f456aaf0d9c4",
+            "06121dad8bd405b37f0676604ca071c60d4a7bf6bfc0fc7e7cd4b4d9280d881c",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

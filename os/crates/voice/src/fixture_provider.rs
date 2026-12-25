@@ -1193,7 +1193,6 @@ mod timed_tests {
                     text: String::new(),
                     quoted: false,
                     news: false,
-                    typed: None,
                 },
             )
             .unwrap();
@@ -1235,7 +1234,6 @@ mod timed_tests {
                         text: String::new(),
                         quoted: false,
                         news: false,
-                        typed: None,
                     },
                 )
                 .is_err()

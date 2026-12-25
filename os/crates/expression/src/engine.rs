@@ -331,6 +331,9 @@ pub struct Engine {
     pause_since: Option<u64>,
     /// When the newest short sudden sound was heard, as Expression received it.
     sudden_since: Option<u64>,
+    /// The glance a sudden sound asks for in this tick, for the service to ask of `pai-act`:
+    /// when the sound was heard.
+    glance: Option<u64>,
     clips: Vec<ClipState>,
     playout: VecDeque<VoicePlayout>,
     recent_playout: Option<RecentLevel>,
@@ -412,6 +415,17 @@ impl Engine {
         self.world.as_ref().map(|(at, view)| (*at, view))
     }
 
+    /// The glance the last tick asks for, once: when its sound was heard, and its move.
+    pub fn take_glance(&mut self) -> Option<(u64, &crate::Behaviour)> {
+        let heard = self.glance.take()?;
+        let sudden = |clip: &&crate::Behaviour| clip.trigger == Trigger::Sudden;
+        self.catalogue
+            .behaviours
+            .iter()
+            .find(sudden)
+            .map(|clip| (heard, clip))
+    }
+
     pub fn new(
         catalogue: Catalogue,
         enabled: bool,
@@ -453,6 +467,7 @@ impl Engine {
             has_speech: false,
             pause_since: None,
             sudden_since: None,
+            glance: None,
             clips,
             playout: VecDeque::new(),
             recent_playout: None,
@@ -1872,8 +1887,13 @@ impl Engine {
                         glance_once(runtime, seen, self.sudden_since, clip, now_us)
                     {
                         runtime.sudden_seen = Some(heard);
+                        // A move with a begin and an end is `pai-act`'s to give its turn: it is
+                        // asked (`startle::ask`), never drawn into the offsets.
+                        if runtime.started.take().is_some() {
+                            self.glance = Some(heard);
+                        }
                     }
-                    runtime.started.and_then(|at| now_us.checked_sub(at))
+                    None
                 }
                 _ => {
                     self.clips[index].started = None;

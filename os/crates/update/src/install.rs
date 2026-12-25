@@ -438,9 +438,8 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // product's install until it has been tried on a lamp.
     (
         "look-for-things",
-        "an installable skill, not yet tried on a lamp (#1685): its turns need a lamp-body with \
-         `toward` and the lamp's `--gaze`, and its function would put a product session past its \
-         32 without `LAMP_USE_SKILL=on`",
+        "an installable skill, not yet tried on a lamp (#1685): the agent does it by its page, with \
+         the camera, which waits for its owner's yes",
     ),
     (
         "meal-check",
