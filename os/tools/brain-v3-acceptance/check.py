@@ -913,13 +913,20 @@ def aims_the_focus(messages, report, speed=1.0):
             unknown.append(look)
         else:
             unaimed.append(look)
+    # The machine itself stood still in that wait for as long as an aim may take: that says nothing of pai-attention.
+    held = {id(look): stood_still_us(messages, look, by_time) for look in unaimed}
+    stalled, unaimed = [m for m in unaimed if held[id(m)] >= AIM_WITHIN_US], [m for m in unaimed if held[id(m)] < AIM_WITHIN_US]
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
     report.check(not unaimed, "aim-each-look",
-                 f"each of {len(looks) - len(unknown)} looks had pai-attention's aim within {bound}{lost}"
+                 f"each of {len(looks) - len(unknown) - len(stalled)} looks had pai-attention's aim within {bound}{lost}"
                  if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})"
                  + whose_delay(messages, unaimed, aims))
+    if stalled:
+        longest = max(held[id(m)] for m in stalled) / 1000
+        report.say("WARN", "aim-each-look", f"{len(stalled)} looks with no aim within {bound}, where the machine stood still for up to {longest:.0f} ms, by"
+                   f" the body's own clock: not judged ({ns(stalled)})")
     if unknown:
         report.say("WARN", "aim-each-look",
                    f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
@@ -1906,6 +1913,16 @@ def first_did(messages, who, after_us, until_us=float("inf")):
 # at the arrival: the breath and the drift move the pitch (`alive.md`), so a breathing lamp that never turns doesn't pass.
 TURN_BEGUN_COUNTS = 5
 COUNTS_A_RADIAN = 4096 / (2 * math.pi)
+
+
+def stood_still_us(messages, look, aims):
+    """The longest silence of the body between this look and the next aim. The body's program says its joints every 80 ms, stamped by the
+    computer's clock, whatever the scene's clock does."""
+    until = min((a.n for a in aims if a.n > look.n), default=float("inf"))
+    joints = [m for m in topic_times(messages, "body/joint_states").found if m.clock is None and isinstance(m.at_us, int)]
+    first = max(bisect.bisect_left([m.n for m in joints], look.n) - 1, 0)
+    span = joints[first:next((i + 1 for i in range(first, len(joints)) if joints[i].n > until), len(joints))]
+    return max((b.at_us - a.at_us for a, b in zip(span, span[1:]) if b.boot == a.boot), default=0)
 
 
 def whose_delay(messages, looks, aims):
@@ -4849,7 +4866,8 @@ def scene_made_gate(messages, report, args, requests):
         return
     for number, (case, press) in enumerate(zip(wanted, presses), 1):
         wrong, until = [], press.at_us + UNANSWERED_FOR_US
-        before = [m for m in states if m.at_us <= press.at_us]
+        # What the voice says in the press's own step of the scene's clock is already its answer to the press.
+        before = [m for m in states if m.at_us < press.at_us]
         if not before or before[-1].payload.get("state") != "speaking":
             wrong.append("the lamp wasn't speaking, so nothing is shown")
         asked = [m for m in on(messages, STOPS) if press.at_us <= m.at_us < until]
