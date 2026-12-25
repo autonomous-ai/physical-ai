@@ -3716,28 +3716,6 @@ fn the_product_voice_unit_fuses_the_turns_own_search() {
     }
 }
 
-/// A role a seen person gives the lamp lasts with them until they end it
-/// (`PAI_MEMORY_ROLE`, #5545): a short name kept per known face, read once
-/// with their session's open, and never told as whose on a turn not placed
-/// as theirs. The memory owner's call, 9 Nov. It acts only with Days memory
-/// on the second route, both set beside it.
-#[test]
-fn the_product_keeps_a_role_a_seen_person_gives() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_ROLE=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_VOICE_ROUTE=second",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
 /// "I'm unplugging you" folds the arm first in the product (#5747, #1674):
 /// Body, Expression, Skills and Voice each read `PAI_UNPLUG`, and the fold's
 /// readiness needs all four, so every one of their units sets it.

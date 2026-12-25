@@ -408,8 +408,6 @@ Environment=PAI_MEMORY_DONE_YES_AGAIN=on
 Environment=PAI_TOLD_DATES=on
 # PAI_NEXT_WEEKDAY_NEXT_WEEK: its why and rules are its row in docs/switches.md (#9674).
 Environment=PAI_NEXT_WEEKDAY_NEXT_WEEK=on
-# A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build pai-memory.
-Environment=PAI_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on pai-voice, as the corpus ON arms ran them
 # (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
 # 9 via env) decides whether they stay on.

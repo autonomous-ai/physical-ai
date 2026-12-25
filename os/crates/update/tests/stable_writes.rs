@@ -365,7 +365,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // out too.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "05d3d7244c866631959d65e645a0bd588030002d78cbe36358e9b0f7c6499767",
+            "47e7c9abb6b1a48495e3bfc65ec107357753567dd601ac9f7f2e406b14a71e2c",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

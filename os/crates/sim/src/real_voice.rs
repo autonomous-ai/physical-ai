@@ -592,7 +592,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_DONE_YES_AGAIN", "on"),
     ("PAI_TOLD_DATES", "on"),
     ("PAI_NEXT_WEEKDAY_NEXT_WEEK", "on"),
-    ("PAI_MEMORY_ROLE", "on"),
     ("PAI_MEMORY_HITS_TOLD", "on"),
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
     ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
