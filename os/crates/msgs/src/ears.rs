@@ -52,20 +52,38 @@ impl RoomSound {
     }
 }
 
-/// A sound that rose suddenly out of the room's quiet (`ears/sudden`): a
-/// knock, a clap, something dropped, a door, or a voice beginning close by.
+/// A sudden sound the lamp can name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SuddenKind {
+    Knock,
+    Clap,
+    Glass,
+}
+
+/// A sudden sound in the room (`ears/sudden`), told in two ways: a knock, a clap
+/// or glass breaking that the sound model names, however quiet it is; and any
+/// sound that rose far out of the quiet, before anybody knows what it is. A
+/// loud knock is told both ways, the second time by name.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SuddenSound {
+    /// Its name. None for a loud one that has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<SuddenKind>,
+    /// The model's share for that name among all it knows, 0 to 1. Nothing is
+    /// kept back by it: who reads it decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<f32>,
     /// Level of the loudest 20 ms of the sound in dBFS.
     pub peak_db: f32,
-    /// Background level in dBFS when the sound began.
+    /// The room's quiet in dBFS.
     pub floor_db: f32,
-    /// Total time above the loudness threshold, by default at least 10 dB over background
-    /// during a 300 ms window.
+    /// How long it was 10 dB or more over the quiet: of the 300 ms a loud one is watched, or of
+    /// the second a named one is in.
     pub loud_ms: u32,
-    /// Whether the loud time fell below the short-sound threshold (200 ms by default).
+    /// Whether it was loud for under 200 ms. Always so for one named.
     pub short: bool,
-    /// Elapsed time from the start of the sound to this report.
+    /// Elapsed time to this report: from its start, or from a named one's loudest moment.
     pub ago_ms: u32,
 }
 
@@ -82,6 +100,11 @@ impl SuddenSound {
     pub fn check(&self) -> Result<(), Invalid> {
         level("peak_db", self.peak_db)?;
         level("floor_db", self.floor_db)?;
+        if let Some(sure) = self.sure
+            && !(0.0..=1.0).contains(&sure)
+        {
+            return Err(Invalid(format!("sure is {sure}: a share from 0 to 1")));
+        }
         if self.peak_db < self.floor_db {
             return Err(Invalid(format!(
                 "peak_db {} is under floor_db {}",
@@ -130,6 +153,8 @@ mod tests {
     #[test]
     fn a_sudden_sound_is_how_loud_out_of_what_quiet_and_for_how_long() {
         let heard = SuddenSound {
+            what: Some(SuddenKind::Knock),
+            sure: Some(0.8),
             peak_db: -14.0,
             floor_db: -50.5,
             loud_ms: 60,
@@ -137,7 +162,24 @@ mod tests {
             ago_ms: 300,
         };
         let text = serde_json::to_string(&heard).unwrap();
+        assert!(text.contains(r#""what":"knock""#), "{text}");
         assert_eq!(serde_json::from_str::<SuddenSound>(&text).unwrap(), heard);
+        let odd = SuddenSound {
+            sure: Some(1.1),
+            ..heard
+        };
+        assert!(odd.check().is_err());
+        let unnamed = SuddenSound {
+            what: None,
+            sure: None,
+            ..heard
+        };
+        let older = serde_json::to_string(&unnamed).unwrap();
+        assert!(!older.contains("what") && !older.contains("sure"));
+        assert_eq!(
+            serde_json::from_str::<SuddenSound>(&older).unwrap().what,
+            None
+        );
         assert_eq!(heard.check(), Ok(()));
         let odd = SuddenSound {
             peak_db: -60.0,

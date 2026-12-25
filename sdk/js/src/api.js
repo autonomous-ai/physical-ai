@@ -140,7 +140,7 @@ export const topics = Object.freeze({
   ears_classes: new Topic("ears/classes"),
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   ears_level: new Topic("ears/level"),
-  /** A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began */
+  /** A knock, a clap or glass breaking, by name (`what`, and how `sure`, 0.244) and however quiet, or a sound that rose far out of the quiet, with no name: its loudest 20 ms, the quiet, how long it stay… */
   ears_sudden: new Topic("ears/sudden"),
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   expression_body: new Topic("expression/body"),

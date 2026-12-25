@@ -1,0 +1,2 @@
+ears/classes.rs LOUD_OVER_DB	signal	told beside a named sound as how long it was loud; nothing is told or kept back by it (was 10 dB in Settings::before_db)
+ears/names.rs LOUDER	signal	the gain of the second hearing, the one names.csv was learned at; it decides nothing by itself
