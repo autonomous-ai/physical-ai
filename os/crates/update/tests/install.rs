@@ -5146,14 +5146,13 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         }
     }
     // Health and crash reports are on in Cloud, which sends them only after
-    // the person's yes, and in the voice, which can only stop them (#2862).
-    // No other product unit sets the switch.
+    // the person's yes. No other product unit sets the switch.
     for (unit, text) in install::PRODUCT {
         let on = section(text, "Service").contains(&"Environment=PAI_REPORTS=on");
         let mentioned = section(text, "Service")
             .iter()
             .any(|line| line.contains("PAI_REPORTS"));
-        let owner = ["pai-cloud.service", "pai-voice.service"].contains(unit);
+        let owner = *unit == "pai-cloud.service";
         assert_eq!(on, owner, "{unit}");
         assert_eq!(mentioned, owner, "{unit}");
     }

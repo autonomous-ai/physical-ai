@@ -1002,6 +1002,11 @@ impl Call {
     }
 }
 
+/// Whether the lamp's name, as speech to text writes it, is anywhere among `words`.
+pub(crate) fn names_the_lamp(words: &str) -> bool {
+    asked::has_the_name(words)
+}
+
 impl Line {
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.

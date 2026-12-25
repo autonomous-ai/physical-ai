@@ -14,7 +14,7 @@
 //! speech: these functions take no argument.
 //!
 //! What the model is told is a fact and a `say` in a few English words, to
-//! be said in the person's language, as `reports_stop` does: the numbers
+//! be said in the person's language: the numbers
 //! change each time, so no line here is a fixed line. A reading the cloud
 //! has not got (a desk's height before it reports) is said as not known,
 //! never made up.

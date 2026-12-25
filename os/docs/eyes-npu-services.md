@@ -26,8 +26,7 @@ while permitted, otherwise `{"who":null}`. The public receipt carries no
 identity.
 A permit renews the same 1.5 second hold as `voice/camera_permit`. Give each renewal a
 fresh call_id and reuse it only for a retry. A delayed grant cannot reopen
-a newer close. Acceptance only queues a close receipt. Wait for the existing
-camera closed notification to confirm shutdown.
+a newer close.
 
 `npu/app`, `npu/look`, `npu/asd`, `npu/body` and
 `npu/activity` are private calls (bus.md, "Private

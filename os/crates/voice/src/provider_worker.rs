@@ -495,12 +495,6 @@ pub enum ProviderOutput {
     StopAnswered {
         request: u64,
     },
-    /// The model called `go_to_sleep` for `request` and was told the line
-    /// to say (#3748, [`crate::sleep_asked`]): the coordinator asks the
-    /// sleep once that turn has played.
-    SleepAsked {
-        request: u64,
-    },
     /// A made skill was run now for `request`, as its owner asked by voice
     /// (`crate::made_run`, a call's answer `"ran": true`): the coordinator
     /// keeps it ([`crate::made_run::ran_now`]), as its say service reads it

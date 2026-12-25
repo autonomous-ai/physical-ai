@@ -1,8 +1,6 @@
 //! Whether the camera may be open: the voice's grant on
 //! `voice/camera_permit` (`pai_msgs::CameraPermit`, #10152), yes at least
-//! every [`STALE`], and a no closes it at once. A no that asks for a receipt
-//! of its close (`close_receipt`, #1802) is kept for the eyes' loop to read
-//! ([`Permit::receipts_asked`]).
+//! every [`STALE`], and a no closes it at once.
 //!
 //! Only the voice service says any of it: the eyes subscribe with the
 //! topic's one writer, `pai-voice.service` run as root
@@ -10,7 +8,7 @@
 //! Each datagram's sender is named by the kernel (`SO_PASSCRED` and
 //! `SCM_CREDENTIALS`, its pid's cgroup read then, `pai_bus::caller`), and
 //! one from anyone else is passed over before a byte of it is read: it never
-//! opens, keeps or extends the camera, and asks nothing. Each is counted
+//! opens, keeps, extends or closes the camera. Each is counted
 //! ([`Permit::refused`]) and each sender said once in the journal, by its
 //! unit and uid only. A sender the kernel could not name (off Linux, or one
 //! gone before its datagram was read) is refused too. The topic's kept file,
@@ -19,7 +17,7 @@
 //!
 //! Until #10152 the same grant came as datagrams on the eyes' own
 //! `permit.sock`, with the same check (#10556): the topic carries it with
-//! the same lifetime, revocation and receipt.
+//! the same lifetime and revocation.
 
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -55,48 +53,6 @@ pub fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     )
 }
 
-/// The receipt asked for, said only once the camera is shut (#1802).
-#[derive(Debug)]
-pub struct CloseReceipt {
-    asked: Option<u64>,
-    /// Whether the last stop of the device returned without a fault. True
-    /// before any open: nothing is held.
-    released: bool,
-}
-
-impl Default for CloseReceipt {
-    fn default() -> Self {
-        Self {
-            asked: None,
-            released: true,
-        }
-    }
-}
-
-impl CloseReceipt {
-    /// A receipt asked for; a newer ask replaces one not yet said.
-    pub fn asked(&mut self, close: u64) {
-        self.asked = Some(close);
-    }
-
-    /// Every stop of the device, with whether it returned without a fault.
-    pub fn stopped<E>(&mut self, result: Result<(), E>) {
-        self.released = result.is_ok();
-    }
-
-    /// The receipt to say now, once, if one is asked and the camera is
-    /// shut. With the camera open nothing is said and the ask waits.
-    pub fn due(&mut self, shut: bool) -> Option<pai_msgs::CameraClosed> {
-        if !shut {
-            return None;
-        }
-        self.asked.take().map(|close| pai_msgs::CameraClosed {
-            close,
-            released: self.released,
-        })
-    }
-}
-
 /// The newest permission heard, if it has not been taken back.
 ///
 /// A thread of its own waits on the topic and stamps each permission with
@@ -108,8 +64,6 @@ impl CloseReceipt {
 pub struct Permit {
     last_us: Arc<Mutex<Option<u64>>>,
     at: Arc<Mutex<Option<Instant>>>,
-    /// The receipts asked for, newest last, at most [`HEARD`].
-    receipts: Arc<Mutex<Vec<u64>>>,
     /// Which hold this is ([`Permit::held`]): one more at each close and at
     /// each permission after one ran out, changed only under `at`'s lock.
     hold: Arc<AtomicU64>,
@@ -128,10 +82,6 @@ fn ring(wake: &(Mutex<bool>, Condvar)) {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
     ring.notify_all();
 }
-
-/// Receipts asked for kept for the loop at most: an older one is dropped
-/// when another comes.
-pub const HEARD: usize = 8;
 
 /// When a grant read at `arrived` was given: by its header's stamp, when the
 /// header says it is this boot's monotonic clock (the voice's always is), so
@@ -213,19 +163,12 @@ impl Permit {
             self.hold.fetch_add(1, Ordering::Relaxed);
         }
         *at = if grant.allowed { given } else { None };
-        if let Some(close) = grant.close_receipt {
-            let mut receipts = self.receipts.lock().unwrap_or_else(|p| p.into_inner());
-            if receipts.len() >= HEARD {
-                receipts.remove(0);
-            }
-            receipts.push(close);
-        }
         ring(&self.wake);
         true
     }
 
     /// Sleeps up to `most`, or until a grant is taken (a permission given or
-    /// taken back, or a receipt asked; [`Permit::apply`]): whether one was.
+    /// taken back; [`Permit::apply`]): whether one was.
     /// One taken since the last wait ends this one at once.
     pub fn wait(&self, most: Duration) -> bool {
         let (heard, ring) = &*self.wake;
@@ -244,16 +187,6 @@ impl Permit {
     /// Datagrams refused so far for their sender (not the voice's service).
     pub fn refused(&self) -> u64 {
         self.refused.load(Ordering::Relaxed)
-    }
-
-    /// The receipts asked for since the last call, oldest first.
-    pub fn receipts_asked(&self) -> Vec<u64> {
-        std::mem::take(
-            &mut *self
-                .receipts
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        )
     }
 
     /// How long the permission holds from now, or `None` with none: the
@@ -343,20 +276,14 @@ mod tests {
         }
     }
 
-    fn say(voice: &mut Publisher, allowed: bool, close_receipt: Option<u64>) {
-        say_at(voice, allowed, close_receipt, pai_bus::monotonic_us());
+    fn say(voice: &mut Publisher, allowed: bool) {
+        say_at(voice, allowed, pai_bus::monotonic_us());
     }
 
     /// A grant stamped as given at `at_us` on this boot's monotonic clock.
-    fn say_at(voice: &mut Publisher, allowed: bool, close_receipt: Option<u64>, at_us: u64) {
+    fn say_at(voice: &mut Publisher, allowed: bool, at_us: u64) {
         voice
-            .publish_json(
-                at_us,
-                &CameraPermit {
-                    allowed,
-                    close_receipt,
-                },
-            )
+            .publish_json(at_us, &CameraPermit { allowed })
             .unwrap();
     }
 
@@ -406,7 +333,7 @@ mod tests {
     fn permitted(root: &Root) -> (Permit, Publisher) {
         let permit = eyes_hearing(root, 0, VOICE_UNIT);
         let mut voice = root.voice();
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         until("heard", || permit.holds());
         (permit, voice)
     }
@@ -426,7 +353,7 @@ mod tests {
         assert!(began.elapsed() >= Duration::from_millis(30));
         let sender = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(20));
-            say(&mut voice, false, None);
+            say(&mut voice, false);
             voice
         });
         let began = Instant::now();
@@ -445,12 +372,8 @@ mod tests {
     fn a_word_heard_between_waits_ends_the_next_at_once() {
         let root = Root::new();
         let (permit, mut voice) = permitted(&root);
-        say(&mut voice, false, Some(3));
-        let waited = Instant::now();
-        while permit.receipts_asked().is_empty() {
-            assert!(waited.elapsed() < Duration::from_secs(1), "never heard");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        say(&mut voice, false);
+        until("heard", || !permit.holds());
         let began = Instant::now();
         assert!(permit.wait(Duration::from_secs(10)));
         assert!(began.elapsed() < Duration::from_millis(100));
@@ -462,18 +385,18 @@ mod tests {
         let root = Root::new();
         let (permit, mut voice) = permitted(&root);
         let first = permit.held().unwrap();
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         std::thread::sleep(OPENING);
         assert_eq!(permit.held(), Some(first));
-        say(&mut voice, false, None);
+        say(&mut voice, false);
         until("closed", || permit.held().is_none());
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         until("heard", || permit.held().is_some());
         let second = permit.held().unwrap();
         assert_ne!(second, first);
         *permit.at.lock().unwrap() = Instant::now().checked_sub(Duration::from_millis(1_600));
         assert_eq!(permit.held(), None);
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         until("heard", || permit.held().is_some());
         assert_ne!(permit.held(), Some(second));
         assert_eq!(permit.refused(), 0);
@@ -492,14 +415,14 @@ mod tests {
             return; // no boot id here: no stamp on this clock to age by.
         }
         let given = pai_bus::monotonic_us().saturating_sub(1_400_000);
-        say_at(&mut voice, true, None, given);
+        say_at(&mut voice, true, given);
         until("taken", || permit.hold.load(Ordering::Relaxed) == 1);
         assert_eq!(permit.refused(), 0);
         std::thread::sleep(Duration::from_millis(250));
         assert!(!permit.holds(), "a yes given 1.65 s ago still holds");
         assert_eq!(permit.held(), None);
         // A yes given now holds, as always, as another hold.
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         until("held", || permit.holds());
         assert_eq!(permit.held(), Some(2));
     }
@@ -540,7 +463,7 @@ mod tests {
         let root = Root::new();
         let (permit, mut voice) = permitted(&root);
         // The camera is opening; meanwhile the voice service says no.
-        say(&mut voice, false, None);
+        say(&mut voice, false);
         std::thread::sleep(OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
@@ -566,7 +489,7 @@ mod tests {
         // service then stops. When the open returns, that renewal is over
         // 1.5 s old, however late the eyes read it.
         std::thread::sleep(Duration::from_millis(40));
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         std::thread::sleep(Duration::from_millis(1_600));
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
@@ -577,46 +500,23 @@ mod tests {
     fn a_permission_that_still_holds_keeps_the_camera_open() {
         let root = Root::new();
         let (permit, mut voice) = permitted(&root);
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         std::thread::sleep(OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), Some("port"));
         assert!(!closed);
     }
 
-    /// A no that asks for a receipt closes the camera and keeps the ask for
-    /// the loop, at most [`HEARD`] of them, the newest.
-    #[test]
-    fn a_no_asking_a_receipt_closes_and_keeps_the_ask_for_the_loop() {
-        let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
-        assert!(permit.receipts_asked().is_empty());
-        say(&mut voice, false, Some(7));
-        until("asked", || !permit.receipts.lock().unwrap().is_empty());
-        assert!(!permit.holds());
-        assert_eq!(permit.receipts_asked(), [7]);
-        assert!(permit.receipts_asked().is_empty());
-        for close in 0..HEARD as u64 + 3 {
-            say(&mut voice, false, Some(close));
-        }
-        until("all asked", || {
-            permit.receipts.lock().unwrap().last() == Some(&(HEARD as u64 + 2))
-        });
-        let asked = permit.receipts_asked();
-        assert_eq!(asked.len(), HEARD);
-        assert_eq!(asked[0], 3);
-    }
-
     /// The product's check: this test is not pai-voice.service run as root
     /// (off Linux the kernel names no sender at all), so nothing it says is
-    /// taken: the camera stays closed and nothing is asked. A kept value it
+    /// taken: the camera stays closed. A kept value it
     /// wrote is never read in place of a datagram.
     #[test]
     fn a_grant_from_anyone_but_the_voice_service_is_refused_and_the_camera_stays_closed() {
         let root = Root::new();
         let permit = Permit::hear(subscribe(&root.bus()).unwrap()).unwrap();
         let mut forger = root.voice();
-        say(&mut forger, true, None);
+        say(&mut forger, true);
         until("refused", || permit.refused() >= 1);
         assert!(root.0.join(CameraPermit::TOPIC).join("latest").exists());
         std::thread::sleep(Duration::from_millis(50));
@@ -625,14 +525,14 @@ mod tests {
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
         assert!(closed, "a camera opened meanwhile is shut at once");
-        // Neither a renewal nor an ask is taken.
-        say(&mut forger, true, None);
-        say(&mut forger, false, Some(7));
-        say(&mut forger, true, None);
+        // Neither a renewal nor a no is taken: either would begin another hold.
+        say(&mut forger, true);
+        say(&mut forger, false);
+        say(&mut forger, true);
         until("refused", || permit.refused() >= 4);
         std::thread::sleep(Duration::from_millis(50));
         assert!(!permit.holds());
-        assert!(permit.receipts_asked().is_empty());
+        assert_eq!(permit.hold.load(Ordering::Relaxed), 0);
         assert_eq!(permit.refused(), 4);
     }
 
@@ -643,26 +543,26 @@ mod tests {
     fn the_voice_service_s_grants_are_taken_and_another_unit_s_refused() {
         let root = Root::new();
         let (permit, mut voice) = permitted(&root);
-        say(&mut voice, false, Some(7));
+        say(&mut voice, false);
         until("closed", || !permit.holds());
-        assert_eq!(permit.receipts_asked(), [7]);
+        assert_eq!(permit.held(), None);
         assert_eq!(permit.refused(), 0);
         for (uid, unit) in [(0, "pai-skills.service"), (990, VOICE_UNIT)] {
             let root = Root::new();
             let permit = eyes_hearing(&root, uid, unit);
             let mut other = root.voice();
-            say(&mut other, true, None);
-            say(&mut other, false, Some(9));
+            say(&mut other, true);
+            say(&mut other, false);
             until("refused", || permit.refused() >= 2);
             std::thread::sleep(Duration::from_millis(20));
             assert!(!permit.holds(), "{unit} as {uid}");
-            assert!(permit.receipts_asked().is_empty());
+            assert_eq!(permit.hold.load(Ordering::Relaxed), 0, "{unit} as {uid}");
         }
     }
 
-    /// While the lamp is private the voice says no (a mute's close, with its
-    /// receipt asked): the camera stays closed, another part's yes in the
-    /// meantime opens nothing, nor does the time passing, and only the
+    /// Another part's no closes nothing. While the lamp is private the voice
+    /// says no (a mute's close): the camera stays closed, another part's yes in
+    /// the meantime opens nothing, nor does the time passing, and only the
     /// voice's next yes opens it again.
     #[test]
     fn while_private_only_the_voices_next_yes_opens_the_camera() {
@@ -692,18 +592,23 @@ mod tests {
             .unwrap();
         let permit = Permit::hear(subscriber).unwrap();
         let mut voice = root.voice();
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         until("opened", || permit.holds());
-        // Private: the voice says no at once and asks for the receipt.
-        say(&mut voice, false, Some(3));
-        until("closed", || !permit.holds());
-        assert_eq!(permit.receipts_asked(), [3]);
+        let opened = permit.held();
         other.store(true, Ordering::SeqCst);
         let mut skills = root.voice();
+        say(&mut skills, false);
+        until("refused", || permit.refused() >= 1);
+        assert_eq!(permit.held(), opened, "another part's no closed it");
+        other.store(false, Ordering::SeqCst);
+        // Private: the voice says no at once.
+        say(&mut voice, false);
+        until("closed", || !permit.holds());
+        other.store(true, Ordering::SeqCst);
         for _ in 0..3 {
-            say(&mut skills, true, None);
+            say(&mut skills, true);
         }
-        until("refused", || permit.refused() >= 3);
+        until("refused", || permit.refused() >= 4);
         other.store(false, Ordering::SeqCst);
         std::thread::sleep(OPENING);
         assert!(!permit.holds());
@@ -711,9 +616,9 @@ mod tests {
         // The time passing opens nothing either: only a yes does.
         *permit.at.lock().unwrap() = None;
         assert!(!permit.holds());
-        say(&mut voice, true, None);
+        say(&mut voice, true);
         until("opened again", || permit.holds());
-        assert_eq!(permit.refused(), 3);
+        assert_eq!(permit.refused(), 4);
     }
 
     /// The grant's latency over the topic, from the voice's publish to the
@@ -745,10 +650,10 @@ mod tests {
         };
         for pair in 0..=pairs {
             let from = Instant::now();
-            say(&mut voice, true, None);
+            say(&mut voice, true);
             let took_yes = acted(true, from);
             let from = Instant::now();
-            say(&mut voice, false, None);
+            say(&mut voice, false);
             let took_no = acted(false, from);
             if pair > 0 {
                 yes.push(took_yes);
@@ -772,35 +677,6 @@ mod tests {
             "grant_latency transport=topic n={pairs} yes_us {} no_us {}",
             said(&mut yes),
             said(&mut no)
-        );
-    }
-
-    #[test]
-    fn a_receipt_is_said_once_only_after_the_camera_is_shut_and_says_a_failed_stop() {
-        let mut receipt = CloseReceipt::default();
-        assert_eq!(receipt.due(true), None, "nothing asked");
-        receipt.asked(7);
-        // Asked while the camera is still open: nothing yet, the ask waits.
-        assert_eq!(receipt.due(false), None);
-        receipt.stopped::<()>(Ok(()));
-        assert_eq!(
-            receipt.due(true),
-            Some(pai_msgs::CameraClosed {
-                close: 7,
-                released: true
-            })
-        );
-        assert_eq!(receipt.due(true), None, "said once");
-        // A stop that faulted may leave the device held: said so.
-        receipt.stopped(Err("STREAMOFF"));
-        receipt.asked(8);
-        receipt.asked(9);
-        assert_eq!(
-            receipt.due(true),
-            Some(pai_msgs::CameraClosed {
-                close: 9,
-                released: false
-            })
         );
     }
 }

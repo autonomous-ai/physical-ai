@@ -627,6 +627,7 @@ pub fn act(
                 args: args.into_iter().collect(),
             },
             when: None,
+            forgot_us: None,
             drawn: None,
             work: None,
             piece: None,
@@ -772,6 +773,7 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
             args: Default::default(),
         },
         when: None,
+        forgot_us: None,
         drawn: None,
         work: None,
         piece: None,
@@ -803,7 +805,8 @@ impl BusActors {
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
-            let client = pai_bus::action::Client::new_private(
+            // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
+            let client = pai_bus::action::Client::asking_private(
                 &self.bus,
                 "voice/say",
                 "pai_msgs/Say",

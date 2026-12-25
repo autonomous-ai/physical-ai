@@ -209,7 +209,8 @@ here reads it back.
   then finds. A file that can't go is tried again each minute, and no row is
   written until it has.
 - **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
-  before the last forget) or `restart` (it began before this process did).
+  before the last forget, or was told from what didn't know of it yet: its
+  `forgot_us`, [0.238](contract/0.238.md)) or `restart` (it began before this process did).
 - **Written on a thread of its own,** so no other caller waits for the disk.
   With 64 rows waiting, the next is refused as `full`.
 
@@ -6189,9 +6190,7 @@ owner's note and said their kept secret with no call). With
 is the owner) it keeps its person's note: S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added. The lamp's own lines
 to its owner (#9373's `PAI_LAMP_LINES_OWNER`, sticky, no one's face in it) keep the
 owner's note. Its exchanges and recall are still the scope's person's. A request revoked while its context was built is not asked.
-A held line's one round for `reports_stop` (with `PAI_REPORTS=on`) is told
-for its admitted scope in the same way (`told`), never for the sticky session
-owner (Second's P2 on #1925). The unscoped builder is used only for a request
+The unscoped builder is used only for a request
 with no lease, or with this switch off.
 The lamp's answer is kept under the same scope (`Thread::lamp_for`), and a
 written request's note is kept as the room's, as it is admitted (or the

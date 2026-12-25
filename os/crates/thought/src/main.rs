@@ -658,6 +658,8 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let mut forgets_one = pai_thought::day::forgets_one(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
+    // The newest forget it has let go for, for the day's record: it holds nothing from before now.
+    let mut knows_us = pai_mind::clock::now_us();
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -671,6 +673,8 @@ fn run(args: Args) -> Result<(), String> {
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
+    // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
+    let mut decisions = subscribe(pai_msgs::MindDecision::TOPIC, pai_msgs::MindDecision::TYPE)?;
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
@@ -833,6 +837,13 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.judged(verdict);
                 }
             }
+            for message in take(&mut decisions) {
+                if let Ok(decision) = message.parse::<pai_msgs::MindDecision>()
+                    && decision.check().is_ok()
+                {
+                    fresh.model_answered |= decision.model_answered();
+                }
+            }
             fresh.did.append(&mut not_sent);
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
@@ -855,9 +866,10 @@ fn run(args: Args) -> Result<(), String> {
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
             // it all goes (the PM's yes, #12831, 24 Dec 14:47).
-            let one_forgotten = !take(&mut forgets_one).is_empty();
-            let all_forgotten = !take(&mut forgets).is_empty();
-            if one_forgotten || all_forgotten {
+            let (one, all) = (take(&mut forgets_one), take(&mut forgets));
+            let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
+            if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
+                knows_us = knows_us.max(told_us);
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -1002,6 +1014,7 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
                 if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {

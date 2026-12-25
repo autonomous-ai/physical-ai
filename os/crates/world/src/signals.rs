@@ -41,11 +41,9 @@ fn lasts(declaration: &pai_bus::Declaration) -> u64 {
 }
 
 impl Signals {
-    pub fn faces(&mut self, look: &FacesAged, at_us: u64) {
-        self.now.faces = Some(SaidAt {
-            at_us,
-            it: look.clone(),
-        });
+    /// The eyes' newest look, with who is somebody in it (`World::look`).
+    pub fn faces(&mut self, look: FacesAged, at_us: u64) {
+        self.now.faces = Some(SaidAt { at_us, it: look });
     }
 
     pub fn bodies(&mut self, bodies: &Bodies, at_us: u64) {

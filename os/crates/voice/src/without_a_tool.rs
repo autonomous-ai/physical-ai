@@ -3,25 +3,21 @@
 //! how instead (#4595).
 //!
 //! On launch lamps "You can sleep until I come back to the desk" was
-//! answered "Rest well, … I'll keep the light warm till you're back", with
-//! no `go_to_sleep` declared (`PAI_SLEEP_ASKED` off): the lamp stayed awake
-//! and then answered the lunch chatter. "Lamp, I'm unplugging you" was
-//! answered OK four times, with no `prepare_to_unplug` offered
-//! (`PAI_UNPLUG` off, unplug.md). So while a session has no `go_to_sleep`
-//! it is told a hand rested 3 s on its head puts it to sleep, and while it
-//! has no `prepare_to_unplug`, that it cannot get itself ready: with the
-//! app's off button on (`PAI_SHUTDOWN=on`), to be turned off from the app
-//! first; without it, that pulling the plug is the only way for now, never
-//! naming the app (the first builder's option (b) on #4595). With the
-//! function declared nothing is added: the function is the answer.
+//! answered "Rest well, … I'll keep the light warm till you're back": the
+//! lamp stayed awake and then answered the lunch chatter. "Lamp, I'm
+//! unplugging you" was answered OK four times, with no `prepare_to_unplug`
+//! offered (`PAI_UNPLUG` off, unplug.md). So a session, which has no
+//! function for sleep here (`pai-act` does it), is told a hand rested 3 s
+//! on its head puts it to sleep, and while it has no `prepare_to_unplug`,
+//! that it cannot get itself ready: with the app's off button on
+//! (`PAI_SHUTDOWN=on`), to be turned off from the app first; without it,
+//! that pulling the plug is the only way for now, never naming the app (the
+//! first builder's option (b) on #4595).
 //!
-//! Gated on what the session is given, the same check the functions are
-//! declared by: `go_to_sleep` only with the voice's switch and head sleep
-//! ([`crate::sleep_asked`]), `prepare_to_unplug` only in a catalog of a
-//! Skills run with its switch on (`pai-skills` leaves the skill out
-//! otherwise). No switch of its own: `PAI_SHUTDOWN` is the voice's own
-//! (it hands it to its ring worker too), passed to the provider worker as
-//! [`SHUTDOWN_FLAG`], as `PAI_SLEEP_ASKED` is.
+//! `prepare_to_unplug` is only in a catalog of a Skills run with its switch
+//! on (`pai-skills` leaves the skill out otherwise). No switch of its own:
+//! `PAI_SHUTDOWN` is the voice's own (it hands it to its ring worker too),
+//! passed to the provider worker as [`SHUTDOWN_FLAG`].
 //!
 //! Every session is also told, as a fact, what touching its head does on
 //! this lamp (#8635, [`Head`]), so "what does touching your head do?" gets
@@ -108,11 +104,11 @@ pub const SHUTDOWN_FLAG: &str = "--shutdown-from-app";
 /// The section's heading and its rule, told when something below is.
 pub const NEVER_AGREE: &str = "\n\nWhat you have no function for\nNever agree to do something you have no function for, and never say you did it or will do it.";
 
-/// Told without `go_to_sleep`: a hand held 3 s on the head is the sleep
+/// Told with head sleep: a hand held 3 s on the head is the sleep
 /// (controls.md, `PAI_HEAD_TOUCH`), and a tap wakes it.
 pub const NO_SLEEP: &str = " You cannot put yourself to sleep because someone asks you to. If someone asks you to sleep, or to rest until they come back, do not agree and do not say good night as if you will: say in a few words of your own that they can put you to sleep by resting a hand on your head for three seconds, and wake you with a tap on your head.";
 
-/// Told without `go_to_sleep` on a lamp without head sleep (#8635): nothing
+/// Told on a lamp without head sleep (#8635): nothing
 /// puts it to sleep, so it never names the head's hold.
 pub const NO_SLEEP_AT_ALL: &str = " You cannot put yourself to sleep. If someone asks you to sleep, or to rest until they come back, do not agree and do not say good night as if you will: say in a few words of your own that you cannot go to sleep.";
 
@@ -134,23 +130,17 @@ pub fn arguments(value: Option<&str>) -> Vec<String> {
     }
 }
 
-/// What a session is told, with `sleep` whether it has `go_to_sleep`,
-/// `unplug` whether it has `prepare_to_unplug`, `app` whether the app's
-/// off button turns it off, and `head` what its head touch does: the
-/// section on what it has no function for, empty with both functions, then
-/// the head's line ([`Head::told`]).
-pub fn told(sleep: bool, unplug: bool, app: bool, head: Head) -> String {
-    let mut told = String::new();
-    if !(sleep && unplug) {
-        told.push_str(NEVER_AGREE);
-    }
-    if !sleep {
-        told.push_str(if head == Head::Sleep {
-            NO_SLEEP
-        } else {
-            NO_SLEEP_AT_ALL
-        });
-    }
+/// What a session is told, with `unplug` whether it has
+/// `prepare_to_unplug`, `app` whether the app's off button turns it off,
+/// and `head` what its head touch does: the section on what it has no
+/// function for, then the head's line ([`Head::told`]).
+pub fn told(unplug: bool, app: bool, head: Head) -> String {
+    let mut told = NEVER_AGREE.to_owned();
+    told.push_str(if head == Head::Sleep {
+        NO_SLEEP
+    } else {
+        NO_SLEEP_AT_ALL
+    });
     if !unplug {
         told.push_str(if app { NO_UNPLUG_APP } else { NO_UNPLUG });
     }
@@ -163,18 +153,15 @@ pub fn told(sleep: bool, unplug: bool, app: bool, head: Head) -> String {
 /// ([`crate::session_tools::names`]).
 pub fn for_declared(tools: &[Tool], app: bool, head: Head) -> String {
     let names = crate::session_tools::names(tools);
-    let has = |name: &str| {
-        names.contains(name) || names.contains(&format!("{}:{name}", crate::use_skill::NAME))
-    };
-    told(has(crate::sleep_asked::NAME), has(UNPLUG_TOOL), app, head)
+    let unplug = names.contains(UNPLUG_TOOL)
+        || names.contains(&format!("{}:{UNPLUG_TOOL}", crate::use_skill::NAME));
+    told(unplug, app, head)
 }
 
-/// [`told`] for the second route's turn: `go_to_sleep` with its flag
-/// ([`crate::tools::Settings::sleep_asked`]), `prepare_to_unplug` when the
+/// [`told`] for the second route's turn: `prepare_to_unplug` when the
 /// skills' catalogs offer it (`skills`, [`crate::tools::skill_tools`]).
 pub fn for_turn(settings: &crate::tools::Settings, skills: &[Tool]) -> String {
     told(
-        settings.sleep_asked,
         skills.iter().any(|tool| tool.name == UNPLUG_TOOL),
         settings.shutdown_from_app,
         settings.head,
@@ -213,8 +200,11 @@ mod tests {
     /// from the app first.
     #[test]
     fn no_unplug_tool_with_the_app_off_button_says_the_app() {
-        let told = for_declared(&[tool(crate::sleep_asked::NAME)], true, Head::Sleep);
-        assert_eq!(told, format!("{NEVER_AGREE}{NO_UNPLUG_APP}{HEAD_SLEEPS}"));
+        let told = for_declared(&[], true, Head::Sleep);
+        assert_eq!(
+            told,
+            format!("{NEVER_AGREE}{NO_SLEEP}{NO_UNPLUG_APP}{HEAD_SLEEPS}")
+        );
         assert!(told.contains("turn you off from the app first"));
     }
 
@@ -222,45 +212,28 @@ mod tests {
     /// says pulling the plug is the only way, and never names the app.
     #[test]
     fn no_unplug_tool_without_the_app_off_button_says_the_plug_and_no_app() {
-        let told = for_declared(&[tool(crate::sleep_asked::NAME)], false, Head::Sleep);
-        assert_eq!(told, format!("{NEVER_AGREE}{NO_UNPLUG}{HEAD_SLEEPS}"));
+        let told = for_declared(&[], false, Head::Sleep);
+        assert_eq!(
+            told,
+            format!("{NEVER_AGREE}{NO_SLEEP}{NO_UNPLUG}{HEAD_SLEEPS}")
+        );
         assert!(told.contains("pulling the plug is the only way for now"));
         assert!(told.contains("do not say OK as if you were ready"));
         assert!(!told.contains("app"), "{told}");
     }
 
-    /// #4595: with `prepare_to_unplug` (and `go_to_sleep`) nothing is told,
-    /// the app's off button on or off.
+    /// #4595: with `prepare_to_unplug` nothing of it is told, the app's off
+    /// button on or off; the sleep's line is told either way.
     #[test]
     fn with_the_unplug_tool_nothing_of_it_is_told_either_way() {
         for app in [false, true] {
-            let both = [tool(crate::sleep_asked::NAME), tool(UNPLUG_TOOL)];
             assert_eq!(
-                for_declared(&both, app, Head::Sleep),
-                HEAD_SLEEPS,
-                "app {app}"
-            );
-            let unplug_only = for_declared(&[tool(UNPLUG_TOOL)], app, Head::Sleep);
-            assert_eq!(
-                unplug_only,
+                for_declared(&[tool(UNPLUG_TOOL)], app, Head::Sleep),
                 format!("{NEVER_AGREE}{NO_SLEEP}{HEAD_SLEEPS}"),
                 "app {app}"
             );
         }
-    }
-
-    /// The sleep half is as before, whatever the app's off button: told
-    /// without `go_to_sleep`, not with it.
-    #[test]
-    fn the_sleep_half_is_told_without_go_to_sleep_only() {
-        for app in [false, true] {
-            let neither = for_declared(&[], app, Head::Sleep);
-            assert!(neither.starts_with(NEVER_AGREE), "{neither}");
-            assert!(neither.contains(NO_SLEEP));
-            assert!(neither.contains("resting a hand on your head for three seconds"));
-            let sleeps = for_declared(&[tool(crate::sleep_asked::NAME)], app, Head::Sleep);
-            assert!(!sleeps.contains(NO_SLEEP), "{sleeps}");
-        }
+        assert!(NO_SLEEP.contains("resting a hand on your head for three seconds"));
     }
 
     /// A skill reached through `use_skill` is declared as much as one of
@@ -279,33 +252,29 @@ mod tests {
         assert!(told.contains(NO_SLEEP));
     }
 
-    /// The second route: `go_to_sleep` by its flag, the unplug by the
-    /// skills' catalogs, the app line by the switch's flag.
+    /// The second route: the unplug by the skills' catalogs, the app line by
+    /// the switch's flag.
     #[test]
     fn the_second_routes_turn_is_told_by_its_flags_and_catalog() {
         let off = crate::tools::Settings::default();
-        let on = crate::tools::Settings {
-            sleep_asked: true,
-            ..Default::default()
-        };
         let app = crate::tools::Settings {
             shutdown_from_app: true,
-            ..on.clone()
+            ..Default::default()
         };
-        assert_eq!(for_turn(&off, &[]), told(false, false, false, Head::None));
         assert_eq!(
-            for_turn(&on, &[tool("other"), tool(UNPLUG_TOOL)]),
-            HEAD_NONE
+            for_turn(&off, &[tool("other"), tool(UNPLUG_TOOL)]),
+            format!("{NEVER_AGREE}{NO_SLEEP_AT_ALL}{HEAD_NONE}")
         );
         assert_eq!(
-            for_turn(&on, &[tool("other")]),
-            format!("{NEVER_AGREE}{NO_UNPLUG}{HEAD_NONE}")
+            for_turn(&off, &[tool("other")]),
+            format!("{NEVER_AGREE}{NO_SLEEP_AT_ALL}{NO_UNPLUG}{HEAD_NONE}")
         );
         assert_eq!(
             for_turn(&app, &[tool("other")]),
-            format!("{NEVER_AGREE}{NO_UNPLUG_APP}{HEAD_NONE}")
+            format!("{NEVER_AGREE}{NO_SLEEP_AT_ALL}{NO_UNPLUG_APP}{HEAD_NONE}")
         );
     }
+
     /// #8635: the line is true for the lamp. With head sleep, the three
     /// parts; head touch without sleep, never the hold; no head touch, that
     /// it has none, and never a part of the three. Each is told whatever
@@ -315,13 +284,16 @@ mod tests {
         assert_eq!(Head::of(false, true), Head::None);
         assert_eq!(Head::of(true, false), Head::Touch);
         assert_eq!(Head::of(true, true), Head::Sleep);
-        let both = [tool(crate::sleep_asked::NAME), tool(UNPLUG_TOOL)];
+        let unplug = [tool(UNPLUG_TOOL)];
         for (head, line) in [
             (Head::Sleep, HEAD_SLEEPS),
             (Head::Touch, HEAD_TOUCH),
             (Head::None, HEAD_NONE),
         ] {
-            assert!(for_declared(&both, false, head).ends_with(line), "{head:?}");
+            assert!(
+                for_declared(&unplug, false, head).ends_with(line),
+                "{head:?}"
+            );
             assert!(for_declared(&[], true, head).ends_with(line), "{head:?}");
         }
         assert!(HEAD_SLEEPS.contains("tap") && HEAD_SLEEPS.contains("lean"));
