@@ -3230,20 +3230,20 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     hear(&mind, line("l-62", "hi")).await;
     let asked = model.asked();
     assert!(
-        !asked[0].system.contains("they said: "),
+        !asked[0].system.contains("I got a new plant"),
         "{}",
         asked[0].system
     );
     assert!(
         asked[1].system.contains(
-            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, they said: \"I got a new plant\""
+            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, someone said: \"I got a new plant\""
         ),
         "{}",
         asked[1].system
     );
     assert!(!asked[1].system.contains("a big one"));
     assert!(
-        !asked[2].system.contains("they said: "),
+        !asked[2].system.contains("I got a new plant"),
         "{}",
         asked[2].system
     );
@@ -12267,17 +12267,21 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
 }
 
 /// What was said before is told as another person's only when both faces are under two people the
-/// world has: with either unseen, or out of view, it is "they said", as nobody can tell.
+/// world has: with either unseen, or out of view, it is "someone"'s, as nobody can tell. "They" is the
+/// one speaking now, and nobody else.
 #[tokio::test]
 async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
     let another = "another person, not the one speaking to you now, said: \"I have a cat\"";
     let they = "they said: \"I have a cat\"";
+    let someone = "someone said: \"I have a cat\"";
     for (theirs, now, told) in [
         (Some("f1"), Some("f2"), another),
+        (Some("f1"), Some("f1"), they),
         (Some("f1"), Some("f4"), they),
-        (Some("f1"), Some("f9"), they),
-        (Some("f1"), None, they),
-        (None, Some("f1"), they),
+        (Some("f1"), Some("f9"), someone),
+        (Some("f1"), None, someone),
+        (None, Some("f1"), someone),
+        (None, None, someone),
     ] {
         let mut world = standing();
         world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
@@ -12297,12 +12301,71 @@ async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
             hear(&mind, said).await;
         }
         let system = &model.asked()[1].system;
-        for note in [another, they] {
+        assert_eq!(
+            system.contains("(\"someone\" is whoever you can't tell"),
+            told == someone,
+            "{theirs:?} {now:?}: {system}"
+        );
+        for note in [another, they, someone] {
             assert_eq!(
                 system.contains(note),
                 note == told,
                 "{theirs:?} {now:?}: {system}"
             );
+        }
+    }
+}
+
+/// The lamp's own words answer no line, so nobody is speaking: the one it knows and is alone with is
+/// still "they", as in a line's answer (Reviewer 1's point of 26 Dec). With two there, or one it
+/// doesn't know, who said a line isn't told.
+#[tokio::test]
+async fn the_lamps_own_words_know_whose_lines_were_said_when_it_is_alone_with_them() {
+    use pai_msgs::ImpulseKind::Moment;
+    struct With(Value, Vec<pai_msgs::Impulse>);
+    impl Senses for With {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+            self.1.clone()
+        }
+    }
+    let known = json!({"track": "f1", "ids": ["f1"], "person": "p-00000000000000a1", "face": {"n": 1, "ids": ["f1"]}});
+    let stranger = json!({"track": "f1", "ids": ["f1"], "face": {"n": 1, "ids": ["f1"]}});
+    let second = json!({"track": "f2", "ids": ["f2"], "person": "p-00000000000000b2", "face": {"n": 2, "ids": ["f2"]}});
+    for (people, told) in [
+        (json!([known]), "they said: \"I have a cat\""),
+        (json!([known, second]), "someone said: \"I have a cat\""),
+        (json!([stranger]), "someone said: \"I have a cat\""),
+    ] {
+        let mut world = standing();
+        world["people"] = people;
+        let hello = impulse("welcome-1", "welcome-back", Moment, true);
+        let model = Scripted::new((0..3).map(|_| Turn::says(&["Nice."])).collect());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(With(world, vec![hello])),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let said = Line {
+            face: Some("f1".into()),
+            ..line("l-1", "I have a cat")
+        };
+        hear(&mind, said).await;
+        mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+        let asked: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the cat"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3);
+        for ask in &asked[1..] {
+            assert!(ask.system.contains(told), "{told}: {}", ask.system);
         }
     }
 }

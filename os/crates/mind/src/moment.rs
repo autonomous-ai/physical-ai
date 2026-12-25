@@ -587,7 +587,7 @@ impl Mind {
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.remembered_and(person.clone(), self.recall(&id, &words, person)),
+            self.remembered_and(person.clone(), self.recall(&id, &words, person.clone())),
             self.learned()
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
@@ -604,7 +604,11 @@ impl Mind {
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(
             &own,
-            &Sayer::default(),
+            // Nobody speaks: "they" are the one it is alone with.
+            &Sayer {
+                person,
+                ..Sayer::default()
+            },
             world.as_ref(),
         ));
         system.push_str(&self.saying_note(&own));
@@ -757,6 +761,14 @@ impl Mind {
         let person = match &talk.answers {
             Some(_) => person_with(sayer.face_n, world.as_ref()),
             None => alone_in_view(world.as_ref()),
+        };
+        // Its own words are said to the one it is alone with: "they", in the talk's list.
+        let sayer = match &talk.answers {
+            Some(_) => sayer,
+            None => Sayer {
+                person: person.clone(),
+                ..sayer
+            },
         };
         // Neither an answer nor what somebody asked to be told.
         let own_words = talk.answers.is_none() && !due;

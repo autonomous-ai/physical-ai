@@ -685,12 +685,20 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. A line of theirs is told as another person's than the one speaking
-/// `now` only when their faces say so ([`Sayer::is`]). Nothing when nothing was said.
+/// `now` only when their faces say so ([`Sayer::is`]), and as "someone"'s when nobody can tell: "they"
+/// is the one speaking now alone. Nothing when nothing was said.
 pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> String {
     if lines.is_empty() {
         return String::new();
     }
-    let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
+    let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first");
+    let untold = |line: &Own| line.theirs && !line.as_is && line.by.is(now, world).is_none();
+    if lines.iter().any(untold) {
+        text.push_str(
+            " (\"someone\" is whoever you can't tell by their face: the one here now, or another)",
+        );
+    }
+    text.push(':');
     for line in lines {
         let ago = ago(line.ago);
         if line.as_is {
@@ -703,7 +711,8 @@ pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> Stri
             match line.by.is(now, world) {
                 _ if !line.theirs => "you said",
                 Some(false) => "another person, not the one speaking to you now, said",
-                _ => "they said",
+                Some(true) => "they said",
+                None => "someone said",
             },
             words.replace('"', "'").replace(['\n', '\r'], " "),
             if line.cut { " (cut short)" } else { "" },
