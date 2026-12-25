@@ -252,7 +252,9 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
-    "made-computer": dict(made="computer", at="10:00", speed=1, run=("--brain", "--tasks")),
+    # The person is talking only to the lamp, including when they answer its question without repeating its name.
+    "made-computer": dict(made="computer", at="10:00", speed=1,
+                          run=("--brain", "--tasks", "--asked-script", os.path.join(SCENE_FILES, "one-listener.asked.json"))),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),

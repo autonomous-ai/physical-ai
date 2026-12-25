@@ -310,6 +310,8 @@ class Runs(Bench):
         self.assertEqual(code, 0, said)
         args = slurp(os.path.join(self.only_folder(), "run-args")).split()
         self.assertIn("--tasks", args)
+        listener = json.loads(slurp(args[args.index("--asked-script") + 1]))
+        self.assertEqual(listener["turns"][0]["say"], "lamp")
         self.assertEqual(args[args.index("--tasks-for") + 1], "60")
         self.assertEqual(args[args.index("--tasks-stop-after") + 1], "10")
 

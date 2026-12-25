@@ -1,0 +1,6 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"}
+  ]
+}
