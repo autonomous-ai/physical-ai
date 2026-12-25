@@ -128,6 +128,12 @@ pub fn guard() -> Guard {
     Guard { installed }
 }
 
+#[cfg(any(test, feature = "test-seam"))]
+#[path = "full_log_test.rs"]
+mod full_log_test;
+#[cfg(any(test, feature = "test-seam"))]
+pub use full_log_test::ends_with_a_full_log;
+
 /// Wait, at most `longest`, until every line written so far has gone to
 /// the journal: before a process ends, so that its last lines are not lost.
 pub fn finish(longest: Duration) {

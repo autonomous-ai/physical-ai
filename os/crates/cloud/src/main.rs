@@ -118,6 +118,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     while let Some(argument) = arguments.next() {
         match (argument.as_str(), arguments.next()) {
             ("--bus-root", Some(root)) if root.starts_with('/') => {
