@@ -6366,6 +6366,12 @@ fn the_time_zone_tells_the_country_and_not_the_town() {
     );
     assert_eq!(told.matches("Ho_Chi_Minh").count(), 1, "{told}");
     assert_eq!(now_note(&json!({"at_ms": 100_000, "zone": null})), "");
+    for zone in ["UTC", "Etc/UTC", "Etc/GMT+7"] {
+        assert_eq!(
+            now_note(&json!({"at_ms": 100_000, "zone": zone})),
+            format!("\nYour time zone is {zone}, as a person set it.")
+        );
+    }
 }
 
 /// Both models are told what the light shows, whose it is and since when, in the same words
