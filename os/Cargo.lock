@@ -3865,9 +3865,14 @@ dependencies = [
 name = "pai-speak"
 version = "0.1.0"
 dependencies = [
- "pai-bus",
  "pai-msgs",
+ "pai-voice",
+ "reqwest",
+ "rustls",
+ "serde_json",
  "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]

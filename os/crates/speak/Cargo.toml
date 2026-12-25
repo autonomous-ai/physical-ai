@@ -11,9 +11,16 @@ publish.workspace = true
 
 [dependencies]
 pai-msgs = { path = "../msgs" }
+serde_json.workspace = true
+# The voice's service: the versions and the TLS that pai-voice and pai-surround have.
+reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"] }
 
 [dev-dependencies]
-pai-bus = { path = "../bus" }
+# What it must sound like, until the old voice is gone.
+pai-voice = { path = "../voice" }
 tempfile = "3"
 
 [lints]
