@@ -2,6 +2,7 @@ control/parts.rs VOLUME_WAIT	plumbing	how long a paired computer waits for the a
 control/tools.rs ASK_WAIT	plumbing	how long pai-act has to say what becomes of an ask; no limit on the act itself, which is waited for while pai-act says it is there
 control/tools.rs LISTEN	plumbing	how long one wait for the next message lasts before it waits again: nothing is judged by it, a message is taken as it comes
 control/tools.rs LOOK	plumbing	how often a wait for an act's end looks up to see that pai-act is still there
+control/tools.rs SCHEDULE_WAIT	plumbing	how long pai-schedule has for one page of the list: its own 1.2 s and the way there and back, as every asker's
 control/tools.rs SEARCH_WAIT	plumbing	how long pai-search has to answer: its own 1.5 s and the way there and back, as the mind's
 control/tools.rs SEEN_SIDE	signal	the size of the picture an agent is shown, the stream's newest picture's; it decides nothing
 control/tools.rs SEE_WAIT	plumbing	how long the eyes have to make a picture, their own bound of a picture of now; a camera that is shut answers at once
