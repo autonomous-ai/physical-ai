@@ -15,8 +15,41 @@
 //! It is asked of `pai-act` as every act is, by the name of its file (contract 0.197), and a look as
 //! every look is, of the body. At the lowest rank there is: whatever a person, the
 //! talker or the stream asks of the body goes before it. Once for each feeling, as the head first
-//! may show it. One that had begun before this program did has had its move.
-use pai_msgs::{ActFrom, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
+//! may show it and is free ([`Head`]): asked beside another's move it would be passed over as
+//! `busy`, and the feeling, which goes on, would have no move at all. One that had begun before this
+//! program did has had its move.
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
+use std::{io, time::Duration};
+
+/// Whether the head is free, as `pai-act` says it (`act/now`).
+pub struct Head {
+    acts: Subscriber,
+    /// When it was last told, and whether nothing had the head then or waited for it.
+    told: Option<(u64, bool)>,
+}
+
+impl Head {
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            acts: bus.subscribe_typed(ActNow::TOPIC, "expression", ActNow::TYPE)?,
+            told: None,
+        })
+    }
+
+    /// Not while it isn't known: with `pai-act` gone nobody would make the move.
+    pub fn free(&mut self, now_us: u64) -> bool {
+        while let Ok(Some(message)) = self.acts.recv(Duration::ZERO) {
+            if let Ok(acts) = message.parse::<ActNow>() {
+                let free = acts.head.now.is_none() && acts.head.waiting.is_empty();
+                self.told = Some((now_us, free));
+            }
+        }
+        self.told.is_some_and(|(at_us, free)| {
+            free && Duration::from_micros(now_us.saturating_sub(at_us)) <= ActNow::LASTS
+        })
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Moves {
@@ -34,7 +67,7 @@ fn liveliness(energy: f32) -> u8 {
 
 impl Moves {
     /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
-    /// feeling (`glow::May::begin`).
+    /// feeling (`glow::May::begin`) and is free ([`Head::free`]).
     pub fn step(&mut self, now_us: u64, felt: Option<&Felt>, may: bool) -> Option<ActRequest> {
         let from_us = *self.from_us.get_or_insert(now_us);
         let felt = felt?;

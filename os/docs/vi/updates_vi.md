@@ -549,6 +549,14 @@ khóa do tiến trình cập nhật giữ và yêu cầu còn hiệu lực cho �
 chạy. Dịch vụ chỉ được ghi thư mục trợ giúp và hồ sơ cập nhật. Trình cập
 nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
 
+Lần làm mới để lại bản biên dịch của Python (`__pycache__`) cạnh các tệp
+SDK: một lần chạy skill không được ghi vào đó, nên nếu thiếu thì mỗi lần
+chạy phải dịch lại cả SDK. `python3` của đèn tạo bản này sau khi các tệp đã
+nằm đúng chỗ; nếu lỗi thì đèn chỉ thiếu bản biên dịch. Đèn có bản đầu tiên
+từ bản phát hành sau có SDK khác, vì tiến trình chuyển không tạo. SDK khớp
+hoàn toàn, chỉ có thêm bản biên dịch, cũng được giữ nguyên khi một đèn đã
+quay về sản phẩm cũ được cập nhật lại.
+
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
 Tác vụ mới dùng nhật ký phiên bản 2. Trình cập nhật kiểm tra chỗ trống
@@ -2016,6 +2024,16 @@ một tác vụ nhưng không chạy tác vụ. Sau khi chuyển về, bài ki�
 chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đã phát hành.
 Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
 kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
+
+## Kỹ năng mà bản mới không còn mang theo
+
+Lượt cập nhật gỡ bỏ các tệp mà `settings` ghi nhận của kỹ năng đó, cùng thư
+mục của nó, và báo `took away PATH: this build no longer brings its skill`.
+Khi trả lại bản cũ, các tệp này được ghi lại. Nếu trong thư mục có bất cứ gì
+không đúng như một bản đã ghi (tệp bị sửa hoặc thêm vào, hay kỹ năng cùng tên
+từ Store), cả thư mục được giữ nguyên. Lần chuyển đầu tiên sang sản phẩm đã
+đổi tên cũng làm như vậy, dùng bản ghi của sản phẩm cũ và đổi chúng sang tên
+mới của thư mục.
 
 ## Kỹ năng sản phẩm được báo trên bus (#10709)
 
