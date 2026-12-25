@@ -460,6 +460,8 @@ pub fn serve(
         }
         if again_said.elapsed() >= HearingTurn::EVERY {
             again_said = Instant::now();
+            // Who reads its lines sees that it still runs, and that a second reading still comes.
+            let _ = ear.says.alive();
             for line in ear.again.told().cloned().collect::<Vec<_>>() {
                 ear.say_line(&line);
             }

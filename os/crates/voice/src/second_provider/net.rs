@@ -23,7 +23,8 @@ pub use gemini_tts::GeminiTts;
 pub use pcm_tts::{LIMITED, PcmTts};
 pub use phonon_tts::PhononTts;
 pub use stt::{
-    Listened, Replies, SttStream, check as stt_check, sent_floor_arguments, take_sent_floor,
+    FINALIZE, Listened, Replies, SttStream, check as stt_check, sent_floor_arguments,
+    take_sent_floor,
 };
 pub use stt_upload::Upload;
 #[cfg(test)]

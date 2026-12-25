@@ -25,8 +25,8 @@ use pai_ipc::{
     caller::Caller,
 };
 use pai_msgs::{
-    ActionOutcome, ActionReason, ActionServer, BrainEvent, Diagnostic, Level, TaskEngines,
-    TaskStatus, TaskStep, TasksProgress,
+    ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskEngines, TaskStatus,
+    TaskStep, TasksProgress,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
@@ -2112,9 +2112,6 @@ struct Report {
     /// Their prompts as handed over, by task number, for each one's step 0
     /// (#9211); empty while steps are not read.
     prompts: BTreeMap<u64, String>,
-    /// Each task's hand-over and newest result, without words, for
-    /// `brain/events` (#10724 step 2, [`Engine::brain_events`]).
-    brain: Vec<BrainEvent>,
     /// How far the newest sign-in has come (`tasks/sign_in`).
     sign_in: pai_msgs::TaskSignIn,
 }
@@ -3516,8 +3513,11 @@ fn owner<C: Clock>(
                     );
                     // The voice told this task's news: kept for "tasks now",
                     // also when nothing is written (without `--close-told`).
-                    if let (Request::Told { id, .. }, Ok(_), Some(record)) =
-                        (&work.request, &answer, tasks_now.as_mut())
+                    if let (
+                        Request::Told { id, .. } | Request::WorkTold { id, .. },
+                        Ok(_),
+                        Some(record),
+                    ) = (&work.request, &answer, tasks_now.as_mut())
                     {
                         record.told(*id, unix_ms());
                     }
@@ -3943,7 +3943,6 @@ fn owner<C: Clock>(
             set_up,
             watched,
             prompts,
-            brain: engine.brain_events(),
             sign_in: sign_in_stands.clone(),
         };
     }
@@ -5897,29 +5896,6 @@ fn random_id() -> io::Result<String> {
 /// published only on a change.
 pub const ENGINES_LOOK_EVERY: Duration = Duration::from_millis(250);
 
-/// Publishes on `brain/events` each task in `now` whose revision is not the
-/// one `said` last published (#10724 step 2), and keeps `said` to the tasks
-/// in `now`. One that failed to publish is tried again at a later pass.
-fn publish_brain_events(
-    out: &mut Publisher,
-    now: &[BrainEvent],
-    said: &mut BTreeMap<(String, u64), u64>,
-    errors: &mut u64,
-) {
-    let mut kept = BTreeMap::new();
-    for event in now {
-        let key = (event.store_id.clone(), event.task);
-        let before = *errors;
-        if said.get(&key) != Some(&event.revision) {
-            publish(out, event, errors);
-        }
-        if *errors == before {
-            kept.insert(key, event.revision);
-        }
-    }
-    *said = kept;
-}
-
 pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     let at_us = (now.tv_sec.max(0) as u64)
@@ -6616,7 +6592,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
         set_up: None,
         watched: Vec::new(),
         prompts: BTreeMap::new(),
-        brain: Vec::new(),
         sign_in: pai_msgs::TaskSignIn::default(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
@@ -6653,23 +6628,14 @@ fn serve_with_port<C: Clock, A: Adapter>(
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
     // The brain's data on the bus (#10724), with `--progress` as
     // `tasks/status`: the lamp's own engines' health, readiness and the
-    // engine choice, on each change (step 1); each task's hand-over and
-    // newest result, the voice's cue to read its news at once (step 2).
-    // Ids, numbers and fixed lists only, never words.
+    // engine choice, on each change (step 1). Ids, numbers and fixed lists only, never words.
     let mut engines_out = if config.progress {
         Some(bus.publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")?)
     } else {
         None
     };
-    let mut brain_out = if config.progress {
-        Some(bus.publisher_declared(BrainEvent::TOPIC, &BrainEvent::declaration(), "tasks")?)
-    } else {
-        None
-    };
     let mut engines_said: Option<TaskEngines> = None;
     let mut engines_looked: Option<Instant> = None;
-    let mut brain_said: BTreeMap<(String, u64), u64> = BTreeMap::new();
-    let mut brain_retry_at: Option<Instant> = None;
     // Without `--progress` the topic is not touched at all.
     let mut status_out = if config.progress {
         // A skill's runs beside it (#7873): `tasks/status` lists only the
@@ -7039,15 +7005,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     }
                 }
             }
-            // A failed publish is tried again, but not before
-            // `ENGINES_LOOK_EVERY`: never at each 5 ms pass.
-            if let Some(out) = brain_out.as_mut()
-                && brain_retry_at.is_none_or(|at| Instant::now() >= at)
-            {
-                let before = errors;
-                publish_brain_events(out, &report.brain, &mut brain_said, &mut errors);
-                brain_retry_at = (errors != before).then(|| Instant::now() + ENGINES_LOOK_EVERY);
-            }
             let ready = report.updated.elapsed() <= STALE_AFTER
                 && !owner.is_finished()
                 && !cli.is_finished();
@@ -7181,14 +7138,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 {
                     errors = errors.saturating_add(1);
                 }
-                // So do the brain's (#10724).
-                for out in [engines_out.as_mut(), brain_out.as_mut()]
-                    .into_iter()
-                    .flatten()
-                {
-                    if out.alive().is_err() {
-                        errors = errors.saturating_add(1);
-                    }
+                // So do the engines' (#10724).
+                if engines_out.as_mut().is_some_and(|out| out.alive().is_err()) {
+                    errors = errors.saturating_add(1);
                 }
                 last_publish = Some(Instant::now());
                 last_ready = Some(ready);

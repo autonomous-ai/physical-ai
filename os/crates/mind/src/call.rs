@@ -19,6 +19,11 @@
 //! No answer is told apart from a no ([`Answer::NobodyKnows`]). A line over with no word in it is
 //! never asked about.
 //!
+//! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
+//! so far, and beside it whether they have finished ([`Call::pauses_to_ask`]). Whether they have
+//! goes to the voice, which ends the line there or lets it stay open ([`CallPause`]). Whom it was
+//! said to is kept: a line over with the same words is settled by it, and nobody is asked twice.
+//!
 //! Each line is judged exactly once, and a line first seen already ended is not judged:
 //! its sound is gone.
 //!
@@ -35,10 +40,13 @@ mod asked;
 pub mod run;
 pub use asked::opens_with;
 
+use crate::aloud::same_words;
 use pai_msgs::{
-    CallKind, CallVerdict, Called, CalledWhy, HearingLine, OpenedBy, OverWhat, TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, OpenedBy, OverWhat,
+    TurnState, Voice,
 };
 use std::collections::VecDeque;
+use std::time::Duration;
 
 /// The bus name the judge publishes under.
 pub const PUBLISHER: &str = "call";
@@ -118,6 +126,44 @@ pub enum Answer {
     NobodyKnows,
 }
 
+/// Whom a line's words at its last pause were said to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToWhom {
+    /// Nobody was asked, or no answer came.
+    NotKnown,
+    /// The model is being asked.
+    Asked,
+    Said(Answer),
+}
+
+/// The last pause in a line.
+#[derive(Debug)]
+struct Pause {
+    /// The line as it stood then: its words so far, and `until_us`. Once it is over with the same
+    /// words, the line as it was over.
+    heard: HearingLine,
+    until_us: u64,
+    to: ToWhom,
+    /// How long they had been quiet each time the model said they were in the middle of it.
+    waited: Vec<Duration>,
+    /// Somebody has spoken since, in the same line.
+    over: bool,
+    /// The model is being asked whether they have finished.
+    asked: bool,
+}
+
+/// A pause to ask the model about ([`Call::pauses_to_ask`]).
+#[derive(Debug, PartialEq, Eq)]
+pub struct AtAPause {
+    /// The line as it stood, with its words so far.
+    pub line: HearingLine,
+    pub until_us: u64,
+    /// How long they had been quiet each time the model said they were in the middle of it.
+    pub waited: Vec<Duration>,
+    /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
+    pub to_whom: bool,
+}
+
 /// A line as `hearing/turn` gave it.
 #[derive(Debug)]
 struct Line {
@@ -161,6 +207,8 @@ struct Line {
     waits: bool,
     /// Its name was said on a verdict (`kind` `start`).
     named: bool,
+    /// The last pause in it, and, once the line is over, only one with the same words.
+    pause: Option<Pause>,
 }
 
 /// A stop or a pause a model heard before its line had begun.
@@ -202,6 +250,8 @@ pub struct Call {
     more: Vec<CallVerdict>,
     /// Lines to ask the model about.
     to_ask: Vec<String>,
+    /// Lines whose pause to ask it about.
+    pauses: Vec<String>,
 }
 
 impl Call {
@@ -215,6 +265,11 @@ impl Call {
         if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
             if state == TurnState::Ended {
                 known.ended_us.get_or_insert(since_us);
+            } else if state != TurnState::Pausing
+                && let Some(pause) = &mut known.pause
+            {
+                // A short line can begin, as it was noticed, after its last word.
+                pause.over |= since_us > pause.until_us.max(known.start_us);
             }
             return;
         }
@@ -248,6 +303,7 @@ impl Call {
             settled: false,
             waits: false,
             named: false,
+            pause: None,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -266,15 +322,152 @@ impl Call {
         std::mem::take(&mut self.to_ask)
     }
 
-    /// The settled verdict on `line` if the model says yes: what its answer would be told of it.
-    pub fn if_for_me(&self, line: &str, now_us: u64) -> Option<CallVerdict> {
+    /// The pauses to ask the model about, drained: ask after each [`Call::take`].
+    pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
+        let mut ask = Vec::new();
+        for id in std::mem::take(&mut self.pauses) {
+            let line = self.lines.iter_mut().find(|line| line.id == id);
+            let Some((judged, pause)) =
+                line.and_then(|line| Some((line.judged, line.pause.as_mut()?)))
+            else {
+                continue;
+            };
+            let to_whom = !judged && pause.to == ToWhom::NotKnown;
+            if to_whom {
+                pause.to = ToWhom::Asked;
+            }
+            pause.asked = true;
+            ask.push(AtAPause {
+                line: pause.heard.clone(),
+                until_us: pause.until_us,
+                waited: pause.waited.clone(),
+                to_whom,
+            });
+        }
+        ask
+    }
+
+    /// `heard`, a line still open, came with what they had said when they paused. The same pause again
+    /// says that they are quiet still and it was another voice that spoke: a radio's.
+    fn paused(&mut self, heard: &HearingLine) {
+        let Some(until_us) = heard.until_us else {
+            return;
+        };
+        self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+        let line = self.lines.iter_mut().find(|line| line.id == heard.line);
+        let Some(line) = line.filter(|line| !line.heard) else {
+            return;
+        };
+        if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us >= until_us) {
+            if pause.until_us == until_us && std::mem::take(&mut pause.over) && !pause.asked {
+                self.pauses.push(heard.line.clone());
+            }
+            return;
+        }
+        line.pause = Some(Pause {
+            heard: heard.clone(),
+            until_us,
+            to: ToWhom::NotKnown,
+            waited: Vec::new(),
+            over: false,
+            asked: false,
+        });
+        self.pauses.push(heard.line.clone());
+    }
+
+    /// What the model said at `now_us` of the pause at `until_us` in `line`: whether they had
+    /// finished, when they had been quiet for `quiet`. Gives what to tell the voice, if the line is
+    /// still open. Not finished and all quiet since, it is asked again, and told that it waited.
+    pub fn finished(
+        &mut self,
+        line: &str,
+        until_us: u64,
+        quiet: Duration,
+        finished: Finished,
+        now_us: u64,
+    ) -> Option<CallPause> {
+        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
+        if line.heard || line.ended_us.is_some() {
+            return None;
+        }
+        pause.asked = false;
+        if finished == Finished::No {
+            pause.waited.push(quiet);
+            if !pause.over {
+                self.pauses.push(line.id.clone());
+            }
+        }
+        Some(CallPause {
+            line: line.id.clone(),
+            until_us,
+            finished,
+            at_us: now_us,
+        })
+    }
+
+    /// The model is still being asked of that pause, and gave no answer the last time: what the voice
+    /// is told meanwhile. The asking goes on, and what it brings is told too.
+    pub fn no_answer_yet(&self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
         let line = self.lines.iter().find(|known| known.id == line)?;
+        let paused = (line.pause.as_ref()).is_some_and(|pause| pause.until_us == until_us);
+        (paused && !line.heard && line.ended_us.is_none()).then(|| CallPause {
+            line: line.id.clone(),
+            until_us,
+            finished: Finished::NotKnown,
+            at_us: now_us,
+        })
+    }
+
+    /// The line `id` as it was over, when its words are those of its last pause: for the one that was
+    /// asked about there and got no answer.
+    pub fn over_as_it_paused(&self, id: &str) -> Option<&HearingLine> {
+        let line = self.lines.iter().find(|known| known.id == id)?;
+        (line.pause.as_ref())
+            .map(|pause| &pause.heard)
+            .filter(|heard| heard.r#final)
+    }
+
+    /// Whom the model says the words at that pause were said to: kept for the line over with the
+    /// same words, or, if that has come already, its answer. False when it is of another pause than
+    /// the line's newest: it says nothing any more.
+    pub fn answered_at_a_pause(&mut self, line: &str, until_us: u64, answer: Answer) -> bool {
+        let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
+            return false;
+        };
+        let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) else {
+            return false;
+        };
+        if answer == Answer::NobodyKnows {
+            pause.to = ToWhom::NotKnown;
+            if line.waits {
+                self.to_ask.push(line.id.clone());
+            }
+            return true;
+        }
+        pause.to = ToWhom::Said(answer);
+        if line.heard {
+            line.answer.get_or_insert(answer);
+        }
+        true
+    }
+
+    /// The settled verdict on `line` if it is the lamp's, by what called it already or else as the
+    /// model says yes: what its answer would be told of it. None for a stop or a pause.
+    pub fn if_for_me(&self, line: &str, now_us: u64) -> Option<CallVerdict> {
+        let line = (self.lines.iter()).find(|known| known.id == line && known.asked.is_none())?;
+        let verdict = verdict_on(line, true, now_us);
+        let for_me = Called {
+            open: true,
+            why: Some(CalledWhy::ForMe),
+        };
         Some(CallVerdict {
-            called: Called {
-                open: true,
-                why: Some(CalledWhy::ForMe),
+            called: if verdict.called.open {
+                verdict.called
+            } else {
+                for_me
             },
-            ..verdict_on(line, true, now_us)
+            ..verdict
         })
     }
 
@@ -340,6 +533,7 @@ impl Call {
     /// and what time is it".
     pub fn words(&mut self, heard: &HearingLine, now_us: u64) {
         if !heard.r#final {
+            self.paused(heard);
             return;
         }
         // A line whose start was never read (it was over between two looks, or
@@ -375,6 +569,7 @@ impl Call {
         line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));
         // One seen only once it was over is judged now: its words are here.
         line.judged &= line.called.is_some() || line.asked.is_some();
+        let pause = line.pause.take();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
             // It cut an answer and there was no word in it, so no stop either: after a click the
@@ -385,6 +580,16 @@ impl Call {
             }
             return;
         };
+        line.pause = pause.filter(|pause| {
+            let before = pause.heard.words.as_deref().unwrap_or_default();
+            same_words(before, words)
+        });
+        if let Some(pause) = &mut line.pause {
+            pause.heard = heard.clone();
+            if let ToWhom::Said(answer) = pause.to {
+                line.answer.get_or_insert(answer);
+            }
+        }
         // The sound and the words agree on a stop: what else is in a short
         // line is the name, written wrong.
         let kind = asked::stop_or_pause(words)
@@ -676,8 +881,12 @@ impl Call {
                 // Its words are read and only the model can still call it:
                 // asked once, and said, so the voice lets the turn go meanwhile.
                 if line.heard && !line.waits {
-                    self.lines[index].waits = true;
-                    self.to_ask.push(self.lines[index].id.clone());
+                    let line = &mut self.lines[index];
+                    line.waits = true;
+                    // Asked at a pause with the same words, its answer is on its way.
+                    if !(line.pause.as_ref()).is_some_and(|pause| pause.to == ToWhom::Asked) {
+                        self.to_ask.push(line.id.clone());
+                    }
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));
                 }
                 continue;
@@ -730,6 +939,7 @@ impl Call {
             // Last, so what it asked is said before it is told for good.
             if line.heard && line.judged && !line.settled {
                 line.settled = true;
+                line.pause = None;
                 verdicts.push(verdict_on(line, true, now_us));
             }
         }

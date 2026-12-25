@@ -88,11 +88,11 @@ light/outranked light/reached light/request light/show light/state light/test lo
 name/near name/nearing name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request setup/language skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
-voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress
+gate/muted voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress
 voice/sound voice/state voice/timing voice/turn voice/turn_record voice/turn_time
 """.split())
 PRIVATE_TOPICS = frozenset("""
-body/gaze_command body/mood_command brain/events memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
+body/gaze_command body/mood_command memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
 apps/call apps/called apps/context apps/said apps/trigger attachments/arrived consent/state
 camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked

@@ -1423,7 +1423,7 @@ each under the quiet rule. A round
    voice was in no other state for 45 s, and the program has watched that
    long. Listening means it hears someone, so only resting is quiet. A
    lamp asleep or muted for privacy says no state, only its mute
-   (`voice/mute`, once a second, at most 3 s old, #3770): muted, with the
+   (`gate/muted`, once a second, at most 3 s old, #3770): muted, with the
    reason `sleep` or none, is quiet at once, since its microphones are
    closed and no turn can be cut (not while a fresh `voice/state` says a
    turn). The round plays no sound and shows nothing on the ring, so a
@@ -1433,11 +1433,11 @@ each under the quiet rule. A round
    bus, not that record, is read: while an awake voice runs, its record
    holds the restart guard's mute. A mute restored
    by that guard after a fault reads on the bus as a mute with no reason
-   and counts too: its microphones are closed as well. Without
-   `PAI_HEAD_TOUCH=on` and `--controls-mute` the voice says no
-   `voice/mute`, and a muted voice there still cannot be judged. The
+   and counts too: its microphones are closed as well. A gate
+   older than this one says no `gate/muted`, and a muted voice there still
+   cannot be judged. The
    privacy slide closed is quiet at once too (the first builder on #4710):
-   its mute isn't `voice/mute`'s, and a voice it muted says no state, so a
+   its mute isn't `gate/muted`'s, and a voice it muted says no state, so a
    lamp left on privacy took no update. The round reads the voice's newest
    lease (`voice/privacy`, renewed every 10 ms) without subscribing, as
    pai-control does; a valid one at most 3 s old with `physical_muted`

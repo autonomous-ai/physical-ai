@@ -139,7 +139,7 @@ jobs:
           restore-keys: lampos-sim-registry-
       - name: build the virtual lamp and its real parts (release)
         working-directory: os
-        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills
+        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -189,7 +189,7 @@ jobs:
           restore-keys: lampos-sim-macos-registry-
       - name: build lamp-sim and the parts it starts
         working-directory: os
-        run: cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge
+        run: cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p lamp-bridge
       - name: clippy for lamp-sim under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p pai-sim --all-targets -- -D warnings

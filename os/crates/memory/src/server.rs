@@ -91,6 +91,11 @@ pub trait Memory {
         Ok(crate::told::Written::default())
     }
 
+    /// Memory's ids of everybody seen saying a line of the room's (`crate::told`).
+    fn heard_people(&mut self) -> io::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     /// A database a newer build wrote, set aside and still on disk (#1680).
     fn set_aside(&self) -> Option<&str> {
         None
@@ -124,6 +129,10 @@ impl Memory for crate::days::Days {
         crate::days::Days::written_of(self, id).map_err(io::Error::other)
     }
 
+    fn heard_people(&mut self) -> io::Result<Vec<String>> {
+        crate::days::Days::heard_people(self).map_err(io::Error::other)
+    }
+
     fn set_aside(&self) -> Option<&str> {
         crate::days::Days::set_aside(self)
     }
@@ -142,8 +151,9 @@ enum Ready {
 /// today's, with no ask to say so. After an ask it looks at once ([`Server::day_turned`]).
 const DAY_LOOKED_AT: Duration = Duration::from_secs(60);
 
-/// The store's asks that change nothing of what is told (`crate::told`), and that a turn waits
-/// behind, on a socket or over the bus. After any other, what is told is looked at again.
+/// The store's asks that change nothing of what is told (`crate::told`) but a person's last lines
+/// ([`said_by`]), and that a turn waits behind, on a socket or over the bus. After any other, what
+/// is told is looked at again.
 fn may_change_what_is_told(line: &[u8]) -> bool {
     let op = serde_json::from_slice::<serde_json::Value>(line)
         .ok()
@@ -152,6 +162,14 @@ fn may_change_what_is_told(line: &[u8]) -> bool {
         op.as_deref(),
         None | Some("recall" | "search" | "append" | "append_linked")
     )
+}
+
+/// Memory's id of whoever the line that this ask keeps was said by, when it says so.
+fn said_by(line: &[u8]) -> Option<String> {
+    let ask: serde_json::Value = serde_json::from_slice(line).ok()?;
+    let keeps = matches!(ask["op"].as_str(), Some("append" | "append_linked"));
+    let who = ask["speaker"].as_str().or_else(|| ask["person"].as_str())?;
+    (keeps && pai_msgs::known::is_person_id(who)).then(|| who.to_owned())
 }
 
 pub struct Server {
@@ -179,6 +197,8 @@ pub struct Server {
     record: Option<crate::day_record::DayRecord>,
     /// Today, the week and the people as the mind has them (`crate::told`), with `--bus-root`.
     told: Option<crate::told::ToldOut>,
+    /// Whose line the ask just answered kept ([`said_by`]).
+    spoke: Option<String>,
 }
 
 /// Whether the request `op` forgets something: every one that does begins or ends with the word
@@ -332,6 +352,7 @@ impl Server {
             pages: None,
             record: None,
             told: None,
+            spoke: None,
         })
     }
 
@@ -387,6 +408,30 @@ impl Server {
             && told.tell(pages, store, now_unix_ms).is_err()
         {
             log("what is remembered could not all be told on the bus");
+        }
+    }
+
+    /// After an ask, and after its answer: all that is known when it may have changed (`changes`),
+    /// another day began or the eyes have come up since memory did; else, when a person's line was kept, that person's topic alone.
+    fn tell_after(
+        &mut self,
+        changes: bool,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+        log: &mut dyn FnMut(&str),
+    ) {
+        let spoke = self.spoke.take();
+        let eyes_came = self
+            .told
+            .as_mut()
+            .is_some_and(crate::told::ToldOut::eyes_came);
+        if changes || eyes_came || self.day_turned(now_unix_ms) {
+            self.tell_what_is_known(store, now_unix_ms, log);
+        } else if let (Some(id), Some(told), Some(pages)) =
+            (spoke, self.told.as_mut(), self.pages.as_ref())
+            && told.tell_of(&id, pages, store, now_unix_ms).is_err()
+        {
+            log("what somebody said last could not be told on the bus");
         }
     }
 
@@ -530,9 +575,7 @@ impl Server {
             match ready {
                 Ready::Service(index) => {
                     let changes = self.call(index, store, clock, log, health);
-                    if changes || self.day_turned(clock()) {
-                        self.tell_what_is_known(store, clock(), log);
-                    }
+                    self.tell_after(changes, store, clock(), log);
                 }
                 Ready::Nobody | Ready::MoreToDo => {
                     if matches!(ready, Ready::Nobody) {
@@ -645,6 +688,9 @@ impl Server {
                 .map(|calls| (calls, pai_ipc::monotonic_us()));
             let forgets = matches!(&request, Line::Whole(line) if asks_to_forget(line));
             let changes = matches!(&request, Line::Whole(line) if may_change_what_is_told(line));
+            if let Line::Whole(line) = &request {
+                self.spoke = said_by(line);
+            }
             let answer = match request {
                 // The narrow socket's line is checked and re-encoded before
                 // the store sees it; a refusal never reaches the store.
@@ -676,9 +722,7 @@ impl Server {
             let one = forgets && forgot.is_none() && std::str::from_utf8(&line).is_ok_and(done);
             self.pages_forget(forgot.as_ref(), log);
             // What is told is without it first: a part told of the forget reads it again.
-            if changes || self.day_turned(clock()) {
-                self.tell_what_is_known(store, clock(), log);
-            }
+            self.tell_after(changes, store, clock(), log);
             self.tell(forgot, one, log);
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.

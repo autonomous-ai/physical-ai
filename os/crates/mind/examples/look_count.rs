@@ -42,7 +42,13 @@ struct Eyes {
 
 impl Senses for Eyes {
     fn world(&self) -> Option<Value> {
-        Some(json!({"here": {"someone": true}, "people_in_view": 1, "people": [{"track": "t-1"}]}))
+        let mut world =
+            json!({"here": {"someone": true}, "people_in_view": 1, "people": [{"track": "t-1"}]});
+        // As on a lamp whose zone a person has set. Without it, prices came from any country.
+        if let Ok(zone) = std::env::var("PAI_LOOK_ZONE") {
+            world["zone"] = json!(zone);
+        }
+        Some(world)
     }
     fn recall(&self, _: &str, _: &str) -> Vec<String> {
         Vec::new()

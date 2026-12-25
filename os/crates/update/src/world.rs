@@ -819,7 +819,7 @@ pub struct BusEars {
 pub(crate) const NAME: &str = "update";
 
 impl BusEars {
-    /// Subscribed to `voice/state`, `voice/mute`, `voice/heard` and
+    /// Subscribed to `voice/state`, `gate/muted`, `voice/heard` and
     /// `voice/said`. A bus
     /// that cannot be used is said once, and then nothing is heard: the
     /// voice can then not be judged quiet.
@@ -854,7 +854,7 @@ impl BusEars {
                 }
             };
         let state = subscribe(VoiceState::TOPIC, VoiceState::TYPE);
-        let mute = subscribe(VoiceMute::TOPIC, VoiceMute::TYPE);
+        let mute = subscribe(VoiceMute::GATE_TOPIC, VoiceMute::TYPE);
         let speech = Speech::TOPICS
             .iter()
             .filter_map(|topic| subscribe(topic, Speech::TYPE))
@@ -1428,7 +1428,7 @@ mod tests {
             .unwrap();
         let bus = Bus::new(root.path()).unwrap();
         let mut mute = bus
-            .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
         let mut said = |_: &str| {};
         let mut ears = BusEars::new(root.path(), &mut said);
