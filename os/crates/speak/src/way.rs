@@ -37,6 +37,9 @@ pub struct Way {
     sent: u64,
     /// How many were heard, as told.
     heard: u64,
+    /// Up to here it goes on at once, a full block or not: a part of the words ends there, and the next
+    /// may be long in coming.
+    at_once: u64,
     /// Nothing more comes.
     whole: bool,
     /// `pai-sound` was handed the `last`.
@@ -54,6 +57,7 @@ impl Way {
             hand: std::collections::VecDeque::new(),
             sent: 0,
             heard: 0,
+            at_once: 0,
             whole: false,
             last_sent: false,
             dropped: false,
@@ -67,6 +71,11 @@ impl Way {
         if !self.dropped && !self.whole {
             self.hand.extend(samples);
         }
+    }
+
+    /// A sentence ends here: none of it waits for what follows.
+    pub fn pause(&mut self) {
+        self.at_once = self.sent + self.hand.len() as u64;
     }
 
     /// All its sound has come.
@@ -126,9 +135,10 @@ impl Way {
         }
         let of_it = self.hand.len().min(BLOCK);
         let last = self.whole && of_it == self.hand.len();
-        // Less than a block waits for the rest of it, unless none comes.
+        // Less than a block waits for the rest of it, unless none comes, or not soon.
         let fits = self.sent - self.heard + (of_it as u64) <= AHEAD;
-        let has = of_it == BLOCK || last && !self.last_sent;
+        let ends = of_it > 0 && self.sent + of_it as u64 <= self.at_once;
+        let has = of_it == BLOCK || ends || last && !self.last_sent;
         (has && fits).then(|| self.block(of_it, last, false))
     }
 

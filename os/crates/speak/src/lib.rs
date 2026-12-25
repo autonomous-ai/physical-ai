@@ -2,4 +2,7 @@
 //! when told, and tells what was heard. It doesn't know whether something may be said.
 pub mod cut;
 pub mod service;
+#[cfg(test)]
+mod stand_in;
+pub mod talk;
 pub mod way;
