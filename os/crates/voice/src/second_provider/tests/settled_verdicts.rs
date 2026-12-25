@@ -1257,6 +1257,60 @@ async fn under_the_split_the_lamps_own_words_over_a_call_are_no_words_of_the_cal
     }
 }
 
+/// The same, the noise begun before the name is held: before its words are back, or once they are and
+/// before its verdict is. A request in the name's place is still asked. (Begun sooner than
+/// [`CARRY_AFTER_END`], the noise takes the name's sound along, and its words are the name.)
+#[tokio::test(start_paused = true)]
+async fn a_noise_begun_before_a_name_is_held_has_nobody_answered() {
+    for (words, words_late) in [
+        ("Hey Lamp.", true),
+        ("Hey Lamp.", false),
+        ("What time is it?", true),
+        ("What time is it?", false),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            heard: Mutex::new([words, ""].map(|words| Ok(words.to_owned())).into()),
+            chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
+            finish_after: words_late.then_some(Duration::from_secs(3)),
+            ..Script::default()
+        });
+        let (engine, now) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let mut engine = engine
+            .carrying_the_name(true)
+            .looking_at_its_name(true)
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let why = (request == 9_981).then_some(CalledWhy::Name);
+                if words_late || why.is_none() {
+                    told.take(verdict(&line, why, None));
+                }
+            }))
+            .settling(settled.clone());
+        let after = CARRY_AFTER_END + Duration::from_millis(500);
+        engine.submit(start(9_981));
+        engine.submit(audio_at(9_981, 1, 1_000_000));
+        engine.submit(end(9_981));
+        tokio::time::sleep(after).await;
+        *now.lock().unwrap() += after;
+        engine.submit(start(9_982));
+        engine.submit(audio_at(9_982, 1, 1_000_000 + after.as_micros() as u64));
+        if !words_late {
+            settled.take(verdict("settled-line-9981", Some(CalledWhy::Name), None));
+        }
+        engine.submit(end(9_982));
+        let events = turn_within(&mut engine, Duration::from_secs(20)).await;
+        let asks = usize::from(words != "Hey Lamp.");
+        let asked = script.asked.lock().unwrap().len();
+        assert_eq!(asked, asks, "{words} {words_late}: {events:?}");
+        let said = events.iter().filter(|event| event.starts_with("said:"));
+        assert_eq!(said.count(), asks, "{words} {words_late}: {events:?}");
+    }
+}
+
 /// A line begun over the lamp's voice that Parakeet heard, as when Nova couldn't open, called as it
 /// ends or by the stream after its turn: the lamp's own words, in the second reading alone, are not
 /// told as the person's, by the same rules as in a first one (a question beside them keeps them).

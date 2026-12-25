@@ -733,12 +733,13 @@ fn harm_said(shared: &Shared, words: &str) -> bool {
 
 /// The overtaken line `request` to ask, once settled, if its verdict is one
 /// the voice asks. Words of self-harm are asked whatever it is, so they wait
-/// for none, as in a turn of their own.
+/// for none, as in a turn of their own. Never the lamp's name alone while the
+/// lamp only looks at it (`looks`, [`Shared::only_looks_at`]).
 async fn overtook(
     settled: &crate::settled::Settled,
     request: u64,
-    words: String,
-    harm: bool,
+    (words, harm): (String, bool),
+    looks: bool,
 ) -> Option<overtaken::Overtook> {
     if harm {
         let why = if crate::attention::called_by_name_on(&words, true) {
@@ -752,6 +753,9 @@ async fn overtook(
             why,
             harm,
         });
+    }
+    if looks {
+        return None;
     }
     let verdict = settled.of(request).await?;
     let verdict = &verdict;
@@ -810,6 +814,15 @@ struct ReadingOwed {
 }
 
 impl Shared {
+    /// Whether a line of `words` is the lamp's name alone, at which the lamp
+    /// now only looks or stirs ([`name_alone_held`]).
+    fn only_looks_at(&self, words: &str) -> bool {
+        let name = name_alone(words)
+            || name_heard_as(words)
+            || (self.name_alone_greeted && greeted_name_alone(words));
+        name && self.name_carries && name_alone_held(self).is_some()
+    }
+
     /// `sound`, the line of `reading`, is read again if it is settled as
     /// called after its turn, and let go if it isn't.
     fn read_once_called(
@@ -5868,9 +5881,10 @@ impl Engine {
             if let Some(every) = every {
                 every(request, &line.words);
             }
+            let looks = self.shared.only_looks_at(&line.words);
             tokio::spawn(async move {
                 tokio::select! {
-                    line = overtook(&settled, request, line.words, line.harm) => {
+                    line = overtook(&settled, request, (line.words, line.harm), looks) => {
                         overtaken.settled(request, line);
                     }
                     () = overtaken.gone(request) => {}
@@ -7055,7 +7069,8 @@ async fn spoken(
                 && (none || !words.trim().is_empty())
             {
                 let harm = harm_said(&shared, &words);
-                let line = overtook(settled, request, words, harm).await;
+                let looks = shared.only_looks_at(&words);
+                let line = overtook(settled, request, (words, harm), looks).await;
                 shared.overtaken.settled(request, line);
             }
             return;
