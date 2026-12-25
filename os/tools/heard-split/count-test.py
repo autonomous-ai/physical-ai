@@ -14,8 +14,8 @@ count = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(count)
 
 
-def row(topic, payload):
-    return json.dumps({"header": {"topic": topic}, "payload_b64": base64.b64encode(json.dumps(payload).encode()).decode()})
+def row(topic, payload, at_us=1):
+    return json.dumps({"header": {"topic": topic, "at_us": at_us}, "payload_b64": base64.b64encode(json.dumps(payload).encode()).decode()})
 
 
 def stt(model, why, took_ms, **more):
@@ -51,6 +51,22 @@ class Count(unittest.TestCase):
                          "In the world view: 1 of 2 lines with words."):
             self.assertIn(expected, told)
         self.assertNotIn("SECRET", told)
+
+    def test_the_two_waits_run_from_the_end_and_from_the_yes(self):
+        def turn(line, request, since_us):
+            return "hearing/turn", {"line": line, "state": "ended", "since_us": since_us, "request": request}, since_us
+
+        def opened(model, request):
+            return "voice/stt", {"model": model, "open": True, "why": "line", "request": request}, 1
+
+        over = {"line": "l-1", "final": True, "words": "a"}
+        late = {"line": "l-2", "called": {"why": "for_me"}, "settled": True}
+        read = {"model": "nova", "open": False, "why": "reread", "request": 2, "took_ms": 500, "used": True}
+        told = count.count([
+            opened("parakeet", 1), opened("nova", 1), turn("l-1", 1, 1_000_000), ("hearing/line", over, 1_700_000),
+            opened("parakeet", 2), turn("l-2", 2, 3_000_000), ("call/verdict", late, 5_000_000),
+            ("voice/stt", read, 5_600_000)])
+        self.assertEqual(told[-2:], ([700.0], [600.0]))
 
 
 if __name__ == "__main__":
