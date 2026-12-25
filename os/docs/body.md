@@ -4298,7 +4298,7 @@ before, it folded only when its awake time ran out); its report says `state`
 topic, or a bus it cannot reach, is not paused.
 
 **Asleep** (#1362). With `PAI_HEAD_TOUCH=on`, a body that can reach the
-bus also reads `voice/mute` every quarter of a second, and at once when the
+bus also reads `gate/muted` every quarter of a second, and at once when the
 voice speaks to it while it is taken to be asleep. While the voice says a
 hand held on the head put the lamp to sleep (its mute with the reason
 `sleep`, [alive.md](alive.md)), every mood is rest, it sees nobody, it is

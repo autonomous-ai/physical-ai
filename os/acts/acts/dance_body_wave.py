@@ -13,7 +13,7 @@ def ripple(beat, pixel):
 
 async def dance_body_wave(robot, size=1.0, speed=1.0):
     """Sends a ripple from foot to chin and rolls it back down, a dance with a blue wave of light following it."""
-    low = {"turn": -21, "shoulder": -21, "elbow": -29, "nod": -12, "tilt": 4}
+    low = {"turn": -21, "shoulder": -21, "elbow": -29, "nod": 5, "tilt": 14}
     await Flow(
         body=[
             # Load the foot. The knee has already started up when the chin dips.
@@ -30,10 +30,10 @@ async def dance_body_wave(robot, size=1.0, speed=1.0):
             (12, {"turn": 0, "shoulder": 9, "elbow": 12, "nod": 6, "tilt": -4}),
             (13, {"turn": -6, "shoulder": 4, "elbow": 7, "nod": 13, "tilt": -7}),
             # Fold back through the arm to the other foot. Catch the weight on beat 16.
-            (14.5, {"turn": -11, "shoulder": -1, "elbow": -10, "nod": -13, "tilt": -2}),
+            (14.5, {"turn": -11, "shoulder": -1, "elbow": -10, "nod": -7, "tilt": 2}),
             (15.75, low),
-            (16.25, low),
-            (18.5, {"turn": -15, "shoulder": -6, "elbow": -10, "nod": 1, "tilt": -8}),
+            (17, {"turn": -20, "shoulder": -15, "elbow": -23, "nod": 13, "tilt": 2}),
+            (18.5, {"turn": -13, "shoulder": -6, "elbow": -10, "nod": 1, "tilt": -8}),
             (20, {"turn": -7, "shoulder": 7, "elbow": 3, "nod": 9, "tilt": -12}),
             (22, {"turn": 16, "shoulder": 5, "elbow": 7, "nod": 3, "tilt": 8}),
             (23.7, {}),
@@ -42,7 +42,7 @@ async def dance_body_wave(robot, size=1.0, speed=1.0):
             (0, glow("purple", 0.35)),
             (1.5, ripple, 0.6),
             (16.25, glow("cyan", 0.4), 2.25),
-            (20, glow("purple", 0.24), 4),
+            (20, glow("cyan", 0.2), 3.7),
         ],
         beat=0.4 / speed,
         size=size,

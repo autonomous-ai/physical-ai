@@ -16,7 +16,7 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of ten events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of eleven events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
@@ -151,6 +151,8 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
+    /// Who is in view, and what is remembered of them ([`crate::who`]).
+    pub who: Vec<String>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
@@ -163,29 +165,14 @@ pub struct View {
 /// never set (a lamp up before the network), and a time told would be wrong.
 const CLOCK_SET_MS: u64 = 1_735_689_600_000;
 
-const WEEKDAYS: [&str; 7] = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
-
 /// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
 /// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
 /// otherwise, and a routine "around 9:30 on weekdays" needs both.
 pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
-    let Some((minute, weekday)) = clock(unix_ms, zone) else {
-        return String::new();
-    };
-    format!(
-        "{:02}:{:02} on {}",
-        minute / 60,
-        minute % 60,
-        WEEKDAYS[weekday]
-    )
+    match clock(unix_ms, zone) {
+        Some(_) => pai_mind::time::at(zone, unix_ms),
+        None => String::new(),
+    }
 }
 
 /// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
@@ -221,6 +208,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         voice: None,
         time: String::new(),
         due: Vec::new(),
+        who: Vec::new(),
         kept: Vec::new(),
         kept_since_us: None,
         world: state.clone(),
@@ -233,7 +221,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the ten kinds that
+    /// Events told in the next moment that are never a change (all but the eleven kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -1660,6 +1648,10 @@ impl Stream {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
+        for one in &view.who {
+            text.push_str(one);
+            text.push('\n');
+        }
         text.push_str(&view.now.words(now_us));
         text.push_str(&self.under_way(view, now_us));
         if let Some(eyes) = self.eyes(now_us) {
@@ -2791,14 +2783,17 @@ pub fn picture(world: &Value) -> String {
         "news",
         // For how long it has watched: an age that isn't there hasn't happened in that time.
         "watching_s",
-        // The time zone a person gave it: where it is.
-        "zone",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()
         {
             picture.insert(field.to_owned(), value.clone());
         }
+    }
+    // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
+    // town's for all that share its clock and was taken for the lamp's own (26 Dec).
+    if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {
+        picture.insert("country".to_owned(), Value::String(country));
     }
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
         // Never the feeling's name, nor what goes with it: told its own word the stream names it again,
@@ -2811,14 +2806,15 @@ pub fn picture(world: &Value) -> String {
     // in words ([`Now`]): a monotonic time means nothing to the model.
     if let Some(Value::Object(here)) = picture.get_mut("here") {
         here.remove("since_us");
+        here.remove("nobody_since_us");
     }
     // Which passing ids a face has had, and memory's id for them, are for the programs that match
-    // a line to its person.
+    // a line to its person; how long they had been away is told in words ([`crate::who`]).
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            person.remove("ids");
-            person.remove("face");
-            person.remove("person");
+            for field in ["ids", "face", "person", "away_s"] {
+                person.remove(field);
+            }
         }
     }
     Value::Object(picture).to_string()

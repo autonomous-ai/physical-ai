@@ -4,7 +4,7 @@
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    Acting, Audio, BodyPosture, Diagnostic, Level, SkillEvent, StopHeard, Voice as VoiceIs,
+    ActNow, Acting, Audio, BodyPosture, Diagnostic, Level, SkillEvent, StopHeard, Voice as VoiceIs,
     VoiceState,
 };
 use pai_name::{
@@ -47,6 +47,7 @@ struct Voice {
     state: Subscriber,
     posture: Subscriber,
     skills: Subscriber,
+    acts: Subscriber,
     acting: Acting,
     /// Until when the models run ([`LISTENS_ON_US`]).
     listens_until_us: u64,
@@ -62,6 +63,7 @@ impl Voice {
             state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
             posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
             skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
+            acts: bus.subscribe_from(ActNow::TOPIC, NAME, ActNow::TYPE, ActNow::WRITERS)?,
             acting: Acting::new(),
             listens_until_us: 0,
             speaking: false,
@@ -69,7 +71,7 @@ impl Voice {
         })
     }
 
-    /// Whether the lamp speaks, moves or runs a skill, or did a moment ago.
+    /// Whether the lamp speaks, moves, runs a skill or shows what somebody asked for, or did a moment ago.
     fn listens(&self) -> bool {
         let now_us = monotonic_us();
         // A body nobody tells of may be moving.
@@ -92,6 +94,7 @@ impl Voice {
             _ if self.speaks(now_us) => "speaking",
             Some(true) => "moving",
             _ if self.acting.runs(now_us) => "skill",
+            _ if self.acting.acts(now_us) => "act",
             None => "unknown",
             Some(false) => "just_after",
         }
@@ -115,13 +118,20 @@ impl Voice {
                 acting.skill(&event, monotonic_us());
             }
         });
+        take(&mut self.acts, |message| {
+            if let Ok(act) = message.parse::<ActNow>()
+                && act.check().is_ok()
+            {
+                acting.act(&act, monotonic_us());
+            }
+        });
         self.says.read();
         let now_us = monotonic_us();
         if self.speaks(now_us) {
             self.spoke_us = Some(now_us);
         }
         let moves = self.acting.moves(now_us) == Some(true);
-        if self.speaking || moves || self.acting.runs(now_us) {
+        if self.speaking || moves || self.acting.runs(now_us) || self.acting.acts(now_us) {
             self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
         }
         if let Some(sounds_us) = self.says.own.sounds_until_us() {

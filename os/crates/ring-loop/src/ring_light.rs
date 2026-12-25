@@ -763,6 +763,14 @@ impl RingLight {
         })
     }
 
+    /// Whether the light held now is what the lamp feels ([`LightRequest::FEELING`]): the face then gives it the
+    /// feeling's colour and shape ([`crate::ring_face::Face::feeling`]).
+    pub fn feeling(&self) -> bool {
+        let its = (self.asking.as_ref())
+            .is_some_and(|(ask, _)| ask.claim.source == LightRequest::FEELING);
+        its && self.requested.is_some() && self.testing.is_none()
+    }
+
     /// Whether an act of the lamp's own draws the ring itself now, each pixel of it, as a dance does. It is there to be
     /// looked at, so the speaking face gives way to it. A light of one colour that the lamp's mind asks for is only the
     /// light it speaks over.
@@ -2388,7 +2396,8 @@ mod tests {
         assert_eq!(ring.now(), &first());
     }
 
-    /// A dance's pixels, and no computer's or skill's, nor a light of one colour, for as long as they are asked.
+    /// A dance's pixels, and no computer's or skill's, nor a light of one colour, for as long as they are asked. And only
+    /// the light of a feeling is one.
     #[test]
     fn only_an_act_that_draws_the_ring_itself_performs() {
         for (source, drawn, performs) in [
@@ -2396,6 +2405,7 @@ mod tests {
             (MIND, false, false),
             ("control:mac", true, false),
             ("skill:welcome", true, false),
+            (LightRequest::FEELING, false, false),
         ] {
             let root = Root::new(&format!(
                 "light-performs-{performs}-{drawn}-{}",
@@ -2416,8 +2426,9 @@ mod tests {
             asks.publish_json(1, &asked).unwrap();
             assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "blue", 4));
             assert_eq!(ring.performs(), performs, "{source} {drawn}");
+            assert_eq!(ring.feeling(), source == LightRequest::FEELING, "{source}");
             ring.tick(until);
-            assert!(!ring.performs(), "over");
+            assert!(!ring.performs() && !ring.feeling(), "over");
         }
     }
 

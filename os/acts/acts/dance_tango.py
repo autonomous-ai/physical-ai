@@ -61,7 +61,7 @@ async def dance_tango(robot, size=1.0, speed=1.0):
             (21.5, over(burst("warm", 2), apart), 0.6),
             (24, apart, 1),
             (29.5, crimson, 1.5),
-            (32.6, glow((1, 0.085, 0.065)), 0.8),
+            (32.6, glow((0.72, 0.03, 0.17)), 0.8),
             (34.4, crimson, 1.6),
             (36, glow("warm", 0.35), 2),
         ],

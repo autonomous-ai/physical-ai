@@ -461,6 +461,7 @@ mod tests {
             view.here = someone.map(|someone| pai_msgs::WorldHere {
                 someone,
                 since_us: 1,
+                nobody_since_us: None,
             });
             world.feed(&mut attention, &view, now_us);
             attention.ask(now_us, "boot").is_some()
@@ -502,6 +503,7 @@ mod tests {
                 view.here = Some(pai_msgs::WorldHere {
                     someone: true,
                     since_us: 1,
+                    nobody_since_us: None,
                 });
                 view.people = serde_json::from_value(json!([{
                     "track": "a", "ids": ["a"], "known": false, "near": false,
@@ -589,6 +591,7 @@ mod tests {
             view.here = Some(pai_msgs::WorldHere {
                 someone,
                 since_us: 1,
+                nobody_since_us: None,
             });
             view.people = serde_json::from_value(
                 faces

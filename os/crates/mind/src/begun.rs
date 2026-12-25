@@ -52,8 +52,8 @@ pub(crate) struct First {
     pub person: Option<String>,
     /// The newest forget as that was read.
     pub forgot_us: u64,
-    /// Memory's numbers of the kept things it tells.
-    pub kept: Vec<u64>,
+    /// The kept things it tells, by memory's number.
+    pub kept: Vec<(u64, String)>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -417,7 +417,8 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&learned_note(&read.learned));
-        system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
+        let now = crate::Sayer::seen(line.face.as_deref(), world);
+        system.push_str(&own_lines_note(&read.own, &now, world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));

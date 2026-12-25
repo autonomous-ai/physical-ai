@@ -24,7 +24,7 @@ pub const LEAST: f32 = 0.9;
 /// 50 reach [`LEAST`]. Talk reaches it two to three times as often, which costs
 /// something only in the minutes the lamp speaks.
 pub const LEAST_OVER_ITS_VOICE: f32 = 0.7;
-/// The bar while a skill moves the lamp, as a dance does, and it doesn't speak.
+/// The bar while a skill or an act moves the lamp, as a dance does, and it doesn't speak.
 /// With the model before this one, of 72 bare "stop"s by computer voices with
 /// room echo, 43 reached it and 27 reached [`LEAST`] (hear-m2, #12464, 24 Dec). Talk reaches it about twice as often, and a wrong
 /// one holds the body for 3 s.
@@ -57,7 +57,7 @@ pub struct Bar {
 
 impl Bar {
     /// The bar for `score` at `now_us`, the lamp last speaking at `spoke_us`,
-    /// and `acts` if a skill moves it.
+    /// and `acts` if a skill or an act moves it.
     pub fn at(&mut self, score: f32, spoke_us: Option<u64>, acts: bool, now_us: u64) -> f32 {
         let least = bar(spoke_us, acts, now_us);
         if score < LEAST_OVER_ITS_VOICE {

@@ -1261,6 +1261,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "arrived",
                 "left",
                 "face_came",
+                "known",
                 "facing",
                 "touch",
                 "called",

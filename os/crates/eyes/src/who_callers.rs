@@ -220,8 +220,9 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
         // The app's face.remove, the kit's forget.
         Ask::Forget(_) => &[Cloud, Kit],
-        // The voice's names, the kit's list.
-        Ask::List => &[Voice, Kit],
+        // The voice's names, the kit's list; pai-memory's, for the name on each person's own topic
+        // (contract 0.245).
+        Ask::List => &[Voice, Kit, Memory],
         // The owner's page alone (face.list).
         Ask::ListWaiting => &[Cloud],
         // Who is here: the voice's; the kit's who.
@@ -254,6 +255,12 @@ pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
 /// as the skills read the old known file.
 pub fn known_in_full(asker: Option<Asker>) -> bool {
     matches!(asker, Some(Asker::Voice | Asker::ByHand))
+}
+
+/// Whether `{"list":true}` from `asker` has memory's id beside each name: for the voice, root by
+/// hand, and pai-memory, which knows people by nothing else (contract 0.245).
+pub fn ids_beside_names(asker: Option<Asker>) -> bool {
+    known_in_full(asker) || asker == Some(Asker::Memory)
 }
 
 /// A request's kind, for the journal: a word of its own, never a name it
@@ -424,7 +431,7 @@ mod tests {
             (r#"{"visits_yes":"Generated Person"}"#, &[Voice]),
             (r#"{"visits_no":"Generated Person"}"#, &[Voice]),
             (r#"{"forget":"Generated Person"}"#, &[Cloud, Kit]),
-            (r#"{"list":true}"#, &[Voice, Kit]),
+            (r#"{"list":true}"#, &[Voice, Kit, Memory]),
             (r#"{"list":true,"waiting":true}"#, &[Cloud]),
             (r#"{"who":true}"#, &[Voice, Kit]),
             (r#"{"known":true}"#, &[Voice, Skills, Memory]),

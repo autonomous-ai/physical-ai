@@ -104,14 +104,14 @@ conditions Bridge holds at every look of the camera, in this order
   lease says capture is permitted and the switch is not closed, and was said
   under 1 s ago.
 - **Not muted** (PM, c7962976286 item 4, in place of the ring's camera mark):
-  the voice's `voice/mute` says it is not muted, and was said under 3 s ago.
+  the gate's `gate/muted` says it is not muted, and was said under 3 s ago.
   Whatever mutes the lamp closes the camera: asleep, a button, the restart
   guard or an app.
 
 A word never heard, too old or unreadable counts as closed, so a first frame
-can wait up to a second for the voice's next mute. Bridge takes both only from
-`pai-voice.service`, as the kernel names each message's sender; a simulator
-runs its voice in no service, so with `--kit-flag` it goes by the name the
+can wait up to a second for the gate's next mute. Bridge takes the slide only from
+`pai-voice.service` and the mute only from `pai-gate.service`, as the kernel names
+each message's sender; a simulator runs them in no service, so with `--kit-flag` it goes by the name the
 message gives. Bridge asks all three again before a frame goes.
 
 Bridge and its apps
