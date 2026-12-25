@@ -47,7 +47,7 @@ fn speech(text: &str, finished: bool, request: u64) -> Speech {
 }
 
 fn state(voice: Voice) -> VoiceState {
-    VoiceState { state: voice }
+    VoiceState::of(voice)
 }
 
 fn reply(text: &str, request: u64) -> SaidLine {

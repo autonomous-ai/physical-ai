@@ -2515,7 +2515,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/set/reply`](#topic-voice-set-reply) | `pai_msgs/VoiceSetReply` | event | as it happens | not seen on the lamp read | What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. |
 | [`voice/set/request`](#topic-voice-set-request) | `pai_msgs/VoiceSetRequest` | event | as it happens | not seen on the lamp read | A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` |
 | [`voice/sound`](#topic-voice-sound) | `pai_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
-| [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking |
+| [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody |
 | [`voice/stt`](#topic-voice-stt) | `pai_msgs/SttUse` | event | as it happens | not seen on the lamp read | A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… |
 | [`voice/timing`](#topic-voice-timing) | `pai_msgs/VoiceTiming` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Explicit voice session/turn/readiness and scheduled/terminal edges |
 | [`voice/tone`](#topic-voice-tone) | `pai_msgs/VoiceTone` | event | as it happens | not seen on the lamp read | A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. |
@@ -3474,7 +3474,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceState` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** 1.2 a second
 
-Resting, listening, thinking or speaking
+Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody
 
 - **Published by:** Voice
 - **Listened to by:** not said in docs/bus.md
@@ -3484,12 +3484,14 @@ Fields of `VoiceState` (`crates/msgs/src/lib.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `state` | one of `resting`, `listening`, `thinking`, `speaking` | — | — |
+| `remark` | boolean (may be absent) | — | With `speaking` (contract 0.286): the words that sound answer nobody. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "state": "resting"
+  "state": "resting",
+  "remark": true
 }
 ```
 

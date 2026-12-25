@@ -1344,12 +1344,7 @@ mod tests {
         // `quiet::STATE_LASTS` (3 s) is not heard, so a stalled test thread
         // between its publish and the listening must not age it.
         state
-            .publish_json(
-                1,
-                &VoiceState {
-                    state: pai_msgs::Voice::Speaking,
-                },
-            )
+            .publish_json(1, &VoiceState::of(pai_msgs::Voice::Speaking))
             .unwrap();
         let heard = ears.listen(Duration::from_millis(500));
         assert!(

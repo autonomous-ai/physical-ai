@@ -1084,9 +1084,23 @@ pub const MICROPHONES_OFF: &str = "the microphones are off";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceState {
     pub state: Voice,
+    /// With `speaking` (contract 0.286): the words that sound answer nobody. It is a remark of the
+    /// lamp's own, or a line a program had it say. The speaker says it, as only the ask tells: an
+    /// answer to somebody may begin from rest too. Nobody talks with the lamp then, so nothing that
+    /// comes with a talk follows. Absent for an answer, and from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remark: bool,
 }
 
 impl VoiceState {
+    /// `state`, and no remark.
+    pub const fn of(state: Voice) -> Self {
+        Self {
+            state,
+            remark: false,
+        }
+    }
+
     pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
@@ -4315,8 +4329,13 @@ mod tests {
             (Voice::Thinking, "thinking"),
             (Voice::Speaking, "speaking"),
         ] {
-            round_trip(&VoiceState { state }, &format!("{{\"state\":\"{word}\"}}"));
+            round_trip(&VoiceState::of(state), &format!("{{\"state\":\"{word}\"}}"));
         }
+        let remark = VoiceState {
+            remark: true,
+            ..VoiceState::of(Voice::Speaking)
+        };
+        round_trip(&remark, "{\"state\":\"speaking\",\"remark\":true}");
         needs::<VoiceState>("{\"state\":\"resting\"}", "state");
         // A state this version does not know is not guessed at.
         assert!(serde_json::from_str::<VoiceState>("{\"state\":\"dreaming\"}").is_err());
