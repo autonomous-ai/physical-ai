@@ -1,6 +1,7 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
+use pai_bus::Declaration;
 use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
@@ -26,7 +27,10 @@ impl Classifier for NoJudge {
     fn cancel(&mut self) {}
 }
 
-/// Speech to text that hears each line as "words" and what it was told to listen for as it opened.
+/// The byte a loud block of the plain microphone is made of; the other's is 1.
+const FROM_MIC1: u8 = 2;
+
+/// Speech to text that hears each piece as "words", and as "plain words" when all its speech is the plain microphone's.
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
     while let Ok((socket, _)) = listener.accept().await {
         let opened = opened.clone();
@@ -36,13 +40,23 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
             };
             let _ = opened.send(());
             let (mut samples, mut from) = (0, 0.0);
+            let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
-                    Frame::Binary(sound) => samples += sound.len() / 2,
+                    Frame::Binary(sound) => {
+                        samples += sound.len() / 2;
+                        speech.extend(sound.iter().copied().filter(|byte| *byte != 0));
+                    }
                     Frame::Text(text) if text.contains("Finalize") => {
                         let to = samples as f64 / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
-                        let words = if to - from > 0.6 { "words" } else { "" };
+                        let plain = speech.iter().all(|byte| *byte == FROM_MIC1);
+                        let words = match (to - from > 0.6, plain) {
+                            (true, true) => "plain words",
+                            (true, false) => "words",
+                            _ => "",
+                        };
+                        speech.clear();
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": from, "duration": to - from,
@@ -98,6 +112,12 @@ struct Room {
     ear: Option<thread::JoinHandle<()>>,
     senses: Publisher,
     sound: Publisher,
+    /// The plain microphone, while it is there, and its count.
+    plain: Option<(Publisher, u64)>,
+    /// They speak so softly that the plain microphone has nothing of it.
+    softly: bool,
+    /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
+    clock: Option<u64>,
     verdicts: Publisher,
     pauses: Publisher,
     lines: Subscriber,
@@ -157,6 +177,9 @@ impl Room {
         Self {
             senses: says(GateSenses::TOPIC, &GateSenses::declaration()),
             sound: says(SOUND, &Audio::declaration()),
+            plain: None,
+            softly: false,
+            clock: None,
             verdicts: says(CallVerdict::TOPIC, &CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, &CallPause::declaration()),
             root,
@@ -214,9 +237,33 @@ impl Room {
             self.sequence += 1;
             let sound = [u8::from(loud); 640];
             let block = header.block(&sound).unwrap();
+            let heard_us = self.clock.as_mut().map(|clock| {
+                *clock += 20_000;
+                *clock
+            });
+            if let Some((plain, count)) = &mut self.plain {
+                let audio = Audio {
+                    sequence: *count,
+                    ..header.audio.clone()
+                };
+                *count += 1;
+                let sound = [u8::from(loud && !self.softly) * FROM_MIC1; 640];
+                let block = audio.block(&sound).unwrap();
+                while (plain.publish_bytes(
+                    heard_us.unwrap_or_else(monotonic_us),
+                    Audio::ENCODING,
+                    &block,
+                ))
+                .unwrap()
+                .delivered
+                    == 0
+                {
+                    thread::sleep(Duration::from_millis(2));
+                }
+            }
             // Faster than it is said, so its queue may be full: then again, as nothing here is to be lost.
             loop {
-                let at_us = monotonic_us();
+                let at_us = heard_us.unwrap_or_else(monotonic_us);
                 let sent = self.sound.publish_bytes(at_us, Audio::ENCODING, &block);
                 if sent.unwrap().delivered == 1 {
                     break;
@@ -541,4 +588,57 @@ fn lost_sound_ends_the_line_with_what_it_has() {
     let over = room.over();
     assert_eq!(over.line, "run-line-1");
     assert_eq!(over.words.as_deref(), Some("words"));
+}
+
+/// With the plain microphone there, and somebody to say when the lamp sounds: a line out of the quiet is read from it, one
+/// begun over the lamp's own voice from the other, and one in which it stops goes on from the other.
+#[test]
+fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
+    let mut room = Room::new("plain");
+    let bus = Bus::new(&room.root).unwrap();
+    let says =
+        |topic, declared: Declaration| bus.publisher_declared(topic, &declared, "test").unwrap();
+    let plain = says(PLAIN, Audio::declaration());
+    room.plain = Some((plain, 0));
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let line = |room: &mut Room| {
+        room.hears(500, false);
+        room.hears(1_000, true);
+        room.hears(700, false);
+        room.over().words.unwrap()
+    };
+    assert_eq!(line(&mut room), "words", "nobody says when the lamp sounds");
+
+    let mut played = says(SpeakerPlayed::TOPIC, SpeakerPlayed::declaration());
+    // `pai-sound` shows itself while nothing plays, too.
+    played.alive().unwrap();
+    assert_eq!(line(&mut room), "plain words");
+    room.softly = true;
+    assert_eq!(line(&mut room), "words", "it doesn't hear them");
+    room.softly = false;
+
+    let now = room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 48_000,
+        start_us: now,
+        end_us: now + 1_000_000,
+        level: 0.5,
+        ended: None,
+    };
+    played.publish_json(monotonic_us(), &sounds).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(line(&mut room), "words", "the lamp sounds");
+
+    played.alive().unwrap();
+    room.hears(500, false);
+    room.hears(500, true);
+    let (plain, _) = room.plain.take().unwrap();
+    drop(plain);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let over = room.over();
+    assert_eq!(over.words.as_deref(), Some("words"), "of both");
 }

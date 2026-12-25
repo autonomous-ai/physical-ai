@@ -453,6 +453,15 @@ mod tests {
         assert!(unit.contains("SupplementaryGroups=audio"));
     }
 
+    /// `pai-hear` reads `mic1/audio`. Without the privacy controls the ears would refuse to start with it.
+    #[test]
+    fn the_product_unit_shares_the_room_microphone_only_with_the_privacy_controls() {
+        let unit = include_str!("../../../deploy/product/pai-ears.service");
+        let is = |line: &str| unit.lines().any(|own| own == line);
+        assert!(is("Environment=PAI_BUS_AUDIO=on"));
+        assert!(is("Environment=PAI_PRIVACY_CONTROLS=on"));
+    }
+
     #[test]
     fn the_options_are_read_and_the_rest_have_their_defaults() {
         assert_eq!(
