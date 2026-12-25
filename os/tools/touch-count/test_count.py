@@ -34,7 +34,10 @@ class Count(unittest.TestCase):
             lines = [{"recording": {"format": 1}}]
             for topic, at, payload in messages:
                 packed = base64.b64encode(json.dumps(payload).encode()).decode()
-                lines.append({"header": {"topic": topic, "at_us": at}, "payload_b64": packed})
+                # The body counts from its own start, 7 s after the host's.
+                own = at if topic == "controls/touch_state" else at - 7_000_000 + 10**9
+                header = {"topic": topic, "boot": topic, "at_us": own, "at_unix_ms": (10**15 + at) // 1000}
+                lines.append({"header": header, "payload_b64": packed})
             file.write_text("\n".join(map(json.dumps, lines)))
             return count.load(file)
 
@@ -45,8 +48,8 @@ class Count(unittest.TestCase):
                    touch(4_700_000, 0, None, None)]
         topics = self.read([*turning(), *touches])
         first, second = count.contacts(topics["controls/touch_state"])
-        self.assertEqual((first["on"], first["off"], first["lets"], first["masks"]), (100_000, 1_600_000, 1, [3, 0]))
-        self.assertEqual(second["began"], 4_500_000)
+        self.assertEqual((first["on"], first["off"] - 10**15, first["lets"], first["masks"]), (100_000, 1_600_000, 1, [3, 0]))
+        self.assertEqual(second["began"] - 10**15, 4_500_000)
         self.assertEqual(len(count.turns(count.samples(topics["body/joint_states"]))), 1)
         text = "\n".join(count.report(topics, rows_too=True))
         self.assertIn("during a turn 1, after a turn 0, with the body still 1", text)

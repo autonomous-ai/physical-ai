@@ -2,7 +2,7 @@
 """The head pads' contacts against the body's own turning, from a recording. Reads files only: it talks
 to no lamp, and prints numbers only (times, pad numbers, joint angles), no words and no pictures.
 
-    python3 count.py RECORDING [--from-us A] [--to-us B] [--rows]
+    python3 count.py RECORDING [--from-unix A] [--to-unix B] [--rows]
 
 RECORDING is a `pai-bus record` folder or a `pai-bus record-all` file. It needs `controls/touch_state`
 and `body/joint_states`; `body/hand` is used when it is there.
@@ -31,10 +31,14 @@ WANTED = ("controls/touch_state", "body/joint_states", "body/hand")
 
 
 def load(path):
-    """{topic: [(at_us, payload)]}, each in the time order of its publisher."""
+    """{topic: [(at_us, payload)]} on the wall clock, in time order.
+
+    `at_us` is each publisher's own clock: pai-controls counts from the host's boot, pai-body from its own
+    start. So each publisher's stamps are moved by the middle of `at_unix_ms - at_us`, one offset for a
+    whole run of a program, and `began_us` inside a payload with them."""
     path = Path(path)
     files = sorted(path.glob("*.jsonl")) if path.is_dir() else [path]
-    topics = {}
+    runs = {}
     for file in files:
         with file.open() as lines:
             for line in lines:
@@ -43,7 +47,16 @@ def load(path):
                 if not header or header["topic"] not in WANTED or "payload_b64" not in entry:
                     continue
                 payload = json.loads(base64.b64decode(entry["payload_b64"]) or b"null")
-                topics.setdefault(header["topic"], []).append((header["at_us"], payload))
+                run = runs.setdefault((header["topic"], header["boot"]), [])
+                run.append((header["at_us"], header["at_unix_ms"] * 1000, payload))
+    topics = {}
+    for (topic, _), messages in runs.items():
+        offset = int(statistics.median(wall - at for at, wall, _ in messages))
+        for at, _, payload in messages:
+            for source in payload.get("sources", ()):
+                if source.get("began_us"):
+                    source["began_us"] += offset
+            topics.setdefault(topic, []).append((at + offset, payload))
     for messages in topics.values():
         messages.sort(key=lambda message: message[0])
     return topics
@@ -201,11 +214,12 @@ def report(topics, since=None, until=None, rows_too=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("recording")
-    parser.add_argument("--from-us", type=int)
-    parser.add_argument("--to-us", type=int)
+    parser.add_argument("--from-unix", type=float, help="seconds")
+    parser.add_argument("--to-unix", type=float, help="seconds")
     parser.add_argument("--rows", action="store_true")
     given = parser.parse_args()
-    print("\n".join(report(load(given.recording), given.from_us, given.to_us, given.rows)))
+    since, until = (None if at is None else at * 1e6 for at in (given.from_unix, given.to_unix))
+    print("\n".join(report(load(given.recording), since, until, given.rows)))
 
 
 if __name__ == "__main__":
