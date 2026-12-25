@@ -18,6 +18,8 @@ use std::{fs, io, path::PathBuf};
 pub struct Files {
     /// The voice's configuration (`second.json`), its fields for speech.
     pub config: PathBuf,
+    /// Its key, where the unit is given it by itself: the configuration's own file is root's.
+    pub key: Option<PathBuf>,
     /// The lamp's language, one code; English without it.
     pub language: PathBuf,
     /// The voice the owner chose, by name; the language's without it.
@@ -137,6 +139,7 @@ impl Files {
         };
         let key =
             given(config.tts_credential_file).map_or(config.llm_credential_file, PathBuf::from);
+        let key = self.key.as_ref().unwrap_or(&key);
         let key = fs::read_to_string(key)?.trim_end().to_owned();
         let (voice, model) = if provider == Provider::OpenAi {
             ("nova", "tts-1")
@@ -189,6 +192,7 @@ mod tests {
         );
         let files = Files {
             config: file("second.json", &config)?,
+            key: None,
             language: file("language", language)?,
             voice: file("voice", chosen)?,
             own: None,
@@ -213,6 +217,7 @@ mod tests {
         );
         let files = Files {
             config: file("second.json", &config),
+            key: None,
             language: dir.path().join("language"),
             voice: dir.path().join("voice"),
             own: Some(dir.path().to_owned()),

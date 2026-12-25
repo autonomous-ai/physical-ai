@@ -17,8 +17,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: pai-speak --config FILE [--model NAME] [--speed 1.0] [--language FILE] [--voice FILE] [--bus-root DIR]\n\
+const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] [--speed 1.0] [--language FILE] [--voice FILE] [--bus-root DIR]\n\
   --config     the voice's configuration: its service, its key's file, its voice\n\
+  --key        the service's key, over the file the configuration names\n\
   --model      the model it speaks with, over the configuration's\n\
   --speed      how fast it speaks: 1.0 is the voice's own pace\n\
   --language   the lamp's language, one code (default /etc/pai/setup/language)\n\
@@ -60,6 +61,7 @@ fn arguments() -> Option<(PathBuf, Files)> {
     let mut root = pai_env::var_os("PAI_BUS_ROOT").map_or("/run/pai-bus".into(), PathBuf::from);
     let mut files = Files {
         config: PathBuf::new(),
+        key: None,
         language: "/etc/pai/setup/language".into(),
         voice: pai_msgs::chosen_voice::VOICE_FILE.into(),
         own: pai_env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
@@ -71,6 +73,7 @@ fn arguments() -> Option<(PathBuf, Files)> {
         let value = args.next()?;
         match arg.as_str() {
             "--config" => files.config = value.into(),
+            "--key" => files.key = Some(value.into()),
             "--model" => files.model = Some(value),
             "--speed" => files.speed = value.parse().ok().filter(|speed: &f64| *speed > 0.0)?,
             "--language" => files.language = value.into(),

@@ -134,6 +134,7 @@ fn count(dir: &Path, key: &str, address: Option<&str>) -> Result<(), String> {
     let old = net::Tts::new(&old).map_err(|why| why.to_string())?;
     let files = Files {
         config,
+        key: None,
         language: dir.join("none"),
         voice: dir.join("none"),
         own: None,
