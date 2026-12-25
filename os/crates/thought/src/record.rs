@@ -449,6 +449,11 @@ pub fn empty(text: &str) -> bool {
     text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
 }
 
+/// Whether `act` is work the person is asked about first. A skill is started at once, by its name.
+pub(crate) fn offered_work(act: &Action) -> bool {
+    act.kind == Kind::Task && !act.args.contains_key(pai_msgs::ActRequest::SKILL)
+}
+
 /// The package a talk hands `pai-talk` (contract 0.97; the PM's 22:46 on #12464, point 2): when
 /// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
 /// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
@@ -461,8 +466,8 @@ pub fn empty(text: &str) -> bool {
 /// Its task goes there too (`task`, contract 0.109): the talker asks before any work starts, and
 /// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
-    let place = |kind| record.actions.iter().position(|act| act.kind == kind);
-    let (talks, task) = (place(Kind::Talk), place(Kind::Task));
+    let place = |is: &dyn Fn(&Action) -> bool| record.actions.iter().position(is);
+    let (talks, task) = (place(&|act| act.kind == Kind::Talk), place(&offered_work));
     let Some(at) = talks.or(task) else {
         return record;
     };
@@ -492,7 +497,7 @@ pub fn packaged(record: Record, left: bool) -> Record {
             }
             None => true,
         },
-        Kind::Task if !offered => {
+        Kind::Task if !offered && offered_work(act) => {
             offered = true;
             false
         }
