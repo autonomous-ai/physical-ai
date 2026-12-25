@@ -181,7 +181,10 @@ pub fn run(bus: &Bus, marker: &Path, walk: &Path, until: Option<Instant>) -> io:
     let kept = match read(&path)? {
         Some(kept) => kept,
         None => match from_walk(walk)? {
-            Some(met) => met,
+            Some(met) => {
+                write(&path, &met)?;
+                met
+            }
             None => return Ok(Ended::MetItsPerson),
         },
     };

@@ -6591,7 +6591,7 @@ fn perform(
         }
         Call::SayFrom(source, _) => {
             // Share the item identity encoding with replay: task news names
-            // its task; onboarding names its exact pending invitation.
+            // its task.
             let (_, mut ask) = call.named();
             ask["priority"] = json!(source.priority());
             Some(("say", ask))

@@ -725,10 +725,6 @@
       "$ref": "#/$defs/core_table",
       "description": "The words of a say from tasks; checked by lamp-voice. Used by the lamp's own skills."
     },
-    "onboarding": {
-      "$ref": "#/$defs/core_table",
-      "description": "The onboarding walk; needs the onboarding core grant; checked by lamp-voice."
-    },
     "startle": {
       "$ref": "#/$defs/core_table",
       "description": "The startle's move; needs the startle core grant; checked by lamp-expression."
@@ -864,7 +860,6 @@
           "uniqueItems": true,
           "items": {
             "enum": [
-              "onboarding",
               "own_move",
               "prepare_unplug",
               "startle"
@@ -1336,8 +1331,7 @@
           "properties": {
             "from": {
               "enum": [
-                "tasks",
-                "onboarding"
+                "tasks"
               ]
             }
           }
