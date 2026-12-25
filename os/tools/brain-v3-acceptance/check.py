@@ -4421,7 +4421,7 @@ def scene_seam_same_ask(messages, report, args, requests):
     sent, blind, half = asked_not_said(messages, args.thought_requests or [])
     # A failure once the stream is told of its own ask (Quiet 2, #12831 8066288465, 2).
     if sent:
-        report.say("WARN" if blind or half else "PASS", "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
+        report.check(not blind and not half, "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
                    f" and {half} only that something waits to be said" if blind or half else f"all {sent} steps sent between its ask and the words are told that it asked")
     apart = [(b.at_us - a.at_us) / 1e6 for a, b in zip(said, said[1:])]
     if len(said) > 1:
