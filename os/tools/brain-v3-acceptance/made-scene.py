@@ -115,18 +115,18 @@ CALLED_ABOUT = ("weather", "garden", "bicycle", "museum", "kettle", "ferry", "ma
 STORIES = ("sea", "moon", "desert", "volcano", "forest", "river", "island", "glacier")
 STORY = ("The {} is older than anybody can say. It is wide and quiet, and most of it nobody has ever seen. People have told of it for "
          "as long as there are songs, and every one of them tells it another way.")
-CALLED_WHEN = ("in the talk", "after a stop", "over its words", "over a dance", "at rest again", "looking elsewhere", "looking elsewhere")
+CALLED_WHEN = ("in the talk", "after a stop", "over its words", "over a dance", "at rest again") + ("looking elsewhere",) * 4
 
 
 def calls(draw):
-    """Eight calls by the name, from somebody at the left, at the right or in the middle: the first at rest, then in any order
-    two while it looks elsewhere because it was asked to, and one each in the open talk, after a stop, over the lamp's own words, over a dance
+    """Ten calls by the name, from somebody at the left, at the right or in the middle: the first at rest, then in any order
+    four while it looks elsewhere because it was asked to, and one each in the open talk, after a stop, over the lamp's own words, over a dance
     and after a long quiet. Among them is a line for somebody else, which has no name in it."""
     side = draw.choice(("arrive left there", "arrive right there", "arrive"))
     events, turns, cases = [(4, side), (7, "sit")], [], []
-    things, stories = draw.sample(CALLED_ABOUT, 8), draw.sample(STORIES, 2)
-    whens = ["at rest"] + draw.sample(CALLED_WHEN, 7)
-    aside, now = draw.randrange(2, 8), 14.0
+    things, stories = draw.sample(CALLED_ABOUT, 10), draw.sample(STORIES, 2)
+    whens = ["at rest"] + draw.sample(CALLED_WHEN, 9)
+    aside, now = draw.randrange(2, 10), 14.0
     for number, (when, thing) in enumerate(zip(whens, things)):
         if number == aside:
             now += 32   # the talk is over by then

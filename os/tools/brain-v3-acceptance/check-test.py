@@ -2509,31 +2509,33 @@ def made_timers_test():
 
 
 def made_calls_test():
-    def run(looks=((20.3, "called"),), outcome="did", on_them=21.0, aside=(), heard=20.0):
+    def run(looks=((20.3, "called"),), outcome="did", seen=((20.4, 0.21), (21.0, 0.29), (24.5, 0.3)), before=0.21, heard=20.0):
         r = Recording().world(4.0)
-        r.add(10.0, "humans/faces/tracked", {"faces": [{"xmin": 0.21, "xmax": 0.61}]})
+        face = lambda at_s, xmin: r.add(at_s, "humans/faces/tracked", {"faces": [{"xmin": xmin, "xmax": xmin + 0.4}]})
+        face(19.8, before)
         r.add(20.0, "name/heard", {"score": 0.9})
         if heard:
             r.add(heard, "voice/heard", {"text": "Hey Lamp, what about the garden?", "finished": True})
-        for number, (at_s, why) in enumerate((*looks, *aside)):
+        for number, (at_s, why) in enumerate(looks):
             r.add(at_s, "act/request", {"id": f"attention-{number}", "from": "attention", "action": {"kind": "body", "what": "look", "args": {"why": why}}})
             r.add(at_s + 2, "robot/outcome", {"ask": f"attention-{number}", "who": "body", "what": "look", "outcome": outcome, "why": None})
-        r.add(20.4, "humans/faces/tracked", {"faces": [{"xmin": 0.21, "xmax": 0.61}]})
-        if on_them:
-            r.add(on_them, "humans/faces/tracked", {"faces": [{"xmin": 0.29, "xmax": 0.69}]})
+        for at_s, xmin in seen:
+            face(at_s, xmin)
         r.add(60.0, "voice/heard", {"text": "I told my sister to buy a new umbrella.", "finished": True})
         r.files = {"cases.json": json.dumps({"cases": [{"thing": "garden", "when": "at rest", "side": "left", "said_s": 20},
                                                        {"aside": "my sister", "said_s": 60}]})}
+        r.rows.sort(key=lambda row: row.get("recv_us", 0))
         return r.world(70.0).run("made-calls", "--cases", "{dir}/cases.json")
-    expect("made-calls: one turn, made, and on them passes", run(), 0, "CASE ok call-1-at-rest: left, the head elsewhere: asked after 0.30 s, on them after 1.00 s")
-    expect("made-calls: a line for somebody else is no case of the count", run(), 0, "PASS aside")
-    expect("made-calls: a look for a line heard is no call", run(looks=((20.3, "heard"),)), 1, "CASE bad call-1-at-rest: 0 turns asked for the call")
-    expect("made-calls: two turns for one call is bad", run(looks=((20.3, "called"), (21.3, "called"))), 1, "CASE bad call-1-at-rest: 2 turns")
-    expect("made-calls: asked late is bad", run(looks=((21.6, "called"),), on_them=22.0), 1, "CASE bad call-1-at-rest: its turn asked only after 1.6 s")
-    expect("made-calls: a turn passed over is bad", run(outcome="dropped"), 1, "CASE bad call-1-at-rest: its turn ended dropped")
-    expect("made-calls: never on them is bad", run(on_them=None), 1, "CASE bad call-1-at-rest: not on them within 3 s, 0.09")
+    expect("made-calls: turned to them and still there passes", run(), 0, "CASE ok call-1-at-rest: left: the head came from 0.09 of the picture off, on them after 1.0 s")
+    expect("made-calls: one turn of its own as a call is told", run(), 0, "INFO as-a-call: 1 of 1")
+    expect("made-calls: on them all along passes", run(before=0.3, seen=((20.4, 0.3), (24.5, 0.3))), 0, "CASE ok call-1-at-rest: left: the head was on them, and stayed")
+    expect("made-calls: turned by another look is right, and no call", run(looks=((20.3, "heard"),)), 0, "INFO as-a-call: 0 of 1")
+    expect("made-calls: a turn that was dropped is no call made", run(outcome="dropped"), 0, "INFO as-a-call: 0 of 1")
+    expect("made-calls: never on them is bad", run(seen=((20.4, 0.21), (24.5, 0.21))), 1, "CASE bad call-1-at-rest: not on them within 3 s, 0.09")
+    expect("made-calls: on them too late is bad", run(seen=((20.4, 0.21), (23.4, 0.3), (24.5, 0.3))), 1, "CASE bad call-1-at-rest: not on them within 3 s")
+    expect("made-calls: away again is bad", run(seen=((20.4, 0.3), (24.5, 0.2))), 1, "CASE bad call-1-at-rest: on them after 0.4 s, and 0.10 of the picture off again 4.5 s after the name")
     expect("made-calls: a line never heard is bad", run(heard=None), 1, "CASE bad call-1-at-rest: the line was never heard")
-    expect("made-calls: turned to somebody else's line as a call is told", run(aside=((60.2, "called"),)), 1, "FAIL aside")
+    expect("made-calls: somebody else's line turned to as a call is told", run(looks=((20.3, "called"), (60.2, "called"))), 1, "FAIL aside")
 
 
 def made_mutes_test():

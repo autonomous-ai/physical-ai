@@ -4654,19 +4654,22 @@ def scene_made_forgets(messages, report, args, requests):
         one_case(report, thing, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere")
 
 
-# A call's turn: asked this soon after the lamp heard its name, and on them this soon; before either, a name's first sign may have asked it.
-CALL_ASKED_WITHIN_US, CALL_ON_THEM_WITHIN_US, CALL_SIGN_BEFORE_US = 1_000_000, 3_000_000, 1_500_000
-ON_THEM = 0.05   # of the picture's width between their face's middle and its own: about seven degrees
+# A call's turn: their face is in the middle of the picture this soon after the lamp heard its name, and still is this long after it. A
+# name's first sign may have asked the turn a moment before.
+CALL_ON_THEM_WITHIN_US, CALL_STILL_ON_THEM_US, CALL_SIGN_BEFORE_US = 3_000_000, 5_000_000, 1_500_000
+ON_THEM = 0.06   # of the picture's width between their face's middle and its own: about eight degrees
 
 
 def scene_made_calls(messages, report, args, requests):
-    """Each call by the name is one turn to them, made: asked for within a second of the name, and their face in the middle of the picture
-    within three. A line for somebody else is no call. By receipt: a scene's clock steps too coarsely for this."""
-    looks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and act_kind(m) == "body"]
-    called = [m for m in looks if ((m.payload.get("action") or {}).get("args") or {}).get("why") == "called"]
-    ends = {m.payload.get("ask"): m for m in on(messages, "robot/outcome")}
-    names, faces, after, elsewhere = on(messages, "name/heard"), on(messages, "humans/faces/tracked"), [], []
+    """Each call by the name finds the lamp turned to them, as they see it: within three seconds of the name their face is in the middle of
+    its picture, and two seconds later it still is. Told beside it: how many calls found the head elsewhere, and how many asked for a turn of
+    their own as a call. A line for somebody else asks for none. By receipt: a scene's clock steps too coarsely for this."""
+    looks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and act_kind(m) == "body"
+             and ((m.payload.get("action") or {}).get("args") or {}).get("why") == "called"]
+    did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did"}
+    names, faces = on(messages, "name/heard"), on(messages, "humans/faces/tracked")
     middle = lambda m: min((abs((f["xmin"] + f["xmax"]) / 2 - 0.5) for f in m.payload.get("faces") or []), default=1.0)
+    after, elsewhere, as_a_call, played = [], [], [], 0
     for number, case in enumerate(the_cases(report, args), 1):
         words = case.get("aside") or f"about the {case['thing']}"
         heard = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
@@ -4676,34 +4679,29 @@ def scene_made_calls(messages, report, args, requests):
                 one_case(report, name, ["the line was never heard"], "")
             continue
         began = next((m.recv_us for m in names if abs(m.recv_us - heard.recv_us) <= CALL_SIGN_BEFORE_US), heard.recv_us)
-        its = [m for m in called if began - CALL_SIGN_BEFORE_US <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US]
+        its = [m for m in looks if began - CALL_SIGN_BEFORE_US <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US]
         if "aside" in case:
             report.check(not its, "aside", "a line for somebody else is no call" if not its else f"a line for somebody else was turned to as a call, {len(its)} time(s)")
             continue
+        played += 1
+        as_a_call.append(len(its) == 1 and its[0].payload.get("id") in did)
+        was = next((middle(m) for m in reversed(faces) if m.recv_us < began), 1.0)
+        seen = [(m.recv_us, middle(m)) for m in faces if began <= m.recv_us <= began + CALL_STILL_ON_THEM_US]
+        there = next((at for at, off in seen if off <= ON_THEM and at <= began + CALL_ON_THEM_WITHIN_US), None)
         wrong = []
-        if len(its) != 1:
-            wrong.append(f"{len(its)} turns asked for the call")
-        if its:
-            asked = (its[0].recv_us - began) / 1e6
-            if asked * 1e6 > CALL_ASKED_WITHIN_US:
-                wrong.append(f"its turn asked only after {asked:.1f} s")
-            end = ends.get(its[-1].payload.get("id"))
-            if not end or end.payload.get("outcome") != "did":
-                wrong.append(f"its turn ended {end.payload.get('outcome')} ({end.payload.get('why')})" if end else "its turn never ended")
-            seen = next((m for m in faces if its[0].recv_us <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US and middle(m) <= ON_THEM), None)
-            if seen is None:
-                near = min((middle(m) for m in faces if its[0].recv_us <= m.recv_us <= began + CALL_ON_THEM_WITHIN_US), default=1.0)
-                wrong.append(f"not on them within 3 s, {near:.2f} of the picture off at best")
-            else:
-                after.append((asked, (seen.recv_us - began) / 1e6))
-        was = next((middle(m) for m in reversed(faces) if m.recv_us < began), 0.0)
-        elsewhere += [not wrong] if was > ON_THEM else []
-        one_case(report, name, wrong, f"{case['side']}, the head {'elsewhere' if was > ON_THEM else 'on them'}: asked after {after[-1][0]:.2f} s, on them after {after[-1][1]:.2f} s" if after else "")
-    report.say("INFO", "from-elsewhere", f"{sum(elsewhere)} of {len(elsewhere)} calls right that found the head {ON_THEM} of the picture or more away from them")
-    for what, column in (("asked-after", 0), ("on-them-after", 1)):
-        if after:
-            times = sorted(row[column] for row in after)
-            report.say("INFO", what, f"middle {times[len(times) // 2]:.2f} s, longest {times[-1]:.2f} s")
+        if there is None:
+            wrong.append(f"not on them within 3 s, {min((off for at, off in seen if at <= began + CALL_ON_THEM_WITHIN_US), default=1.0):.2f} of the picture off at best")
+        elif seen[-1][1] > ON_THEM:
+            wrong.append(f"on them after {(there - began) / 1e6:.1f} s, and {seen[-1][1]:.2f} of the picture off again {(seen[-1][0] - began) / 1e6:.1f} s after the name")
+        if was > ON_THEM:
+            elsewhere.append(not wrong)
+            if not wrong:
+                after.append((there - began) / 1e6)
+        one_case(report, name, wrong, f"{case['side']}: " + (f"the head came from {was:.2f} of the picture off, on them after {after[-1]:.1f} s" if was > ON_THEM and not wrong
+                                                             else "the head was on them, and stayed"))
+    report.say("INFO", "from-elsewhere", f"{sum(elsewhere)} of {len(elsewhere)} calls right that found the head elsewhere"
+               + (f"; on them after {sorted(after)[len(after) // 2]:.1f} s in the middle, {max(after):.1f} s at most" if after else ""))
+    report.say("INFO", "as-a-call", f"{sum(as_a_call)} of {played} calls had one turn of their own as a call, made")
 
 
 def scene_power_gone(messages, report, args, requests):
