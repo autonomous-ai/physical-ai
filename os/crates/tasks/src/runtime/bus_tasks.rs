@@ -32,6 +32,7 @@ const ACT_OPS: &[&str] = &[
     "status",
     "prepare",
     "confirm",
+    "skill",
     "tasks_now",
     "get_task",
     "stop",
@@ -99,7 +100,8 @@ impl Waiting {
         // that passed that check may be committing after the client times
         // out. Keep the goal and receiver until the owner answers, so the
         // same call_id can recover the accepted goal on retry.
-        let reply_by = (!matches!(request, Request::Confirm { .. })).then_some(deadline);
+        let begins = matches!(request, Request::Confirm { .. } | Request::Skill { .. });
+        let reply_by = (!begins).then_some(deadline);
         let (response, rx) = mpsc::sync_channel(1);
         owner
             .try_send(Work {
@@ -129,7 +131,8 @@ impl Waiting {
 }
 struct Confirmation {
     goal: action::Goal,
-    id: u64,
+    /// The offer it starts; a skill has none, and its number comes with the answer.
+    id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
 }
@@ -145,6 +148,8 @@ struct RunAsk {
 enum Active {
     Task {
         id: u64,
+        /// The store's revision once it was begun: an older report doesn't know it yet.
+        begun: u64,
         last: Value,
         stop: Option<Waiting>,
     },
@@ -218,7 +223,9 @@ fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
     }
     // A Brain v3 ask's claim is the contract's `Claim`, checked as such.
     let claim = match &request {
-        Request::Prepare { claim, .. } | Request::Confirm { claim, .. } => claim.as_ref(),
+        Request::Prepare { claim, .. }
+        | Request::Confirm { claim, .. }
+        | Request::Skill { claim, .. } => claim.as_ref(),
         _ => None,
     };
     if claim.is_some_and(|claim| claim.check().is_err()) {
@@ -283,6 +290,21 @@ fn stem(op: &str) -> String {
         name.push_str(&word[1..]);
     }
     name
+}
+
+/// The store's guard as it stands, for the request `request_id`.
+fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
+    let report = current
+        .lock()
+        .map_err(|_| io::Error::other("tasks report"))?;
+    Ok(Guard {
+        store_id: report.summary["store_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        revision: report.summary["revision"].as_u64().unwrap_or_default(),
+        request_id,
+    })
 }
 
 impl Bridge {
@@ -400,7 +422,12 @@ impl Bridge {
         }
     }
 
-    fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
+    fn goal(
+        &mut self,
+        owner: &SyncSender<Work>,
+        current: &Mutex<Report>,
+        goal: action::Goal,
+    ) -> io::Result<()> {
         let mut ask = RunAsk {
             id: goal.call_id.clone(),
             cause: None,
@@ -449,22 +476,36 @@ impl Bridge {
             if !self.watch {
                 return Err("watch_disabled");
             }
-            let request = parse("confirm", &goal.body)?;
+            let request = if goal.body.get("skill").is_some() {
+                // The ask itself is the guard: its id is the request's, so the same ask twice
+                // is one run, and nothing the asker read before it matters.
+                let guard = guard_now(current, goal.call_id.clone()).map_err(|_| "unavailable")?;
+                let mut body = goal.body.clone();
+                body["guard"] = json!(guard);
+                parse("skill", &body)?
+            } else {
+                parse("confirm", &goal.body)?
+            };
             let route = route(&request, goal.caller.unit.as_deref())?;
             let (id, cause) = match &request {
-                Request::Confirm { id, cause, .. } => (*id, cause.clone()),
+                Request::Confirm { id, cause, .. } => (Some(*id), cause.clone()),
+                Request::Skill { cause, .. } => (None, cause.clone()),
                 _ => return Err("bad_request"),
             };
             // The action layer's confirm starts work only on a person's yes, checked here.
-            if goal.caller.unit.as_deref() == Some(ACT) {
+            if let Some(id) = id
+                && goal.caller.unit.as_deref() == Some(ACT)
+            {
                 self.yeses.confirm(id, cause.as_deref(), Instant::now())?;
             }
             if self.confirmations.len() >= REQUEST_QUEUE
-                || self.confirmations.iter().any(|c| c.id == id)
-                || self
-                    .active
-                    .values()
-                    .any(|a| matches!(a,Active::Task{id:other,..} if *other==id))
+                || id.is_some_and(|id| {
+                    self.confirmations.iter().any(|c| c.id == Some(id))
+                        || self
+                            .active
+                            .values()
+                            .any(|a| matches!(a,Active::Task{id:other,..} if *other==id))
+                })
             {
                 return Err("busy");
             }
@@ -501,19 +542,7 @@ impl Bridge {
         match self.active.get_mut(key) {
             Some(Active::Skill { stopping, .. }) => *stopping = true,
             Some(Active::Task { id, stop, .. }) if stop.is_none() => {
-                let guard = {
-                    let report = current
-                        .lock()
-                        .map_err(|_| io::Error::other("tasks report"))?;
-                    Guard {
-                        store_id: report.summary["store_id"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .to_owned(),
-                        revision: report.summary["revision"].as_u64().unwrap_or_default(),
-                        request_id: random_id()?,
-                    }
-                };
+                let guard = guard_now(current, random_id()?)?;
                 match Waiting::submit(
                     owner,
                     Request::Stop { guard, id: *id },
@@ -533,16 +562,18 @@ impl Bridge {
         self.yeses.read();
         self.services(owner);
         if let Ok(Some(goal)) = self.run.recv_goal(Duration::ZERO) {
-            let _ = self.goal(owner, goal);
+            let _ = self.goal(owner, current, goal);
         }
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
                 let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
                 // A refusal that shows nothing began leaves the offer for a later yes.
-                if match &answer {
-                    Ok(v) => v["ok"] == true,
-                    Err(code) => may_have_begun(code),
-                } {
+                if let Some(id) = id
+                    && match &answer {
+                        Ok(v) => v["ok"] == true,
+                        Err(code) => may_have_begun(code),
+                    }
+                {
                     self.yeses.spent(id);
                 }
                 // The owner committed a confirm it answered `ok`: if the goal can't be
@@ -554,7 +585,8 @@ impl Bridge {
                             self.active.insert(
                                 key,
                                 Active::Task {
-                                    id,
+                                    id: id.or(v["id"].as_u64()).unwrap_or_default(),
+                                    begun: v["revision"].as_u64().unwrap_or_default(),
                                     last: Value::Null,
                                     stop: None,
                                 },
@@ -656,7 +688,12 @@ impl Active {
                 answers.push_back((key.to_owned(), answer));
                 Some((outcome, json!({"answer":"tasks/answer"})))
             }
-            Self::Task { id, last, stop } => {
+            Self::Task {
+                id,
+                begun,
+                last,
+                stop,
+            } => {
                 if let Some(wait) = stop {
                     let result = wait.take()?;
                     *stop = None;
@@ -667,6 +704,12 @@ impl Active {
                     let _ = run.refuse_cancel(key, "stop_unconfirmed");
                 }
                 let report = current.lock().ok()?;
+                if report.summary["revision"]
+                    .as_u64()
+                    .is_some_and(|at| at < *begun)
+                {
+                    return None;
+                }
                 let (state, observation) =
                     report.actions.get(id).copied().unwrap_or(("missing", None));
                 let progress = report

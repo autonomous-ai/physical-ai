@@ -26,6 +26,7 @@ struct Read {
     recalled: Vec<String>,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
+    paged: Vec<tasks::Paged>,
     running: Vec<pai_msgs::AppsTools>,
     aware: Option<String>,
     own: Vec<Own>,
@@ -224,14 +225,21 @@ impl Mind {
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &words)),
-            timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
+            timed(async {
+                tokio::join!(
+                    self.settings(),
+                    self.skills(),
+                    self.apps_running(),
+                    self.paged()
+                )
+            }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running) = offered.0;
+        let (offered, catalog, running, paged) = offered.0;
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
@@ -240,6 +248,7 @@ impl Mind {
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
+            paged,
             aware: aware.0,
             own: own.0,
             learned,
@@ -416,6 +425,10 @@ impl Mind {
                 ));
             }
             tools.extend(tasks::tools(left.waiting.is_some()));
+            // Only a person's line starts one: their ask is the yes.
+            if !line.is_note() {
+                tools.extend(tasks::skill_tool(&read.paged));
+            }
             // Nobody asked for anything to be stopped.
             if line.is_note() {
                 tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);

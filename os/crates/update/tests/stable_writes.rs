@@ -125,16 +125,14 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
          # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
     ),
-    // #12831: the app's Connect SDK switch has pai-control read the setting
-    // again, with no restart, so the robot's own agent keeps its body.
     (
         "product/pai-control.service",
-        "Restart=on-failure\nRestartSec=5s\n# The local agent's socket file",
-        "# The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other\n\
+        "--bus-root /run/pai-bus\n",
+        "--bus-root /run/pai-bus\n\
+         # The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other\n\
          # socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, \"The owner's developer\n\
          # setting\"). It ends well only once the door is as the setting says.\n\
-         ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n\
-         Restart=on-failure\nRestartSec=5s\n# The local agent's socket file",
+         ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n",
     ),
     // #11536 (#10751): with no setup account (a robot set up on the network it
     // is already on), pai-cloud runs the agents' forwarder alone with the
@@ -457,9 +455,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12018 adds `own_move` to the core permissions' names. #12831 takes out
         // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
         // and `[reminder]` and `from = "schedule"`: only reminders did.
+        // #12831: `page`, a skill an agent does by its page alone.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "f32235f492535f1d6b1ff97912f5b207e8e67464d533a26d34b0ffa8f4ea836a",
+            "46b3d41849b142bde3798b1a1bbdd4a368e1db5a444863ca62e16184747a1075",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -501,8 +500,8 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The docs' copies of the control schema, the hardware sheet and the
         // model name the new settings, paths and `pai_msgs` (#9961); the
         // gone app tools switch is no longer named. Text only.
-        // #11312: the control schema names the grokbot service. #12831: and an
-        // agent's tools.
+        // #11312: the control schema names the grokbot service.
+        // #12831: the door of an agent at its work.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
             "173ae84612bb886caeb8ce0a3caee42768f21c877fa6ae0e5b87781c2560ce57",
@@ -1436,8 +1435,16 @@ fn the_staged_python_tree_keeps_its_paths_and_bytes() {
     fs::create_dir_all(dir.parent().unwrap()).unwrap();
     sdk_tree::write(root.path()).unwrap();
     assert!(sdk_tree::present(root.path()));
-    assert_eq!(sdk_tree::FILES.len(), 69);
-    for (name, _) in sdk_tree::FILES {
+    // `pai/`, the package the agents' tools run from (#12831), is written from the repository's own
+    // `sdk/python/src/pai`, and no release had it here: there is nothing of it to keep.
+    let (pai, kept): (Vec<_>, Vec<_>) =
+        (sdk_tree::FILES.iter()).partition(|(name, _)| name.starts_with("pai/"));
+    assert!(pai.iter().any(|(name, _)| *name == "pai/agent_tools.py"));
+    for (name, bytes) in pai {
+        assert_eq!(fs::read(dir.join(name)).unwrap(), *bytes, "{name}");
+    }
+    assert_eq!(kept.len(), 69);
+    for (name, _) in kept {
         compare(
             &format!("sdk-python/{name}"),
             &fs::read(dir.join(name)).unwrap(),

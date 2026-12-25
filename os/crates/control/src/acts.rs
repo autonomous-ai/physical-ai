@@ -22,7 +22,7 @@ pub const SOURCE: &str = "control";
 /// part it asks, and the way there and back.
 const ASK_WAIT: Duration = Duration::from_secs(6);
 /// How often a wait looks up from one topic to the other.
-const LOOK: Duration = Duration::from_millis(20);
+pub const LOOK: Duration = Duration::from_millis(20);
 /// The asks a [`Lane`] holds while `pai-act` has the one before them.
 const LANE: usize = 32;
 

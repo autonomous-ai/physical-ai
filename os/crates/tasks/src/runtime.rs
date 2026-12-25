@@ -1405,6 +1405,26 @@ impl SessionLane for NoSessions {
     }
 }
 
+/// A task handed over; a skill's with its page before the words, asked of
+/// `pai-skills` (`skills`) now, as its run starts ([`crate::skill_page`]).
+pub(crate) fn launch_skill(
+    adapter: &impl Adapter,
+    skills: impl FnOnce() -> io::Result<pai_bus::service::Client>,
+    job: &LaunchJob,
+) -> LaunchOutcome {
+    let Some(skill) = &job.skill else {
+        return adapter.launch_work(job.task_id, &job.launch);
+    };
+    match crate::skill_page::open(skills(), job.task_id, skill) {
+        Ok(opened) => {
+            let mut launch = job.launch.clone();
+            launch.prompt = crate::skill_page::prompt(skill, &opened, &launch.prompt);
+            adapter.launch_work(job.task_id, &launch)
+        }
+        Err(code) => LaunchOutcome::NotSent { code },
+    }
+}
+
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
     /// [`Self::launch`] of the store's task `work`.
@@ -1639,6 +1659,14 @@ impl Production {
             })
     }
 }
+/// The lamp's adapter with these direct sessions alone, the first innermost.
+#[cfg(test)]
+pub(crate) fn around(directs: Vec<Arc<crate::direct::Direct>>) -> impl Adapter {
+    let inside = Production::Absent;
+    directs.into_iter().fold(inside, |inside, direct| {
+        Production::Direct(direct, Box::new(inside))
+    })
+}
 impl Adapter for Production {
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         match self {
@@ -1702,7 +1730,7 @@ impl Adapter for Production {
         match self {
             Self::Direct(direct, harness) => direct
                 .launch_work(Some(work), launch)
-                .unwrap_or_else(|| harness.launch(launch)),
+                .unwrap_or_else(|| harness.launch_work(work, launch)),
             _ => self.launch(launch),
         }
     }
@@ -6682,6 +6710,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     let (jobs_tx, jobs_rx) = mpsc::sync_channel(1);
     let (outcomes_tx, outcomes_rx) = mpsc::sync_channel(1);
     let cli_stop = stop.clone();
+    let skills_bus = bus.clone();
     let cli = thread::Builder::new()
         .name("tasks-harness".into())
         .spawn(move || {
@@ -6727,7 +6756,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                         crate::gateway::launch_with(
                                             gateway.as_mut(),
                                             &job.launch,
-                                            || adapter.launch_work(job.task_id, &job.launch),
+                                            || {
+                                                let skills =
+                                                    || crate::skill_page::client(&skills_bus);
+                                                launch_skill(&adapter, skills, &job)
+                                            },
                                         )
                                     }),
                             ),

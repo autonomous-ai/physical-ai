@@ -97,6 +97,8 @@ pub struct BusSenses {
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
+    /// The skills the agent does by their page, and the mark they were listed at.
+    paged: Mutex<(SkillsMark, Vec<crate::tasks::Paged>)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
@@ -658,6 +660,8 @@ impl BusSenses {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
         }
         let care = Self::caring(told.ok());
+        // A topic, so on the topics' clock: on the asks' it would be dropped on a scene without a word.
+        let library = crate::library::Library::read(&bus, SOURCE);
         Self {
             said,
             care,
@@ -670,8 +674,9 @@ impl BusSenses {
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
+            paged: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
-            library: crate::library::Library::read(&asks, SOURCE),
+            library,
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
             step_withheld: Mutex::default(),
@@ -1224,6 +1229,31 @@ impl Senses for BusSenses {
             // Not served, or late: none this time, and asked again next moment.
             Err(_) => None,
         }
+    }
+
+    /// Asked anew only once the skills have changed, so a line waits for it once.
+    fn paged(&self) -> Vec<crate::tasks::Paged> {
+        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
+        let Ok(mut kept) = self.paged.lock() else {
+            return Vec::new();
+        };
+        if mark.is_some() && kept.0 == mark {
+            return kept.1.clone();
+        }
+        let Ok(mut held) = self.briefs.lock() else {
+            return Vec::new();
+        };
+        if held.0.is_none() {
+            held.0 = self.brief_client().ok();
+        }
+        let ask = json!({"skill": "", "all": true});
+        let asked = (held.0.as_mut())
+            .and_then(|client| client.call(&crate::new_id("paged"), &ask, BRIEF_LIMIT).ok());
+        let Some(reply) = asked else {
+            return Vec::new();
+        };
+        *kept = (mark, crate::tasks::paged(&reply));
+        kept.1.clone()
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {

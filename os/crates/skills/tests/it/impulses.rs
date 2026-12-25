@@ -272,6 +272,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(names, ["seen-drink", "task-news"], "{listed}");
     for one in &list.skills {
         assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
+        assert!(!one.asked, "neither has a function: {listed}");
     }
     assert!(
         ask(
