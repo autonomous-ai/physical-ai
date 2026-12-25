@@ -251,28 +251,6 @@ pub(super) fn in_the_tail(began_us: u64, until_us: u64) -> bool {
     began_us != 0 && until_us != 0 && began_us <= until_us.saturating_add(TAIL_US)
 }
 
-/// Whether `line` began within the lamp's answer `said` or its tail
-/// ([`began_within`]) and shares at least one word with it. The lamp's own
-/// words heard back may be all of such a line, however few ("Yes.", "Send
-/// it.": too short to hold, [`HELD_LEAST`]), so a waiting write's send on it
-/// needs the asker's voice (`services::Turn::in_echo_tail`, Thirteen's
-/// option 1 on #6009). Judged whether or not `PAI_SECOND_OWN_ECHO` is on.
-pub(super) fn in_tail_with_its_words(line: &Line<'_>, said: Option<&Said<'_>>) -> bool {
-    let Some(said) = said.filter(|said| {
-        said.request != 0 && said.request < line.request && !said.words.trim().is_empty()
-    }) else {
-        return false;
-    };
-    if !began_within(line, said) {
-        return false;
-    }
-    let answer = keys(said.words);
-    line.heard
-        .split_whitespace()
-        .map(super::word_key)
-        .any(|word| !word.is_empty() && answer.contains(&word))
-}
-
 /// Judge `line` against the lamp's answer `said`.
 pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
     let request = line.request;
