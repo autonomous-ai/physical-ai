@@ -1351,12 +1351,38 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
             "on Tuesday 1 December (the day before was Monday 30 November; the day after was \
-             Wednesday 2 December):\n  - kept (number 2): sister visits often",
+             Wednesday 2 December):\n  - 19:32 kept (number 2): sister visits often",
             "on Thursday 17 December (the day before was Wednesday 16 December; the day after was \
-             Friday 18 December):\n  - the person here now said: my sister came over yesterday (you \
-             answered then: Nice.)\n  - they said: good night"
+             Friday 18 December):\n  - 19:32 the person here now said: my sister came over yesterday (you \
+             answered then: Nice.)\n  - 19:32 they said: good night"
         ]
     );
+}
+
+/// What was said today comes with what a line's words found, by time and each once: "how are you?"
+/// finds nothing of the bridge, and she said an hour ago that it is finished.
+#[test]
+fn what_was_said_today_comes_with_what_a_line_finds() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    const NOW: u64 = 1_797_769_920_000;
+    let said = |id: u64, hours: u64, heard: &str| json!({"kind": "exchange", "id": id, "at_unix_ms": NOW - hours * 3_600_000, "heard": heard, "said": "Oh.", "speaker": "this"});
+    let found = json!({"ok": true, "entries": [said(4, 72, "the bridge again"), said(9, 1, "the bridge is finished")]});
+    let today = json!({"ok": true, "entries": [said(8, 5, "I want to finish the bridge today"), said(9, 1, "the bridge is finished")]});
+    let both = bus_door::with_today(found.clone(), today);
+    let lines = bus_door::recalled_lines(&both, Some((&zone, NOW)));
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(
+        lines[1],
+        "on Sunday 20 December (the day before was Saturday 19 December):\n  - 14:32 the person here \
+         now said: I want to finish the bridge today (you answered then: Oh.)\n  - 18:32 the person here \
+         now said: the bridge is finished (you answered then: Oh.)"
+    );
+    // Refused or away, what was found stands as it is.
+    assert_eq!(
+        bus_door::with_today(found.clone(), json!({"ok": false})),
+        found
+    );
+    assert_eq!(crate::time::day_of(&zone, NOW), "2026-12-20");
 }
 
 /// What memory recalled ahead of the line (its `about_me`): who they are,

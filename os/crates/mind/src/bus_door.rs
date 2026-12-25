@@ -847,7 +847,8 @@ pub fn lent<C, R>(
 
 /// A recall's entries for the model, oldest first: each day once, with the day before it and the
 /// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
-/// under it what was said and kept that day. Told with each entry, the days were a third of all
+/// under it what was said and kept that day, each with its hour: without it, somebody back after an
+/// hour had only "today" (Results, 26 Dec). Told with each entry, the days were a third of all
 /// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
@@ -858,9 +859,11 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
         let Some(line) = recalled_line(entry) else {
             continue;
         };
-        let day = now
-            .zip(entry["at_unix_ms"].as_u64())
-            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        let at = now.zip(entry["at_unix_ms"].as_u64());
+        let day = at.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        let line = at.map_or(line.clone(), |((zone, _), at)| {
+            format!("{} {line}", crate::time::hour_of(zone, at))
+        });
         match (&day, lines.last_mut()) {
             (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
             (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
@@ -940,6 +943,24 @@ pub fn recall_ask(asked: &Asked) -> Value {
         ask["day_to"] = to.clone().into();
     }
     ask
+}
+
+/// What memory found for a line, and with it what was said `today`: beside the last ten minutes the
+/// model had of today only what the line's own words found, so it asked again what it had been
+/// answered in the afternoon (core-loop-m2, 26 Dec). By time, each once by memory's number.
+pub fn with_today(mut found: Value, today: Value) -> Value {
+    let number = |entry: &Value| entry["id"].as_u64();
+    let Some(entries) = found["entries"].as_array_mut() else {
+        return found;
+    };
+    for entry in today["entries"].as_array().into_iter().flatten() {
+        if !(entries.iter()).any(|known| number(known).is_some() && number(known) == number(entry))
+        {
+            entries.push(entry.clone());
+        }
+    }
+    entries.sort_by_key(|entry| (entry["at_unix_ms"].as_u64(), number(entry)));
+    found
 }
 
 /// The `learned` page's sentences, one a line.
@@ -1416,13 +1437,15 @@ impl Senses for BusSenses {
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
         // Refused, away or late: answered without it.
-        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        let mut found = self
+            .found_for(asked, RECALL_LIMIT, true)
+            .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN)
+        self.found_for(asked, THINK_WITHIN, false)
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1463,11 +1486,20 @@ impl BusSenses {
         }
     }
 
-    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+    /// With `today`, what was said today comes with it ([`with_today`]).
+    fn found_for(
+        &self,
+        asked: &Asked,
+        within: Duration,
+        today: bool,
+    ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
         let told = |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within);
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         // What words find is there at once, and begins the question's meaning; the second ask
         // brings that. Late or refused, the words' answer stands.
         let by_words = if asked.words.is_empty() {
@@ -1478,6 +1510,16 @@ impl BusSenses {
             ask["words_first"] = false.into();
             Some(reply)
         };
+        // Asked while memory makes the question's meaning, so nobody waits for it.
+        let today = now.filter(|_| today).and_then(|(zone, now_ms)| {
+            let day = crate::time::day_of(zone, now_ms);
+            let ask = recall_ask(&Asked {
+                words: String::new(),
+                days: Some((day.clone(), day)),
+                ..asked.clone()
+            });
+            told(&ask, within.saturating_sub(began.elapsed())).ok()
+        });
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
@@ -1490,9 +1532,10 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        // Each recalled line says the day it was said, in the lamp's zone.
-        let zone_now = crate::time::zone_now();
-        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+        let reply = match today {
+            Some(today) => with_today(reply, today),
+            None => reply,
+        };
         Ok(found(&reply, now))
     }
 }
