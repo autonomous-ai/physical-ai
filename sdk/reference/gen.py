@@ -1637,7 +1637,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     made = {
         "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152)",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
-                        "who": ("the bridge, from `pai-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
+                        "who": ("the bridge, from `pai-eyes`' newest frame", "the viewer, Foxglove's Image panel, any client")},
         "think/slow/events": {"type": "json", "kind": "event", "rate": "as a job goes",
                               "meaning": "Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`).",
                               "who": ("the bridge's `think/slow`", "any client that asked")},
