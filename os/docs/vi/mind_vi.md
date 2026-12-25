@@ -349,13 +349,19 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 
 - **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
   câu trả lời, mô hình có thể tra bằng từ khác, và lượt sau được cho biết mọi lần tra trước cùng kết quả của
-  chúng. Mỗi trang đi kèm ngày của nó, nếu có. Lượt nói biết câu hỏi đã được hỏi bao lâu trước.
+  chúng. Mỗi trang đi kèm ngày của nó, nếu có. Lượt nói biết câu hỏi đã được hỏi bao lâu trước. Sau một lần
+  tra không tới được web thì không tra lại: từ khác cũng không giúp gì.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó. Trong phòng riêng
   thì kể cho người đang có mặt.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
+- **Sau những câu trả lời đi trước nó:** câu "để mình xem", và mọi câu trả lời đã biết về lượt tra, phải nói
+  xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.
 - **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
+- **Chỉ đặt lời một lần:** lời đến sau khi lượt đã hết giờ, hoặc chưa ai nghe thấy, được nói nguyên văn ở lượt
+  sau. Nếu mô hình lỗi, lamp nói `pai_msgs::TURN_LOST` bằng ngôn ngữ của chủ, và thế là xong.
+- **Khi dịch vụ giọng nói không liên lạc được** (`voice/link`): chờ.
 - **Không lời nào của ai trên topic mở:** lời xin lượt không nêu câu hỏi hay câu trả lời.
 
 Nhiều lượt tra chạy cùng lúc, lượt chậm không giữ lượt khác. `pai-search` không có giới hạn riêng: bao nhiêu

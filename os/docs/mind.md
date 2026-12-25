@@ -423,13 +423,18 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was
-  asked.
+  asked. After a look that didn't reach the web there is no other: different words wouldn't help.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there. In a
   private room it is told to whoever is there.
 - **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
+- **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
+  before what came is told, also when the web is faster.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
 - **Its turn dropped, or nobody heard it:** asked for again. Begun and cut, or left unsaid: over.
+- **Worded once:** words that came after the turn's time, or that nobody heard, are said at the next turn as
+  they are. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
+- **While the voice's service is away** (`voice/link`) it waits.
 - **Nobody's words on an open topic:** the ask of a turn names neither the question nor the answer.
 
 Several run at once, and a slow one holds up no other. `pai-search` has no limit of its own: how many at

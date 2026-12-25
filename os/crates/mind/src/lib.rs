@@ -798,6 +798,8 @@ pub trait Decisions: Send + Sync + 'static {
 
 /// The mind: one handler for every door.
 pub struct Mind {
+    /// Itself, for work that goes on after a call.
+    me: std::sync::Weak<Self>,
     model: Arc<dyn Model>,
     senses: Arc<dyn Senses>,
     /// Decisions go out on a thread of their own, in order ([`Mind::publish_soon`],
@@ -1220,7 +1222,8 @@ impl Mind {
                     }
                 }
             });
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             model,
             senses,
             publishing: std::sync::Mutex::new(publishing),

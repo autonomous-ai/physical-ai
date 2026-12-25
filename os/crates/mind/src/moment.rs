@@ -625,6 +625,8 @@ impl Mind {
         by: Instant,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
+        // Before anything is read: what was looked up and its line's words are told from memory too.
+        let knows_us = self.senses.knows_us();
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
         let found = if self.tells_found(&talk.id) {
@@ -634,8 +636,10 @@ impl Mind {
             None
         };
         let gone = found.is_none() && self.tells_found(&talk.id);
-        let (found, again) = found.unzip();
-        let care = again.as_ref().is_some_and(|asked| asked.care);
+        let (found, care, again) = match found {
+            Some((found, care, again)) => (Some(found), care, again),
+            None => (None, false, None),
+        };
         let owed = self.owed_wording(&talk.id).or(found);
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
@@ -718,7 +722,6 @@ impl Mind {
                 .await;
         }
         let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
-        let knows_us = self.senses.knows_us();
         // An answer is for whoever said the line, and the lamp's own words for the one it is alone
         // with, when it knows them.
         let told = async {
@@ -936,6 +939,17 @@ impl Mind {
                 return (self.quiet(reply, nothing, decision).await, false);
             }
             Err(_) => {
+                self.found_late(&ids, again, async move {
+                    let mut rest = Vec::new();
+                    let whole = rest_of(
+                        &mut pieces,
+                        &mut directions,
+                        &mut clauses,
+                        &mut rest,
+                        &mut calls,
+                    );
+                    whole.await.then(|| (rest.join(" "), calls))
+                });
                 let decision = decide(false, Some(quiet::LATE));
                 return (self.quiet(reply, nothing, decision).await, false);
             }
@@ -1006,13 +1020,17 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(again, &calls);
+            self.look_again(&ids, again, &calls);
             return (self.quiet(reply, kept, decision).await, false);
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
         if to == SaidFor::Due {
             self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
+            // With a call, what it wrote isn't all it did: it is asked again.
+            if whole && calls.is_empty() {
+                self.found_words(&ids, &written);
+            }
         }
         // A line begun while what is due was worded goes first too, and these words are kept.
         if self.owed_waits(&ids) || self.found_waits(&ids).await {
@@ -1100,7 +1118,7 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
-        self.look_again(again, &calls);
+        self.look_again(&ids, again, &calls);
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
         decision.says = says;

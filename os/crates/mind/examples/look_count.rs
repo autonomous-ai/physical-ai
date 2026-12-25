@@ -182,7 +182,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let root = named("--bus-root")?;
     // Each side checks who the other is by the parts' table: this process is the mind.
     let search = named("--search-pid")?.to_string_lossy().parse()?;
-    let table = Table::at(root.join(TABLE_FILE))?;
+    let mut table = Table::at(root.join(TABLE_FILE))?;
     table.started(std::process::id(), "pai-mind.service", "pai")?;
     table.started(search, "pai-search.service", "pai")?;
     let bus = Bus::new(root)?;
