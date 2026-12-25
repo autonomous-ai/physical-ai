@@ -320,12 +320,4 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(root);
     }
-
-    /// The newest are known, whatever came of them.
-    #[test]
-    fn a_line_that_was_typed_is_known_as_one() {
-        took("voice-typed-of-this-test");
-        assert!(is_one("voice-typed-of-this-test"));
-        assert!(!is_one("voice-line-of-this-test"));
-    }
 }

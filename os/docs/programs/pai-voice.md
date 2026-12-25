@@ -98,7 +98,7 @@ From the hardware: microphone 2.
 |---|---|---|
 | `act/progress` | event | `pai-world` |
 | `apps/said` | – | no program |
-| `apps/trigger` | – | `pai-control` |
+| `apps/trigger` | – | `pai-control`, `pai-mind` |
 | `chat/out` | – | `pai-cloud` |
 | `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |

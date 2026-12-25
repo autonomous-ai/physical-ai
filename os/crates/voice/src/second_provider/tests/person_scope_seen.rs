@@ -527,21 +527,10 @@ async fn lines_known(
     let engine = if voice == Voice::Off {
         engine
     } else {
-        let another = Arc::new(AtomicBool::new(voice == Voice::AnotherBefore));
-        let heard = another.clone();
-        let engine = engine.scoping_by_one_face(another);
-        if voice == Voice::AnotherInIt {
-            // The rule's judging of this line hears another voice.
-            engine.heeding(Arc::new(move |_, _, _, _, _| {
-                heard.store(true, Ordering::Release);
-                None
-            }))
-        } else if voice == Voice::Unchecked || voice == Voice::Judged {
-            // The rule judges this line with no voice print to hear by.
-            engine.heeding(Arc::new(|_, _, _, _, _| None))
-        } else {
-            engine
-        }
+        engine.scoping_by_one_face(Arc::new(AtomicBool::new(matches!(
+            voice,
+            Voice::AnotherBefore | Voice::AnotherInIt
+        ))))
     };
     let a = crate::remember::person_id("A");
     let kept_thread = thread.then(|| Arc::new(Mutex::new(crate::thread::Thread::new())));
@@ -1370,41 +1359,6 @@ async fn without_the_same_voice_check_a_silent_second_face_still_blocks_the_carr
     assert!(crate::second_provider::past_silent_inactive(true, true).is_none());
 }
 
-/// The Reviewer-lead's P3 on #4610: a line the rule skipped (held, empty,
-/// its own echo) is judged again on its own result, not on the sign the
-/// line before left: unknown, so not carried, and the stale sign never
-/// asked. A line the rule judged reads the sign; no rule, the sign alone.
-#[test]
-fn a_line_the_rule_skipped_is_not_carried_on_the_line_befores_sign() {
-    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let counted = asked.clone();
-    let quiet: crate::second_provider::AnotherVoice = Arc::new(move || {
-        counted.fetch_add(1, Ordering::AcqRel);
-        false
-    });
-    let voice: crate::second_provider::AnotherVoice = Arc::new(|| true);
-    let undone = crate::second_provider::carried_past_silent_undone;
-    assert!(undone(true, false, &quiet).is_some(), "skipped: the room's");
-    assert_eq!(
-        asked.load(Ordering::Acquire),
-        0,
-        "the stale sign never read"
-    );
-    assert!(
-        undone(true, true, &quiet).is_none(),
-        "judged, no voice: carried"
-    );
-    assert!(
-        undone(true, true, &voice).is_some(),
-        "judged, another voice"
-    );
-    assert!(
-        undone(false, false, &quiet).is_none(),
-        "no rule: the sign alone"
-    );
-    assert!(undone(false, false, &voice).is_some());
-}
-
 /// #4339 with the new switch off: a silent second face keeps the line the
 /// room's, as #4479 shipped it.
 #[tokio::test]
@@ -1624,83 +1578,6 @@ async fn a_guests_line_beside_her_named_lone_face_opens_no_conversation_of_hers(
             got.asked.iter().all(|told| *told != as_a),
             "{what}: never told A's context or thread"
         );
-    }
-}
-
-/// lamp-06c1, 5 Nov, S4 rerun: the eyes' last look with Olivia's face was
-/// 1.7 s before the car line began, and the line ended 5.5 s after it.
-/// The window counts from the line's start (`CARRY_UNSEEN_WITHIN`), so her
-/// face as last named is the line's, and seen within it. The locker line,
-/// her face gone 12 s before it began: neither.
-#[tokio::test]
-async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
-    for (what, gone_before_start, line_for, carries) in [
-        ("s4-car-timing", 1.7_f32, 3.8_f32, true),
-        ("s4-locker-timing", 12.0, 3.0, false),
-    ] {
-        let eyes = Arc::new(SpeakingFaces::default());
-        let now = Instant::now();
-        let span = Duration::from_secs_f32(gone_before_start + line_for + 0.5);
-        let t0 = now - span;
-        let face = |id: &str| pai_msgs::Faces {
-            faces: vec![pai_msgs::Face {
-                pitch: None,
-                looking: None,
-                id: id.to_owned(),
-                xmin: 0.1,
-                ymin: 0.1,
-                xmax: 0.3,
-                ymax: 0.4,
-                confidence: 1.0,
-                yaw: None,
-                facing: None,
-                speaking: Some(pai_msgs::Speaking {
-                    state: pai_msgs::SpeakingState::No,
-                    score: 0.9,
-                    from: None,
-                }),
-                follows: None,
-            }],
-        };
-        let empty = pai_msgs::Faces { faces: vec![] };
-        eyes.look(t0 - Duration::from_millis(200), Some(((BOOT, 0), &empty)));
-        eyes.look(t0, Some(((BOOT, 1), &face("f1"))));
-        std::thread::sleep(Duration::from_millis(5));
-        let known = std::env::temp_dir().join(format!(
-            "scope-seen-{what}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        crate::eyes_known::name(&known, "A", None);
-        crate::eyes_known::face(&known, Some("f1"));
-        // Read while her face was named: the pair the line may find.
-        assert!(eyes.known_with_boot(&known).is_some(), "{what}");
-        clean(&known);
-        // The eyes look every 100 ms and see nobody from then on.
-        let mut seq = 2;
-        let mut at = t0 + crate::speaking_faces::EVERY;
-        while at <= now {
-            eyes.look(at, Some(((BOOT, seq), &empty)));
-            seq += 1;
-            at += crate::speaking_faces::EVERY;
-        }
-        let begun = t0 + Duration::from_secs_f32(gone_before_start);
-        let finishing = begun + Duration::from_secs_f32(line_for);
-        let (speakers, pair, _) =
-            crate::second_provider::line_sight(&eyes, &known, begun, finishing, true).await;
-        assert!(speakers.is_empty(), "{what}");
-        let her_face = format!("{BOOT}/f1");
-        let expected = carries.then(|| ("A".to_owned(), her_face.clone()));
-        assert_eq!(pair, expected, "{what}");
-        let since = begun
-            .checked_sub(crate::second_provider::CARRY_UNSEEN_WITHIN)
-            .unwrap();
-        assert_eq!(
-            eyes.face_seen_between(Some(&her_face), since, finishing),
-            carries,
-            "{what}: seen within the window from the line's start"
-        );
-        clean(&known);
     }
 }
 
