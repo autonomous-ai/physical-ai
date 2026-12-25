@@ -1,9 +1,9 @@
-//! `mic2/audio` as `pai-sound` writes it (contract 0.266): the sound, and whether it was the lamp's own.
+//! `mic2/audio` (contract 0.266) and `mic2/over_voice` (0.276) as `pai-sound` writes them: the sound, and whether it was the lamp's own.
 use crate::Audio;
 use serde::{Deserialize, Serialize};
 use std::io;
 
-/// The header of a block of `mic2/audio`, with what only the program that has both the microphone and the speaker can
+/// The header of a block of either, with what only the program that has both the microphone and the speaker can
 /// tell of it. A reader that doesn't ask reads it as [`Audio`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MicrophoneSound {
