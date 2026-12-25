@@ -94,7 +94,8 @@ pub enum Input {
     Outcome,
     /// Brain v3: `act/progress`, how each of the lamp's own acts goes (contract 0.216).
     Progress,
-    /// Brain v3: `act/turns`, for that `pai-act` began again, which its first word there says.
+    /// Brain v3: `act/turns`, which asks are acts of the library's: told before any piece of one, a
+    /// piece `pai-act` passes over too, of which `act/progress` has no `started`.
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
@@ -180,6 +181,7 @@ impl Input {
         Input::Verdict,
         Input::Forgot,
         Input::ForgotOne,
+        // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
         Input::Progress,
         Input::Outcome,
@@ -572,7 +574,11 @@ pub fn feed(
                 return;
             }
         },
-        Input::Turns => message.parse::<ActTurn>().map(drop),
+        Input::Turns => message.parse::<ActTurn>().map(|turn| {
+            if turn.check().is_ok() {
+                world.act_turn(&turn);
+            }
+        }),
         // What pai-world published itself it took in as it made it.
         Input::Progress if message.header.source == crate::OUTCOMES => return,
         Input::Progress => match message.parse::<ActProgress>() {

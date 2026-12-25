@@ -1105,19 +1105,27 @@ impl World {
         self.grown.settle();
     }
 
+    /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
+    /// `follows` of that one and no more when it does begin.
+    pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if turn.kind != pai_msgs::ActionKind::Act
+            || !matches!(turn.turn.as_str(), "given" | "follows")
+            || self.grown.acts.contains(&turn.id)
+        {
+            return;
+        }
+        // One act plays at a time, so an older one than those told has no piece left to end.
+        self.grown.acts.push_back(turn.id.clone());
+        while self.grown.acts.len() > WorldSelf::LAST_MOST {
+            self.grown.acts.pop_front();
+        }
+    }
+
     /// `act/progress`: how each of the lamp's own acts goes, and what it came to.
     pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
         self.grown.outcomes.act_goes(act);
         if let Some(end) = act.end() {
-            return self.outcome(&end);
-        }
-        // An act of the library's: what it does from here on are its pieces.
-        if act.status == pai_msgs::ActStatus::Started && act.what.starts_with("act.") {
-            // One plays at a time, so an older one than those told has no piece left to end.
-            self.grown.acts.push_back(act.id.clone());
-            while self.grown.acts.len() > WorldSelf::LAST_MOST {
-                self.grown.acts.pop_front();
-            }
+            self.outcome(&end);
         }
     }
 

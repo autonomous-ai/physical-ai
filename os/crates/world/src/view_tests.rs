@@ -795,28 +795,14 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
 #[test]
 fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     use WorldEventKind::Outcome;
-    let goes = |id: &str, what: &str, status: &str| json!({"id": id, "cause": "l-1", "kind": "move", "what": what, "status": status, "began": status != "waits", "at_us": T0, "took_ms": 5});
+    let turn = |id: &str, kind: &str, turn: &str| json!({"id": id, "cause": "l-1", "from": "talk", "kind": kind, "turn": turn, "at_us": T0});
     let mut run = Replay::new();
     run.world.view(T0, false);
     run.kinds();
-    // It waited for a look first, as when he asks for it while the lamp turns to him.
-    for status in ["waits", "started"] {
-        run.feed(
-            Input::Progress,
-            "act",
-            T0,
-            goes("d-1-0", "act.tada", status),
-        );
-    }
+    run.feed(Input::Turns, "act", T0, turn("d-1-0", "act", "given"));
     // Neither of these is an act under way: what they caused is the lamp's own doing.
-    let nods = goes("d-2-0", "move.nod", "started");
-    run.feed(Input::Progress, "body", T0, nods);
-    run.feed(
-        Input::Progress,
-        "act",
-        T0,
-        goes("d-3-0", "act.tada", "waits"),
-    );
+    run.feed(Input::Turns, "act", T0, turn("d-2-0", "body", "given"));
+    run.feed(Input::Turns, "act", T0, turn("d-3-0", "act", "waits"));
     assert_eq!(run.counts.unreadable, 0);
     for (who, ask, cause, what, went) in [
         ("body", "act-7-0", "d-1-0", "move.custom", "did"),
@@ -845,6 +831,29 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.tada", "move.nod", "move.nod"]);
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+}
+
+/// He asks for a nod as the lamp turns to him: it waits for the look, is told `follows`, and nothing
+/// more as it begins (tests-9674 and Quiet 2 on #12831, 25 Dec 2026). It was told as two things done.
+#[test]
+fn an_act_that_waited_for_a_look_is_told_once_too() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    for turn in ["waits", "follows"] {
+        let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk", "kind": "act", "turn": turn, "at_us": T0});
+        run.feed(Input::Turns, "act", T0, turn);
+    }
+    for (ask, cause, what) in [
+        ("act-7-0", "d-1-0", "move.drawn"),
+        ("d-1-0", "l-1", "act.nod"),
+    ] {
+        let outcome = told("body", ask, Some(cause), what, "did", T0 + S);
+        run.ended("body", T0 + S, outcome);
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let last = run.world.view(T0 + S, false).lamp.unwrap().last;
+    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.nod"]);
 }
 
 /// The body plays each piece of an act as `drawn`, so the lamp was told it does "drawn", whichever act it
@@ -919,36 +928,43 @@ fn an_act_goes_with_the_layer_that_played_it() {
     assert!(run.world.view(T0, false).lamp.unwrap().doing.is_empty());
 }
 
-/// On a busy lamp all of it waits together. One topic is read in the order it was told, whoever told it, so
-/// a piece which failed at once is still known for one.
+/// A dance asked for while the body looks at someone: `pai-act` passes its first move over, so nothing of
+/// it ever starts, and one refused dance was told as two things not done (Reviewer 5 on #12831, 25 Dec
+/// 2026). On a busy lamp all of it waits together, and a look reads one topic after the other.
 #[test]
-fn an_acts_start_is_read_before_a_piece_that_waits_with_it() {
+fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     let root = tempfile::tempdir().unwrap();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let topic = Input::Progress.topic_and_type().0;
-    let mut ears = vec![(Input::Progress, bus.subscribe(topic, "world").unwrap())];
-    let teller = |by| bus.publisher(topic, pai_bus::Kind::Event, by).unwrap();
-    let (mut act, mut body) = (teller("act"), teller("body"));
+    let mut ears: Vec<_> = (Input::ALL.into_iter())
+        .filter(|input| matches!(input, Input::Turns | Input::Progress | Input::Outcome))
+        .map(|input| {
+            let topic = input.topic_and_type().0;
+            (input, bus.subscribe(topic, "world").unwrap())
+        })
+        .collect();
+    let mut turns = (bus.publisher("act/turns", pai_bus::Kind::Event, "act")).unwrap();
+    let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "act").unwrap();
     let at = pai_bus::monotonic_us();
-    let goes = |id: &str, cause: &str, what: &str, status: &str| {
-        json!({"id": id, "cause": cause, "kind": "move", "what": what, "status": status,
-            "why": if status == "failed" { Some("servo") } else { None }, "at_us": at, "took_ms": 5})
-    };
-    let (start, end) = (
-        goes("d-1-0", "l-1", "act.tada", "started"),
-        goes("d-1-0", "l-1", "act.tada", "done"),
-    );
-    act.publish_json(at, &start).unwrap();
-    let piece = goes("act-7-0", "d-1-0", "move.custom", "failed");
-    body.publish_json(at, &piece).unwrap();
-    act.publish_json(at, &end).unwrap();
+    let turn = json!({"id": "d-1-0", "from": "talk", "kind": "act", "turn": "given", "at_us": at});
+    turns.publish_json(at, &turn).unwrap();
+    for (ask, cause, what, went, why) in [
+        ("act-7-0", "d-1-0", "move.drawn", "dropped", "busy"),
+        ("d-1-0", "l-1", "act.dance_529", "failed", "script"),
+    ] {
+        let mut end = told("body", ask, Some(cause), what, went, at);
+        end["why"] = json!(why);
+        ends.tell(at, &serde_json::from_value(end).unwrap())
+            .unwrap();
+    }
     let (mut world, mut counts) = (World::default(), Counts::default());
     let now = || (at, crate::read::unix_ms());
     crate::read::look_on(&mut world, &mut ears, None, &mut counts, &now);
-    assert_eq!((counts.received, counts.unreadable), (3, 0));
-    let last = world.view(at, false).lamp.unwrap().last;
-    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
-    assert_eq!(last, ["act.tada"]);
+    // Each end is on both topics, and taken from one.
+    assert_eq!((counts.received, counts.unreadable), (5, 0));
+    let lamp = world.view(at, false).lamp.unwrap();
+    let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.dance_529"]);
+    assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
 }
 
 #[test]
