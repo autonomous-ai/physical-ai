@@ -1598,6 +1598,63 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
     );
 }
 
+/// What was said today comes beside what a line's words found, by time and each once: "how are you?"
+/// finds nothing of the bridge, and she said an hour ago that it is finished. It stands before all
+/// that moves from line to line, and the next line's list begins with this one's.
+#[test]
+fn what_was_said_today_comes_beside_what_a_line_finds() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    const NOW: u64 = 1_797_769_920_000;
+    let now = Some((&zone, NOW));
+    let said = |id: u64, hours: u64, heard: &str| json!({"kind": "exchange", "id": id, "at_unix_ms": NOW - hours * 3_600_000, "heard": heard, "said": "Oh.", "speaker": "this"});
+    let kept = json!({"kind": "kept", "id": 7, "at_unix_ms": NOW - 6 * 3_600_000, "text": "the bridge is small"});
+    let (wants, done) = (
+        said(8, 5, "I want to finish the bridge today"),
+        said(9, 1, "the bridge is finished"),
+    );
+    let found = json!({"ok": true, "entries": [said(4, 72, "the bridge again"), kept, done]});
+    let mut today = json!({"ok": true, "entries": [kept, wants, done]});
+    let beside = bus_door::found_beside(found.clone(), &today, now);
+    assert_eq!(
+        beside.today,
+        [
+            "14:32 the person here now said: I want to finish the bridge today (you answered then: Oh.)",
+            "18:32 the person here now said: the bridge is finished (you answered then: Oh.)"
+        ]
+    );
+    assert_eq!(beside.lines.len(), 2, "{:?}", beside.lines);
+    assert!(!beside.lines.concat().contains("finished"), "told twice");
+    assert_eq!(beside.kept, [(7, "the bridge is small".to_owned())]);
+
+    today["entries"]
+        .as_array_mut()
+        .unwrap()
+        .push(said(10, 0, "bye"));
+    let later = bus_door::found_beside(json!({"ok": true, "entries": []}), &today, now);
+    let told = |found: &crate::remembered::Found, world: Value| {
+        let (acts, pages) = (
+            pai_msgs::ActLibrary::default(),
+            crate::remembered::Remembered::default(),
+        );
+        prompt_remembering(&acts, &pages, Some(&world), None, found)
+    };
+    let (one, two) = (
+        told(&beside, standing()),
+        told(&later, json!({"here": "else"})),
+    );
+    let same = one.bytes().zip(two.bytes()).take_while(|(a, b)| a == b);
+    let last = one.find("the bridge is finished").unwrap();
+    assert!(
+        same.count() > last,
+        "the next line's request begins with this one's day"
+    );
+
+    // Refused or away, what was found stands as it is.
+    let away = bus_door::found_beside(found.clone(), &json!({"ok": false}), now);
+    assert_eq!(away, bus_door::found(&found, now));
+    assert_eq!(crate::time::day_of(&zone, NOW), "2026-12-20");
+}
+
 /// What memory recalled ahead of the line (its `about_me`): who they are,
 /// then their kept, preference and profile lines.
 #[test]
@@ -12681,6 +12738,7 @@ impl Senses for Remembers {
     fn find(&self, asked: &crate::remembered::Asked) -> crate::remembered::Found {
         self.asked.lock().unwrap().push(asked.clone());
         crate::remembered::Found {
+            today: Vec::new(),
             lines: vec!["kept (number 4): her sister is Eva".into()],
             kept: vec![(4, "her sister is Eva".into())],
         }

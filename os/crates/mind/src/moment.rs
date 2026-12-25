@@ -592,14 +592,14 @@ impl Mind {
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false, knows_us);
-        let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt_remembering(
             &self.senses.acts(),
             &remembered,
             world.as_ref(),
             time.as_deref(),
-            &recalled.lines,
+            &recalled,
         );
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(
@@ -808,14 +808,14 @@ impl Mind {
             let of = [cause_id.clone(), id.clone(), say_id(&id, 1), say_id(&id, 2)];
             self.keep_untold(crate::sign_in::Secret::Account, of);
         }
-        let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt_remembering(
             &self.senses.acts(),
             &remembered,
             world.as_ref(),
             time.as_deref(),
-            &recalled.lines,
+            &recalled,
         );
         if own_words && let Some(of) = &remembered.person {
             system.push_str(&self.last_note(of, world.as_ref()).await);

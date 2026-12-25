@@ -704,6 +704,7 @@ pub trait Senses: Send + Sync + 'static {
     /// [`Self::recall`]'s lines.
     fn find(&self, asked: &remembered::Asked) -> remembered::Found {
         remembered::Found {
+            today: Vec::new(),
             lines: self.recall(&asked.line, &asked.words),
             kept: Vec::new(),
         }
@@ -1197,22 +1198,36 @@ pub fn prompt(
         &remembered::Remembered::default(),
         world,
         time,
-        recalled,
+        &remembered::Found {
+            lines: recalled.to_vec(),
+            ..Default::default()
+        },
     )
 }
 
 /// The same with what the lamp remembers, right after who it is: a model that keeps the start of
-/// what it read answers sooner, and all that moves from line to line comes after.
+/// what it read answers sooner, and all that moves from line to line comes after. What was said today
+/// stands there too: of a long day it is most of what is read, and only its end is new.
 pub fn prompt_remembering(
     acts: &pai_msgs::ActLibrary,
     remembered: &remembered::Remembered,
     world: Option<&Value>,
     time: Option<&str>,
-    recalled: &[String],
+    recalled: &remembered::Found,
 ) -> String {
     let mut text = String::from(PERSONA);
     text.push_str(&marks::note(acts));
     text.push_str(&remembered.told());
+    if !recalled.today.is_empty() {
+        text.push_str(
+            "\n\nWhat was said with you today, by the hour, from everyone who talked with you. A line \
+             says whose it is when that is known:",
+        );
+        for line in &recalled.today {
+            text.push_str("\n- ");
+            text.push_str(line);
+        }
+    }
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1236,7 +1251,7 @@ pub fn prompt_remembering(
     if let Some(time) = time {
         text.push_str(time);
     }
-    if !recalled.is_empty() {
+    if !recalled.lines.is_empty() {
         // Without this said, a name from anyone's chat was taken for the one here ("Good night,
         // Lynn": the main test lamp, 23 Dec).
         text.push_str(
@@ -1244,7 +1259,7 @@ pub fn prompt_remembering(
              everyone who has talked with you. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's:",
         );
-        for line in recalled {
+        for line in &recalled.lines {
             text.push_str("\n- ");
             text.push_str(line);
         }

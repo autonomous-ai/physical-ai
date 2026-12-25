@@ -134,8 +134,18 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub lines: Vec<String>,
+    /// What was said today, each with its hour, oldest first. It grows at its end alone from line to
+    /// line, so it is told before all that moves ([`crate::prompt_remembering`]).
+    pub today: Vec<String>,
     /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
     pub kept: Vec<(u64, String)>,
+}
+
+impl Found {
+    /// Nothing at all came.
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty() && self.today.is_empty()
+    }
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.

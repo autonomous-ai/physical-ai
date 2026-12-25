@@ -217,6 +217,18 @@ pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     )
 }
 
+/// The hour and minute at `at_ms` in `zone`, as the lamp writes them on its day's page: "08:45".
+pub fn hour_of(zone: &LocalTime, at_ms: u64) -> String {
+    let minute = zone.minute_of_day(at_ms);
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
+/// The local day at `at_ms` in `zone`, as memory takes one: "2026-12-20".
+pub fn day_of(zone: &LocalTime, at_ms: u64) -> String {
+    let (year, month, day) = civil(zone.day(at_ms));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
 /// A 12-hour time as it is said: "seven thirty-two", "ten past three", "twelve o'clock".
 fn aloud(hour: i64, minute: i64) -> String {
     let next = hour % 12 + 1;

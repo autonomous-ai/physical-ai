@@ -379,7 +379,7 @@ impl Mind {
         let missing = [
             read.world.is_none(),
             time.is_none(),
-            read.recalled.lines.is_empty(),
+            read.recalled.is_empty(),
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
@@ -388,7 +388,7 @@ impl Mind {
             &read.remembered,
             world,
             time.as_deref(),
-            &read.recalled.lines,
+            &read.recalled,
         );
         let person = read.person.clone();
         let to = match self.senses.private_room() {

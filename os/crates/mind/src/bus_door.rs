@@ -975,9 +975,8 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
         let Some(line) = recalled_line(entry) else {
             continue;
         };
-        let day = now
-            .zip(entry["at_unix_ms"].as_u64())
-            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        let at = now.zip(entry["at_unix_ms"].as_u64());
+        let day = at.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
         match (&day, lines.last_mut()) {
             (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
             (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
@@ -1024,6 +1023,7 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
     let entries = reply["entries"].as_array().into_iter().flatten();
     Found {
         lines: recalled_lines(reply, now),
+        today: Vec::new(),
         kept: entries
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
@@ -1057,6 +1057,31 @@ pub fn recall_ask(asked: &Asked) -> Value {
         ask["day_to"] = to.clone().into();
     }
     ask
+}
+
+/// What memory found for a line, and beside it what was said `today`, each once: today's stand in a
+/// list of their own ([`Found::today`]), so what was found has only the rest. A thing kept today
+/// stays where it was found, with its number.
+pub fn found_beside(mut found: Value, today: &Value, now: Option<(&LocalTime, u64)>) -> Found {
+    let number = |entry: &Value| entry["id"].as_u64();
+    let said: Vec<&Value> = (today["entries"].as_array().into_iter().flatten())
+        .filter(|entry| entry["kind"] == "exchange")
+        .collect();
+    if let Some(entries) = found["entries"].as_array_mut() {
+        entries.retain(|entry| {
+            let told = |said: &&Value| number(said).is_some() && number(said) == number(entry);
+            entry["kind"] != "exchange" || !said.iter().any(told)
+        });
+    }
+    let today = said.into_iter().filter_map(|entry| {
+        let at = entry["at_unix_ms"].as_u64()?;
+        let hour = crate::time::hour_of(now?.0, at);
+        Some(format!("{hour} {}", recalled_line(entry)?))
+    });
+    Found {
+        today: today.collect(),
+        ..self::found(&found, now)
+    }
 }
 
 /// The `learned` page's sentences, one a line.
@@ -1541,13 +1566,15 @@ impl Senses for BusSenses {
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
         // Refused, away or late: answered without it.
-        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        let mut found = self
+            .found_for(asked, RECALL_LIMIT, true)
+            .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN)
+        self.found_for(asked, THINK_WITHIN, false)
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1588,11 +1615,20 @@ impl BusSenses {
         }
     }
 
-    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+    /// With `today`, what was said today comes beside it ([`found_beside`]).
+    fn found_for(
+        &self,
+        asked: &Asked,
+        within: Duration,
+        today: bool,
+    ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
         let told = |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within);
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         // What words find is there at once, and begins the question's meaning; the second ask
         // brings that. Late or refused, the words' answer stands.
         let by_words = if asked.words.is_empty() {
@@ -1603,6 +1639,16 @@ impl BusSenses {
             ask["words_first"] = false.into();
             Some(reply)
         };
+        // Asked while memory makes the question's meaning, so nobody waits for it.
+        let today = now.filter(|_| today).and_then(|(zone, now_ms)| {
+            let day = crate::time::day_of(zone, now_ms);
+            let ask = recall_ask(&Asked {
+                words: String::new(),
+                days: Some((day.clone(), day)),
+                ..asked.clone()
+            });
+            told(&ask, within.saturating_sub(began.elapsed())).ok()
+        });
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
@@ -1615,10 +1661,10 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        // Each recalled line says the day it was said, in the lamp's zone.
-        let zone_now = crate::time::zone_now();
-        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
-        Ok(found(&reply, now))
+        Ok(match today {
+            Some(today) => found_beside(reply, &today, now),
+            None => found(&reply, now),
+        })
     }
 }
 
