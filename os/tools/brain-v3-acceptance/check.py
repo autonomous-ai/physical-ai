@@ -3149,13 +3149,15 @@ SKILL_LOOKS = ("aim_desk", "aim_left", "aim_right")
 
 
 def skill_moves(messages, report, word="dance"):
-    """His line, and each of the script's moves as (its start, its end, its name, how it went), by the body's own `robot/outcome`."""
+    """His line, and each of the script's moves as (its start, its end, its name, how it went): it starts as `pai-act` gives it its turn
+    (`act/turns`), since its outcome's time counts from the ask, and ends by the body's own `robot/outcome`."""
     lines = [m for m in heard_lines(messages) if word in m.payload["text"].lower()]
     ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask")).startswith("skill-moves-")]
     if not (need(report, lines, "the-ask", "his line that asks for it") and need(report, ends, "moves-asked", "a move of the script's that ended")):
         return None, []
-    made = [(m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what")).partition(".")[2], m.payload.get("outcome")) for m in ends]
-    report.say("INFO", "times", f"the first move began {(made[0][0] - lines[0].at_us) / 1e6:.1f} s after his line; "
+    given = {m.payload.get("id"): m.at_us for m in on(messages, "act/turns") if m.payload.get("turn") == "given"}
+    made = [(given.get(m.payload["ask"], m.at_us), m.at_us, str(m.payload.get("what")).partition(".")[2], m.payload.get("outcome")) for m in ends]
+    report.say("INFO", "times", f"the first move was given its turn {(made[0][0] - lines[0].at_us) / 1e6:.1f} s after his line; "
                + "; ".join(f"{name} {how} in {(end - start) / 1e6:.1f} s" for start, end, name, how in made))
     return lines[0], made
 

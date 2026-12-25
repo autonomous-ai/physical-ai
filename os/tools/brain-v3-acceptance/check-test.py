@@ -1530,11 +1530,13 @@ def skill_dance_test():
         if stop:
             r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
         for n, (name, how, (start, end)) in enumerate(zip(moves, ends, over)):
-            r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "talk", "kind": "body", "turn": "waits", "why": None, "at_us": int((start - 0.5) * S)})
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "talk", "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
+            r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start + 0.5) * 1000), who="body", what=f"move.{name}", outcome=how)
         return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
     cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
     expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
-    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move began 1.0 s after his line; bob did in 1.0 s")
+    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his line; bob did in 1.0 s")
     expect("skill-dance: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
     expect("skill-dance: another order fails", run(moves=("tilt", "bob", "music_groove", "bob")), 1, "FAIL danced-whole")
     expect("skill-dance: two at once fails", run(over=((13, 14), (13.2, 16), (16.1, 24), (24.1, 25))), 1, "FAIL one-at-a-time: begun over the one before: ['tilt']")
