@@ -1,9 +1,9 @@
 //! What both minds are asked when other lamps speak, a JSON line each, for the bench on the real
 //! model (`docs/lamps.md`). It asks no model itself: `cargo run --example lamps_bench > asks.jsonl`.
-use pai_mind::model::{Ask, Model, Piece};
+use pai_mind::model::{Ask, Model, Piece, Scripted, Turn};
 use pai_mind::{Decision, Decisions, Line, Mind, Senses, acts};
 use pai_msgs::Happened;
-use pai_thought::stream::{DEFAULT_OPENING, Fresh, Heard, Stream, View};
+use pai_thought::stream::{DEFAULT_OPENING, Fresh, Heard, Said, Stream, View};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -88,6 +88,161 @@ fn agreed(n: u64, at_us: u64, start_us: u64) -> Value {
             "actions": [{"kind": "body", "what": "music_groove"}], "start_us": start_us, "state": "agreed"}})
 }
 
+/// A real lamp's steps from a person's "say no this time" to an invitation (25 Dec): how many actions
+/// each step had and the times are the lamp's, from its journal; a time between two kept ones is guessed. What the steps wrote was never kept, so
+/// their words are made up; the two acts were a look at the person and a light.
+struct Wish {
+    name: &'static str,
+    /// The words, before the invitation, in ms.
+    said: u64,
+    /// The steps' ends, before the invitation (after it, below 0), in ms, and their actions.
+    steps: &'static [(i64, usize)],
+    /// The step that answers starts this long after the invitation, in ms.
+    asked: u64,
+}
+
+const WISHES: [Wish; 3] = [
+    // It answered nothing: the step the invitation started ended 5.5 s after it, with no action.
+    Wish {
+        name: "wish-0746",
+        said: 21_550,
+        steps: &[
+            (16_270, 0),
+            (13_030, 0),
+            (9_710, 0),
+            (6_370, 0),
+            (3_410, 0),
+            (380, 0),
+            (-2_930, 0),
+        ],
+        asked: 2_930,
+    },
+    // It answered nothing: the step the invitation started ended 4 s after it, with no action.
+    Wish {
+        name: "wish-0717",
+        said: 20_660,
+        steps: &[
+            (16_660, 0),
+            (13_800, 0),
+            (10_900, 0),
+            (8_000, 0),
+            (5_000, 0),
+            (2_000, 0),
+            (-1_030, 0),
+        ],
+        asked: 1_030,
+    },
+    // It joined, 0.3 s before the invitation closed.
+    Wish {
+        name: "wish-0755",
+        said: 20_500,
+        steps: &[
+            (19_500, 2),
+            (15_500, 0),
+            (11_500, 2),
+            (8_000, 0),
+            (4_500, 0),
+            (1_000, 0),
+            (-3_600, 0),
+        ],
+        asked: 3_600,
+    },
+];
+
+/// The record of the `n`th step, with `actions` of its own.
+fn step(n: usize, actions: usize) -> String {
+    const SEEN: [(&str, &str, &str); 3] = [
+        ("him typing", "the quiet room", "what is he typing"),
+        ("a cup beside him", "a cup on the desk", "is it still warm"),
+        (
+            "light on the desk",
+            "light moves on the desk",
+            "where does it come from",
+        ),
+    ];
+    let (seeing, aware, thought) = SEEN[n % SEEN.len()];
+    let acts = ["\n- body: look", "\n- light: lift"];
+    let acts = match actions {
+        0 => " none".to_owned(),
+        some => acts[..some.min(acts.len())].concat(),
+    };
+    format!(
+        "seeing: {seeing}\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: {aware}\n\
+         thought: {thought}\nattending: person, him\nhabits: nothing\naction selection: {}\nlearning: nothing\n\
+         my notes: {thought}\nactions:{acts}",
+        if actions == 0 {
+            "no action"
+        } else {
+            "a kid would look"
+        }
+    )
+}
+
+/// What the step that answers the invitation is asked. The scene's: a warm light with no move, 9 s on.
+async fn after_a_wish(wish: &Wish, invited_us: u64) -> Value {
+    let ms = |ms: i64| invited_us.saturating_add_signed(-ms * 1000);
+    let turns = (wish.steps.iter().enumerate()).map(|(n, (_, actions))| step(n, *actions));
+    let turns = turns
+        .chain([step(0, 0)])
+        .map(|said| Turn::says(&[said.as_str()]));
+    let model = Scripted::new(turns.collect());
+    let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned());
+    let mut view = View {
+        awake: true,
+        people: 1,
+        picture: "{\"people_in_view\":1,\"near\":true,\"facing\":false}".into(),
+        time: "10:20 on Friday".into(),
+        world: world(&[], invited_us),
+        ..View::default()
+    };
+    let said_us = ms(wish.said as i64);
+    let words = "If the other lamp asks you to do something with it, say no this time.";
+    let mut fresh = Fresh {
+        lines: vec![
+            json!({"line": "l-1", "words": words, "called": {"open": true, "why": "typed"}})
+                .to_string(),
+        ],
+        line_ids: vec!["l-1".into()],
+        worded: true,
+        heard: vec![Heard {
+            at_us: said_us,
+            line: "l-1".into(),
+            text: words.into(),
+            to_lamp: Some(true),
+        }],
+        said: vec![Said {
+            at_us: said_us + 2 * S,
+            text: "Okay, I'll say no this time.".into(),
+            cut: false,
+            own: true,
+        }],
+        ..Fresh::default()
+    };
+    let mut begins = said_us;
+    for (n, (ended, _)) in wish.steps.iter().enumerate() {
+        while model.asked().len() <= n {
+            stream.poll(begins, &view, std::mem::take(&mut fresh));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            begins += 1_000;
+        }
+        begins = ms(*ended);
+    }
+    let mut entry = invited(1, invited_us, invited_us + 9 * S, None);
+    entry["invited"]["actions"] = json!([{"kind": "light", "what": "warm"}]);
+    view.world = world(std::slice::from_ref(&entry), invited_us);
+    let mut fresh = Fresh {
+        lamps: vec![serde_json::from_value(entry).unwrap()],
+        cause_id: Some("k7f2".into()),
+        ..Fresh::default()
+    };
+    let asked_us = invited_us + wish.asked * 1000;
+    while model.asked().len() <= wish.steps.len() {
+        stream.poll(asked_us, &view, std::mem::take(&mut fresh));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    json!({"name": wish.name, "messages": model.asked()[wish.steps.len()].messages})
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let now = 5_000 * S;
@@ -166,6 +321,9 @@ async fn main() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         let ask = model.0.lock().unwrap()[0].clone();
         println!("{}", json!({"name": name, "messages": ask.messages}));
+    }
+    for wish in &WISHES {
+        println!("{}", after_a_wish(wish, now).await);
     }
     let clock = pai_mind::clock::now_us();
     let talks: [(&str, &str, Vec<Value>); 7] = [
