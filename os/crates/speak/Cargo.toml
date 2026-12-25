@@ -1,0 +1,20 @@
+[package]
+name = "pai-speak"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Words into sound (docs/hear-and-speak.md): it says what it is given, stops
+# when told, and tells what was heard. No program yet: its parts, each with
+# its tests, as they are written.
+
+[dependencies]
+pai-msgs = { path = "../msgs" }
+
+[dev-dependencies]
+pai-bus = { path = "../bus" }
+tempfile = "3"
+
+[lints]
+workspace = true

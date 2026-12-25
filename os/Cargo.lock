@@ -3862,6 +3862,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-speak"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-msgs",
+ "tempfile",
+]
+
+[[package]]
 name = "pai-station"
 version = "0.1.0"
 dependencies = [
