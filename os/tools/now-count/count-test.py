@@ -51,6 +51,13 @@ class Count(unittest.TestCase):
         self.assertEqual((len(before), len(now)), (38, 55))
         self.assertLess(before, now)
 
+    def test_a_list_is_filled_to_all_it_can_hold(self):
+        body = count.asks_of(HERE / "asks.jsonl")["at the desk"]
+        told = count.filled(body)["messages"][0]["content"]
+        told = told[told.index("What was said and what happened lately"):].split("\n\n")[0]
+        self.assertEqual(told.count("\n- "), 64)
+        self.assertTrue(told.endswith("you did curious"))
+
     def test_a_count_asks_each_and_answers_a_look(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -65,6 +72,7 @@ class Count(unittest.TestCase):
             args = [str(out), "--base", f"http://127.0.0.1:{server.server_port}", "--key-file", str(key), "--model",
                     "m", "--only", "gone-dark-1,at-the-desk-1,at-the-desk-6"]
             self.assertEqual(count.main(args), 0)
+            self.assertEqual(count.main(["--first-word", "2", *args[1:7]]), 0)
             self.assertNotIn("not-a-key", out.read_text())
             rows = {row["id"]: row for row in map(json.loads, out.read_text().splitlines())}
         self.assertEqual((rows["gone-dark-1"]["said"], rows["gone-dark-1"]["called"]), ("It is dark.", ["see"]))
