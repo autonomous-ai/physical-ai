@@ -150,6 +150,7 @@ fn request(begins: &str) -> ActRequest {
             args: Default::default(),
         },
         when: None,
+        forgot_us: None,
         drawn: None,
         work: None,
         piece: None,
@@ -643,8 +644,6 @@ mod tests {
         /// What `pai-schedule` was told.
         told: Mutex<Vec<Value>>,
         said: Mutex<Vec<String>>,
-        /// Under which ids.
-        says: Mutex<Vec<String>>,
         /// How the newest ask ended.
         end: Mutex<Option<(Went, Option<&'static str>)>>,
         /// How much of its words the voice says were heard.
@@ -713,12 +712,10 @@ mod tests {
             self.0.asked.lock().unwrap().push(request.clone());
         }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
-            // The mind waits for the end of a telling's words too ([`Mind::until_said`]): `end` is
-            // the telling's own, by the id it was asked under.
-            if self.0.says.lock().unwrap().iter().any(|say| say == ask) {
-                return None;
-            }
-            let (went, why) = self.0.end.lock().unwrap().take()?;
+            // The end is the ask's own. Its words have an id of their own (`say_id`), and the mind
+            // looks for their end meanwhile: that look must not take this one.
+            let words = ask.contains("-s");
+            let (went, why) = self.0.end.lock().unwrap().take_if(|_| !words)?;
             Some(
                 serde_json::from_value(json!({"ask": ask, "who": "voice", "what": "talk",
                     "outcome": went, "why": why, "at_us": 1, "took_ms": 1,
@@ -746,7 +743,6 @@ mod tests {
         ) -> Result<String, String> {
             let due = [acts::SaidFor::Due, acts::SaidFor::Ring];
             assert!(due.contains(&to), "what a person asked to be told of");
-            self.0.says.lock().unwrap().push(id.to_owned());
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
         }
