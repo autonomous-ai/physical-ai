@@ -987,6 +987,12 @@ pub struct FacesAged {
     /// may be on different clocks (the virtual lamp's). Absent is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// Which faces of this look were here before under another passing id, by
+    /// the eyes' own print of each: this look's id, and the one they had
+    /// (contract 0.263). The same person of this stay, and never who they
+    /// are: no name hangs on it, and nobody waits for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub again: BTreeMap<String, String>,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -4102,6 +4108,7 @@ mod tests {
         let aged = FacesAged {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
+            again: BTreeMap::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -4111,6 +4118,7 @@ mod tests {
         let unknown = FacesAged {
             faces: faces.clone(),
             age_ms: None,
+            again: BTreeMap::new(),
         };
         round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
