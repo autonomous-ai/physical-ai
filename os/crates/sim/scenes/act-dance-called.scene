@@ -1,7 +1,9 @@
-# The dance of `act-dance.scene`, asked of a lamp that stands already and is at rest: so its body looks to who called it (`--called-looks`),
-# and is still at that look when the dance has its turn. In `act-dance.scene` he comes just before he asks: the lamp only stands up then, and no
-# look comes between.
+# The dance of `act-dance.scene`, asked from where the lamp's eyes don't see him: he was there, so it stands, and has gone out of its
+# picture. Its body looks to who called it by itself then (`--called-looks`), and is still at that look when the dance has its turn. With him in
+# view it is asked to look at him, and no look of its own comes between.
 0:05 arrive
 0:08 sit
-0:26 say Hey Lamp, do the 529 dance.
-1:04 end
+0:18 stand
+0:20 leave
+0:27 say Hey Lamp, do the 529 dance.
+1:05 end
