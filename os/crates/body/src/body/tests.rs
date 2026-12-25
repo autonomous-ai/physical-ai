@@ -31908,7 +31908,7 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
     };
     let mut sent = crate::moves::Sent::within(250);
     let clip = sent
-        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth)
+        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth, false)
         .unwrap();
     for ranges in [None, Some(PAI_75C9_RANGES)] {
         let (report, _, seen) = gesture_run_full(
@@ -31953,16 +31953,16 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
         assert!(both <= 474, "{both}");
     }
     assert!(
-        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth)
+        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth, false)
             .is_ok()
     );
     assert!(
-        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth)
+        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth, false)
             .is_ok()
     );
     for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
         let why = sent
-            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth)
+            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth, false)
             .unwrap_err();
         assert!(why.contains("joint 1"), "{name}: {why}");
     }

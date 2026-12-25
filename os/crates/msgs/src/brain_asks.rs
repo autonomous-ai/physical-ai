@@ -535,6 +535,11 @@ pub struct DrawnMove {
     /// How it goes from one frame to the next (0.197). Absent, `smooth`.
     #[serde(default, skip_serializing_if = "DrawnPath::is_smooth")]
     pub path: DrawnPath,
+    /// It is for the lamp as it is: it never stands a folded lamp up, nor turns one round that is
+    /// folding. The body drops it there, why `not_standing`. Left out when false: the lamp stands
+    /// up for it first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_it_is: bool,
 }
 
 /// How a [`DrawnMove`] goes from one frame to the next.

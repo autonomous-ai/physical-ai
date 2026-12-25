@@ -9168,6 +9168,7 @@ fn ask_move(call: &Call, sockets: &Sockets, bus: &Bus) -> (Step, Option<Sent>) {
             frames: clip.frames.clone(),
             hand_over_at_ms: clip.hand_over_at_ms,
             path: DrawnPath::default(),
+            as_it_is: false,
         }));
     }
     let answer = asked_of_act(sockets, &ask);
