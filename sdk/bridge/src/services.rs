@@ -261,12 +261,23 @@ pub(crate) async fn call(
     let skills = &shared.config.skills;
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
-        Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
+        // A gesture or an own move is `pai-act`'s to ask of the body; a mood is the body's.
+        Service::BodyMood => match crate::gestures::call(shared, &request).await? {
+            Some(reply) => Ok(reply),
+            None => datagram(&sockets.mood, &Value::Object(request)).await,
+        },
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
         Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
+        // `dance` is the lamp's own only where no skill of that name is listed.
+        Service::SkillsCall
+            if request.get("name").and_then(Value::as_str) == Some(crate::dance::NAME)
+                && crate::dance::is_the_lamps(&tools(&sockets.skills).await) =>
+        {
+            crate::dance::call(shared, &request).await
+        }
         Service::SkillsCall => tool_call(&sockets.skills, request).await,
-        Service::SkillsTools => tools(&sockets.skills).await,
+        Service::SkillsTools => tools(&sockets.skills).await.map(crate::dance::listed),
         Service::ScheduleCall => schedule_call(shared.config.bus.root(), sockets, request).await,
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.

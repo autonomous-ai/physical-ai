@@ -299,12 +299,24 @@ fn a_said_lines_marked_phrases_are_told_as_they_play() {
         "{ended:?}: {}",
         run.summary()
     );
+    // Its first sound is told once, after its turn began and as its first phrase plays.
+    let [
+        crate::say::Answer::Begun(began_us),
+        crate::say::Answer::Sounded(sounded_us),
+        crate::say::Answer::Done(_),
+    ] = ended[..]
+    else {
+        panic!("{ended:?}");
+    };
     let mut phrases = Vec::new();
     while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
         phrases.push(message.parse::<pai_msgs::VoicePhrase>().unwrap());
     }
     let _ = std::fs::remove_dir_all(&root);
     assert!(phrases.iter().all(|phrase| phrase.of == "mind.7.say-1"));
+    assert!(began_us <= sounded_us);
+    let apart_us = phrases[0].at_us.abs_diff(sounded_us);
+    assert!(apart_us < 250_000, "{apart_us} us apart");
     let told: Vec<_> = phrases
         .iter()
         .map(|phrase| {

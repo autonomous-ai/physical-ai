@@ -221,6 +221,14 @@ class TenMinutes(unittest.TestCase):
             lamp_loop.STAYS.discard("thought/stepped")
             lamp_loop.DEBUG = old
 
+    def test_how_an_act_goes_leaves_the_lamp_by_its_known_fields_only(self):
+        end = {"id": "e8-2-0", "status": "stopped", "kind": "move", "what": "nod", "asked_by": "h-9", "why": "outranked",
+               "by": "body", "began": False, "at_us": 5, "took_ms": 700}
+        read = lambda b: lamp_loop.pick(lamp_loop.FIELDS["act/progress"], b)
+        self.assertEqual(read(dict(end, text="a line")), end)
+        self.assertNotIn("what", read(dict(end, what="Some words, said aloud.")))
+        self.assertNotIn("status", read(dict(end, status="did")))
+
     def test_the_loop_reads_what_stays_on_the_lamp_only_when_this_page_asks(self):
         self.assertFalse(lamp_loop.DEBUG)
         self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
