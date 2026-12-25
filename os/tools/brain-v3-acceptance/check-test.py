@@ -1622,7 +1622,7 @@ def thought_skill_test():
         r.files = {"thought.jsonl": stream_asked([{"scene_us": 9 * S, "body": {"messages": [{"role": "system", "content": opening}]}},
                                                 ask(28, 'Work of yours under way: be a cat waking up (act-it-out, your own idea, for 2 s).' if tells else "Nothing new."),
                                                 ask(32, ('Work of yours under way: be a cat waking up (act-it-out, your own idea, for 6 s).' if tells else "Nothing new.")
-                                                    + (" your act: task be a cat waking up (dropped, already under way, your ask)" if again and next_told else ""))])}
+                                                    + (" your act: task be a cat waking up (began, act-it-out, your ask; dropped, already under way, your ask)" if again and next_told else ""))])}
         return r.world(58.0).run("thought-skill-asked" if asked else "thought-skill-twice" if again else "thought-skill", "--thought-asked", "{dir}/thought.jsonl")
     his = dict(asked=True, ends=("did", "did", "cut"), over=((27, 28), (28.1, 30), (30.1, 34.9)))
     expect("thought-skill: its own idea, four moves, passes", run(), 0, "PASS its-own-idea")

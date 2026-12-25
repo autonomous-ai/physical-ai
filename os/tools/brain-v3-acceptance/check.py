@@ -3499,7 +3499,7 @@ def scene_thought_skill_twice(messages, report, args, requests):
     how = (end.payload.get("outcome"), end.payload.get("why")) if end else None
     report.check(how == ("dropped", ALREADY), "second-ask-ends", f"it ended {how}" if end else "it never ended")
     after = [s for s in args.thought_requests or [] if end and s["scene_us"] >= end.at_us][:2]   # one may go out in the instant it ends
-    told = any(f"(dropped, {ALREADY.replace('_', ' ')}" in text for s in after for text in texts(s, newest=True))
+    told = any(f"dropped, {ALREADY.replace('_', ' ')}" in text for s in after for text in texts(s, newest=True))
     report.check(told, "told-already", "the step after it is told that it is under way already" if told else "no later step" if not after else "the steps after it aren't told why its ask ended")
     told_under_way(messages, report, args)
 
