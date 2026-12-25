@@ -229,7 +229,7 @@ SCENES = {
                              run=("--brain", "--thought-script", SEAM_NOBODY_THOUGHT, "--mind-script", SEAM_NOBODY_MIND)),
     # The lamp stands and folds because it chose to (contract 0.119), and folds when nobody can choose.
     "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
-                            run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
+                            run=("--kit", "--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
     # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
     "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
