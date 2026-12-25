@@ -8037,7 +8037,7 @@ mod tests {
     /// language's forms too, `calls_as_written`) keeps the name heard in the
     /// room's sound, though no word of it is on [`written_for_the_name`]:
     /// "Lamp's here." is "lamp's" to that list. The owner's language is read
-    /// once per process (`language::now`), so English stands in for it
+    /// anew at each use (`language::now`), so English stands in for it
     /// here; the same `text_calls` passes its forms. "Okay." is still dropped.
     /// `PAI_NAME_HEY_ONLY` (the product owner, 26 Nov 2026): out of a
     /// conversation a call is "Hey Lamp" at the line's start. `pai-name` is
