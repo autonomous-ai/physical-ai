@@ -185,6 +185,14 @@ the line ends `, because a hand left you there`. A stand from 95% up is told as 
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
 idea, for 2 s).`, so it isn't asked again.
+**A skill under way** is told after that, for as long as it is (`Stream::under_way`, from `world/state`'s
+`self.tasks`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, for 12 s);
+look-for-things (a person asked for it, for 4 s).` Its own is told in its own words, any other by the skill's
+name alone: what a person asked for, in their words, stays on the lamp. The step after an ask begins before any word of it
+can come, so it is told `(act-it-out, your own idea, asked for 0 s ago, not begun yet)`. That it began is told once,
+where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
+with why. With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
+#12831 c8063165055).
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -321,6 +329,8 @@ moment, like a frame, and never makes a step a change.
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
 before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
+`your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
+it and does what it asks, so nothing is left for the stream to start. It isn't on a line nobody has judged yet.
 `said_turned_to_you: true` stands on a line said by someone turned to the lamp (the line's own
 `faced`, 0.141, so no step can judge the line before it knows);
 without it, nobody was seen turned to it.

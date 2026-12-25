@@ -757,6 +757,8 @@ fn run(args: Args) -> Result<(), String> {
         // The rule's wakes: a fresh conversation on each.
         let mut alive_us: Option<u64> = None;
         let mut known = Known { model: stepping, ..Known::default() };
+        // The skills a step asked for that reached nobody: told as any other ask that never began.
+        let mut not_sent: Vec<stream::Did> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             let now = pai_mind::clock::now_us();
@@ -814,6 +816,7 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.judged(verdict);
                 }
             }
+            fresh.did.append(&mut not_sent);
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
@@ -1112,6 +1115,12 @@ fn run(args: Args) -> Result<(), String> {
                                     TasksRequest::TOPIC,
                                     start.id
                                 );
+                                not_sent.push(stream::Did {
+                                    at_us: now,
+                                    ask: start.id,
+                                    what: start.skill,
+                                    went: format!("dropped, {error}, your ask"),
+                                });
                             }
                         }
                         for ask in pai_thought::lookup::asked(&step) {

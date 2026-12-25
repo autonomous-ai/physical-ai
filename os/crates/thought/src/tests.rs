@@ -1487,6 +1487,103 @@ async fn work_a_person_asked_for_is_left_to_the_talker() {
     assert_eq!(step.actions[0].answers, None);
 }
 
+/// A skill it asked for is told from the very next moment on: as asked for, as begun, once, and as
+/// under way for as long as it is, in its own words. A person's is told by its name alone: what
+/// they said stays on the lamp.
+#[tokio::test]
+async fn a_skill_it_asked_for_is_told_until_it_is_over() {
+    let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
+    let rest = "seeing: a desk\nlistening: nothing\nactions: none";
+    let turns = [own, rest, rest, rest, rest].map(|said| Turn::says(&[said]));
+    let model = Scripted::new(turns.to_vec());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let work = |status: &str| View {
+        works: serde_json::from_value(json!([
+            {"id": 1, "status": status, "ask": "1-0", "line_us": 2_000_000, "skill": "act-it-out",
+                "goal": "be a storm"},
+            {"id": 2, "status": status, "ask": "line-4-1", "line_us": 3_000_000, "cause": "line-4",
+                "skill": "look-for-things", "person": "p-1", "goal": "find my secret letter"},
+            {"id": 3, "status": status, "line_us": 1_000_000, "goal": "a poem for Ann"}]))
+        .unwrap(),
+        ..awake()
+    };
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let mut told = Vec::new();
+    // Each poll takes the last step's answer and begins the next step at once.
+    for (at_us, view) in [
+        (2_000_000, awake()),
+        (5_000_000, work("started")),
+        (9_000_000, work("started")),
+        (13_000_000, work("done")),
+    ] {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(at_us, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        told.push(model.asked().last().unwrap().words.clone());
+    }
+    let asked = "Work of yours under way: be a storm (act-it-out, your own idea, asked for 0 s ago, not \
+                 begun yet).\n";
+    let began = "your act: task be a storm (began, act-it-out, your ask)";
+    let going = |own: &str, theirs: &str| {
+        format!(
+            "Work of yours under way: be a storm (act-it-out, your own idea, for {own}); \
+             look-for-things (a person asked for it, for {theirs}).\n"
+        )
+    };
+    let [first, second, third, over] = told.as_slice() else {
+        panic!("{told:?}");
+    };
+    assert!(first.contains(asked), "{first}");
+    assert!(second.contains(&format!("0 s ago, {began}\n")), "{second}");
+    assert!(second.contains(&going("3 s", "2 s")), "{second}");
+    // Told as new once: from then on it is in the history alone.
+    assert!(!third.contains(began), "{third}");
+    assert!(third.contains(&going("7 s", "6 s")), "{third}");
+    assert!(!over.contains("under way"), "{over}");
+    let history: String = stream.history().into_iter().map(|(told, _)| told).collect();
+    assert_eq!(history.matches(began).count(), 1, "{history}");
+    let all = told.concat() + &history;
+    for theirs in ["letter", "poem", "p-1"] {
+        assert!(!all.contains(theirs), "{all}");
+    }
+}
+
+/// One that never began is told with why, and no longer as under way. So is one that a forget let go.
+#[tokio::test]
+async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
+    let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
+    for forgot in [false, true] {
+        let model = Scripted::new(
+            [own, RECORD, RECORD]
+                .map(|said| Turn::says(&[said]))
+                .to_vec(),
+        );
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(2_000_000, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(model.asked()[1].words.contains("not begun yet"));
+        let mut fresh = Fresh::default();
+        if forgot {
+            stream.afresh("opening".into());
+        } else {
+            fresh.did.push(crate::stream::Did {
+                at_us: 3_000_000,
+                ask: "1-0".into(),
+                what: "act-it-out".into(),
+                went: "dropped, held, your ask".into(),
+            });
+        }
+        stream.poll(3_000_000, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let told = &model.asked()[2].words;
+        assert!(!told.contains("under way"), "{told}");
+        let dropped = "your act: task be a storm (dropped, held, your ask)";
+        assert_eq!(told.contains(dropped), !forgot, "{told}");
+    }
+}
+
 #[tokio::test]
 async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
     let named = "actions:\n- talk: answer {\"answers\": \"line-3\", \"soft\": true}\n";
@@ -4293,11 +4390,13 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
     for (n, want) in [
         (
             1,
-            json!({"line": "line-3", "called": {"open": true, "why": "name"}, "words": "hey lamp"}),
+            json!({"line": "line-3", "called": {"open": true, "why": "name"}, "words": "hey lamp",
+                "your_voice_is_answering_this": true}),
         ),
         (
             2,
-            json!({"line": "line-4", "called": {"open": true, "why": "window"}, "words": "and the news"}),
+            json!({"line": "line-4", "called": {"open": true, "why": "window"}, "words": "and the news",
+                "your_voice_is_answering_this": true}),
         ),
     ] {
         assert!(
