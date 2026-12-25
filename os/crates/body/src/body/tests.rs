@@ -31785,12 +31785,14 @@ fn a_sent_move_past_the_heads_window_is_dropped_whole() {
         let what = format!("joint {joint}, {most} in {range:?}: {report:?}");
         assert_eq!(report.stop, Stop::Cancelled, "{what}");
         assert_eq!(report.gestures_dropped, u32::from(dropped), "{what}");
-        let farthest = seen
-            .iter()
-            .filter(|step| step.0 > Duration::from_secs(9))
-            .map(|step| step.2[joint].abs_diff(HOME[joint]))
-            .max()
-            .unwrap_or(0);
+        // How far its goals went from the first of the move: the head may stand off its home.
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| step.2[joint])
+        };
+        let from = goals().next().unwrap();
+        let farthest = goals().map(|goal| goal.abs_diff(from)).max().unwrap();
         assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
     }
 }
