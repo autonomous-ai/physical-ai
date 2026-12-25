@@ -6020,23 +6020,6 @@ a gap, only while all of these hold:
   is held. On the first
   exchange there is no answer yet, so a face lost before it ends is the
   room's.
-- **A held line is answered from the conversation as it stood** (the first
-  builder's 22:10 and 01:43 on #2265): someone who left within that window
-  may not be the one speaking. A line whose scope is kept only by the gap
-  (`ScopeSnapshot::held`) is declared none of the functions that read or
-  write someone's memory, rules or face, or grant something as them
-  (`MEMORY_CALLS`: `recall` and its search, `remember`, `forget`,
-  `forget_everything`, the three rules', `remember_my_face`,
-  `forget_my_face`, `tell_others_i_was_here` and `photo_face_yes`;
-  `Services::chat_without`), and any of them written anyway is refused and
-  told why (`run_tool`), even if the face is back by the time it runs: the
-  line's scope is fixed as it is admitted. A photo refusal (`photo_face_no`)
-  remains available. The former visitor tools are never offered. An
-  unsolicited `tell_others_i_was_here` still meets the held-line check and
-  `dont_tell_others_i_was_here` still reaches the unavailable response. It is told no memory note and no memory hits
-  (`PAI_SECOND_MEMORY_HITS`), and its scope runs no one's held forget
-  (`forget_asker`, #2340); the reviewer's P2s on #2449 and #2616. It is told
-  the conversation as it stood, its exchanges, as before.
 - **A held line is never journalled** (the reviewer's P2 on #2616): it is
   kept out (`remember::keep_out`) as it is admitted and again before its
   words reach the thread (`keep_scoped`), so neither its end nor a later
