@@ -1074,7 +1074,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             None => bus.clone(),
         };
         threads.extend(stand_in_voice(
-            real_voice.is_some(),
+            real_voice.is_some() || std::env::var_os("PAI_SCENE_SPLIT").is_some(),
             own_expression,
             &say,
             &voice_bus,
@@ -1796,7 +1796,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("pai-sim: {line}");
         }
         // With no real voice the stand-in says each heard line, in a process the readers of a person's words take as pai-voice.
-        if real_voice.is_none() {
+        if real_voice.is_none() && std::env::var_os("PAI_SCENE_SPLIT").is_none() {
             let mut hearing = watched_group(std::env::current_exe()?);
             hearing
                 .arg(pai_sim::brain::HEAR_LINES)

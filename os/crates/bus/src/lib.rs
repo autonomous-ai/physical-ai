@@ -181,13 +181,38 @@ impl Bus {
                 format!("bus root {} is not an absolute path", root.display()),
             ));
         }
-        Ok(Self {
+        let bus = Self {
             root,
             directory_mode: 0o770,
             rescan_every: Duration::from_millis(200),
             lease: DEFAULT_LEASE,
             clocks: clock::Clocks::default(),
-        })
+        };
+        // A scene can launch a real program that has no --clock-file option
+        // (pai-stop). Use the same file and boot id as the scene's bus.
+        #[cfg(feature = "sim-paths")]
+        if let Some(file) = std::env::var_os("PAI_SIM_BUS_CLOCK") {
+            let read = |path: &Path, n| {
+                std::fs::read_to_string(path)
+                    .ok()?
+                    .split_whitespace()
+                    .nth(n)?
+                    .parse::<u64>()
+                    .ok()
+            };
+            let path = PathBuf::from(file);
+            if read(&path, 1).is_none() {
+                return Err(io::Error::other("missing scene clock"));
+            }
+            let wall = path.clone();
+            return Ok(bus
+                .clocks(
+                    move || read(&wall, 1).unwrap_or_default(),
+                    move || read(&path, 0).unwrap_or_default(),
+                )
+                .boot_id(Some("pai-sim-scene")));
+        }
+        Ok(bus)
     }
 
     /// The bus under `PAI_BUS_ROOT`, or under `/run/pai-bus`.
