@@ -780,9 +780,11 @@ impl Turns {
             return self.pose(request, now_us);
         }
         self.lapse(now_us);
-        if device == Device::Head && says_what_now(request) {
+        if device == Device::Head && by_a_person(request) {
             self.pass_older_asked(request);
-            if self.newer_was_asked(request) {
+            // The next step of work under way waits for the newer move's end, and the work goes on.
+            let next_step = matches!(request.from, ActFrom::Skill | ActFrom::Agent);
+            if !next_step && self.newer_was_asked(request) {
                 return Taken::Passed("withdrawn");
             }
         }
@@ -1239,11 +1241,12 @@ impl Turns {
 
     /// Whether a move a person asks for takes the place of the one they asked for before, which has
     /// the head: people change their minds. Newer is the line that ended later, whichever ask came
-    /// first; with either unknown it waits. Moves of one line are one plan, and go in order.
+    /// first; with either unknown it waits. Moves of one line are one plan, and go in order. A skill's
+    /// step counts by the line its run was asked in, so an older dance takes nothing back.
     fn takes_the_place(&self, request: &ActRequest, turn: &Turn) -> bool {
         let older = turn.act.asked_by.as_ref();
         let older = older.and_then(|line| found(&self.lines_ended, line));
-        says_what_now(request) && older.is_some_and(|older| self.line_us(request) > Some(older))
+        by_a_person(request) && older.is_some_and(|older| self.line_us(request) > Some(older))
     }
 
     /// Whether a turn to who called is for a call no newer than what a person asked for that has the
@@ -1272,11 +1275,10 @@ impl Turns {
             found(&self.lines_ended, line)
         };
         let plays = self.held.get(&Device::Head);
-        let plays = plays.filter(|turn| !matches!(turn.act.from, ActFrom::Skill | ActFrom::Agent));
         plays.and_then(|turn| line(&turn.act)) > Some(asked)
             || self.asked.iter().any(|waits| {
                 device_of(waits.action.kind) == Some(Device::Head)
-                    && says_what_now(waits)
+                    && by_a_person(waits)
                     && self.line_us(waits) > Some(asked)
             })
     }
@@ -1976,13 +1978,6 @@ fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
         (_, true) => false,
         (false, false) => first,
     }
-}
-
-/// Whether a request is a person saying what they want now. A skill's step or an agent's isn't: its
-/// run was asked for before, and a dance still running would take the head back from the nod asked
-/// for since.
-fn says_what_now(request: &ActRequest) -> bool {
-    by_a_person(request) && !matches!(request.from, ActFrom::Skill | ActFrom::Agent)
 }
 
 /// Whether a paired computer asks it, which `pai-control` alone may say.
@@ -3731,6 +3726,54 @@ mod tests {
         let mut turns = Turns::new();
         turns.request(&dance, &open(), no, 0);
         assert_eq!(turns.request(&nod, &open(), no, 1), Taken::Waits);
+    }
+
+    /// "Sit down" during a dance they asked for: the height is the step of a run asked for in the newer
+    /// line, so it takes the dance's place, or that of a dance that still waits. The dance's next step,
+    /// or a move asked for late in its older line, takes nothing back.
+    #[test]
+    fn a_skills_step_of_a_newer_line_takes_the_place_of_an_older_move() {
+        let yes = &|_: &str| Some(true);
+        let heard = || {
+            let mut turns = Turns::new();
+            turns.line_ended("line-1", 100);
+            turns.line_ended("line-2", 200);
+            turns.request(&wiggles("dances", "line-1"), &open(), yes, 0);
+            turns.request(&wiggles("sits", "line-2"), &open(), yes, 0);
+            turns
+        };
+        let sit = req("sit", "sits", "skill", "body", "stand");
+        let mut talks = req("dance", "dance", "talk", "body", "happy_wiggle");
+        talks.asked_by = Some("line-1".into());
+        for dance in [talks, req("dance", "dances", "skill", "body", "happy_wiggle")] {
+            let mut turns = heard();
+            let taken = turns.request(&dance, &open(), yes, 0);
+            assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+            let taken = turns.request(&sit, &open(), yes, 1);
+            assert!(
+                matches!(given(&taken), Ask::Move { instead: Some(Some(old)), .. } if old == "dance"),
+                "{taken:?}"
+            );
+            let next = req("next", "dances", "skill", "body", "bob");
+            assert_eq!(turns.request(&next, &open(), yes, 2), Taken::Waits);
+            let mut late = req("late", "late", "thought", "body", "nod");
+            late.asked_by = Some("line-1".into());
+            let taken = turns.request(&late, &open(), yes, 3);
+            assert_eq!(taken, Taken::Passed("withdrawn"));
+
+            let looking = Gate {
+                head_reflex: true,
+                ..open()
+            };
+            let mut turns = heard();
+            assert_eq!(turns.request(&dance, &looking, yes, 0), Taken::Waits);
+            assert_eq!(turns.request(&sit, &looking, yes, 1), Taken::Waits);
+            let done = turns.poll(&open(), yes, 2);
+            assert!(
+                matches!(&done[..], [(Some(first), Taken::Given(_))] if first.id == "sit"),
+                "{done:?}"
+            );
+        }
     }
 
     /// "Look left, then nod", asked while the head is busy: the look fails, so the nod goes no

@@ -214,14 +214,15 @@ before that.
   plays, else null for none. The body checks that against what really plays and
   weighs no rank. Attention's turn to a caller says nothing of it and cuts by
   its claim. Nor does a move asked while one plays that a sender asked of the
-  body itself, as the skills still do: their claims rank the two.
+  body itself: their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later
   (`call/verdict`'s `ended_us`), whichever ask comes first, so a move the
   thinking asks for late, in the older line, is `withdrawn` too. With either end
-  not known it waits. A step of a skill still running doesn't take the head
-  back.
+  not known it waits. A skill's step or an agent's counts by the line its run
+  was asked in: "sit down" during a dance ends the dance, and a dance still
+  running waits for the nod asked for since and takes nothing back.
 - **Moves of one line wait their turn** (`waits`), and so does an answer behind
   another. They go in the order they came, each when its device is free, and
   before the lamp's own next idea. No `gate/hold` holds it (contract 0.9), nor a
