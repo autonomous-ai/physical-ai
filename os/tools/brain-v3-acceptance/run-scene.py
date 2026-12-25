@@ -100,6 +100,8 @@ ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
 SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "60", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
 SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.json"))
 # With `--kit`: the talk is offered the skills `pai-skills` lists, and the virtual lamp runs it for the kit alone.
+THOUGHT_SKILL = ("--kit", "--brain", "--tasks", "--tasks-for", "60", "--thought-script", os.path.join(SCENE_FILES, "thought-skill.thought.json"))
+THOUGHT_SKILL_ASKED = (*THOUGHT_SKILL, "--mind-script", os.path.join(SCENE_FILES, "thought-skill-asked.model.json"))
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "bob", "tilt", "music_groove", "bob")
@@ -310,6 +312,8 @@ SCENES = {
     "split-conversation": dict(file="split-conversation.scene", at="10:00", speed=1, run=("--brain",)),
     "act-turns": dict(file="act-turns.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_TURNS)),
     "thought-feelings": dict(file="thought-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELINGS)),
+    "thought-skill": dict(file="thought-skill.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL),
+    "thought-skill-asked": dict(file="thought-skill-asked.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL_ASKED),
     "thought-feeling-acts": dict(file="thought-feeling-acts.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELING_ACTS)),
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),

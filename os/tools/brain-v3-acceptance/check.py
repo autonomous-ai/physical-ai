@@ -41,7 +41,7 @@ HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
-           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-tools",
+           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
@@ -3387,6 +3387,60 @@ def scene_skill_start_stop(messages, report, args, requests):
     ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and m.payload.get("what") == "run"]
     if stops and need(report, ends, "work-ends", "the end of the agent's work"):
         after = (ends[0].at_us - stops[0].at_us) / 1e6
+        report.check(ends[0].payload.get("outcome") == "cut" and 0 <= after <= 2 * args.speed, "work-ends-on-stop",
+                     f"the agent's work ended {ends[0].payload.get('outcome')}, {after:.1f} s after his stop")
+
+
+def own_skill(messages, report, args):
+    """The thinking started a skill with nobody asking (contract 0.201): its opening names it, its ask names no line, and `pai-tasks` tells
+    the work with no line for its cause, so its moves are the lamp's own. Each move as `skill_moves` gives it."""
+    told = [r for r in args.thought_requests or [] if any(STARTED_SKILL in str(m.get("content")) for m in (r.get("body") or {}).get("messages") or [])]
+    report.check(bool(told), "skill-told", f"the thinking was told of {STARTED_SKILL}" if told else f"the thinking was never told of {STARTED_SKILL}")
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "task" and ((m.payload.get("action") or {}).get("args") or {}).get("skill") == STARTED_SKILL]
+    if not need(report, asks, "skill-asked", f"an `act/request` that starts {STARTED_SKILL}"):
+        return []
+    whose = [(m.payload.get("from"), m.payload.get("asked_by")) for m in asks]
+    report.check(whose == [("thought", None)], "its-own-idea", "asked once, by the thinking, for nobody" if whose == [("thought", None)] else f"asked by {whose}")
+    works = [m for m in on(messages, "tasks/progress") if any(w.get("skill") == STARTED_SKILL for w in m.payload.get("tasks") or [])]
+    if not need(report, works, "work-told", "that work on `tasks/progress`"):
+        return []
+    causes = {w.get("cause") for m in works for w in m.payload["tasks"] if w.get("skill") == STARTED_SKILL}
+    report.check(causes == {None}, "nobody-asked", "the work is told with no line for its cause" if causes == {None} else f"the work is told as asked for in {sorted(map(str, causes))}")
+    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask")).startswith("skill-moves-")]
+    given = {m.payload.get("id"): m.at_us for m in on(messages, "act/turns") if m.payload.get("turn") == "given"}
+    if not need(report, ends, "moves-asked", "a move of the script's that ended"):
+        return []
+    made = [(given.get(m.payload["ask"], m.at_us), m.at_us, str(m.payload.get("what")).partition(".")[2], m.payload.get("outcome")) for m in ends]
+    report.say("INFO", "times", "; ".join(f"{name} {how} in {(end - start) / 1e6:.1f} s" for start, end, name, how in made))
+    return made
+
+
+def scene_thought_skill(messages, report, args, requests):
+    """A skill the lamp starts by itself plays whole: its four moves, in order, with nobody having spoken."""
+    made = own_skill(messages, report, args)
+    if made:
+        did = tuple(name for _, _, name, how in made if how == "did")
+        report.check(did == SKILL_MOVES and len(made) == len(did), "danced-whole", f"what came of them: {', '.join(f'{name} {how}' for _, _, name, how in made)}")
+
+
+def scene_thought_skill_asked(messages, report, args, requests):
+    """A person's ask goes before the lamp's own skill: its move under way gives way and his nod is made; his stop ends the work."""
+    made = own_skill(messages, report, args)
+    lines = {word: [m for m in heard_lines(messages) if word in m.payload["text"].lower()] for word in ("nod", "stop")}
+    if not made or not (need(report, lines["nod"], "the-ask", "his line that asks for a nod") and need(report, lines["stop"], "the-stop", 'a heard "stop"')):
+        return
+    asked, stop = lines["nod"][0].at_us, lines["stop"][0].at_us
+    # His call alone may take the head, so the move may be cut while he still speaks.
+    last = made[-1]
+    report.check(last[2] == "music_groove" and last[3] == "cut" and asked - 3_000_000 * args.speed <= last[1] <= stop, "gives-way",
+                 f"{last[2]} ended {last[3]}, {(last[1] - asked) / 1e6:+.1f} s from the end of his asking")
+    nods = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and str(m.payload.get("what")).endswith(".nod")
+            and asked <= m.at_us <= stop and not str(m.payload.get("ask")).startswith("skill-moves-")]
+    report.check(any(m.payload.get("outcome") == "did" for m in nods), "his-nod", f"his nod was made, {(nods[0].at_us - asked) / 1e6:.1f} s after his asking"
+                 if any(m.payload.get("outcome") == "did" for m in nods) else f"his nod: {[m.payload.get('outcome') for m in nods] or 'never made'}")
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and m.payload.get("what") == "run"]
+    if need(report, ends, "work-ends", "the end of the agent's work"):
+        after = (ends[0].at_us - stop) / 1e6
         report.check(ends[0].payload.get("outcome") == "cut" and 0 <= after <= 2 * args.speed, "work-ends-on-stop",
                      f"the agent's work ended {ends[0].payload.get('outcome')}, {after:.1f} s after his stop")
 

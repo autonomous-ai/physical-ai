@@ -122,12 +122,11 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         let stopped = work.stop(&ask("d-6-a1", "l-6"), named).unwrap();
         assert_eq!(stopped["stop"], "stopped");
         assert!(stopped["work"].is_null());
-        // A skill asked for by name starts with no offer before it, and a stop ends it.
-        let skill = work
-            .skill(&ask("d-7-a1", "l-7"), "act-it-out", "be a cat waking up")
+        // A skill asked for by name starts with no offer before it, and a stop ends it. It is the third work here.
+        work.skill(&ask("d-7-a1", "l-7"), "act-it-out", "be a cat waking up")
             .map_err(|not| not.why)?;
         let stopped = work
-            .stop(&ask("d-8-a1", "l-8"), Which::Task(skill))
+            .stop(&ask("d-8-a1", "l-8"), Which::Task(3))
             .map_err(|not| not.why)?;
         assert_eq!(stopped["work"], "be a cat waking up");
         Ok::<_, String>((ran, again))
