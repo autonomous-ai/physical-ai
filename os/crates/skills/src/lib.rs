@@ -6981,15 +6981,49 @@ pub fn kit_refuses(skill: &Skill) -> Option<String> {
 /// Every enabled skill under `root` and, with `pushed`, the developer
 /// folder's, and why each other folder did not load ([`load_each_with`]).
 pub fn load_all_with(root: &Path, pushed: Option<Pushed>) -> (Vec<Skill>, Vec<String>) {
+    let loaded = load_for_catalog(root, pushed);
+    (loaded.skills, loaded.errors)
+}
+
+/// The talker may know which skills failed to load. Paths, skill text and
+/// parser diagnostics belong only in the local journal.
+pub struct Loaded {
+    pub skills: Vec<Skill>,
+    pub errors: Vec<String>,
+    pub not_loaded: BTreeSet<String>,
+}
+
+pub fn load_for_catalog(root: &Path, pushed: Option<Pushed>) -> Loaded {
     let (mut skills, mut errors) = (Vec::new(), Vec::new());
+    let mut not_loaded = BTreeSet::new();
+    let mut present = BTreeSet::new();
     for (folder, loaded) in load_each_with(root, pushed) {
         match loaded {
-            Ok(skill) if skill.enabled => skills.push(skill),
-            Ok(_) => {}
-            Err(why) => errors.push(format!("{}: {why}", folder.display())),
+            Ok(skill) => {
+                present.insert(skill.name.clone());
+                if skill.enabled {
+                    skills.push(skill);
+                }
+            }
+            Err(why) => {
+                if let Some(name) = folder
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .filter(|s| plain_name(s))
+                {
+                    not_loaded.insert(name.to_owned());
+                }
+                errors.push(format!("{}: {why}", folder.display()));
+            }
         }
     }
-    (skills, errors)
+    // A rejected developer copy must not make the original seem broken.
+    not_loaded.retain(|name| !present.contains(name));
+    Loaded {
+        skills,
+        errors,
+        not_loaded,
+    }
 }
 
 /// The parts `health` says this lamp has none of (#9668): each item whose
@@ -7110,15 +7144,7 @@ pub struct Pushed<'a> {
 /// load. Disabled skills are still validated and reserve their tool names
 /// in the complete inventory ([`load_each`]).
 pub fn load_all(root: &Path) -> (Vec<Skill>, Vec<String>) {
-    let (mut skills, mut errors) = (Vec::new(), Vec::new());
-    for (folder, loaded) in load_each(root) {
-        match loaded {
-            Ok(skill) if skill.enabled => skills.push(skill),
-            Ok(_) => {}
-            Err(why) => errors.push(format!("{}: {why}", folder.display())),
-        }
-    }
-    (skills, errors)
+    load_all_with(root, None)
 }
 
 /// Every skill folder under `root` but those whose name begins with a dot,
