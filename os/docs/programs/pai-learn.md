@@ -12,7 +12,7 @@ It has two jobs, both about what happened after.
 ## What it never does
 
 - It does not change what the lamp does. `pai-thought` reads the notes and decides.
-- It does not judge whether a line was said to the lamp. That is `pai-call`.
+- It does not judge whether a line was said to the lamp. That is `pai-mind`.
 - It does not store the talk or the list. That is `pai-memory`.
 - It does not say how an act ended. Each actor does, on `robot/outcome` (`pai-world` still does it for some).
 

@@ -1000,7 +1000,7 @@ skill's say, so the voice's loop never waits for it, and checked as a
 socket client's `text` is (1 to 900 bytes, no control characters): one that
 fails is refused, never queued. Like any say, it does not ask the Policy. It
 is said once when the body first lets go, not for each report; again only
-when the lamp is called by name (`call/verdict`'s `start`, `pai-call`'s word), at most
+when the lamp is called by name (`call/verdict`'s `start`, `pai-mind`'s word), at most
 once in 2 minutes from when it was last handed over, longer than its minute's
 expiry so a second is never queued while the first may wait, and so a lamp
 named again and again in a meeting does not repeat its plea at each mention;

@@ -1803,10 +1803,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: reserved without a stop model publisher
 
-A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), absent when the listener can't tell which. Read by `pai-call`. A sign, never proof (stop-word.md)
+A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), absent when the listener can't tell which. Read by `pai-mind`. A sign, never proof (stop-word.md)
 
 - **Published by:** `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/audio`, never one the lamp is saying itself (stop-word.md)
-- **Listened to by:** `pai-call`: a stop or a pause while the lamp speaks, moves or runs a skill
+- **Listened to by:** `pai-mind`: a stop or a pause while the lamp speaks, moves or runs a skill
 
 Fields of `StopHeard` (`crates/msgs/src/lib.rs`):
 
@@ -5133,7 +5133,7 @@ Example values (made up from the type, not from a lamp):
 One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allowed` it
 
 - **Published by:** `pai-skills`
-- **Listened to by:** `pai-stop` and `pai-call`: whether a skill runs, so a stop is for it (stop-word.md, call.md). People and the lamp's app: what each physical skill did and why (skills.md); `pai-peek`'s timeline, skill and stage only (peek.md)
+- **Listened to by:** `pai-stop` and `pai-mind`: whether a skill runs, so a stop is for it (stop-word.md, call.md). People and the lamp's app: what each physical skill did and why (skills.md); `pai-peek`'s timeline, skill and stage only (peek.md)
 
 Fields of `SkillEvent` (`crates/msgs/src/skills.rs`):
 
@@ -6270,7 +6270,7 @@ Topics no group above takes.
 | [`brain/reply`](#topic-brain-reply) | `pai_msgs/BrainReply` | event | as it happens | not seen on the lamp read | A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… |
 | [`brain/run`](#topic-brain-run) | `pai_msgs/BrainRun` | event | as it happens | not seen on the lamp read | A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… |
 | [`brain/turn`](#topic-brain-turn) | `pai_msgs/BrainTurn` | event | as it happens | not seen on the lamp read | A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… |
-| [`call/verdict`](#topic-call-verdict) | `pai_msgs/CallVerdict` | latest | as it happens | not seen on the lamp read | Whether a line was meant for the lamp, said by `pai-call` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`… |
+| [`call/verdict`](#topic-call-verdict) | `pai_msgs/CallVerdict` | latest | as it happens | not seen on the lamp read | Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`… |
 | [`cloud/model_calls`](#topic-cloud-model_calls) | `pai_msgs/ModelCall` | event | as it happens | not seen on the lamp read | A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… |
 | [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
 | [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply) | `pai_msgs/GateAskStopReply` | event | as it happens | not seen on the lamp read | `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice |
@@ -6832,7 +6832,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CallVerdict` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Whether a line was meant for the lamp, said by `pai-call` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `unsure` (0.67: a pause that may be a stop, until the line's next verdict without it) `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `stop_sound` (the stop model heard what may be a stop in it, or just before it began) and `ended_us` (when the line ended, if that was said)
+Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `unsure` (0.67: a pause that may be a stop, until the line's next verdict without it) `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `stop_sound` (the stop model heard what may be a stop in it, or just before it began) and `ended_us` (when the line ended, if that was said)
 
 Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6845,7 +6845,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `at_us` | integer | µs | — |
 | `kind` | one of `start`, `stop`, `pause` (may be absent) | — | What the line asked (contract 0.56): absent from a writer before it. |
 | `unsure` | boolean (may be absent) | — | With `kind` `pause` (contract 0.67): the stop model heard "stop" or "wait" and couldn't say which. |
-| `settled` | boolean (may be absent) | — | What the line was, for good (contract 0.114): said once for every line, after `pai-call` has read its words. |
+| `settled` | boolean (may be absent) | — | What the line was, for good (contract 0.114): said once for every line, after `pai-mind` has read its words. |
 | `over` | list of one of `words`, `move` (may be absent) | — | With `settled` (contract 0.122): what the lamp was at as the line was said, each at most once. |
 | `stop_sound` | boolean (may be absent) | — | With `settled` (contract 0.122): `pai-stop` heard what may be a stop in the line, or just before it began. |
 | `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
@@ -7620,7 +7620,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ThoughtStep` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-One step of the stream, by `pai-thought` alone (`WRITERS`: `pai-thought.service` as root): `id`, `at_us`, `seen_at_us` (when the newest picture it was shown was taken, absent when shown none), `last_saw` (`at_us`, `what`: for a step shown none, what the last picture showed and when it was taken), `felt` (`kind`, `since_us`: the feeling it holds and since when, absent when calm), `attends` (`to`: `person`, `thing` or `nothing`; `what`, which one in its own words, always for a thing and never for `nothing`; `since_us`: what it attends to when nothing asks for its head, contract 0.143; absent until a step names one), `withheld` (`care`: it was told of words the day's record may not have, so its own are kept out too, contract 0.124; absent when not), `cause` (`change`, `clock`), `cause_id` (what changed: a line's, an event's or an outcome's id; never for `clock`), `answers` (ten, `notes` left out when empty, short text of at most 480 bytes, one line, possibly empty: `seeing`, `listening`, `people`, `mood`, `awareness`, `thought`, `habits`, `selection`, `learning`, `notes`), at most 8 `actions` (`kind`: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`, never a `voice`: a `talk` is what to say, which `pai-mind` words; `what`, short text; `answers`, the `hearing/line` it answers: a `talk`'s goes only on `pai-call`'s yes, and any other act's is the line in which a person asked for it, absent when it is the lamp's own idea; `args`, at most 8 by short code, 1,024 bytes as JSON). **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
+One step of the stream, by `pai-thought` alone (`WRITERS`: `pai-thought.service` as root): `id`, `at_us`, `seen_at_us` (when the newest picture it was shown was taken, absent when shown none), `last_saw` (`at_us`, `what`: for a step shown none, what the last picture showed and when it was taken), `felt` (`kind`, `since_us`: the feeling it holds and since when, absent when calm), `attends` (`to`: `person`, `thing` or `nothing`; `what`, which one in its own words, always for a thing and never for `nothing`; `since_us`: what it attends to when nothing asks for its head, contract 0.143; absent until a step names one), `withheld` (`care`: it was told of words the day's record may not have, so its own are kept out too, contract 0.124; absent when not), `cause` (`change`, `clock`), `cause_id` (what changed: a line's, an event's or an outcome's id; never for `clock`), `answers` (ten, `notes` left out when empty, short text of at most 480 bytes, one line, possibly empty: `seeing`, `listening`, `people`, `mood`, `awareness`, `thought`, `habits`, `selection`, `learning`, `notes`), at most 8 `actions` (`kind`: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`, never a `voice`: a `talk` is what to say, which `pai-mind` words; `what`, short text; `answers`, the `hearing/line` it answers: a `talk`'s goes only on `pai-mind`'s yes, and any other act's is the line in which a person asked for it, absent when it is the lamp's own idea; `args`, at most 8 by short code, 1,024 bytes as JSON). **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
 
 Fields of `ThoughtStep` (`crates/msgs/src/brain_thought.rs`):
 
@@ -8509,7 +8509,7 @@ A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`
 |---|---|---|---|
 | `id` | string | — | The action's own id (`<step id>-<n>`): the reply's `taken` names it. |
 | `what` | string | — | What to say, as the stream wrote it ("greet him"). |
-| `answers` | string (may be absent) | — | The person's line it answers, asked only when `pai-call` said that line was for the lamp; none for the lamp's own line. |
+| `answers` | string (may be absent) | — | The person's line it answers, asked only when `pai-mind` said that line was for the lamp; none for the lamp's own line. |
 | `args` | object of any JSON (may be absent) | — | What the stream thought would go with it (contract 0.97), as the step's action had it: `Self::FEELING`, `Self::MOVES`, `Self::LIGHT`. |
 | `task` | string (may be absent) | — | Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has it prepared, asks the person whether to start it, and keeps the offer for their yes. |
 
@@ -8751,7 +8751,7 @@ One action of a step.
 |---|---|---|---|
 | `kind` | string, see [`ActionKind`](#type-actionkind) | — | — |
 | `what` | string | — | What: a name, or short text, as `ActionKind` says for each kind. |
-| `answers` | string (may be absent) | — | The line it answers (`hearing/line`'s `line`): for a `ActionKind::Talk`, the line spoken to, and such a talk goes only once `pai-call` says that line was for the lamp; for any other act, the line i… |
+| `answers` | string (may be absent) | — | The line it answers (`hearing/line`'s `line`): for a `ActionKind::Talk`, the line spoken to, and such a talk goes only once `pai-mind` says that line was for the lamp; for any other act, the line i… |
 | `args` | object of any JSON (may be absent) | — | The action's settings, by short code: what its actor's ask takes (a light's `colour` and `level`, a skill's arguments). |
 
 <a id="type-stepanswers"></a>

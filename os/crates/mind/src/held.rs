@@ -11,10 +11,12 @@
 //!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
-use pai_msgs::{CallKind, CallVerdict, CutHeard, GateStop, HearingLine, LineWas, OverWhat, StopBy};
+use pai_msgs::{
+    CallKind, CallVerdict, CutHeard, GateSenses, GateStop, HearingLine, LineWas, OverWhat, StopBy,
+};
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
@@ -32,6 +34,10 @@ pub struct Calls {
     last: Mutex<Option<Judged>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
+    /// Whether `gate/senses` last said open.
+    senses_open: AtomicBool,
+    /// When the senses last shut ([`Calls::shut_us`]): 0 before any.
+    shut_us: AtomicU64,
 }
 
 impl Calls {
@@ -82,6 +88,21 @@ impl Calls {
     /// one before its words are read.
     pub fn stopped_us(&self) -> u64 {
         self.stopped_us.load(Ordering::SeqCst)
+    }
+
+    /// `senses`, as the gate says them on each change and once a second. Timed as it is read, as the
+    /// gate times what it reads. Shut from the start, they never went shut.
+    pub fn keep_senses(&self, senses: &GateSenses) {
+        if self.senses_open.swap(senses.open, Ordering::SeqCst) && !senses.open {
+            self.shut_us
+                .fetch_max(crate::clock::now_us(), Ordering::SeqCst);
+        }
+    }
+
+    /// When the microphones last shut, by a person's mute, the slide or anything else the gate goes
+    /// by, on the lamp's one clock: 0 before any.
+    pub fn shut_us(&self) -> u64 {
+        self.shut_us.load(Ordering::SeqCst)
     }
 }
 
@@ -304,11 +325,27 @@ this one answer.)",
     /// The note for the line after a pause. The last answer is let go here, paused or not: any
     /// line that is no pause ends it.
     pub fn for_the_next(&self, last: Option<&Judged>) -> Option<String> {
-        let told = self.telling.lock().ok()?.take()?;
+        let note = self.to_tell_next(None, None, last);
+        self.telling.lock().ok()?.take()?;
+        note
+    }
+
+    /// What [`Held::for_the_next`] would say once [`Held::cut`] was told the same: only looked at.
+    pub fn to_tell_next(
+        &self,
+        decision: Option<&str>,
+        heard: Option<&CutHeard>,
+        last: Option<&Judged>,
+    ) -> Option<String> {
+        let telling = self.telling.lock().ok()?;
+        let told = telling.as_ref()?;
+        let heard = heard.filter(|heard| heard.line == told.line);
+        let cut = told.cut || heard.is_some() || decision == Some(told.decision.as_str());
         let paused = last.is_some_and(|last| {
             last.kind == CallKind::Pause && last.at >= told.began && last.at.elapsed() <= KEPT_FOR
         });
-        (paused && told.cut).then(|| note(&told.words, told.heard))
+        let heard = heard.map(|heard| heard.heard).or(told.heard);
+        (paused && cut).then(|| note(&told.words, heard))
     }
 }
 

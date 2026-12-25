@@ -50,7 +50,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-learn", "pai-memory", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -109,6 +109,7 @@ IDLE_FEELING_THOUGHT = os.path.join(SCENE_FILES, "idle-feeling.thought.json")
 IDLE_SHIFT_THOUGHT = os.path.join(SCENE_FILES, "idle-shift.thought.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
+ASKED_MEETING = os.path.join(SCENE_FILES, "asked-meeting.asked.json")
 SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
 SEAM_STOP_MIND = os.path.join(SCENE_FILES, "seam-asked-stop.model.json")
 SEAM_WAITS_THOUGHT = os.path.join(SCENE_FILES, "seam-answer-waits.thought.json")
@@ -195,9 +196,11 @@ SCENES = {
     "seam-asked-stop": dict(file="seam-asked-stop.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", SEAM_STOP_THOUGHT, "--mind-script", SEAM_STOP_MIND)),
     "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
-                              run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
+                              run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND,
+                                   "--asked-script", ASKED_MEETING)),
     "seam-stop-waits": dict(file="seam-stop-waits.scene", at="10:00", speed=1,
-                            run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
+                            run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND,
+                                 "--asked-script", ASKED_MEETING)),
     "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
     "seam-nobody-told": dict(file="seam-nobody-told.scene", at="10:00", speed=1,
@@ -246,7 +249,7 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
-    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
+    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_MEETING)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
     "sleep-night": dict(file="sleep-quiet.scene", at="23:00", speed=10, run=("--brain",)),

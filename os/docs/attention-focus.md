@@ -15,7 +15,7 @@ no aim of their own.
 | `signals.body` | the surest body in view, for someone whose face is out of the picture |
 | `signals.name`, not yet `sure` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
-| `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
+| `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-mind` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `here` | whether someone is at the lamp, held a minute past the last sight or sound of them: who has come, and who was here all along |
 | `conversation_open`, `self.doing` | whether a conversation is open, and whether the lamp speaks now |
 | `signals.mind.attends` | what the stream attends to (0.152): a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |

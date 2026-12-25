@@ -1,5 +1,5 @@
-# A joke gets a laugh that plays (the PM's joke on the lamp, 24 Dec: no laugh). He offers one by name, then tells it in the
-# window after the lamp's own words, with no name, so no turn to a caller holds the head. The scripted talker marks a laugh
+# A joke gets a laugh that plays (the PM's joke on the lamp, 24 Dec: no laugh). He offers one by name, then tells it
+# after the lamp's own words, with no name, so no turn to a caller holds the head. The scripted talker marks a laugh
 # at its first words and a nod at a later sentence: each is asked of `pai-act` with its phrase, goes as the voice begins
 # that phrase (`voice/phrase`), and the body plays it. What the real model marks is another test's. Run it with
 # `pai-sim run DIR --brain --mind-script first-joke.model.json`.

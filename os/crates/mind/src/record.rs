@@ -71,8 +71,19 @@ impl Telling {
 
     /// Asks `model`, and writes down what it was given and all it answers, also what is never said.
     pub fn ask(&mut self, model: &dyn Model, ask: Ask) -> mpsc::Receiver<Piece> {
+        let pieces = model.ask(ask.clone());
+        self.asked(model, &ask, pieces)
+    }
+
+    /// The same for an `ask` that is with `model` already, which answers it by `pieces`.
+    pub fn asked(
+        &mut self,
+        model: &dyn Model,
+        ask: &Ask,
+        pieces: mpsc::Receiver<Piece>,
+    ) -> mpsc::Receiver<Piece> {
         if self.about.is_none() {
-            return model.ask(ask);
+            return pieces;
         }
         self.rounds += 1;
         let mut parts = Vec::new();
@@ -113,7 +124,7 @@ impl Telling {
             words,
             parts,
         );
-        self.answered(model.ask(ask))
+        self.answered(pieces)
     }
 
     /// `pieces` handed on as they come, and all of them written once they end or nobody reads on.

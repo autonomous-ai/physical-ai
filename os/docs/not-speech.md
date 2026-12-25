@@ -545,7 +545,7 @@ one is chosen) and kept in the thread as the lamp's:
   answered). So is a stop said again within 20 s, the lamp having said nothing
   since (`spoken_stop::said_again`): it was answered as a follow-up. When a caller hold would
   suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
-  and "Hold on.") also ends the reply. A line `pai-call` judged a pause is no stop: it goes to the mind
+  and "Hold on.") also ends the reply. A line `pai-mind` judged a pause is no stop: it goes to the mind
   with nothing said back ([mind.md](mind.md), "A pause holds the answer"). The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
   ring cut by this request and cancel a voice-started run. The window is
@@ -732,10 +732,10 @@ one is chosen) and kept in the thread as the lamp's:
   said"). Other interim words allow the usual repeat question. The model
   never receives them as a completed request.
 - **Words on the way, on the agent's route** (hear-m2 on #12831, 24 Dec: 13
-  lines `pai-call` had said were for the lamp lost their words here): when
+  lines `pai-mind` had said were for the lamp lost their words here): when
   the final is empty, the words speech to text had on the way are the line's
   own, over the lamp's voice or in the clear. They are told on
-  `hearing/line` as any line's, `pai-call` says who they were for (contract
+  `hearing/line` as any line's, `pai-mind` says who they were for (contract
   0.114), and the voice does as it says. A segment's last result stands in
   the place of its earlier ones. The journal: "its final words came back
   empty; its N words on the way are told as its own". The two bullets

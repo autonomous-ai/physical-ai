@@ -7527,6 +7527,9 @@ impl Senses for Room {
     fn stopped_us(&self) -> u64 {
         self.judged.stopped_us()
     }
+    fn shut_us(&self) -> u64 {
+        self.judged.shut_us()
+    }
     fn own_lines(&self) -> Vec<Own> {
         let said = Own {
             ago: Duration::ZERO,
@@ -7670,6 +7673,60 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     tokio::join!(mind.hear_aloud(asked), stopping);
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     assert_eq!(stage.unsaid.lock().unwrap().len(), 1);
+}
+
+/// The gate's word on the senses.
+fn senses(open: bool) -> pai_msgs::GateSenses {
+    pai_msgs::GateSenses {
+        open,
+        why: (!open).then(|| "muted".into()),
+    }
+}
+
+/// A mute ends what was asked before it, also a line told as over just after it: nothing more of the
+/// answer is said, and an act it asks for is not asked.
+#[tokio::test]
+async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
+    let keep = json!({"text": "They like it loud."});
+    let turns = vec![
+        Turn::says(&[""])
+            .every(Duration::from_millis(400))
+            .calling("remember", keep),
+    ];
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    room.judged.keep_senses(&senses(true));
+    let mut louder = said_ago("h-1.2-3", "a bit louder", 1);
+    louder.was = Some(pai_msgs::LineWas {
+        ended_us: Some(crate::clock::now_us() + 5_000_000),
+        ..Default::default()
+    });
+    let muting = async {
+        asked_times(&model, 1).await;
+        room.judged.keep_senses(&senses(false));
+    };
+    tokio::join!(mind.hear_aloud(louder), muting);
+    assert!(stage.said.lock().unwrap().is_empty());
+    let asked = stage.asked.lock().unwrap();
+    assert!(
+        asked.iter().all(|(_, _, ask)| ask["op"] != "remember"),
+        "{asked:?}"
+    );
+}
+
+/// Only going shut ends anything: a gate shut from the start, or one that says it again each second,
+/// ends nothing that was asked since.
+#[test]
+fn the_senses_shut_once_however_often_it_is_said() {
+    let calls = crate::held::Calls::default();
+    calls.keep_senses(&senses(false));
+    assert_eq!(calls.shut_us(), 0);
+    calls.keep_senses(&senses(true));
+    calls.keep_senses(&senses(false));
+    let shut_us = calls.shut_us();
+    assert!(shut_us > 0);
+    std::thread::sleep(Duration::from_millis(2));
+    calls.keep_senses(&senses(false));
+    assert_eq!(calls.shut_us(), shut_us);
 }
 
 /// A stop's verdict comes after the stop, and one heard before its line had begun is told again with
@@ -8659,5 +8716,74 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
             assert_eq!(*service, "gate/ask_stop");
             assert_eq!(*body, json!({"line": "l-190", "said_us": 1}));
         }
+    }
+}
+
+/// Waits until `model` was asked `times` times.
+async fn asked_times(model: &Scripted, times: usize) {
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while model.asked().len() < times {
+        assert!(std::time::Instant::now() < by, "asked too few times");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The talk begins while somebody is asked whom the line was said to: nothing of it is said or told
+/// before the yes, and the yes goes on with it, without a second ask.
+#[tokio::test]
+async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() {
+    let turns = vec![Turn::says(&["On the shelf."])];
+    let (mind, model, _, stage, kept) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let keys = said_ago("h-1.2-3", "where are my keys?", 1);
+    mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(stage.said.lock().unwrap().is_empty());
+    assert!(kept.0.lock().unwrap().is_empty());
+    let heard = mind.hear_aloud(keys).await.expect("answered");
+    assert!(heard.decision.said);
+    assert_eq!(model.asked().len(), 1);
+    assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
+}
+
+/// A line said to somebody else: its begun talk leaves nothing behind, in what is said, in what is
+/// told, or in what the next line is told.
+#[tokio::test]
+async fn a_talk_begun_for_a_line_that_was_not_for_the_lamp_leaves_nothing() {
+    let turns = vec![Turn::says(&["Here you go."]), Turn::says(&["Three."])];
+    let (mind, model, _, stage, kept) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let salt = said_ago("h-1.2-3", "can you pass me the salt?", 2);
+    mind.begin(salt, &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    mind.drop_begun("h-1.2-3", "not_called");
+    assert!(stage.said.lock().unwrap().is_empty());
+    assert!(kept.0.lock().unwrap().is_empty());
+    let time = said_ago("h-1.2-4", "what time is it?", 0);
+    mind.hear_aloud(time).await.expect("answered");
+    let next = &model.asked()[1];
+    assert!(!next.system.contains("the salt"), "{}", next.system);
+    assert!(!next.system.contains("Here you go"), "{}", next.system);
+}
+
+/// What the begun talk was told is no longer so: a forget, or the line itself is told another way.
+/// It is asked anew, and nothing of the first is said.
+#[tokio::test]
+async fn a_begun_talk_the_room_has_left_behind_is_asked_anew() {
+    for forget in [true, false] {
+        let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", "where are my keys?", 0);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        if forget {
+            let now_us = crate::clock::now_us();
+            room.forgot_us.store(now_us, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        } else {
+            keys.early = true;
+        }
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(model.asked().len(), 2, "{forget}");
+        assert_eq!(stage.said.lock().unwrap()[0].1, "New.", "{forget}");
     }
 }

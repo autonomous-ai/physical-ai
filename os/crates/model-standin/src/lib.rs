@@ -28,6 +28,8 @@
 //!
 //! - `when`: a turn fits a request whose last message's text holds these
 //!   words (any case). With none, any text fits.
+//! - `ends`: and whose last message's text ends with these (any case, any
+//!   space at its end left out).
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
 //!   script reads as the conversation in order.
@@ -86,6 +88,8 @@ pub struct Script {
 pub struct Turn {
     #[serde(default)]
     pub when: Option<String>,
+    #[serde(default)]
+    pub ends: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
     #[serde(default)]
@@ -180,6 +184,10 @@ impl Turn {
                 .when
                 .as_deref()
                 .is_none_or(|words| last.text.to_lowercase().contains(&words.to_lowercase()))
+            && self.ends.as_deref().is_none_or(|words| {
+                let text = last.text.trim_end().to_lowercase();
+                text.ends_with(&words.to_lowercase())
+            })
     }
 }
 
