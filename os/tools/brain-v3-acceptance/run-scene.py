@@ -713,8 +713,8 @@ def write_topics(recording, path):
 
 
 # The internet gone and the power gone, counted: a player of its own (gone-play.py), which cuts them while the lamp runs. `gone-mixed` is the one
-# or the other, by the number. Not in SCENES: it brings its own answers and its own checks.
-GONE = {"gone-net": "net", "gone-net-long": "net-long", "gone-power": "power", "gone-mixed": None}
+# or the other, by the number, `gone-each` one of the three. Not in SCENES: it brings its own answers and its own checks.
+GONE = {"gone-net": "net", "gone-net-long": "net-long", "gone-power": "power", "gone-mixed": ("net", "power"), "gone-each": ("net", "power", "net-long")}
 GONE_MINUTES = {"net": 10, "net-long": 15, "power": 9}
 
 
@@ -727,7 +727,9 @@ def play_gone(argv):
     parser.add_argument("--bin", default=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(OS, "target"), "release"))
     parser.add_argument("--no-build", action="store_true")
     arguments = parser.parse_args(argv)
-    kind = GONE[arguments.scene] or ("power" if int(arguments.seed) % 2 else "net")
+    kind = GONE[arguments.scene]
+    if isinstance(kind, tuple):
+        kind = kind[int(arguments.seed) % len(kind)]
     with open(os.path.join(HERE, "plays.json")) as handle:
         over = json.load(handle).get("over_by_utc")
     if over and time.time() + GONE_MINUTES[kind] * 60 > datetime.datetime.fromisoformat(over).replace(tzinfo=datetime.timezone.utc).timestamp():

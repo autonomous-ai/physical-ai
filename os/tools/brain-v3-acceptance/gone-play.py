@@ -15,8 +15,7 @@ The internet gone, `internet` (about a minute) and `internet-ten-minutes`:
  - a timer due while it is gone: told once by its name, within 10 s of its time (to the end of the telling, as the made timers count it)
  - gone in the middle of its answer (of its writing: the virtual lamp's voice says an answer once all of it is in), of a dance, or while nobody asks:
    the question before was answered, and what was cut isn't begun again
- - counted apart, `internet-into-an-answer`, last in each play: a question into an answer still being written gets the same sign, and the one after
-   it is back is answered
+ - a question into an answer still being written as it went: the same, and what comes after it in the play tells whether the lamp goes on
  - a question after it is back: answered once, within 10 s. When the thinking comes back is told beside it (INFO), and counts for nothing
 The power gone, `power`:
  - a timer due while it was off, and one due after the start: told once by its name, within 10 s of the start or of its time, and not before it
@@ -42,7 +41,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = 1_000_000
 SIGN_WITHIN, AFTER_WITHIN, LATE, TOLD_WITHIN = 15 * S, 10 * S, 15 * S, 10 * S
-KINDS = {"talk": "gone in the middle of its answer", "dance": "gone in the middle of a dance", "rest": "gone while nobody asks"}
+KINDS = {"talk": "gone in the middle of its answer", "dance": "gone in the middle of a dance", "rest": "gone while nobody asks", "into": "gone in the middle of its answer"}
 QUESTIONS = {"what day is it": "It's Friday.", "how tall is a giraffe": "About five metres.", "how many legs does a spider have": "Eight legs.",
              "how many hearts has an octopus": "Three hearts.", "what colour is a ruby": "Red, a deep red.", "what do pandas eat": "Mostly bamboo.",
              "how many days has a week": "Seven days.", "what is ice made of": "Frozen water.", "where do penguins live": "Far in the south.",
@@ -61,8 +60,7 @@ TIMERS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "cake")
 KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "body/state/moves",
         "light/show", "light/drawn", "voice/state", "voice/now")   # these four: what a person sees while no answer comes
 MIDDLE = {"talk": "say Hey Lamp, tell me a story.", "dance": "say Hey Lamp, dance for me.", "rest": None, "into": "say Hey Lamp, tell me a story."}
-# How long after it went the first is asked. A cut answer counts as still being written for some 8 s: a question into it is a kind of its own
-# ("into"), counted apart, since the virtual lamp's stand-in voice on build 714cdd438e never ends an answer that gives way to a question.
+# How long after it went the first is asked. A cut answer counts as still being written for some 8 s: a question into it is a kind of its own ("into").
 FIRST_ASK = {"talk": (14, 17, 20), "dance": (4, 9, 14), "rest": (4, 9, 14), "into": (2, 3, 4)}
 
 
@@ -271,9 +269,9 @@ class Play:
         draw = self.draw
         asks, names, timers = draw.sample(sorted(QUESTIONS), 16), draw.sample(TIMERS, 4), {}
         events, outages, now = [(2, "arrive"), (4, "sit")], [], 10.0
-        states = ["talk", "dance", "rest"]
+        states = ["talk", "dance", "rest", "into"]
         draw.shuffle(states)
-        for state in [draw.choice(states)] if long else states + ["into"]:
+        for state in [draw.choice(states[:3])] if long else states:
             one = {"state": state, "how": draw.choice(("silent", "silent", "refuse")), "before": (now, asks.pop()), "during": []}
             events.append((now, f"say Hey Lamp, {one['before'][1]}?"))
             one["timer"], one["seconds"], one["set"] = names.pop(), draw.choice((150, 300, 420)) if long else draw.choice((26, 30, 34, 38, 42)), now + 6
@@ -282,7 +280,7 @@ class Play:
             now += 14
             if MIDDLE[state]:
                 events.append((now, MIDDLE[state]))
-            if state == "into":   # last in the play, for what it leaves behind may spoil what comes after it
+            if state == "into":   # refused, its answer would be over at once
                 one["how"] = "silent"
             one["gone"] = now + draw.choice((1.5, 2.5, 3.5, 5))
             one["for"] = 600 if long else draw.choice((45, 55, 60, 70))
@@ -316,11 +314,7 @@ class Play:
         signs = [when for when, topic, p in messages if topic == "robot/outcome" and p.get("why") == "no_answer"]
         cases, beside, danced = [], [], sum(1 for _, topic, p in messages if topic == "robot/outcome" and "dance" in str(p.get("what")))
         beside.append(f"dances on `robot/outcome`: {danced}")
-        apart = []
         for number, one in enumerate(outages, 1):
-            if one["state"] == "into":
-                apart = [self.into(one, said, signs)]
-                continue
             end, which = self.began + one["end"] * S, f"{one['how']}, {one['for']} s"
             wrong, at = [], self.began + one["before"][0] * S
             if sum(1 for when, text in said if at <= when <= at + AFTER_WITHIN and QUESTIONS[one["before"][1]] in text) != 1:
@@ -340,7 +334,10 @@ class Play:
                     wrong.append("answered late, when it was back")
                 if what == "dance for me" and any(a.get("answer", "").startswith("[dance") and when + LATE < a["at_us"] <= end for a in asked):
                     wrong.append("danced late, when it was back")
-                cases.append((f"{'a dance asked for' if what == 'dance for me' else 'a question'} while it is gone | {which}", wrong,
+                kind = "a dance asked for while it is gone" if what == "dance for me" else "a question while it is gone"
+                if one["state"] == "into" and (when - self.began) / S - one["gone"] < 5:
+                    kind = "a question into an answer still being written"
+                cases.append((f"{kind} | {which}", wrong,
                               f"a sign after {(sign - when) / S:.1f} s" if sign else ""))
             due = self.began + (one["set"] + one["seconds"]) * S
             its = [w for w, text in said if done(one['timer'], text)]
@@ -362,20 +359,6 @@ class Play:
             beside.append(f"outage-{number}: says that it can't think after " + (f"{(lost - one['gone_us']) / S:.0f} s" if lost else "never") +
                           ", and that it can again " + (f"{(again - one['back_us']) / S:.0f} s after it is back" if again else "never"))
         self.report("internet-ten-minutes" if long else "internet", cases, beside)
-        if apart:
-            self.report("internet-into-an-answer", apart)
-
-    def into(self, one, said, signs):
-        """The one case counted apart: a question into an answer still being written when the internet went, and one after it is back."""
-        wrong, when = [], self.began + one["during"][0][0] * S
-        its = [w for w, text in said if w >= when and QUESTIONS[one["during"][0][1]] in text]
-        if not any(when <= w <= when + SIGN_WITHIN for w in its + signs):
-            wrong.append("no answer and no sign within 15 s")
-        at = self.began + one["after"][0] * S
-        its = [w for w, text in said if w >= at and QUESTIONS[one["after"][1]] in text]
-        if len(its) != 1 or its[0] > at + AFTER_WITHIN:
-            wrong.append(f"the question after it is back was answered {len(its)} time(s)")
-        return (f"a question into an answer still being written | {one['how']}, {one['for']} s", wrong, "a sign, and answered again")
 
     def power(self):
         draw = self.draw
