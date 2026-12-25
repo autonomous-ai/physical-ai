@@ -5,13 +5,13 @@
 //! answer the voice loses; here the voice hears sound and speaks sound.
 //!
 //! Stood in for: speech to text (the words of the clip that plays), text to speech (a tone as long as the words), both
-//! models (scripted) and pai-name (`name/heard` as the clip's name ends). CLIPS holds `clips.tsv`, a line for each:
+//! models (scripted), pai-name (`name/heard` as the clip's name ends) and pai-world (one person near, who hasn't turned). CLIPS holds `clips.tsv`, a line for each:
 //! `KIND<TAB>FILE.wav<TAB>WORDS`, KIND `bare`, `named` or `unnamed`, 16 kHz mono 16-bit. No key, no speaker, no network.
 //!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
-use pai_msgs::{Audio, NameHeard};
+use pai_msgs::{Audio, NameHeard, Room, SlideState, TalkingTo, WorldState};
 use pai_sim::{keys, kit_parts, listen, mic_feed, real_voice, speech, units, units::SpawnPart};
 use serde_json::{Value, json};
 use std::{
@@ -209,6 +209,7 @@ fn main() -> io::Result<()> {
     units::open(&bus_root)?;
     units::standing_in("pai-name.service", "root");
     units::standing_in("pai-ears.service", "root");
+    units::standing_in("pai-world.service", "pai");
     let bus = Bus::new(&bus_root)?;
     let feed = mic_feed::start(&bus)?;
 
@@ -389,6 +390,41 @@ fn main() -> io::Result<()> {
         thread::sleep(Duration::from_millis(100));
     }
     thread::sleep(Duration::from_secs(3));
+
+    // The room, once a second as pai-world says it: with none the mind asks nobody whom a line was for.
+    let mut world = bus.publisher_declared(
+        WorldState::TOPIC,
+        &WorldState::declaration(),
+        WorldState::SOURCE,
+    )?;
+    thread::spawn(move || {
+        for seq in 1_u64.. {
+            let now_us = pai_ipc::monotonic_us();
+            let view = WorldState {
+                people_in_view: 1,
+                known_in_view: 0,
+                facing_lamp: 0,
+                someone_talking: false,
+                talking_to: TalkingTo::Unknown,
+                voices_recent: 0,
+                lamp_last_spoke_ms_ago: None,
+                lamp_last_spoke_kind: None,
+                conversation_open: false,
+                window_left_ms: 0,
+                tasks_running: 0,
+                privacy: SlideState::Open,
+                muted: false,
+                quiet_hours: false,
+                room: Room::Quiet,
+                at_ms: now_us / 1_000,
+                seq,
+            };
+            if let Err(error) = world.publish_json(now_us, &view) {
+                eprintln!("world/state: {error}");
+            }
+            thread::sleep(WorldState::EVERY);
+        }
+    });
 
     let mut name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
     let (mut lost, mut written_all, mut none) = (0, 0, 0);

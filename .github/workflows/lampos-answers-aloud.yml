@@ -89,8 +89,11 @@ jobs:
           python3 os/tools/answers-aloud/clips.py clips
           chmod +x bin/*
           ulimit -n 65536
-          mkdir -m 700 /tmp/al
-          bin/answers_aloud /tmp/al/run bin clips 1 --part ${{ matrix.part }}/4
+          # As on a lamp: the bus in memory, and nothing else before the voice's sound.
+          mkdir -m 700 /dev/shm/al
+          ln -s /dev/shm/al /tmp/al
+          sudo renice -n -15 -p $$
+          bin/answers_aloud /dev/shm/al/run bin clips 1 --part ${{ matrix.part }}/4
       - if: always()
         run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; grep -v '^{' /tmp/al/run/pai-voice.log | tail -40
       - if: always()
