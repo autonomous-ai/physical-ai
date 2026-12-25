@@ -1,10 +1,10 @@
 """One `act` tool for everything the lamp does by name (the acts design, #12831 8054949167): does the talk pick the right act, by names alone or with each act's line, and does a new file's act work at once?
-Sides: `names` (the tool lists the names), `lines` (each name with its line), `big` (as `lines`, and 95 acts more that are never the right one), `library` (the recordings with their own lines, from LIBRARY = an os/acts/recordings folder; the rest as `lines`), `today` (today's functions: `move`, `set_pose`, and the skills `dance` and `light_show`). Dance and light show are acts here, no skills. A name in square brackets in the words counts too, and is told apart. RUNS (5), OUT, AT_ONCE, DRY=1.
+Sides: `names` (the tool lists the names), `lines` (each name with its line), `big` (as `lines`, and 95 acts more that are never the right one), `library` (the recordings with their own lines, from LIBRARY = an os/acts/recordings folder; the rest as `lines`), `today` (today's functions: `move`, `set_pose`, and the skills `dance` and `light_show`), `mind` and `mind built` (pai-mind's own words over today's functions). Dance and light show are acts here, no skills. A name in square brackets in the words counts too, and is told apart. RUNS (5), OUT, AT_ONCE, DRY=1.
 The requests and what is right were written on 25 Dec at 10:50, before any run. The lines are mine, for the test: the library's own aren't written yet."""
 import collections, concurrent.futures as cf, copy, json, os, statistics as st
 os.environ["MIND"] = "talk"
 import pick16 as K, sixteen as S
-from acts_lines import BIG, LINES, library
+from acts_lines import BIG, LINES, files, library
 def picks(*n): return set(n)
 ASKS = {  # name: (right acts, two wordings)
  "529": (picks("dance_529"), "Do the 529 dance.", "Show Ana that 529 dance of yours!"), "jazz": (picks("music_jazz"), "Dance to something jazzy!", "Show me a dance, a jazzy one."), "show": (picks("light_show"), "Give us a light show, it's a party!", "Do your party lights!"),
@@ -18,6 +18,12 @@ if os.environ.get("ASKED"):  # requests from acts_asks.py: right is that act, or
 LOOKS = {"left": "look_left", "right": "look_right", "desk": "look_down", "person": "look_at_face", "wall": "aim_wall"}  # the look tool turns the head there as well
 def side(kind):
     if kind == "today": return TODAY
+    if kind in ("mind", "mind built"):  # pai-mind's own words (brain-loop/acts-in-minds e17183f3b7) over today's functions: the lines in the prompt, one `act {name}`. `mind built`: only the files there are, FILES = os/acts/acts, and `look`.
+        import re
+        real = files(os.environ["FILES"]); have = real if kind == "mind built" else {n: real.get(n, l) for n, l in LINES.items() if n != "light_show"}; have = dict(sorted(have.items()))
+        system, tools = TODAY; new = re.sub(r"The moves: [^.]*\. The lights: ([^.]*)\.\n", lambda m: f"The lights: {m[1]}. Your acts, by name, and what each shows:\n" + "\n".join(f"{n}: {l}" for n, l in have.items()) + "\n\n", system); assert new != system
+        new = new.replace("You call move with", "You call act with"); act = {"type": "function", "function": {"name": "act", "description": "Do one of your acts, by its name in the list of them. When someone asks you for one, do the one they name or the nearest to it. On your own, do one when it fits what was said: a nod for yes, a headshake for no.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "enum": list(have)}}, "required": ["name"]}}}
+        return new, [act if t["function"]["name"] == "move" else t for t in tools] + ([t for t in S.NARROW if t["function"]["name"] == "look"] if kind == "mind built" else [])
     have = LINES | (BIG if kind == "big" else library(os.environ["LIBRARY"]) if kind == "library" else {})
     system, tools = K.ON16.replace("You call move with", "You call act with"), []
     for name, _ in S.SKILLS:
@@ -28,7 +34,7 @@ def side(kind):
     return system, tools
 assert set(S.MOVES) <= set(LINES), set(S.MOVES) - set(LINES)
 TODAY = K.SIDES["today"]; S.MOVES = list(LINES | BIG); K.SIDES = {k: side(k) for k in os.environ.get("SIDES", "names,lines").split(",")}
-def called(a): return {x for n, i in a["calls"] + a["later"] if n == "act" for x in (i.get("names") or [])} | {i.get("move") for n, i in a["calls"] + a["later"] if n == "move" and "moves" not in i} | {("music_jazz" if "jazz" in str(i) else "dance") if n == "dance" else {"light_show": "light_show", "set_pose": {"normal": "stand"}.get(i.get("pose"), i.get("pose"))}[n] for n, i in a["calls"] + a["later"] if n in ("dance", "light_show", "set_pose")} | ({LOOKS.get(i.get("at")) for n, i in a["calls"] + a["later"] if n == "look"} if os.environ.get("ASKED") else set())
+def called(a): return {x for n, i in a["calls"] + a["later"] if n == "act" for x in (i.get("names") or [i.get("name")])} | {i.get("move") for n, i in a["calls"] + a["later"] if n == "move" and "moves" not in i} | {("music_jazz" if "jazz" in str(i) else "dance") if n == "dance" else {"light_show": "light_show", "set_pose": {"normal": "stand"}.get(i.get("pose"), i.get("pose"))}[n] for n, i in a["calls"] + a["later"] if n in ("dance", "light_show", "set_pose")} | ({LOOKS.get(i.get("at")) for n, i in a["calls"] + a["later"] if n == "look"} if os.environ.get("ASKED") else set())
 def marked(a): return {i["move"] for n, i in a["calls"] + a["later"] if n == "move" and "moves" in i}
 def judge(name, a):
     want = ASKS[name][0]; c, m = called(a), marked(a)

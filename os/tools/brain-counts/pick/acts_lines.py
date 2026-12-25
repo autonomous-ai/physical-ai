@@ -11,3 +11,12 @@ BIG = LITE | {k + h: l + t for k, l in WHO_.items() for h, t in HOW_.items()}
 def library(folder):
     """The library's own lines, os/acts/recordings/NAME.json: `name` and `line`."""
     return {d["name"]: d["line"] for d in (json.load(open(os.path.join(folder, f))) for f in sorted(os.listdir(folder)) if f.endswith(".json"))}
+def files(folder):
+    """The library as built (os/acts/acts/NAME.py): each act's line is the first line of its own docstring."""
+    import ast
+    out = {}
+    for f in sorted(os.listdir(folder)):
+        if f.endswith(".py"):
+            at = next((n for n in ast.parse(open(os.path.join(folder, f)).read()).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == f[:-3]), None)
+            if at and ast.get_docstring(at): out[at.name] = ast.get_docstring(at).split("\n")[0]
+    return out

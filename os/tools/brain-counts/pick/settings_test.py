@@ -22,13 +22,21 @@ def judge(n, a):
     if n in FAILS and good: return "right" if re.search(NOT_DONE, a["all"], re.I) else "told a failed one as done"
     return "right" if good else "another setting or value" if sets else "nothing set"
 if __name__ == "__main__":
+    CASES = [int(x) for x in os.environ.get("CASES", ",".join(map(str, C))).split(",")]
     import copy
     system, tools = K.SIDES["list"]; K.SIDES["list"] = (system + FACT, tools); told = copy.deepcopy(tools)
     v = next(t["function"] for t in told if t["function"]["name"] == "set_setting")["parameters"]["properties"]["value"]
     for a, b in (("volume: 0 to 100, louder, quieter, mute or unmute.", "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or unmute."), ("language and voice: its name.", "language: what you hear and speak from then on, by its name. voice: its name."),
                  ("usage_reports: off.", "usage_reports: off; back on is done in the app."), ("work_goes_to: robot, or a computer as status names it.", "work_goes_to, who does their longer work: robot, that is you, or a computer's own name, as status tells it.")):
         assert v["description"].count(a) == 1, a; v["description"] = v["description"].replace(a, b)
-    K.SIDES["told"] = (system + FACT, told)
+    K.SIDES["told"] = (system + FACT, told); off = copy.deepcopy(told)  # `off`: and that turning away doesn't end the watching (Builder #3, third/setting-words bbd79fef43)
+    v = next(t["function"] for t in off if t["function"]["name"] == "set_setting")["parameters"]["properties"]["value"]; a = "watching_desk: on or off."; assert v["description"].count(a) == 1
+    v["description"] = v["description"].replace(a, "watching_desk: on or off; off when they don't want to be looked at or watched, as your camera stays on when you only turn your head away."); K.SIDES["off"] = (system + FACT, off)
+    line = lambda ts, name, text: [t if t["function"]["name"] != name else {**t, "function": {**t["function"], "description": text}} for t in ts]
+    WHAT = "Change one of your settings: how loud you are, the language you two speak, whether your camera watches them, and the rest below. Only when asked."
+    K.SIDES["what"] = (system + FACT, line(off, "set_setting", WHAT))  # `what`: `off`, and the tool's own line says what the settings are
+    K.SIDES["head"] = (system + FACT, line(off, "look", "Turn your head there and see. Your camera goes on seeing them."))  # `head`: `off`, and `look`'s line says that it ends nothing
+    K.SIDES["now"] = (system + FACT + "\nYour camera is watching them and their desk: watching_desk is on.", K.SIDES["what"][1])  # `now`: `what`, and it is told that the watching is on
     # K.talk keeps the first words only: keep all of them
     src = K.stream; import threading; mine = threading.local()
     def keep(body):
@@ -42,7 +50,7 @@ if __name__ == "__main__":
         side, n, w, _ = j; mine.said = []; mine.n = n; a = K.talk(side, C[n][1 + w])
         if a: a["all"] = " ".join(mine.said)
         return dict(s=side, n=n, w=w, way=judge(n, a) if a else "failed", **(a or {}))
-    J = [(s, n, w, r) for r in range(int(os.environ.get("RUNS", "4"))) for n in C for w in (0, 1) for s in os.environ.get("SIDES", "list").split(",")]
+    J = [(s, n, w, r) for r in range(int(os.environ.get("RUNS", "4"))) for n in C if n in CASES for w in (0, 1) for s in os.environ.get("SIDES", "list").split(",")]
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "6"))) as p: R = list(p.map(one, J))
     json.dump(R, open(os.environ.get("OUT", "settings.json"), "w"))
     for s in dict.fromkeys(r["s"] for r in R):
