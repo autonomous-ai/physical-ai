@@ -770,6 +770,10 @@ impl ActRequest {
     pub const START: &str = "start";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
+    /// A task's arg, the talk's alone, about signing a person's computer in (contract 0.235): `"start"`
+    /// for the code to say, `"state"` for how far it is and the account to ask about, or
+    /// `{id, answer: "yes"|"no"}` for what they answered, by their line.
+    pub const SIGN_IN: &str = "sign_in";
     /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
     /// `pai-tasks` chooses, by `work_goes_to`.
     pub const ON: &str = "on";

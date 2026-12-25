@@ -15,9 +15,13 @@
 //! An offer is named by the ask that made it. One nobody says yes to lapses in `pai-tasks`: there
 //! is no `tasks/cancel` here (contract 0.6).
 //!
+//! Signing a person's computer in goes the same way ([`Work::sign_in`]): `tasks/sign_in_start`,
+//! `tasks/sign_in_state` and `tasks/sign_in_confirm`, whose yes `pai-tasks` checks as it does a
+//! start's.
+//!
 //! Where work goes is set here too (`set_setting`'s `work_goes_to`).
 use crate::BUS_NAME;
-use crate::turns::Which;
+use crate::turns::{SignIn, Which};
 use pai_bus::{Bus, Writer, action};
 use pai_msgs::{AgentState, Claim, GoesTo, OFFICE, OWN_TARGET, ROBOT};
 use serde::Deserialize;
@@ -329,6 +333,28 @@ impl Work {
         self.ask(until, &format!("{id}-t"), "targets", &json!({}))
     }
 
+    /// Signing the person's computer in: what `pai-tasks` says of it now, for the asker alone, with
+    /// the code to say or the account to ask about. The person's answer goes with their line.
+    pub fn sign_in(&self, ask: &TaskAsk, what: SignIn) -> Result<Value, String> {
+        let (op, body) = match what {
+            SignIn::Start => ("sign_in_start", json!({})),
+            SignIn::State => ("sign_in_state", json!({})),
+            SignIn::Answer { id, yes } => {
+                let answer = if yes { "yes" } else { "no" };
+                let cause = ask.cause.as_deref().ok_or_else(|| "no_yes".to_owned())?;
+                (
+                    "sign_in_confirm",
+                    json!({"id": id, "answer": answer, "cause": cause}),
+                )
+            }
+        };
+        let mut told = self.ask(Instant::now() + TASK_LIMIT, &ask.id, op, &body)?;
+        if let Some(told) = told.as_object_mut() {
+            told.remove("ok");
+        }
+        Ok(told)
+    }
+
     /// Where new work goes from now on (`work_goes_to`), and where it is then, as pai-tasks says:
     /// the robot itself, or one of the computers with the agent named, else that computer's own.
     pub fn goes_to(&self, id: &str, value: &str) -> Result<Value, String> {
@@ -537,6 +563,18 @@ mod tests {
                     bind("remote_default_clear", "pai_msgs/TasksRemoteDefaultClear"),
                     "clear",
                 ),
+                (
+                    bind("sign_in_start", "pai_msgs/TasksSignInStart"),
+                    "sign_in",
+                ),
+                (
+                    bind("sign_in_state", "pai_msgs/TasksSignInState"),
+                    "sign_in",
+                ),
+                (
+                    bind("sign_in_confirm", "pai_msgs/TasksSignInConfirm"),
+                    "signed",
+                ),
             ];
             let mut run = action::Server::bind_private(
                 &bus,
@@ -570,7 +608,7 @@ mod tests {
                         for (server, what) in &mut reads {
                             while let Some(request) = server.recv(Duration::ZERO).unwrap() {
                                 let id = request.body["id"].as_u64().unwrap_or(0) as usize;
-                                if ["stop", "set"].contains(what) {
+                                if ["stop", "set", "signed"].contains(what) {
                                     let kept = (request.call_id.clone(), request.body.clone());
                                     seen.lock().unwrap().push(kept);
                                 }
@@ -724,6 +762,38 @@ mod tests {
             let not = not.unwrap_err();
             assert_eq!((not.why.as_str(), not.sent), ("unconfirmed", true));
         }
+    }
+
+    /// The asker is given what pai-tasks says of the sign-in, and the person's answer goes with their
+    /// own line: without one nothing is sent.
+    #[test]
+    fn a_sign_ins_answer_goes_with_the_persons_line() {
+        let agent = Agent::new("sign", |what, id| match (what, id) {
+            ("sign_in", _) => {
+                Ok(json!({"ok": true, "sign_in": "code", "id": 7, "code": "12345678"}))
+            }
+            ("signed", 7) => Ok(json!({"ok": true, "sign_in": "answered", "id": 7})),
+            _ => Err("not_called"),
+        });
+        let work = Work::new(agent.bus.clone());
+        let code = json!({"sign_in": "code", "id": 7, "code": "12345678"});
+        for what in [SignIn::Start, SignIn::State] {
+            assert_eq!(work.sign_in(&ask("s-1", "l-1"), what), Ok(code.clone()));
+        }
+        let yes = |id| SignIn::Answer { id, yes: true };
+        let mut nobody = ask("s-2", "l-2");
+        nobody.cause = None;
+        assert_eq!(work.sign_in(&nobody, yes(7)), Err("no_yes".to_owned()));
+        assert!(agent.seen().is_empty());
+        let answered = json!({"sign_in": "answered", "id": 7});
+        assert_eq!(work.sign_in(&ask("s-3", "l-3"), yes(7)), Ok(answered));
+        let sent = json!({"id": 7, "answer": "yes", "cause": "l-3"});
+        assert_eq!(agent.seen(), [("s-3".to_owned(), sent)]);
+        // What pai-tasks refuses is told as it said it.
+        assert_eq!(
+            work.sign_in(&ask("s-4", "l-3"), yes(8)),
+            Err("not_called".to_owned())
+        );
     }
 
     /// An offer starts nothing. A start names it by its ask, with the yes's own line, and goes under

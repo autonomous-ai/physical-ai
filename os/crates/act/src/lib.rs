@@ -1563,6 +1563,7 @@ impl Act {
                 skill: None,
                 on: None,
                 stop: Some(turns::Which::Task(task)),
+                sign_in: None,
                 person: None,
                 priority: Priority::Person,
             });
@@ -2055,15 +2056,17 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     start,
                     skill,
                     stop,
+                    sign_in,
                     ..
                 } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start.as_ref().or(skill.as_ref()), stop) {
-                        (_, Some(_)) => "stop",
-                        (Some(_), None) => "run",
-                        (None, None) => "prepare",
+                    what: match (start.as_ref().or(skill.as_ref()), stop, sign_in) {
+                        (.., Some(_)) => "sign_in",
+                        (_, Some(_), None) => "stop",
+                        (Some(_), None, None) => "run",
+                        (None, None, None) => "prepare",
                     }
                     .to_owned(),
                 }),
@@ -2423,6 +2426,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             start,
             skill,
             stop,
+            sign_in,
             person,
             on,
             priority,
@@ -2438,6 +2442,19 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
+            if let Some(sign_in) = sign_in {
+                return match tasks.sign_in(&asked, sign_in) {
+                    Ok(told) => Replied {
+                        result: Some(told),
+                        ends: Some(Went::Did),
+                        ..Replied::taken()
+                    },
+                    Err(why) => Replied {
+                        ends: Some(Went::Dropped),
+                        ..Replied::refused(&why)
+                    },
+                };
+            }
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
