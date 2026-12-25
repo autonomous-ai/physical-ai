@@ -364,7 +364,7 @@ Whether a line was said to the lamp is a short question of its own to the stream
 (`mind/src/for_me.rs`, its words in `for_me.md`), at temperature 0. The judge asks it of each line with words that
 no name and no hand called, once the line is over ([call.md](call.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line. When the start of the line sounded nearly like the
-lamp's name (`name/near`), it is told how near, and that it was either the name, written as another word, or somebody's name like it. Voices are told as "voice A" and "voice B",
+lamp's name (`name/near`), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it. Voices are told as "voice A" and "voice B",
 never by an id or a name.
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
