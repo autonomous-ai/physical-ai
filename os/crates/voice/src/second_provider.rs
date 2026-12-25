@@ -102,9 +102,6 @@ pub(crate) fn own_keep_undone_for_test() -> OwnKeepUndone {
 mod in_language;
 mod kept_round;
 pub mod link;
-pub mod name_rule;
-pub mod name_ruler;
-pub mod name_words;
 pub mod net;
 mod own_echo;
 pub mod probe;
@@ -1039,9 +1036,6 @@ struct Shared {
     /// ([`Self::read_once_called`]), newest last.
     may_be_called: Mutex<VecDeque<Ends>>,
 
-    /// The words rule's running parts ([`Engine::ruling_by_name_words`],
-    /// `PAI_NAME_WORDS`, #9697).
-    name_rule: Option<Arc<name_ruler::Ruler>>,
     /// When the lamp last asked about a face added from a photo
     /// ([`crate::photo_faces::is_ask`]): a yes is held for it
     /// ([`a_yes_held`]) within [`crate::photo_faces::ANSWER_WITHIN`].
@@ -1941,8 +1935,6 @@ struct Turn {
     marks: Arc<Marks>,
     task: JoinHandle<()>,
     memory_scope: Option<crate::memory_scope::RequestScope>,
-    /// `PAI_NAME_WORDS`: the rule, told when this turn is over.
-    name_rule: Option<Arc<name_ruler::Ruler>>,
 }
 
 /// Whether a request was judged in a busy room (`worker::Heeding`).
@@ -2061,14 +2053,6 @@ impl Drop for Turn {
     fn drop(&mut self) {
         self.memory_scope.take();
         self.task.abort();
-        // `PAI_NAME_WORDS`: a turn over, stopped or given up for the next
-        // takes its second read with it. Nothing of its sound is sent after
-        // (Reviewer-three's P2 on #9732).
-        // A turn given up while its rule waited on its read has that rule
-        // finished on its own (`Ruler::turn_dropped`, #9697).
-        if let Some(rule) = &self.name_rule {
-            rule.turn_dropped(self.request);
-        }
     }
 }
 
@@ -2181,7 +2165,6 @@ impl Engine {
                 unfinished_words: false,
                 keep_listener: false,
                 may_be_called: Mutex::default(),
-                name_rule: None,
                 photo_asked_at: Mutex::new(None),
                 own_echo: false,
                 care: None,
@@ -2256,15 +2239,6 @@ impl Engine {
         crate::app_context::set_private(!(now.0 && now.2));
         if !(now.0 && now.2) {
             crate::app_context::clear_all();
-        }
-        // `PAI_NAME_WORDS`: a privacy close, a mute, or any change of the
-        // permission or its generation ends every second read at once, and
-        // while either is not allowed no sound is kept for one.
-        if let Some(rule) = &self.shared.name_rule {
-            rule.privacy(
-                !(now.0 && now.2),
-                self.privacy.is_some_and(|was| was != now),
-            );
         }
         let changed = self.privacy.replace(now).is_some_and(|was| was != now);
         // Then the sound kept for a late call goes too. Not as a turn is over:
@@ -2841,18 +2815,6 @@ impl Engine {
         self
     }
 
-    /// `PAI_NAME_WORDS=on` (#9697): each turn's sound is given to `rule`
-    /// for a wake segment's second read, a line's own words as written are
-    /// told to it, and a line waits for its segment's read before it is
-    /// judged ([`name_ruler::Ruler`]). Without it, as before. Before any
-    /// turn only.
-    pub fn ruling_by_name_words(mut self, rule: Arc<name_ruler::Ruler>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_rule = Some(rule);
-        }
-        self
-    }
-
     /// `PAI_SECOND_OWN_ECHO=on` ([`own_echo`], #2997): a spoken line begun
     /// over the lamp's answer or just after it, nothing but runs of the
     /// lamp's own words in its answer's order, is held as its echo; one such
@@ -3233,13 +3195,6 @@ impl Engine {
                 if let Some(cut) = heard_of_cut.as_ref().filter(|cut| cut.samples == 0) {
                     self.shared.unheard(cut.request);
                 }
-                // `PAI_NAME_WORDS`: every turn before this one is over for
-                // its second read, kept for a coming name or not; but a line
-                // whose rule waits on its read keeps it, for its rule to
-                // finish if its turn is dropped (`Ruler::turn_dropped`).
-                if let Some(rule) = &self.shared.name_rule {
-                    rule.retire_for_a_newer_line(request.saturating_sub(1));
-                }
                 if !self.begin(request, session) {
                     return;
                 }
@@ -3474,7 +3429,6 @@ impl Engine {
                     marks,
                     task,
                     memory_scope,
-                    name_rule: self.shared.name_rule.clone(),
                 });
             }
             ProviderInput::Audio {
@@ -3493,16 +3447,6 @@ impl Engine {
                 room(|room| room.hearing(monotonic_us()));
                 if let Some(hearing) = &self.shared.hearing {
                     hearing(request, Heard::Samples(&samples));
-                }
-                // `PAI_NAME_WORDS`: the turn's sound, for a wake segment's
-                // second read.
-                if let Some(rule) = &self.shared.name_rule {
-                    rule.sound(
-                        &self.shared.services,
-                        request,
-                        &samples,
-                        read_completed_at_us,
-                    );
                 }
                 if let Ok(mut said) = turn.said.lock() {
                     if said.0 == 0 {
@@ -3701,7 +3645,6 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope,
-                    name_rule: self.shared.name_rule.clone(),
                 });
             }
             ProviderInput::Talk {
@@ -3730,7 +3673,6 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope: None,
-                    name_rule: self.shared.name_rule.clone(),
                 });
             }
         }
@@ -3777,15 +3719,6 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
-        // `PAI_NAME_WORDS`: the retired turns' second reads end here, at
-        // the retirement itself and not only when the turn is dropped: a
-        // turn kept running for its coming name (`keep_a_coming_name`) is
-        // never dropped here (Reviewer-three's P2 on #9732).
-        // A line whose rule waits on its read keeps it, as at a newer
-        // line's start; a stop retired it already (`stop_through`).
-        if let Some(rule) = &self.shared.name_rule {
-            rule.retire_for_a_newer_line(self.retired_through);
-        }
         self.cut_short(self.retired_through);
         if self
             .turn
@@ -3815,10 +3748,6 @@ impl Engine {
         // rule, so a later line, told of the stop or not, never starts a
         // fresh 20 s (Reviewer-three's P2 on #8892).
         self.shared.went_quiet();
-        // `PAI_NAME_WORDS`: a stopped turn's second read ends here.
-        if let Some(rule) = &self.shared.name_rule {
-            rule.retire(through);
-        }
         kept_round::let_go(&self.shared);
         // A stopped line's sound never begins the next one's.
         if let Ok(mut last) = self.shared.heard_last.lock() {
@@ -3856,16 +3785,12 @@ impl Engine {
     }
 
     /// `turn`, whose words were still out as it was superseded, runs on for
-    /// them. Its rule is finished now, as at its drop, and it holds no
-    /// memory of its own.
+    /// them. It holds no memory of its own.
     fn hear_out_turn(&mut self, mut turn: Turn) {
         if self.shared.every_line.is_none() || turn.task.is_finished() {
             return;
         }
         turn.memory_scope.take();
-        if let Some(rule) = turn.name_rule.take() {
-            rule.turn_dropped(turn.request);
-        }
         self.heard_out.retain(|turn| !turn.task.is_finished());
         if self.heard_out.len() >= HEARD_OUT_MOST {
             self.heard_out.remove(0);

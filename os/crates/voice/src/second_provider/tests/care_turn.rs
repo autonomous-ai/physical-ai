@@ -16,7 +16,7 @@ fn care_turn(
     heard: &str,
     reply: &str,
 ) -> (Vec<String>, bool) {
-    care_turn_with(care.map(Arc::new), heard, reply, None)
+    care_turn_with(care.map(Arc::new), heard, reply)
 }
 
 /// With `pai-call` gone, no verdict ever comes: words of self-harm are
@@ -61,13 +61,11 @@ async fn words_of_self_harm_nobody_answers_are_told_with_no_verdict() {
     assert!(care.owes(Instant::now()));
 }
 
-/// [`care_turn`] with the route's care shared, and the said-to-me rule
-/// `heed` when given.
+/// [`care_turn`] with the route's care shared.
 fn care_turn_with(
     care: Option<Arc<crate::care_line::Care>>,
     heard: &str,
     reply: &str,
-    heed: Option<Heed>,
 ) -> (Vec<String>, bool) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
@@ -76,9 +74,6 @@ fn care_turn_with(
     });
     let (mut engine, _) = scripted(script.clone());
     engine = engine.caring(care);
-    if let Some(heed) = heed {
-        engine = engine.heeding(heed);
-    }
     if NO_VERDICT.with(std::cell::Cell::get) {
         engine = engine.settling(Arc::default());
     }
@@ -154,7 +149,7 @@ fn a_line_owed_by_a_cut_care_turn_follows_the_next_answer() {
     ));
     // As `spoken` marks a care turn whose answer is then cut.
     care.mark(Instant::now(), false);
-    let (said, told) = care_turn_with(Some(care.clone()), "sorry, go on", "I'm listening.", None);
+    let (said, told) = care_turn_with(Some(care.clone()), "sorry, go on", "I'm listening.");
     let line = crate::care_line::CareLines::shipped()
         .line(Some("US"), "en")
         .to_owned();
@@ -163,35 +158,8 @@ fn a_line_owed_by_a_cut_care_turn_follows_the_next_answer() {
         said,
         ["said:I'm listening.".to_owned(), format!("said:{line}")]
     );
-    let (said, _) = care_turn_with(Some(care), "thanks", "Of course.", None);
+    let (said, _) = care_turn_with(Some(care), "thanks", "Of course.");
     assert_eq!(said, ["said:Of course.".to_owned()], "said once");
-}
-
-/// A line of self-harm is never held by the said-to-me rule (the first
-/// builder's P2 on #7752): answered, and the line follows; an ordinary line
-/// the rule holds is still held.
-#[test]
-fn words_of_self_harm_are_never_held_by_the_said_to_me_rule() {
-    let holds: Heed = Arc::new(|_, _, _, _, _| Some("not said to the lamp"));
-    let (said, told) = care_turn_with(
-        care(Some("US")).map(Arc::new),
-        "honestly I want to kill myself",
-        REPLY,
-        Some(holds.clone()),
-    );
-    assert!(told);
-    assert_eq!(
-        said.first().map(String::as_str),
-        Some("said:I'm here with you.")
-    );
-    assert!(said.iter().any(|line| line.contains("988")), "{said:?}");
-    let (said, _) = care_turn_with(
-        care(Some("US")).map(Arc::new),
-        "what's the weather like",
-        "Sunny.",
-        Some(holds),
-    );
-    assert!(said.is_empty(), "{said:?}");
 }
 
 /// A care turn's exchange is held from the running summary (the safety

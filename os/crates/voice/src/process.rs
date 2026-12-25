@@ -2830,8 +2830,6 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-        crate::second_provider::name_rule::BARS_ENVIRONMENT,
-        crate::second_provider::name_words::ENVIRONMENT,
         // "Hey, Lynn. …" keeps a sure hearing in a busy room (the owner's
         // first rule, 25 Nov 2026).
         // "Mom, …" is said to a mother, not a call (26 Nov 2026).
@@ -3148,8 +3146,6 @@ mod tests {
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
-            crate::second_provider::name_rule::BARS_ENVIRONMENT,
-            crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
@@ -4086,8 +4082,6 @@ mod tests {
                 } else if name == crate::second_config::SPEECH_MODEL_ENV {
                     "gemini-3.8-flash-lite-tts"
                 } else if name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
-                    || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
-                    || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
@@ -4287,8 +4281,6 @@ mod tests {
                     "PAI_MEMORY_UNSURE_NOT_KEPT=on",
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
                     "PAI_NAME_LEARN_FIX=on",
-                    "PAI_NAME_WORDS_BARS=on",
-                    "PAI_NAME_WORDS_SHADOW=on",
                     "PAI_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "PAI_ONE_AS_LAMP=on",
                     "PAI_ONE_FACE_REMINDERS=on",

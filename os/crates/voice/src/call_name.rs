@@ -162,7 +162,6 @@ name = "Autonomous Lamp"
                 crate::second_provider::past_the_name_heard_as(&line, false),
                 Some("turn blue")
             );
-            assert!(crate::second_provider::name_rule::opening(&line).calls);
         }
         for line in [
             "Hey Lamp",
@@ -178,10 +177,6 @@ name = "Autonomous Lamp"
             assert!(!attention::explicit_greeting(line), "{line}");
             assert!(!attention::called(line), "{line}");
             assert!(!attention::called_by_name(line), "{line}");
-            assert!(
-                !crate::second_provider::name_rule::opening(line).calls,
-                "{line}"
-            );
         }
     }
 
