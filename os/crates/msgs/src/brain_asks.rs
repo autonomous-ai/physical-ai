@@ -772,6 +772,10 @@ pub struct SkillListed {
     pub skill: String,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
+    /// An agent does it by its page (contract 0.200): it is started as work
+    /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub page: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed

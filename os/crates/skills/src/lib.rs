@@ -352,6 +352,10 @@ struct SkillFile {
     kind: Option<String>,
     /// The skill's own version, `MAJOR.MINOR.PATCH`: what a package says.
     version: Option<String>,
+    /// An agent does the skill by its page, `SKILL.md`, with the robot's own
+    /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
+    #[serde(default)]
+    page: bool,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -2722,6 +2726,9 @@ pub struct Skill {
     pub kind: SkillKind,
     /// Its version, if `skill.toml` says one.
     pub version: Option<String>,
+    /// An agent does it by its page (`page = true`): it has no step, trigger
+    /// or function of its own, so `skills/run` can't run it.
+    pub page: bool,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -3055,11 +3062,11 @@ impl Skill {
 
     /// Whether a step of it hands the model the camera's picture (a `look =
     /// true` step), whatever its choice: what the owner's yes to its camera
-    /// is asked of (#3504's piece C, [`Engine::picture_refused`]).
+    /// is asked of (#3504's piece C, [`Engine::picture_refused`]). A skill an
+    /// agent does by its page has no step, and looks when it may.
     pub fn looks(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|(_, step)| *step == Step::Call(Call::Look))
+        let step = |(_, step): &(_, Step)| *step == Step::Call(Call::Look);
+        self.steps.iter().any(step) || (self.page && self.permissions.camera)
     }
 
     /// The arguments a search's next look is made with, after `looked` of
@@ -4810,6 +4817,35 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     })
 }
 
+/// All that `skill.toml` may say of a skill an agent does by its page.
+const PAGE_KEYS: [&str; 7] = [
+    "format",
+    "enabled",
+    "needs",
+    "kind",
+    "version",
+    "permissions",
+    "page",
+];
+
+/// That a skill with `page = true` has a page, and nothing in its `skill.toml`
+/// that only the lamp's own runs do.
+fn page_alone(page: &str, manifest: &str) -> Result<(), String> {
+    let table: toml::Table =
+        toml::from_str(manifest).map_err(|error| format!("skill.toml: {error}"))?;
+    if let Some(key) = table.keys().find(|key| !PAGE_KEYS.contains(&key.as_str())) {
+        return Err(format!(
+            "skill.toml: page = true, and {key}: an agent does the skill by its page, so it has only {PAGE_KEYS:?}"
+        ));
+    }
+    let words = page.splitn(3, "---").nth(2).unwrap_or_default();
+    let mut lines = words.lines().map(str::trim);
+    if !lines.any(|line| !line.is_empty() && !line.starts_with('#')) {
+        return Err("SKILL.md: page = true, and nothing below the front matter".into());
+    }
+    Ok(())
+}
+
 /// A skill's `skill.toml`, as [`load_with`] has it, loaded; `texts` are
 /// its `SKILL.md` and `skill.toml` as read.
 fn manifest(
@@ -5014,6 +5050,8 @@ fn manifest(
         if file.ask.is_some() || !file.conditions.is_empty() {
             return Err("limits alone take no [ask] or [[while]]".into());
         }
+    } else if file.page {
+        page_alone(description_text, manifest_text)?;
     } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
         return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
     }
@@ -6504,6 +6542,7 @@ fn manifest(
         needs: file.needs,
         kind,
         version: file.version,
+        page: file.page,
         permissions: file.permissions,
         triggers,
         conditions,

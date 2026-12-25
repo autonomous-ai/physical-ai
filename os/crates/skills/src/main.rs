@@ -3091,8 +3091,9 @@ impl SkillsTold {
 
 /// The stream's list (contract 0.36, `all`): every skill its owner hasn't
 /// turned off, what it does (its `SKILL.md` description, else its brief) in
-/// one line, its steps by name when it has several, for `args.on`, and what
-/// else it takes in `args` (contract 0.118).
+/// one line, its steps by name when it has several, for `args.on`, what else
+/// it takes in `args` (contract 0.118), and whether an agent does it by its
+/// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
     for skill in engine.skills().iter().filter(|skill| skill.enabled) {
@@ -3114,6 +3115,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
+            page: skill.page,
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.

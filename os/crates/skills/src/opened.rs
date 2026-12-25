@@ -134,6 +134,43 @@ mod tests {
     use serde_json::json;
     use std::path::Path;
 
+    /// A skill an agent does by its page: loaded with no step of its own, opened, and never run on
+    /// `skills/run`. Its camera waits for the owner's yes though it has no look step.
+    #[test]
+    fn a_skill_that_is_only_a_page_is_opened_and_never_run() {
+        let kept = tempfile::tempdir().unwrap();
+        let root = kept.path().join("skills");
+        let folder = root.join("find-it");
+        fs::create_dir_all(&folder).unwrap();
+        let write = |page: &str, more: &str| {
+            let front = "---\nname: find-it\ndescription: Someone asks you to find a thing.\n---\n";
+            fs::write(folder.join("SKILL.md"), format!("{front}{page}")).unwrap();
+            let manifest =
+                format!("page = true\nneeds = [\"eyes\"]\n{more}[permissions]\ncamera = true\n");
+            fs::write(folder.join("skill.toml"), manifest).unwrap();
+            crate::load(&folder)
+        };
+        let why = write("# Find it\n", "").unwrap_err();
+        assert!(why.contains("nothing below"), "{why}");
+        let why = write("Look for it.\n", "tool = \"find_it\"\n").unwrap_err();
+        assert!(why.contains("page = true, and tool"), "{why}");
+        assert!(write("# Find it\n\nLook for it.\n", "").unwrap().page);
+
+        let folders = Folders {
+            root: root.clone(),
+            dev: None,
+        };
+        let mut engine = Engine::new(crate::load_all(&root).0);
+        engine.keep_off_in(kept.path()).unwrap();
+        let ask = json!({"skill": "find-it"});
+        let refused = answer(&engine, &folders, &ask, 1);
+        assert_eq!(refused, Err("camera_not_allowed".to_owned()));
+        fs::write(kept.path().join(crate::CAMERA_FILE), "find-it\n").unwrap();
+        let opened = answer(&engine, &folders, &ask, 1).unwrap();
+        assert!(opened["page"].as_str().unwrap().contains("Look for it."));
+        assert!(engine.run_now_on("find-it", None, 1).is_err());
+    }
+
     #[test]
     fn a_skill_is_opened_as_it_is_now_and_one_that_may_not_run_is_not() {
         let kept = tempfile::tempdir().unwrap();

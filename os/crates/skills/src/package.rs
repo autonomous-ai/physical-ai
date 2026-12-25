@@ -2665,6 +2665,7 @@ pub fn kit_check_in(skills: &Path, dev: Option<&Path>, dir: &Path) -> Result<Ski
 /// it may use and how it starts, in plain words.
 pub fn kit_said(skill: &Skill) -> String {
     let start = match (&skill.tool, skill.triggers.is_empty()) {
+        _ if skill.page => "The lamp's agent does it by its page, when someone asks.".to_owned(),
         (Some(tool), true) => {
             format!("The voice's model may call it in a conversation, as its function {tool}.")
         }
