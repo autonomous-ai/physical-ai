@@ -5317,7 +5317,8 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one, or `pai-act`, which passes a skill's on unread. Whoever sends it, it is held to what the body
 holds its own clips to (`moves::check_positions`): this lamp's reach (220 counts for the head, 360 for the
-arm, the base's own), the tip rule as it begins, 1.5 to 20 seconds as it is played, steps of 20 ms or more,
+arm, the base's own), with the head's roll as far as it and the base's turn of the same frame come to 470 together
+(`roll_over_base`: the 220 over the base's 250, or 303 over 159), the tip rule as it begins, 1.5 to 20 seconds as it is played, steps of 20 ms or more,
 and beginning and ending at nothing. One that is quicker than the servos is slowed as it plays, never
 refused. So each of the lamp's own recordings can be sent to it (`acts/recordings`). The mood socket keeps
 its narrower check (`moves::check`) for what still comes that way. A

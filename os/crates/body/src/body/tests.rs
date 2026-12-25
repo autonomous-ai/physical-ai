@@ -31942,6 +31942,64 @@ fn a_sent_move_past_the_heads_window_is_dropped_whole() {
     }
 }
 
+/// Positions sent to the body may roll the head as far as the base's turn leaves it: the hips to one
+/// side and the head thrown to the other (303 of roll over 159 of base, the 529's farthest) is taken
+/// and played whole, with this lamp's own ranges read or not. Farther is refused.
+#[test]
+fn a_sent_dance_throws_the_head_against_the_hips() {
+    let shake = |name: &str, roll: i16, base: i16| crate::moves::Move {
+        name: name.into(),
+        step_ms: 400,
+        frames: [0, 1, -1, 1, -1, 0]
+            .iter()
+            .map(|way| [0, roll * way, -base * way, 0, 0])
+            .collect(),
+        hand_over_at_ms: None,
+    };
+    let mut sent = crate::moves::Sent::within(250);
+    let clip = sent.keep_positions(shake("shake", 303, 159)).unwrap();
+    for ranges in [None, Some(PAI_75C9_RANGES)] {
+        let (report, _, seen) =
+            gesture_run_app(clip, Duration::from_secs(9), 16, |_| {}, None, ranges);
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.gestures_dropped, 0, "{report:?}");
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| [step.2[1], step.2[2]].map(i32::from))
+        };
+        let from = goals().next().unwrap();
+        for (joint, most) in [(0, 303), (1, 159)] {
+            let far = |way: i32| {
+                goals()
+                    .map(|goal| (goal[joint] - from[joint]) * way)
+                    .max()
+                    .unwrap()
+            };
+            for way in [1, -1] {
+                assert!(
+                    (most - 12..=most + 2).contains(&far(way)),
+                    "joint {joint}, way {way}: {} of {most}",
+                    far(way)
+                );
+            }
+        }
+        let both = goals()
+            .map(|goal| (goal[0] - from[0]).abs() + (goal[1] - from[1]).abs())
+            .max()
+            .unwrap();
+        assert!(both <= 470, "{both}");
+    }
+    assert!(sent.keep_positions(shake("alone", 470, 0)).is_ok());
+    assert!(sent.keep_positions(shake("both", 220, 250)).is_ok());
+    for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
+        let why = sent.keep_positions(shake(name, roll, base)).unwrap_err();
+        assert!(why.contains("joint 1"), "{name}: {why}");
+    }
+    // What still comes by the mood socket keeps its narrower check.
+    assert!(crate::moves::check(&shake("socket", 303, 159)).is_err());
+}
+
 /// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
 /// below (the floor), so past the window's upper edge it ends the body too.
 #[test]

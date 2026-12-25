@@ -121,6 +121,9 @@ pub struct Frame<'a> {
     /// The most the arm's lead may add to the shoulder and the elbow, signed
     /// as written (`lead::most_added`), or zero when the gesture is not a move.
     pub lead_most: [f32; 2],
+    /// Whether the gesture is a move sent to the body: its roll goes by the base's turn
+    /// (`body::roll_over_base`).
+    pub sent: bool,
 }
 
 /// What a blend was last looked at against, so that it is looked at again
@@ -509,6 +512,11 @@ fn check_tick(
         } else {
             frame.high[joint]
         };
+        let side = if joint == 1 && frame.sent {
+            crate::body::roll_over_base(side, f32::from(offsets[2]))
+        } else {
+            side
+        };
         if f32::from(offset.unsigned_abs()) > side {
             return Err(Why::Reach);
         }
@@ -886,6 +894,7 @@ mod tests {
             high,
             map: None,
             lead_most: [0.0; 2],
+            sent: false,
         }
     }
 
@@ -1031,6 +1040,7 @@ mod tests {
             high: REACH,
             map: Some(&map),
             lead_most: [0.0; 2],
+            sent: false,
         };
         let swing: Vec<[i16; 5]> = (0..=40)
             .map(|k| {

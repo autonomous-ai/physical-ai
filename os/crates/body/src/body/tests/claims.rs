@@ -333,6 +333,46 @@ fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
     assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
 }
 
+/// Each of the lamp's recordings, sent as an act will send it: its file's positions over the bus from
+/// `pai-act`, taken frame for frame and said done at its end.
+#[test]
+fn every_recording_goes_through_the_door_as_an_act_sends_it() {
+    let mut act = Fixture::new("pai-act.service");
+    let ask = json!({"claim": {
+        "source": "pai-act", "priority": Priority::Skill,
+        "clock_id": pai_bus::kernel_boot_id().unwrap(),
+        "until_us": pai_bus::monotonic_us() + 25_000_000}});
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/recordings");
+    let mut names: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 28);
+    for file in names {
+        let file: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let name = format!("act-{}", file["name"].as_str().unwrap().replace('_', "-"));
+        let drawn = json!({"step_ms": file["step_ms"], "frames": file["frames"]});
+        let reply = act.draw(&name, &name, &drawn, ask.clone());
+        assert!(reply.accepted, "{name}: {reply:?}");
+        let (clip, _, source) = act.door.borrow().take().unwrap();
+        assert_eq!(json!(clip.frames), file["frames"], "{name}");
+        let at = |step, gesture, finished| crate::body::Glimpse {
+            step,
+            gesture,
+            gesture_source: gesture.and(Some(source)),
+            gesture_finished: finished,
+            ..Default::default()
+        };
+        let mut door = act.door.borrow_mut();
+        door.step(&at(1, Some(clip.name), false), &[]);
+        door.step(&at(2, None, true), &[]);
+        drop(door);
+        let end = act.next();
+        assert_eq!((end.ask, end.outcome), (name, Went::Did));
+    }
+}
+
 #[test]
 fn every_named_move_plays_and_reports_once() {
     let mut f = Fixture::new("pai-act.service");

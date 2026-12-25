@@ -664,12 +664,13 @@ pub fn check_within(file: &Move, yaw_reach: u16) -> Result<(), String> {
 pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     check_name(&file.name)?;
     check_ends(file, 40, LONGEST_US)?;
-    check_far(file, reach)?;
+    check_far(file, reach, false)?;
     check_speed(file)
 }
 
 /// What `body/move` holds positions to, whoever sends them: what the body holds its own clips to,
-/// so a clip of its own sent back to it is taken. A move past `reach`, and past what its own may
+/// so a clip of its own sent back to it is taken. The head rolls farther the less the base turns
+/// ([`crate::body::roll_over_base`]). A move past `reach`, and past what its own may
 /// reach ([`crate::body::GESTURE_REACH`]; the base keeps to the lamp's), is refused with the reach
 /// in its words. One that asks a joint to go quicker than the servo is slowed as it plays, never
 /// refused, and it is that length that may be 20 s.
@@ -682,7 +683,7 @@ pub fn check_positions(file: &Move, reach: &Reach) -> Result<(), String> {
     }
     check_name(&file.name)?;
     check_ends(file, POSITIONS_STEP_MS, POSITIONS_LONGEST_US)?;
-    check_far(file, &reach)?;
+    check_far(file, &reach, true)?;
     let played = Clip::played_us(&file.frames, file.step_ms, PLAYED_FASTEST);
     if played > POSITIONS_LONGEST_US {
         return Err(format!(
@@ -743,13 +744,20 @@ fn check_ends(file: &Move, shortest_step_ms: u16, longest_us: u64) -> Result<(),
     Ok(())
 }
 
-fn check_far(file: &Move, reach: &Reach) -> Result<(), String> {
+/// Each frame inside `reach`; with `roll_over_base`, the head's roll as far as the base's turn of the
+/// same frame leaves it ([`crate::body::roll_over_base`]).
+fn check_far(file: &Move, reach: &Reach, roll_over_base: bool) -> Result<(), String> {
     for (at, frame) in file.frames.iter().enumerate() {
         for (joint, offset) in frame.iter().copied().enumerate() {
             let side = if offset < 0 {
                 reach.low[joint]
             } else {
                 reach.high[joint]
+            };
+            let side = if joint == 1 && roll_over_base {
+                crate::body::roll_over_base(f32::from(side), f32::from(frame[2])) as u16
+            } else {
+                side
             };
             if offset.unsigned_abs() > side {
                 return Err(format!(

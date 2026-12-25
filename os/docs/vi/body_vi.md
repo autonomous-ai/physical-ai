@@ -150,7 +150,8 @@ Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử gi
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
 `pai-skills` được gửi loại này, hoặc `pai-act` khi chuyển nguyên vẹn động tác của skill. Dù ai gửi, Body
 kiểm tra nó như kiểm tra chính các động tác có sẵn của mình (`moves::check_positions`): tầm với của đèn này
-(220 count cho đầu, 360 cho cánh tay, còn đế theo tầm riêng của đèn), quy tắc chống đổ khi bắt đầu, dài từ
+(220 count cho đầu, 360 cho cánh tay, còn đế theo tầm riêng của đèn), riêng độ nghiêng của đầu được đi xa tới khi
+cộng với góc xoay của đế trong cùng khung hình là 470 (`roll_over_base`: 220 trên đế 250, hoặc 303 trên 159), quy tắc chống đổ khi bắt đầu, dài từ
 1,5 đến 20 giây tính theo lúc chơi thật, mỗi bước từ 20 ms trở lên, bắt đầu và kết thúc ở độ lệch bằng 0.
 Động tác nhanh hơn servo thì được chơi chậm lại chứ không bị từ chối. Nhờ vậy mọi bản ghi của chính đèn đều
 gửi lại được cho nó (`acts/recordings`). Socket vẫn giữ kiểm tra chặt hơn (`moves::check`) cho những gì còn
