@@ -39,13 +39,15 @@ impl Speech {
         Self::default()
     }
 
-    /// The next of the microphone's sound.
-    pub fn hear(&mut self, samples: &[i16]) {
+    /// The next of the microphone's sound, and whether it may be somebody's: the lamp's own is nobody speaking.
+    pub fn hear(&mut self, samples: &[i16], somebodys: bool) {
         // The detector takes samples at their 16-bit size, not from -1 to 1.
         self.rest.extend(samples.iter().map(|&s| f32::from(s)));
         let whole = self.rest.len() / FRAME * FRAME;
         for frame in self.rest[..whole].chunks_exact(FRAME) {
-            self.frames.push_back(self.vad.analyze(frame) >= LEAST);
+            // The detector hears all of it, as it goes by what came before.
+            let speech = self.vad.analyze(frame) >= LEAST;
+            self.frames.push_back(speech && somebodys);
             if self.frames.len() > BACK {
                 self.frames.pop_front();
             }
@@ -92,14 +94,45 @@ mod tests {
         speech.frames.extend([true; RUN]);
         let mut click = vec![0i16; 320];
         click[100..110].fill(20_000);
-        speech.hear(&click);
+        speech.hear(&click, true);
         assert!(speech.spoke());
         // In pieces that are no whole frame, as long as it looks back.
         for _ in 0..BACK {
-            speech.hear(&[0; 100]);
-            speech.hear(&[0; 60]);
+            speech.hear(&[0; 100], true);
+            speech.hear(&[0; 60], true);
         }
         assert_eq!((speech.frames.len(), speech.rest.len()), (BACK, 0));
         assert!(!speech.spoke());
+    }
+
+    /// A voice's buzz through a mouth's two lowest tones, for `ms`: the detector takes it for speech.
+    fn voice(ms: usize) -> Vec<i16> {
+        let (mut low, mut high) = ([0f32; 2], [0f32; 2]);
+        let through = |held: &mut [f32; 2], x: f32, hz: f32| {
+            let round = 2.0 * std::f32::consts::PI * hz / 16_000.0;
+            let y = x + 2.0 * 0.97 * round.cos() * held[0] - 0.97 * 0.97 * held[1];
+            *held = [y, held[0]];
+            y
+        };
+        (0..16 * ms)
+            .map(|at| {
+                let buzz = if at % 130 == 0 { 2_000.0 } else { 0.0 };
+                let said = through(&mut low, buzz, 600.0) + through(&mut high, buzz, 1_200.0);
+                said as i16
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_lamps_own_sound_is_nobody_speaking() {
+        let heard = |own: bool| {
+            let mut speech = Speech::new();
+            for block in voice(600).chunks(320) {
+                speech.hear(block, !own);
+            }
+            speech.spoke()
+        };
+        assert!(heard(false));
+        assert!(!heard(true));
     }
 }

@@ -187,6 +187,7 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let mut handed = 0;
     let mut heard_from = 0;
     let (mut blocks, mut kept, mut told) = (0, 0, Vec::new());
+    let mut whose = Vec::new();
     let mut gated = Instant::now();
     let began = Instant::now();
     let mut fed = 0;
@@ -225,9 +226,16 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
             let (header, bytes) = MicrophoneSound::split(&message.payload).unwrap();
             assert_eq!(bytes.len(), 640);
             assert_eq!(header.audio.sequence, blocks, "none is lost");
+            whose.push(header.own);
             blocks += 1;
         }
-        while lamp.over_voice.recv(Duration::ZERO).unwrap().is_some() {
+        while let Some(message) = lamp.over_voice.recv(Duration::ZERO).unwrap() {
+            let (header, _) = MicrophoneSound::split(&message.payload).unwrap();
+            let of = usize::try_from(header.audio.sequence).unwrap();
+            assert_eq!(
+                header.own, whose[of],
+                "as the block of mic2/audio beside it"
+            );
             kept += 1;
         }
         told.extend(lamp.played());

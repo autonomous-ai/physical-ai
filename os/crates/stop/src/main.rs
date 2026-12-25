@@ -4,8 +4,8 @@
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    Acting, Audio, BodyPosture, Diagnostic, Level, SkillEvent, StopHeard, Voice as VoiceIs,
-    VoiceState,
+    Acting, Audio, BodyPosture, Diagnostic, Level, MicrophoneSound, SkillEvent, StopHeard,
+    Voice as VoiceIs, VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
@@ -236,8 +236,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
         if let Some(message) = message
             && failed.is_none()
         {
-            match Audio::split(&message.payload) {
-                Ok((header, samples))
+            match MicrophoneSound::split(&message.payload) {
+                Ok((MicrophoneSound { audio: header, own }, samples))
                     if header.sample_rate == 16_000
                         && header.channels == 1
                         && header.sample_format == Audio::S16LE
@@ -266,7 +266,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
-                    speaks.hear(&block);
+                    // Not known counts as somebody's: the old voice never says it.
+                    speaks.hear(&block, own != Some(true));
                     match hearer.hear(&block) {
                         Ok(given) => {
                             counts.busy += now.elapsed();

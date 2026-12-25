@@ -429,14 +429,14 @@ impl Service {
         if let (Some(controller), Some(volume)) = (self.controller.as_mut(), sound.as_ref())
             && let Err(error) = controller.keep_given_back(volume.lowered())
         {
-            eprintln!("pai-voice: the volume to give back was not kept: {error}");
+            eprintln!("pai-volume: the volume to give back was not kept: {error}");
             self.failed = true;
         }
         let was = self.published;
         self.published = self.publish(&snapshot).is_ok();
         if was != self.published {
             eprintln!(
-                "pai-voice: output cap snapshot {}",
+                "pai-volume: output cap snapshot {}",
                 if self.published {
                     "published"
                 } else {

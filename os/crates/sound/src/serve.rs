@@ -84,9 +84,8 @@ impl Microphone {
         let sound = header.block(&bytes(&first.sound, &block.sound))?;
         self.sound
             .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
-        let kept = header
-            .audio
-            .block(&bytes(&first.over_voice, &block.over_voice))?;
+        // The same moment of the room, so it is the same one's.
+        let kept = header.block(&bytes(&first.over_voice, &block.over_voice))?;
         self.over_voice
             .publish_bytes(block.at_us, Audio::ENCODING, &kept)?;
         Ok(())

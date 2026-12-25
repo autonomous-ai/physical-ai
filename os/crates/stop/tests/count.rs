@@ -98,7 +98,7 @@ fn found(models: &Path, sound: &[i16], bar: f32) -> Vec<usize> {
     let began = Instant::now();
     let mut found = Vec::new();
     for (at, block) in sound.chunks(BLOCK).enumerate() {
-        speaks.hear(block);
+        speaks.hear(block, true);
         for score in hearer.hear(block).unwrap().scores {
             let score = if speaks.spoke() { score.name } else { 0.0 };
             if once.score(score, bar, began + Duration::from_millis(20 * at as u64)) {
