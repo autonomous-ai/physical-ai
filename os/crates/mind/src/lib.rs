@@ -900,6 +900,8 @@ pub struct Mind {
     held: held::Held,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
+    unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<LineKept>>,
@@ -1194,6 +1196,33 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     some.then(|| parts.join("\n"))
 }
 
+/// A line in memory whose speaker's face nobody knew. The eyes give a face one id while they hold
+/// it, and list it with who it is once they know, so whose the line was is then known, not guessed.
+/// A face they lost first is in no list any more, and its lines stay the room's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Unnamed {
+    face: String,
+    /// Memory's id of the line and its time.
+    id: u64,
+    at: u64,
+    /// The last forget when it was written: none is told whose it was across one.
+    forgot_us: u64,
+}
+
+/// Which of `unnamed` the `world` now knows the speaker of, by person.
+fn named(
+    unnamed: &[Unnamed],
+    world: Option<&Value>,
+) -> std::collections::BTreeMap<String, Vec<Unnamed>> {
+    let mut named = std::collections::BTreeMap::<String, Vec<Unnamed>>::new();
+    for line in unnamed {
+        if let Some(person) = person_at(Some(&line.face), world) {
+            named.entry(person).or_default().push(line.clone());
+        }
+    }
+    named
+}
+
 /// A line and what was said to it, as memory keeps it (`memory/remember`'s `append`): with the
 /// room's lines, and with who said it when that is known.
 pub fn journal_line(
@@ -1317,6 +1346,7 @@ impl Mind {
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
+            unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
@@ -2101,12 +2131,40 @@ impl Mind {
             .map_or(0, |since| since.as_millis() as u64);
         let (heard, said) = (heard.to_owned(), said.trim().to_owned());
         let (actors, senses, face) = (self.actors.clone(), self.senses.clone(), line.face.clone());
+        let unnamed = self.unnamed.clone();
         tokio::task::spawn_blocking(move || {
+            // One at a time: a person's earlier lines are theirs before their next is written.
+            let Ok(mut unnamed) = unnamed.lock() else {
+                return;
+            };
+            let (world, forgot_us) = (senses.world(), senses.forgot_us());
+            unnamed.retain(|line| line.forgot_us == forgot_us);
+            for (person, lines) in named(&unnamed, world.as_ref()) {
+                let ids: Vec<(u64, u64)> = lines.iter().map(|line| (line.id, line.at)).collect();
+                let whose = serde_json::json!({"op": "whose", (acts::SPEAKER): person,
+                                               "lines": ids});
+                match actors.journal(&new_id("whose"), &whose) {
+                    Ok(_) => unnamed.retain(|line| !lines.contains(line)),
+                    // Kept: it is told again with the next line.
+                    Err(why) => eprintln!("pai-mind: earlier lines not told whose: {why}"),
+                }
+            }
             // One whose face was given a name only while the lamp answered is known now.
-            let now = || person_at(face.as_deref(), senses.world().as_ref());
-            let body = journal_line(at_unix_ms, &heard, &said, person.or_else(now));
-            if let Err(why) = actors.journal(&new_id("journal"), &body) {
-                eprintln!("pai-mind: a line not journalled: {why}");
+            let person = person.or_else(|| person_at(face.as_deref(), world.as_ref()));
+            let nobody = person.is_none();
+            let body = journal_line(at_unix_ms, &heard, &said, person);
+            match actors.journal(&new_id("journal"), &body) {
+                Ok(kept) => {
+                    if let (true, Some(face), Some(id)) = (nobody, face, kept["id"].as_u64()) {
+                        unnamed.push(Unnamed {
+                            face,
+                            id,
+                            at: at_unix_ms,
+                            forgot_us,
+                        });
+                    }
+                }
+                Err(why) => eprintln!("pai-mind: a line not journalled: {why}"),
             }
         });
     }

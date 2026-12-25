@@ -370,9 +370,10 @@ impl acts::Actors for Stage {
     fn unsay(&self, _call_id: &str, goal: &str) {
         self.unsaid.lock().unwrap().push(goal.to_owned());
     }
-    fn journal(&self, _call_id: &str, body: &Value) -> Result<(), String> {
-        self.journalled.lock().unwrap().push(body.clone());
-        Ok(())
+    fn journal(&self, _call_id: &str, body: &Value) -> Result<Value, String> {
+        let mut journalled = self.journalled.lock().unwrap();
+        journalled.push(body.clone());
+        Ok(json!({"ok": true, "id": journalled.len()}))
     }
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
@@ -402,6 +403,80 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
     };
     let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
     (mind, model, kept)
+}
+
+/// A world the test sets, and when something was last forgotten.
+#[derive(Default)]
+struct Seen(Mutex<Value>, AtomicU64);
+
+impl Senses for Seen {
+    fn world(&self) -> Option<Value> {
+        Some(self.0.lock().unwrap().clone())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn forgot_us(&self) -> u64 {
+        self.1.load(Ordering::SeqCst)
+    }
+}
+
+/// Contract 0.239: once the eyes know a face, the lines it said before are told to memory as that
+/// person's, once, before their next is written. Another face's lines aren't, nor those of a face
+/// the eyes no longer hold, nor any from before a forget.
+#[tokio::test]
+async fn what_somebody_said_before_their_face_was_known_becomes_theirs() {
+    const ANA: &str = "p-00000000000000aa";
+    let model = Scripted::new((0..6).map(|_| Turn::says(&["I see."])).collect());
+    let (stage, senses) = (Stage::none(), Arc::new(Seen::default()));
+    let mind = Mind::new(
+        model,
+        senses.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let sees = |people: Value| *senses.0.lock().unwrap() = json!({"people": people});
+    let says = async |id: &str, face: &str, writes: usize| {
+        let line = Line {
+            face: Some(face.into()),
+            ..line(id, "I keep bees")
+        };
+        hear(&mind, line).await;
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while stage.journalled.lock().unwrap().len() < writes {
+            assert!(std::time::Instant::now() < deadline, "never journalled");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        stage.journalled.lock().unwrap().clone()
+    };
+    sees(json!([{"track": "f1", "ids": ["f1"]}, {"track": "f2", "ids": ["f2"]}]));
+    says("l-1", "f1", 1).await;
+    says("l-2", "f2", 2).await;
+    says("l-3", "gone", 3).await;
+    // Known now, under a new id of the same face.
+    let known = json!([{"track": "f3", "ids": ["f1", "f3"], "person": ANA}]);
+    sees(known.clone());
+    let written = says("l-4", "f3", 5).await;
+    assert!(
+        written[..3]
+            .iter()
+            .all(|line| line.get("speaker").is_none())
+    );
+    let first = json!([[1, written[0]["at_unix_ms"]]]);
+    assert_eq!(
+        written[3],
+        json!({"op": "whose", "speaker": ANA, "lines": first})
+    );
+    assert_eq!(
+        (&written[4]["op"], &written[4]["speaker"]),
+        (&json!("append"), &json!(ANA))
+    );
+    // Told once; and after a forget nothing from before it is told.
+    senses.1.store(clock::now_us(), Ordering::SeqCst);
+    sees(json!([{"track": "f2", "ids": ["f2"], "person": "p-00000000000000bb"}]));
+    let written = says("l-5", "f2", 6).await;
+    assert_eq!(written.len(), 6);
+    assert_eq!(written[5]["op"], "append");
 }
 
 /// Each line with words is journalled in memory with what was said to it, once its answer ends
