@@ -2162,14 +2162,31 @@ SETTINGS_ASKED = (("stop watching my desk", "watching_desk", True, '"state":"don
 SETTING_KEPT_US = 5_000_000
 
 
-def setting_now(messages, name, before_us):
-    """What the keeper of the setting `name` said last before `before_us`, by receipt: its state is on the host's clock."""
+def setting_said(messages, name):
+    """All that the keeper of the setting `name` said of it: when, by receipt, as its state is on the host's clock, and what."""
     topic, of = {"watching_desk": ("consent/state", lambda p: (p.get("seen_activity") or {}).get("allowed")),
                  "usage_reports": ("reports/state", lambda p: p.get("share")),
                  "volume": ("speaker/volume", lambda p: p.get("volume")), "muted": ("speaker/volume", lambda p: p.get("muted")),
                  "language": ("setup/language", lambda p: p.get("language") or "en"), "voice": ("setup/voice", lambda p: p.get("voice"))}[name]
-    said = [m for m in on(messages, topic) if m.recv_us <= before_us]
-    return of(said[-1].payload) if said else None
+    return [(m.recv_us, of(m.payload)) for m in on(messages, topic)]
+
+
+def setting_now(messages, name, before_us):
+    """What the keeper of the setting `name` said last before `before_us`."""
+    return next((value for at, value in reversed(setting_said(messages, name)) if at <= before_us), None)
+
+
+def words_came(messages, line):
+    """When the words of the lamp's `line` began, by receipt: `voice/line` comes once they are over."""
+    came, speaking = line.recv_us, False
+    for m in voice_says(messages):
+        if m.recv_us > line.recv_us:
+            break
+        now = m.payload.get("state") == "speaking"
+        if now and not speaking:
+            came = m.recv_us
+        speaking = now
+    return came
 
 
 def asked_last(request, role, words):
@@ -4733,10 +4750,15 @@ def scene_made_settings(messages, report, args, requests):
         went = [m.payload.get("outcome") for m in ends if m.payload["what"] == "set_setting." + name and line.recv_us < m.recv_us < until]
         if went != end:
             wrong.append(f"its act ended {', '.join(map(str, went)) or 'nowhere'}, not {', '.join(end) or 'nowhere'}")
-        after = [m.payload["text"] for m in said if line.recv_us < m.recv_us < until]
-        answers = [text for text in after if any(t in text.lower() for t in ("only you can do that", "i couldn't change that", "it was so already", "that's done"))]
-        if len(answers) != 1 or tells not in answers[0].lower():
-            wrong.append(f"the lamp said {answers or after or 'nothing'}")
+        after = [m for m in said if line.recv_us < m.recv_us < until]
+        answers = [m for m in after if any(t in m.payload["text"].lower() for t in ("only you can do that", "i couldn't change that", "it was so already", "that's done"))]
+        if len(answers) != 1 or tells not in answers[0].payload["text"].lower():
+            wrong.append(f"the lamp said {[m.payload['text'] for m in answers or after] or 'nothing'}")
+        # Said to be done only once it is: the keeper's first word of the new value is before the answer's first.
+        elif right and now != was and name != "work_goes_to":
+            kept = next(at for at, value in setting_said(messages, state) if at > line.recv_us and value == now)
+            if kept > words_came(messages, answers[0]):
+                wrong.append(f"the lamp said so {(kept - words_came(messages, answers[0])) / 1e6:.1f} s before it was kept")
         one_case(report, f"setting-{number}", [f"{name} {value}: {why}" for why in wrong], f"{name} {value}: {was} to {now}, and it said so")
 
 

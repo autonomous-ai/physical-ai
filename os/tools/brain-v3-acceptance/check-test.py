@@ -2573,7 +2573,7 @@ def made_settings_test():
              ("let Codex in the office do my work", "work_goes_to", "codex on office", "codex on office", "did", "That's done."),
              ("work goes to Codex", "work_goes_to", "codex on office", "codex on office", "did", "It was so already."))
 
-    def run(n=None, state=None, end=None, says=None, twice=False):
+    def run(n=None, state=None, end=None, says=None, twice=False, late=0.4):
         """Each asked for; the one numbered `n` goes otherwise."""
         r, now = Recording().world(4.0), {"watching_desk": True, "usage_reports": True, "volume": 50, "muted": False, "language": "en", "voice": "Piper"}
         def say(at):
@@ -2589,7 +2589,7 @@ def made_settings_test():
             r.add(at, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True})
             if name in now:
                 now[name] = state if other and state is not None else after
-                say(at + 0.4)
+                say(at + (late if other else 0.4))
             ends = end if other and end else ends
             if ends:
                 r.outcome(at + 0.5, f"a{k}", f"d{k}", who="actions", outcome=ends, what="set_setting." + name.replace("muted", "volume"))
@@ -2608,6 +2608,8 @@ def made_settings_test():
     expect("made-settings: said to be done though it was so is bad", run(2, says="That's done."), 1, "CASE bad setting-2")
     expect("made-settings: a mute that didn't come is bad", run(6, state=False), 1, "CASE bad setting-6: volume mute: it went from False to False")
     expect("made-settings: work that goes elsewhere is bad", run(8, state="robot"), 1, "CASE bad setting-8: work_goes_to codex on office: it went from robot to robot")
+    for k, line in ((1, "watching_desk off"), (3, "volume louder"), (5, "language es"), (7, "voice Brian")):
+        expect(f"made-settings: number {k} said to be done before it is kept is bad", run(k, late=4.4), 1, f"CASE bad setting-{k}: {line}: the lamp said so 2.9 s before it was kept")
     expect("made-settings: told twice is bad", run(3, twice=True), 1, "CASE bad setting-3")
     expect("made-settings: nothing said of it is bad", run(3, says="Okay."), 1, "CASE bad setting-3: volume louder: the lamp said ['Okay.']")
     expect("made-settings: an act that failed is bad", run(1, end="failed"), 1, "CASE bad setting-1: watching_desk off: its act ended failed, not did")
