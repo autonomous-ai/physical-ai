@@ -6104,14 +6104,15 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
             "light": {"on": true, "colour": "warm", "level": 3, "whose": "lamp",
                 "since_us": 60_000_000, "drawn": true},
             "hand": {"pushed": true, "since_us": 96_000_000},
-            "doing": [{"who": "body", "what": "move.nod", "since_us": 99_000_000}]}});
+            "doing": [{"who": "body", "what": "move.nod", "since_us": 99_000_000},
+                {"who": "body", "what": "dance_529", "since_us": 98_000_000, "asked_by": "l-1"}]}});
     let words = now::Now::of(&world).words(100_000_000);
     assert_eq!(
         words,
         "Someone has been here with you for 1 min.\nSomeone is speaking, for 2 s.\n\
          Your body: folded, 0% up, for 30 s.\nA hand is pushing your body, for 4 s.\n\
          Your light now: warm at level 3, the light you asked for, since 40 s ago.\n\
-         What you are doing now: move.nod (body, for 1 s).\n"
+         What you are doing now: move.nod (body, for 1 s); dance_529 (body, for 2 s, a person asked for it).\n"
     );
     let told = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(told.ends_with(&format!("\n{}", words.trim_end())), "{told}");
