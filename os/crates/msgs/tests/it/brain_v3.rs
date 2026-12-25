@@ -694,8 +694,22 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             &["line", "until_us", "finished", "at_us"],
         );
         assert_eq!((read.finished, read.check()), (finished, Ok(())));
-        assert!(CallPause { at_us: 8, ..read.clone() }.check().is_err());
-        assert!(CallPause { until_us: 0, ..read }.check().is_err());
+        assert!(
+            CallPause {
+                at_us: 8,
+                ..read.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            CallPause {
+                until_us: 0,
+                ..read
+            }
+            .check()
+            .is_err()
+        );
     }
     declared("call/pause", CallPause::declaration());
 }

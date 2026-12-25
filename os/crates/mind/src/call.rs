@@ -313,7 +313,8 @@ impl Call {
         let mut ask = Vec::new();
         for id in std::mem::take(&mut self.pauses) {
             let line = self.lines.iter_mut().find(|line| line.id == id);
-            let Some((judged, pause)) = line.and_then(|line| Some((line.judged, line.pause.as_mut()?)))
+            let Some((judged, pause)) =
+                line.and_then(|line| Some((line.judged, line.pause.as_mut()?)))
             else {
                 continue;
             };

@@ -1544,7 +1544,9 @@ fn a_line_that_ends_at_its_pause_is_settled_with_nobody_asked_again() {
         assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
         assert!(asked_at_pauses(&mut call, 102 * S).is_empty(), "once");
         call.answered_at_a_pause("l-1", 102 * S, said);
-        let told = call.finished("l-1", 102 * S, Finished::Yes, 103 * S).unwrap();
+        let told = call
+            .finished("l-1", 102 * S, Finished::Yes, 103 * S)
+            .unwrap();
         assert_eq!(told.check(), Ok(()));
         assert_eq!(
             (told.line.as_str(), told.until_us, told.finished),
@@ -1574,15 +1576,28 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert_eq!(no.unwrap().finished, Finished::No);
     assert_eq!(asked_at_pauses(&mut call, 103 * S), [(102 * S, false)]);
     call.turn("l-1", TurnState::Resumed, 104 * S);
-    assert!(call.finished("l-1", 102 * S, Finished::No, 104 * S).is_some());
+    assert!(
+        call.finished("l-1", 102 * S, Finished::No, 104 * S)
+            .is_some()
+    );
     assert!(asked_at_pauses(&mut call, 104 * S).is_empty());
-    at_a_pause(&mut call, "l-1", "Can you set a timer for ten minutes?", 106 * S);
+    at_a_pause(
+        &mut call,
+        "l-1",
+        "Can you set a timer for ten minutes?",
+        106 * S,
+    );
     assert_eq!(asked_at_pauses(&mut call, 106 * S), [(106 * S, true)]);
     // An answer about the pause before says nothing of this one.
     assert_eq!(call.finished("l-1", 102 * S, Finished::Yes, 106 * S), None);
     call.answered_at_a_pause("l-1", 102 * S, Answer::NotForIt);
     call.answered_at_a_pause("l-1", 106 * S, Answer::ForTheLamp);
-    words(&mut call, "l-1", "Can you set a timer for ten minutes?", 107 * S);
+    words(
+        &mut call,
+        "l-1",
+        "Can you set a timer for ten minutes?",
+        107 * S,
+    );
     assert!(settled_of(&mut call, 107 * S).called.open);
 }
 
@@ -1594,7 +1609,12 @@ fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {
     at_a_pause(&mut call, "l-1", "Could you pass me the", 102 * S);
     asked_at_pauses(&mut call, 102 * S);
     call.answered_at_a_pause("l-1", 102 * S, Answer::ForTheLamp);
-    words(&mut call, "l-1", "Could you pass me the salt, Ben?", 104 * S);
+    words(
+        &mut call,
+        "l-1",
+        "Could you pass me the salt, Ben?",
+        104 * S,
+    );
     take(&mut call, 104 * S);
     answer(&mut call, "l-1", Answer::NotForIt);
     assert!(!settled_of(&mut call, 104 * S).called.open);

@@ -381,7 +381,10 @@ async fn at_a_pause_with_no_model_the_voice_is_told_that_nobody_knows() {
     let mut lamp = Lamp::new("pause-none", None);
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let (until_us, said) = paused(&mut lamp, &mut pauses).await;
-    assert_eq!((said.until_us, said.finished), (until_us, Finished::NotKnown));
+    assert_eq!(
+        (said.until_us, said.finished),
+        (until_us, Finished::NotKnown)
+    );
     lamp.says("l-1", "What time is it?");
     assert!(!lamp.settled("l-1").await.called.open);
 }

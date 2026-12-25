@@ -514,7 +514,10 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             }
             if !asks(&|asking| asking.ask_if_finished(bus, line, until_us, now_us, &told)) {
-                eprintln!("pai-call: line {}: nobody could be asked at a pause", line.line);
+                eprintln!(
+                    "pai-call: line {}: nobody could be asked at a pause",
+                    line.line
+                );
                 let _ = told.send(Told::Finished {
                     line: line.line.clone(),
                     until_us,

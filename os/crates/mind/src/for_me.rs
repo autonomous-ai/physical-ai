@@ -244,7 +244,11 @@ pub fn told(heard: &Heard) -> String {
 /// The same at a pause, with how long they have been quiet.
 pub fn told_at_a_pause(heard: &Heard, quiet_us: u64) -> String {
     let tenths = quiet_us / 100_000;
-    let quiet = format!("They have been quiet for {}.{} s.\n", tenths / 10, tenths % 10);
+    let quiet = format!(
+        "They have been quiet for {}.{} s.\n",
+        tenths / 10,
+        tenths % 10
+    );
     told_with(heard, &quiet)
 }
 
