@@ -1457,6 +1457,8 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));
+    // What it is made of comes next, told once, so that it needn't guess when somebody asks.
+    assert!(PERSONA.starts_with(&format!("{CHARACTER}\n{BODY}\nYou answer ")));
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(!speaking.contains("You are "), "no second character");
     for form in ["record", "step", "actions", "label"] {

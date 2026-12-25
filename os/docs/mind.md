@@ -158,10 +158,12 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    than a task's plain no, so "No, not that." counts).
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
-   ask. The persona is who the lamp is, then how it speaks (`PERSONA`). Who it is comes from the
+   ask. The persona is who the lamp is, what it is made of, then how it speaks (`PERSONA`). Who it is comes from the
    robot's `deploy/robots/lamp/thought/character.md`, the file the stream's opening begins with
    ([thought.md](thought.md)), so a line, a moment and a `talk` are all in the one character. The
-   file is built in: without it the build fails. How it speaks is a character, not rules (the PM's 11:54 and 12:21
+   file is built in: without it the build fails. What it is made of is the robot's `body.md` beside
+   it, built in the same way, so that the lamp knows its speaker, its eye and its motors when
+   somebody asks and doesn't guess; the stream doesn't read that file yet. How it speaks is a character, not rules (the PM's 11:54 and 12:21
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
