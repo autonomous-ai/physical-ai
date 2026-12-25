@@ -255,7 +255,7 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
         name: ACT_PROGRAM,
         program,
         args: words(&["--bus-root", &bus_root.display().to_string()]),
-        env: &[],
+        env: &[("PAI_PRIVATE_ROOM", "on")],
     })
 }
 

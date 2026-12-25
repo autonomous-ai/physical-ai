@@ -202,6 +202,7 @@ pub enum Ask {
         cause: Option<String>,
         label: String,
         seconds: u64,
+        by: AskedBy,
         priority: Priority,
     },
     /// A setting, or another act of `pai-actions`' own, by its name.
@@ -210,6 +211,7 @@ pub enum Ask {
         cause: Option<String>,
         name: String,
         args: Map<String, Value>,
+        by: AskedBy,
         priority: Priority,
     },
     /// Ends the move `of`, which its asker took back.
@@ -230,6 +232,16 @@ pub enum Ask {
         person: Option<String>,
         priority: Priority,
     },
+}
+
+/// Who a reminder call is for (contract 0.189).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AskedBy {
+    /// The person's line it came from; none for the lamp's own idea.
+    pub line: Option<String>,
+    /// Memory's id of who said that line, as `world/state` tells it when the call is sent. None
+    /// when nobody can tell.
+    pub person: Option<String>,
 }
 
 /// The work a stop is for.
@@ -1317,6 +1329,10 @@ impl Turns {
                 cause,
                 label: what.to_owned(),
                 seconds: action.args.get("seconds").and_then(Value::as_u64)?,
+                by: AskedBy {
+                    line: heard_line(request),
+                    person: None,
+                },
                 priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
@@ -1324,6 +1340,10 @@ impl Turns {
                 cause,
                 name: what.to_owned(),
                 args: action.args.clone().into_iter().collect(),
+                by: AskedBy {
+                    line: heard_line(request),
+                    person: None,
+                },
                 priority,
             }),
             ActionKind::Talk
