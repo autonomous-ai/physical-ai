@@ -1603,6 +1603,17 @@ fn serve(
             Err(error) => eprintln!("pai-skills: daily chances disabled: {error}"),
         }
     }
+    // A skill's page as its run starts (`pai_skills::opened`).
+    let folders = pai_skills::opened::Folders {
+        root: dir.to_path_buf(),
+        dev: options.dev_dir.clone(),
+    };
+    let wake = waker.clone();
+    let opens = pai_skills::opened::Opens::serve(&asks, folders, move || {
+        let _ = rustix::io::write(&*wake, &[1]);
+    })
+    .inspect_err(|error| eprintln!("pai-skills: skills/open not served: {error}"))
+    .ok();
     // Brain v3's impulses: always on, as the choice (pai-choice) is.
     match ImpulseSide::open(&bus, &asks, &waker) {
         Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
@@ -2087,6 +2098,9 @@ fn serve(
             handle(run, &mut runs, &mut out, &runner);
         }
         impulse_turn(&mut engine, &mut runs, &mut out, &runner);
+        if let Some(opens) = &opens {
+            opens.answer(&engine, clock::now_us());
+        }
         // One wait for any topic's message, a call, a skip or a run's end
         // (the wake), not each topic in its turn: a tool call waited out the
         // turn of whichever topic the loop was on (#1806).
@@ -3077,8 +3091,9 @@ impl SkillsTold {
 
 /// The stream's list (contract 0.36, `all`): every skill its owner hasn't
 /// turned off, what it does (its `SKILL.md` description, else its brief) in
-/// one line, its steps by name when it has several, for `args.on`, and what
-/// else it takes in `args` (contract 0.118).
+/// one line, its steps by name when it has several, for `args.on`, what else
+/// it takes in `args` (contract 0.118), and whether an agent does it by its
+/// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
     for skill in engine.skills().iter().filter(|skill| skill.enabled) {
@@ -3100,6 +3115,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
+            page: skill.page,
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.

@@ -287,7 +287,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "start_task",
-        line: |_| "Hand over a skill, or longer work.",
+        line: |_| "Hand over a skill, or longer work: research, writing, code.",
         parts: &["pai-tasks"],
         answers: ToolAnswers::Begins,
         callers: MINDS,
@@ -296,6 +296,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                 "skill": {"type": "string", "description": "A skill's name, from the list."},
                 "task": {"type": "string", "description": "Longer work, when no skill is meant for it. It is offered to the person first."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
+                "on": {"type": "string", "description": "Only when they said where: robot, or a computer as status names it."},
             });
             // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {

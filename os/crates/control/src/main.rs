@@ -109,12 +109,27 @@ fn run(arguments: &[String]) -> Result<(), String> {
             let client = arguments.get(1).ok_or("revoke CLIENT")?;
             ask(&admin, &serde_json::json!({"revoke": client}))
         }
+        // The unit's reload: the owner's Connect SDK setting is read again,
+        // and this ends well only once the network's door is as it says.
+        Some("reread") => {
+            let answer = answer(&admin, &serde_json::json!({"reread": true}))?;
+            print!("{answer}");
+            serde_json::from_str::<serde_json::Value>(&answer)
+                .is_ok_and(|answer| answer["listening"].is_boolean())
+                .then_some(())
+                .ok_or_else(|| "the setting was not read again".to_owned())
+        }
         Some("clients") => ask(&admin, &serde_json::json!({"clients": true})),
-        _ => Err("serve, code, grants, revoke or clients (see docs/control.md)".to_owned()),
+        _ => Err("serve, reread, code, grants, revoke or clients (see docs/control.md)".to_owned()),
     }
 }
 
 fn ask(admin: &PathBuf, asked: &serde_json::Value) -> Result<(), String> {
+    print!("{}", answer(admin, asked)?);
+    Ok(())
+}
+
+fn answer(admin: &PathBuf, asked: &serde_json::Value) -> Result<String, String> {
     use std::io::{BufRead as _, Write as _};
     let mut stream = std::os::unix::net::UnixStream::connect(admin)
         .map_err(|e| format!("{}: {e}", admin.display()))?;
@@ -123,8 +138,7 @@ fn ask(admin: &PathBuf, asked: &serde_json::Value) -> Result<(), String> {
     std::io::BufReader::new(stream)
         .read_line(&mut line)
         .map_err(|e| e.to_string())?;
-    print!("{line}");
-    Ok(())
+    Ok(line)
 }
 
 /// The journal's start line: the certificate pin only by its first 8 characters (what the lamp says aloud),
@@ -139,17 +153,20 @@ fn started_line(door: &str, paired: usize, identity: &cert::Identity) -> String 
 fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The product uses only the owner's validated Connect SDK setting.
     // A simulator with its own state directory reads the same file format.
-    let door_on = match (
+    let kit_flag = match (
         option(arguments, "--state-dir"),
         option(arguments, "--kit-flag"),
     ) {
-        (Some(state), Some(flag)) if state != STATE_DIR => pai_msgs::kit::read(
-            std::path::Path::new(&flag),
-            rustix::process::geteuid().as_raw(),
-        )
-        .unwrap_or(false),
-        _ => pai_msgs::kit::on(),
+        (Some(state), Some(flag)) if state != STATE_DIR => Some(PathBuf::from(flag)),
+        _ => None,
     };
+    let owner_has_it_on = move || match &kit_flag {
+        Some(flag) => {
+            pai_msgs::kit::read(flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
+        }
+        None => pai_msgs::kit::on(),
+    };
+    let door_on = owner_has_it_on();
     // `--kit-flag` with a state directory of its own is a simulator's run,
     // as above: no service runs its voice.
     let simulator = option(arguments, "--kit-flag").is_some()
@@ -497,6 +514,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // `tool.call`, asked of the robot's own programs, only with a bus.
+    let tools = bus.as_ref().map(pai_control::tools::Tools::new);
     // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
     let volume = bus.as_ref().map(pai_control::parts::actions_calls);
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
@@ -528,6 +547,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 pai_msgs::NpuApp::NAME
             );
             lamp = lamp.posing(npu);
+        }
+        if let Some(tools) = tools {
+            lamp = lamp.with_tools(tools);
         }
         let on_demand = arguments.iter().any(|a| a == "--camera-opens-on-demand");
         let lamp = match camera {
@@ -566,7 +588,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(_) => return Err("--remote is on or off".to_owned()),
     };
     shared.set_remote(remote);
-    shared.set_listening(door_on);
     shared.set_features(features);
     eprintln!(
         "pai-control: {}",
@@ -603,15 +624,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async move {
-        let listener = if door_on {
-            Some(
-                tokio::net::TcpListener::bind(&listen)
-                    .await
-                    .map_err(|e| format!("{listen}: {e}"))?,
-            )
-        } else {
-            None
-        };
+        server::keep_ticking(shared.clone());
+        let network = server::Network::new(listen, tls, owner_has_it_on);
+        shared.open_network(network).await?;
         let _ = std::fs::remove_file(&admin);
         // The owner's side: its folder 0700 before the socket is bound, so
         // nobody else can reach it even before its own 0600 (the
@@ -719,16 +734,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 looked,
             ));
         }
-        match listener {
-            Some(listener) => tokio::select! {
-                () = server::serve(listener, tls, shared) => {}
-                _ = tokio::signal::ctrl_c() => {}
-            },
-            None => {
-                server::keep_ticking(shared);
-                let _ = tokio::signal::ctrl_c().await;
-            }
-        }
+        let _ = tokio::signal::ctrl_c().await;
         Ok::<(), String>(())
     })
 }

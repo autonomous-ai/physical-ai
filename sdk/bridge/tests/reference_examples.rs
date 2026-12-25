@@ -135,12 +135,14 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ReportsState>(&mut failed, "topics.md reports/state", r#"{"share": true, "queued": 1, "by": "voice", "held": true, "at_s": 1}"#);
     check::<pai_msgs::ScheduleDue>(&mut failed, "topics.md schedule/due", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "store_id": "example", "revision": 1, "enabled": true, "ready": true, "pending": 1, "waiting_for_clock": 1, "oldest": {"id": 1, "delivery": 1, "due_unix_ms": 1, "late_by_ms": 1, "late": true}}"#);
     check::<pai_msgs::SkillAsk>(&mut failed, "topics.md skills/ask", r#"{"ask": 1, "skill": "example", "act": "example", "person": "example", "away_min": 1, "there_s": 1}"#);
-    check::<pai_msgs::SkillsBriefReply>(&mut failed, "topics.md skills/brief/reply", r#"{"brief": "example", "skills": [{"skill": "example", "does": "example", "on": ["example"], "takes": [{"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]}]}]}"#);
+    check::<pai_msgs::SkillsBriefReply>(&mut failed, "topics.md skills/brief/reply", r#"{"brief": "example", "skills": [{"skill": "example", "does": "example", "page": true, "on": ["example"], "takes": [{"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]}]}]}"#);
     check::<pai_msgs::SkillsBriefRequest>(&mut failed, "topics.md skills/brief/request", r#"{"skill": "example", "all": true}"#);
     check::<pai_msgs::SkillsChanged>(&mut failed, "topics.md skills/changed", r#"{"run": "example", "n": 1, "at_us": 1}"#);
     check::<pai_msgs::SkillEvent>(&mut failed, "topics.md skills/events", r#"{"skill": "example", "stage": "triggered", "why": "example", "allowed": true}"#);
     check::<pai_msgs::SkillFolder>(&mut failed, "topics.md skills/folder", r#"{"folder": "example", "fingerprint": "example"}"#);
     check::<pai_msgs::Impulses>(&mut failed, "topics.md skills/impulses", r#"{"impulses": [{"id": "example", "skill": "example", "kind": "owed", "words": true, "plain": true, "person": 1, "since_us": 1, "until_us": 1, "facts": {"example": "Flag"}}]}"#);
+    check::<pai_msgs::SkillsOpenReply>(&mut failed, "topics.md skills/open/reply", r#"{"page": "example", "folder": "example"}"#);
+    check::<pai_msgs::SkillsOpenRequest>(&mut failed, "topics.md skills/open/request", r#"{"skill": "example"}"#);
     check::<pai_msgs::SkillPush>(&mut failed, "topics.md skills/push_kept", r#"{"folder": "example", "sha256": "example"}"#);
     check::<pai_msgs::SkillsRunReply>(&mut failed, "topics.md skills/run/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::SkillsRunRequest>(&mut failed, "topics.md skills/run/request", r#"{"id": "example", "cause": "example", "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "renews": "example", "skill": "example", "impulse": "example", "args": {"example": "Flag"}, "said_us": 1}"#);

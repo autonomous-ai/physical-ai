@@ -533,7 +533,8 @@ không hợp lệ đều đóng quyền truy cập. Bridge dùng lệnh chỉ đ
 `pai-setup kit check` làm ExecCondition.
 
 Thao tác giữ khóa updater, dừng Bridge trước, đổi thiết lập, tải lại systemd,
-khôi phục Eyes/Tasks đang chạy, khởi động lại Control rồi bật Bridge cuối cùng.
+bảo Control đọc lại mà không khởi động lại, rồi bật Bridge cuối cùng (chỉ khởi động
+lại Control và Eyes/Tasks đang chạy khi cách đó lỗi hoặc còn sót gì từ trước).
 Tắt đóng Bridge và cửa local agent trước khi trả lời. Vẫn giữ phục hồi qua
 developer.pending; reset xóa thiết lập và marker. Cài đặt giữ lựa chọn ứng
 dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới hạn chuyển
