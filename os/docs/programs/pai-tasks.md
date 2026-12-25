@@ -24,7 +24,8 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | Topic | Kind | Written by |
 |---|---|---|
 | `call/verdict` | kept | `pai-mind` |
-| `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
+| `gate/hold` | kept | `pai-gate` |
+| `tasks/request` | event | `pai-mind`, `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -42,7 +43,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |
-| `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-world` |
+| `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-world` |
 | `tasks/status` | – | `pai-control`, `pai-peek`, `pai-skills`, `pai-voice`, `pai-world` |
 | `tasks/step` | – | `pai-control`, `pai-peek` |
 

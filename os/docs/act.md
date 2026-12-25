@@ -109,7 +109,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   stop, also when the act is asked after it and however long ago the work was. Nothing here says which
   work is "acting now": the time of the line decides, as for every other act.
 - **The stop ends the work too**, in its agent: the work whose move, light or act of the library it cut,
-  and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
+  and any skill on the robot (`skill` on `tasks/progress`), also between two moves, before its first, or before it has
   a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
   Other work, with nothing on the robot just then, goes on.
 - **Which work there is** `pai-act` reads on `tasks/progress`, whoever started it: the talk, a computer or
@@ -406,9 +406,9 @@ turn: `pai-tasks` keeps its own queue.
   and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
   work has to be offered again. One that may
   have started is spent, so no work starts twice.
-- **A skill on the robot** is a `task` with `args.skill`, its name, and the person's words
-  (`tasks/run` at once, no offer and no yes; [0.201](contract/0.201.md)). The work's number comes
-  with the first word on how it goes, and lets the skill's own acts through.
+- **A skill on the robot** is no act: either mind asks `pai-tasks` for it on `tasks/request`
+  ([0.217](contract/0.217.md)), and a `task` with `args.skill` is refused here. Its work is on
+  `tasks/progress`, which lets the skill's own acts through.
 - **A stop**, when a person asks, is a `task` with `args.stop`: the work's number, or `true` for the
   only one going. `tasks/tasks_now` says what is going, `tasks/get_task` what each is, then
   `tasks/stop`. Given, `result: {stop, asked_by, work}`. With several going and none named, or a number that

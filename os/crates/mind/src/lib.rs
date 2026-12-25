@@ -2200,6 +2200,7 @@ impl Mind {
         let ask = TaskAsk {
             id: format!("{id}-a1"),
             cause: Some(cause.to_owned()),
+            line_us: None,
             // The lamp's own idea: nobody asked for it.
             person: None,
             on: None,
@@ -2256,6 +2257,7 @@ impl Mind {
         let mut ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
+            line_us: line.was.as_ref().and_then(|was| was.ended_us),
             person: person.clone(),
             on: None,
             claim: pai_msgs::Claim {

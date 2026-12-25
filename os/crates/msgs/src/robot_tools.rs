@@ -591,7 +591,7 @@ mod tests {
             may("start_task", json!({"offer": "o-1"}), ToolCaller::Thinking),
             Err("there is no offer".into())
         );
-        // A skill needs no yes, so both minds have it (contract 0.201); an agent starts no work.
+        // A skill needs no yes, so both minds have it (contract 0.217); an agent starts no work.
         let skill = json!({"skill": "act-it-out", "words": "Be a cat waking up."});
         assert_eq!(may("start_task", skill.clone(), ToolCaller::Talk), Ok(()));
         assert_eq!(

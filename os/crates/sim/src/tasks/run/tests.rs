@@ -58,6 +58,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         .unwrap();
     let mut doors = Doors::bind(
         &bus,
+        &bus,
         |name, type_name, callers| {
             service::Server::bind_private_for_test(
                 &bus,
@@ -80,10 +81,10 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         },
     );
     assert_eq!((doors.reads.len(), doors.runs.is_some()), (8, true));
-    let store = Mutex::new(Store {
+    let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
-    });
+    }));
     let publisher = |topic, declaration| {
         Arc::new(Mutex::new(
             bus.publisher_declared(topic, &declaration, "tasks")
@@ -92,6 +93,21 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     };
     let steps = publisher(TaskStep::TOPIC, TaskStep::declaration());
     let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
+    // As the gate says it: a kept topic gone stale holds even what a person asked for.
+    use pai_msgs::{GateHold, GateSenses};
+    let open = |topic, declared| bus.publisher_declared(topic, &declared, "gate").unwrap();
+    let mut senses = open(GateSenses::TOPIC, GateSenses::declaration());
+    let mut hold = open(GateHold::TOPIC, GateHold::declaration());
+    let mut gate = || {
+        let now = pai_bus::monotonic_us();
+        let (open, held) = (
+            serde_json::json!({"open": true}),
+            serde_json::json!({"scopes": []}),
+        );
+        senses.publish_json(now, &open).unwrap();
+        hold.publish_json(now, &held).unwrap();
+    };
+    let (skill_bus, skill_store) = (bus.clone(), Arc::clone(&store));
     let asking = bus.clone();
     let asker = std::thread::spawn(move || {
         let mut work = Work::new(asking);
@@ -123,8 +139,20 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         assert_eq!(stopped["stop"], "stopped");
         assert!(stopped["work"].is_null());
         // A skill asked for by name starts with no offer before it, and a stop ends it. It is the third work here.
-        work.skill(&ask("d-7-a1", "l-7"), "act-it-out", "be a cat waking up")
-            .map_err(|not| not.why)?;
+        let topic = pai_msgs::TasksRequest::TOPIC;
+        let declared = pai_msgs::TasksRequest::declaration();
+        let mut skills = skill_bus
+            .publisher_declared(topic, &declared, "mind")
+            .unwrap();
+        let skill = serde_json::json!({"id": "d-7-a1", "at_us": 9, "from": "talk", "skill": "act-it-out",
+            "words": "be a cat waking up", "cause": "l-7", "person": "p-00000000000000aa"});
+        skills
+            .publish_json(pai_bus::monotonic_us(), &skill)
+            .unwrap();
+        let begun = Instant::now() + Duration::from_secs(3);
+        while skill_store.lock().unwrap().started.len() < 3 && Instant::now() < begun {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         let stopped = work
             .stop(&ask("d-8-a1", "l-8"), Which::Task(3))
             .map_err(|not| not.why)?;
@@ -132,6 +160,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         Ok::<_, String>((ran, again))
     });
     while !asker.is_finished() {
+        gate();
         doors.tick(&store, &steps, &status);
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -200,6 +229,7 @@ fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() 
         .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
         .unwrap();
     let mut doors = Doors::bind(
+        &bus,
         &bus,
         |name, type_name, callers| {
             service::Server::bind_private_for_test(

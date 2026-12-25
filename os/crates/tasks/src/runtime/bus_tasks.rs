@@ -11,7 +11,8 @@ use pai_bus::{
     action::{self, Outcome},
     service::{self, Writer},
 };
-use pai_msgs::{Actor, RobotOutcome, Went};
+use pai_ipc::start_asks::{Starts, Weighed};
+use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
 use std::collections::VecDeque;
 
 #[path = "bus_yes.rs"]
@@ -32,7 +33,6 @@ const ACT_OPS: &[&str] = &[
     "status",
     "prepare",
     "confirm",
-    "skill",
     "tasks_now",
     "get_task",
     "stop",
@@ -130,7 +130,8 @@ impl Waiting {
     }
 }
 struct Confirmation {
-    goal: action::Goal,
+    /// None for a skill, which is asked for on `tasks/request`.
+    goal: Option<action::Goal>,
     /// The offer it starts; a skill has none, and its number comes with the answer.
     id: Option<u64>,
     wait: Waiting,
@@ -174,6 +175,8 @@ pub(super) struct Bridge {
     asks: BTreeMap<String, RunAsk>,
     /// The action layer's offers and the lines called for the lamp, for its confirms' yes.
     yeses: yes::Yeses,
+    /// The skills either mind asks for (`tasks/request`), when that could be read.
+    starts: Option<Starts>,
 }
 
 /// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
@@ -307,6 +310,15 @@ fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
     })
 }
 
+/// `tasks/request` and what a start is weighed by, each from its own writers.
+fn starts(bus: &Bus) -> Option<Starts> {
+    Starts::open(&[bus], bus, |bus, topic, kind, writers| {
+        yes::subscribe(bus, topic, "tasks_starts", kind, writers)
+    })
+    .inspect_err(|error| eprintln!("pai-tasks: {}: {error}", TasksRequest::TOPIC))
+    .ok()
+}
+
 impl Bridge {
     pub(super) fn bind(
         bus: &Bus,
@@ -352,6 +364,7 @@ impl Bridge {
             outcomes,
             asks: BTreeMap::new(),
             yeses: yes::Yeses::bind(bus),
+            starts: starts(bus),
         })
     }
 
@@ -422,12 +435,7 @@ impl Bridge {
         }
     }
 
-    fn goal(
-        &mut self,
-        owner: &SyncSender<Work>,
-        current: &Mutex<Report>,
-        goal: action::Goal,
-    ) -> io::Result<()> {
+    fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
         let mut ask = RunAsk {
             id: goal.call_id.clone(),
             cause: None,
@@ -476,36 +484,22 @@ impl Bridge {
             if !self.watch {
                 return Err("watch_disabled");
             }
-            let request = if goal.body.get("skill").is_some() {
-                // The ask itself is the guard: its id is the request's, so the same ask twice
-                // is one run, and nothing the asker read before it matters.
-                let guard = guard_now(current, goal.call_id.clone()).map_err(|_| "unavailable")?;
-                let mut body = goal.body.clone();
-                body["guard"] = json!(guard);
-                parse("skill", &body)?
-            } else {
-                parse("confirm", &goal.body)?
-            };
+            let request = parse("confirm", &goal.body)?;
             let route = route(&request, goal.caller.unit.as_deref())?;
             let (id, cause) = match &request {
-                Request::Confirm { id, cause, .. } => (Some(*id), cause.clone()),
-                Request::Skill { cause, .. } => (None, cause.clone()),
+                Request::Confirm { id, cause, .. } => (*id, cause.clone()),
                 _ => return Err("bad_request"),
             };
             // The action layer's confirm starts work only on a person's yes, checked here.
-            if let Some(id) = id
-                && goal.caller.unit.as_deref() == Some(ACT)
-            {
+            if goal.caller.unit.as_deref() == Some(ACT) {
                 self.yeses.confirm(id, cause.as_deref(), Instant::now())?;
             }
             if self.confirmations.len() >= REQUEST_QUEUE
-                || id.is_some_and(|id| {
-                    self.confirmations.iter().any(|c| c.id == Some(id))
-                        || self
-                            .active
-                            .values()
-                            .any(|a| matches!(a,Active::Task{id:other,..} if *other==id))
-                })
+                || self.confirmations.iter().any(|c| c.id == Some(id))
+                || self
+                    .active
+                    .values()
+                    .any(|a| matches!(a,Active::Task{id:other,..} if *other==id))
             {
                 return Err("busy");
             }
@@ -519,8 +513,8 @@ impl Bridge {
             Ok((id, cause, wait)) => {
                 ask.cause = cause;
                 self.confirmations.push(Confirmation {
-                    goal,
-                    id,
+                    goal: Some(goal),
+                    id: Some(id),
                     wait,
                     ask,
                 });
@@ -531,6 +525,46 @@ impl Bridge {
             }
         }
         Ok(())
+    }
+
+    /// A skill asked for on `tasks/request`, now that it is known whose start it is. The ask itself
+    /// is the guard: its id is the request's, so the same ask twice is one run, and nothing the
+    /// asker read before it matters.
+    fn start(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>, asked: Weighed) {
+        let (asked, may) = asked;
+        let ask = RunAsk {
+            id: asked.id.clone(),
+            cause: asked.cause.clone(),
+            began_us: pai_bus::monotonic_us(),
+        };
+        let sent = may.and_then(|()| {
+            if !self.watch {
+                return Err("watch_disabled");
+            }
+            if self.confirmations.len() >= REQUEST_QUEUE {
+                return Err("busy");
+            }
+            let request = Request::Skill {
+                guard: guard_now(current, asked.id).map_err(|_| "unavailable")?,
+                skill: asked.skill,
+                words: asked.words,
+                cause: asked.cause,
+                claim: None,
+                line_us: asked.line_us,
+                person: asked.person,
+            };
+            let until = Instant::now() + request_bound(&request);
+            Waiting::submit(owner, request, Route::Voice, until)
+        });
+        match sent {
+            Ok(wait) => self.confirmations.push(Confirmation {
+                goal: None,
+                id: None,
+                wait,
+                ask,
+            }),
+            Err(why) => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+        }
     }
 
     fn cancel(
@@ -561,8 +595,12 @@ impl Bridge {
     pub(super) fn tick(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>) {
         self.yeses.read();
         self.services(owner);
+        let asked = (self.starts.as_mut()).map(|starts| starts.look(pai_bus::monotonic_us()));
+        for asked in asked.into_iter().flatten() {
+            self.start(owner, current, asked);
+        }
         if let Ok(Some(goal)) = self.run.recv_goal(Duration::ZERO) {
-            let _ = self.goal(owner, current, goal);
+            let _ = self.goal(owner, goal);
         }
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
@@ -579,7 +617,11 @@ impl Bridge {
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
-                    Ok(v) if v["ok"] == true => match self.run.accept(goal) {
+                    // No goal is told how a skill goes: its key is no goal's.
+                    Ok(v) if v["ok"] == true => match goal.map_or_else(
+                        || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
+                        |goal| self.run.accept(goal),
+                    ) {
                         Ok(key) => {
                             self.asks.insert(key.clone(), ask.clone());
                             self.active.insert(
@@ -600,7 +642,7 @@ impl Bridge {
                         }
                     },
                     Err(code) => {
-                        let _ = self.run.refuse(goal, &code);
+                        let _ = goal.map(|goal| self.run.refuse(goal, &code));
                         // As `actions/done` tells it (runtime.rs): a storage error can follow
                         // a commit, so neither proves the work did not start.
                         if may_have_begun(&code) {
@@ -612,7 +654,7 @@ impl Bridge {
                         }
                     }
                     _ => {
-                        let _ = self.run.refuse(goal, "not_confirmed");
+                        let _ = goal.map(|goal| self.run.refuse(goal, "not_confirmed"));
                         Some("not_confirmed".to_owned())
                     }
                 };

@@ -1847,6 +1847,32 @@ fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
     }
 }
 
+/// A skill a step starts is asked of `pai-tasks` and is no act: with the line a person asked for it
+/// in, or none when it is the lamp's own idea. Work to offer stays an act.
+#[test]
+fn a_skill_a_step_starts_is_asked_of_pai_tasks() {
+    use crate::stream::{act_requests, skill_requests};
+    let task = |what: &str, answers: Option<&str>, args: serde_json::Value| json!({"kind": "task", "what": what, "answers": answers, "args": args});
+    let step: pai_msgs::ThoughtStep = serde_json::from_value(json!({
+        "id": "r1-7", "at_us": 5, "cause": "clock",
+        "answers": serde_json::to_value(record::parse("actions: none").unwrap().answers).unwrap(),
+        "actions": [{"kind": "body", "what": "nod"},
+            task("be a cat waking up", None, json!({"skill": "act-it-out"})),
+            task("find the keys", Some("l-4"), json!({"skill": "look-for-things"})),
+            task("write a poem", Some("l-4"), json!({}))],
+    }))
+    .unwrap();
+    let ids = act_requests(&step, 9).into_iter().map(|act| act.id);
+    assert_eq!(ids.collect::<Vec<_>>(), ["r1-7-0", "r1-7-3"]);
+    let asked = skill_requests(&step, 9);
+    asked.iter().for_each(|ask| ask.check().unwrap());
+    let own = json!({"id": "r1-7-1", "at_us": 9, "from": "thought", "skill": "act-it-out",
+        "words": "be a cat waking up"});
+    let theirs = json!({"id": "r1-7-2", "at_us": 9, "from": "thought", "skill": "look-for-things",
+        "words": "find the keys", "cause": "l-4"});
+    assert_eq!(serde_json::to_value(asked).unwrap(), json!([own, theirs]));
+}
+
 /// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
 /// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
 /// who asks. An intention stays in the stream; a rest asks nothing.
@@ -4117,7 +4143,7 @@ fn a_task_is_asked_with_the_steps_talk_or_as_one() {
 }
 
 /// A skill the thinking starts by its name asks nobody first: it is an act of its own beside a talk,
-/// and goes to `pai-act` as the talk's own start does (contract 0.201), with the words it is for.
+/// and goes to `pai-tasks` as the talk's own start does (contract 0.217), with the words it is for.
 #[test]
 fn a_skill_started_as_work_is_an_act_of_its_own() {
     let text = "actions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}\n\
@@ -4135,8 +4161,8 @@ fn a_skill_started_as_work_is_an_act_of_its_own() {
     assert_eq!(packed.actions[0].kind, Kind::Task);
 }
 
-/// What the thinking starts is its own idea, also beside a line said to the lamp: it names nobody, and
-/// `pai-act` takes it. The offer of longer work beside it, and what they asked for, is the talker's.
+/// What the thinking starts is its own idea, also beside a line said to the lamp: it names nobody and
+/// no line. The offer of longer work beside it, and what they asked for, is the talker's.
 #[tokio::test]
 async fn a_skill_the_thinking_starts_is_the_lamps_own() {
     let turn = Turn::says(&[
@@ -4148,23 +4174,20 @@ async fn a_skill_the_thinking_starts_is_the_lamps_own() {
     let outs = until_said(&mut stream, 1_000_001, &awake()).await;
     let (step, left) = step_of(&outs);
     assert_eq!(left, 2);
-    let acts = crate::stream::act_requests(step, 9);
-    let [start] = acts.as_slice() else {
-        panic!("one act: {acts:?}");
+    assert_eq!(crate::stream::act_requests(step, 9), []);
+    let asked = crate::stream::skill_requests(step, 9);
+    let [start] = asked.as_slice() else {
+        panic!("one start: {asked:?}");
     };
     assert_eq!(start.check(), Ok(()));
     assert_eq!(
-        (start.asked_by.as_ref(), &start.cause),
-        (None, &Some(step.id.clone()))
+        (&start.cause, start.line_us, &start.person),
+        (&None, None, &None)
     );
     assert_eq!(
-        (start.action.kind, start.action.what.as_str()),
-        (Kind::Task, "be a cat")
+        (start.skill.as_str(), start.words.as_str()),
+        ("act-it-out", "be a cat")
     );
-    assert_eq!(json!(start.action.args), json!({"skill": "act-it-out"}));
-    let mut agents = start.clone();
-    agents.from = pai_msgs::ActFrom::Skill;
-    assert!(agents.check().is_err(), "a skill starts no other");
 }
 
 /// Every move the record takes reaches the talker by a name it has a mark for, so a look goes

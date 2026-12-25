@@ -136,6 +136,8 @@ struct Work {
     line_us: u64,
     /// The skill it runs, when it is one.
     skill: Option<String>,
+    /// The ask that started it, for one.
+    ask: Option<String>,
     lasts: Duration,
     /// [`GOING`], [`STOPPED`] or [`ENDED`], set once.
     stands: Arc<AtomicU8>,
@@ -160,6 +162,7 @@ impl Work {
                 _ => WorkStatus::Done,
             },
             waits_for: None,
+            ask: self.ask.clone(),
             line_us: self.line_us,
             cause: self.cause.clone(),
             skill: self.skill.clone(),
@@ -205,6 +208,7 @@ pub fn serve(
     };
     let (public, app) = (listen("request.sock")?, listen("app.sock")?);
     let mut doors = Doors::bind(
+        bus,
         outcomes,
         |name, type_name, callers| {
             pai_bus::service::Server::bind_private(bus, name, type_name, "tasks", callers)
@@ -281,6 +285,7 @@ impl Doors {
     /// which only the prepare, the stop and a change of the last are on a trusted
     /// route; and its `tasks/run`. A door that can't be bound is said and left out.
     fn bind(
+        asks: &Bus,
         outcomes: &Bus,
         service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
         action: impl FnOnce(&[pai_bus::Writer]) -> io::Result<pai_bus::action::Server>,
@@ -308,7 +313,7 @@ impl Doors {
                 }
             }
         }
-        let runs = match action(&[ACT]).and_then(|server| run::Door::new(server, outcomes)) {
+        let runs = match action(&[ACT]).and_then(|server| run::Door::new(server, asks, outcomes)) {
             Ok(door) => Some(door),
             Err(error) => {
                 eprintln!("pai-sim: --tasks: {RUN} is not served on the bus: {error}");
@@ -467,6 +472,7 @@ fn reply(
                         cause: named("cause"),
                         line_us: request["line_us"].as_u64().unwrap_or(now_us),
                         skill: named("skill"),
+                        ask: named("ask"),
                         lasts: store.lasts,
                         stands: Arc::default(),
                     };
@@ -733,6 +739,7 @@ mod tests {
             cause: None,
             line_us: 1,
             skill: None,
+            ask: None,
             lasts: LASTS,
             stands: Arc::default(),
         };

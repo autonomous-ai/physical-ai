@@ -6,14 +6,15 @@
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
 //! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
 //! finished `succeeded` and told `did`, or `cancelled` and `cut` when it was
-//! stopped. A goal that names a `skill` (contract 0.201) starts at once with its
-//! `words`, with nothing prepared before it, and its number is the first word on
-//! how it goes. The mind never cancels a run (it is
+//! stopped. A skill is asked for on `tasks/request` (contract 0.217), weighed as
+//! pai-tasks weighs it, and starts at once with its `words`, with nothing
+//! prepared before it. The mind never cancels a run (it is
 //! no caller of `tasks/cancel`), so a cancel is not served.
 use super::{RUN, Store, reply, tell};
 use pai_bus::action::{Goal, Outcome, Server};
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{Actor, RobotOutcome, Went};
+use pai_ipc::start_asks::{Starts, Weighed};
+use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
 use serde_json::json;
 use std::io;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -38,13 +39,15 @@ pub(super) struct Door {
     clock: Bus,
     told: (Sender<Did>, Receiver<Did>),
     asks: Vec<(String, Ask)>,
+    starts: Starts,
 }
 
 impl Door {
     /// The goals of `server` (`tasks/run`, as pai-tasks binds it), and
     /// `robot/outcome` on `outcomes`, stamped with its clock when that is the
-    /// scene's.
-    pub(super) fn new(server: Server, outcomes: &Bus) -> io::Result<Self> {
+    /// scene's. A skill is asked for on either: the talk's asks are on the
+    /// host's clock, `asks`, and the thinking's on the scene's.
+    pub(super) fn new(server: Server, asks: &Bus, outcomes: &Bus) -> io::Result<Self> {
         let mut publisher = outcomes.publisher_declared(
             RobotOutcome::TOPIC,
             &RobotOutcome::declaration(),
@@ -53,7 +56,15 @@ impl Door {
         if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
             publisher.stamp_monotonic_clock();
         }
+        let both = [asks, outcomes];
+        let one = asks.this_boot() == outcomes.this_boot();
+        let starts = Starts::open(
+            &both[usize::from(one)..],
+            outcomes,
+            |bus, topic, kind, _| bus.subscribe_typed(topic, "tasks_starts", kind),
+        )?;
         Ok(Self {
+            starts,
             server,
             outcomes: publisher,
             clock: outcomes.clone(),
@@ -84,6 +95,10 @@ impl Door {
                 let (_, ask) = self.asks.swap_remove(at);
                 self.tell(&ask, went, why);
             }
+        }
+        for asked in self.starts.look(self.clock.now().monotonic_us) {
+            busy = true;
+            self.skill(asked, store, steps, status);
         }
         if let Ok(Some(goal)) = self.server.recv_goal(std::time::Duration::ZERO) {
             busy = true;
@@ -118,16 +133,6 @@ impl Door {
             .as_str()
             .filter(|cause| pai_msgs::is_id(cause))
             .map(str::to_owned);
-        // A skill is asked for by name: no offer before it, so its words are the work.
-        if confirm.get("skill").is_some() {
-            let mut offered = json!({"op": "prepare", "text": confirm["words"]});
-            if confirm["person"].is_string() {
-                offered["person"] = confirm["person"].clone();
-            }
-            let offered = reply(&offered, true, store, |_, _| {});
-            confirm["id"] = offered["id"].clone();
-            confirm["prepared_digest"] = offered["prepared_digest"].clone();
-        }
         let mut started = None;
         let answer = reply(&confirm, true, store, |task, work| {
             started = Some((task, work));
@@ -141,16 +146,69 @@ impl Door {
             Ok(key) => {
                 eprintln!("pai-sim: --tasks: {RUN} answered: a run begins");
                 let _ = self.server.feedback(&key, &json!({"id": task}));
-                let told = self.told.0.clone();
-                let ended = key.clone();
-                self.asks.push((key, ask));
-                tell(task, work, steps.clone(), status.clone(), move |stopped| {
-                    let _ = told.send((ended, stopped));
-                });
+                self.follow(key, ask, (task, work), steps, status);
             }
             // Confirmed, and the goal not taken: as pai-tasks, the work may
             // run anyway, so it is `failed`, `uncertain`.
             Err(_) => self.tell(&ask, Went::Failed, Some("uncertain")),
+        }
+    }
+
+    /// Tells how started work goes, and its one end under `key`.
+    fn follow(
+        &mut self,
+        key: String,
+        ask: Ask,
+        (task, work): (u64, super::Work),
+        steps: &Arc<Mutex<Publisher>>,
+        status: &Arc<Mutex<Publisher>>,
+    ) {
+        let told = self.told.0.clone();
+        let ended = key.clone();
+        self.asks.push((key, ask));
+        tell(task, work, steps.clone(), status.clone(), move |stopped| {
+            let _ = told.send((ended, stopped));
+        });
+    }
+
+    /// A skill asked for by name: no offer before it, so its words are the work.
+    fn skill(
+        &mut self,
+        (asked, may): Weighed,
+        store: &Mutex<Store>,
+        steps: &Arc<Mutex<Publisher>>,
+        status: &Arc<Mutex<Publisher>>,
+    ) {
+        let topic = TasksRequest::TOPIC;
+        let ask = Ask {
+            id: asked.id.clone(),
+            cause: asked.cause.clone(),
+            began_us: self.clock.now().monotonic_us,
+        };
+        if let Err(why) = may {
+            eprintln!("pai-sim: --tasks: {topic} refused: {why}");
+            return self.tell(&ask, Went::Dropped, Some(why));
+        }
+        let mut start = json!(asked);
+        start["op"] = json!("prepare");
+        start["text"] = start["words"].take();
+        let offered = reply(&start, true, store, |_, _| {});
+        let mut confirm = json!({"op": "confirm", "ask": asked.id, "id": offered["id"],
+            "prepared_digest": offered["prepared_digest"], "skill": asked.skill,
+            "line_us": asked.line_us});
+        if let Some(cause) = asked.cause {
+            confirm["cause"] = json!(cause);
+        }
+        let mut started = None;
+        reply(&confirm, true, store, |task, work| {
+            started = Some((task, work));
+        });
+        match started {
+            Some(work) => {
+                eprintln!("pai-sim: --tasks: {topic} answered: a skill begins");
+                self.follow(format!("{topic}/{}", ask.id), ask, work, steps, status);
+            }
+            None => self.tell(&ask, Went::Dropped, Some("refused")),
         }
     }
 

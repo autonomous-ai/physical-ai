@@ -2,7 +2,7 @@
 //! `docs/tasks.md`, "Progress on the bus"). Typed state only: the agent's
 //! own words stay in the tasks part, which hands them over on its socket
 //! when the lamp is about to say them, and never put them on the bus.
-use crate::Invalid;
+use crate::{ActFrom, Invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
@@ -390,8 +390,12 @@ pub struct TaskWork {
     pub status: WorkStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
+    /// The ask that started it, for a skill (`tasks/request`'s id): how its
+    /// asker knows that it began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
-    /// line, when it was started. A stop said since holds its acts.
+    /// line, when it was asked for. A stop said since holds its acts.
     pub line_us: u64,
     /// The id of that line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,10 +454,71 @@ impl TasksProgress {
             || !self.tasks.windows(2).all(|pair| pair[0].id < pair[1].id)
             || self.tasks.first().is_some_and(|work| work.id == 0)
             || !people.into_iter().all(crate::known::is_person_id)
+            || (self.tasks.iter())
+                .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
             || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
         {
             return Err(Invalid(
                 "tasks/progress: the store, a number, a person or the words".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// A skill on the robot, asked for by either mind (`tasks/request`, contract
+/// 0.217): `pai-tasks` starts it at once, with no offer before it. That it
+/// began is on `tasks/progress`, by this ask's id ([`TaskWork::ask`]); that
+/// it didn't is on `robot/outcome`, `dropped` and why. It says a person's
+/// words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksRequest {
+    pub id: String,
+    pub at_us: u64,
+    /// The mind that asks: [`ActFrom::Talk`] or [`ActFrom::Thought`].
+    pub from: ActFrom,
+    pub skill: String,
+    /// What the skill is for: the person's words, or the thinking's own.
+    pub words: String,
+    /// The line a person asked for it in; none when the lamp starts it by
+    /// itself. `pai-tasks` weighs the thinking's by `call/verdict`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// When that line ended, where the asker knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_us: Option<u64>,
+    /// Memory's id of who said it ([`crate::known::is_person_id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+impl TasksRequest {
+    pub const TYPE: &str = "pai_msgs/TasksRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/request";
+    /// The two minds, as the kernel names them.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-thought.service", "root"),
+    ];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let ids = [Some(&self.id), self.cause.as_ref()];
+        let no_line = self.cause.is_none() && (self.line_us.is_some() || self.person.is_some());
+        let person = self.person.as_deref();
+        if !ids.into_iter().flatten().all(|id| crate::is_id(id))
+            || !matches!(self.from, ActFrom::Talk | ActFrom::Thought)
+            || !crate::is_skill(&self.skill)
+            || self.words.trim().is_empty()
+            || no_line
+            || person.is_some_and(|id| !crate::known::is_person_id(id))
+        {
+            return Err(Invalid(
+                "tasks/request: an id, a mind, a skill, its words, or who asked in no line".into(),
             ));
         }
         Ok(())
@@ -721,6 +786,7 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TaskStatus::TOPIC, TaskStatus::declaration()),
         (TaskStep::TOPIC, TaskStep::declaration()),
         (TasksProgress::TOPIC, TasksProgress::declaration()),
+        (TasksRequest::TOPIC, TasksRequest::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
         (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]

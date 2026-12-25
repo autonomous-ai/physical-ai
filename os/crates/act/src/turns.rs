@@ -44,7 +44,7 @@ pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// How long a talk answering a line waits for `pai-call`'s verdict on it:
 /// the name and a tap call it as it is heard, and any other line is asked of
 /// the model once its words are in.
-pub const VERDICT_WITHIN_US: u64 = 8_000_000;
+pub use pai_ipc::start_asks::VERDICT_WITHIN_US;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
 /// How many of the five levels a `dim` goes down: one is hard to see, and the lamp has often just said that it
@@ -263,7 +263,7 @@ pub enum Ask {
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
     /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
-    /// `start`, the work that ask offered started, or, with `skill`, that skill started. `line` is the person's line
+    /// `start`, the work that ask offered started. `line` is the person's line
     /// it came from: a start's yes.
     Task {
         id: String,
@@ -272,8 +272,6 @@ pub enum Ask {
         line_us: Option<u64>,
         work: String,
         start: Option<String>,
-        /// The skill on the robot to start at once, `work` the words it is for (contract 0.188).
-        skill: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Memory's id of who asks, when the talk knows them.
@@ -1308,8 +1306,7 @@ impl Turns {
         let waiting = std::mem::take(&mut self.waiting_verdict);
         for (request, since) in waiting {
             // Never judged is not called.
-            let late = now_us.saturating_sub(since) >= VERDICT_WITHIN_US;
-            let by = |line: &str| verdict(line).or(late.then_some(false));
+            let by = |line: &str| pai_ipc::start_asks::a_persons(verdict(line), since, now_us);
             let Some(settled) = settled(&request, &by) else {
                 self.waiting_verdict.push_back((request, since));
                 continue;
@@ -1726,12 +1723,9 @@ impl Turns {
                     task.map_or(Which::Only, Which::Task)
                 });
                 let work = request.work.as_deref().unwrap_or(what).trim();
-                let skill = action.args.get(ActRequest::SKILL).and_then(Value::as_str);
                 // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the step
-                // for its cause. A skill the thinking starts by itself names no line: its acts are
-                // the lamp's own too, not a person's.
-                let own = skill.is_some() && request.from == ActFrom::Thought;
-                let line = heard_line(request).or(cause.filter(|_| !own));
+                // for its cause.
+                let line = heard_line(request).or(cause);
                 (start.is_some() || !work.is_empty()).then(|| Ask::Task {
                     id,
                     line,
@@ -1739,7 +1733,6 @@ impl Turns {
                     line_us: line_us.or(Some(request.at_us)),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
-                    skill: skill.map(str::to_owned),
                     stop,
                     person: action
                         .args
@@ -2082,28 +2075,11 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if rings && request.from == ActFrom::Skill {
         return None;
     }
-    let holds = match (&gate.hold, gate.senses_open) {
-        (Some(hold), Some(_)) => {
-            hold.holds(act, output) || (rings && hold.holds(act, Output::Speak))
-        }
-        // The gate unheard or stale holds everything the lamp starts by
-        // itself.
-        _ => true,
-    };
-    if holds {
+    let hold = gate.hold.as_ref();
+    if rings && hold.is_some_and(|hold| hold.holds(act, Output::Speak)) {
         return Some("held");
     }
-    if output == Output::Speak && gate.senses_open != Some(true) {
-        return Some("shut");
-    }
-    let world = GateHold {
-        scopes: gate.world_holds.clone(),
-        why: None,
-    };
-    if world.holds(act, output) {
-        return Some("world_holds");
-    }
-    None
+    pai_ipc::start_asks::held(hold, gate.senses_open, &gate.world_holds, act, output)
 }
 
 /// A body request's word: one of [`BODY_WORDS`] as `what` begins ("glance
@@ -2409,36 +2385,6 @@ mod tests {
     #[test]
     fn a_skill_the_thinking_starts_by_itself_is_the_lamps_own_and_a_stop_ends_it() {
         let mut turns = Turns::new();
-        let start = |id: &str, asked_by: Option<&str>| {
-            let mut skill = req(id, "step-1", "thought", "task", "Show them you are glad.");
-            let named = json!("act-it-out");
-            skill.action.args.insert("skill".into(), named);
-            (skill.asked_by, skill.at_us) = (asked_by.map(str::to_owned), 100);
-            skill
-        };
-        let said_by = |turns: &mut Turns, id: &str, asked_by: Option<&str>| match turns.request(
-            &start(id, asked_by),
-            &open(),
-            &judged,
-            100,
-        ) {
-            Taken::Given(Ask::Task {
-                skill: Some(_),
-                line,
-                line_us,
-                priority,
-                ..
-            }) => (line, line_us, priority),
-            other => panic!("{other:?}"),
-        };
-        let own = said_by(&mut turns, "s1", None);
-        assert_eq!(own, (None, Some(100), Priority::Skill));
-        // Asked for in a line, it is that person's.
-        let theirs = said_by(&mut turns, "s2", Some("line-7"));
-        assert_eq!(theirs.0.as_deref(), Some("line-7"));
-        // In a line that wasn't for the lamp, nobody asked.
-        assert_eq!(said_by(&mut turns, "s3", Some("line-8")), own);
-
         let going = json!([{"id": 7, "status": "started", "line_us": 100, "skill": "act-it-out"}]);
         assert!(turns.works_are(works('a', going)).is_empty());
         let step = |id: &str| {
@@ -2469,19 +2415,6 @@ mod tests {
             said.push(json!({"id": id, "status": "started", "line_us": line_us, "cause": line}));
             assert!(turns.works_are(works('a', json!(said))).is_empty());
         };
-        // A skill is started without an offer.
-        let mut skill = req("d0-a9", "line-0", "talk", "task", "Where are my keys?");
-        skill
-            .action
-            .args
-            .insert("skill".into(), json!("look-for-things"));
-        skill.asked_by = Some("line-0".into());
-        let taken = turns.request(&skill, &open(), &judged, 60);
-        assert!(
-            matches!(&taken, Taken::Given(Ask::Task { skill: Some(skill), work, start: None, .. })
-                if skill == "look-for-things" && work == "Where are my keys?"),
-            "{taken:?}"
-        );
         let step = |id: &str, task: u64, at_us: u64| {
             let mut act = req(id, "run-1", "thought", "body", "bob");
             (act.from, act.task, act.at_us) = (ActFrom::Agent, Some(task), at_us);

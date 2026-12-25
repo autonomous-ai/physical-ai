@@ -2276,6 +2276,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         .filter(|(_, action)| {
             !matches!(action.kind, ActionKind::Intention | ActionKind::Search)
                 && !kept_nowhere(step, action)
+                && skill_of(action).is_none()
         })
         .map(|(n, action)| {
             let mut action = action.clone();
@@ -2295,6 +2296,32 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             ask(format!("{}-{n}", step.id), action, asked_by)
         });
     feels.into_iter().chain(acts).collect()
+}
+
+/// The skill a step's task names: one the lamp starts at once, by itself or for a person.
+fn skill_of(action: &record::Action) -> Option<&str> {
+    let skill = action.args.get(pai_msgs::ActRequest::SKILL);
+    skill.filter(|_| action.kind == ActionKind::Task)?.as_str()
+}
+
+/// The skills a published step starts, asked of `pai-tasks` (`tasks/request`, contract 0.217), each
+/// under the id its act would have. One a person asked for names their line; when that ended is in
+/// the line's verdict, which `pai-tasks` waits for. Any other names none: it is the lamp's own.
+pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequest> {
+    let named = step.actions.iter().enumerate();
+    let asked = named.filter_map(|(n, action)| Some((n, action, skill_of(action)?)));
+    asked
+        .map(|(n, action, skill)| pai_msgs::TasksRequest {
+            id: format!("{}-{n}", step.id),
+            at_us,
+            from: pai_msgs::ActFrom::Thought,
+            skill: skill.to_owned(),
+            words: action.what.clone(),
+            cause: action.answers.clone(),
+            line_us: None,
+            person: None,
+        })
+        .collect()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a

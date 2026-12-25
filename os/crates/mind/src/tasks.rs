@@ -16,13 +16,14 @@
 use crate::bus_door::SOURCE;
 use pai_bus::Bus;
 use pai_bus::service::Writer;
-use pai_msgs::{ActAskReply, ActRequest, Claim, PersonSlot};
+use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, PersonSlot, TasksRequest};
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Long work offered to the lamp's agent: prepared by pai-tasks, read back, not started.
 pub const START_TASK: &str = "start_agent_task";
-/// Starts a skill the agent does by its page (contracts 0.200 and 0.201), on the asking alone: it does
+/// Starts a skill the agent does by its page (contracts 0.200 and 0.217), on the asking alone: it does
 /// only what the lamp itself may do, so R12's yes is for the open work of [`START_TASK`].
 pub const START_SKILL: &str = "start_skill";
 /// The prepared work started, on the person's yes, by `tasks/run`.
@@ -192,6 +193,8 @@ pub fn every_tool() -> Vec<Value> {
 pub struct TaskAsk {
     pub id: String,
     pub cause: Option<String>,
+    /// When that line ended, where it is known.
+    pub line_us: Option<u64>,
     /// Memory's id of who asks ([`crate::person_of`]).
     pub person: Option<String>,
     /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
@@ -340,14 +343,47 @@ const TASK_LIMIT: Duration = Duration::from_millis(3_500);
 
 /// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks: a `task` with the work is an
 /// offer, one with `start` starts what that ask offered. The ask's id is the act's, so
-/// `robot/outcome` names it.
+/// `robot/outcome` names it. A skill is asked of pai-tasks itself (`tasks/request`).
 pub struct ActTasks {
     bus: Bus,
+    /// What the asks came to, a skill's start among them.
+    outcomes: Arc<crate::outcomes::Kept>,
+    /// `tasks/request`, kept from the first skill on.
+    starts: Mutex<Option<pai_bus::Publisher>>,
 }
 
 impl ActTasks {
-    pub fn new(bus: Bus) -> Self {
-        Self { bus }
+    pub fn new(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
+        Self {
+            bus,
+            outcomes,
+            starts: Mutex::new(None),
+        }
+    }
+
+    /// Asks for a skill: whether anybody was there to take it.
+    fn send(&self, request: &TasksRequest) -> std::io::Result<bool> {
+        request.check().map_err(std::io::Error::other)?;
+        let mut held = self
+            .starts
+            .lock()
+            .map_err(|_| std::io::Error::other("busy"))?;
+        let publisher = match held.as_mut() {
+            Some(publisher) => publisher,
+            // A skill may be asked for as soon as pai-tasks is up.
+            None => held.insert(
+                self.bus
+                    .clone()
+                    .rescan_every(Duration::ZERO)
+                    .publisher_declared(
+                        TasksRequest::TOPIC,
+                        &TasksRequest::declaration(),
+                        SOURCE,
+                    )?,
+            ),
+        };
+        let sent = publisher.publish_json(pai_bus::monotonic_us(), request)?;
+        Ok(sent.delivered > 0)
     }
 
     fn ask(&self, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {
@@ -411,16 +447,26 @@ impl Tasks for ActTasks {
     }
 
     fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String> {
-        let mut args = by(ask);
-        args[ActRequest::SKILL] = json!(skill);
-        let reply = self.ask(
-            ask,
-            json!({"action": {"kind": "task", "what": "work", "args": args}, "work": task}),
-        )?;
-        match reply.turn.as_str() {
-            "given" => Ok(()),
-            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
+        let request = TasksRequest {
+            id: ask.id.clone(),
+            at_us: crate::clock::now_us().max(1),
+            from: ActFrom::Talk,
+            skill: skill.to_owned(),
+            words: task.to_owned(),
+            cause: ask.cause.clone(),
+            line_us: ask.line_us,
+            person: ask.person.clone(),
+        };
+        match self.send(&request) {
+            Ok(true) => {}
+            Ok(false) => return Err("not_there".to_owned()),
+            Err(error) => {
+                eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
+                return Err("bad_request".to_owned());
+            }
         }
+        let until = Instant::now() + TASK_LIMIT;
+        (self.outcomes.began(&ask.id, until)).unwrap_or_else(|| Err("no_answer".to_owned()))
     }
 
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {

@@ -9,7 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
-    SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    SkillsChanged, TasksRequest, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -230,7 +231,7 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 
 /// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
 /// (`{skills: [{skill, does, page, on, takes}]}`): those that run at once, then those done as work,
-/// by their page (contract 0.201), each kind with how a step asks for it. None for none.
+/// by their page (contract 0.217), each kind with how a step asks for it. None for none.
 fn skills_told(reply: &Value) -> Option<String> {
     let (mut lines, mut works) = (Vec::new(), Vec::new());
     for listed in reply["skills"].as_array()? {
@@ -665,6 +666,12 @@ fn run(args: Args) -> Result<(), String> {
     let mut acts = bus
         .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
+    // The skills a step starts, for `pai-tasks`, also as soon as it is up.
+    let mut starts = bus
+        .clone()
+        .rescan_every(Duration::ZERO)
+        .publisher_declared(TasksRequest::TOPIC, &TasksRequest::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", TasksRequest::TOPIC))?;
     // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
     let mut listening = bus
         .publisher_declared(
@@ -1086,6 +1093,24 @@ fn run(args: Args) -> Result<(), String> {
                                     step.id,
                                     ActRequest::TOPIC,
                                     act.id
+                                );
+                            }
+                        }
+                        for start in stream::skill_requests(&step, now) {
+                            let sent = start.check().map_err(|why| why.to_string());
+                            let sent = sent.and_then(|()| {
+                                starts.publish_json(now, &start).map_err(|e| e.to_string())
+                            });
+                            let sent = sent.and_then(|sent| match sent.delivered {
+                                0 => Err("nobody is there to take it".to_owned()),
+                                _ => Ok(()),
+                            });
+                            if let Err(error) = sent {
+                                eprintln!(
+                                    "pai-thought: step {}: {} {} not sent: {error}",
+                                    step.id,
+                                    TasksRequest::TOPIC,
+                                    start.id
                                 );
                             }
                         }

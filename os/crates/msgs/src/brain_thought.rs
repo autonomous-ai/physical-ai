@@ -765,8 +765,8 @@ impl ActRequest {
     /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
     /// `pai-tasks` chooses, by `work_goes_to`.
     pub const ON: &str = "on";
-    /// A task's arg that starts a skill on the robot at once, by its name, with no yes before it (contract
-    /// 0.201). The ask's words are what it is for: a person's own, or the thinking's.
+    /// The arg of a step's task that names a skill on the robot. It is asked for on
+    /// [`crate::TasksRequest`], and here it is refused (contract 0.217).
     pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
@@ -1022,14 +1022,9 @@ impl ActRequest {
                     return invalid("where work goes is said when it is offered".into());
                 }
             }
-            if let Some(skill) = self.action.args.get(Self::SKILL) {
-                if !skill.as_str().is_some_and(crate::is_skill) {
-                    return invalid("args.skill is a skill's name".into());
-                }
-                let others = [Self::START, Self::ON];
-                if stop.is_some() || others.iter().any(|arg| self.action.args.contains_key(*arg)) {
-                    return invalid("a skill is started by itself".into());
-                }
+            // Never taken for an offer of work.
+            if self.action.args.contains_key(Self::SKILL) {
+                return invalid("a skill is asked for on tasks/request".into());
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
@@ -1038,10 +1033,6 @@ impl ActRequest {
             // Both are a person's line's: the thinking has neither.
             if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
                 return invalid("only the talk stops work or says who asks".into());
-            }
-            let minds = [ActFrom::Talk, ActFrom::Thought];
-            if self.action.args.contains_key(Self::SKILL) && !minds.contains(&self.from) {
-                return invalid("only the talk and the thinking start a skill".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());

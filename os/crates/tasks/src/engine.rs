@@ -3740,6 +3740,7 @@ impl<P: Persistence> Engine<P> {
                 id: task.id,
                 status,
                 waits_for,
+                ask: (task.skill.as_ref()).map(|_| task.prepare_request_id.clone()),
                 line_us: asked.line_us,
                 cause: asked.cause.clone(),
                 skill: task.skill.clone(),
@@ -4737,6 +4738,7 @@ mod tests {
             id,
             status: WorkStatus::Started,
             waits_for: None,
+            ask: None,
             line_us: 7,
             cause: Some("line-1".into()),
             skill: None,
@@ -4836,6 +4838,7 @@ mod tests {
         // Its work is told as a skill's: a person's stop ends it between two moves too.
         let told = engine.progress(&clock(3), &BTreeSet::new(), None);
         assert_eq!(told.tasks[0].skill.as_deref(), Some("look-for-things"));
+        assert_eq!(told.tasks[0].ask.as_deref(), Some("ask-1-1"));
         assert_eq!(job.launch.prompt, "Where are my keys?");
         assert!(engine.state.check().is_ok(), "a store with it opens again");
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");
