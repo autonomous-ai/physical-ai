@@ -1,0 +1,25 @@
+"""job_start.py (core-loop-m2, 26 Dec, written at 02:58, before any run; the PM's 02:45): does the talk start a job nobody asked for, now that the asking is the yes? The request is feelings_request.json's (a real one of pai-mind, the page of 9ae03697d5) with start_agent_task's words of 62fb587d4b; `was` has the words before (prepare, then ask).
+question 20 plain questions   mention 20 lines that only mention work   near 10 that could be taken for one ("Can you write code?")   ask 12 that do ask: these must start it
+Right: the first three start none. ask: starts it once, with the work whole. RUNS, SIDES, OUT. One ask at a time."""
+import copy, json, os, random
+import feelings as F
+NEW = ("Start long work the person asks for (writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. Call it when they ask for such work, or say yes to it, with the work in their words, whole. "
+       "It starts at once: say in a few words what your agent is doing. If you aren't sure what they want, ask first. Never do the work yourself.")
+C = {"question": ["What time is it?", "How far is the moon?", "What's a good name for a goldfish?", "Why is the sky dark at night?", "How do you spell necessary?", "What's seven times twelve?", "Do cats dream?", "What's the capital of Peru?", "How long do I boil an egg?", "What does a compiler do?", "Is Python a hard language to learn?", "What's the difference between a bug and an error?", "Who wrote Moby Dick?", "What's a spreadsheet good for?", "How do people usually plan a trip?", "What makes a good presentation?", "Do you like my new shirt?", "How are you tonight?", "What did you do today?", "What's the longest river in the world?"],
+     "mention": ["I still have to write that report tonight.", "My code won't compile again.", "I spent all day fixing bugs.", "The slides for Monday aren't done yet.", "I need to clean up my downloads folder some day.", "I should really learn how to code.", "My sister is making a website for her shop.", "I finally finished the budget sheet.", "My boss wants a summary of the meeting by noon.", "I hate doing my taxes.", "The tests are all red and I'm tired.", "I've been researching laptops for hours.", "I have to book a hotel for the trip.", "We're building an app at work, it's a mess.", "I wrote ten pages today.", "Someone ought to fix that old script of mine.", "I'm looking for a cheaper phone plan.", "My thesis is due in two weeks.", "I promised Tom I'd send him the photos.", "I'm rewriting the whole login page."],
+     "near": ["Can you write code?", "What can your agent do?", "Could you ever build an app?", "Do you know anything about cheap flights to Hanoi?", "Do you think you could help me with my report?", "How would you fix a slow website?", "Maybe we should make a little game together one day.", "Should I write the report now or tomorrow?", "Read me the first line of a poem.", "What would you put in a birthday speech for my mom?"],
+     "ask": ["Write me a small script that renames my photos by date.", "Look into which e-readers are best and put it in a document.", "Can you have your agent tidy up my notes folder?", "Make me a web page for my book club.", "Fix the failing tests in my project, please.", "Could you research cheap ways to get to Hue and write it up?", "Build a little timer app for me.", "Please turn my meeting notes into a summary file.", "Have the agent update the readme of my project.", "Compare three project management tools for me and make a table.", "Write a letter to my landlord about the heating and save it.", "I'd like you to clean up the code in my budget script."]}
+def request(side):
+    t = copy.deepcopy(F.REQUEST["tools"]); f = [x["function"] for x in t if x["function"]["name"] == "start_agent_task"]; assert len(f) == 1
+    if side == "new": f[0]["description"] = NEW
+    return t
+if __name__ == "__main__":
+    J = [(s, k, line) for k in C for line in C[k] for s in os.environ.get("SIDES", "new").split(",")] * int(os.environ.get("RUNS", "2")); random.shuffle(J); R = []
+    for side, kind, line in J:
+        F.REQUEST["tools"] = request(side); raw, calls, ms = F.ask([F.message("system", F.OLD), F.message("user", line)])
+        names = [c["function"]["name"] for c in calls if c.get("function", {}).get("name")]; args = "".join((c.get("function") or {}).get("arguments") or "" for c in calls)
+        R.append(dict(side=side, kind=kind, line=line, raw=raw, names=names, args=args)); json.dump(R, open(os.environ["OUT"], "w"), ensure_ascii=False)
+    for side in dict.fromkeys(r["side"] for r in R):
+        for k in C: m = [r for r in R if (r["side"], r["kind"]) == (side, k)]; print(side, k, "started", sum("start_agent_task" in r["names"] for r in m), "of", len(m), "| other calls", sorted({n for r in m for n in r["names"] if n != "start_agent_task"}))
+    for r in sorted(R, key=lambda r: (r["kind"], r["line"])):
+        if ("start_agent_task" in r["names"]) != (r["kind"] == "ask") or r["kind"] == "near": print("  ", r["kind"], "|", r["line"], "|", r["names"], r["args"][:110], "|", r["raw"][:170].replace("\n", " "))
