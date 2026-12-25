@@ -2974,7 +2974,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.own_lines(), []);
-    assert_eq!(own_lines_note(&[], &Sayer::default(), None), "");
+    assert_eq!(lately::note(&[], &lately::Told::default()), "");
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
@@ -2985,10 +2985,10 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     };
     say("What \"kind\"?", false, 130);
     say("Oh, a long one", true, 0);
-    let told = own_lines_note(&senses.own_lines(), &Sayer::default(), None);
+    let told = lately::note(&senses.own_lines(), &lately::Told::default());
     assert_eq!(
         told,
-        "\n\nWhat was said in the last 10 minutes, oldest first:\n\
+        "\n\nWhat was said and what happened lately, oldest first:\n\
          - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     for n in 0..20 {
@@ -12302,7 +12302,7 @@ async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
         }
         let system = &model.asked()[1].system;
         assert_eq!(
-            system.contains("(\"someone\" is whoever you can't tell"),
+            system.contains("(\"someone said\" is whoever you can't tell"),
             told == someone,
             "{theirs:?} {now:?}: {system}"
         );

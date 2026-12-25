@@ -1,0 +1,332 @@
+//! What happened lately, as the talk is told it: what was said and what came to pass in the room, in
+//! one list by its time. The lines are the mind's own ([`Own`]), as only it knows which words it may
+//! say again; the rest is `world/state`'s `happened`, which has each thing once and lets go of what
+//! was forgotten. Asked "did anybody come by while I was away?", the talk had only the last four
+//! changes, each for 30 s, and its last acts with neither a time nor who had asked (26 Dec).
+use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago};
+use pai_msgs::{Actor, Happened, HappenedAct, Went, WorldEventKind, WorldHappened};
+use serde::Deserialize;
+use serde_json::Value;
+use std::time::Duration;
+
+/// Whose words they are when nobody can tell: "they" is the one speaking now alone.
+const SOMEONE: &str = "someone said";
+
+/// For whom the list is told, and from what.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Told<'a> {
+    /// The one who speaks now.
+    pub now: Option<&'a Sayer>,
+    pub world: Option<&'a Value>,
+    /// The lines being answered, which the model is given by themselves.
+    pub answering: &'a [&'a str],
+    /// What was before this was forgotten, though the world may not know of it yet.
+    pub forgot_us: u64,
+    pub now_us: u64,
+}
+
+impl Mind {
+    /// [`note`] of `own` and of `world`, for an answer to `now`'s lines `answering`.
+    pub(crate) fn lately(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        answering: &[&str],
+    ) -> String {
+        let told = Told {
+            now: Some(now),
+            world,
+            answering,
+            forgot_us: self.senses.forgot_us(),
+            now_us: crate::clock::now_us(),
+        };
+        note(own, &told)
+    }
+}
+
+/// The list, oldest first. Empty when there is nothing in it.
+pub fn note(own: &[Own], told: &Told<'_>) -> String {
+    let lines = own.iter().map(|line| (line.ago, own_line(line, told)));
+    let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told)).collect();
+    if all.is_empty() {
+        return String::new();
+    }
+    all.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
+    let mut text = String::from("\n\nWhat was said and what happened lately, oldest first");
+    if all.iter().any(|(_, words)| words.starts_with(SOMEONE)) {
+        text.push_str(
+            " (\"someone said\" is whoever you can't tell by their face: the one here now, or another)",
+        );
+    }
+    text.push(':');
+    for (since, words) in all {
+        text.push_str(&format!("\n- {}, {words}", ago(since)));
+    }
+    text
+}
+
+fn own_line(line: &Own, told: &Told<'_>) -> String {
+    if line.as_is {
+        return line.text.clone();
+    }
+    format!(
+        "{}: \"{}\"{}{}",
+        if line.theirs {
+            they_said(&line.by, told)
+        } else {
+            "you said"
+        },
+        quoted(&line.text),
+        if line.cut { " (cut short)" } else { "" },
+        if line.misnamed { MISNAMED } else { "" }
+    )
+}
+
+/// Another's words than the one's speaking now only when their faces or names say so
+/// ([`Sayer::is`]).
+fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
+    match is_now(by, told) {
+        Some(true) => "they said",
+        Some(false) => "another person, not the one speaking to you now, said",
+        None => SOMEONE,
+    }
+}
+
+/// Whether `who` is the one speaking now; none when nobody can tell.
+fn is_now(who: &Sayer, told: &Told<'_>) -> Option<bool> {
+    who.is(told.now?, told.world)
+}
+
+fn quoted(words: &str) -> String {
+    let words: String = words.trim().chars().take(OWN_CHARS).collect();
+    words.replace('"', "'").replace(['\n', '\r'], " ")
+}
+
+/// What `world/state` has beside the mind's `own` lines, each with how long ago. What came at one
+/// moment is one entry: somebody came, and their face was known.
+fn happened(own: &[Own], told: &Told<'_>) -> Vec<(Duration, String)> {
+    let list = told.world.and_then(|world| world.get("happened"));
+    let Some(list) = list.and_then(|list| WorldHappened::deserialize(list).ok()) else {
+        return Vec::new();
+    };
+    let mut all: Vec<(u64, String)> = Vec::new();
+    for entry in &list.entries {
+        if entry.at_us <= told.forgot_us {
+            continue;
+        }
+        let Some(words) = in_words(entry, &list, own, told) else {
+            continue;
+        };
+        match all.last_mut() {
+            Some((at, before)) if *at == entry.at_us => {
+                before.push_str("; ");
+                before.push_str(&words);
+            }
+            _ => all.push((entry.at_us, words)),
+        }
+    }
+    let since = |at: u64| Duration::from_micros(told.now_us.saturating_sub(at));
+    all.into_iter()
+        .map(|(at, words)| (since(at), words))
+        .collect()
+}
+
+fn in_words(
+    entry: &Happened,
+    list: &WorldHappened,
+    own: &[Own],
+    told: &Told<'_>,
+) -> Option<String> {
+    let id = entry.r#ref.as_deref();
+    if let Some(line) = &entry.heard {
+        let words = line.words.as_deref().filter(|_| !line.care)?;
+        // A newer one the mind has itself is told as its own.
+        let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
+        let has = |line: &Own| since < OWN_KEEPS && line.theirs && line.text.trim() == words.trim();
+        if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
+            return None;
+        }
+        let to_it = line.called.as_ref().is_some_and(|called| called.open);
+        let mut by = Sayer::seen(line.face.as_deref(), told.world);
+        by.person = by.person.or_else(|| line.person.clone());
+        return Some(format!(
+            "{}{}: \"{}\"",
+            they_said(&by, told),
+            if to_it { "" } else { ", not to you" },
+            quoted(words)
+        ));
+    }
+    if let Some(said) = &entry.said {
+        // The newer ones are the mind's own to tell, which knows what of them may be said again.
+        let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
+        let old = since >= OWN_KEEPS && !said.care && said.withheld.is_none();
+        let cut = if said.cut { " (cut short)" } else { "" };
+        return (old && !said.text.trim().is_empty())
+            .then(|| format!("you said: \"{}\"{cut}", quoted(&said.text)));
+    }
+    if let Some(act) = &entry.went {
+        return act_in_words(act, list);
+    }
+    use WorldEventKind::{Facing, FacingAway, MovedBack, Near};
+    // How those in view stand and look now is said by `people`.
+    if matches!(entry.kind, Facing | FacingAway | MovedBack | Near) {
+        return None;
+    }
+    let words = entry.kind.in_words()?;
+    Some(match is_now(&Sayer::seen(id, told.world), told) {
+        Some(true) => format!("{words}: the one speaking to you now"),
+        Some(false) => format!("{words}: not the one speaking to you now"),
+        None => words.to_owned(),
+    })
+}
+
+/// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
+/// Nothing for its words, which are told as said.
+fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
+    if act.who == Actor::Voice {
+        return None;
+    }
+    let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
+    let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
+    let went = match act.outcome {
+        Went::Did => format!("you did {name}"),
+        Went::Cut => format!("your {name} was cut short{why}"),
+        Went::Failed => format!("your {name} didn't work{why}"),
+        Went::Dropped => format!("your {name} didn't start{why}"),
+    };
+    let asked = act.cause.as_ref().is_some_and(|cause| {
+        (list.entries.iter()).any(|one| one.heard.is_some() && one.r#ref.as_ref() == Some(cause))
+    });
+    Some(if asked {
+        format!("{went}, which a person had asked for")
+    } else {
+        went
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const S: u64 = 1_000_000;
+
+    /// `entries` as `world/state` has them, beside the one who speaks now (face `a`) and another (`b`).
+    fn world(entries: &[Value]) -> Value {
+        let entry = |(n, entry): (usize, &Value)| {
+            let mut entry = entry.clone();
+            entry["n"] = json!(n + 1);
+            entry["since_us"] = entry["at_us"].clone();
+            entry
+        };
+        let entries: Vec<Value> = entries.iter().enumerate().map(entry).collect();
+        let world = json!({"people": [{"face": {"n": 1, "ids": ["a"]}}, {"face": {"n": 2, "ids": ["b"]}}],
+            "happened": {"n": entries.len(), "entries": entries}});
+        let read = WorldHappened::deserialize(&world["happened"]);
+        assert!(read.is_ok(), "not as the world tells it: {read:?}");
+        world
+    }
+
+    fn heard(at_s: u64, line: &str, words: &str, more: Value) -> Value {
+        let mut heard = json!({"words": words, "faced": true});
+        for (field, value) in more.as_object().into_iter().flatten() {
+            heard[field] = value.clone();
+        }
+        json!({"kind": "heard", "at_us": at_s * S, "ref": line, "heard": heard})
+    }
+
+    fn went(at_s: u64, who: &str, what: &str, outcome: &str, more: Value) -> Value {
+        let mut went = json!({"who": who, "what": what, "outcome": outcome});
+        for (field, value) in more.as_object().into_iter().flatten() {
+            went[field] = value.clone();
+        }
+        json!({"kind": "outcome", "at_us": at_s * S, "ref": "ask", "went": went})
+    }
+
+    fn told(own: &[Own], world: &Value, answering: &[&str], forgot_s: u64) -> String {
+        let told = Told {
+            now: Some(&Sayer::seen(Some("a"), Some(world))),
+            world: Some(world),
+            answering,
+            forgot_us: forgot_s * S,
+            now_us: 1_000 * S,
+        };
+        note(own, &told)
+    }
+
+    #[test]
+    fn what_happened_is_told_with_its_age_and_whether_a_person_asked() {
+        let open = json!({"called": {"open": true, "why": "for_me"}, "face": "a"});
+        let world = world(&[
+            json!({"kind": "arrived", "at_us": 100 * S}),
+            json!({"kind": "face_came", "at_us": 100 * S, "ref": "b"}),
+            json!({"kind": "sudden_sound", "at_us": 400 * S}),
+            heard(700, "l-1", "Dance for me", open),
+            went(
+                760,
+                "body",
+                "act.dance",
+                "cut",
+                json!({"cause": "l-1", "why": "user_interrupted"}),
+            ),
+            went(820, "body", "act.stretch", "did", json!({})),
+            went(830, "voice", "say", "did", json!({})),
+            heard(940, "l-2", "Close the \"window\"", json!({"face": "b"})),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "What was said and what happened lately, oldest first:",
+                "- 15 min ago, someone arrived; a face came into view: not the one speaking to you now",
+                "- 10 min ago, there was a sudden sound",
+                "- 5 min ago, they said: \"Dance for me\"",
+                "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
+                "- 3 min ago, you did stretch",
+                "- 1 min ago, another person, not the one speaking to you now, said, not to you: \
+                 \"Close the 'window'\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn what_may_not_be_told_or_is_told_elsewhere_is_left_out() {
+        let said = |at_s: u64, text: &str, more: Value| {
+            let mut said = json!({"text": text, "by": "lamp"});
+            for (field, value) in more.as_object().into_iter().flatten() {
+                said[field] = value.clone();
+            }
+            json!({"kind": "said", "at_us": at_s * S, "ref": "d-1", "said": said})
+        };
+        let world = world(&[
+            json!({"kind": "sudden_sound", "at_us": 40 * S}),
+            said(100, "an old one", json!({})),
+            said(110, "a tender one", json!({"care": true})),
+            said(120, "a code", json!({"withheld": "sign_in"})),
+            said(900, "a new one", json!({})),
+            heard(910, "l-1", "I feel awful", json!({"care": true})),
+            heard(920, "l-2", "What time is it?", json!({})),
+            heard(990, "l-3", "And now?", json!({})),
+            json!({"kind": "facing", "at_us": 995 * S, "ref": "a"}),
+        ]);
+        let own = [Own {
+            ago: Duration::from_secs(80),
+            theirs: true,
+            by: Sayer::default(),
+            text: "What time is it?".to_owned(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            misnamed: false,
+        }];
+        let told = told(&own, &world, &["l-3"], 50);
+        assert_eq!(
+            told,
+            "\n\nWhat was said and what happened lately, oldest first (\"someone said\" is \
+             whoever you can't tell by their face: the one here now, or another):\n\
+             - 15 min ago, you said: \"an old one\"\n- 1 min ago, someone said: \"What time is it?\""
+        );
+    }
+}

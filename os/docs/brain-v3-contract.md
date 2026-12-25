@@ -292,7 +292,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 | `memory/recall`, each entry | nothing: `at_unix_ms` is there | The reader words it as how long ago when it is from today, else by its day as now |
 | `memory/page` for `learned` | the day each sentence was last told | So "has the dentist on Tuesday" can be seen to be a month old |
 
-**4. The talker and the stream are told the same facts, by the same words.** Today each has its own copy (`pai-mind`'s `now_note` and `own_lines_note`, `pai-thought`'s `Now::words` and the moment's lists), and they differ. One place words them, and both use it:
+**4. The talker and the stream are told the same facts, by the same words.** Today each has its own copy (`pai-mind`'s `now_note` and `lately::note`, `pai-thought`'s `Now::words` and the moment's lists), and they differ. One place words them, and both use it:
 
 - what was said, **both sides**, oldest first, each with how long ago: the stream gets what the talker has;
 - what happened, each with how long ago;
