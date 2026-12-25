@@ -57,6 +57,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `name/near` | – | `pai-name` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/due` | – | `pai-schedule` |
+| `services/readable` | kept | `pai-services` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
@@ -106,6 +107,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `services/linked` | `pai-services` |
+| `services/read` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
