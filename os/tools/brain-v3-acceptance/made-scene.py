@@ -583,13 +583,29 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def feelings24(seed):
+    """One independent wake and reply. Only the model is scripted."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "../brain-counts/talk/feelings24.json")) as source:
+        talk = json.load(source)[int(seed) - 1]
+    with open(os.path.join(here, "feelings24-replies.json")) as source:
+        answer = json.load(source)[talk["id"]]
+    (delay, words), = talk["say"]
+    at = 15 + delay
+    events = [(5, "arrive"), (8, "sit"), (at, "say " + words), (at + talk["max"], "end")]
+    turns = [{"when": words.split(", ", 1)[1], "first_ms": 300, "every_ms": 10, "say": answer},
+             {"again": True, "say": "Okay."}]
+    cases = [{"id": talk["id"], "words": words, "held": answer.split("]")[0].split()[1]}]
+    return events, turns, cases
+
+
+KINDS = {"feelings24": feelings24, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](seed if kind == "feelings24" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

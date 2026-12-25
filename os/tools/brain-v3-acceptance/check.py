@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-feelings24", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -4871,6 +4871,51 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def scene_made_feelings24(messages, report, args, requests):
+    """Scripted model, real talk parser, body, lamp voice events and ring."""
+    case, = the_cases(report, args)
+    wrong = []
+    heard = [m for m in heard_lines(messages) if m.payload["text"] == case["words"]]
+    if len(heard) != 1:
+        wrong.append(f"heard the line {len(heard)} times")
+    spoken = [m for m in on(messages, "voice/said") if m.payload.get("text")]
+    if not spoken or any("[" in m.payload["text"] for m in spoken):
+        wrong.append("missing reply or audible mark")
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "talk"]
+    feelings = [act_what(m) for m in asks if act_kind(m) == "feel"]
+    moves = [m for m in asks if act_kind(m) in ("act", "body")]
+    if feelings != [case["held"]]:
+        wrong.append(f"feelings {feelings}")
+    if len(moves) != 1:
+        wrong.append(f"{len(moves)} moves")
+    for m in moves:
+        phrase = m.payload.get("when") or {}
+        marks = [p for p in on(messages, "voice/phrase") if p.payload.get("of") == phrase.get("of")
+                 and p.payload.get("mark") and p.payload["mark"] == phrase.get("mark")]
+        ends = [p for p in on(messages, "robot/outcome") if p.payload.get("who") == "body"
+                and p.payload.get("ask") == m.payload.get("id")]
+        if not marks:
+            wrong.append("no word for the gesture")
+        if len(ends) != 1 or ends[0].payload.get("outcome") != "did":
+            wrong.append(f"{act_what(m)} ended {[p.payload for p in ends]}")
+        elif marks:
+            start = ends[0].recv_us - int(ends[0].payload["took_ms"]) * 1000
+            if abs(start - marks[0].recv_us) > MARKED_WITHIN_US:
+                wrong.append("gesture away from its word")
+    held = [p for p in on(messages, "expression/state") if
+            (p.payload.get("mood", {}).get("felt") or {}).get("kind") == case["held"]
+            and p.payload["mood"]["felt"].get("by_talk")]
+    if not held or not spoken or held[-1].recv_us <= spoken[-1].recv_us:
+        wrong.append("no held feeling after speech")
+    lights = [m for m in on(messages, "light/show")
+              if m.payload.get("request", {}).get("claim", {}).get("source") == "expression-feeling"
+              and (m.payload["request"].get("pattern") or {}).get("kind") == "breathe"
+              and spoken and m.recv_us > spoken[-1].recv_us]
+    if not lights:
+        wrong.append("no breathing light after speech")
+    one_case(report, case["id"], wrong, f"{[act_what(m) for m in moves]}, {feelings}, {len(lights)} light commands")
 
 
 def scene_made_timers(messages, report, args, requests):
