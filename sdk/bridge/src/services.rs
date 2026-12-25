@@ -1096,6 +1096,102 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// The largest change the schedule itself takes, and its reply: whether `act/ask` carries them.
+    #[test]
+    fn the_schedules_largest_change_and_reply_are_measured() {
+        use pai_schedule::engine::{Engine, Persistence};
+        use pai_schedule::protocol::{Guard, Request};
+        use pai_schedule::time::{ClockSample, When};
+        #[derive(Default)]
+        struct Memory(Option<Vec<u8>>);
+        impl Persistence for Memory {
+            fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+                Ok(self.0.clone())
+            }
+            fn commit(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+                self.0 = Some(bytes.to_vec());
+                Ok(())
+            }
+        }
+        let now = ClockSample {
+            unix_ms: 1_798_000_000_000,
+            boot_ms: 1,
+            boot_id: "measure".into(),
+            wall_trusted: true,
+        };
+        let store = "0123456789abcdef0123456789abcdef";
+        let mut engine = Engine::open(Memory::default(), "Etc/UTC", &now, store).unwrap();
+        // Quotes are the longest a byte of text grows to; Vietnamese goes as it is.
+        for text in ["\"".repeat(300), "Nhắc".repeat(50)] {
+            let guard = Guard {
+                store_id: engine.store_id().into(),
+                revision: engine.revision(),
+                request_id: format!("{:r>64}", engine.revision()),
+            };
+            let request = Request::Set {
+                guard,
+                text,
+                person: Some(format!("p-{}", "0".repeat(16))),
+                when: When::At {
+                    time: "23:59".into(),
+                    day: Some("tomorrow".into()),
+                    zone: Some("America/Argentina/ComodRivadavia".into()),
+                    fold: None,
+                },
+            };
+            let line = serde_json::to_vec(&request).unwrap();
+            assert_eq!(Request::parse(&line), Ok(request.clone()));
+            let reply = engine.answer(request, &now);
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(fault) => panic!("the schedule refused it: {} {}", fault.code, fault.message),
+            };
+            let args: Value = serde_json::from_slice(&line).unwrap();
+            let asked = json!({"id": "bridge-1", "at_us": 1, "asked_by": "bridge-1", "from": "app",
+                "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": args}});
+            let asked: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+            println!(
+                "line {} bytes, reply {} bytes, act takes it: {}",
+                line.len(),
+                reply.to_string().len(),
+                asked.check().is_ok()
+            );
+        }
+        // The other shape, `op` `call`, with every field it may carry, each at a plain length.
+        let id = "i".repeat(pai_msgs::BRAIN_ID_MOST);
+        let person = format!("p-{}", "0".repeat(16));
+        let line = json!({"op": "call", "name": "set_reminder", "id": id, "cause": id,
+            "args": {"text": "\"".repeat(300), "time": "23:59", "day": "tomorrow",
+                "zone": "America/Argentina/ComodRivadavia", "fold": "earlier"},
+            "caller": {"asker": {"person": person, "owner": true}, "setter": person, "everyone": true}});
+        assert!(pai_schedule::tools::Ask::of(&line).is_some());
+        let size = line.to_string().len();
+        let asked = json!({"id": "bridge-1", "at_us": 1, "asked_by": "bridge-1", "from": "app",
+            "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": line}});
+        let asked: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+        println!(
+            "call line {size} bytes, act takes it: {}, id most {}",
+            asked.check().is_ok(),
+            id.len()
+        );
+        // `claim` is let by too, whatever it holds: the line's own limit is the only one.
+        let mut line = asked.action.args.clone().into_iter().collect::<Map<_, _>>();
+        line.insert(
+            "claim".into(),
+            json!({"source": "s".repeat(64), "priority": "person",
+                "clock_id": "0".repeat(36), "until_us": u64::MAX}),
+        );
+        let line = Value::Object(line);
+        assert!(pai_schedule::tools::Ask::of(&line).is_some());
+        let mut claimed = asked.clone();
+        claimed.action.args = line.as_object().unwrap().clone().into_iter().collect();
+        let size = line.to_string().len();
+        println!(
+            "call line with claim {size} bytes, act takes it: {}",
+            claimed.check().is_ok()
+        );
+    }
+
     #[test]
     fn old_socket_names_resolve_only_to_the_configured_product_stream() {
         let actual = Path::new("/run/pai-schedule/call.sock");
