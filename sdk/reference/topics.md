@@ -7556,7 +7556,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/GateMuteRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: false`, with neither), and `by`, who asked: `button`, `head`, `computer` (its lift lifts its own mute alone) or `app`. Private: only `pai-controls`, `pai-control` and `pai-cloud` may ask
+The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: false`, with neither), and `by`, who asked: `button`, `head`, `computer` (its lift lifts its own mute alone) `app` or `said` (a person's "go to sleep"). Private: only `pai-controls`, `pai-control`, `pai-cloud` and `pai-mind` may ask
 
 Fields of `GateMuteRequest` (`crates/msgs/src/brain_world.rs`):
 
@@ -7565,7 +7565,7 @@ Fields of `GateMuteRequest` (`crates/msgs/src/brain_world.rs`):
 | `muted` | boolean | — | — |
 | `reason` | one of `sleep` (may be absent) | — | Only while muted: `sleep` for a person putting the lamp to sleep, which a tap on the head lifts. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted, as `voice/mute` says it. |
-| `by` | one of `button`, `head`, `computer`, `app` | — | Who asked. |
+| `by` | one of `button`, `head`, `computer`, `app`, `said` | — | Who asked. |
 
 Example values (made up from the type, not from a lamp):
 

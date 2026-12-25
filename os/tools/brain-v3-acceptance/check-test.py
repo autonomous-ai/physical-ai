@@ -1673,6 +1673,29 @@ def first_minute_test():
     expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
+    def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):
+        r = Recording().world(4.0).add(5.0, "gate/senses", {"open": True})
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, go to sleep.", "finished": True})
+        said = lambda: r.outcome(18.0, "d1-1", "l1", took_ms=2000)
+        if muted is None or muted > 18:
+            said()
+        if muted:
+            r.add(muted, "gate/muted", {"muted": True, "reason": reason}).add(muted + 0.1, "gate/senses", {"open": False, "why": "muted"})
+        if muted and muted < 18:
+            said()
+        if woken:
+            r.add(35.0, "gate/muted", {"muted": False}).add(35.1, "gate/senses", {"open": True})
+        r.add(38.0, "voice/heard", {"text": "Hey Lamp, what's the time?", "finished": True})
+        if answered:
+            r.outcome(41.0, "d2-1", "l2", took_ms=1000)
+        return r.run("told-to-sleep")
+    expect("told-to-sleep: passes", told_to_sleep(), 0, "PASS sleeps-after")
+    expect("told-to-sleep: muted over its own good night fails", told_to_sleep(muted=17.0), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: never muted fails", told_to_sleep(muted=None), 1, "FAIL senses-shut")
+    expect("told-to-sleep: a plain mute fails", told_to_sleep(reason=None), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: a hand that doesn't wake it fails", told_to_sleep(woken=False), 1, "FAIL a-hand-wakes-it")
+    expect("told-to-sleep: deaf afterwards fails", told_to_sleep(answered=False), 1, "FAIL answers-again")
+
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
     step(r, 5.4, "s2", actions=[("body", "look"), ("talk", "greet him, one word")])

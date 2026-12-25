@@ -854,7 +854,7 @@ export type GateAskStopRequest = { line: string; said_us: number };
 export type GateHold = { scopes: Array<string>; why?: string | null };
 
 /** Who asks for a mute or its lift on `gate/mute`. */
-export type GateMuteBy = "button" | "head" | "computer" | "app";
+export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
 
 /** `gate/mute`'s answer: the mute as it now is. */
 export type GateMuteReply = { muted: boolean; kept: boolean };

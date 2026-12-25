@@ -1146,6 +1146,8 @@ pub enum GateMuteBy {
     Computer,
     /// The app's `mic.set` (`pai-cloud`), which only lifts.
     App,
+    /// A person's "go to sleep" (`pai-mind`), which only mutes: a muted lamp hears nobody.
+    Said,
 }
 
 impl GateMuteRequest {
@@ -1159,6 +1161,7 @@ impl GateMuteRequest {
         pai_bus::Writer::new("pai-controls.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
         pai_bus::Writer::new("pai-cloud.service", "pai"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {

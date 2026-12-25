@@ -931,6 +931,8 @@ pub struct Mind {
     last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
+    /// The sleep the newest answer was asked for, until that answer is over.
+    to_sleep: std::sync::Mutex<Option<aloud::ToSleep>>,
     /// A newer line came: what the older one's answer waits for ends.
     turned: tokio::sync::Notify,
     /// The newest moment: an older one still running says nothing more.
@@ -1398,6 +1400,7 @@ impl Mind {
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
+            to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
@@ -2410,6 +2413,22 @@ impl Mind {
             }
             self.held
                 .acted(cause, &call.id, format!("{} {}", call.name, call.args));
+            if call.name == acts::GO_TO_SLEEP {
+                // Only an answer said here is known to be over.
+                if !self.speaking_aloud() {
+                    results.push(acts::not_taken("not_there"));
+                    continue;
+                }
+                if let Ok(mut to_sleep) = self.to_sleep.lock() {
+                    *to_sleep = Some(aloud::ToSleep {
+                        line: cause.to_owned(),
+                        call: call.id.clone(),
+                        ask: answer.ask_id(at),
+                    });
+                }
+                results.push(serde_json::json!({"ok": true, "state": "once your answer is said"}));
+                continue;
+            }
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
                 continue;

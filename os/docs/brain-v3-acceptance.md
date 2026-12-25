@@ -136,6 +136,10 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **Stopped, and confirmed late: `task-stop-late`.** The same, with an agent that confirms the stop 10 s later (`--tasks-stop-after 10`), past what a talk can wait. `stopped`: the act says `unconfirmed`, never `accepted`. `run-cut` as above.
 
+## Told to go to sleep: `told-to-sleep`
+
+"Hey Lamp, go to sleep." It says good night, and how to wake it, to the end (`good-night`). Only then `gate/muted` is muted for sleep (`sleeps-after`) and `gate/senses` shuts (`senses-shut`). A hand lifts it (`unmute`, asked of the gate as the button's; `a-hand-wakes-it`), and the next line is answered (`answers-again`). The model is scripted, so it says nothing of how often a real one takes a line for this.
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

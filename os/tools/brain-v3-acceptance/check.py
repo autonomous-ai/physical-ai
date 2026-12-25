@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -2610,6 +2610,30 @@ def scene_sleep_muted(messages, report, args, requests):
     least = int((end - start) / RHYTHM_SLOWEST_US) - 1
     report.check(len(thought) >= max(least, 1), "thinks-muted",
                  f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+
+
+def scene_told_to_sleep(messages, report, args, requests):
+    """Told to sleep: good night is said to its end, then the gate shuts the senses, muted for sleep, until a hand lifts it;
+    the next line is answered."""
+    lines = {words: next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None) for words in ("go to sleep", "the time")}
+    if not report.check(all(lines.values()), "both-lines", f"heard: {[words for words, m in lines.items() if m]}"):
+        return
+    asked, later = lines.values()
+    said = lambda after, before=None: [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"
+                                       and m.n > after.n and (before is None or m.n < before.n)]
+    good_night = said(asked, later)
+    if not report.check(bool(good_night), "good-night", f"said whole at n={good_night[0].n}" if good_night else "no answer was said to its end"):
+        return
+    slept = next((m for m in on(messages, "gate/muted") if m.n > asked.n and m.payload.get("muted")), None)
+    ok = slept is not None and slept.payload.get("reason") == "sleep" and slept.n > good_night[0].n
+    report.check(ok, "sleeps-after", f"muted for sleep {(slept.at_us - good_night[0].at_us) / 1e6:.1f} s after its words" if ok
+                 else f"`gate/muted`: {slept.payload if slept else None}, at n={slept.n if slept else None}, its words ended at n={good_night[0].n}")
+    shut = [m for m in on(messages, "gate/senses") if slept and m.n > slept.n and m.payload.get("open") is False]
+    report.check(bool(shut), "senses-shut", f"shut from n={shut[0].n}" if shut else "`gate/senses` stayed open")
+    woken = shut and any(m.payload.get("open") for m in on(messages, "gate/senses") if shut[0].n < m.n < later.n)
+    report.check(bool(woken), "a-hand-wakes-it", "open again after the hand, before the next line" if woken else "still shut at the next line")
+    answered = said(later)
+    report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
 
 
 # The shared action layer's fixed rank (PM 09:39, 10:05 and 10:23): lower number wins a device. `act/request`'s

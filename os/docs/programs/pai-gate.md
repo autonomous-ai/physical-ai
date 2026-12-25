@@ -42,7 +42,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 | It answers | Asked by |
 |---|---|
 | `gate/ask_stop` | `pai-mind` |
-| `gate/mute` | `pai-cloud`, `pai-control`, `pai-controls` |
+| `gate/mute` | `pai-cloud`, `pai-control`, `pai-controls`, `pai-mind` |
 
 ## Its code and tests
 
@@ -50,7 +50,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 
