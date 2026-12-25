@@ -3119,7 +3119,8 @@ def scene_cut_then_go_on(messages, report, args, requests):
     if not report.check(bool(cuts) and told >= TOLD_LONG_US, "case-long-story", f"his line cut a story told for {told / 1e6:.0f} s" if cuts and told >= TOLD_LONG_US
                         else f"no story of {TOLD_LONG_US / 1e6:.0f} s was cut by his line: {told / 1e6:.0f} s told, {len(cuts)} cut"):
         return
-    states = [m for m in voice_says(messages) if m.n < next((t.n for t in on(messages, "hearing/turn") if t.payload.get("line") == line.payload["line"]), line.n)]
+    # By the voice's own times: two topics may be recorded in another order than they were said.
+    states = [m for m in voice_says(messages) if m.at_us <= since]
     quiet = bool(states) and states[-1].payload.get("state") != "speaking"
     report.check(quiet, "case-quiet-first", "the voice was quiet before the line began, as on the lamp" if quiet
                  else "the voice still spoke as the line began: the scene doesn't make the lamp's case")
