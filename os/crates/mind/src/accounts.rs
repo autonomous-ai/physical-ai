@@ -168,4 +168,25 @@ mod tests {
         assert_eq!(refused["said"], "Who is it to?");
         assert!(Waits::of(&refused, Instant::now()).is_none());
     }
+
+    /// Not a check: writes to `$ACCOUNT_WAITS` what stands beside a person's line while a change waits for
+    /// their yes, for each read-back of `os/tools/account-count/cases.json`.
+    #[test]
+    #[ignore = "writes what os/tools/account-count puts beside its lines"]
+    fn what_stands_beside_a_change_that_waits() {
+        let cases = include_str!("../../../tools/account-count/cases.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        let rows = cases.iter().filter_map(|case| {
+            let found = json!({"ready": {"id": "w-1", "read_back": case.get("waits")?,
+                "waits_ms": 120_000}});
+            let waits = Waits::of(&found, Instant::now())?;
+            Some((
+                case["id"].as_str()?.to_owned(),
+                json!({"note": waits.note(), "tool": Waits::tool()}),
+            ))
+        });
+        let rows: serde_json::Map<String, Value> = rows.collect();
+        let to = std::env::var("ACCOUNT_WAITS").expect("the file to write");
+        std::fs::write(to, json!(rows).to_string()).unwrap();
+    }
 }

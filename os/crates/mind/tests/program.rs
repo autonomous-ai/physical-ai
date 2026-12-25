@@ -365,6 +365,16 @@ fn the_requests_for_the_call_count() {
     write_requests(cases, "CALL_ASKS");
 }
 
+/// Not a check: the same for `os/tools/account-count`, what a person asks of their linked accounts
+/// (contracts 0.273, 0.276), to `$ACCOUNT_ASKS`. What stands beside a line while a change waits for their
+/// yes is the library's own (`what_stands_beside_a_change_that_waits`), and `count.py` puts it in.
+#[test]
+#[ignore = "writes the requests os/tools/account-count sends"]
+fn the_requests_for_the_account_count() {
+    let cases = include_str!("../../../tools/account-count/cases.json");
+    write_requests(cases, "ACCOUNT_ASKS");
+}
+
 /// Adds the first request for each of `cases` to the file the variable `to` names.
 fn write_requests(cases: &str, to: &str) {
     use std::os::unix::fs::OpenOptionsExt;
@@ -444,7 +454,11 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
     if let Some(for_ms) = called {
         call_without_words(&bus, case, for_ms);
     }
-    while called.is_none() {
+    let of_accounts = case.get("right").is_some();
+    if of_accounts {
+        line_with_accounts(&bus, case);
+    }
+    while called.is_none() && !of_accounts {
         let asked = pai_bus::service::Client::new_private(
             &bus,
             pai_msgs::MindHearRequest::SERVICE,
@@ -500,5 +514,57 @@ fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    voice.publish_json(pai_bus::monotonic_us(), &line).unwrap();
+}
+
+/// A person's line, as the lamp's programs say it on the bus, with a mail box and a calendar linked: what
+/// `pai-services` says of the two.
+fn line_with_accounts(bus: &Bus, case: &serde_json::Value) {
+    use pai_msgs::{HearingLine, ServicesOffered};
+    let linked = ["gmail", "google_calendar"];
+    let offered = ServicesOffered {
+        read: pai_services::tools::read_of(&linked),
+        write: pai_services::tools::write_of(&linked),
+    };
+    let mut services = bus
+        .publisher_declared(
+            ServicesOffered::TOPIC,
+            &ServicesOffered::declaration(),
+            "services",
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            "world/state",
+            &Declaration::new("pai_msgs/WorldState", 1, Kind::Latest),
+            "world",
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 3 {
+        assert!(Instant::now() < deadline, "the mind never listened");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let now = pai_bus::monotonic_us();
+    services.publish_json(now, &offered).unwrap();
+    let view = serde_json::json!({"people_in_view": 1, "known_in_view": 0, "facing_lamp": 1,
+        "someone_talking": false, "talking_to": "unknown", "voices_recent": 1,
+        "conversation_open": true, "window_left_ms": 8_000, "tasks_running": 0,
+        "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+        "at_ms": now / 1_000, "seq": 1,
+        "people": [{"track": "f1", "ids": ["f1"], "known": false, "near": true, "facing": true,
+            "speaking": false, "here_s": 60}],
+        "here": {"someone": true, "since_us": now.saturating_sub(60_000_000)},
+        "signals": {"camera": true},
+        "self": {"posture": {"stand": "standing", "share": 100}}});
+    world.publish_json(now, &view).unwrap();
+    // Until the mind has the two: it reads both as they are kept.
+    std::thread::sleep(Duration::from_millis(300));
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let line = serde_json::json!({"line": "line-7", "final": true, "words": case["words"],
+        "called": {"open": true, "why": "name"}, "who": null, "opened": "person",
+        "start_us": now - 1_500_000});
     voice.publish_json(pai_bus::monotonic_us(), &line).unwrap();
 }
