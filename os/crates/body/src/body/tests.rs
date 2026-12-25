@@ -439,7 +439,9 @@ impl Lamp {
                     self.turning += (moved.abs() / step - self.turning) * share;
                 }
                 load += turning * self.turning;
-                servo.load = load as u16;
+                // On its way down the head's weight does the motor's work.
+                let lowered = index == PITCH && wanted > servo.position;
+                servo.load = if lowered { rest } else { load } as u16;
             }
             servo.position += moved;
             for &(walled, at) in self.wall.iter().chain(&self.walls) {
@@ -11897,77 +11899,98 @@ fn a_step_says_a_hand_while_a_joint_is_held_where_it_gave_way_and_never_without_
     assert!(ran(false).iter().all(|g| !g.hand));
 }
 
+/// A standing lamp that turns quickly between two places somebody is seen at, `costly` the joint that goes there: to either
+/// side, or high and low. `costs` is what it reads at rest and for each count a second, `against` a hand on it for a second.
+fn quick_turns(
+    costly: usize,
+    costs: (f32, f32),
+    against: Option<(f32, f32)>,
+) -> (BodyReport, Vec<(Duration, Glimpse)>) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(6));
+    lamp.costs = Some((costly, costs.0, costs.1));
+    lamp.against = against.map(|(load, share)| (ms(2_300), ms(3_300), load, share));
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        start_load: [200, 150, 150],
+        ..Limits::folded_with(Tuning {
+            reach: if costly == PITCH {
+                [220, 80, 30, 250]
+            } else {
+                [100, 15, 30, 250]
+            },
+            speed: 800,
+            servo_speed: 1_000,
+            servo_acceleration: 150,
+        })
+        .unwrap()
+    };
+    let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
+    let time = clock.time.clone();
+    // Somebody at one side and then the other, seen at the picture's edge until it has turned to them.
+    let eyes = {
+        let (seen_from, time, mut last) = (seen_from.clone(), time.clone(), Duration::ZERO);
+        move || {
+            let now = time.get();
+            if now.saturating_sub(last) < ms(150) {
+                return None;
+            }
+            last = now;
+            let side = if (now.as_millis() / 2_000).is_multiple_of(2) {
+                -450.0
+            } else {
+                450.0
+            };
+            let (yaw, pitch) = seen_from.get();
+            Some(Seen {
+                face: Some(crate::gaze::Sight {
+                    x: if costly == YAW {
+                        ((side - (yaw - f32::from(HOME[2]))) / 342.0).clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    },
+                    y: if costly == PITCH {
+                        ((side / 2.0 - (pitch - f32::from(HOME[0]))) / 342.0).clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    },
+                    size: 0.2,
+                    turned: 0.0,
+                }),
+            })
+        }
+    };
+    let mut seen = Vec::new();
+    let report = run_looking(
+        &mut lamp,
+        &mut clock,
+        limits,
+        None,
+        None,
+        Some(Looking::new([782, 557], [480, 120]).unwrap()),
+        || Some((Mood::Speaking, 100)),
+        eyes,
+        |glimpse| {
+            seen_from.set((
+                f32::from(glimpse.positions[2]),
+                f32::from(glimpse.positions[0]),
+            ));
+            seen.push((time.get(), *glimpse));
+        },
+    );
+    (report, seen)
+}
+
 /// lamp-dbda, 25 Dec (#12964): the base's quick turns cost its motor over the 220 it may read at rest, and 59 of them were
 /// taken for a hand with nobody near. What its own turning costs is not a hand; what a hand adds is, as soon as before,
 /// whether it stops the base or only slows it.
 #[test]
 fn a_quick_turn_is_not_a_hand_and_a_hand_in_it_is() {
     let ms = Duration::from_millis;
-    let turn = |costs: (f32, f32), against: Option<(f32, f32)>| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(6));
-        lamp.costs = Some((YAW, costs.0, costs.1));
-        lamp.against = against.map(|(load, share)| (ms(2_300), ms(3_300), load, share));
-        let limits = Limits {
-            give_way: Some(GiveWay::Return),
-            ..Limits::folded_with(Tuning {
-                reach: [100, 15, 30, 250],
-                speed: 800,
-                servo_speed: 1_000,
-                servo_acceleration: 150,
-            })
-            .unwrap()
-        };
-        let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
-        let time = clock.time.clone();
-        // Somebody at one side and then the other, seen at the picture's edge until it has turned to them.
-        let eyes = {
-            let (seen_from, time, mut last) = (seen_from.clone(), time.clone(), Duration::ZERO);
-            move || {
-                let now = time.get();
-                if now.saturating_sub(last) < ms(150) {
-                    return None;
-                }
-                last = now;
-                let side = if (now.as_millis() / 2_000).is_multiple_of(2) {
-                    -450.0
-                } else {
-                    450.0
-                };
-                let (yaw, _) = seen_from.get();
-                Some(Seen {
-                    face: Some(crate::gaze::Sight {
-                        x: ((side - (yaw - f32::from(HOME[2]))) / 342.0).clamp(-1.0, 1.0),
-                        y: 0.0,
-                        size: 0.2,
-                        turned: 0.0,
-                    }),
-                })
-            }
-        };
-        let mut seen = Vec::new();
-        let report = run_looking(
-            &mut lamp,
-            &mut clock,
-            limits,
-            None,
-            None,
-            Some(Looking::new([782, 557], [480, 120]).unwrap()),
-            || Some((Mood::Speaking, 100)),
-            eyes,
-            |glimpse| {
-                seen_from.set((
-                    f32::from(glimpse.positions[2]),
-                    f32::from(glimpse.positions[0]),
-                ));
-                seen.push((time.get(), *glimpse));
-            },
-        );
-        (report, seen)
-    };
     // What it reads at rest makes each of its two measured slopes the 244 to 248 of its broken-off turns, at about 640
     // counts a second.
     for costs in [(48.0, 0.31), (86.0, 0.25)] {
-        let (report, seen) = turn(costs, None);
+        let (report, seen) = quick_turns(YAW, costs, None);
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         assert!(
             report.peak_load[2] > 220,
@@ -11985,7 +12008,7 @@ fn a_quick_turn_is_not_a_hand_and_a_hand_in_it_is() {
             "{costs:?}"
         );
         for share in [0.0, 0.5] {
-            let (_, seen) = turn(costs, Some((250.0, share)));
+            let (_, seen) = quick_turns(YAW, costs, Some((250.0, share)));
             let met = seen
                 .iter()
                 .find(|step| step.1.hand && step.0 >= ms(2_300))
@@ -11995,6 +12018,29 @@ fn a_quick_turn_is_not_a_hand_and_a_hand_in_it_is() {
                 "{costs:?} {share}: {met:?}"
             );
         }
+    }
+}
+
+/// lamp-dbda, 26 Dec (#12964): with nobody near, a head on a quick move up read 276 to 304, over the 240 of its bound, and
+/// was let go as in a hand. Lifting costs its motor about 130, and 0.29 for each count a second. A hand on it is one.
+#[test]
+fn a_head_going_up_quickly_is_not_in_a_hand_and_a_hand_on_it_is() {
+    let ms = Duration::from_millis;
+    // Here it goes up at 300 counts a second, there at 500 and more: what it reads at rest makes it the 282 of that.
+    let costs = (195.0, 0.29);
+    let (report, seen) = quick_turns(PITCH, costs, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        report.peak_load[0] > 240,
+        "it never went quickly: {}",
+        report.peak_load[0]
+    );
+    assert!(seen.iter().all(|step| !step.1.hand), "{report:?}");
+    for share in [0.0, 0.5] {
+        let (_, seen) = quick_turns(PITCH, costs, Some((250.0, share)));
+        let met = seen.iter().find(|step| step.1.hand && step.0 >= ms(2_300));
+        let met = met.map(|step| step.0 - ms(2_300));
+        assert!(met.is_some_and(|met| met <= ms(1_000)), "{share}: {met:?}");
     }
 }
 
@@ -12061,8 +12107,8 @@ fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
         "taken away"
     );
     assert!(
-        !held_by_weight(&limits, (1_900, 1_951, 0), 0),
-        "farther than it settles"
+        held_by_weight(&limits, (1_900, 1_953, 0), 0),
+        "a quick goal runs ahead of it"
     );
     assert!(
         !held_by_weight(&limits, (1_900, 1_935, 1), 0),
