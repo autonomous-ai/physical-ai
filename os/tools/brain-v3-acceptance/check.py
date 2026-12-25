@@ -49,7 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked", "asked-while-writing")
+SCENES += ("made-light", "reminder-asked", "asked-while-writing")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -4676,6 +4676,106 @@ def one_case(report, name, wrong, right):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def ring_pixels(samples, case):
+    """Check the viewer output independently. The two bus receipts have no pixels or pattern field."""
+    kind = (case["pattern"] or {}).get("kind")
+    level = case["level"]
+    tint = {"yellow": (1, .8, 0), "red": (1, 0, 0), "green": (0, 1, .12), "blue": (0, .22, 1),
+            "cyan": (0, .9, 1), "purple": (.62, 0, 1), "orange": (1, .34, 0), "pink": (1, .22, .42),
+            "white": (1, .88, .72), "warm": (1, .55, 0)}[case["colour"]]
+    if len(samples) < 8:
+        return "viewer: fewer than eight samples", "missing"
+    values, peaks = [], []
+    for sample in samples:
+        if any(sample.get(k) != case[k] for k in ("colour", "level")) or not sample.get("on") or sample.get("pattern") != kind:
+            return "pai-sim: ring.json colour, level or pattern differs", str(sample.get("pattern"))
+        pixels = [bytes.fromhex(pixel[1:]) for pixel in sample["pixels"]]
+        if len(pixels) != 32 or any(len(p) != 3 or max(p) > 120 or any(abs(v - max(p) * c) > 1.01 for v, c in zip(p, tint)) for p in pixels):
+            return "pai-sim: wrong pixel count, tint or cap", "invalid"
+        frame = list(map(max, pixels))
+        values.append(frame)
+        if max(frame) > min(frame):
+            peaks.append(frame.index(max(frame)))
+    lo, hi = min(map(min, values)), max(map(max, values))
+    summary = f"{len(samples)} frames, channel {lo}..{hi}, {len(set(peaks))} peak positions"
+    top = 24 * level
+    if kind is None:
+        ok = lo == hi == top
+    elif kind == "pulse":
+        ok = lo == top and top < hi <= min(120, math.ceil(1.35 * top)) and len(set(peaks)) >= 12
+    elif kind == "breathe":
+        ok = lo == 24 * case["pattern"]["low"] and hi == top and all(min(f) == max(f) for f in values)
+    else:
+        ok = lo < hi <= top and lo >= math.floor(.8 * top) and len(set(peaks)) > 2
+    return (None if ok else f"pai-sim: {kind or 'steady'} pixels {summary}"), summary
+
+
+def scene_made_light(messages, report, args, requests):
+    """A talk mark starts the act. Follow its light to pai-light, the ring's two receipts, then the 32 pixels."""
+    case, = the_cases(report, args)
+    light = dict(on=True, colour=case["colour"], level=case["level"])
+    kind = (case["pattern"] or {}).get("kind", "steady")
+    name = f'{light["colour"]}-{light["level"]}-{kind}'
+    wrong = []
+    act = act_run(messages, report, "ring_sample")
+    if not act:
+        one_case(report, name, ["talk or pai-act: no completed test act and move"], "")
+        return
+    ident, ask, end, moves = act
+    move = moves[0]
+    if len(moves) != 1 or move.payload.get("outcome") != "did" or end.payload.get("outcome") != "did":
+        wrong.append(f"pai-act/body: {end.payload.get('outcome')}, move {move.payload.get('outcome')}")
+    sent = [m for m in on(messages, "light/request") if m.payload.get("cause") == ident and m.payload.get("id")]
+    if not sent:
+        one_case(report, name, wrong + ["pai-act: no light/request for the act"], "")
+        return
+    req = sent[0].payload
+    source = req["claim"]["source"]
+    shown = [m for m in on(messages, "light/show") if (m.payload.get("request") or {}).get("id") == req["id"]]
+    matches = lambda p: p.get("light") == light and p.get("pattern") == case["pattern"]
+    if not all(matches(m.payload) for m in sent):
+        wrong.append("pai-act: wrong light/request")
+    if not shown or not all(matches(m.payload["request"]) for m in shown):
+        wrong.append("pai-light: missing or wrong light/show")
+    # The act and the voice use the scene clock. The ring is on the host clock.
+    # Use the recorder's receipt clock for overlap and the ring's own stamp for the viewer.
+    start = max(ask.recv_us, move.recv_us - 1000 * (move.payload.get("took_ms") or 0))
+    def during(topic):
+        return [m for m in on(messages, topic) if start <= m.recv_us <= move.recv_us]
+    turns = [m.payload["position"][head_joints(m.payload)[0]] for m in during("body/joint_states") if m.payload.get("position")]
+    arc = math.degrees(max(turns) - min(turns)) if turns else 0
+    if arc < 3:
+        wrong.append(f"pai-body: no turn measured ({arc:.1f} degrees)")
+    reached = [m for m in during("light/reached") if m.payload.get("source") == source and m.payload.get("light") == light]
+    drawn = [m for m in during("light/drawn") if m.payload == light]
+    speaking = sorted(voice_says(messages), key=lambda m: m.recv_us)
+    def talking(m):
+        last = next((v for v in reversed(speaking) if v.recv_us <= m.recv_us), None)
+        return last and last.payload.get("state") == "speaking"
+    if not reached:
+        wrong.append("ring: no matching light/reached during move")
+    if not drawn:
+        wrong.append("ring: no matching light/drawn during move")
+    elif not any(talking(m) for m in drawn):
+        wrong.append("talk: no matching light/drawn during speech and move")
+    pixels = "no trace"
+    if reached:
+        # Ignore the handover frames. A pulse is visible only on its first circuit.
+        first = reached[0].at_us
+        view = os.path.join(os.path.dirname(args.cases), "ring-view.jsonl")
+        if os.path.isfile(view):
+            with open(view) as rows:
+                samples = [p for p in map(json.loads, rows) if first <= p["us"] < first + 5_200_000]
+            bad, pixels = ring_pixels(samples, case)
+            if bad:
+                wrong.append(bad)
+        else:
+            wrong.append("viewer: no ring-view.jsonl")
+    detail = f"request {ns(sent)} show {ns(shown)} reached {ns(reached)} drawn {ns(drawn)} speaking {ns([m for m in drawn if talking(m)])} move {move.n} yaw {arc:.1f}, {pixels}"
+    report.say("INFO", "ring", detail)
+    one_case(report, name, wrong, detail)
 
 
 def scene_made_timers(messages, report, args, requests):

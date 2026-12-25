@@ -325,12 +325,64 @@ def stops(draw):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
+# Each column of twelve has all five steady levels and seven moving lights. Walk the colours
+# diagonally so each machine sees all ten and every pattern, even in a short first batch.
+LIGHTS = ("yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm")
+
+
+def lights(draw, seed):
+    i = (int(seed) - 1) % 120
+    col, row = divmod(i, 12)
+    colour = LIGHTS[(col + 3 * row) % 10]
+    schedule = [
+        (1, None), (2, "breathe"), (3, "candle"), (5, "pulse"),
+        (2, None), (4, "breathe"), (5, "candle"), (2, "pulse"),
+        (3, None), (4, None), (5, None), (3 + col % 2, "pulse"),
+    ]
+    level, kind = schedule[row]
+    options = {"breathe": (4000, 4500, 5000), "candle": (1000, 1500, 2500, 4000), "pulse": (3000, 4000, 5000)}
+    pattern = {"kind": kind, "period_ms": draw.choice(options[kind]), "low": 1} if kind else None
+    case = {"colour": colour, "level": level, "pattern": pattern, "turn": draw.choice((-1, 1)) * draw.randint(8, 15)}
+    effect = {"pulse": "a pulse", "candle": "a candle flicker", "breathe": "a slow breath", None: "a steady glow"}[kind]
+    when = draw.choice((12, 13, 14, 15))
+    events = [(draw.choice((3, 4)), "arrive"), (7, "sit"),
+              (when, f"say Hey Lamp, show me {colour} at level {level} with {effect} while you talk."),
+              (when + 18, "end")]
+    turns = [{"when": "show me", "first_ms": draw.choice((250, 300, 400)), "every_ms": 15,
+              "say": "[ring_sample] Here is the colour you asked for. Watch the ring while I turn to one side and then to the other."},
+             {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, [case]
+
+
+def sample_act(folder, case):
+    """One private test input in the virtual lamp's added-acts folder. No change to the installed library."""
+    acts = os.path.join(folder, "pai-acts-added", "acts")
+    os.makedirs(acts, exist_ok=True)
+    pattern = f", pattern={case['pattern']!r}" if case["pattern"] else ""
+    with open(os.path.join(acts, "ring_sample.py"), "w") as out:
+        out.write(f'''async def ring_sample(robot):
+    """Shows the requested light during one slow turn and return."""
+    turn = {case["turn"]}
+    moving = robot.move({{"turn": turn, "nod": 5, "seconds": 1.8}},
+                        {{"turn": -turn, "nod": -6, "seconds": 2.8}},
+                        {{"turn": 0, "nod": 0, "seconds": 2.0}}, hold=0)
+    robot.light({case["colour"]!r}, level={case["level"]}{pattern}, beside=moving)
+    await moving
+''')
+
+
+KINDS = {"light": lights, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets,
          "forgets-more": forgets_more, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    if kind == "light":
+        events, turns, cases = lights(draw, seed)
+        sample_act(folder, cases[0])
+        yesterday = []
+    else:
+        events, turns, cases, *yesterday = KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
