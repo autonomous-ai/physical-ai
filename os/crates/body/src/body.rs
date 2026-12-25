@@ -11135,6 +11135,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => {
                     playing = None;
                     if from_outside(clip) {
+                        eprintln!(
+                            "pai-body: step {} gesture {} ended with the arm on its way: stand {stand:.4} at {stand_velocity:.4} a second, asked {:?}, up for {:?} more, {}kept down{}",
+                            report.steps,
+                            clip.name,
+                            asked_now.stand_share,
+                            awake_until.map(|until| until.saturating_sub(now)),
+                            if kept_down { "" } else { "not " },
+                            if leaving.is_some() { ", stopping" } else { "" },
+                        );
                         gesture_fates.push_told(
                             (clip.name, crate::moves::MOVED_UNDER),
                             Told {
