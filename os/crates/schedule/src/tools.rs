@@ -166,6 +166,9 @@ const SET_REMINDER_ASKS: &str = "Set one reminder at a requested local clock tim
 pub fn catalog_with(every: bool) -> Vec<Function> {
     let text = json!({"type":"string","description":"A short label: 1 to 300 UTF-8 bytes, without control characters."});
     let seconds = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS});
+    // Not required: a length the call must have is made up when the person said none ("Set a tea
+    // timer." set 3 minutes or 4). Without one, [`Failure::NoLength`] answers.
+    let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
     let time =
         json!({"type":"string","description":"Local time in exact HH:MM, 00:00 through 23:59."});
     let zone = json!({"type":"string","description":"An IANA time-zone name, only if specified; otherwise use the lamp's configured zone."});
@@ -179,8 +182,8 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[0],
             "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.",
-            json!({"text":text,"seconds":seconds}),
-            json!(["text", "seconds"]),
+            json!({"text":text,"seconds":theirs}),
+            json!(["text"]),
         ),
         function(
             NAMES[1],
@@ -1004,6 +1007,8 @@ fn set_in(work: &str, request_id: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     BadArguments,
+    /// A timer whose asker gave no length.
+    NoLength,
     Unavailable,
     Uncertain,
     Conflict,
@@ -1023,6 +1028,10 @@ fn failure(why: Failure) -> Value {
         Failure::BadArguments => (
             "bad_arguments",
             "I need a valid reminder label, time and exact arguments before I can do that.",
+        ),
+        Failure::NoLength => (
+            "no_length",
+            "They gave no length, so no timer is set. Ask them for how long, in a few words.",
         ),
         Failure::Unavailable => (
             "unavailable",
@@ -1126,7 +1135,7 @@ struct Move {
 #[serde(deny_unknown_fields)]
 struct Timer {
     text: String,
-    seconds: u64,
+    seconds: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1272,10 +1281,11 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
     let call = match name {
         "set_timer" => {
             let a: Timer = decode(value)?;
-            seconds(a.seconds)?;
+            let length = a.seconds.ok_or(Failure::NoLength)?;
+            seconds(length)?;
             Call::Set {
                 text: a.text,
-                when: When::After { seconds: a.seconds },
+                when: When::After { seconds: length },
             }
         }
         "set_reminder" => {

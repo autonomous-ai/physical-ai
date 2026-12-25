@@ -589,6 +589,21 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     assert_eq!(texts(&list), ["Go home", "Go home"], "both stay: {list}");
 }
 
+/// "Set a tea timer.": the call may come without a length, so none is made up, and what comes back
+/// says to ask for it.
+#[test]
+fn a_timer_without_a_length_sets_nothing_and_says_to_ask_for_it() {
+    let script = Script::new(vec![]);
+    let actions = script.actions();
+    let reply = actions.call("set_timer", json!({"text": "tea"}));
+    assert_eq!(
+        (&reply["ok"], &reply["code"]),
+        (&json!(false), &json!("no_length"))
+    );
+    let told = reply["error"].as_str().unwrap();
+    assert!(told.contains("no timer is set") && told.contains("for how long"));
+}
+
 #[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
