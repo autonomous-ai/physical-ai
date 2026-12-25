@@ -112,6 +112,7 @@ From the hardware: microphone 2.
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
 | `voice/camera_permit` | – | `pai-eyes`, `pai-thought`, `pai-world` |
+| `voice/care` | – | `pai-mind` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |

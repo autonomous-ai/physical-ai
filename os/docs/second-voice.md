@@ -2442,6 +2442,8 @@ that follows their cut care turn, below), never on its own.
   line word for word, no other number, unless a note says the lamp says it
   itself. So a line the check misses, and the Live route, still get it from
   the model. Built when the worker starts.
+  `pai-mind` tells its model the same, with the line and whether the lamp says
+  it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese

@@ -1543,6 +1543,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
+        (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
         (crate::MindTurn::TOPIC, crate::MindTurn::declaration()),

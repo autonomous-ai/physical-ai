@@ -16,6 +16,7 @@ pub mod aloud;
 pub mod app_tools;
 pub mod bus_door;
 pub mod caller;
+mod care;
 pub mod clauses;
 pub mod clock;
 pub mod for_me;
@@ -89,7 +90,7 @@ pub struct Line {
     pub cut: Option<pai_msgs::CutHeard>,
     /// The lines said to the lamp before this one and not answered, oldest first.
     pub earlier: Vec<pai_msgs::EarlierLine>,
-    /// A care turn, as the voice says: not journalled.
+    /// A care turn, as the voice says: told how to answer it ([`care`]), and not journalled.
     pub care: bool,
     /// What the lamp was at as it was said, and when it ended (contract 0.122).
     pub was: Option<pai_msgs::LineWas>,
@@ -470,6 +471,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What the stream is aware of now: the newest `thought/step`'s awareness answer, while that
     /// step is current. None by default, before the stream has stepped, or where it can't be read.
     fn aware(&self) -> Option<String> {
+        None
+    }
+    /// The voice's line with a place to turn, and whether it says it now (`voice/care`): none by
+    /// default, or before the voice has said it.
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
         None
     }
     /// The lines the lamp itself said lately (`voice/line`), oldest first ([`Own`]): none by
@@ -1345,6 +1351,8 @@ impl Mind {
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(early_note(line));
+        // Read last, as the voice says it before it hands a line over.
+        system.push_str(&care::note(line.care, self.senses.care().as_ref()));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);

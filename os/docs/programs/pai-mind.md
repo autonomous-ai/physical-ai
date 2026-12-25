@@ -38,6 +38,7 @@ The lamp's words, and what it does because a person asked.
 | `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
 | `thought/step` | event | `pai-thought` |
+| `voice/care` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
 | `voice/turn` | – | `pai-voice` |
