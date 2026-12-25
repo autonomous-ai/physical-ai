@@ -42,7 +42,7 @@ const FILE_MOST: u64 = 64;
 /// The character's own rule this replaces, in both built-in characters and
 /// `deploy/character/lamp.txt`.
 use pai_msgs::persona::ENGLISH_RULE;
-pub use pai_msgs::{RING_REMINDER_DUE, RING_TIMER_DONE};
+pub use pai_msgs::{RING_REMINDER_DUE, RING_TIMER_DONE, TURN_LOST};
 
 /// The words said when the lamp goes back to English.
 pub const ENGLISH_CHANGED: &str = "Okay, I'll speak English from now on.";
@@ -160,10 +160,6 @@ pub const WIFI_LOST: &str = "I can't reach any Wi-Fi. If you changed your Wi-Fi'
 pub const WIFI_RECOVERING: &str = "I can't reach my Wi-Fi, so I've opened setup. I'll keep trying it, or set my Wi-Fi again in the app.";
 
 pub const SIGNED_OUT: &str = "I've been signed out. Please set me up again in the app.";
-/// The failed turn's line (`turn_lost`, #4883): the key of its words in the
-/// owner's language. The release has no English file for it, so an English
-/// lamp still plays the sigh (`docs/failure-notices.md`).
-pub const TURN_LOST: &str = "Sorry, I couldn't answer that. Could you ask me again?";
 
 /// The prepare-unplug skill's `[unplug]` lines (`skills/prepare-unplug`,
 /// pai-skills' `UnplugLines::built_in`): sent as exact words (#5777), so

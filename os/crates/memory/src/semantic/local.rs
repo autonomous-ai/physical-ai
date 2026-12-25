@@ -16,11 +16,16 @@ use crate::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
+    io::{Read, Write},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixStream,
+    },
     path::Path,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, SyncSender, channel, sync_channel},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel},
     },
 };
 use tract_onnx::prelude::*;
@@ -51,6 +56,9 @@ pub const QUEUE: usize = 64;
 
 /// The most rows without a vector one find queues for the embedding thread.
 pub const FILL_PER_FIND: usize = 16;
+
+/// A question's vector on its way; nothing comes when it couldn't be made.
+type Asked = Receiver<std::result::Result<Vec<f32>, &'static str>>;
 
 /// A kept thing's row id and its words, and its vector if it was made.
 type Made = (i64, String, Option<Vec<f32>>);
@@ -83,6 +91,16 @@ pub struct Local {
     /// transaction, so a find never commits (each commit is a full sync,
     /// and with exchanges a line is made every turn).
     held: Vec<Made>,
+    /// A byte comes when the embedding thread has nothing left to do
+    /// ([`Semantic::made`]).
+    rested: Option<UnixStream>,
+    /// Some lines had no vector at the last look ([`Semantic::idle`]), or one
+    /// was dropped since.
+    behind: bool,
+    /// Lines the model failed on: a find tries one again, the backlog doesn't.
+    failed: std::collections::HashSet<i64>,
+    /// The question begun last and its vector on its way ([`Semantic::begin`]).
+    begun: Option<(String, Asked)>,
 }
 
 impl Local {
@@ -98,9 +116,19 @@ impl Local {
         let embedder = embed.clone();
         let asking = Arc::new(AtomicBool::new(false));
         let asked = asking.clone();
+        // Neither end waits: a byte that finds no room says nothing new.
+        let (rested, rests) = UnixStream::pair()
+            .and_then(|(read, write)| {
+                read.set_nonblocking(true)?;
+                write.set_nonblocking(true)?;
+                Ok((read, write))
+            })
+            .ok()
+            .unzip();
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
-            for (rid, text) in waiting {
+            let mut next = waiting.recv().ok();
+            while let Some((rid, text)) = next {
                 while asked.load(Ordering::Acquire) {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
@@ -117,6 +145,12 @@ impl Local {
                 if done.send((rid, text, vector)).is_err() {
                     return;
                 }
+                next = waiting.try_recv().ok().or_else(|| {
+                    if let Some(mut rests) = rests.as_ref() {
+                        let _ = rests.write(&[1]);
+                    }
+                    waiting.recv().ok()
+                });
             }
         });
         Self {
@@ -130,6 +164,10 @@ impl Local {
             pending: Default::default(),
             exchanges: false,
             held: Vec::new(),
+            rested,
+            behind: true,
+            failed: Default::default(),
+            begun: None,
         }
     }
 
@@ -162,8 +200,10 @@ impl Local {
                 self.pending.remove(&rid);
                 // One whose embedding failed is queued again by a later find.
                 let Some(vector) = vector else {
+                    self.failed.insert(rid);
                     continue;
                 };
+                self.failed.remove(&rid);
                 let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
                 db.execute(
                     "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND (text=?4 OR (kind='exchange' AND heard=?4)))",
@@ -187,6 +227,7 @@ impl Local {
                 self.held.push(made);
             } else {
                 self.pending.remove(&made.0);
+                self.failed.insert(made.0);
             }
         }
     }
@@ -206,7 +247,13 @@ impl Local {
     }
 
     /// A find's question, before any line the embedding thread has queued.
+    /// One begun already ([`Semantic::begin`]) is waited for, not made twice.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
+        if let Some((_, begun)) = self.begun.take_if(|(begun, _)| begun == text)
+            && let Ok(Ok(vector)) = begun.recv()
+        {
+            return Ok(vector);
+        }
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
         // On the server's own thread: a panic here would end pai-memory.
@@ -227,9 +274,22 @@ impl Local {
         text: &str,
         within: std::time::Duration,
     ) -> Result<Option<Vec<f32>>> {
+        let Some(vector) = self.start(text) else {
+            return Ok(None);
+        };
+        match vector.recv_timeout(within) {
+            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(Error::new("semantic", "the model is gone")),
+        }
+    }
+
+    /// The question's vector, made on its own thread; none while one asked
+    /// before still has the model.
+    fn start(&mut self, text: &str) -> Option<Asked> {
         if self.within_running.swap(true, Ordering::AcqRel) {
             eprintln!("pai-memory: hits meaning embed busy, none started");
-            return Ok(None);
+            return None;
         }
         let (embed, text) = (self.embed.clone(), text.to_owned());
         self.asking.store(true, Ordering::Release);
@@ -246,13 +306,7 @@ impl Local {
             drop(lowered);
             let _ = done.send(vector);
         });
-        match vector.recv_timeout(within) {
-            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                Err(Error::new("semantic", "the model is gone"))
-            }
-        }
+        Some(vector)
     }
 
     /// `rid` for the embedding thread, never waited on: a full queue drops
@@ -266,6 +320,7 @@ impl Local {
             return true;
         }
         self.dropped += 1;
+        self.behind = true;
         if self.dropped.is_power_of_two() {
             eprintln!(
                 "pai-memory: semantic index queue full: {} dropped, queued again by a later find",
@@ -335,9 +390,96 @@ impl Semantic for Local {
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.found(db, person, query, k, exchanges, Some(within))
     }
+
+    fn find_in(
+        &mut self,
+        db: &Connection,
+        scopes: &[&Person],
+        query: &str,
+        k: usize,
+    ) -> Result<Vec<Vec<(u64, f32)>>> {
+        for scope in scopes {
+            self.catch_up(db, scope)?;
+        }
+        let asked = self.vector(query)?;
+        (scopes.iter())
+            .map(|scope| self.closest(db, scope, &asked, k, true))
+            .collect()
+    }
+
+    fn begin(&mut self, query: &str) {
+        if self.begun.as_ref().is_none_or(|(begun, _)| begun != query) {
+            self.begun = self.start(query).map(|vector| (query.to_owned(), vector));
+        }
+    }
+
+    fn made(&self) -> Option<BorrowedFd<'_>> {
+        self.rested.as_ref().map(AsFd::as_fd)
+    }
+
+    /// While lines are missing, what was made is written and the queue filled
+    /// again. With none missing, the line of a turn stays held, as ever.
+    fn idle(&mut self, db: &Connection, scopes: &[Person]) -> Result<()> {
+        if let Some(mut rested) = self.rested.take() {
+            let mut bytes = [0; 64];
+            let read = loop {
+                match rested.read(&mut bytes) {
+                    Ok(read) if read == bytes.len() => {}
+                    read => break read,
+                }
+            };
+            // At its end the embedding thread is gone, and nothing more comes.
+            if !matches!(read, Ok(0)) {
+                self.rested = Some(rested);
+            }
+        }
+        if !self.behind {
+            return Ok(());
+        }
+        self.settle(db)?;
+        self.behind = false;
+        for scope in scopes {
+            let room = QUEUE.saturating_sub(self.pending.len());
+            if room == 0 {
+                self.behind = true;
+                break;
+            }
+            for (rid, text) in self.missing(db, scope, room, false)? {
+                self.behind = true;
+                self.enqueue(rid, &text);
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Local {
+    /// `person`'s newest lines without a vector of this model, at most
+    /// `most`, but for those on their way and, unless `failed` too, those the
+    /// model failed on.
+    fn missing(
+        &self,
+        db: &Connection,
+        person: &Person,
+        most: usize,
+        failed: bool,
+    ) -> Result<Vec<(i64, String)>> {
+        let mut rows = db.prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2) ORDER BY e.rid DESC")?;
+        let mut missing = Vec::new();
+        for row in rows.query_map(params![person.as_str(), self.model, self.exchanges], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get(1)?))
+        })? {
+            let row = row?;
+            if missing.len() == most {
+                break;
+            }
+            if !self.pending.contains(&row.0) && (failed || !self.failed.contains(&row.0)) {
+                missing.push(row);
+            }
+        }
+        Ok(missing)
+    }
+
     /// [`Semantic::find`]; with `within`, none when the question's vector
     /// is not made by then ([`Self::vector_within`]).
     fn found(
@@ -349,8 +491,19 @@ impl Local {
         exchanges: bool,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
-        // Exchanges are compared only when indexed and asked for.
-        let exchanges = self.exchanges && exchanges;
+        self.catch_up(db, person)?;
+        let asked = match within {
+            None => self.vector(query)?,
+            Some(within) => match self.vector_within(query, within)? {
+                Some(asked) => asked,
+                None => return Ok(None),
+            },
+        };
+        self.closest(db, person, &asked, k, exchanges).map(Some)
+    }
+
+    /// Before a find: what was made since the last, and what still has none.
+    fn catch_up(&mut self, db: &Connection, person: &Person) -> Result<()> {
         if self.exchanges {
             self.hold();
         } else {
@@ -362,34 +515,31 @@ impl Local {
         // FILL_PER_FIND are queued for the embedding thread, and this find
         // answers from the vectors there are (a backlog of 200 at ~179 ms
         // each on a lamp, 7 Dec, would hold memory half a minute).
-        let missing: Vec<(i64, String)> = db
-            .prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
-            .query_map(params![person.as_str(), self.model, self.exchanges], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
+        let missing = self.missing(db, person, FILL_PER_FIND, true)?;
         if !missing.is_empty() {
-            let queued = missing
-                .iter()
-                .filter(|(rid, _)| !self.pending.contains(rid))
-                .take(FILL_PER_FIND)
-                .map(|(rid, text)| (*rid, text.clone()))
-                .collect::<Vec<_>>()
-                .into_iter()
+            let queued = (missing.iter())
                 .filter(|(rid, text)| self.enqueue(*rid, text))
                 .count();
             // Counts only, never a line's words.
             eprintln!(
-                "pai-memory: semantic_missing={} queued={queued} pending={}",
-                missing.len(),
+                "pai-memory: semantic_missing queued={queued} pending={}",
                 self.pending.len()
             );
         }
-        let asked = match within {
-            None => self.vector(query)?,
-            Some(within) => match self.vector_within(query, within)? {
-                Some(asked) => asked,
-                None => return Ok(None),
-            },
-        };
+        Ok(())
+    }
+
+    /// `person`'s lines closest to `asked`, a question's vector.
+    fn closest(
+        &self,
+        db: &Connection,
+        person: &Person,
+        asked: &[f32],
+        k: usize,
+        exchanges: bool,
+    ) -> Result<Vec<(u64, f32)>> {
+        // Exchanges are compared only when indexed and asked for.
+        let exchanges = self.exchanges && exchanges;
         // ponytail: brute-force cosine over one person's active kept things
         // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
         // versions) and, with exchanges, their days-kept exchanges (a few
@@ -405,7 +555,7 @@ impl Local {
                         .chunks_exact(4)
                         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                         .collect();
-                    (id, cosine(&asked, &vector))
+                    (id, cosine(asked, &vector))
                 })
             })
             .collect::<rusqlite::Result<_>>()?;
@@ -420,12 +570,12 @@ impl Local {
                 })
                 .optional()?,
             ) {
-                found.push((id, cosine(&asked, vector)));
+                found.push((id, cosine(asked, vector)));
             }
         }
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         found.truncate(k);
-        Ok(Some(found))
+        Ok(found)
     }
 }
 

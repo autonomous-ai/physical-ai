@@ -35,7 +35,7 @@ No topic.
 
 - **Code:** `os/crates/learn`
 - **On a lamp:** `os/deploy/product/pai-learn.service`
-- **Tests:** beside the code and in `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/learn/tests/by_person.rs`, `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-learn`
 - **Scenes that check a topic it writes:** none
 

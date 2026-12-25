@@ -216,6 +216,13 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
+    // #12964: the light lifts at a word so like the lamp's name that it may be it, as it is said
+    // (contract 0.259).
+    (
+        "product/pai-name.service",
+        " --near 0.5 ",
+        " --near 0.5 --nearing 0.85 ",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater

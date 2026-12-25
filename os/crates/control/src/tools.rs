@@ -36,8 +36,9 @@ use std::{
 /// `pai-search`'s service, and who answers it.
 const SEARCH: (&str, &str) = ("search/ask", "pai_msgs/SearchAsk");
 const SEARCH_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-search.service", "pai")];
-/// How long `pai-search` has: its own 1.5 s, and the way there and back.
-const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
+/// Longer than `pai-cloud`'s proxy ever takes, which ends each search by itself, as the mind's own
+/// (`pai_mind::search::WITHIN`).
+const SEARCH_WAIT: Duration = Duration::from_secs(15);
 /// `pai-schedule`'s service, which the list is read of: a change goes by
 /// `act/ask`. And who answers it.
 const SCHEDULE: (&str, &str) = ("schedule/call", "pai_msgs/ScheduleCall");
@@ -62,8 +63,8 @@ const STATUS_WAIT: Duration = Duration::from_millis(1_500);
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
-/// What a tool call is told in a session whose `hello` named no work.
-pub const NO_TASK: &str = "hello names no task: say which work this session is for";
+/// What a tool call that names no work is told.
+pub const NO_TASK: &str = "the call names no task: say which work it is for";
 
 /// The robot's tools on the bus.
 #[derive(Clone)]

@@ -239,6 +239,13 @@ pub enum LightOwner {
 }
 
 impl LightOwner {
+    /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
+    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
+    pub fn is_a_sign(source: &str) -> bool {
+        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+    }
+
     /// Whose a request is, by its claim's `source`. The one place that reads
     /// it: every other part takes `self.light`.
     pub fn of(source: &str) -> Self {

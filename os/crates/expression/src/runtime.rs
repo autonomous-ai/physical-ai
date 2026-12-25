@@ -882,7 +882,7 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let someone = view.and_then(|view| view.here).map(|here| here.someone);
-        let line = view.and_then(crate::notice::line_for_it).map(str::to_owned);
+        let said = view.map(crate::notice::Said::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
         self.engine.set_felt(felt.clone());
@@ -953,14 +953,25 @@ impl Service {
             }
             // Someone comes to the lamp, or looks at it: the ring lifts at
             // once, before the head turns (the Dec 22 design, #11876 piece
-            // 11). Not paused, not while the gate holds the lamp's own light,
-            // not in shadow, not as the lamp is put down to unplug.
-            let may =
-                !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
+            // 11). Not paused, not in shadow, not as the lamp is put down to
+            // unplug; and while the gate holds the lamp's own light, only for a
+            // call, which is a person's.
+            let asking = !paused && self.engine.asks() && unplug_request.is_none();
+            let may = crate::notice::May {
+                answer: asking,
+                lift: asking && !self.held.own_light,
+            };
+            let thinks = self.engine.thinks(at_us);
+            if let Some((begins, ask)) = (self.notice).thinks(at_us, &self.clock, thinks, may) {
+                if begins {
+                    eprintln!("pai-expression: the light shows that it thinks, at {at_us} us");
+                }
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,
-                line.as_deref(),
+                said.as_ref(),
                 someone,
                 self.engine.faces_seen(),
                 self.engine.face_confidence(),
@@ -973,6 +984,7 @@ impl Service {
                         crate::notice::Why::Arrival => "an arrival",
                         crate::notice::Why::Look => "a look",
                         crate::notice::Why::Heard => "a line heard",
+                        crate::notice::Why::Called => "a call",
                     },
                     ask.action.args["level"]
                 );

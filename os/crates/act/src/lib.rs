@@ -94,6 +94,8 @@ const NO_ANSWER: &str = "no_answer";
 const NOT_SAID: &str = "not_said";
 /// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
 const VOICE_TELLS: [&str; 2] = ["held", "outranked"];
+/// What the voice says under an ask of its own, by name, on `robot/outcome`.
+const SAY: &str = "say";
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
@@ -1986,9 +1988,10 @@ impl Parts {
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Feel { .. } => &self.expression,
             turns::Ask::Task { .. } => &self.tasks,
-            turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
-                &self.voice
-            }
+            turns::Ask::Say { .. }
+            | turns::Ask::More { .. }
+            | turns::Ask::Sound { .. }
+            | turns::Ask::Hush { .. } => &self.voice,
             // An act is played here and never comes this way ([`Act::send`]).
             turns::Ask::Move { .. }
             | turns::Ask::End { .. }
@@ -2029,11 +2032,11 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let say = match &ask {
-                turns::Ask::Say { cause, .. } => Some(Ended {
+                turns::Ask::Say { cause, .. } | turns::Ask::Sound { cause, .. } => Some(Ended {
                     ask: id.clone(),
                     cause: cause.clone(),
                     who: pai_msgs::Actor::Voice,
-                    what: "say".to_owned(),
+                    what: SAY.to_owned(),
                 }),
                 _ => None,
             };
@@ -2258,7 +2261,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             }
             replied
         }
-        Ask::Say { .. } | Ask::More { .. } | Ask::Hush { .. } => {
+        Ask::Say { .. } | Ask::More { .. } | Ask::Sound { .. } | Ask::Hush { .. } => {
             voice::ask(bus, clients.voice, ask)
         }
         Ask::End { id, of } => {

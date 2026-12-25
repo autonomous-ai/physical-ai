@@ -406,6 +406,7 @@ fn kind_name(kind: PatternKind) -> &'static str {
         PatternKind::Breathe => "breathe",
         PatternKind::Candle => "candle",
         PatternKind::Pulse => "pulse",
+        PatternKind::Circle => "circle",
     }
 }
 
@@ -468,6 +469,10 @@ fn moving(light: &Light, pattern: LightPattern, age_us: u64) -> [[u8; 3]; PIXELS
                 top + ((top * PULSE_RISE).min(1.0) - top) * near
             }
             PatternKind::Pulse => top,
+            PatternKind::Circle => {
+                let behind = (TAU * cycles - angle).rem_euclid(TAU);
+                top * (0.15 + 0.85 * (-behind / 0.75).exp())
+            }
         };
         *slot = drawn(light, share);
     }

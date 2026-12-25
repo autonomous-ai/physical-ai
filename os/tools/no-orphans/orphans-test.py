@@ -305,6 +305,11 @@ class Pieces(unittest.TestCase):
         args = orphans.top_level_args(text, text.index("f(") + 1)
         self.assertEqual([a for a, _ in args], ["g(1)", "[2]"])
 
+    def test_a_function_that_gives_an_array_has_a_body(self):
+        text = "fn words(bus: &Bus) -> [Option<Subscriber>; 3] { read(bus) }\ntrait T { fn none(&self) -> [u8; 3]; }"
+        self.assertEqual(orphans.enclosing_fn(text, text.index("read"))[0], "words")
+        self.assertEqual([f[0] for f in orphans.functions(text)], ["words"])
+
     def test_imports_follow_groups_and_aliases(self):
         found = orphans.imports("use pai_body::unplug::{Phase, STATE_TOPIC};\nuse pai_msgs::{A as B};\nuse crate::x::Y;")
         self.assertEqual(found["Phase"], ("pai-body", "Phase"))
