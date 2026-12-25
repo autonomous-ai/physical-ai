@@ -73,7 +73,8 @@ use std::sync::{Arc, Mutex, mpsc::channel};
 use std::time::Duration;
 
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, Drawn, DrawnMove, Light, LightPattern, PatternKind, Went,
+    ActFrom, ActRequest, ActionKind, Drawn, DrawnMove, DrawnPath, Light, LightPattern, PatternKind,
+    Went,
 };
 use serde_json::{Value, json};
 
@@ -743,6 +744,7 @@ impl Lamp {
                     step_ms: scaled.step_ms,
                     frames: scaled.frames,
                     hand_over_at_ms: scaled.hand_over_at_ms,
+                    path: DrawnPath::Smooth,
                 };
                 self.motion(client, re, &scaled.name, Some(drawn))?;
             }
@@ -1705,6 +1707,7 @@ impl Parts for Lamp {
                     step_ms: u16::try_from(*step_ms).map_err(far)?,
                     frames: frames.collect::<Result<_, Error>>()?,
                     hand_over_at_ms: None,
+                    path: DrawnPath::Smooth,
                 };
                 self.motion(client, re, MOVE_NAME, Some(drawn))
             }
