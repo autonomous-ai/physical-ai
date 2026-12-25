@@ -9,8 +9,8 @@ permissions:
 
 jobs:
   programs:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: macos-15-intel
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.96.0
@@ -32,7 +32,7 @@ jobs:
           tar -czf programs.tar.gz programs
       - uses: actions/upload-artifact@v4
         with:
-          name: virtual-lamp-programs-macos-arm64
+          name: virtual-lamp-programs-macos-x86_64
           path: os/programs.tar.gz
           if-no-files-found: error
           retention-days: 7
