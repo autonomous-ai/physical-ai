@@ -1,0 +1,48 @@
+acknowledge: Straightens up toward them, then settles back with a small turn: I heard you.
+bob: Two quick dips of its whole body: playful, or keeping time.
+confused: Tips its head and turns one way, then the other, and stops halfway: puzzled.
+cower: Makes all of itself small at once, shivers, peeks back and shrinks smaller still: very scared.
+curious: Turns to one side and leans in for a close look, then looks up to the other side: what is that?
+dance_529: The 529 shake, a quick dance with the whole body: a hip on every beat, the head thrown to the other side, red and green light.
+dance_long: A long dance, for when somebody asks for one: three dances in a row, half a minute.
+delight: Rises up and stays up, dipping to one side, then the other: full of joy.
+droop: Takes a breath, sinks slowly all the way down, sways its low head and sighs: very sad.
+drowsy: Says these words slowly and sleepily and moves nothing: it is late, or it has just been woken.
+excited: Springs forward and bounces up and down, fast, again and again: can't keep still.
+fear: Starts up, shrinks back low, then looks to one side and the other: uneasy, something isn't right.
+goodbye: Leans back, sinks low in one bow and comes up again: goodbye.
+greeting: Dips a little, then reaches out toward them and comes back: hello.
+happy_wiggle: Throws its head up again and again and swings to one side and the other in between: happy.
+headshake: Shakes its head from side to side: no.
+hide: Lowers its head slowly to one side and looks halfway back: shy.
+laugh: Bobs up and down with its head thrown askew, each bob smaller than the last: laughing.
+lean: Leans in toward them with its face kept up, holds a moment and eases back: close, I'm with you.
+light_show: A light show, for when somebody asks for one: bright party colours, half a minute.
+light_show_calm: A calm light show, for when somebody asks for one: colours that breathe slowly, from cool to warm, under a minute.
+light_show_music: A light show beside a song, for when somebody asks for one: rich colours that breathe slowly, under a minute.
+listening: Turns a little, lifts its head and holds still a moment: I'm listening.
+music_chill: A mellow dance: sweeps wide from side to side.
+music_classical: A flowing dance: sinks low and rises, again and again, turning from side to side.
+music_groove: A steady dance on the beat: rocks back with its head up, then dips forward.
+music_hiphop: A bouncy dance: drops low, then springs up with its head back, turned a little to one side.
+music_hype: The wildest and longest dance: head thrown back, the whole body bounces and swings from side to side.
+music_jazz: A light dance: dips forward on the beat and comes up, shifting a little from side to side.
+music_rock: A hard dance: pumps up and down, quick and big, while it swings from side to side.
+music_waltz: A slow dance: leans back with its head up and sways from side to side in long waves.
+nod: Lifts a little, then bows its head and arm once: yes.
+peek: Cranes up and turns to one side, looks a moment and comes straight back: what's there?
+playful: Swings from side to side, its head tilting with it: in the mood to play.
+recoil: Jolts up and back, and is quite still for a moment: surprised.
+sad: Lifts its head as in a sigh, then sinks slowly until it hangs low: sad, or sorry for them.
+scanning: Stretches up and looks slowly far to one side, then far to the other: looking round the room.
+shock: Jerks back with its head up, then ducks low and stays there a moment: startled.
+shrink: Ducks down and aside at once, takes a quick look back and turns away again: scared.
+shy: Bends down low and hides its face a moment, turning a little: shy.
+sigh: Rises on a breath, then lets it all out and sinks, its head low: a sigh.
+sleepy: Sinks slowly lower and lower until its head hangs, then comes up again: sleepy.
+startle: Jerks far up and back, freezes, then looks down at what it was: very surprised.
+stretching: Stretches up and forward as long as it gets, its head up, then settles.
+sway: Sways slowly where it stands, down and up, its head tilting from side to side: calm.
+tilt: Tips its head to one side, coming down a little, and holds it: listening, or not quite sure.
+whisper: Says these words in a whisper and moves nothing, so a move may go with it: a secret, or someone sleeps.
+yawn: Stretches up long with its face to the ceiling, sinks and gives its head a little shake: a big yawn.
