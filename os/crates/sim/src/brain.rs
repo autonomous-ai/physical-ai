@@ -811,6 +811,7 @@ pub fn heard_line(
         faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
+        until_us: None,
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,

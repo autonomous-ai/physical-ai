@@ -471,6 +471,7 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         faced: false,
         start_us,
         words: Some(words.into()),
+        until_us: None,
         sound: None,
         opened: None,
         care: false,
@@ -528,6 +529,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             faced: false,
             start_us: 100 * S + after_ms * MS,
             words: Some(said_as.into()),
+            until_us: None,
             sound: None,
             opened: None,
             care: false,
@@ -1264,6 +1266,7 @@ fn a_typed_line_is_called_at_once() {
             faced: false,
             start_us: 100 * S,
             words: Some(words.into()),
+            until_us: None,
             sound: None,
             opened: None,
             care: false,
@@ -1505,4 +1508,127 @@ fn a_stop_alone_just_after_a_hello_is_never_answered() {
     let told = settled_of(&mut call, 101 * S);
     assert_eq!((told.kind, told.called.open), (Some(CallKind::Stop), false));
     assert!(call.to_ask().is_empty());
+}
+
+/// `line`, still open, with what they had said when they paused at `until_us`.
+fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
+    let heard = HearingLine {
+        r#final: false,
+        until_us: Some(until_us),
+        sound: None,
+        opened: None,
+        ..final_line(line, words, 100 * S)
+    };
+    assert_eq!(heard.check(), Ok(()));
+    call.words(&heard, until_us + 200 * MS);
+}
+
+/// What is asked at a pause: until when, and whether whom it was said to is asked too.
+fn asked_at_pauses(call: &mut Call, now_us: u64) -> Vec<(u64, bool)> {
+    take(call, now_us);
+    let asked = call.pauses_to_ask();
+    asked
+        .iter()
+        .map(|pause| (pause.until_us, pause.to_whom))
+        .collect()
+}
+
+/// At a pause both are asked at once; the voice is told that they have finished, and the line over
+/// with the same words is settled by the answer there is. Nobody is asked twice.
+#[test]
+fn a_line_that_ends_at_its_pause_is_settled_with_nobody_asked_again() {
+    for (said, open) in [(Answer::ForTheLamp, true), (Answer::NotForIt, false)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "what time is it", 102 * S);
+        assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+        assert!(asked_at_pauses(&mut call, 102 * S).is_empty(), "once");
+        call.answered_at_a_pause("l-1", 102 * S, said);
+        let told = call.finished("l-1", 102 * S, Finished::Yes, 103 * S).unwrap();
+        assert_eq!(told.check(), Ok(()));
+        assert_eq!(
+            (told.line.as_str(), told.until_us, told.finished),
+            ("l-1", 102 * S, Finished::Yes)
+        );
+        assert!(take(&mut call, 103 * S).is_empty(), "no verdict yet");
+        // Speech to text writes the whole line with its marks.
+        words(&mut call, "l-1", "What time is it?", 103 * S);
+        let settled = settled_of(&mut call, 103 * S);
+        assert_eq!(settled.called.open, open);
+        assert!(call.to_ask().is_empty());
+        assert_eq!(call.finished("l-1", 102 * S, Finished::No, 104 * S), None);
+    }
+}
+
+/// Not finished, and all quiet since, it is asked again, and whom it was for is not. Once somebody
+/// speaks it isn't, and the next pause is asked about anew.
+#[test]
+fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "Can you set a timer for", 102 * S);
+    assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+    call.answered_at_a_pause("l-1", 102 * S, Answer::ForTheLamp);
+    call.turn("l-1", TurnState::Pausing, 102 * S + 200 * MS);
+    let no = call.finished("l-1", 102 * S, Finished::No, 103 * S);
+    assert_eq!(no.unwrap().finished, Finished::No);
+    assert_eq!(asked_at_pauses(&mut call, 103 * S), [(102 * S, false)]);
+    call.turn("l-1", TurnState::Resumed, 104 * S);
+    assert!(call.finished("l-1", 102 * S, Finished::No, 104 * S).is_some());
+    assert!(asked_at_pauses(&mut call, 104 * S).is_empty());
+    at_a_pause(&mut call, "l-1", "Can you set a timer for ten minutes?", 106 * S);
+    assert_eq!(asked_at_pauses(&mut call, 106 * S), [(106 * S, true)]);
+    // An answer about the pause before says nothing of this one.
+    assert_eq!(call.finished("l-1", 102 * S, Finished::Yes, 106 * S), None);
+    call.answered_at_a_pause("l-1", 102 * S, Answer::NotForIt);
+    call.answered_at_a_pause("l-1", 106 * S, Answer::ForTheLamp);
+    words(&mut call, "l-1", "Can you set a timer for ten minutes?", 107 * S);
+    assert!(settled_of(&mut call, 107 * S).called.open);
+}
+
+/// More was said after the pause: the answer for its words is not the line's.
+#[test]
+fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "Could you pass me the", 102 * S);
+    asked_at_pauses(&mut call, 102 * S);
+    call.answered_at_a_pause("l-1", 102 * S, Answer::ForTheLamp);
+    words(&mut call, "l-1", "Could you pass me the salt, Ben?", 104 * S);
+    take(&mut call, 104 * S);
+    answer(&mut call, "l-1", Answer::NotForIt);
+    assert!(!settled_of(&mut call, 104 * S).called.open);
+}
+
+/// The line is over while its pause is still being asked about: it waits for that answer. When none
+/// comes, it is asked about as any other.
+#[test]
+fn a_line_over_before_the_answer_comes_waits_for_it() {
+    for said in [Answer::ForTheLamp, Answer::NobodyKnows] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "What time is it?", 102 * S);
+        asked_at_pauses(&mut call, 102 * S);
+        words(&mut call, "l-1", "What time is it?", 103 * S);
+        take(&mut call, 103 * S);
+        assert!(call.to_ask().is_empty());
+        call.answered_at_a_pause("l-1", 102 * S, said);
+        if said == Answer::NobodyKnows {
+            take(&mut call, 103 * S);
+            answer(&mut call, "l-1", Answer::ForTheLamp);
+        }
+        assert!(settled_of(&mut call, 104 * S).called.open, "{said:?}");
+        assert!(call.to_ask().is_empty());
+    }
+}
+
+/// Its name calls a line whoever it seems said to, so only whether they have finished is asked.
+#[test]
+fn a_line_with_the_name_is_asked_only_whether_it_is_finished() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.95, 100 * S);
+    take(&mut call, 101 * S);
+    at_a_pause(&mut call, "l-1", "Hey Lamp, what's the", 102 * S);
+    assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, false)]);
 }

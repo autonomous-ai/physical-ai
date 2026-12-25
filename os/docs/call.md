@@ -91,7 +91,8 @@ A line is called, in this order:
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
 
-3. **`for_me`**, any other line: a model is asked, once, when the line's words are in ([mind.md](mind.md),
+3. **`for_me`**, any other line: a model is asked, once, when the line's words are in, or at the pause
+   that had the same words ("At a pause", below) ([mind.md](mind.md),
    "Was it said to me?"). It is told the words, who is in view, which voice said each line (by the face seen saying it, else by the voice's number, 0.215), how the one who spoke stood to the lamp and what was
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is. How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
@@ -247,6 +248,15 @@ heard and the false calls over a day.
   `tests/program.rs` runs the program on a bus, off Linux. All with
   `cargo test --locked -p pai-mind call` from `os/`. `call/verdict`'s shape is
   held by `pai-msgs`' contract test.
+
+## At a pause
+
+The voice says the words so far of a line still open when whoever began it pauses (`hearing/line`'s
+`until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
+and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
+answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
+again while they stay quiet, with how long that has been. The second is kept: a line over with the
+same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## A typed line
 

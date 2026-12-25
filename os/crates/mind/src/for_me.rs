@@ -3,6 +3,10 @@
 //! the room was like as it was said. A line with the lamp's name or a hand on it is for the lamp
 //! already, and nobody is asked.
 //!
+//! At a pause in a line still open the same is asked of the words so far, and beside it whether they
+//! have finished (`at_a_pause.md`): two short questions at once. In one, each answer was worse
+//! (hear-m2, #12964, 25 Dec).
+//!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece};
@@ -12,6 +16,9 @@ use std::fmt::Write as _;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
+
+/// The question at a pause.
+pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
@@ -231,6 +238,17 @@ fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
+    told_with(heard, "")
+}
+
+/// The same at a pause, with how long they have been quiet.
+pub fn told_at_a_pause(heard: &Heard, quiet_us: u64) -> String {
+    let tenths = quiet_us / 100_000;
+    let quiet = format!("They have been quiet for {}.{} s.\n", tenths / 10, tenths % 10);
+    told_with(heard, &quiet)
+}
+
+fn told_with(heard: &Heard, quiet: &str) -> String {
     let mut voices = Voices::default();
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
@@ -257,6 +275,7 @@ pub fn told(heard: &Heard) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
+    text.push_str(quiet);
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
     text
@@ -281,6 +300,17 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     let word = one_word(model, ask_of(heard)).await?;
     To::of(&word).ok_or_else(|| NoAnswer("another word".into()))
+}
+
+/// Asks, of a line whose speaker has said nothing for `quiet_us`, whether they have finished.
+pub async fn finished(model: &dyn Model, heard: &Heard, quiet_us: u64) -> Result<bool, NoAnswer> {
+    let told = told_at_a_pause(heard, quiet_us);
+    let ask = Ask::line(AT_A_PAUSE.trim_end(), &told, Vec::new());
+    match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
+        "done" => Ok(true),
+        "middle" => Ok(false),
+        _ => Err(NoAnswer("another word".into())),
+    }
 }
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
@@ -590,6 +620,26 @@ mod tests {
             (Turn::says(&["lam"]).ending(End::Failed), "scripted"),
         ] {
             assert_eq!(answered(turn).await, Err(NoAnswer(why.into())));
+        }
+    }
+
+    #[tokio::test]
+    async fn at_a_pause_it_is_asked_whether_they_have_finished_and_told_the_quiet() {
+        for (pieces, answer) in [
+            (&["done"][..], Ok(true)),
+            (&["Mid", "dle."][..], Ok(false)),
+            (&["lamp"][..], Err("another word")),
+            (&[][..], Err("nothing written")),
+        ] {
+            let model = Scripted::new(vec![Turn::says(pieces)]);
+            let said = finished(&*model, &logo(), 1_460_000).await;
+            let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(said, answer, "{pieces:?}");
+            let asked = &model.asked()[0];
+            assert_eq!(asked.system, AT_A_PAUSE.trim_end());
+            let quiet = "They have been quiet for 1.4 s.\nJust now, voice A said:";
+            assert!(asked.words.contains(quiet), "{}", asked.words);
+            assert!(asked.tools.is_empty());
         }
     }
 
