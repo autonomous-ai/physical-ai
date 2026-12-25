@@ -185,12 +185,12 @@ class Sip(unittest.TestCase):
 
 
 class Start(unittest.TestCase):
-    def test_the_first_step_is_counted_from_the_engines_own_times(self):
-        row = lambda topic, at_us, value: ({"topic": topic, "at_us": at_us}, value)
-        step = lambda n, at: {"task": 7, "n": n, "at_unix_ms": at, "store_id": "s"}
-        rows = task_start.starts([row("mind/decision", 1_000_000, {"acts": [{"actor": "tasks", "verb": "run", "setting": "accepted"}]}),
-                                  row("tasks/step", 3_000_000, step(0, 500_000)), row("tasks/step", 9_000_000, step(1, 504_500)), row("tasks/step", 9_500_000, step(1, 504_500))])
-        self.assertEqual(rows, [{"task": 7, "accepted_to_first": 4.5, "asked_to_first_told": 8.0}])
+    def test_the_first_step_is_counted_from_the_hand_over(self):
+        turn = lambda agent, at, ms, outcome="accepted": ("brain/turn", {"engine": "hermes", "agent": agent, "hop": "skill_task", "outcome": outcome, "bytes": 9, "ms": ms, "at_unix_ms": at})
+        run = lambda agent, at, phase, tool="", done=0: ("brain/run", {"engine": "hermes", "agent": agent, "hop": "skill_task", "phase": phase, "tool": tool, "running": bool(tool), "tools_done": done, "at_unix_ms": at})
+        rows = task_start.starts([turn("a", 10_300, 300), run("a", 10_400, "thinking"), run("b", 10_450, "tool", "look"), turn("b", 11_000, 0, "exit"), run("a", 12_000, "tool", "look"), run("a", 13_000, "writing"),
+                                  ("brain/reply", {"engine": "hermes", "agent": "a", "hop": "skill_task", "outcome": "answered", "bytes": 9, "ms": 1, "tools_done": 1, "at_unix_ms": 14_000}), turn("c", 20_000, 0)])
+        self.assertEqual([(r["taken_ms"], r["first_ms"], r["by"], r["end_ms"], r["outcome"]) for r in rows], [(300, 2_000, "look", 4_000, "answered"), (0, None, None, None, None)])
 
 
 if __name__ == "__main__":
