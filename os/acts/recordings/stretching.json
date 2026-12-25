@@ -1,5 +1,5 @@
 {"name": "stretching",
-"line": "Stretches its arm and head up as far as they go, then settles.",
+"line": "Stretches up and forward as long as it gets, its head up, then settles.",
 "step_ms": 34,
 "frames": [
 [0,0,0,0,0],

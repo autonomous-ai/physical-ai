@@ -1,5 +1,5 @@
 {"name": "sleepy",
-"line": "Droops lower, catches itself, droops again and comes back: sleepy.",
+"line": "Sinks slowly lower and lower until its head hangs, then comes up again: sleepy.",
 "step_ms": 62,
 "frames": [
 [0,0,0,0,0],

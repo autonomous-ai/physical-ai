@@ -1,5 +1,5 @@
 {"name": "scanning",
-"line": "Looks slowly all round the room, up, down and to both sides.",
+"line": "Stretches up and looks slowly far to one side, then far to the other: looking round the room.",
 "step_ms": 34,
 "frames": [
 [0,0,0,0,0],
