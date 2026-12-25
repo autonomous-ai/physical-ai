@@ -733,12 +733,13 @@ fn harm_said(shared: &Shared, words: &str) -> bool {
 
 /// The overtaken line `request` to ask, once settled, if its verdict is one
 /// the voice asks. Words of self-harm are asked whatever it is, so they wait
-/// for none, as in a turn of their own.
+/// for none, as in a turn of their own. Never the lamp's name alone while the
+/// lamp only looks at it (`looks`, [`Shared::only_looks_at`]).
 async fn overtook(
     settled: &crate::settled::Settled,
     request: u64,
-    words: String,
-    harm: bool,
+    (words, harm): (String, bool),
+    looks: bool,
 ) -> Option<overtaken::Overtook> {
     if harm {
         let why = if crate::attention::called_by_name_on(&words, true) {
@@ -752,6 +753,9 @@ async fn overtook(
             why,
             harm,
         });
+    }
+    if looks {
+        return None;
     }
     let verdict = settled.of(request).await?;
     let verdict = &verdict;
@@ -804,23 +808,36 @@ struct ReadingOwed {
     shared: Arc<Shared>,
     request: u64,
     told: bool,
+    /// The line's words are Nova's own: with any of the person's among them
+    /// the mind waits for no reading.
+    novas: bool,
 }
 
 impl Shared {
+    /// Whether a line of `words` is the lamp's name alone, at which the lamp
+    /// now only looks or stirs ([`name_alone_held`]).
+    fn only_looks_at(&self, words: &str) -> bool {
+        let name = name_alone(words)
+            || name_heard_as(words)
+            || (self.name_alone_greeted && greeted_name_alone(words));
+        name && self.name_carries && name_alone_held(self).is_some()
+    }
+
     /// `sound`, the line of `reading`, is read again if it is settled as
     /// called after its turn, and let go if it isn't.
     fn read_once_called(
         &self,
         settled: Arc<crate::settled::Settled>,
         mut reading: ReadingOwed,
-        sound: Vec<i16>,
-        from_us: Option<u64>,
+        (sound, from_us): (Vec<i16>, Option<u64>),
+        (window, marks): (Arc<Mutex<(u64, u64)>>, Arc<Marks>),
     ) {
         let task = tokio::spawn(async move {
             let said = settled.for_good(reading.request).await;
             if said.is_some_and(|said| said.called.open && said.kind.is_none()) {
                 let shared = reading.shared.clone();
-                let words = reread(&shared, reading.request, &sound, from_us).await;
+                let sound = (&sound[..], from_us);
+                let words = reread(&shared, reading.request, sound, &window, &marks).await;
                 reading.tell(words.as_deref());
             }
         });
@@ -844,6 +861,11 @@ impl Drop for Ends {
 }
 
 impl ReadingOwed {
+    /// The mind is told the line with `words`, the person's alone.
+    fn line_told(&mut self, words: &str) {
+        self.told |= self.novas && !words.trim().is_empty();
+    }
+
     fn tell(&mut self, words: Option<&str>) {
         if std::mem::replace(&mut self.told, true) {
             return;
@@ -5852,14 +5874,17 @@ impl Engine {
             && let Some(line) = self.shared.overtaken.apart(turn.request)
         {
             let (request, overtaken) = (turn.request, self.shared.overtaken.clone());
-            kept_round::rest_is_over(&self.shared, request);
+            if !line.words.trim().is_empty() {
+                kept_round::rest_is_over(&self.shared, request);
+            }
             let every = line.owed.lock().ok().and_then(|mut every| every.take());
             if let Some(every) = every {
                 every(request, &line.words);
             }
+            let looks = self.shared.only_looks_at(&line.words);
             tokio::spawn(async move {
                 tokio::select! {
-                    line = overtook(&settled, request, line.words, line.harm) => {
+                    line = overtook(&settled, request, (line.words, line.harm), looks) => {
                         overtaken.settled(request, line);
                     }
                     () = overtaken.gone(request) => {}
@@ -6391,13 +6416,15 @@ pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
 
 /// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
 /// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
-/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
+/// with the line's pre-roll). Its words without the lamp's own ([`persons_words`]), or none, and
+/// then the line's own words answer: Nova
 /// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
 async fn reread(
     shared: &Shared,
     request: u64,
-    sound: &[i16],
-    from_us: Option<u64>,
+    (sound, from_us): (&[i16], Option<u64>),
+    said: &Mutex<(u64, u64)>,
+    marks: &Marks,
 ) -> Option<String> {
     // Kept to its limit, its end is missing: its own words are the whole line.
     if sound.is_empty() || sound.len() >= REREAD_MOST_SAMPLES {
@@ -6409,7 +6436,7 @@ async fn reread(
         let mut open = crate::hearing::SttOpen::reread(request, from_us);
         let read = shared.services.read_whole(request, sound.to_vec());
         let words = match read.await {
-            Ok(words) => words,
+            Ok(words) => persons_words(shared, request, &words, said, marks),
             Err(error) => {
                 eprintln!("pai-voice second: request {request}: not re-read by nova: {error}");
                 return None;
@@ -6603,10 +6630,13 @@ async fn spoken(
     // When it began, on the microphone's clock.
     let mut kept_from_us: Option<u64> = None;
     let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
-    let mut reading = keep_sound.then(|| ReadingOwed {
+    // Nova's own too, for a call no words come of.
+    let split = heard_by.is_some();
+    let mut reading = split.then(|| ReadingOwed {
         shared: shared.clone(),
         request,
         told: false,
+        novas: false,
     });
     let mut listener = match connected {
         Ok(listener) => listener,
@@ -6803,7 +6833,7 @@ async fn spoken(
                         }
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
-                    if keep_sound {
+                    if split {
                         if kept_sound.is_empty() && read_completed_at_us != 0 {
                             let length_us = samples.len() as u64 * 1_000_000
                                 / u64::from(pai_audio::CAPTURE_RATE);
@@ -6864,13 +6894,18 @@ async fn spoken(
     let (finished, novas) = tokio::join!(finish, takes_over.finish(request, &kept_sound));
     // Called as it was said, its words are Nova's: nothing is left to read
     // again. With none of Nova's, Parakeet's stand, and it isn't asked twice.
+    let novas_own = heard_by == Some(crate::second_config::SttModel::Nova)
+        && finished
+            .as_ref()
+            .is_ok_and(|words| !words.trim().is_empty());
     let keep_sound = keep_sound && novas.is_none();
-    let finished = match novas.flatten() {
+    let novas = novas.flatten();
+    if let Some(reading) = &mut reading {
+        reading.novas = novas_own || novas.is_some();
+    }
+    let finished = match novas {
         Some(words) => {
             crate::hearing::heard_by(request, pai_msgs::HeardBy::Nova);
-            if let Some(reading) = &mut reading {
-                reading.told = true;
-            }
             Ok(words)
         }
         None => finished,
@@ -6978,9 +7013,15 @@ async fn spoken(
             && shared.settled.is_some()
             && let Ok(words) = &finished
         {
+            // One with no words can have called the lamp too; not one whose
+            // words were the lamp's own.
+            let none = words.trim().is_empty();
             let words = persons_words(&shared, request, words, &said, &marks);
-            if !words.trim().is_empty() {
+            if none || !words.trim().is_empty() {
                 let harm = harm_said(&shared, &words);
+                if let Some(reading) = &mut reading {
+                    reading.line_told(&words);
+                }
                 shared
                     .overtaken
                     .keep(request, words, harm, owed.every.clone());
@@ -7008,6 +7049,9 @@ async fn spoken(
                 kept_round::rest_is_over(&shared, request);
             }
             owed.tell(words);
+            if let Some(reading) = &mut reading {
+                reading.line_told(words);
+            }
         }
         // Heard out ([`Engine::hear_out`]): for that alone.
         if tell.is_closed() {
@@ -7020,11 +7064,13 @@ async fn spoken(
                 }
             );
             // Called, it is asked in the newer line's turn ([`overtaken`]).
+            let none = back.as_ref().is_some_and(|words| words.trim().is_empty());
             if let (Some(settled), Some(words)) = (&shared.settled, own)
-                && !words.trim().is_empty()
+                && (none || !words.trim().is_empty())
             {
                 let harm = harm_said(&shared, &words);
-                let line = overtook(settled, request, words, harm).await;
+                let looks = shared.only_looks_at(&words);
+                let line = overtook(settled, request, (words, harm), looks).await;
                 shared.overtaken.settled(request, line);
             }
             return;
@@ -7887,6 +7933,9 @@ async fn spoken(
         crate::hearing::cut_answer(request);
     }
     owed.tell(&told);
+    if let Some(reading) = &mut reading {
+        reading.line_told(&told);
+    }
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -7927,6 +7976,53 @@ async fn spoken(
     };
     // No words of the person's in it, however it is asked below.
     let heard_none = text.trim().is_empty();
+    // The lamp was called, and no words of it came: under the split its sound
+    // is read again first, whichever model heard it, and words found so are the
+    // line's from here on. With none, it was the name alone or a question that
+    // was lost. Which, nobody can tell from here, so it is the mind's to
+    // answer, told just that (contract 0.198). Not in the setup's practice, nor
+    // asleep for the night, whose calls only stir the lamp.
+    let mut found = None;
+    if heard_none
+        && told.trim().is_empty()
+        && line_words.is_none()
+        && !marks.step_call.load(Ordering::Acquire)
+        && name_alone_held(&shared) != Some(NIGHT_REST_HELD)
+        && let Some(settled) = &shared.settled
+        && let Some(verdict) = settled.of(request).await
+        && let crate::attention::Verdict::Play(_) = crate::settled::answered(&verdict)
+    {
+        if split {
+            let sound = (&kept_sound[..], kept_from_us);
+            found = reread(&shared, request, sound, &said, &marks).await;
+        }
+        if let Some(reading) = &mut reading {
+            reading.tell(found.as_deref());
+        }
+        if found.is_none() {
+            eprintln!(
+                "pai-voice second: request {request}: the lamp was called, and no words of it came: the mind is asked, and told so"
+            );
+            // No answer to a waiting write's read-back, so the yes after it
+            // still sends.
+            crate::services::answered_in_place(request);
+            if let Some(told) = shared.verdicts.as_ref() {
+                told(request, pai_msgs::TurnVerdict::Answered);
+            }
+            // A line it cut short is the mind's to go on with.
+            if let Ok(mut cut) = shared.cut.lock() {
+                cut.take_if(|cut| cut.request < request);
+            }
+            ask_with_older(&shared, (request, scope), String::new(), times, false).await;
+            return;
+        }
+    }
+    let called_by_sound = found.is_some();
+    let keep_sound = keep_sound && !called_by_sound;
+    let (text, agent_words, heard_own, heard_none) = match found {
+        Some(words) => (words.clone(), words.clone(), words, false),
+        None => (text, agent_words, heard_own, heard_none),
+    };
     // Only the lamp's name, and its words came back empty, as a lone name
     // often does: asked as the name the coordinator heard, or it would go
     // unanswered as a sound (#1712).
@@ -8066,6 +8162,11 @@ async fn spoken(
             .then(|| name_alone_held(&shared))
             .flatten();
         let night = held.is_some();
+        // The lamp only looks: a sound that begins in the wait doesn't ask the
+        // name as a line called and never asked ([`overtaken`]).
+        if night {
+            shared.overtaken.not_asked(request);
+        }
         let carries_for = if night {
             NIGHT_NAME_CARRIES_FOR
         } else {
@@ -8217,6 +8318,7 @@ async fn spoken(
     // "Lamp, can you tell me" was held so; #7834: on lamp-9adf, where the
     // switch is off, "Lamp, put it back." was, 2 times in 5).
     let marked = checked.is_some_and(|sound| sound.load(Ordering::Acquire))
+        && !called_by_sound
         && !crate::not_speech::short_word(&text)
         && !name_waits
         && name_of.is_none()
@@ -8931,7 +9033,8 @@ async fn spoken(
             && let (Some(settled), Some(reading)) = (shared.settled.clone(), reading.take())
         {
             let sound = std::mem::take(&mut kept_sound);
-            shared.read_once_called(settled, reading, sound, kept_from_us);
+            let line = (said.clone(), marks.clone());
+            shared.read_once_called(settled, reading, (sound, kept_from_us), line);
         }
         // Not asked itself, whatever begins from here on.
         shared.overtaken.not_asked(request);
@@ -9093,7 +9196,10 @@ async fn spoken(
     }
     // A Parakeet line answered was called: Nova reads it again, whole, before it is.
     let again = match keep_sound {
-        true => reread(&shared, request, &kept_sound, kept_from_us).await,
+        true => {
+            let sound = (&kept_sound[..], kept_from_us);
+            reread(&shared, request, sound, &said, &marks).await
+        }
         false => None,
     };
     if let Some(reading) = &mut reading {
@@ -9102,9 +9208,20 @@ async fn spoken(
     let words = again.unwrap_or(agent_words);
     // Words of self-harm in either reading.
     let harm = care_caught || harm_said(&shared, &words);
-    // And the lines called before it that were never asked, beside it
-    // ([`overtaken`]).
-    if settles {
+    ask_with_older(&shared, (request, scope), words, times, harm).await;
+}
+
+/// Asks the mind for `context`'s own line, and for the lines called before it that were never
+/// asked, beside it ([`overtaken`]).
+async fn ask_with_older(
+    shared: &Shared,
+    context: (u64, Option<crate::memory_scope::ScopeLease>),
+    words: String,
+    times: Arc<Mutex<Times>>,
+    harm: bool,
+) {
+    let request = context.0;
+    if shared.settled.is_some() {
         // Read again, and kept while the older ones are waited for: overtaken
         // meanwhile, the next line's turn asks them all.
         shared.overtaken.read_again(request, &words, harm);
@@ -9121,7 +9238,7 @@ async fn spoken(
         }
         shared.overtaken.ask_beside(request, older);
     }
-    ask_mind(&shared, (request, scope), words, times, harm).await;
+    ask_mind(shared, context, words, times, harm).await;
 }
 
 /// How long a listener kept for the next line is kept: a conversation's

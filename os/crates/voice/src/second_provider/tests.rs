@@ -5247,6 +5247,7 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         shared: engine.shared.clone(),
         request: 9,
         told: false,
+        novas: false,
     });
     assert_eq!(told(&script), [(9, String::new(), false)]);
 }

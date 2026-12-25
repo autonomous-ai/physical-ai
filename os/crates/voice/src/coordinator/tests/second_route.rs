@@ -4165,6 +4165,38 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
     }
 }
 
+/// A sound with no words that ended by itself, and then the answer to the line
+/// before it can be said (hear-m2's room, 25 Dec 10:12: one answer cut three
+/// times in 4 s, before a sound of it, by one faint noise after another): the
+/// next sound takes no turn until that answer begins. Told nothing, it does.
+#[test]
+fn a_sound_after_one_that_ended_by_itself_does_not_cut_a_ready_answer() {
+    let _one = super::pilot_faults::one_session();
+    // Begun just before the answer is ready, too, and taken for a sound only after it (the main test
+    // lamp, 25 Dec 13:50: three of four silent cuts, each by a sound begun about 260 ms before).
+    for (told, begins) in [(true, 210), (true, 198), (false, 210), (false, 198)] {
+        let run = run(Script {
+            only: true,
+            second_holds: true,
+            speech_frames: 40,
+            answer_ready: told.then_some((200, None)),
+            speak_at: if begins == 210 { &[210] } else { &[198] },
+            mute_at_frame: Some(330),
+            turn_taking: TurnTaking::VadOnly,
+            ..Script::question(Live::Answer(12))
+        });
+        run.assert_clean();
+        let second = run
+            .seen
+            .second
+            .iter()
+            .any(|input| matches!(input, ProviderInput::Audio { request: 2, .. }));
+        assert_eq!(second, !told, "at {begins}: {}", run.summary());
+        let held = run.events("floor_held").len();
+        assert_eq!(held, usize::from(told), "at {begins}: {}", run.summary());
+    }
+}
+
 /// The same, said while a person is in the middle of a request that speech to
 /// text has not listened to yet (the main test lamp, 24 Dec 17:58 to 18:40: 5
 /// of 30 requests became two lines): the line goes on to its own end, whole.
