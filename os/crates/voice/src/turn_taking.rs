@@ -180,6 +180,8 @@ struct Duplex {
     listened_at_us: u64,
     /// See [`PlaybackMask::room_talk`].
     room_talk: bool,
+    /// See [`PlaybackMask::unknown_scored`].
+    unknown_scored: bool,
     /// the near-asker rule: see [`NEAR_ASKER_DB`].
     near_asker: bool,
     /// The level of the person the reply answers, in dBFS before
@@ -286,6 +288,7 @@ impl PlaybackMask {
                 stop_committed: false,
                 listened_at_us: 0,
                 room_talk: false,
+                unknown_scored: false,
                 near_asker: false,
                 asker_db: None,
                 yield_clear_db: Vec::new(),
@@ -407,6 +410,18 @@ impl PlaybackMask {
     pub fn room_talk(&mut self, on: bool) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.room_talk = on;
+        }
+    }
+    /// On the ReSpeaker Lite with its veto (#12837): a block heard
+    /// `Unknown` reaches the detector with its own score, not as the lamp's
+    /// own voice. The Lite takes the lamp's echo out on its chip, so the
+    /// render explains none of a person over the lamp and their every block
+    /// is `Unknown`; with [`Self::room_talk`] nothing yields to them, and
+    /// without this they reached the detector as silence and opened no line
+    /// for the veto to judge by its first word. Set for every block.
+    pub fn unknown_scored(&mut self, on: bool) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            duplex.unknown_scored = on;
         }
     }
     /// Remember enough hearing for a yield's first words (#828): every
@@ -597,6 +612,8 @@ impl PlaybackMask {
             // as the yield takes more than its own six, so that its start
             // ends on the block that yields and never before it.
             0.0
+        } else if duplex.unknown_scored && heard == Heard::Unknown {
+            probability
         } else {
             Hearing::detector_score(heard, probability)
         };

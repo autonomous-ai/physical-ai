@@ -349,6 +349,10 @@ struct Script {
     /// duplex lamp's do: the person speaking over the lamp while speech,
     /// else the lamp's own voice.
     echo_evidence: bool,
+    /// With it, what the render explains of the person speaking over the
+    /// lamp (`duplex.rs`): `OVER`, or None, no echo of its own found, as on
+    /// the ReSpeaker Lite, which takes the echo out on its chip (#12837).
+    person_echo: Option<(u8, u8)>,
 }
 
 impl Script {
@@ -422,6 +426,7 @@ impl Script {
             speech_frames: 60,
             speech_from: 20,
             echo_evidence: false,
+            person_echo: super::duplex::OVER,
         }
     }
 }
@@ -1095,7 +1100,7 @@ impl Peers {
                     super::duplex::evidence(
                         0,
                         if speech {
-                            super::duplex::OVER
+                            self.script.person_echo
                         } else {
                             super::duplex::OWN
                         },
@@ -9005,10 +9010,12 @@ fn on_the_lite_a_line_with_no_answer_from_speech_to_text_is_admitted_whole() {
 
 /// #12837's runs over the lamp's voice, as lamp-9e5f's: the duplex policy,
 /// the second route's answer of `packets` pieces, and a line of 2 s begun
-/// eight pieces into it, every block of it heard over the lamp, as the
-/// Lite's residual is; with `veto`, the Lite's, and with `stop_words`, the
-/// stop words' stream hearing them at the line's first pause.
+/// eight pieces into it, every block of it over the lamp, the render
+/// explaining `person` of it; with `veto`, the Lite's, and with
+/// `stop_words`, the stop words' stream hearing them at the line's first
+/// pause.
 fn line_over_the_answer_12837(
+    person: Option<(u8, u8)>,
     veto: Option<crate::coordinator::lite_veto::LiteVeto>,
     packets: usize,
     stop_words: Option<&'static str>,
@@ -9034,6 +9041,7 @@ fn line_over_the_answer_12837(
         speak_again_bursts: Some((200, 200, 200)),
         turn_taking: TurnTaking::Duplex,
         echo_evidence: true,
+        person_echo: person,
         mute_at_frame: Some(1_200),
         ..Script::question(Live::Answer(60))
     });
@@ -9087,53 +9095,73 @@ fn cancelled_for_12837(run: &Run) -> Vec<String> {
 #[test]
 fn off_the_lite_a_line_over_the_lamps_voice_yields_as_before() {
     let _one = super::pilot_faults::one_session();
-    let run = line_over_the_answer_12837(None, 60, None);
+    let run = line_over_the_answer_12837(super::duplex::OVER, None, 60, None);
     run.assert_clean();
     assert!(!run.events("duplex_yield").is_empty(), "{}", run.summary());
 }
 
 /// #12837 on the Lite: a line over the lamp's voice in which speech to text
 /// heard no word, and said none, is the room's: the answer never yields,
-/// plays whole, and nothing is admitted or cancelled.
+/// plays whole, and nothing is admitted or cancelled. Heard `Over`, or
+/// `Unknown` as the Lite leaves a person over the lamp.
 #[test]
 fn on_the_lite_a_line_over_the_lamps_voice_with_no_word_leaves_the_answer_playing() {
     let _one = super::pilot_faults::one_session();
-    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
-    let run = line_over_the_answer_12837(Some(veto), 60, None);
-    run.assert_clean();
-    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
-    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
-    assert!(run.events("duplex_commit").is_empty(), "{}", run.summary());
-    assert_eq!(started_12837(&run), [1], "{}", run.summary());
-    assert!(!interrupted_12837(&run), "{}", run.summary());
-    assert_eq!(
-        first_answer_played_12837(&run),
-        60 * PACKET,
-        "{}",
-        run.summary()
-    );
+    for person in [super::duplex::OVER, None] {
+        let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+        let run = line_over_the_answer_12837(person, Some(veto), 60, None);
+        run.assert_clean();
+        assert_eq!(
+            begun.load(Ordering::SeqCst),
+            2,
+            "{person:?}: {}",
+            run.summary()
+        );
+        assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
+        assert!(run.events("duplex_commit").is_empty(), "{}", run.summary());
+        assert_eq!(started_12837(&run), [1], "{}", run.summary());
+        assert!(!interrupted_12837(&run), "{}", run.summary());
+        assert_eq!(
+            first_answer_played_12837(&run),
+            60 * PACKET,
+            "{}",
+            run.summary()
+        );
+    }
 }
 
 /// #12837 on the Lite: a line over the lamp's voice plays on under the
 /// answer until speech to text hears a word in it; then it is admitted
-/// and the answer cancelled, as a commit did.
+/// and the answer cancelled, as a commit did. Heard `Over`, or `Unknown`
+/// as the Lite leaves a person over the lamp: the render explains none of
+/// it, the echo taken out on the chip. With nothing yielding to it, an
+/// `Unknown` line reached the detector as silence and was never held
+/// (Jerry, build 25464: 3 cut-ins of 8 against 5 stock, no held line in
+/// those lost).
 #[test]
 fn on_the_lite_a_line_over_the_lamps_voice_cuts_the_answer_at_its_first_word() {
     let _one = super::pilot_faults::one_session();
-    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
-    let run = line_over_the_answer_12837(Some(veto), 600, None);
-    run.assert_clean();
-    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
-    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
-    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
-    assert!(interrupted_12837(&run), "{}", run.summary());
-    whole_line(&run.seen.second, 2);
-    let played = first_answer_played_12837(&run);
-    assert!(
-        played > 0 && played < 600 * PACKET,
-        "{played}: {}",
-        run.summary()
-    );
+    for person in [super::duplex::OVER, None] {
+        let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+        let run = line_over_the_answer_12837(person, Some(veto), 600, None);
+        run.assert_clean();
+        assert_eq!(
+            begun.load(Ordering::SeqCst),
+            2,
+            "{person:?}: {}",
+            run.summary()
+        );
+        assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
+        assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+        assert!(interrupted_12837(&run), "{}", run.summary());
+        whole_line(&run.seen.second, 2);
+        let played = first_answer_played_12837(&run);
+        assert!(
+            played > 0 && played < 600 * PACKET,
+            "{played}: {}",
+            run.summary()
+        );
+    }
 }
 
 /// #12837 on the Lite: a line over the lamp's voice whose words speech to
@@ -9142,7 +9170,7 @@ fn on_the_lite_a_line_over_the_lamps_voice_cuts_the_answer_at_its_first_word() {
 fn on_the_lite_a_line_over_the_lamps_voice_with_no_answer_is_admitted() {
     let _one = super::pilot_faults::one_session();
     let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Lost);
-    let run = line_over_the_answer_12837(Some(veto), 600, None);
+    let run = line_over_the_answer_12837(super::duplex::OVER, Some(veto), 600, None);
     run.assert_clean();
     assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
     assert!(interrupted_12837(&run), "{}", run.summary());
@@ -9157,7 +9185,7 @@ fn on_the_lite_a_line_over_the_lamps_voice_with_no_answer_is_admitted() {
 fn on_the_lite_a_stop_over_the_lamps_voice_stops_it_with_no_yield() {
     let _one = super::pilot_faults::one_session();
     let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Never);
-    let run = line_over_the_answer_12837(Some(veto), 600, Some("Lamp, stop."));
+    let run = line_over_the_answer_12837(super::duplex::OVER, Some(veto), 600, Some("Lamp, stop."));
     run.assert_clean();
     assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
     assert_eq!(
@@ -9182,7 +9210,12 @@ fn on_the_lite_a_stop_over_the_lamps_voice_stops_it_with_no_yield() {
 fn on_the_lite_a_line_over_the_lamps_voice_that_is_no_stop_leaves_it_playing() {
     let _one = super::pilot_faults::one_session();
     let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
-    let run = line_over_the_answer_12837(Some(veto), 60, Some("Nice weather today."));
+    let run = line_over_the_answer_12837(
+        super::duplex::OVER,
+        Some(veto),
+        60,
+        Some("Nice weather today."),
+    );
     run.assert_clean();
     assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
     assert!(cancelled_for_12837(&run).is_empty(), "{}", run.summary());

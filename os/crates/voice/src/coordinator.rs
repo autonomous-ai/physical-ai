@@ -9796,6 +9796,9 @@ fn conversation_with_gate_inner(
                             )
                         })),
             );
+            // And a person over the lamp, whom the Lite leaves `Unknown`,
+            // still opens a line for the veto (#12837).
+            playback_mask.unknown_scored(lite_judges);
             // Over a room busy as this reply began, sound alone commits no
             // cut-in (#4868).
             playback_mask.over_bed(
