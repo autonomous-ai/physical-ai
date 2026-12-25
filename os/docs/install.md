@@ -578,7 +578,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   across a short restart (eyes.md, "A sitting kept across a restart"),
   `/run/pai-eyes-image` (`pai`'s, 0700), the
   folder of `camera/image`'s newest frame, seen only by the units that read
-  the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
+  the camera (eyes.md, "The camera stream"), `/run/pai-hermes-pictures`
+  (`pai`'s, 0700), the pictures the lamp's agent was given ("Hermes on the
+  lamp"), hidden from pai-bridge, and the eyes' runtime folder
   `/run/pai-eyes` (`pai`'s, 0755), so pai-seen and pai-npu, which
   hide it, find it at their start, and the eyes keep it across a stop,
   emptied in place (eyes.md, "The runtime folder", #10243). And it keeps
@@ -2729,6 +2731,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `${PAI_CONTROL_TOKEN}` in the MCP entry and no `shell_init_files`
        reach Hermes, and its approvals are answered at once by policy
        (once for the launcher alone, deny for the rest).
+     - The pictures its tools give it, the robot's camera's among them,
+       stay in memory: Hermes writes each to a file in `image_cache/` of its
+       own folder, and there the script shows it a memory disk of its own
+       (`/run/pai-hermes-pictures`, 64 MB, `pai`'s 0700, made by the unit),
+       emptying the folder on the disk first of what an earlier build left.
+       pai-tasks deletes a task's pictures there when its run ends, and
+       "forget everything" takes all of them; a reboot takes the rest.
      - Each task has a session of its own, deleted when its run ends;
        pai-tasks keeps the ids of those not deleted yet in its state folder
        (`/var/lib/pai-tasks/hermes-direct.json`, 0600).

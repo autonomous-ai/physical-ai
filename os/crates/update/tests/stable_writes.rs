@@ -639,6 +639,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          # One act of the library under way: pai-act alone starts one (contract 0.197). The acts added on the lamp.\n\
          InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
     ),
+    // The pictures the lamp's agent was given, in memory (#12831).
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
+        "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
+         # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
+         InaccessiblePaths=-/run/pai-hermes-pictures\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (
@@ -1389,6 +1397,52 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             );
             expected = expected.replacen(from, to, 1);
         }
+    }
+    // #12831: the pictures the tools of the lamp's agent give it stay in
+    // memory. The folder is made at boot, the gateway's unit mounts a memory
+    // disk there and its script shows it in place of Hermes's own folder.
+    let (before, added, after) = match name.rsplit('/').next() {
+        Some("pai.conf") => (
+            "",
+            concat!(
+                "# The pictures the tools of the lamp's agent give it (docs/install.md, \"Hermes on the lamp\"): the gateway's unit mounts\n",
+                "# a memory disk of its own here. Made at boot, so it is there before pai-bridge, which hides it (\"-\" skips a folder\n",
+                "# that is missing), and pai-tasks sees the pictures without that disk too. tmpfs, so none outlives a reboot.\n",
+                "d /run/pai-hermes-pictures 0700 pai pai -\n",
+            ),
+            "# The eyes' runtime folder (pai-eyes.service:",
+        ),
+        Some("pai-hermes-gateway.service") => (
+            "",
+            concat!(
+                "# The pictures its tools give it: a memory disk of their own, bounded, which hermes-gateway-ns shows it in place of its\n",
+                "# folder on the disk. Kept past a stop: pai-tasks deletes each work's there. Without it (-) the gateway makes its own.\n",
+                "ExecStartPre=-+/bin/sh -c 'I=/run/pai-hermes-pictures; findmnt -n -M \"$$I\" >/dev/null || { mkdir -p \"$$I\" && mount -t tmpfs -o size=64m,mode=0700,uid=$$(id -u pai),gid=$$(id -g pai),nosuid,nodev,noexec none \"$$I\"; }'\n",
+            ),
+            "ExecStartPre=/bin/sh -c 'K=/var/lib/pai-hermes-gateway/api-key;",
+        ),
+        Some("hermes-gateway-ns") => (
+            "mount --bind \"$H\" \"$S/h\" || fail \"no $H\"\n",
+            concat!(
+                "# The pictures its tools give it, in memory: on the unit's own memory disk (pai-tasks deletes a work's there), or\n",
+                "# on one only the gateway sees. What an earlier build left on the disk goes; a link there is not followed.\n",
+                "[ ! -L /tmp/.lampos-ns/h/.hermes ] && rm -rf /tmp/.lampos-ns/h/.hermes/image_cache || fail \"its old pictures not deleted\"\n",
+                "J=/tmp/.lampos-ns/h/.hermes/image_cache\n",
+                "mkdir -p \"$J\" || fail \"no folder for its pictures\"\n",
+                "if [ -d /run/pai-hermes-pictures ] && [ -w /run/pai-hermes-pictures ]; then mount --bind /run/pai-hermes-pictures \"$J\"; else echo \"hermes-gateway-ns: no /run/pai-hermes-pictures: the pictures its tools give it stay in memory until it stops, whatever is forgotten\" >&2; mount -t tmpfs -o size=64m,mode=0700,nosuid,nodev,noexec none \"$J\"; fi || fail \"its pictures not in memory\"\n",
+                "unset J\n",
+            ),
+            "",
+        ),
+        _ => ("", "", ""),
+    };
+    if !added.is_empty() {
+        let was = format!("{before}{after}");
+        expected = once(
+            name,
+            &expected,
+            &[(&was, &format!("{before}{added}{after}"))],
+        );
     }
     // The consent topic deliberately moves pai-seen's and pai-eyes' yes onto
     // `consent/state`: pai-seen's unit drops `--opt-in-folder` and both units'
