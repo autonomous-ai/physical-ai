@@ -832,11 +832,7 @@ impl Mind {
             system.push_str(&crate::care::note(false, Some(&place), false));
         }
         // Its own words too, after such words: what fits then is the model's to judge.
-        let to = match self.senses.private_room() {
-            true => crate::timers::To::Room,
-            false => crate::timers::To::One(person.as_deref()),
-        };
-        system.push_str(&self.hard_note(to));
+        system.push_str(&self.hard_note(person.as_deref()));
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
         if let Some(told) = &told {
             let why = told.called.why;

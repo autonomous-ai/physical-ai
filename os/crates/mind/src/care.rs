@@ -5,7 +5,6 @@
 //! after this answer. With no voice to say it, the mind's own answer ends with it. The model has its
 //! words always, so whoever asks for it gets it.
 
-use crate::timers::To;
 use crate::{Line, Mind, person_of};
 use pai_msgs::VoiceCare;
 use std::time::{Duration, Instant};
@@ -41,13 +40,15 @@ pub(crate) struct Hard {
 }
 
 /// What the talk is told of `hard` with a later line, at `now_us`. The day's page and what memory
-/// finds have none of it, so past the last lines said nothing else tells of it. Only to whoever said
-/// it, or in a private room.
-fn told_later(hard: &Hard, to: To<'_>, now_us: u64) -> String {
-    let who = match to {
-        To::One(Some(person)) if hard.person.as_deref() == Some(person) => "the person here now",
-        To::One(_) => return String::new(),
-        To::Room => "somebody here",
+/// finds have none of it, so past the last lines said nothing else tells of it. `person` is here now:
+/// whoever said it is told, and never somebody known to be another. Where one of them isn't known,
+/// it is told in a private room alone.
+fn told_later(hard: &Hard, person: Option<&str>, private: bool, now_us: u64) -> String {
+    let who = match (hard.person.as_deref(), person) {
+        (Some(theirs), Some(now)) if theirs == now => "the person here now",
+        (Some(_), Some(_)) => return String::new(),
+        _ if private => "somebody here",
+        _ => return String::new(),
     };
     let ago = pai_msgs::status::ago(Duration::from_micros(now_us.saturating_sub(hard.heard_us)));
     format!(
@@ -68,12 +69,13 @@ impl Mind {
     }
 
     /// What [`told_later`] says now. Nothing from before a forget.
-    pub(crate) fn hard_note(&self, to: To<'_>) -> String {
+    pub(crate) fn hard_note(&self, person: Option<&str>) -> String {
+        let private = self.senses.private_room();
         let forgot_us = self.senses.forgot_us();
         let hard = self.hard.lock().ok().and_then(|hard| hard.clone());
         hard.filter(|hard| hard.heard_us > forgot_us)
             .map_or_else(String::new, |hard| {
-                told_later(&hard, to, crate::clock::now_us())
+                told_later(&hard, person, private, crate::clock::now_us())
             })
     }
 

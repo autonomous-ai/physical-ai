@@ -10759,7 +10759,7 @@ async fn the_lamp_never_says_it_is_still_here_into_their_words() {
 }
 
 /// The lines after words of self-harm, and the lamp's own words, are told when such words were last
-/// said: the day's page has none of it. In a private room, or to whoever said them; and nothing from
+/// said: the day's page has none of it. To whoever said them, never to a known other; and nothing from
 /// before a forget.
 #[tokio::test]
 async fn later_lines_are_told_when_such_words_were_last_said() {
@@ -10785,9 +10785,12 @@ async fn later_lines_are_told_when_such_words_were_last_said() {
     }
     let told = "last said words that may mean they might harm themselves";
     for (private, face, who) in [
-        (true, "f2", Some("somebody here")),
+        (true, "f1", Some("the person here now")),
+        (true, "f2", None),
+        (true, "f3", Some("somebody here")),
         (false, "f1", Some("the person here now")),
         (false, "f2", None),
+        (false, "f3", None),
     ] {
         let senses = Arc::new(Desk(private, AtomicU64::new(0)));
         let model = Scripted::new((0..5).map(|_| Turn::says(&["I'm here."])).collect());
