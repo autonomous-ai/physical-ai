@@ -147,9 +147,8 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 
 /// `PAI_DESK_TIME=on` (#7694): a note's [`SITTING_SLOT`] says the person's
 /// current sitting at the desk, from `room/activity`'s `sitting_s`, so the
-/// voice's follow-up to a nudge knows what the nudge was about. The voice's
-/// `desk_time` function goes with the same switch. Off unless set: the slot
-/// is dropped and the note is said as before.
+/// voice's follow-up to a nudge knows what the nudge was about. Off unless
+/// set: the slot is dropped and the note is said as before.
 pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 
 /// Where a note says the current sitting ([`DESK_TIME_ENVIRONMENT`]): any

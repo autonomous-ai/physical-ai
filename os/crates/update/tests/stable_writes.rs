@@ -359,10 +359,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
         // #12831: the mind has a due reminder said, so `PAI_SCHEDULE_SPEAK`,
-        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go.
+        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go. So does
+        // `PAI_DESK_TIME`: the mind knows the sitting from `world/state`.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "75f6932c03ede76c7e172a309ccf980620746f5053ee086f130ddcb1a2ba1010",
+            "7e273f090392ff294f844b07224bcbb604450af11aeb862246e9432ddc0e382f",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -509,6 +510,12 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.
+    (
+        "product/pai-skills.service",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (
