@@ -1341,6 +1341,11 @@ pub struct BusOut {
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
+    /// The reply whose line was told as the line that cut it began: words of
+    /// it still on their way were never said, and make no second line.
+    told_cut: Option<u64>,
+    /// The latest reply of which some was played ([`Self::sounded`]).
+    sounded: Option<u64>,
     /// The request whose words are one of the voice's own lines, and which.
     own: Option<(u64, OwnLine)>,
     /// The request whose answer the care line followed.
@@ -1448,6 +1453,8 @@ impl BusOut {
             )?,
             last_now: None,
             replying: None,
+            told_cut: None,
+            sounded: None,
             own: None,
             care_after: None,
             answering: None,
@@ -1477,8 +1484,22 @@ impl BusOut {
         })
     }
 
+    /// Some of the reply to `request` was played.
+    pub fn sounded(&mut self, request: u64) {
+        self.sounded = Some(request);
+    }
+
     /// The service began to take in the person's words for turn `request`.
-    pub fn input_started(&mut self, request: u64) {
+    /// The reply before it is over, if its line wasn't told yet: cut by this
+    /// one, and told so now, before anybody asks what the lamp said last. One
+    /// of which nothing was played waits as before: the line is told that
+    /// nobody heard it (contract 0.131), and may yet say it in its own place.
+    pub fn input_started(&mut self, request: u64, now_us: u64) {
+        let before = self.replying.as_ref().map(|(held, _, _)| *held);
+        if before.is_some_and(|held| held != request) && before == self.sounded {
+            self.flush_reply(true, now_us);
+            self.told_cut = before;
+        }
         self.heard_in = Some(request);
         self.input_at = Some((request, std::time::Instant::now()));
     }
@@ -1690,8 +1711,11 @@ impl BusOut {
                 .publish_json(now_us, &speech(Some(request), text, finished)),
             self.said.topic(),
         );
+        if self.told_cut == Some(request) {
+            return;
+        }
         // The line it makes: told when it has played ([`Self::reply_ended`]),
-        // or, cut, when the next reply begins or it goes stale (#4209).
+        // or, cut, when the next line or reply begins or it goes stale (#4209).
         if self
             .replying
             .as_ref()
@@ -3096,10 +3120,10 @@ mod tests {
             .unwrap();
         // Before any turn's input began, then in turn 7's, then in 8's.
         out.heard("Hm.", true, 1);
-        out.input_started(7);
+        out.input_started(7, 1);
         out.heard("How do I take my coffee?", true, 2);
         out.said(7, "Black.", false, 3);
-        out.input_started(8);
+        out.input_started(8, 1);
         out.heard("Thanks.", true, 4);
         let before: Speech = heard.recv(WAIT).unwrap().unwrap().parse().unwrap();
         assert_eq!((before.text.as_str(), before.request), ("Hm.", None));
@@ -3186,7 +3210,8 @@ mod tests {
     /// Every line the lamp says is one `voice/line`, once (#4209): a reply
     /// when its words are whole, in the pieces' order and without a
     /// function's name written as words; a reply cut short is told when the
-    /// next one begins; a person's words are never on it.
+    /// next one begins, or the line that cut it; a person's words are never on
+    /// it.
     #[test]
     fn a_reply_is_one_line_when_whole_and_never_a_persons_words() {
         let (bus, root) = bus("line-reply");
@@ -3194,7 +3219,7 @@ mod tests {
         let mut lines = bus
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
-        out.input_started(1);
+        out.input_started(1, 1);
         out.heard("What is my name?", true, 1);
         out.said(1, "Your name", false, 2);
         out.said(1, " is Sam.", true, 3);
@@ -3303,6 +3328,47 @@ mod tests {
                 ),
             ]
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A reply that a line cuts is told as that line begins, not after it: who
+    /// answers the line knows by then what the lamp was saying.
+    #[test]
+    fn a_cut_reply_is_told_as_the_line_that_cut_it_begins() {
+        let (bus, root) = bus("line-cut");
+        let mut out = BusOut::on(&bus).unwrap();
+        let mut lines = bus
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
+            .unwrap();
+        let mut told = || {
+            let message = lines.recv(Duration::from_millis(50)).unwrap();
+            message.map(|message| {
+                let line: pai_msgs::SaidLine = message.parse().unwrap();
+                (line.text, line.request, line.cut)
+            })
+        };
+        out.input_started(1, 1);
+        out.said(1, "Once there was", false, 2);
+        out.sounded(1);
+        out.settle(true, 3);
+        assert_eq!(told(), None, "still being said");
+        out.input_started(2, 4);
+        assert_eq!(told(), Some(("Once there was".to_owned(), Some(1), true)));
+        // Once: neither a late piece of it, nor its end, nor the next reply
+        // tells it again.
+        out.said(1, " a lamp.", true, 5);
+        out.reply_ended(1, true, 5);
+        out.said(2, "Noon.", true, 6);
+        out.reply_ended(2, false, 7);
+        assert_eq!(told(), Some(("Noon.".to_owned(), Some(2), false)));
+        // Cut before its first sound: not said, as far as the line that cut it
+        // knows. Told as before, once the next reply begins.
+        out.input_started(3, 8);
+        out.said(3, "Unheard.", true, 9);
+        out.input_started(4, 10);
+        assert_eq!(told(), None);
+        out.said(4, "Yes?", true, 11);
+        assert_eq!(told(), Some(("Unheard.".to_owned(), Some(3), true)));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -3514,21 +3580,21 @@ mod tests {
         let mut lines = bus
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
-        out.input_started(1);
+        out.input_started(1, 1);
         out.said(1, "Your mail", false, 1);
         out.said(1, " is here.", true, 2);
         out.reply_ended(1, false, 2);
-        out.input_started(2);
+        out.input_started(2, 1);
         out.said(2, "Your mail", false, 3);
         ALONE.store(false, Ordering::SeqCst);
         out.said(2, " is here.", true, 4);
         ALONE.store(true, Ordering::SeqCst);
         out.reply_ended(2, false, 4);
-        out.input_started(3);
+        out.input_started(3, 1);
         out.said(3, "Hello.", true, 5);
         out.reply_ended(3, false, 5);
         // Alone through every piece, but someone walks in during the tail.
-        out.input_started(4);
+        out.input_started(4, 1);
         out.said(4, "Done.", true, 6);
         ALONE.store(false, Ordering::SeqCst);
         out.reply_ended(4, false, 6);
@@ -3538,7 +3604,7 @@ mod tests {
         out.reply_ended(5, false, 7);
         // A second reply to the same request (a model turn after a tool's
         // answer) has no input of its own: the first had the scope, not it.
-        out.input_started(6);
+        out.input_started(6, 1);
         out.said(6, "One.", true, 8);
         out.reply_ended(6, false, 8);
         out.said(6, " Two.", true, 9);
