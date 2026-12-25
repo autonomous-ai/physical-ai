@@ -1054,7 +1054,7 @@ contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
 met, just before its marker. `pai-setup meeting --config FILE --bus-root
 /run/pai-bus --enable` reads `pai-world`, keeps each fact there the first time it
 is true, says it, and ends after the last. A lamp with no such file was set up
-before it, and nothing is said. No unit runs it yet
+before it, and nothing is said. `pai-setup-meeting.service` runs it
 ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 
 The voice the lamp speaks in goes with them, as `setup/voice`
@@ -1708,6 +1708,7 @@ readlink /etc/localtime
 | `/etc/lampOS/setup/auto-update-off` (the owner's Auto update turned off, `update.auto`, #8769, docs/updates.md) | absent; 644 root while Auto update is off in the app | wiped |
 | `/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf` (the owner's Loudness boost, `speaker_boost`) | absent; 644 root while Loudness boost is on | wiped |
 | `/etc/pai/setup/quiet-hours` (the owner's quiet hours from the app, `quiet.set`) | absent (off); 644 root, `HH:MM-HH:MM`, while on | wiped |
+| `/var/lib/pai-setup/meeting.json` (what a new lamp has met, contract 0.212) | written with nothing met, just before the marker; 644 root | wiped |
 | `/etc/wpa_supplicant/wpa_supplicant-wlan0.conf` | 600 root | wiped |
 
 Setup saves them in this order: the name, the zone, the language, the backend's link, the

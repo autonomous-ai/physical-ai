@@ -176,6 +176,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The owner's language on the bus at each start of the lamp (#10709's
     // A41): a one-shot in the target, setup/language kept for pai-skills.
     embedded!("pai-setup-language.service"),
+    // What a new lamp has met, until it has met all of it (contract 0.212).
+    embedded!("pai-setup-meeting.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -263,6 +265,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
     "pai-setup-language.service",
+    "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -616,6 +619,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "50cafd65350718d709e65f3af4e06f92f09a169fa8978d1ac8cd2aceb00ab3be", // what a new lamp has met, /var/lib/pai-setup/meeting.json
     "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
     "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
     "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents

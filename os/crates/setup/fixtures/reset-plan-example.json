@@ -59,6 +59,7 @@
     "/var/lib/pai/voice/mute",
     "/var/lib/pai-gate",
     "/var/lib/pai-thought",
+    "/var/lib/pai-setup/meeting.json",
     "/run/pai-voice/thread.json",
     "/etc/pai/voice/credential",
     "/etc/pai/voice/own",
