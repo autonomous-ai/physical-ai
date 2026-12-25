@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -2212,6 +2212,7 @@ def setting_said(messages, name):
     topic, of = {"watching_desk": ("consent/state", lambda p: (p.get("seen_activity") or {}).get("allowed")),
                  "usage_reports": ("reports/state", lambda p: p.get("share")),
                  "volume": ("speaker/volume", lambda p: p.get("volume")), "muted": ("speaker/volume", lambda p: p.get("muted")),
+                 "light": ("light/state", lambda p: (p.get("on"), p.get("colour"), p.get("level"))),
                  "language": ("setup/language", lambda p: p.get("language") or "en"), "voice": ("setup/voice", lambda p: p.get("voice"))}[name]
     return [(m.recv_us, of(m.payload)) for m in on(messages, topic)]
 
@@ -5091,11 +5092,35 @@ def scene_made_arrivals(messages, report, args, requests):
         one_case(report, name, wrong, right)
 
 
+def light_as_asked(to, was, now):
+    """Whether the light went from `was` to `now` (on, its colour, its level) as `to` asks."""
+    (_, colour, level), (on, now_colour, now_level) = was, now
+    if to in ("on", "off"):
+        return now == (to == "on", colour, level)
+    if to in ("brighter", "dimmer"):
+        return on and now_colour == colour and now_level == min(5, max(1, level + (1 if to == "brighter" else -1)))
+    return on and (now_level == int(to) and now_colour == colour if to.isdigit() else now_colour == to)
+
+
+def wish_kept(case, line, requests, later):
+    """What is wrong with a wish of theirs: the act must say it is kept, and each later line's ask must tell it as asked of the lamp."""
+    words, wish = case["words"].lower(), case["value"].lower()
+    results = [t for r in requests or [] if asked_last(r, "tool", words) for t in texts(r, newest=True) if t.startswith("{")]
+    kept = [json.loads(t).get("ok") for t in results]
+    # The asks that answer one of the `later` lines: those with tools, not the ones for a yes or no.
+    after = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one) for one in later)]
+    told = [r for r in after if any(wish in t.split("asked of you, from then on:", 1)[-1] for t in texts(r) if "asked of you, from then on:" in t)]
+    return ([] if kept == [True] else [f"its act ended {kept or 'nowhere'}"]) + (
+        [] if after and len(told) == len(after) else [f"told with {len(told)} of the {len(after)} line(s) after it"])
+
+
 def scene_made_settings(messages, report, args, requests):
     """Each setting asked for reaches its keeper and is so there, or stays as it was where only the person can change it; the talk is told which, once,
     and what the lamp says after it is that."""
     lines, said = heard_lines(messages), lines_of_its_own(messages)
-    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith("set_setting.")]
+    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith(("set_setting.", "light."))]
+    # What each setting was before it was last changed: what a taking back goes to.
+    before = {}
     # Where work goes is said on no topic: `pai-tasks` answers it to the act, whose result the talk is given. At first the robot does it.
     work = "robot"
     for number, case in enumerate(the_cases(report, args), 1):
@@ -5103,6 +5128,10 @@ def scene_made_settings(messages, report, args, requests):
         line = next((m for m in lines if words in m.payload["text"].lower()), None)
         if line is None:
             one_case(report, f"setting-{number}", [f"{name} {value}: the line was never heard"], "")
+            continue
+        if name == "wish":
+            later = [one["words"].lower() for one in the_cases(report, args)[number:]]
+            one_case(report, f"setting-{number}", [f"wish, {value}: {why}" for why in wish_kept(case, line, requests, later)], f"wish, {value}: kept, and told with each line after it")
             continue
         until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
         state = "muted" if value in ("mute", "unmute") else name
@@ -5115,25 +5144,33 @@ def scene_made_settings(messages, report, args, requests):
         # In words: what the keeper must say then, what the act's end is, and what the lamp says of it.
         if name == "usage_reports" and value == "on":
             right, end, tells = now == was, [], "only you can do that"
+        elif name == "light":
+            right, end, tells = None not in (was, now) and light_as_asked(value, was, now), ["did"], "my light"
         else:
             want = {"on": True, "off": False, "mute": True, "unmute": False, "louder": min(100, was + 20) if isinstance(was, int) else None, "quieter": None}.get(value, value)
             right = None not in (was, now) and (now < was if value == "quieter" else now == (int(want) if state == "volume" else want))
             end, tells = ["did"], "it was so already" if now == was else "that's done"
         if not right:
             wrong.append(f"it went from {was} to {now}")
-        went = [m.payload.get("outcome") for m in ends if m.payload["what"] == "set_setting." + name and line.recv_us < m.recv_us < until]
+        if case.get("back") and now != before.get(state):
+            wrong.append(f"taken back, it is {now} and was {before.get(state)}")
+        before[state] = was
+        went = [m.payload.get("outcome") for m in ends if m.payload["what"] == (f"light.{value}" if name == "light" else "set_setting." + name) and line.recv_us < m.recv_us < until]
         if went != end:
             wrong.append(f"its act ended {', '.join(map(str, went)) or 'nowhere'}, not {', '.join(end) or 'nowhere'}")
         after = [m for m in said if line.recv_us < m.recv_us < until]
-        answers = [m for m in after if any(t in m.payload["text"].lower() for t in ("only you can do that", "i couldn't change that", "it was so already", "that's done"))]
+        answers = [m for m in after if any(t in m.payload["text"].lower() for t in ("only you can do that", "i couldn't change that", "it was so already", "that's done", "my light"))]
         if len(answers) != 1 or tells not in answers[0].payload["text"].lower():
             wrong.append(f"the lamp said {[m.payload['text'] for m in answers or after] or 'nothing'}")
         # Said to be done only once it is: the keeper's first word of the new value is before the answer's first.
-        elif right and now != was and name != "work_goes_to":
+        elif right and now != was and name not in ("work_goes_to", "light"):
             kept = next(at for at, value in setting_said(messages, state) if at > line.recv_us and value == now)
             if kept > words_came(messages, answers[0]):
                 wrong.append(f"the lamp said so {(kept - words_came(messages, answers[0])) / 1e6:.1f} s before it was kept")
         one_case(report, f"setting-{number}", [f"{name} {value}: {why}" for why in wrong], f"{name} {value}: {was} to {now}, and it said so")
+
+
+scene_made_settings_more = scene_made_settings
 
 
 def scene_made_new_lamp(messages, report, args, requests):

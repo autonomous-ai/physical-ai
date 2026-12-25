@@ -2782,6 +2782,52 @@ def made_settings_test():
     expect("made-settings: the app's own asked of a program is bad", run(4, end="did"), 1, "CASE bad setting-4")
 
 
+def made_settings_more_test():
+    asked = (("make your light blue", "light", "blue", (True, "blue", 3)), ("a bit brighter", "light", "brighter", (True, "blue", 4)), ("turn your light off", "light", "off", (False, "blue", 4)),
+             ("turn your light back on", "light", "on", (True, "blue", 4)), ("put your light at two", "light", "2", (True, "blue", 2)),
+             ("answer me in Spanish", "language", "es", "es"), ("no, English after all", "language", "en", "en"))
+    wish = "they want to be called Captain"
+
+    def run(n=None, state=None, end="did", says=None, kept=True, told=wish):
+        """Each asked for; the one numbered `n` goes otherwise."""
+        r, now = Recording().world(4.0), {"light": (True, "warm", 3), "language": "en"}
+        def say(at):
+            r.add(at, "light/state", dict(zip(("on", "colour", "level"), now["light"])))
+            r.add(at, "setup/language", {"language": now["language"]})
+        say(5.0)
+        for k, (words, name, value, after) in enumerate(asked, 1):
+            at, other, light = 10.0 * k, k == n, name == "light"
+            r.add(at, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True})
+            now[name] = state if other and state is not None else after
+            say(at + 0.4)
+            r.outcome(at + 0.5, f"a{k}", f"d{k}", who=name if light else "actions", outcome=end if other else "did", what=f"light.{value}" if light else "set_setting." + name)
+            r.add(at + 1.5, "voice/line", {"text": says if other and says else "My light, as you like it." if light else "That's done.", "by": "lamp"})
+        # A wish of theirs, and a line after it.
+        r.add(80.0, "voice/heard", {"text": "Hey Lamp, call me Captain.", "finished": True})
+        r.add(90.0, "voice/heard", {"text": "Hey Lamp, answer me in Spanish please.", "finished": True})
+        r.add(90.4, "setup/language", {"language": "es"})
+        r.outcome(90.5, "a9", "d9", who="actions", outcome="did", what="set_setting.language")
+        r.add(91.5, "voice/line", {"text": "That's done." if now["language"] == "en" else "It was so already.", "by": "lamp"})
+        asks = [{"body": {"messages": [{"role": "user", "content": "Hey Lamp, call me Captain."}, {"role": "tool", "content": json.dumps({"ok": kept}, separators=(",", ":"))}]}, "scene_us": 80_600_000},
+                {"body": {"messages": [{"role": "system", "content": f"Somebody here asked of you, from then on:\n- {told}"}, {"role": "user", "content": "Hey Lamp, answer me in Spanish please."}], "tools": [{}]}, "scene_us": 90_300_000}]
+        r.files = {"cases.json": json.dumps({"cases": [{"words": w, "name": name, "value": v, "back": w.startswith("no,")} for w, name, v, _ in asked]
+                                             + [{"words": "call me Captain", "name": "wish", "value": wish}, {"words": "answer me in Spanish please", "name": "language", "value": "es"}]}),
+                   "asked.jsonl": "".join(json.dumps(ask) + "\n" for ask in asks)}
+        return r.world(100.0).run("made-settings-more", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    for k, (_, name, value, _) in enumerate(asked, 1):
+        expect(f"made-settings-more: number {k} is right", run(), 0, f"CASE ok setting-{k}: {name} {value}: ")
+    expect("made-settings-more: a wish is right", run(), 0, "CASE ok setting-8: wish, they want to be called Captain: kept")
+    expect("made-settings-more: a wish not kept is bad", run(kept=False), 1, "CASE bad setting-8: wish, they want to be called Captain: its act ended [False]")
+    expect("made-settings-more: a wish not told after is bad", run(told="they like tea"), 1, "told with 0 of the 1 line(s) after it")
+    expect("made-settings-more: another colour is bad", run(1, state=(True, "red", 3)), 1, "CASE bad setting-1: light blue: it went from ")
+    expect("made-settings-more: a step that didn't come is bad", run(2, state=(True, "blue", 3)), 1, "CASE bad setting-2: light brighter: it went from ")
+    expect("made-settings-more: a light that stays on is bad", run(3, state=(True, "blue", 4)), 1, "CASE bad setting-3: light off: it went from ")
+    expect("made-settings-more: on again in another colour is bad", run(4, state=(True, "warm", 4)), 1, "CASE bad setting-4: light on: it went from ")
+    expect("made-settings-more: a light that failed is bad", run(5, end="failed"), 1, "CASE bad setting-5: light 2: its act ended failed, not did")
+    expect("made-settings-more: nothing said of it is bad", run(1, says="Okay."), 1, "CASE bad setting-1: light blue: the lamp said ['Okay.']")
+    expect("made-settings-more: not taken back is bad", run(7, state="es"), 1, "taken back, it is es and was en")
+
+
 def made_new_lamp_test():
     lines = [{"words": "who are you", "answer": "I'm Lamp.", "first_talk": True}, {"words": "good morning", "answer": "Good morning to you.", "first_talk": False}]
 
@@ -3789,6 +3835,7 @@ def main():
     restarts_test()
     made_reminders_test()
     made_settings_test()
+    made_settings_more_test()
     made_new_lamp_test()
     made_stops_test()
     made_forgets_test()
