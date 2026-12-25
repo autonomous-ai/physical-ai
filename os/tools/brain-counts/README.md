@@ -28,6 +28,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
+| `pick/pick16.py` | does each mind pick the right way, a fact, a tool or a skill, and how soon does the talk speak and act? `MIND=talk` (the talker's route) or `think` (the stream's, needs `PERSON`, a picture). `thirty.json`: the thirty requests with their right way. Run it in its own folder |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
 

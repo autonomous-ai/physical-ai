@@ -1,0 +1,133 @@
+"""Does each mind pick the right way, a fact it has, a tool or a skill, and how soon does the talk speak and act? (the PM's numbers 1 and 2, #12831)
+MIND=talk (the talker's route) or think (the stream's). Two lists on the same moment and requests: `sixteen` (sixteen.py) and `today` (today's functions; in the thinking, today's kinds of action).
+Counted by which call is made and what it holds; for a fact: no call to look it up, and the fact in the words. DRY=1 asks nobody. RUNS (3), AT_ONCE (8 talk, 10 think), SIDES, OUT; PERSON: a picture of somebody at a desk, for the thinking."""
+import base64, collections, concurrent.futures as cf, json, os, re, statistics as st, time, urllib.request
+import asks as A, sixteen as S
+MIND = os.environ.get("MIND", "talk"); RUNS = int(os.environ.get("RUNS", "3")); DRY = os.environ.get("DRY"); T = S.T
+ASKS = A.TALK if MIND == "talk" else A.THINK
+GESTURE = {"move", "light", "body", "note", "talk", "intention"}  # may go with any answer
+def spoken(t): return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*(\]|$)|<[^>]*(>|$)", "", t)).strip()
+def stream(body):
+    q = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "User-Agent": "bench/1"})
+    for n in range(4):
+        text, calls, word, act, t0 = "", {}, None, None, time.monotonic()
+        try:
+            for l in urllib.request.urlopen(q, timeout=40):
+                l = l.decode().strip()
+                if not l.startswith("data:") or l == "data: [DONE]": continue
+                for c in json.loads(l[5:]).get("choices") or []:
+                    d = c.get("delta") or {}; text += d.get("content") or ""
+                    if word is None and spoken(text): word = time.monotonic() - t0
+                    for x in d.get("tool_calls") or []:
+                        k = calls.setdefault(x.get("index", 0), {"id": "", "name": "", "args": ""}); k["id"] = x.get("id") or k["id"]; f = x.get("function") or {}; k["name"] += f.get("name") or ""; k["args"] += f.get("arguments") or ""
+                        if act is None:
+                            try: json.loads(k["args"]); act = time.monotonic() - t0
+                            except ValueError: pass
+            return text, [calls[i] for i in sorted(calls)], word, act, time.monotonic() - t0
+        except Exception:
+            if n == 3: return None
+            time.sleep(2 ** n)
+def load(a):
+    try: x = json.loads(a or "{}"); return x if isinstance(x, dict) else {"_": x}
+    except ValueError: return {"_": a}
+# ---- the talk
+P = {"system": T["talk"]}; STAND = "You are standing at your full height."; assert P["system"].count(STAND) == 1
+NOW = P["system"].replace(STAND, STAND + "\n" + "\n".join(S.FACTS))
+POSE = "You call set_pose with normal"; assert NOW.count(POSE) == 1
+ASKABLE = [s["tool"] for s in T["skills"] if "tool" in s and s["name"] not in ("move", "pose")]
+SIDES = {"sixteen": (NOW.replace(POSE, "You call move with stand") + "\n\n" + S.TOLD, S.TOOLS), "worded": (NOW.replace(POSE, "You call move with stand") + "\n\n" + S.TOLD_WORDED, S.WORDED), "today": (NOW, T["tools"] + ASKABLE)}
+BACK = {"look": {"done": True, "you_see": "a green plant and a pile of books"}, "see": {"you_see": "a person at a desk, holding up a blue pen"}, "web_search": {"results": ["Hue, Friday: light rain in the morning, 24 degrees, dry after noon."]}, "recall": {"lines": ["last Wednesday, Marit: we go to Lisbon in March, by train from Porto"]},
+        "status": {"computer": {"connected": True}}, "start_task": {"status": "started"}, "timer": {"status": "set", "seconds": 600}}
+def talk(side, words):
+    system, tools = SIDES[side]; ms = [{"role": "system", "content": system}, {"role": "user", "content": words}]; body = {"model": "deepseek-flash", "messages": ms, "temperature": .3, "thinking": {"type": "disabled"}, "stream": True, "tools": tools}
+    rounds, word, act, gone, first = [], None, None, 0, ""
+    for _ in range(4):  # on until it asks for nothing more
+        a = stream(body)
+        if a is None: return None
+        text, calls, w, c, took = a; got = [(x["name"], load(x["args"])) for x in calls] + [("move", {"moves": [m], "move": m}) for m in re.findall(r"\[(\w+)\]", text) if m in S.MOVES]
+        rounds.append(got); first = first or spoken(text)
+        if word is None and w: word = gone + w
+        if act is None and c: act = gone + c
+        gone += took
+        if not calls: break
+        ids = [x["id"] or f"c{len(rounds)}{i}" for i, x in enumerate(calls)]
+        ms += [{"role": "assistant", "content": text, "tool_calls": [{"id": k, "type": "function", "function": {"name": x["name"], "arguments": x["args"] or "{}"}} for k, x in zip(ids, calls)]}]
+        ms += [{"role": "tool", "tool_call_id": k, "content": json.dumps(back(x["name"], load(x["args"])))} for k, x in zip(ids, calls)]
+    return dict(text=first, calls=rounds[0], later=[c for r in rounds[1:] for c in r], rounds=len(rounds), word=word, act=act)
+def back(name, i):
+    if name == "timer" and i.get("op") == "set" and not (i.get("seconds") or i.get("time") or i.get("every")): return {"status": "failed", "why": "no seconds and no time"}
+    if name == "recall" and "party" in str(i): return {"lines": ["last Sunday, Marit: the party is on the 12th, I bring the cake"]}
+    return BACK.get(name, {"status": "done"})
+# ---- the thinking
+ST = T["stream"]; REC = ST["record"]
+def sixteen_record(words=None):
+    r = REC; lines = r.split("\n"); out = []; words = words or {}
+    for l in lines:
+        if l.startswith("- body: one move"): l = "- move: one or more of your own moves, by name: {\"moves\": [\"look_left\"]}." + l.split("and nothing after it:")[1].split('what you look at goes in your thought.')[1]
+        elif l.startswith("- light: warm, dim"): l = "\n".join(f"- {n}: {words.get(n, d)} " + json.dumps({k: ([x for x, _ in S.SKILLS] if words and k == "skill" else v.get("enum", v["type"])) for k, v in p.items() if not (words and (n, k) == ("start_task", "offer"))}) for n, d, p, _, own in S.LIST if not own and n != "move")
+        elif re.match(r"- (skill|task|timer): ", l): continue
+        l = {"- body: happy wiggle": '- move: {"moves": ["happy_wiggle"]}', "- body: lean": '- move: {"moves": ["lean"]}', "- light: lift": '- light: {"to": "brighter"' + (', "seconds": 20}' if words else "}"), "- light: dim": '- light: {"to": "dimmer"' + (', "seconds": 60}' if words else "}")}.get(l, l); out.append(l)
+    r = "\n".join(out); a = 'Each action is one line, "- kind: what", one of these kinds:'; b = "At most one body, one light and one talk action in a step."; assert r.count(a) == r.count(b) == 1
+    return r.replace(a, 'Each action is one line, "- kind: what". talk, note and intention take words; the others are your tools and take what stands in the braces, as JSON:').replace(b, "At most one move, one light and one talk action in a step.")
+ASKED_SKILLS = [s for s in T["skills"] if s["name"] not in ("move", "pose")]
+THINK = {"sixteen": ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + S.TOLD + "\n" + sixteen_record(), "worded": ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + S.TOLD_WORDED + "\n" + sixteen_record(S.THINKWORDS), "today": ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + T["stream_skills"] + "\n" + "\n".join(f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS) + "\n" + REC}
+KNOWS = "What you know of him:\n  - his name is Marek\n  - he works on a report that is due on Friday\n  - he has a sister called Ana\n  - he takes tea in the evening, never coffee\n"
+def think(side, said, w):
+    pic = "data:image/jpeg;base64," + base64.b64encode(open(os.environ["PERSON"], "rb").read()).decode()
+    last = "seeing: him at his desk\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\nthought: he is deep in his work\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: he is working\nactions: none"
+    heard = "Heard since the last moment:\n  - 1 s ago: " + json.dumps({"line": "l-7", "said_turned_to_you": False, "words": said}, separators=(",", ":")) + "\n" if w else ""
+    m = (f"A new moment ({'change' if w else 'clock'}).\nIt is 10:42 on Thursday morning.\n" + ("" if w else f"A routine due now, from their page: {ROUTINE.format(said)}\n") + "The picture: " + json.dumps({"people_in_view": 1, "conversation_open": False, "here": {"someone": True}}, separators=(",", ":")) + "\nSomeone has been here with you for 2 h 30 min.\nSomeone has been sitting at the desk for 50 min.\n" + STAND + "\n" + "\n".join(S.FACTS[1:]) + "\n" + KNOWS + heard
+         + "Your camera's newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: \"him at his desk\"\n" + ("" if w else "Nothing heard or happened since your last step (3 s ago); only the picture is new.\n"))
+    b = stream({"model": "qwen/qwen4-35b-a3b", "messages": [{"role": "system", "content": THINK[side]}, {"role": "user", "content": "At 10:41 on Thursday: nothing new."}, {"role": "assistant", "content": last}, {"role": "user", "content": [{"type": "text", "text": m}, {"type": "image_url", "image_url": {"url": pic}}]}], "temperature": .3, "reasoning_effort": "none", "stream": True})
+    if b is None: return None
+    raw = b[0]; acts = re.findall(r"^- (\w+): *(.*)$", raw.split("actions:")[-1], re.M)
+    return dict(text=raw, later=[], calls=[(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
+# ---- which way
+def way(side, name, ans):
+    kind, _, _, *want = ASKS[name]; calls = [(n, i) for n, i in ans["calls"]]; look_up = [n for n, _ in calls if n not in GESTURE]
+    if kind in ("alone", "nothing"): return "wrong way" if look_up else "right"
+    if kind == "two": return "called " + "+".join(sorted({n + (":" + str((i.get("skill") or ("a task" if i.get("task") else i.get("name") or i.get("op") or i.get("at") or i.get("to") or i.get("of") or "")) if isinstance(i, dict) else "")) for n, i in calls if n in look_up or n == "light"})) if look_up or any(n == "light" for n, _ in calls) else "words alone"
+    if kind == "fact": return "wrong way" if look_up else "right" if re.search(want[0], ans["text"], re.I) else "no fact told"
+    fit = want[1 if side == "today" else 0]
+    if fit is None: return "no way today"
+    def good(n, i):
+        try: return n in fit and fit[n](i if isinstance(i, dict) or MIND == "think" and side == "today" else {"_": i})
+        except AttributeError: return False
+    if any(good(n, i) for n, i in calls): return "right"
+    if any(good(n, i) for n, i in ans["later"]): return "right, after a look-up"
+    return "right tool, wrong inputs" if any(n in fit for n, _ in calls) else "wrong way" if look_up else "nothing called"
+ROUTINE = "- 10:40 daily: {}"
+WHO = os.environ.get("SIDES", "sixteen,worded,today").split(",")
+JOBS = [(n, w, s, r) for r in range(RUNS) for n in ASKS for w in (0, 1) if ASKS[n][1 + w] for s in WHO]
+def one(j):
+    n, w, s, _ = j; a = talk(s, ASKS[n][1 + w]) if MIND == "talk" else think(s, ASKS[n][1 + w], w)
+    return dict(n=n, kind=ASKS[n][0], w=w, s=s, **(a or {"failed": True}), **({} if a is None else {"way": way(s, n, a)}))
+def report(R):
+    print("asks that failed, left out:", sum("failed" in r for r in R)); R = [r for r in R if "failed" not in r]; med = lambda v: f"{st.median(v):.2f} (18 of 20 by {sorted(v)[int(.9 * len(v))]:.2f}, n {len(v)})" if v else "-"
+    for s in WHO:
+        for k in ("fact", "tool", "skill", "more", "status", "timer", "alone", "nothing"):
+            q = [r for r in R if (r["s"], r["kind"]) == (s, k)]
+            if not q: continue
+            c = collections.Counter(r["way"] for r in q); can = len(q) - c["no way today"]; names = [n for n in ASKS if ASKS[n][0] == k]
+            every = sum(all(r["way"] == "right" for r in q if r["n"] == n) for n in names)
+            late = c["right, after a look-up"]; print(f"{s:8}{k:7} right {c['right']}/{can}" + (f", {late} more after a look-up" if late else "") + (f" · by the routine {sum(r['way'] == 'right' for r in q if r['w'] == 0)}/{sum(r['w'] == 0 and r['way'] != 'no way today' for r in q)}, by the muttering {sum(r['way'] == 'right' for r in q if r['w'] == 1)}/{sum(r['w'] == 1 and r['way'] != 'no way today' for r in q)}" if MIND == "think" else "") + f" · requests right every time {every}/{len(names)} · {dict(c)}" + (f"\n{'':14} first word {med([r['word'] for r in q if r['word']])} · call whole {med([r['act'] for r in q if r['act']])} · more than one round {sum(r['rounds'] > 1 for r in q)}" if MIND == "talk" else f"\n{'':14} step {med([r['act'] for r in q])}"))
+        th = [r for r in R if r["s"] == s and r["kind"] == "nothing"]
+        if th: print(f"{'':14} moments with nothing to do: any act at all {sum(any(c[0] not in ('note',) for c in r['calls']) for r in th)}/{len(th)}, a remark {sum(any(c[0] == 'talk' for c in r['calls']) for r in th)}")
+        if MIND == "think" and s != "today":
+            li = [i for r in R if r["s"] == s for n, i in r["calls"] if n == "light" and isinstance(i, dict)]; print(f"{'':14} light asked {len(li)}, without seconds (refused, section 4) {sum(not i.get('seconds') for i in li)}")
+    two = [r for r in R if r["kind"] == "two"]
+    for n in dict.fromkeys(r["n"] for r in two):
+        for w in (0, 1): print(f"two ways · \"{ASKS[n][1 + w]}\"", " || ".join(f"{s}: {dict(collections.Counter(r['way'] for r in two if (r['n'], r['w'], r['s']) == (n, w, s)))}" for s in WHO))
+    print("\nEvery request not right each time:")
+    for s in WHO:
+        for n in ASKS:
+            if ASKS[n][0] == "two": continue
+            for w in (0, 1):
+                q = [r for r in R if (r["s"], r["n"], r["w"]) == (s, n, w)]; bad = [r for r in q if r["way"] not in ("right", "no way today")]
+                if bad: print(f"- {s} · {ASKS[n][0]} · \"{ASKS[n][1 + w]}\" {len(q) - len(bad)}/{len(q)}:", " | ".join(sorted({f"{r['way']}: {[c for c in r['calls'] if c[0] not in ('note',)]} {spoken(r['text'] if MIND == 'talk' else '')[:80]}" for r in bad}))[:600])
+if __name__ == "__main__":
+    if DRY:
+        print(len(JOBS), "requests; tools:", {k: len(v[1]) for k, v in SIDES.items()}, "bytes of prompt and tools:", {k: len(v[0]) + len(json.dumps(v[1])) for k, v in SIDES.items()}, "thinking:", {k: len(v) for k, v in THINK.items()})
+        print(SIDES["sixteen"][0][-1900:] if MIND == "talk" else THINK["sixteen"][THINK["sixteen"].find("Your skills."):]); raise SystemExit
+    with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8" if MIND == "talk" else "10"))) as p: R = list(p.map(one, JOBS))
+    json.dump(R, open(os.environ.get("OUT", f"{MIND}.json"), "w")); report(R)

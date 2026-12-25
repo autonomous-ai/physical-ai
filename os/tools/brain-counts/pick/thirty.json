@@ -1,0 +1,182 @@
+[
+ {
+  "id": "time",
+  "way": "fact",
+  "words": "What time is it?",
+  "right": "the clock"
+ },
+ {
+  "id": "tea",
+  "way": "fact",
+  "words": "How long is left on my tea?",
+  "right": "a timer that runs: tea"
+ },
+ {
+  "id": "sitting",
+  "way": "fact",
+  "words": "How long have I been sitting here?",
+  "right": "how long somebody has sat"
+ },
+ {
+  "id": "stands",
+  "way": "fact",
+  "words": "Are you standing up or sitting down?",
+  "right": "how it stands"
+ },
+ {
+  "id": "light now",
+  "way": "fact",
+  "words": "What colour is your light right now?",
+  "right": "its light"
+ },
+ {
+  "id": "work done",
+  "way": "fact",
+  "words": "Is that research of mine done yet?",
+  "right": "work handed over, still going"
+ },
+ {
+  "id": "due",
+  "way": "fact",
+  "words": "When is my report due?",
+  "right": "memory: the report's day"
+ },
+ {
+  "id": "sister",
+  "way": "fact",
+  "words": "What's my sister called?",
+  "right": "memory: the sister's name"
+ },
+ {
+  "id": "mug",
+  "way": "fact",
+  "words": "What's in front of me on the desk?",
+  "right": "what it last saw on the desk"
+ },
+ {
+  "id": "day",
+  "way": "fact",
+  "words": "What day is it today?",
+  "right": "the day"
+ },
+ {
+  "id": "nod",
+  "way": "tool",
+  "words": "Can you nod for me?",
+  "right": "move nod"
+ },
+ {
+  "id": "left",
+  "way": "tool",
+  "words": "What's over there on your left?",
+  "right": "look left"
+ },
+ {
+  "id": "blue",
+  "way": "tool",
+  "words": "Turn your light blue, please.",
+  "right": "light blue"
+ },
+ {
+  "id": "timer",
+  "way": "tool",
+  "words": "Set a timer for ten minutes.",
+  "right": "timer set, 600 s"
+ },
+ {
+  "id": "weather",
+  "way": "tool",
+  "words": "What's the weather going to be in Hue tomorrow?",
+  "right": "web_search"
+ },
+ {
+  "id": "keep",
+  "way": "tool",
+  "words": "Remember that my passport is in the top drawer.",
+  "right": "remember"
+ },
+ {
+  "id": "recall",
+  "way": "tool",
+  "words": "What did I tell you about the Lisbon trip last week?",
+  "right": "recall"
+ },
+ {
+  "id": "louder",
+  "way": "tool",
+  "words": "Could you talk a bit louder?",
+  "right": "set_setting volume"
+ },
+ {
+  "id": "laptop",
+  "way": "tool",
+  "words": "Is my laptop connected to you?",
+  "right": "status computer"
+ },
+ {
+  "id": "forget",
+  "way": "tool",
+  "words": "Forget what I told you about the party.",
+  "right": "forget"
+ },
+ {
+  "id": "dance",
+  "way": "skill",
+  "words": "Dance to something jazzy!",
+  "right": "dance"
+ },
+ {
+  "id": "show",
+  "way": "skill",
+  "words": "Give us a light show, it's a party!",
+  "right": "light-show"
+ },
+ {
+  "id": "keys",
+  "way": "skill",
+  "words": "Where did I put my keys?",
+  "right": "look-for-things"
+ },
+ {
+  "id": "guard",
+  "way": "skill",
+  "words": "I'm heading out, keep an eye on my desk.",
+  "right": "guard-mode"
+ },
+ {
+  "id": "sums",
+  "way": "skill",
+  "words": "Can you check if my sums on this page are right?",
+  "right": "desk-tutor"
+ },
+ {
+  "id": "visitor",
+  "way": "skill",
+  "words": "Did anyone come by while I was at lunch?",
+  "right": "who-was-here"
+ },
+ {
+  "id": "book",
+  "way": "skill",
+  "words": "Shine your light on my book, please.",
+  "right": "point-light"
+ },
+ {
+  "id": "link",
+  "way": "skill",
+  "words": "How do I link my calendar to you?",
+  "right": "use-the-lamp"
+ },
+ {
+  "id": "calendar",
+  "way": "skill",
+  "words": "What's in my calendar tomorrow?",
+  "right": "calendar"
+ },
+ {
+  "id": "long work",
+  "way": "skill",
+  "words": "Compare five laptops for me and write it up in a document.",
+  "right": "longer work, no skill"
+ }
+]
