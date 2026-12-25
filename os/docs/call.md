@@ -142,8 +142,9 @@ by a model, with the words as backup, and `pai-call` decides.
   (the PM's 15:46 on #12464, 23 Dec; contract 0.128): a move plays (`body/now`),
   it stands up or folds (`body/posture`), a computer that holds the body moves
   it (`body/lease`), a skill runs (`skills/events`), or an act that a person
-  asked for or a program began has its turn (`act/now`), also one of light
-  alone, which turns no joint. A look somebody asked for is none: it may be
+  asked for, the talker marked in its words or a program began has its turn
+  (`act/now`), also one of light alone, which turns no joint. Not the lamp's
+  own idea. A look somebody asked for is none: it may be
   held long after it got there. A line during it, or
   begun up to 1 s after, takes a stop or a pause the same way. What the body
   does by itself at rest is none of these: its breath, a small shift, following

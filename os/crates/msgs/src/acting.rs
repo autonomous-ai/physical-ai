@@ -60,14 +60,19 @@ impl Acting {
         self.held = Some((lease.state == LeaseState::Held, now_us));
     }
 
-    /// `act/now`, read at `now_us`. The lamp's own idea is none of these, and a move or a look of
-    /// the body's isn't either: `body/now` says when one plays, and a look may be held long after.
+    /// `act/now`, read at `now_us`. An act marked in an answer's words says who talks and names no
+    /// line, so the talker's counts either way. The lamp's own idea is none of these, and a move or
+    /// a look of the body's isn't either: `body/now` says when one plays, and a look may be held long after.
     pub fn act(&mut self, act: &ActNow, now_us: u64) {
         let is = act.head.now.as_ref().is_some_and(|act| {
             let asked = act.asked_by.is_some()
                 || matches!(
                     act.from,
-                    ActFrom::App | ActFrom::Computer | ActFrom::Skill | ActFrom::Agent
+                    ActFrom::Talk
+                        | ActFrom::App
+                        | ActFrom::Computer
+                        | ActFrom::Skill
+                        | ActFrom::Agent
                 );
             let of_the_body = |name| {
                 BodyMoveRequest::NAMED.contains(&name) || BodyMoveRequest::WORDS.contains(&name)
@@ -289,9 +294,10 @@ mod tests {
             (ActFrom::Talk, Some("line-1"), Some("light_show"), true),
             (ActFrom::Skill, None, Some("light_show"), true),
             (ActFrom::Computer, None, Some("light_show"), true),
-            // Its own idea, and what it adds to its words.
+            // Marked in the words of its answer: no line is named.
+            (ActFrom::Talk, None, Some("light_show"), true),
+            // Its own idea.
             (ActFrom::Thought, None, Some("light_show"), false),
-            (ActFrom::Talk, None, Some("light_show"), false),
             // A look somebody asked for is held long after it got there.
             (ActFrom::Talk, Some("line-1"), Some("aim_user"), false),
             (ActFrom::Talk, Some("line-1"), Some("look"), false),
