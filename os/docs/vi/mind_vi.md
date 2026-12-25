@@ -296,7 +296,7 @@ Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác:
 
 ## Tra cứu nhanh trên web
 
-Để lấy thông tin mới, chỉ `pai-mind.service` (pai), `pai-voice.service` (root) và `pai-thought.service` (root, cho chính phần suy nghĩ) được phép hỏi `pai-search.service` (pai) qua
+Để lấy thông tin mới, chỉ `pai-mind.service` (pai), `pai-voice.service` (root), `pai-thought.service` (root, cho chính phần suy nghĩ) và `pai-control.service` (pai, cho agent đang làm việc) được phép hỏi `pai-search.service` (pai) qua
 dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực chỉ dành cho tìm kiếm từ
 `pai-cloud`, gửi đến `127.0.0.1:7741/v1/search/search` qua tiêu đề Bearer. Proxy giữ khóa
 relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi

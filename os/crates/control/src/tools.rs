@@ -32,6 +32,11 @@ const SOURCE: &str = "control";
 /// How long `pai-act` has to say what becomes of an ask: its own wait for the
 /// part it asks, and the way there and back.
 const ASK_WAIT: Duration = Duration::from_secs(6);
+/// `pai-search`'s service, and who answers it.
+const SEARCH: (&str, &str) = ("search/ask", "pai_msgs/SearchAsk");
+const SEARCH_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-search.service", "pai")];
+/// How long `pai-search` has: its own 1.5 s, and the way there and back.
+const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
 /// How often a wait looks up from one topic to the other.
 const LOOK: Duration = Duration::from_millis(20);
 /// What a tool call is told on a door given no bus.
@@ -45,6 +50,7 @@ pub const NO_TASK: &str = "hello names no task: say which work this session is f
 pub struct Tools {
     bus: Bus,
     act: Calls,
+    search: Calls,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
 }
@@ -77,15 +83,17 @@ impl Tools {
                 SOURCE,
                 ACT_SERVER,
             ),
+            Calls::new_private_from(bus, SEARCH.0, SEARCH.1, SOURCE, SEARCH_SERVER),
         )
     }
 
-    /// Acts asked with `calls` (a test's, its server named in the kernel's
+    /// Asked with these calls (a test's, their servers named in the kernel's
     /// place).
-    pub(crate) fn with_calls(bus: &Bus, act: Calls) -> Self {
+    pub(crate) fn with_calls(bus: &Bus, act: Calls, search: Calls) -> Self {
         Self {
             bus: bus.clone(),
             act,
+            search,
             open: Arc::default(),
         }
     }
@@ -117,6 +125,7 @@ impl Tools {
                 }
             }
             "stop" => self.stop(&call),
+            "web_search" => self.web_search(args),
             // In the list for an agent, and not carried by this door yet.
             _ => failed("away"),
         };
@@ -153,6 +162,26 @@ impl Tools {
             }
         }
         json!({"ok": true, "result": {"done": done}})
+    }
+
+    /// A search of the web. A read, no act: it takes no turn, and gives way to
+    /// a talk's (`busy`).
+    fn web_search(&self, args: &Value) -> Value {
+        let query = args["query"].as_str().unwrap_or_default();
+        let asked = json!({"query": query});
+        let said = self
+            .search
+            .call_attached(&new_id(), &asked, None, 0, SEARCH_WAIT);
+        let Ok((said, _)) = said else {
+            return failed("away");
+        };
+        match said["results"].as_array() {
+            Some(found) if !found.is_empty() => {
+                json!({"ok": true, "result": {"results": found}})
+            }
+            Some(_) => failed("nothing_found"),
+            None => failed(said["why"].as_str().unwrap_or("failed")),
+        }
     }
 
     /// Takes back what this work asked for itself and nothing else: its work
@@ -401,6 +430,26 @@ mod tests {
         dir: crate::npu::tests::Dir,
     }
 
+    fn named(unit: &'static str) -> Caller {
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        }
+    }
+
+    fn search_calls(bus: &Bus) -> Calls {
+        const SEARCH_AS_ROOT: &[Writer] = &[Writer::new("pai-search.service", "root")];
+        Calls::new_private_from_naming(
+            bus,
+            SEARCH.0,
+            SEARCH.1,
+            SOURCE,
+            SEARCH_AS_ROOT,
+            Arc::new(|| Box::new(|_| Some(named("pai-search.service")))),
+        )
+    }
+
     impl Act {
         fn new(
             takes: Duration,
@@ -425,7 +474,7 @@ mod tests {
                     })
                 }),
             );
-            let tools = Tools::with_calls(&bus, calls);
+            let tools = Tools::with_calls(&bus, calls, search_calls(&bus));
             let mut server = Server::bind_private_for_test(
                 &bus,
                 ActAskReply::SERVICE,
@@ -664,6 +713,42 @@ mod tests {
         let said = act.call(Some(7), "light", &json!({"to": "warm", "seconds": 5}));
         let told = json!({"ok": false, "why": "refused", "result": {"error": "No light."}});
         assert_eq!(said, told);
+    }
+
+    #[test]
+    fn a_search_is_answered_by_its_program_and_takes_no_turn() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let ask = || act.call(Some(7), "web_search", &json!({"query": "rain in Hue"}));
+        assert_eq!(ask(), failed("away"), "with no program there");
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            SEARCH.0,
+            SEARCH.1,
+            "search",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
+        let page = json!({"title": "Rain", "url": "https://example.com", "text": "Until six."});
+        let says = [
+            json!({"results": [page]}),
+            json!({"results": []}),
+            json!({"why": "busy"}),
+        ];
+        let answers = says.clone();
+        let search = std::thread::spawn(move || {
+            for answer in answers {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                assert_eq!(call.body, json!({"query": "rain in Hue"}));
+                server.reply(call, Ok(answer)).unwrap();
+            }
+        });
+        assert_eq!(ask(), json!({"ok": true, "result": says[0]}));
+        assert_eq!(ask(), failed("nothing_found"));
+        assert_eq!(ask(), failed("busy"));
+        search.join().unwrap();
+        assert!(act.asked().is_empty());
     }
 
     #[test]

@@ -141,7 +141,8 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 - **`hello` nêu việc đang làm** (`task`, số của việc trong `pai-tasks`): mỗi việc một phiên. Số này không cho thêm quyền nào. Phiên không nêu việc thì không gọi được công cụ.
 - **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
 - **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, không đụng đến của ai khác. Đèn đã được trả lời thì sáng đến hết hạn. Việc vẫn tiếp tục và có thể yêu cầu lại.
-- **Hiện có:** `move`, `light` và `stop`. `look`, `see`, `web_search`, `timer` và `status` trả lời `why: away`.
+- **`web_search` đi tới `pai-search`** (`search/ask`), chỉ là đọc nên không chờ lượt. Tìm kiếm của cuộc trò chuyện được ưu tiên, khi đó agent nhận `busy`.
+- **Hiện có:** `move`, `light`, `stop` và `web_search`. `look`, `see`, `timer` và `status` trả lời `why: away`.
 - **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
 - Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.
 
