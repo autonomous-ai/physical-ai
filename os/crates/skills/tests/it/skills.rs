@@ -162,6 +162,11 @@ fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
+/// A core skill of the tests' own.
+fn a_core_skill() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/curtsy")
+}
+
 fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap().flatten() {
@@ -235,7 +240,7 @@ fn the_loader_refuses_what_it_cannot_do() {
             "cooldown = \"20m\"\nsound = \"chime\"",
             "unknown field",
         ),
-        ("look_at = \"face\"", "gesture = \"dance\"", "not one of"),
+        ("look_at = \"face\"", "gesture = \"curtsy\"", "not one of"),
         ("[ask]", "[later]", "unknown field"),
         (
             "[ask]",
@@ -285,7 +290,13 @@ fn the_loader_refuses_what_it_cannot_do() {
 /// `skill.toml` changed to `to`.
 fn repo_skill_with(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     let skill = dir.join(name);
-    copy(&skills_root().join(name), &skill);
+    let own = a_core_skill();
+    let of = if own.ends_with(name) {
+        own
+    } else {
+        skills_root().join(name)
+    };
+    copy(&of, &skill);
     let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
     assert!(toml.contains(from), "{name}: {from}");
     fs::write(skill.join("skill.toml"), toml.replacen(from, to, 1)).unwrap();
@@ -498,6 +509,31 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     );
 }
 
+/// An update leaves a dropped core skill's folder on the lamp, and refuses a build whose loader
+/// can't take it. So each one 21233 shipped that is no product skill now must load or be passed over.
+#[test]
+fn core_skills_dropped_since_21233_refuse_no_update() {
+    let bundle: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../update/tests/fixtures/21233/lamp-product-skills.fixture"
+    ))
+    .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    for file in bundle["files"].as_array().unwrap() {
+        let path = file["path"].as_str().unwrap();
+        let (name, _) = path.split_once('/').unwrap();
+        if pai_update::install::PRODUCT_SKILLS.contains(&name) {
+            continue;
+        }
+        let at = root.path().join(path);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, file["text"].as_str().unwrap()).unwrap();
+    }
+    assert!(root.path().join("reminders/skill.toml").is_file());
+    let (live, errors) = pai_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(live.iter().all(|skill| skill.name != "reminders"));
+}
+
 #[test]
 fn every_skill_folder_says_its_kind_and_version() {
     let skills: Vec<_> = pai_skills::load_each(&skills_root())
@@ -518,7 +554,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "bedtime-morning",
             "company-lean",
             "company-look",
-            "dance",
             "faq",
             "feelings",
             "head-pat",
@@ -732,13 +767,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
         ),
         // What was heard is a person's words: [again] needs them declared.
         (
-            "dance",
+            "curtsy",
             "topics = [\"voice/heard\"]",
             "topics = []",
             "not permitted: [again] reads voice/heard",
         ),
         (
-            "dance",
+            "curtsy",
             "body = true\n",
             "",
             "not permitted: body.gesture needs body = true",
@@ -1312,7 +1347,7 @@ fn a_say_of_the_persons_task_news_reads_its_topic() {
 }
 
 /// A function the model calls is one skill's. The reviewer's probe on
-/// #1698 (08:39): an installable `a-dance` with `tool = "dance"`, first by
+/// #1698 (08:39): an installable `a-dance` with `tool = "curtsy"`, first by
 /// folder, took core Dance's function from the model without a word. Core
 /// skills take their tools' names first, then the installable ones by
 /// folder, and a skill whose tool's name is taken is not loaded, with why.
@@ -1320,7 +1355,7 @@ fn a_say_of_the_persons_task_news_reads_its_topic() {
 fn a_tool_is_one_skills_a_core_skills_first() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     let installable = |name: &str, tool: &str| {
         skill_with(
             &skills,
@@ -1330,16 +1365,16 @@ fn a_tool_is_one_skills_a_core_skills_first() {
             ),
         )
     };
-    installable("a-dance", "dance");
+    installable("a-dance", "curtsy");
     installable("b-wiggle", "wiggle");
     installable("c-wiggle", "wiggle");
     let (loaded, errors) = load_all(&skills);
     let names: Vec<&str> = loaded.iter().map(|skill| skill.name.as_str()).collect();
-    assert_eq!(names, ["b-wiggle", "dance"]);
+    assert_eq!(names, ["b-wiggle", "curtsy"]);
     assert_eq!(errors.len(), 2, "{errors:?}");
     assert!(
         errors[0].ends_with(
-            "a-dance: its tool \"dance\" is the core skill dance's: a function the model calls is one skill's, \
+            "a-dance: its tool \"curtsy\" is the core skill curtsy's: a function the model calls is one skill's, \
              a core skill's first"
         ),
         "{errors:?}"
@@ -1349,15 +1384,15 @@ fn a_tool_is_one_skills_a_core_skills_first() {
         "{errors:?}"
     );
     let tools = tools_file(&loaded);
-    let dance: Vec<&serde_json::Value> = tools["tools"]
+    let curtsy: Vec<&serde_json::Value> = tools["tools"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|tool| tool["name"] == "dance")
+        .filter(|tool| tool["name"] == "curtsy")
         .collect();
-    assert_eq!(dance.len(), 1);
+    assert_eq!(curtsy.len(), 1);
     assert!(
-        dance[0]["description"]
+        curtsy[0]["description"]
             .as_str()
             .unwrap()
             .starts_with("When someone asks the lamp to dance"),
@@ -1366,10 +1401,10 @@ fn a_tool_is_one_skills_a_core_skills_first() {
     let mut engine = Engine::new(loaded);
     assert_eq!(
         engine
-            .tool("dance", &serde_json::Value::Null, 0)
+            .tool("curtsy", &serde_json::Value::Null, 0)
             .unwrap()
             .skill,
-        "dance"
+        "curtsy"
     );
     // The list says so too, as the program loads them.
     let listed = pai_skills::package::list(&skills).unwrap();
@@ -1378,12 +1413,12 @@ fn a_tool_is_one_skills_a_core_skills_first() {
         .find(|line| line.starts_with("a-dance "))
         .unwrap();
     assert!(
-        line.contains("not loaded: its tool \"dance\" is the core skill dance's"),
+        line.contains("not loaded: its tool \"curtsy\" is the core skill curtsy's"),
         "{listed}"
     );
     // Disabled core inventory still reserves its name ahead of the
     // alphabetically earlier installable copy, without exposing a tool.
-    let path = skills.join("dance/skill.toml");
+    let path = skills.join("curtsy/skill.toml");
     fs::write(
         &path,
         format!("enabled = false\n{}", fs::read_to_string(&path).unwrap()),
@@ -1401,7 +1436,7 @@ fn a_tool_is_one_skills_a_core_skills_first() {
     assert!(inventory.iter().any(|(_, result)| {
         result
             .as_ref()
-            .is_ok_and(|skill| skill.name == "dance" && !skill.enabled)
+            .is_ok_and(|skill| skill.name == "curtsy" && !skill.enabled)
     }));
     assert_eq!(tools_file(&live)["tools"].as_array().unwrap().len(), 1);
 }
@@ -1415,7 +1450,8 @@ fn a_tool_is_one_skills_a_core_skills_first() {
 fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
-    for name in ["dance", "pose", "prepare-unplug"] {
+    copy(&a_core_skill(), &skills.join("curtsy"));
+    for name in ["pose", "prepare-unplug"] {
         copy(&skills_root().join(name), &skills.join(name));
     }
     skill_with(
@@ -4273,7 +4309,7 @@ fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
 fn a_reading_pose_needs_a_known_mood_and_a_for_of_at_most_two_minutes() {
     let dir = tempfile::tempdir().unwrap();
     for (step, why) in [
-        ("body = { mood = \"dance\", for = \"3s\" }", "not one of"),
+        ("body = { mood = \"curtsy\", for = \"3s\" }", "not one of"),
         ("body = { mood = \"reading\" }", "goes with its for"),
         ("body = { mood = \"reading\", for = \"3m\" }", "at most 2m"),
     ] {
@@ -4472,7 +4508,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         .unwrap();
     let root = dir.path();
     let skills = root.join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let mut running = Running(
@@ -4523,7 +4559,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    settled(&["dance"]);
+    settled(&["curtsy"]);
     let command = |args: &[&OsStr]| {
         let out = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
@@ -4557,7 +4593,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     assert!(said.starts_with("installed desk-tutor 1.0.0"), "{said}");
     clock.skip(RELOAD);
     // In name order: Desk tutor's, then Dance's.
-    settled(&["check_my_work", "dance"]);
+    settled(&["check_my_work", "curtsy"]);
     let (code, listed, _) = command(&["list".as_ref(), "--dir".as_ref(), skills.as_os_str()]);
     assert_eq!(code, Some(0));
     let mut lines: Vec<&str> = listed.lines().collect();
@@ -4565,7 +4601,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     let functions = lines.pop().unwrap_or_default();
     assert!(
         functions.starts_with(
-            "The skills here give the model 2 functions (check_my_work, dance). A session takes 32"
+            "The skills here give the model 2 functions (check_my_work, curtsy). A session takes 32"
         ),
         "{listed}"
     );
@@ -4578,7 +4614,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         listed,
         [
             ["NAME", "KIND", "VERSION"],
-            ["dance", "core", "1.0.0"],
+            ["curtsy", "core", "1.0.0"],
             ["desk-tutor", "installable", "1.0.0"]
         ]
     );
@@ -4587,12 +4623,12 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         "remove".as_ref(),
         "--dir".as_ref(),
         skills.as_os_str(),
-        "dance".as_ref(),
+        "curtsy".as_ref(),
     ]);
     assert_eq!((code, said.as_str()), (Some(1), ""));
     assert_eq!(
         error.trim(),
-        "pai-skills: dance is a core skill: it comes with the lamp and can't be removed"
+        "pai-skills: curtsy is a core skill: it comes with the lamp and can't be removed"
     );
     let (code, said, error) = command(&[
         "remove".as_ref(),
@@ -4603,7 +4639,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     assert_eq!(code, Some(0), "{error}");
     assert!(said.starts_with("removed desk-tutor"), "{said}");
     clock.skip(RELOAD);
-    settled(&["dance"]);
+    settled(&["curtsy"]);
     // The same program throughout.
     assert!(running.0.try_wait().unwrap().is_none());
     let (code, _, error) = command(&["install".as_ref()]);
@@ -5905,10 +5941,10 @@ fn the_loader_refuses_an_again_it_cannot_use() {
     let why = engine.tool("jig", &serde_json::Value::Null, 1).unwrap_err();
     assert!(why.contains("you just did this"), "{why}");
     // Dance's own: 45 s.
-    let dance = load(&skills_root().join("dance")).unwrap();
+    let dance = load(&a_core_skill()).unwrap();
     let mut engine = Engine::new(vec![dance]);
     assert_eq!(engine.topics(), ["voice/heard"]);
-    let mut dance = |at_us: u64| engine.tool("dance", &serde_json::Value::Null, at_us);
+    let mut dance = |at_us: u64| engine.tool("curtsy", &serde_json::Value::Null, at_us);
     assert!(dance(0).is_ok());
     let why = dance(28_000_000).unwrap_err();
     assert!(why.starts_with("You just danced."), "{why}");
@@ -5924,21 +5960,21 @@ fn the_loader_refuses_an_again_it_cannot_use() {
         heard("Can you give me some guidance?").as_bytes(),
         None,
     );
-    assert!(engine.tool("dance", &null, 47_000_000).is_err());
+    assert!(engine.tool("curtsy", &null, 47_000_000).is_err());
     engine.observe(
         "voice/heard",
         48_000_000,
         heard("I'm against that.").as_bytes(),
         None,
     );
-    assert!(engine.tool("dance", &null, 49_000_000).is_err());
+    assert!(engine.tool("curtsy", &null, 49_000_000).is_err());
     engine.observe(
         "voice/heard",
         50_000_000,
         heard("Keep dancing!").as_bytes(),
         None,
     );
-    assert!(engine.tool("dance", &null, 51_000_000).is_ok());
+    assert!(engine.tool("curtsy", &null, 51_000_000).is_ok());
     // What counts began after the last run began (the reviewer, 01:56):
     // the ask's own words, finished after its call, unlock nothing.
     let piece = |text: &str, finished: bool| {
@@ -5951,20 +5987,20 @@ fn the_loader_refuses_an_again_it_cannot_use() {
     // After the while: "Lamp, dance", the call, " for me." 300 ms on, and a
     // call 15 s on with nothing new heard: refused.
     hear(&mut engine, 100 * S, "Lamp, dance", false);
-    assert!(engine.tool("dance", &null, 100 * S + 100_000).is_ok());
+    assert!(engine.tool("curtsy", &null, 100 * S + 100_000).is_ok());
     hear(&mut engine, 100 * S + 400_000, " for me.", true);
-    assert!(engine.tool("dance", &null, 115 * S + 100_000).is_err());
+    assert!(engine.tool("curtsy", &null, 115 * S + 100_000).is_err());
     // "Lamp, show me a dance", never finished, the call, then "¿Qué?" 15 s
     // later, joined to it: refused.
     hear(&mut engine, 200 * S, "Lamp, show me a", false);
     hear(&mut engine, 200 * S + 300_000, " dance", false);
-    assert!(engine.tool("dance", &null, 200 * S + 500_000).is_ok());
+    assert!(engine.tool("curtsy", &null, 200 * S + 500_000).is_ok());
     hear(&mut engine, 215 * S, " ¿Qué?", true);
-    assert!(engine.tool("dance", &null, 216 * S).is_err());
+    assert!(engine.tool("curtsy", &null, 216 * S).is_err());
     // A fresh "dance again" after the run: it runs.
     hear(&mut engine, 220 * S, "Dance again", false);
     hear(&mut engine, 220 * S + 300_000, "!", true);
-    assert!(engine.tool("dance", &null, 221 * S).is_ok());
+    assert!(engine.tool("curtsy", &null, 221 * S).is_ok());
 }
 
 #[test]
@@ -6038,7 +6074,7 @@ fn within_its_while_a_tool_runs_again_only_when_what_was_heard_asks_for_it() {
     hear(&mut engine, 211 * S, "one", false);
     hear(&mut engine, 232 * S, " more", true);
     assert!(call(&mut engine, 233 * S).is_err());
-    // Whole words: "dance" is not in "guidance", nor "again" in "against".
+    // Whole words: "curtsy" is not in "guidance", nor "again" in "against".
     hear(&mut engine, 234 * S, "Can you give me some guidance?", true);
     assert!(call(&mut engine, 235 * S).is_err());
     hear(&mut engine, 236 * S, "I'm against that.", true);
@@ -8869,13 +8905,13 @@ fn a_resumed_say_with_malformed_words_at_resting_makes_nothing_after_it() {
     );
 }
 
-/// Dance has the same `after = "say"`: a sound with no words over "let's
+/// A core skill has the same `after = "say"`: a sound with no words over "let's
 /// dance" still ends in its warm glow and dance, through its own folder.
 #[test]
 fn a_dance_cut_by_a_sound_with_no_words_still_dances() {
-    let dance = fs::read_to_string(skills_root().join("dance/skill.toml")).unwrap();
-    let mut program = ToolProgram::with("dance", &dance, &[]);
-    let (colours, done) = program.cut_after("dance", AfterCut::SaidAgain);
+    let dance = fs::read_to_string(a_core_skill().join("skill.toml")).unwrap();
+    let mut program = ToolProgram::with("curtsy", &dance, &[]);
+    let (colours, done) = program.cut_after("curtsy", AfterCut::SaidAgain);
     assert_eq!(
         colours.first().map(String::as_str),
         Some("warm"),
@@ -15329,7 +15365,7 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
     );
     // An ordinary core tool leaves a catalog file; an empty catalog is
     // deliberately removed by the runtime rather than written as [].
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     let root = dir.path().join("bus");
     let bus = Bus::new(&root).unwrap();
     let tools = dir.path().join("tools");
@@ -15361,7 +15397,7 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["dance"]);
+    assert_eq!(names, ["curtsy"]);
     let mut caller = UnixStream::connect(tools.join("call.sock")).unwrap();
     caller
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -16914,7 +16950,8 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
     let skills = dir.path().join("skills");
     // A comfort break ships off and `load_all` leaves it out; the water
     // skill is on, so its `[stop]` function is told.
-    for name in ["dance", "faq", "pose", "prepare-unplug", "sip-of-water"] {
+    copy(&a_core_skill(), &skills.join("curtsy"));
+    for name in ["faq", "pose", "prepare-unplug", "sip-of-water"] {
         copy(&skills_root().join(name), &skills.join(name));
     }
     skill_with(
@@ -16930,7 +16967,7 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
     assert_eq!(
         names,
         [
-            "dance",
+            "curtsy",
             "lamp_help",
             "prepare_to_unplug",
             "set_pose",

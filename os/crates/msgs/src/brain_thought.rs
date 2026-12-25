@@ -843,6 +843,30 @@ impl ActRequest {
     /// How [`Self::agents`] begins: an act's claim that has it is some work's own.
     pub const AGENTS: &str = "agent:";
 
+    /// The end of the work `task`, as its own door asks it: all it has under way goes back.
+    pub fn work_over(task: u64, at_us: u64) -> Self {
+        Self {
+            id: format!("work-over-{task}"),
+            at_us,
+            cause: None,
+            asked_by: None,
+            work: None,
+            piece: None,
+            from: ActFrom::Agent,
+            task: Some(task),
+            action: StepAction {
+                kind: ActionKind::Withdraw,
+                what: task.to_string(),
+                answers: None,
+                args: BTreeMap::new(),
+            },
+            drawn: None,
+            when: None,
+            said_us: None,
+            caller: None,
+        }
+    }
+
     /// The priority a computer's program names for its act, if it names one.
     pub fn priority(&self) -> Option<crate::Priority> {
         let named = self.action.args.get(Self::PRIORITY);
@@ -963,6 +987,15 @@ impl ActRequest {
             let args = serde_json::json!(self.action.args);
             if crate::Setting::asked(&args).is_none() {
                 return invalid("no such setting, or not a value it takes".into());
+            }
+        }
+        if self.action.kind == ActionKind::Call && crate::is_their_face(&self.action.what) {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a face is learned or forgotten for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if !crate::asks_their_face(&self.action.what, &args) {
+                return invalid("not what is asked of a face".into());
             }
         }
         if self.action.kind == ActionKind::Task {

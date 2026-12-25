@@ -355,9 +355,33 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a skill of the agent's, asked for by what it does, starts on the asking alone, and its four moves are made"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "stop, said into that skill: its move ends within 1 s, no other comes, and the work ends in the agent"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a skill looks for a thing: down at the desk, to the left and to the right, each look made"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "an act of the library: the 529 dance, asked for, is danced whole with its lights"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "stop, said into the 529 dance: its move, its light and its file end within 1 s"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a big feeling asks for one act of the library, and it plays whole"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-feeling-acts --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a new act's file, put on the lamp while it runs, is an act he can ask for"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-added --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 2 && (success() || failure())

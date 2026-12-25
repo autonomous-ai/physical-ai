@@ -68,7 +68,7 @@ cleared `/run` (lamp-9e5f, 17 Dec). So this build never declares
 `npu/infer`, and a released build finds it as it left it; its
 by-reference `pose` is asked on `npu/app` too. The eyes' calls likewise
 take `npu/look`, never `npu/faces` (#10823's other public call), with
-`npu/asd`, `npu/body`, `npu/expression` and `npu/activity` beside it.
+`npu/asd`, `npu/body` and `npu/activity` beside it.
 
 Each call is declared on its own (`services::start`): one the bus refuses
 (a server another program still holds on it, a call left by another
@@ -131,10 +131,9 @@ on the NPU"). `serve` runs it in one of two ways (`faces::Settings`):
   switch unset, `off` or anything else (said once), nothing of it runs: no
   call served, no fetch, no file. The switch is the same line in both
   units, `pai-npu.service` and `pai-eyes.service`:
-  `on,mesh,print,asd,gaze,expression,activity` in both (`on,mesh,print` since
-  #9746, `,asd` since #9157's switch-on, `,gaze` since #10529's,
-  `,expression` since #1671's, `,activity` since #10529's; "The product
-  unit", below).
+  `on,mesh,print,asd,gaze,activity` in both (`on,mesh,print` since
+  #9746, `,asd` since #9157's switch-on, `,gaze` and `,activity` since
+  #10529's; "The product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/pai/npu/models/`; then the flags alone decide, as
@@ -383,70 +382,23 @@ loaded. `models/training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
-### `expression`: the eyes' expression read on `npu/expression` (#1671, on in the product)
+### `expression`: taken out (#12464)
 
-With `,expression` in `PAI_EYES_NPU` (the eyes take the same line), the
-model comes from the Store's `expression/` folder as the others come, and
-pai-npu answers `expression` on the bus's private call `npu/expression`
-(`pai_msgs::NpuExpression`, #10152), a call and thread of its own, declared
-only while the model is served. With `--faces-expression-model PATH`
-beside `--faces-model PATH` it comes by path, for development.
+pai-npu answered a face's expression (#1671, HSEmotion's EfficientNet-B0) on
+`npu/expression` for the eyes' read of how a face seems, the only part that
+asked it. It went with that read on 24 December 2026 (eyes.md, "How the
+person at the lamp seems: taken out"). `--faces-expression-model PATH` and
+`,expression` in `PAI_EYES_NPU`, which units from before it have, are each
+taken once and ignored, said in the journal at start: no call is declared and
+no model fetched. An ask for `expression` on `npu/look` is refused as any
+unknown op. A model a lamp already has in `/var/lib/pai-npu/models/expression/`
+stays there unread until a reset. The conversion and its record are kept in
+`models/training/npu-yunet/` (its README, "The expression").
 
-- **The model.** HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight
-  AffectNet expressions, the order anger, contempt, disgust, fear, happiness,
-  neutral, sadness, surprise), converted with ACUITY for the A733's NPU at
-  224 square, int16 dynamic fixed point inside, every op on the NPU:
-  `hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, SHA-256
-  `d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`
-  (`faces::EXPRESSION_MODEL_SHA256`), its manifest's head `hsemotion-8`.
-  The product owner approved AffectNet-trained mood models for the product
-  on 15 Dec, as relayed on #10529
-  ([c7726443908](https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)). The 8-bit conversion
-  matched the float model's top class on 23% of faces and is not used; the
-  int16 one on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
-  `models/npu-expression/check_report.md`, attached to the pre-release
-  `lampos-rows-10790`). The conversion:
-  `models/training/npu-yunet/convert_expression.sh`; its record, with the
-  `.nb` file's hash, size and tensors, is
-  `models/training/npu-yunet/expression/README.md`, and the commands are
-  that folder's README, "The expression".
-- **The ask.** `expression_ask_line()`: `{"op": "expression", "width": 224,
-  "height": 224, "layout": "rgb_interleaved", "bytes": 150528}` as the
-  call's body, and attached, the near face as the eyes cut it for this read: the detector's box, square on
-  its longer side (`expression::cut`, or `expression::cut_full` from the
-  full frame), enlarged to 224
-  square and sent as red, green and blue bytes interleaved, as the mesh's
-  crop is. The model's ImageNet normalisation is a pre-process node inside
-  the `.nb`.
-- **The answer.** The one tensor, `[1, 8]`, int16 at fl 10, attached raw with
-  its quantisation as the other ops' (`Answered::Tensors`): the eight
-  scores, which the eyes make shares and read (eyes.md, "The mood: the
-  expression model beside Blendshape V2").
-- **Its budget.** At most 2 a second at `ok`, 1 at `warm` and one each 4 s at
-  `hot` (`Config::expression_each`): the eyes ask at most one every 2 s.
-  The same callers (`NpuExpression::CALLERS`: `pai-eyes.service` as `pai`,
-  the answers taken only from pai-npu's), privacy rule and attachments as
-  `faces`, but not a look's op (`Spec::first` false): served on
-  `npu/expression`'s own thread, one ask at a time (an ask the eyes stopped
-  waiting for is passed over unrun, its `expires_ms`), where its model is
-  checked and loaded too
-  (`Faces::preload_expression`), so neither its 7.4 MB load (at the start,
-  once the Store's fetch ends, or a retry) nor its run ever makes a look
-  wait: a look that comes while it holds the NPU (one run each 2 s at most) is
-  answered `busy` and made on the CPU, as behind Light-ASD.
-  It waits for the NPU there, behind a Light-ASD encoder's run (354 ms at
-  p50, 397 ms at most, below), within the eyes' 900 ms
-  (`npu::EXPRESSION_WAIT`); the watchdog keeps its own clock for it.
-- **Until the Store has it**, the op is answered `unavailable` (the fetch
-  waits and tries again as the others do), and the eyes' read is Blendshape
-  V2's alone, as before: nothing about the mood falls back to the CPU.
-
-Tests (`crates/npu/tests/faces.rs`): a face in gives its eight scores out on
-`npu/expression`, and where it is not served no call is served (the eyes'
-ask finds nobody at once) and asked on `npu/look` it is refused unrun; the switch
-reads `,expression` and refuses it twice, alone or after `off`; from the
-Store only with `,expression`, by path only beside the detector's; the
-product units' line asks for it.
+Tests (`crates/npu/tests/faces.rs`): the older switch reads as without
+`,expression`, twice, alone or after `off` still refused; a pai-npu started
+with the older option and switch says each once and serves its other calls;
+an ask for the op is refused unrun.
 
 ### `activity`: the eyes' activity read on `npu/activity` (#10529, on in the product)
 
@@ -539,8 +491,8 @@ only while the model is served. With `--faces-activity-model PATH` beside
   behind Light-ASD. The eyes themselves hold a due look for the run while
   their ask is in flight, only when the run is expected to end (470 ms
   from the ask's start) within 400 ms of the look's due, and never while
-  Light-ASD asks (eyes.md, "The activity read"). It waits for the NPU there, behind a Light-ASD encoder's run
-  or the expression read's, within the eyes' 900 ms; the watchdog keeps
+  Light-ASD asks (eyes.md, "The activity read"). It waits for the NPU there, behind a Light-ASD encoder's run,
+  within the eyes' 900 ms; the watchdog keeps
   its own clock for it.
 - **Until the Store has it**, the op is answered `unavailable` (the fetch
   waits and tries again as the others do), and the eyes make no activity
@@ -835,18 +787,18 @@ Store serves them).
   is fewer runs than a gesture's looks, so no gesture is said while the
   lamp is hot (eyes.md, "Gestures").
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `palm`, `hand`, `asd_visual`, `asd_audio`, `expression`, `activity`)
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `palm`, `hand`, `asd_visual`, `asd_audio`, `activity`)
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
 and its journal lines), but those that have no CPU path. A failed `palm`
 or `hand` ask leaves that look without hands, behind the same kind of
-breaker. For `expression` the seems read is Blendshape V2's alone; for
+breaker. For
 `activity` there is no read at all, and nothing goes on `humans/doing_now`.
-These two each have their own breaker, opening after 3 failures, for 5
+It has its own breaker, opening after 3 failures, for 5
 minutes each time while pai-npu answers `unavailable`
-(`EXPRESSION_COOL_OFF`, `ACTIVITY_COOL_OFF`) and 30 s for any other
-failure, a refusal kept at each try said once (eyes.md, "The mood" and
+(`ACTIVITY_COOL_OFF`) and 30 s for any other
+failure, a refusal kept at each try said once (eyes.md,
 "The activity read"). The table gives pai-npu's side of each failure.
 
 | What fails | What pai-npu does | What the eyes do | How long |
@@ -858,11 +810,11 @@ failure, a refusal kept at each try said once (eyes.md, "The mood" and
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op on `npu/look` it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-gaze-model`, or its token not in the switch; for `palm` and `hand`, faces by path without `--faces-palm-model` and `--faces-hand-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for `gaze`, the mesh's gaze alone; for `palm` and `hand`, no hands that look (no CPU path) | nothing |
-| Light-ASD, the expression read or the activity read not served (no `--faces-asd-visual-model`, `--faces-expression-model` or `--faces-activity-model` by path, or its token not in the switch) | nothing: `npu/asd`, `npu/expression` or `npu/activity` is declared only while its models are served (`services::start`), so the ask finds no server at once (`NotConnected`) | a failed ask, counted toward that read's own breaker (open after 3); for Light-ASD, the speaking read without it (#9796's rule); no expression or activity read | nothing |
+| Light-ASD or the activity read not served (no `--faces-asd-visual-model` or `--faces-activity-model` by path, or its token not in the switch) | nothing: `npu/asd` or `npu/activity` is declared only while its models are served (`services::start`), so the ask finds no server at once (`NotConnected`) | a failed ask, counted toward that read's own breaker (open after 3); for Light-ASD, the speaking read without it (#9796's rule); no activity read | nothing |
 | the gaze's model or the gaze's mesh not loaded yet (it loads on its own thread) | refuses `gaze` or `gaze_mesh` `busy` at once, `retry_ms` 1000, while its load or Store fetch is under way or due, nudging the aside thread to load it; `unavailable` after a load or fetch failed, until it is tried again | no gaze that look (`gaze_mesh`), or the mesh's gaze alone (`gaze`); `busy` never counts toward the gaze's own breakers, and 3 `unavailable` open them, never the look's | until loaded |
 | the activity read: its model not yet fetched, or not the pinned one | refuses `unavailable` at once, with `retry_ms`; fetches it from the Store's `activity/` folder, and tries the load again each 30 s | no activity read; its breaker opens after 3, for 5 minutes each time, said once | nothing a look: it runs off the look |
 | the activity read: a second picture inside its window (5 s at `ok`, 10 s `warm`, 30 s `hot`) | refuses `rate` at once (an ask behind a running one waits on `npu/activity`, and one the eyes stopped waiting for is passed over unrun) | no read this time; no breaker | nothing |
-| the activity read: late (behind Light-ASD's encoders and the expression read), or its thread stopped | answers after the eyes' 900 ms (passed over unread), or, its thread stopped (it panicked), `npu/activity` goes with it and each later ask finds no server at once (`NotConnected`) until pai-npu restarts | no read; the breaker opens after 3, for 30 s, or 5 minutes for `unavailable` | 900 ms of the activity thread, never a look |
+| the activity read: late (behind Light-ASD's encoders), or its thread stopped | answers after the eyes' 900 ms (passed over unread), or, its thread stopped (it panicked), `npu/activity` goes with it and each later ask finds no server at once (`NotConnected`) until pai-npu restarts | no read; the breaker opens after 3, for 30 s, or 5 minutes for `unavailable` | 900 ms of the activity thread, never a look |
 | Light-ASD's own thread stopped (it panicked) | nothing of its own: `npu/asd` goes with its thread, so the call has no server and each later Light-ASD ask finds none at once (`NotConnected`); the journal has only the panic's own line (Rust's `thread … panicked at …`); `npu/look` and `npu/body` serve on as before (`after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_find_no_server`, `crates/npu/tests/faces.rs`) | a failed ask, counted toward the op's breaker (open after 3, then one ask each 30 s); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
 
 ### `pose` on `npu/body` (the eyes' body in view)
@@ -1104,7 +1056,7 @@ model. A model the NPU
 refused is never taken again.
 
 `pai-npu pack --key-file KEY --model FILE --id ID --head HEAD --licence SPDX
-[--op pose|faces|mesh|print|expression|activity|asd_visual|asd_audio] --out DIR` makes the three files on the Store's side,
+[--op pose|faces|mesh|print|activity|asd_visual|asd_audio] --out DIR` makes the three files on the Store's side,
 signed as `pai-skills pack --key-file` signs a package.
 
 **What the Store hosts** (read from it on 5 Dec 2026): `pose`'s MoveNet
@@ -1150,16 +1102,15 @@ no file, no NPU, no network.
 
 Since #8964's delivery it gives no model by path (and, since #10152, no
 socket: `--faces-socket` is gone from the line), and both units set
-`Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression,activity`, the
+`Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,activity`, the
 same line (`on,mesh,print` since #9746, `,asd` since #9157's switch-on,
-`,gaze` since #10529's, `,expression` since #1671's, `,activity` since
-#10529's activity read)
+`,gaze` since #10529's, `,activity` since #10529's activity read)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
 in `crates/npu/tests/faces.rs`): pai-npu fetches the pinned models from the
-Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/`, `gaze/`,
-`expression/` and `activity/` folders, and `palm/` and `hand/` with `faces`
-(no token of their own), and serves `npu/look`, `npu/asd`, `npu/body`,
-`npu/expression` and `npu/activity` on the bus, and the eyes ask them. A
+Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/`, `gaze/`
+and `activity/` folders, and `palm/` and `hand/` with `faces`
+(no token of their own), and serves `npu/look`, `npu/asd`, `npu/body` and
+`npu/activity` on the bus, and the eyes ask them. A
 drop-in with `PAI_EYES_NPU=off` (or the line cleared) in both units turns it
 off: no call served, no fetch, no file. Off in pai-eyes alone, nobody asks;
 off in pai-npu alone, the eyes find no server on the bus and use the CPU,

@@ -633,10 +633,29 @@ impl Mind {
                 }
                 self.let_go_of_the_waiting();
                 self.keep_cut(&answers, said);
+                self.keep_said(&answers, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
             }
         );
         (heard, newest() && !self.ended_since(oldest))
+    }
+
+    /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is
+    /// told by how much was heard of it ([`Self::keep_cut`]).
+    fn keep_said(&self, line: &str, said: Said) {
+        let whole = said == Said::Whole;
+        let words = self
+            .held
+            .words_of(line)
+            .filter(|(_, words)| !words.is_empty() && (whole || said == Said::Cut(None)));
+        if let Ok(mut just_said) = self.just_said.lock() {
+            *just_said = words.map(|(began_us, text)| crate::JustSaid {
+                began_us,
+                over_us: crate::clock::now_us(),
+                text,
+                whole,
+            });
+        }
     }
 
     /// What the next line is told of the answer to `line`, by how it went.

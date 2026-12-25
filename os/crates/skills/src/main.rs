@@ -15661,18 +15661,18 @@ mod tests {
     /// not "just danced" (#8640). Asked again at once, it is made again, not told its `[again]`.
     #[test]
     fn a_functions_run_for_skills_run_is_marked_only_once_it_starts() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let dance = pai_skills::load_with(&root.join("dance"), true).unwrap();
-        let mut engine = Engine::new(vec![dance]);
-        let (_, by_function) = made_for(&mut engine, "dance", None, &json!(null), 1_000).unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills");
+        let curtsy = pai_skills::load_with(&root.join("curtsy"), true).unwrap();
+        let mut engine = Engine::new(vec![curtsy]);
+        let (_, by_function) = made_for(&mut engine, "curtsy", None, &json!(null), 1_000).unwrap();
         assert!(by_function);
-        assert_eq!(engine.tool_ran_at("dance"), None, "made, not run");
+        assert_eq!(engine.tool_ran_at("curtsy"), None, "made, not run");
         // Refused after it was made: asked again at once, it is made again.
-        let (_, again) = made_for(&mut engine, "dance", None, &json!(null), 2_000).unwrap();
+        let (_, again) = made_for(&mut engine, "curtsy", None, &json!(null), 2_000).unwrap();
         assert!(again);
         // Once it starts (`run_named` marks it past every refusal), `[again]` holds.
-        engine.tool_ran("dance", 2_000);
-        assert!(made_for(&mut engine, "dance", None, &json!(null), 3_000).is_err());
+        engine.tool_ran("curtsy", 2_000);
+        assert!(made_for(&mut engine, "curtsy", None, &json!(null), 3_000).is_err());
     }
 
     /// A run `skills/run` makes is refused what a function's call is
