@@ -9,8 +9,8 @@ use crate::acts::{self, SkillFunction};
 use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, prompt, repair, rules,
-    search, tasks, timed, who_note,
+    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
+    rules, search, tasks, timed, who_note,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -55,6 +55,8 @@ struct Left {
     declined: bool,
     /// Work waits for a yes, and this line may be one.
     waiting: Option<String>,
+    /// The work going, when somebody was asked which to stop, and who says this line.
+    which: Option<(tasks::AskedWhich, Option<String>)>,
 }
 
 /// A first ask already with the model.
@@ -218,7 +220,14 @@ impl Mind {
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
         let held = self.held.for_the_next(judged.as_ref()).or(unheard);
         let declined = self.tasks.is_some() && self.declined(line, answer);
+        let which = self.asked_which(line);
+        if !line.is_note()
+            && let Ok(mut asked) = self.which.lock()
+        {
+            *asked = None;
+        }
         Left {
+            which,
             cut,
             held,
             declined,
@@ -243,6 +252,7 @@ impl Mind {
             .to_tell_next(cut.as_deref(), line.cut.as_ref(), judged.as_ref());
         let declined = self.tasks.is_some() && self.declines(line);
         Left {
+            which: self.asked_which(line),
             cut: cut.is_some(),
             held: held.or(unheard),
             declined,
@@ -252,6 +262,17 @@ impl Mind {
                 .filter(|_| !declined)
                 .and_then(|_| self.waiting(line)),
         }
+    }
+
+    /// The work going, when somebody was asked which to stop before `line`, and who says `line`.
+    /// A program's note is nobody's answer, and nothing from before a forget is told.
+    fn asked_which(&self, line: &Line) -> Option<(tasks::AskedWhich, Option<String>)> {
+        if line.is_note() {
+            return None;
+        }
+        let asked = self.which.lock().ok()?.clone()?;
+        (asked.at_us > self.senses.forgot_us())
+            .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
     /// The first ask of the model for `line`, made of what was `read` and what was `left`.
@@ -316,7 +337,19 @@ impl Mind {
                 system.push_str("\n\n");
                 system.push_str(&tasks::pending_note(target));
             }
+            if let Some((asked, person)) = &left.which {
+                system.push_str("\n\n");
+                system.push_str(&tasks::which_note(
+                    asked,
+                    person.as_deref(),
+                    clock::now_us(),
+                ));
+            }
             tools.extend(tasks::tools(left.waiting.is_some()));
+            // Nobody asked for anything to be stopped.
+            if line.is_note() {
+                tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);
+            }
         }
         First {
             ask: Ask::line(&system, &line.words, tools),

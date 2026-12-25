@@ -3461,6 +3461,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         started: std::time::Instant::now(),
         fresh: None,
         read_back: false,
+        which: None,
         heard: false,
         stopped: None,
         text: String::new(),
@@ -4826,7 +4827,10 @@ async fn a_read_is_told_at_once_with_no_state() {
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
 
 use crate::repair;
-use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, NotRun, Prepared, START_TASK, TaskAsk, Tasks};
+use crate::tasks::{
+    AskedWhich, CONFIRM_TASK, DECLINED_NOTE, NotRun, NotStopped, Prepared, START_TASK, STOP_TASK,
+    TaskAsk, Tasks,
+};
 
 /// Long work handed over: each ask kept with its verb and work. A prepare is taken, its id 6
 /// plus the asks so far (7 for the first), unless its work says "fail"; a run is answered as
@@ -4887,6 +4891,211 @@ impl Tasks for Handed {
             why,
         })
     }
+    /// Two works are going, 7 and 9: one has to be named.
+    fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
+        let named = task.map(|task| task.to_string()).unwrap_or_default();
+        self.asks.lock().unwrap().push(("stop", ask.clone(), named));
+        match task {
+            Some(_) => Ok(json!({"stop": "stopped", "asked_by": "them", "work": "write a poem"})),
+            None => Err(NotStopped {
+                why: "which".into(),
+                going: Some(
+                    json!([{"task": 7, "asked_by": "them", "work": "write a poem"},
+                    {"task": 9, "asked_by": "somebody"}]),
+                ),
+            }),
+        }
+    }
+}
+
+/// "Stop that work" with two going: nothing is stopped, the person is asked which, and their next
+/// line stops it by its number. The line after that hears no more of it.
+#[tokio::test]
+async fn work_is_stopped_once_the_person_has_said_which() {
+    let handed = Handed::answering(Ok(()));
+    let (mind, model, _) = tasked(
+        vec![
+            Turn::says(&[]).calling(STOP_TASK, json!({})),
+            Turn::says(&["The poem or the parser?"]),
+            Turn::says(&[]).calling(STOP_TASK, json!({"task": 7})),
+            Turn::says(&["Okay, I stopped the poem."]),
+            Turn::says(&["Sure."]),
+        ],
+        &handed,
+    );
+    let said = [
+        ("line-1", "Stop that work."),
+        ("line-2", "The poem."),
+        ("line-3", "Thanks."),
+    ];
+    let mut acts = Vec::new();
+    for (id, words) in said {
+        let (decision, _) = hear(&mind, said_by(id, words, None)).await;
+        // One the contract refuses is never published.
+        let published = crate::bus_door::contract(&decision).unwrap();
+        assert_eq!(published.check(), Ok(()), "{id}");
+        acts.push(decision.acts);
+    }
+    let asks = handed.asks();
+    let stops: Vec<_> = asks
+        .iter()
+        .map(|(verb, _, task)| (*verb, task.as_str()))
+        .collect();
+    assert_eq!(stops, [("stop", ""), ("stop", "7")]);
+    assert_eq!(asks[1].1.cause.as_deref(), Some("line-2"));
+    assert_eq!(asks[1].1.claim.priority, pai_msgs::Priority::Person);
+    let asked = model.asked();
+    let told = |at: usize| asked[at].system.contains("asked you to stop work");
+    assert!(
+        !told(0) && told(2) && !told(4),
+        "the list goes with the next line alone"
+    );
+    assert_eq!(acts[0], [task("stop", "which")]);
+    assert_eq!(acts[1], [task("stop", "accepted")]);
+    assert!(acts[2].is_empty());
+}
+
+/// The work going is told with the next line only once the lamp really asked which, and never after
+/// a forget. Its words are for who asked for it: another's line, or one nobody can place, hears
+/// that it is somebody's.
+#[tokio::test]
+async fn the_work_going_is_told_once_asked_and_its_words_only_to_whose_it_is() {
+    let person = |face: &str, id: &str| json!({"track": face, "ids": [face], "person": id});
+    let people = json!({"people": [person("f1", "p-00000000000000aa"),
+        person("f2", "p-00000000000000bb")]});
+    let asks = &["The poem or the other one?"][..];
+    // (the answer after the list, who says the next line, a forget between; told, with its words)
+    for (answer, next, forget, told, words) in [
+        (asks, Some(0), false, true, true),
+        (asks, Some(1), false, true, false),
+        (asks, None, false, true, false),
+        (asks, Some(0), true, false, false),
+        (&[][..], Some(0), false, false, false),
+    ] {
+        let room = Arc::new(Room {
+            world: Mutex::new(Some(people.clone())),
+            ..Room::default()
+        });
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(STOP_TASK, json!({})),
+            Turn::says(answer),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, said_by("line-1", "Stop that work.", Some(0))).await;
+        let by = handed.asks()[0].1.person.clone();
+        assert_eq!(by.as_deref(), Some("p-00000000000000aa"));
+        if forget {
+            let now = crate::clock::now_us();
+            room.forgot_us.store(now, Ordering::SeqCst);
+        }
+        hear(&mind, said_by("line-2", "The poem.", next)).await;
+        let asked = model.asked();
+        let system = &asked[2].system;
+        let case = format!("{answer:?} {next:?} {forget}");
+        assert_eq!(system.contains("asked you to stop work"), told, "{case}");
+        let by = if words {
+            "0 s ago they asked you"
+        } else {
+            "0 s ago somebody asked you"
+        };
+        assert_eq!(system.contains(by), told, "{case}");
+        assert_eq!(system.contains("write a poem"), words, "{case}");
+        assert!(!system.contains("p-0000"), "{case}");
+    }
+}
+
+/// A talk begun beside "was it said to me?" only looks at the work going: let go, it leaves the list
+/// for the line that answers. When the eyes know who speaks only by the verdict, or the list was
+/// forgotten by then, the talk is asked anew.
+#[tokio::test]
+async fn a_talk_begun_early_leaves_the_work_going_for_the_line_that_says_which() {
+    const ANA: &str = "p-00000000000000aa";
+    let world = |person: Option<&str>| json!({"people": [{"track": "f1", "ids": ["f1"], "person": person}]});
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Then {
+        LetGo,
+        Known,
+        Forgot,
+        Same,
+    }
+    for then in [Then::LetGo, Then::Known, Then::Forgot, Then::Same] {
+        let room = Arc::new(Room {
+            world: Mutex::new(Some(world((then != Then::Known).then_some(ANA)))),
+            ..Room::default()
+        });
+        let model = Scripted::new(vec![Turn::says(&["Okay."]), Turn::says(&["Okay."])]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Handed::answering(Ok(())),
+        );
+        *mind.which.lock().unwrap() = Some(AskedWhich {
+            going: json!([{"task": 7, "asked_by": "them", "work": "write a poem"}]),
+            person: Some(ANA.to_owned()),
+            at_us: crate::clock::now_us(),
+            said: true,
+        });
+        let poem = said_by("line-2", "The poem one.", Some(0));
+        let mut answers = poem.clone();
+        mind.begin(poem, &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        match then {
+            Then::LetGo => {
+                mind.drop_begun("line-2", "not_called");
+                answers.line = "line-3".to_owned();
+            }
+            Then::Known => *room.world.lock().unwrap() = Some(world(Some(ANA))),
+            Then::Forgot => {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                let now_us = crate::clock::now_us();
+                room.forgot_us.store(now_us, Ordering::SeqCst);
+            }
+            Then::Same => {}
+        }
+        hear(&mind, answers).await;
+        let asked = model.asked();
+        assert_eq!(
+            asked.len(),
+            if then == Then::Same { 1 } else { 2 },
+            "{then:?}"
+        );
+        let told = asked.last().unwrap().system.contains("write a poem");
+        assert_eq!(told, then != Then::Forgot, "{then:?}");
+        assert!(mind.which.lock().unwrap().is_none(), "{then:?}: told once");
+    }
+}
+
+/// A number that is none stops nothing: never the only work going in its place.
+#[tokio::test]
+async fn a_work_number_that_is_none_stops_nothing() {
+    let handed = Handed::answering(Ok(()));
+    let calls = [
+        json!({"task": "poem"}),
+        json!({"task": 0}),
+        json!({"task": -7}),
+    ];
+    let script = calls.map(|args| {
+        [
+            Turn::says(&[]).calling(STOP_TASK, args),
+            Turn::says(&["Which one do you mean?"]),
+        ]
+    });
+    let (mind, _, _) = tasked(script.into_iter().flatten().collect(), &handed);
+    for id in ["line-1", "line-2", "line-3"] {
+        let (decision, _) = hear(&mind, said_by(id, "Stop the poem.", None)).await;
+        assert!(decision.acts.is_empty());
+    }
+    assert!(handed.asks().is_empty());
 }
 
 /// The codes here with which the action layer says that the offer still waits.

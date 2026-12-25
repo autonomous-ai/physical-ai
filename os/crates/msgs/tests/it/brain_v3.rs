@@ -1885,7 +1885,7 @@ fn an_impulse_decisions_by_and_answers_are_bounded() {
     assert!(asked_in_words.check().is_err());
 }
 
-/// Contract 0.6: a tasks act (`prepare`, `run`, `cancel`) says one code,
+/// Contract 0.6: a tasks act (`prepare`, `run`, `stop`, `cancel`) says one code,
 /// `accepted` or its refusal's, and never its target.
 #[test]
 fn a_tasks_act_says_one_code_and_never_its_target() {
@@ -1894,6 +1894,7 @@ fn a_tasks_act_says_one_code_and_never_its_target() {
             {"actor": "tasks", "verb": "prepare", "setting": "accepted"},
             {"actor": "tasks", "verb": "run", "setting": "no_yes"},
             {"actor": "tasks", "verb": "cancel"},
+            {"actor": "tasks", "verb": "stop", "setting": "which"},
             {"actor": "body", "verb": "move", "setting": "nod"}]}))
     .unwrap();
     assert_eq!(read.check(), Ok(()));
@@ -3335,4 +3336,35 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     };
     assert_eq!(early(CallKind::Stop).check(), Ok(()));
     assert!(early(CallKind::Pause).check().is_err());
+}
+
+/// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
+/// who asks is memory's id. Only the talk, which has a person's line, gives either.
+#[test]
+fn only_the_talk_stops_work_or_says_who_asks() {
+    let good = |from: &str, args: serde_json::Value| {
+        let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
+            "action": {"kind": "task", "what": "stop", "args": args}});
+        serde_json::from_value::<pai_msgs::ActRequest>(ask)
+            .unwrap()
+            .check()
+            .is_ok()
+    };
+    let ana = "p-00000000000000aa";
+    for (args, taken) in [
+        (json!({"stop": true}), true),
+        (json!({"stop": 7}), true),
+        (json!({"stop": 7, "person": ana}), true),
+        (json!({"person": ana}), true),
+        (json!({"stop": false}), false),
+        (json!({"stop": 0}), false),
+        (json!({"stop": "poem"}), false),
+        (json!({"stop": 7, "start": "a-0"}), false),
+        (json!({"person": "Ana"}), false),
+        (json!({"person": null}), false),
+    ] {
+        assert_eq!(good("talk", args.clone()), taken, "{args}");
+        assert!(!good("thought", args.clone()), "{args}");
+    }
+    assert!(good("thought", json!({"start": "a-0"})));
 }
