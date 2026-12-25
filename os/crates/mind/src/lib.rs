@@ -25,6 +25,7 @@ pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod lately;
 pub mod library;
 pub mod looked;
 pub mod marks;
@@ -434,15 +435,34 @@ fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
     why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
 }
 
-/// What the model is told of a line called by the lamp's name when its words don't have it. Told
-/// nothing of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp,
-/// 25 Dec). Nothing for any other.
+/// What the model is told of a line said to the lamp when its words don't have its name. Told nothing
+/// of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp, 25 Dec).
+/// A line taken as said to it by its words alone may have the name in it too: "Hey Lamp" was written
+/// as another word 35 of 37 times (26 Dec). There it isn't sure, and is told so, as the judge is
+/// ([`for_me`]). That the word was written wrong is not enough: it is told that they never said it.
+/// This stands with the line being answered alone; beside an earlier one only the sure one does
+/// ([`MISNAMED`]), as told of each ordinary line it took their words for its name.
 fn name_note(line: &Line) -> &'static str {
-    if misnamed(line.why, &line.words) {
-        "\n\nThey called you by your name as they began this line: you know the sound of it. Its \
-         words have another word there, or none, because your name was written down wrong."
-    } else {
-        ""
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    match line.why {
+        Some(Name | ForMe) if call::names_the_lamp(&line.words) => "",
+        Some(Name) => {
+            "\n\nThey called you by your name as they began this line: you know the sound of it. \
+             It was written down wrong, so its words have another word there, or none. If the line \
+             is only such a word, they said \"Lamp\" and nothing more: they are calling you and \
+             want to hear that you're there. They never said the word that was written, so they'd \
+             be puzzled to be asked about it. Where you asked about such a word before, the \
+             writing was wrong, not they."
+        }
+        Some(ForMe) => {
+            "\n\nThis line was said to you, and your name isn't in its words. If it is only a \
+             name, a place or another short word that asks nothing, then most likely they said \
+             \"Lamp\" and it was written down wrong. They are calling you and want to hear that \
+             you're there. They never said the word that was written, so they'd be puzzled to be \
+             asked about it. Where you asked about such a word before, the writing was wrong, not \
+             they. If it says more, it means what it says, and a name in it is whoever they mean."
+        }
+        _ => "",
     }
 }
 
@@ -681,37 +701,6 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
         },
     );
     format!("Your light now: {shows}, {whose}, {since}.")
-}
-
-/// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
-/// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
-/// and from what it was answered. A line of theirs is told as another person's than the one speaking
-/// `now` only when their faces say so ([`Sayer::is`]). Nothing when nothing was said.
-pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> String {
-    if lines.is_empty() {
-        return String::new();
-    }
-    let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
-    for line in lines {
-        let ago = ago(line.ago);
-        if line.as_is {
-            text.push_str(&format!("\n- {ago}, {}", line.text));
-            continue;
-        }
-        let words: String = line.text.chars().take(OWN_CHARS).collect();
-        text.push_str(&format!(
-            "\n- {ago}, {}: \"{}\"{}{}",
-            match line.by.is(now, world) {
-                _ if !line.theirs => "you said",
-                Some(false) => "another person, not the one speaking to you now, said",
-                _ => "they said",
-            },
-            words.replace('"', "'").replace(['\n', '\r'], " "),
-            if line.cut { " (cut short)" } else { "" },
-            if line.misnamed { MISNAMED } else { "" }
-        ));
-    }
-    text
 }
 
 /// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
@@ -1168,9 +1157,12 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 19] = [
+const NOT_TOLD: [&str; 21] = [
     "/signals",
+    // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
+    "/news",
+    "/self/last",
     "/memory",
     "/self/motors",
     "/self/mood/breath",
@@ -2038,11 +2030,8 @@ impl Mind {
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
-        system.push_str(&own_lines_note(
-            &own,
-            &Sayer::seen(line.face.as_deref(), world.as_ref()),
-            world.as_ref(),
-        ));
+        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
+        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line]));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
@@ -3034,7 +3023,7 @@ impl Mind {
         said
     }
 
-    /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
+    /// The answer the lamp is still saying, as a last line after [`lately::note`]'s: the lamp's
     /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
     /// line of the lamp's from since that answer began, or when its words must be over.
     fn saying_note(&self, own: &[Own]) -> String {

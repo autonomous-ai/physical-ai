@@ -2978,7 +2978,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.own_lines(), []);
-    assert_eq!(own_lines_note(&[], &Sayer::default(), None), "");
+    assert_eq!(lately::note(&[], &lately::Told::default()), "");
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
@@ -2989,10 +2989,10 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     };
     say("What \"kind\"?", false, 130);
     say("Oh, a long one", true, 0);
-    let told = own_lines_note(&senses.own_lines(), &Sayer::default(), None);
+    let told = lately::note(&senses.own_lines(), &lately::Told::default());
     assert_eq!(
         told,
-        "\n\nWhat was said in the last 10 minutes, oldest first:\n\
+        "\n\nWhat was said and what happened lately, oldest first:\n\
          - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     for n in 0..20 {
@@ -3234,20 +3234,20 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     hear(&mind, line("l-62", "hi")).await;
     let asked = model.asked();
     assert!(
-        !asked[0].system.contains("they said: "),
+        !asked[0].system.contains("I got a new plant"),
         "{}",
         asked[0].system
     );
     assert!(
         asked[1].system.contains(
-            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, they said: \"I got a new plant\""
+            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, someone said: \"I got a new plant\""
         ),
         "{}",
         asked[1].system
     );
     assert!(!asked[1].system.contains("a big one"));
     assert!(
-        !asked[2].system.contains("they said: "),
+        !asked[2].system.contains("I got a new plant"),
         "{}",
         asked[2].system
     );
@@ -11980,21 +11980,29 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// A line called by the lamp's name, which speech to text wrote as another word, is told as one that
-/// says its name, and so it is in what was said before the next line. One whose words have the name,
-/// or that something else called, is told as nothing of it.
+/// A line said to the lamp whose words don't have its name is told as one that says it, surely when
+/// the sound of it was known, and as one that may when only the judge took it. What was said before
+/// the next line has the sure one alone. One whose words have the name, or that something else
+/// called, is told nothing of it.
 #[tokio::test]
 async fn a_name_written_wrong_is_told_as_the_name() {
-    use pai_msgs::CalledWhy::{ForMe, Name};
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
+    let sure = Some("you know the sound of it. It was written down wrong");
+    let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
     for (words, why, told) in [
-        ("Hey Halen, what time is it?", Name, true),
-        ("What time is it?", Name, true),
-        ("Hey Lamp, what time is it?", Name, false),
-        ("Lamp, what time is it?", Name, false),
-        ("So, hey Lamp, what time is it?", Name, false),
-        ("Hey, hey Lamp, what time is it?", Name, false),
-        ("What time is it, Lamp?", Name, false),
-        ("Halen called, what time is it?", ForMe, false),
+        ("Hey Halen, what time is it?", Name, sure),
+        ("What time is it?", Name, sure),
+        ("Hey Lamp, what time is it?", Name, None),
+        ("Lamp, what time is it?", Name, None),
+        ("So, hey Lamp, what time is it?", Name, None),
+        ("Hey, hey Lamp, what time is it?", Name, None),
+        ("What time is it, Lamp?", Name, None),
+        ("Helen.", ForMe, maybe),
+        ("Hey, ma'am.", ForMe, maybe),
+        ("What's the weather tomorrow?", ForMe, maybe),
+        ("Hey Lamp, what time is it?", ForMe, None),
+        ("Helen.", Touch, None),
+        ("Helen.", Typed, None),
     ] {
         let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];
         let (mind, model, _) = lamp(turns);
@@ -12006,10 +12014,12 @@ async fn a_name_written_wrong_is_told_as_the_name() {
         hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
         let asked = model.asked();
         assert_eq!(asked[0].words, words, "the words stay as they were heard");
-        let now = asked[0].system.contains("your name was written down wrong");
-        assert_eq!(now, told, "{words}: {}", asked[0].system);
+        for note in [sure, maybe] {
+            let so = asked[0].system.contains(note.unwrap());
+            assert_eq!(so, told == note, "{words}: {}", asked[0].system);
+        }
         let before = format!("{words}\" (they called you by your name");
-        assert_eq!(asked[1].system.contains(&before), told, "{words}");
+        assert_eq!(asked[1].system.contains(&before), told == sure, "{words}");
     }
 }
 
@@ -12281,17 +12291,21 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
 }
 
 /// What was said before is told as another person's only when both faces are under two people the
-/// world has: with either unseen, or out of view, it is "they said", as nobody can tell.
+/// world has: with either unseen, or out of view, it is "someone"'s, as nobody can tell. "They" is the
+/// one speaking now, and nobody else.
 #[tokio::test]
 async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
     let another = "another person, not the one speaking to you now, said: \"I have a cat\"";
     let they = "they said: \"I have a cat\"";
+    let someone = "someone said: \"I have a cat\"";
     for (theirs, now, told) in [
         (Some("f1"), Some("f2"), another),
+        (Some("f1"), Some("f1"), they),
         (Some("f1"), Some("f4"), they),
-        (Some("f1"), Some("f9"), they),
-        (Some("f1"), None, they),
-        (None, Some("f1"), they),
+        (Some("f1"), Some("f9"), someone),
+        (Some("f1"), None, someone),
+        (None, Some("f1"), someone),
+        (None, None, someone),
     ] {
         let mut world = standing();
         world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
@@ -12311,7 +12325,12 @@ async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
             hear(&mind, said).await;
         }
         let system = &model.asked()[1].system;
-        for note in [another, they] {
+        assert_eq!(
+            system.contains("(\"someone said\" is whoever you can't tell"),
+            told == someone,
+            "{theirs:?} {now:?}: {system}"
+        );
+        for note in [another, they, someone] {
             assert_eq!(
                 system.contains(note),
                 note == told,
