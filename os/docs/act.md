@@ -371,6 +371,9 @@ turn: `pai-tasks` keeps its own queue.
   and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
   work has to be offered again. One that may
   have started is spent, so no work starts twice.
+- **A skill on the robot** is a `task` with `args.skill`, its name, and the person's words
+  (`tasks/run` at once, no offer and no yes; [0.201](contract/0.201.md)). The work's number comes
+  with the first word on how it goes, and lets the skill's own acts through.
 - **A stop**, when a person asks, is a `task` with `args.stop`: the work's number, or `true` for the
   only one going. `tasks/tasks_now` says what is going, `tasks/get_task` what each is, then
   `tasks/stop`. Given, `result: {stop, asked_by, work}`. With several going and none named, or a number that

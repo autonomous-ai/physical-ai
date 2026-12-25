@@ -1794,12 +1794,16 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             };
             let work = match &ask {
                 turns::Ask::Task {
-                    line, start, stop, ..
+                    line,
+                    start,
+                    skill,
+                    stop,
+                    ..
                 } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start, stop) {
+                    what: match (start.as_ref().or(skill.as_ref()), stop) {
                         (_, Some(_)) => "stop",
                         (Some(_), None) => "run",
                         (None, None) => "prepare",
@@ -2050,6 +2054,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             work,
             start,
+            skill,
             stop,
             person,
             priority,
@@ -2066,29 +2071,33 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
-            match start {
-                None => match tasks.offer(&asked, &work) {
-                    // Nothing started: the asker still has to ask the person.
-                    Ok(target) => Replied {
-                        result: Some(json!({"prepared": true, "target": target})),
-                        ends: Some(Went::Did),
-                        ..Replied::taken()
-                    },
-                    Err(why) => Replied {
-                        ends: Some(Went::Dropped),
-                        ..Replied::refused(&why)
-                    },
+            let started = match (skill, start) {
+                (Some(skill), _) => tasks.skill(&asked, &skill, &work),
+                (None, Some(of)) => tasks.start(&asked, &of),
+                (None, None) => {
+                    return match tasks.offer(&asked, &work) {
+                        // Nothing started: the asker still has to ask the person.
+                        Ok(target) => Replied {
+                            result: Some(json!({"prepared": true, "target": target})),
+                            ends: Some(Went::Did),
+                            ..Replied::taken()
+                        },
+                        Err(why) => Replied {
+                            ends: Some(Went::Dropped),
+                            ..Replied::refused(&why)
+                        },
+                    };
+                }
+            };
+            match started {
+                Ok(task) => Replied {
+                    task: Some(task),
+                    ..Replied::taken()
                 },
-                Some(of) => match tasks.start(&asked, &of) {
-                    Ok(task) => Replied {
-                        task: Some(task),
-                        ..Replied::taken()
-                    },
-                    Err(not) => Replied {
-                        ends: (!not.sent).then_some(Went::Dropped),
-                        result: Some(json!({"waits": not.waits})),
-                        ..Replied::refused(&not.why)
-                    },
+                Err(not) => Replied {
+                    ends: (!not.sent).then_some(Went::Dropped),
+                    result: Some(json!({"waits": not.waits})),
+                    ..Replied::refused(&not.why)
                 },
             }
         }

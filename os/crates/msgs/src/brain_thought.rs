@@ -755,6 +755,9 @@ impl ActRequest {
     pub const START: &str = "start";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
+    /// A task's arg that starts a skill on the robot at once, by its name: what a person asks for
+    /// needs no yes there (contract 0.188). The ask's words are what they said.
+    pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
     pub const PERSON: &str = "person";
@@ -927,6 +930,14 @@ impl ActRequest {
             }
             if stop.is_some() && self.action.args.contains_key(Self::START) {
                 return invalid("a task starts work or stops it".into());
+            }
+            if let Some(skill) = self.action.args.get(Self::SKILL) {
+                if !skill.as_str().is_some_and(crate::is_skill) {
+                    return invalid("args.skill is a skill's name".into());
+                }
+                if stop.is_some() || self.action.args.contains_key(Self::START) {
+                    return invalid("a skill is started by itself".into());
+                }
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {

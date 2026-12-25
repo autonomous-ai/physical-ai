@@ -257,13 +257,15 @@ pub enum Ask {
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
     /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
-    /// `start`, the work that ask offered started. `line` is the person's line
+    /// `start`, the work that ask offered started, or, with `skill`, that skill started. `line` is the person's line
     /// it came from: a start's yes.
     Task {
         id: String,
         line: Option<String>,
         work: String,
         start: Option<String>,
+        /// The skill on the robot to start at once, `work` the words it is for (contract 0.188).
+        skill: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Memory's id of who asks, when the talk knows them.
@@ -1475,7 +1477,10 @@ impl Turns {
                 self.runs.pop_front();
             }
         }
-        if action.kind == ActionKind::Task && action.args.contains_key(ActRequest::START) {
+        let starts = [ActRequest::START, ActRequest::SKILL];
+        if action.kind == ActionKind::Task
+            && starts.iter().any(|arg| action.args.contains_key(*arg))
+        {
             self.works.push_back(Work {
                 id: request.id.clone(),
                 task: None,
@@ -1640,6 +1645,11 @@ impl Turns {
                     line: heard_line(request).or(cause),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
+                    skill: action
+                        .args
+                        .get(ActRequest::SKILL)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                     stop,
                     person: action
                         .args
@@ -2283,11 +2293,28 @@ mod tests {
             ));
             turns.work_started(id, task);
         };
+        // So is a skill, started without an offer.
+        let mut skill = req("d0-a9", "line-0", "talk", "task", "Where are my keys?");
+        skill
+            .action
+            .args
+            .insert("skill".into(), json!("look-for-things"));
+        skill.asked_by = Some("line-0".into());
+        let mut others = Turns::new();
+        let taken = others.request(&skill, &open(), &judged, 60);
+        assert!(
+            matches!(&taken, Taken::Given(Ask::Task { skill: Some(skill), work, start: None, .. })
+                if skill == "look-for-things" && work == "Where are my keys?"),
+            "{taken:?}"
+        );
+        others.work_started("d0-a9", 5);
         let step = |id: &str, task: u64, at_us: u64| {
             let mut act = req(id, "run-1", "thought", "body", "bob");
             (act.from, act.task, act.at_us) = (ActFrom::Agent, Some(task), at_us);
             act
         };
+        let taken = others.request(&step("s9", 5, 70), &open(), &judged, 70);
+        assert!(matches!(taken, Taken::Given(Ask::Move { .. })), "{taken:?}");
         // Work nobody started here: a stop could have ended it, so nothing of it moves the lamp.
         assert_eq!(
             turns.request(&step("s0", 9, 50), &open(), &judged, 50),
