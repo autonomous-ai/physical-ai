@@ -5235,8 +5235,8 @@ the lamp only thinks it heard a stop, the height waits for a computer's to end, 
 dropped while a computer holds the body. One of five dances may be asked `twice` (0.195):
 `v1_moves::twice` makes the long dance once, as one clip, with the second laid over the end of the first
 at the point of the mood socket's repeat (`blend::REPEAT_TAILS`). The first fades out under it for as long
-as V1's tip rule lets it at that level (`blend::TWICE_FADE_MS`, 0.6 to 2.4 s). `dance_groove` at level 5
-has no such fade, so its second begins as the first ends. It has one id and one outcome.
+as V1's tip rule lets it at that level (`blend::TWICE_FADE_MS`, 0.6 to 2.4 s). `music_hype` at level 5 is
+danced once, 15.9 s: twice is longer than an ask can hold the body. It has one id and one outcome.
 The contract names are `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the

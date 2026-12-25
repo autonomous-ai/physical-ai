@@ -233,37 +233,39 @@ thread_local! {
 
 /// How long the first dance fades out under the second when it is danced twice as one clip
 /// ([`twice`]), ms, at levels 1 to 5: the longest up to the usual fade that keeps the sum inside the
-/// gesture's reach and V1's tip rule, and no joint much quicker than in the dance itself. 0: none
-/// does, and the second begins as the first ends. Found on the host
+/// gesture's reach and V1's tip rule, and no joint much quicker than in the dance itself. Found on the host
 /// (`cog::a_dance_asked_twice_fades_as_long_as_v1s_rule_allows`, which finds exactly these).
 pub const TWICE_FADE_MS: [(&str, [u16; 5]); 5] = [
     ("dance_chill", [2_400, 2_400, 2_400, 2_400, 2_400]),
-    ("dance_waltz", [1_400, 1_200, 1_200, 1_000, 2_400]),
-    ("dance_groove", [1_200, 800, 800, 800, 0]),
-    ("dance_hype", [600, 600, 600, 600, 600]),
-    ("dance_jazz", [2_400, 2_400, 2_400, 2_400, 1_800]),
+    ("dance_waltz", [1_800, 1_200, 1_200, 1_400, 2_400]),
+    ("dance_groove", [1_200, 800, 800, 800, 800]),
+    ("dance_hype", [1_000, 800, 600, 600, 1_000]),
+    ("dance_jazz", [2_400, 2_400, 2_400, 2_400, 2_000]),
 ];
 
-/// `clip`, the dance `own` as `level` plays it, played twice as one. `None` for a dance that has no
-/// repeat point ([`REPEAT_TAILS`]).
+/// `clip`, the dance `own` as `level` plays it, played twice as one. Once, if twice is longer than an
+/// ask can hold the body (`dance_hype` at level 5, 15.9 s once). `None` for a dance that has no repeat
+/// point ([`REPEAT_TAILS`]).
 pub fn twice(clip: &Clip, own: &str, level: u8) -> Option<Clip> {
     let (_, fades) = TWICE_FADE_MS.iter().find(|(name, _)| *name == own)?;
     let fade = fades[usize::from(crate::energy::taken(level)) - 1];
+    let frames = laid_twice(clip, own, fade)?;
+    let longest = pai_msgs::Claim::MOST_US / 1_000 / u64::from(clip.step_ms);
+    if frames.len() as u64 > longest {
+        return Some(*clip);
+    }
     Some(Clip {
-        frames: laid_twice(clip, own, fade)?.leak(),
+        frames: frames.leak(),
         ..*clip
     })
 }
 
 /// `clip` up to its repeat point, then from its beginning with where the first was, and how fast,
-/// faded out under it over `fade_ms` ([`Carry`]). With no fade, one after the other.
+/// faded out under it over `fade_ms` ([`Carry`]).
 pub(crate) fn laid_twice(clip: &Clip, own: &str, fade_ms: u16) -> Option<Vec<[i16; 5]>> {
     let tail = REPEAT_TAILS.iter().find(|(name, _)| *name == own)?.1;
     let step = f32::from(clip.step_ms) / 1_000.0;
     let last = clip.frames.len().checked_sub(1)?;
-    if fade_ms == 0 {
-        return Some([&clip.frames[..last], clip.frames].concat());
-    }
     let point = last.checked_sub((tail / u32::from(clip.step_ms)) as usize)?;
     let from = clip.frames[point].map(f32::from);
     let before = clip.frames[point.checked_sub(1)?].map(f32::from);

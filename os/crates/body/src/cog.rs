@@ -565,8 +565,6 @@ mod tests {
                 eprintln!("twice {own} {}: {fade:?} ms, longer: {why}", at + 1);
                 fade.unwrap_or(0)
             });
-            let each = crate::blend::laid_twice(clip, own, 0).unwrap();
-            assert!(crossed(&each).is_none(), "{own}: one after the other");
             found.push((own, fades));
         }
         assert_eq!(crate::blend::TWICE_FADE_MS.to_vec(), found);

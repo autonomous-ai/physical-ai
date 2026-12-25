@@ -140,6 +140,8 @@ mod tests {
                 let once = played(name, Some(level)).unwrap();
                 let both = twice(name, Some(level)).unwrap();
                 let second = both.frames.len() - once.frames.len();
+                // The one that would hold the body for longer than an ask can.
+                assert_eq!(second == 0, (name, level) == ("music_hype", 5));
                 eprintln!(
                     "{name} {level}: {:.1} s once, {:.1} s twice",
                     once.duration_us() as f32 / 1e6,
