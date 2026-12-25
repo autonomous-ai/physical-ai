@@ -2409,12 +2409,13 @@ def same_ask_test():
            "FAIL told-its-own-line")
     expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
            "FAIL told-unanswered")
-    expect("seam-same-ask: a step before the words, told nothing of its ask, is told as a count", run(between="nothing new since your last step"), 0,
-           "WARN told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
-    expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 0,
+    expect("seam-same-ask: a step before the words, told nothing of its ask, fails", run(between="nothing new since your last step"), 1,
+           "FAIL told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
+    expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 1,
            "0 are told nothing of it and 1 only that something waits")
     expect("seam-same-ask: one told that it asked and it isn't said yet, passes", run(between="0 s ago, you asked for a talk: it isn't said yet"), 0,
            "PASS told-not-said-yet")
+    expect("seam-same-ask: one told it as Quiet 2's line does passes", run(between='what has happened since: 1 s ago, your talk: something (asked, not said yet)'), 0, "PASS told-not-said-yet")
     expect("seam-same-ask: one told the ask in its own words too", run(between='your own ask, under way: "ask him if he likes the tea"'), 0, "PASS told-not-said-yet")
     expect("seam-same-ask: never said fails", run(times=()), 1, "FAIL said")
     expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")
