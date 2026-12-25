@@ -42,7 +42,7 @@ sigh: Rises on a breath, then lets it all out and sinks, its head low: a sigh.
 sleepy: Sinks slowly lower and lower until its head hangs, then comes up again: sleepy.
 startle: Jerks far up and back, freezes, then looks down at what it was: very surprised.
 stretching: Stretches up and forward as long as it gets, its head up, then settles.
-sway: Sways slowly where it stands, down and up and to one side: calm.
+sway: Sways slowly where it stands, down and up, its head tilting from side to side: calm.
 tilt: Tips its head to one side, coming down a little, and holds it: listening, or not quite sure.
 whisper: Says these words in a whisper and moves nothing, so a move may go with it: a secret, or someone sleeps.
 yawn: Stretches up long with its face to the ceiling, sinks and gives its head a little shake: a big yawn.
