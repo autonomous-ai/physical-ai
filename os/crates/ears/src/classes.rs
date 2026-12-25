@@ -20,13 +20,13 @@
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
 //! checked there against an independent NumPy specification.
 use crate::{
-    BLOCK, RATE,
+    BLOCK, RATE, named,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
 use pai_msgs::{
-    MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundScores, SoundUnavailable,
-    SoundWindow,
+    MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundKind, SoundScores,
+    SoundUnavailable, SoundWindow,
 };
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use sha2::{Digest, Sha256};
@@ -142,22 +142,6 @@ const BLOCK_US: u64 = 20_000;
 const SILENT_US: u64 = 100_000;
 /// The contract's retention bound, in samples: two seconds.
 const RETAIN: usize = 2 * RATE as usize;
-/// A patch none of whose 20 ms blocks rose this far over the room's quiet is
-/// not run through the model: silence costs the classifier nothing (#5770,
-/// lamp-52e6 at rest: 14.8 % of a core with classes on, 6.5 % off).
-// ponytail: a fixed margin over the 30 s floor; a steady, heavily compressed
-// track can pull that floor to within it after 30 s. Tune from a lamp run.
-const NEAR_FLOOR_DB: f32 = 6.0;
-/// What a patch near the quiet says: nothing heard, as YAMNet scores silence
-/// (speech 8.63e-8, music 7.07e-15, docs/sound-events.md).
-const QUIET: SoundScores = SoundScores {
-    speech: 0.0,
-    music: 0.0,
-    laughter: 0.0,
-    door: 0.0,
-    footsteps: 0.0,
-};
-
 /// One admitted block, owned. Neither Clone nor Debug; zeroed on drop with the
 /// same best-effort limits as [`crate::pcm::Pcm`].
 pub struct Block {
@@ -166,8 +150,6 @@ pub struct Block {
     /// The voice said, freshly, that the lamp was speaking as this block
     /// was captured: its own sound may be in it.
     own: bool,
-    /// The room's quiet as capture knew it then ([`crate::Listener::floor_db`]).
-    floor_db: Option<f32>,
 }
 
 impl Drop for Block {
@@ -227,14 +209,12 @@ impl Handoff {
     /// Only a block whose own permit and fence still hold is copied. A full
     /// queue drops it and marks the worker's window overloaded. `own`: the
     /// voice said, freshly, that the lamp was speaking as it was captured.
-    /// `floor_db`: the room's quiet then, if known.
     pub fn offer(
         &self,
         samples: &[i16; BLOCK],
         gate: &PublicationGate,
         stamp: CaptureStamp,
         own: bool,
-        floor_db: Option<f32>,
         now_us: u64,
     ) -> bool {
         if !self.admitting.load(Ordering::Acquire)
@@ -247,7 +227,6 @@ impl Handoff {
             samples: *samples,
             stamp,
             own,
-            floor_db,
         }) {
             Ok(()) => true,
             Err(TrySendError::Full(_)) => {
@@ -506,7 +485,11 @@ impl Model {
             let scores = classes.iter().map(|&index| sigmoid(logits[index]));
             scores.fold(0.0, f32::max)
         });
-        Ok(Heard { scores, styles })
+        Ok(Heard {
+            scores,
+            styles,
+            kinds: named::likeliest(logits),
+        })
     }
 }
 
@@ -527,8 +510,6 @@ pub struct Patch {
     pub fence: u64,
     /// A block of it was captured while the lamp was speaking (#1757's read).
     pub own: bool,
-    /// No block of it rose [`NEAR_FLOOR_DB`] over the room's quiet.
-    pub quiet: bool,
 }
 
 /// The samples of one uninterrupted capture era, from the next patch's start.
@@ -539,10 +520,6 @@ pub struct Window {
     times: VecDeque<u64>,
     /// Beside each block's time, whether the lamp was speaking as it came.
     own: VecDeque<bool>,
-    /// And its level, dBFS.
-    levels: VecDeque<f32>,
-    /// The room's quiet as of the newest block.
-    floor_db: Option<f32>,
     base: usize,
     first_frame: usize,
     era: Option<Era>,
@@ -573,7 +550,6 @@ impl Window {
         self.samples.clear();
         self.times.clear();
         self.own.clear();
-        self.levels.clear();
         self.base = 0;
         self.first_frame = 0;
         self.era.take().is_some()
@@ -629,9 +605,6 @@ impl Window {
             .extend(block.samples.iter().map(|&x| f32::from(x) / 32768.0));
         self.times.push_back(stamp.captured_at_us);
         self.own.push_back(block.own);
-        self.levels
-            .push_back(crate::decibels(crate::energy(&block.samples)));
-        self.floor_db = block.floor_db;
         if self.samples.len() > RETAIN {
             self.purge();
             return purged.or(Some(SoundUnavailable::Overloaded));
@@ -671,11 +644,6 @@ impl Window {
             capture_epoch: era.epoch,
             fence: era.fence,
             own: self.own.range(first..=last).any(|&own| own),
-            quiet: self.floor_db.is_some_and(|floor| {
-                self.levels
-                    .range(first..=last)
-                    .all(|&db| db < floor + NEAR_FLOOR_DB)
-            }),
         })
     }
 
@@ -692,17 +660,18 @@ impl Window {
         self.samples.drain(..blocks * BLOCK);
         self.times.drain(..blocks);
         self.own.drain(..blocks);
-        self.levels.drain(..blocks);
         self.base += blocks * BLOCK;
     }
 }
 
 /// What the model says of one patch: the scores told, and how much of each
 /// of [`STYLES`] it hears, for [`Styles`] alone.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Heard {
     pub scores: SoundScores,
     pub styles: [f32; STYLES.len()],
+    /// The likeliest kinds of sound in it, surest first ([`named`]).
+    pub kinds: Vec<SoundKind>,
 }
 
 impl From<SoundScores> for Heard {
@@ -710,6 +679,7 @@ impl From<SoundScores> for Heard {
         Self {
             scores,
             styles: [0.0; STYLES.len()],
+            kinds: Vec::new(),
         }
     }
 }
@@ -890,17 +860,13 @@ pub fn serve<S: Into<Heard>>(
             status.purged(reason, at, &mut send);
         }
         if let (Some(score), Some(patch)) = (score.as_mut(), window.ready()) {
-            let scores = if patch.quiet {
-                Ok(Heard::from(QUIET))
-            } else {
-                window.features(&frontend, &patch).and_then(|mut features| {
-                    // A log-mel patch is about a second of the room, roughly
-                    // invertible: zeroed once scored (the reviewer on #1923).
-                    let scored = score(&features);
-                    features.fill(0.0);
-                    scored.map(Into::into)
-                })
-            };
+            let scores = window.features(&frontend, &patch).and_then(|mut features| {
+                // A log-mel patch is about a second of the room, roughly
+                // invertible: zeroed once scored (the reviewer on #1923).
+                let scored = score(&features);
+                features.fill(0.0);
+                scored.map(Into::into)
+            });
             window.advance();
             let completed_us = now();
             match scores {
@@ -929,6 +895,7 @@ pub fn serve<S: Into<Heard>>(
                                 OwnVoiceEvidence::Unknown
                             },
                             styles,
+                            kinds: heard.kinds,
                         },
                         fence: patch.fence,
                     });

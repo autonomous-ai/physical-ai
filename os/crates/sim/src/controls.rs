@@ -3,7 +3,10 @@
 //! for. No stand-in: on a desktop it runs as it does on a lamp with no slide
 //! (`PAI_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
 //! missing) and says `no_privacy_slide` on every state, on this boot's clock, as the voice's
-//! fence requires (`crates/voice/src/privacy_bus.rs`). No button, touch or slide is simulated.
+//! fence requires (`crates/voice/src/privacy_bus.rs`). No button or slide is simulated.
+//!
+//! With `--pads` its head can be touched: it reads the product's four pads (and its button) from `DIR/pads`, by their names (`none`:
+//! no hand), as they would read their lines ([`with_pads`]), so what is a tap, a stroke or a hold is the product's own.
 //!
 //! On a scene's clock ([`crate::brain::scene_clock`]) the real one can't be heard: it stamps this
 //! boot's clock, which a reader on the scene's refuses. There pai-sim says the same state itself
@@ -11,7 +14,10 @@
 //! moves one (`slide closed`).
 use crate::scene::{Clock, Slide};
 use pai_bus::Bus;
-use pai_msgs::{ClockStamp, ControlFault, ControlsState, HoldTier, PrivacySwitch};
+use pai_msgs::{
+    ClockStamp, ControlFault, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture,
+    HoldTier, PrivacySwitch,
+};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,13 +29,47 @@ pub const PROGRAM: &str = "pai-controls";
 /// The route with no slide wired (`crates/controls/src/privacy.rs`).
 pub const ROUTE: (&str, &str) = ("PAI_PRIVACY_CONTROLS", "no-slide");
 
-/// Whether `--controls` was given to `pai-sim run`.
+/// The flag that gives the real `pai-controls` a head to touch ([`with_pads`]); it starts it too.
+pub const PADS_FLAG: &str = "--pads";
+/// The file in `DIR` that names the pads touched now.
+pub const PADS: &str = "pads";
+/// The product's pins: the pads' names, lines and pace are taken from it.
+const PRODUCT_PINS: &str = include_str!("../../../deploy/product/settings/controls-pins.json");
+/// The product's settings, which name the same inputs.
+const PRODUCT_CONFIG: &str = include_str!("../../../deploy/product/settings/controls.json");
+
+/// The launch with a head: the product's pads, and its button (`primary`), read from `DIR/pads` (`--touch-from`), which
+/// says no hand yet. The reset and the slide stay out: a computer has no line to read them from.
+pub fn with_pads(mut launch: Launch, dir: &Path) -> io::Result<Launch> {
+    let mut pins: serde_json::Value = serde_json::from_str(PRODUCT_PINS)?;
+    if let Some(pins) = pins.as_object_mut() {
+        pins.remove("reset");
+        pins.remove("privacy");
+    }
+    let (config, file) = (dir.join("controls.json"), dir.join("controls-pins.json"));
+    let touched = dir.join(PADS);
+    std::fs::write(&config, PRODUCT_CONFIG)?;
+    std::fs::write(&file, serde_json::to_vec_pretty(&pins)?)?;
+    std::fs::write(&touched, "none")?;
+    launch.args.extend([
+        "--touch".to_owned(),
+        "--config".to_owned(),
+        config.display().to_string(),
+        "--pins".to_owned(),
+        file.display().to_string(),
+        "--touch-from".to_owned(),
+        touched.display().to_string(),
+    ]);
+    Ok(launch)
+}
+
+/// Whether `--controls` was given to `pai-sim run`, or `--pads`, which needs it.
 pub fn wanted(args: &[String]) -> bool {
-    args.iter().any(|arg| arg == FLAG)
+    args.iter().any(|arg| arg == FLAG || arg == PADS_FLAG)
 }
 
 /// What to run: the program, its arguments and the environment it is given.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub program: PathBuf,
     pub args: Vec<String>,
@@ -69,7 +109,8 @@ pub fn launch(bin: &Path, bus_root: &Path, boot_id: &str) -> Result<Launch, Stri
 
 /// `controls/state` on a scene's clock, until the process ends: what the real `pai-controls` says on
 /// a computer (no slide wired, its input missing), said at each step of `clock`, which `bus` is on.
-/// Once the scene says `slide open` or `slide closed`, the state carries that slide, at once.
+/// Once the scene says `slide open` or `slide closed`, the state carries that slide, at once, and
+/// after `press` the button's last short press, which is a stop.
 pub fn on_a_scene(bus: &Bus, clock: &Clock) -> io::Result<()> {
     let mut out = bus.publisher_declared(
         ControlsState::TOPIC,
@@ -81,12 +122,35 @@ pub fn on_a_scene(bus: &Bus, clock: &Clock) -> io::Result<()> {
     let (mut said, mut sequence) = (None, 0);
     loop {
         let (at_us, slide) = (bus.now().monotonic_us, clock.slide());
-        if said != Some((at_us, slide)) {
+        let pressed_us = clock.pressed_us().filter(|pressed_us| *pressed_us <= at_us);
+        if said != Some((at_us, slide, pressed_us)) {
             sequence += 1;
-            said = Some((at_us, slide));
-            let _ = out.publish_json(at_us, &state(&session_id, at_us, sequence, slide));
+            said = Some((at_us, slide, pressed_us));
+            let mut now = state(&session_id, at_us, sequence, slide);
+            now.latest_stop = pressed_us.map(|at_us| pressed(&session_id, at_us));
+            now.event_sequence = pressed_us.unwrap_or_default();
+            let _ = out.publish_json(at_us, &now);
         }
         std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A tap of the base's button at `at_us`. The time is its number too: no two presses share one.
+fn pressed(session_id: &str, at_us: u64) -> ControlGesture {
+    ControlGesture {
+        stamp: ClockStamp {
+            clock_id: crate::scene::BOOT_ID.to_owned(),
+            at_us,
+            sequence: at_us,
+        },
+        session_id: session_id.to_owned(),
+        source: ControlSource::Button,
+        name: "base".to_owned(),
+        gesture: Gesture::Tap,
+        intent: ControlIntent::Stop,
+        duration_us: at_us.min(120_000),
+        released_us: at_us,
+        enabled: true,
     }
 }
 
@@ -191,8 +255,27 @@ mod tests {
                 state.check().unwrap();
                 let said = state.privacy.and_then(|switch| switch.muted);
                 if said == muted && state.no_privacy_slide == muted.is_none() {
+                    assert!(state.latest_stop.is_none(), "nobody pressed the button");
                     break;
                 }
+            }
+        }
+        // The scene presses the button: a stop, said at once and kept.
+        let now_us = clock.read().unwrap().monotonic_us;
+        clock.leave_press(Some(now_us)).unwrap();
+        loop {
+            let message = states
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the press was not said");
+            let state: ControlsState = message.parse().unwrap();
+            state.check().unwrap();
+            if let Some(press) = state.latest_stop {
+                assert_eq!(
+                    (press.stamp.at_us, press.intent),
+                    (now_us, ControlIntent::Stop)
+                );
+                break;
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -235,6 +318,39 @@ mod tests {
             !made.args.iter().any(|a| a == "--pins" || a == "--touch"),
             "no pins file, no touch path: nothing to read"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_pads_it_reads_the_products_pads_from_a_file_and_no_line() {
+        let asked = ["pai-sim", "run", "/d", "--pads"].map(str::to_owned);
+        assert!(wanted(&asked));
+        let dir = folder("pads");
+        std::fs::write(dir.join(PROGRAM), "#!/bin/sh\n").unwrap();
+        let plain = launch(&dir, Path::new("/lamp/bus"), "boot-1234").unwrap();
+        let made = with_pads(plain.clone(), &dir).unwrap();
+        assert_eq!(made.env, plain.env);
+        let (pins, pads) = (dir.join("controls-pins.json"), dir.join(PADS));
+        assert_eq!(
+            made.args[plain.args.len()..],
+            [
+                "--touch",
+                "--config",
+                dir.join("controls.json").to_str().unwrap(),
+                "--pins",
+                pins.to_str().unwrap(),
+                "--touch-from",
+                pads.to_str().unwrap()
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&pads).unwrap(), "none");
+        let said: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&pins).unwrap()).unwrap();
+        let product: serde_json::Value = serde_json::from_str(PRODUCT_PINS).unwrap();
+        assert_eq!(said["head_pads"], product["head_pads"]);
+        assert_eq!(said["every_ms"], product["every_ms"]);
+        assert_eq!(said["buttons"], product["buttons"]);
+        assert!(said.get("reset").is_none() && said.get("privacy").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

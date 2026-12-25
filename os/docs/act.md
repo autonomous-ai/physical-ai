@@ -24,13 +24,17 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
     its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
     when a person asks for a long one.
+  - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
+    corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
+    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
     starts the same command (no `--acts-socket`).
   - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, went, why?}` for
     each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
-    An ask is a move or a light. `with` names another ask: it goes as the body says that one plays.
+    An ask is a move, a light or a sound (`kind: talk`, its words as `what`). `with` names another ask: it goes as
+    the body says that one plays.
   - **One turn, one end.** The act has the head while a move of its own is under way, at its asker's rank, and
     its asks go inside that turn, so nothing of a lower rank comes in between two moves. With no move the head is
     let go as any turn is, and the act goes on; another act of a lower rank is still `busy`. A newer move of its own takes the
@@ -53,6 +57,18 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   when the body can't move. `whisper` and `drowsy` have that line alone and wait for nothing (`voice_only`): they take
   no turn, so a move may be marked on the same words, and end `did` by the voice as their phrase begins. Asked for
   with no words, by the function `act`, one is refused as `voice_only`.
+  - **Its own voice** (contract 0.256): `robot.say("[sleepy, soft] Mrrrow?", beside=move)` in an act's file, and the
+    lamp says it in its own voice as that move begins; without `beside`, now. What stands in `[]` goes to the voice as
+    it is, so voice and motion carry one feeling; it is told on `voice/line` without them, as the lamp's own words.
+    - **Made ahead.** `says` in the list has the words each file says as a text in the call. `pai-voice` renders each one
+      once and keeps it (`voice/schedule-delivery/act-sounds`), so it begins with its move. One not made is never said
+      late: beside a move it is left out (`not_made`); without one it is made then.
+    - **Now or not at all.** The voice says one thing at a time, and what it says to somebody goes first: a sound is left
+      out (`busy`) while the voice has its turn, or somebody is talking, or the lamp is muted, and one under way ends as the
+      voice begins to answer. One whose move is over is left out as `late`. The act goes on each time, and `undone` names
+      each as `say`.
+    - It has no turn of its own and no line of its own in the talk. The act is over once its moves and its sounds are, and
+      whatever ends the act ends its sound. An act that only says something is told as the voice's (`who: voice`).
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
   than one move takes, 20 s, is parted, and one pose that alone is more is refused with why.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the

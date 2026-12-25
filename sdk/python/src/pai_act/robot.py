@@ -33,8 +33,8 @@ class NotDone(Exception):
 
 
 class Robot:
-    """What an act asks of the body and the light. A move, a gesture and a look are waited for with
-    ``await``, or go on beside the act's next lines; an act is over when all of them are."""
+    """What an act asks of the body, the light and the voice. A move, a gesture, a look and a sound are
+    waited for with ``await``, or go on beside the act's next lines; an act is over when all of them are."""
 
     def __init__(self, library: Library, send: Callable[[dict[str, Any]], None]) -> None:
         self.library = library
@@ -42,6 +42,8 @@ class Robot:
         self._ids = itertools.count(1)
         self._going: dict[str, asyncio.Future[End]] = {}
         self._body: asyncio.Task[None] | None = None
+        self._voice: asyncio.Task[End] | None = None  # the sound asked last
+        self._sounds: list[asyncio.Task[End]] = []
         self._made = 0  # moves played whole
         self._missed: NotDone | None = None  # the last one that failed
 
@@ -87,6 +89,28 @@ class Robot:
             ask["drawn"] = {"step_ms": step_ms, "frames": [[list(pixel) for pixel in one] for one in frames]}
         self._send(ask if beside is None else ask | {"with": beside.get_name()})
 
+    # ---- the voice
+    def say(self, words: str, *, beside: asyncio.Task[None] | None = None) -> asyncio.Task[End]:
+        """The robot's own voice says ``words`` as they stand: ``"[sleepy, soft] Mrrrow?"``. What is in ``[]``
+        tells the voice how, and a voice that can't take it leaves it out. ``beside`` a move it begins as that
+        move begins, and otherwise now, after the act's sound before it. Waited for, it gives how it ended.
+        One that is left out, as while the robot answers somebody, never ends the act.
+
+        Write the words out in the call: the robot reads them from the file and has them made ahead."""
+        before = self._voice if beside is None else None
+        sound = asyncio.create_task(self._said(before, str(next(self._ids)), words, beside))
+        self._voice = sound
+        self._sounds.append(sound)
+        return sound
+
+    async def _said(self, before: asyncio.Task[End] | None, ident: str, words: str, beside: Any) -> End:
+        if before is not None:
+            await asyncio.shield(before)
+        going = self._going[ident] = asyncio.get_running_loop().create_future()
+        ask = {"id": ident, "action": {"kind": "talk", "what": words}}
+        self._send(ask if beside is None else ask | {"with": beside.get_name()})
+        return await going
+
     # ---- how it goes
     @staticmethod
     def _drawn(frames: list[list[int]], step_ms: int) -> dict[str, Any]:
@@ -121,8 +145,10 @@ class Robot:
             going.set_result(end)
 
     async def over(self) -> None:
-        """Until the last thing asked of the body has ended."""
+        """Until the last thing asked of the body and of the voice has ended."""
         if self._body is not None:
             await self._body
+        for sound in self._sounds:
+            await sound
         if self._missed is not None and not self._made:
             raise self._missed

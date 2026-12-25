@@ -280,6 +280,7 @@ fn a_talks_piece_is_checked() {
     };
     for good in [
         json!({"talk": "t-1", "n": 1, "text": "Oh, "}),
+        json!({"talk": "t-1", "n": 1, "text": "Type 1 2", "withheld": "sign_in"}),
         json!({"talk": "t-1", "n": 2, "marks": [{"id": "m-1", "at": 4}], "ended": "whole"}),
         json!({"talk": "t-1", "n": 1, "ended": "whole"}),
         json!({"talk": "t-1", "n": 3, "ended": "failed", "why": "usage_limit", "back_at": 9}),
@@ -3133,6 +3134,7 @@ fn an_act_of_the_library_has_a_digest() {
         open: false,
         voice: None,
         voice_only: false,
+        says: Vec::new(),
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
@@ -3150,6 +3152,16 @@ fn an_act_of_the_library_has_a_digest() {
     for bad in [None, Some(""), Some(" "), Some("a] b"), Some("a\nb")] {
         assert!(voiced(bad).check().is_err(), "{bad:?}");
     }
+    // What it says itself (0.256): plain words with the voice's tags, and a list of before has none.
+    let says = |words: &str| pai_msgs::NamedAct {
+        says: vec![words.into()],
+        ..good.clone()
+    };
+    assert_eq!(says("[sleepy, soft] Mrrrow?").check(), Ok(()));
+    for bad in ["", " ", "a\nb", &"a".repeat(481)] {
+        assert!(says(bad).check().is_err(), "{bad:?}");
+    }
+    assert!(serde_json::to_value(&good).unwrap().get("says").is_none());
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).

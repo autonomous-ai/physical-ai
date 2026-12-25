@@ -139,7 +139,7 @@ class topics:
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
-    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st…"""
+    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles…"""
     ears_level = Topic("ears/level")
     """The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it"""
     ears_sudden = Topic("ears/sudden")
@@ -230,6 +230,8 @@ class topics:
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_audio = Topic("mic2/audio")
     """A block's header: sample rate, channels, sample format, the block's count."""
+    mic2_over_voice = Topic("mic2/over_voice")
+    """Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
     """Legacy audio topic."""
     mind_decision = Topic("mind/decision")

@@ -350,6 +350,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::tasks::START_SKILL
                         | crate::tasks::CONFIRM_TASK
                         | crate::tasks::STOP_TASK
+                        | crate::sign_in::SIGN_IN
                 )
                 || name == ACT
                 || taken.iter().any(|other| other["function"]["name"] == name);
@@ -1079,6 +1080,7 @@ impl Actors for BusActors {
                 ended: Some(pai_msgs::AnswerEnd::Whole),
                 why: None,
                 back_at: None,
+                withheld: None,
             };
             asked = json!(piece);
             asked["start_before_us"] = json!(start_before_us);

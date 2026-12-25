@@ -85,8 +85,8 @@ fn a_record_with_bold_labels_reads_the_same() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: something new, bad news, then a
-/// step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: something new, bad news, a step alone
+/// that stays with what it found, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -137,7 +137,10 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         attending(1),
         Some(record::Attending::On(pai_msgs::AttendsTo::Person, ..))
     ));
-    assert_eq!(attending(2), None);
+    assert!(matches!(
+        attending(2),
+        Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the cable"
+    ));
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
     assert_eq!(kinds, [Kind::Act, Kind::Light, Kind::Talk, Kind::Note]);
@@ -164,10 +167,12 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     };
     assert_eq!((acts.len(), told.kind), (3, Kind::Note));
     assert_eq!(told.args["about"], "owner");
-    // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[2]).unwrap();
-    assert_eq!(quiet.answers.selection, "no action");
-    assert!(quiet.actions.is_empty());
+    // Alone, it stays with what it found and has the next thing in mind. An example that ends in a
+    // move is copied: a move every 3 s in an empty room (core-loop-m2, 24 Dec).
+    let staying = record::parse(examples[2]).unwrap();
+    assert_eq!(staying.answers.mood, "curious, small");
+    assert!(crate::feeling::named(&staying.answers.mood).is_some());
+    assert!(staying.actions.is_empty());
 }
 
 #[test]
@@ -651,15 +656,15 @@ async fn a_step_is_published_and_kept_as_one_line() {
             .words
             .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nThe picture: {\"people_in_view\":1}")
     );
-    // The history holds when it was and its record, without the picture, and the next step is sent it.
+    // The history holds when it was and its record, without the picture; the next step is sent when.
     let history = stream.history();
     let when = "At 09:32 on Tuesday: nothing new.";
     assert_eq!(history, [(when.to_owned(), RECORD.to_owned())]);
     let next = stream.conversation().ask(&history, "now");
-    assert_eq!(next.messages.len(), 4);
-    assert_eq!(next.messages[1]["content"], when);
-    assert_eq!(next.messages[2]["content"], RECORD);
-    assert_eq!(next.messages[3]["content"], "now");
+    assert_eq!(next.messages.len(), 3);
+    let last = next.messages[1]["content"].as_str().unwrap();
+    assert!(last.starts_with(when), "{last}");
+    assert_eq!(next.messages[2]["content"], "now");
 }
 
 /// A step in flight is never cut by a new moment (#12464 c7972389981): a line heard meanwhile
@@ -803,7 +808,9 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     // The step is sent them all, and what they hold isn't told again in its moment.
     let last = model.asked().last().unwrap().clone();
-    assert_eq!(last.messages.len(), 2 + 2 * history.len());
+    // The opening, what is past, the newest entry and the moment, with no record among them.
+    assert_eq!(last.messages.len(), 4);
+    assert!(!json!(last.messages).to_string().contains("I can ask"));
     assert!(!last.words.contains("What has happened"), "{}", last.words);
 }
 
@@ -867,6 +874,60 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
     assert_eq!(words(&stream).len(), 3, "{:?}", words(&stream));
 }
 
+/// The model writes again what it sees it wrote, a quiet step or an act alike (855 steps with one thought
+/// in an hour alone; then one act in 73 of 90; 25 Dec, #12964). So a step is sent none of its earlier
+/// records: what came, what it did with how it ended, and its last step's notes, once.
+#[tokio::test]
+async fn a_step_is_sent_what_it_did_and_none_of_its_own_records() {
+    let acts = |thought: &str, notes: &str| {
+        format!("seeing: a desk\nthought: {thought}\nmy notes: {notes}\nactions:\n- act: shift\n")
+    };
+    let first = acts("so stiff, I move", "the \"red\" box");
+    let second = acts("still stiff", "the plant");
+    let rests = "seeing: a desk\nthought: he is gone\nmy notes: the cup\nactions: none\n";
+    let turns = [first.as_str(), second.as_str(), rests, RECORD];
+    let model = Scripted::new(turns.map(|said| Turn::says(&[said])).to_vec());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let knock = Fresh {
+        events: vec!["sudden_sound".into()],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), knock);
+    for at in 2..=4 {
+        until_said(&mut stream, at * 1_000_000, &awake()).await;
+        let did = crate::stream::Did {
+            at_us: at * 1_000_000 + 1,
+            ask: format!("{}-0", at - 1),
+            what: "shift".into(),
+            went: "did, your ask".into(),
+        };
+        let came = Fresh {
+            did: if at < 4 { vec![did] } else { Vec::new() },
+            ..Fresh::default()
+        };
+        stream.poll(at * 1_000_000 + 2, &awake(), came);
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    let sent = |at: usize| json!(asked[at].messages[1..]).to_string();
+    assert!(sent(1).contains("Your notes from your last step: \\\"the 'red' box\\\""));
+    let last = sent(3);
+    for wrote in [
+        "assistant",
+        "stiff",
+        "he is gone",
+        "red",
+        "the plant",
+        "actions:",
+    ] {
+        assert!(!last.contains(wrote), "{wrote}: {last}");
+    }
+    assert_eq!(last.matches("Your notes from your last step").count(), 1);
+    for told in ["the cup", "sudden_sound", "your act: act shift"] {
+        assert!(last.contains(told), "{told}: {last}");
+    }
+}
+
 /// Memory's pages that come later go into the opening in place: the history stays.
 #[tokio::test]
 async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
@@ -879,7 +940,7 @@ async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
     let next = stream.conversation().ask(&stream.history(), "now");
     assert_eq!(next.messages[0]["content"], "opening with yesterday's page");
     assert_eq!(stream.conversation().exchanges(), 1);
-    assert_eq!(next.messages.len(), 4);
+    assert_eq!(next.messages.len(), 3);
 }
 
 /// After memory forgot, the conversation starts afresh: the step under way is cut, the history
@@ -989,7 +1050,11 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
         ask.messages[0]["content"],
         "opening\n\nThe day so far:\nHe came in at nine."
     );
-    assert_eq!(ask.messages[1]["content"], "moment 2");
+    assert_eq!(
+        ask.messages[1]["content"],
+        "Your time so far, oldest first:\nmoment 2\nmoment 3\nmoment 4"
+    );
+    assert_eq!(ask.messages[2]["content"], "moment 5");
     // The next summary starts from this one.
     assert!(
         conversation.summary_ask(&told[2..3]).messages[1]["content"]
@@ -1127,7 +1192,8 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         last.system
             .ends_with("The day so far:\nHe worked all morning.")
     );
-    assert_eq!(last.messages.len(), 2 + 2 * (KEEP_EXCHANGES + 1));
+    let past = last.messages[1]["content"].as_str().unwrap();
+    assert_eq!(past.matches("At 09:32").count(), KEEP_EXCHANGES, "{past}");
 }
 
 #[tokio::test]
@@ -1386,7 +1452,7 @@ async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() 
     assert!(stream.chars() < 2_000, "{}", stream.chars());
     let kept = stream.history();
     // The first run of rests: its count, and the rest's own record, "actions: none".
-    let quiet = "At 09:32 on Tuesday, 150 moments alike: nothing new.";
+    let quiet = "At 09:32 on Tuesday, 150 moments alike: nothing new, and you did nothing.";
     assert_eq!(kept[0].0, quiet);
     assert!(kept[0].1.contains("actions: none"), "{kept:?}");
     // The arrival, which acted, between the two runs.
@@ -1513,7 +1579,7 @@ async fn what_was_left_to_the_talker_is_not_in_the_streams_history() {
     let asked = model.asked();
     let (_moment, history) = asked[1].messages[1..].split_last().unwrap();
     let told = json!(history).to_string();
-    assert!(told.contains("- body: nod"), "{told}");
+    assert!(told.contains("At 09:32 on Tuesday"), "{told}");
     assert!(!told.contains("tell him the time"), "{told}");
 }
 
@@ -1944,7 +2010,7 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Clock));
     let asked = standin.asked();
     assert_eq!(asked.len(), 3, "{asked:?}");
-    // Each request is the opening, the whole step before it and the moment, every content a word or
+    // Each request is the opening, what came with the step before it and the moment, every content a word or
     // more: a refused step is no entry.
     for (at, request) in asked.iter().enumerate() {
         let messages = request.body["messages"].as_array().unwrap();
@@ -1954,7 +2020,7 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
             .collect();
         let want: &[&str] = match at {
             0 => &["system", "user"],
-            _ => &["system", "user", "assistant", "user"],
+            _ => &["system", "user", "user"],
         };
         assert_eq!(roles, want, "request {at}");
         assert!(messages.iter().all(|m| !words_of(m).is_empty()));
@@ -1962,9 +2028,9 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
         assert_eq!(request.body["model"], "qwen/qwen4-35b-a3b");
     }
     let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
-    let refused = words_of(&messages(1)[3]);
+    let refused = words_of(&messages(1)[2]);
     assert!(refused.contains("what time is it?"), "{refused}");
-    let next = messages(2)[3]["content"].as_str().unwrap().to_owned();
+    let next = messages(2)[2]["content"].as_str().unwrap().to_owned();
     assert!(
         !next.contains("newest picture") && !next.contains("what time is it?"),
         "{next}"
@@ -4109,7 +4175,9 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         })
         .collect();
     let taught = (opening.lines()).filter_map(|line| line.strip_prefix("- act: "));
-    let taught: Vec<&str> = taught.filter(|name| !name.starts_with("one of")).collect();
+    // The form's own line and the list's name no act.
+    let names = |name: &&str| !name.starts_with("one of") && !name.starts_with("...");
+    let taught: Vec<&str> = taught.filter(names).collect();
     assert_eq!(taught, ["happy_wiggle", "lean"]);
     let library = pai_msgs::ActLibrary {
         acts: (acts.iter())
@@ -4120,6 +4188,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
                 open: false,
                 voice: None,
                 voice_only: false,
+                says: Vec::new(),
             })
             .collect(),
     };

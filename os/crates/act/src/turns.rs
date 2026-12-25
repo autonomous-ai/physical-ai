@@ -217,7 +217,16 @@ pub enum Ask {
         id: String,
         piece: Box<pai_msgs::TalkPiece>,
     },
-    /// Stops the talk asked under `of`, which its asker took back.
+    /// What an act of the library says itself (contract 0.256), with the tags its file gives it.
+    /// `made`: it begins with a move, so it is said only if it is made already.
+    Sound {
+        id: String,
+        cause: Option<String>,
+        words: String,
+        made: bool,
+        priority: Priority,
+    },
+    /// Stops the talk or the sound asked under `of`, which its asker took back.
     Hush { id: String, of: String },
     Skill {
         id: String,
@@ -282,6 +291,8 @@ pub enum Ask {
         start: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
+        /// Signing the person's computer in: what is asked of it.
+        sign_in: Option<SignIn>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
         /// Where the person said this work goes.
@@ -298,6 +309,33 @@ pub struct AskedBy {
     /// Memory's id of who said that line, as `world/state` tells it when the call is sent. None
     /// when nobody can tell.
     pub person: Option<String>,
+}
+
+/// What is asked about signing a person's computer in ([`ActRequest::SIGN_IN`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    /// The code to say: a new one's, or the open one's.
+    Start,
+    /// How far it is, with the account to ask about.
+    State,
+    /// What the person answered to sign-in `id`'s "Sign in as …?".
+    Answer { id: u64, yes: bool },
+}
+
+impl SignIn {
+    fn of(asked: &Value) -> Option<Self> {
+        match (
+            asked.as_str(),
+            asked["id"].as_u64(),
+            asked["answer"].as_str(),
+        ) {
+            (Some("start"), ..) => Some(Self::Start),
+            (Some("state"), ..) => Some(Self::State),
+            (None, Some(id), Some("yes")) => Some(Self::Answer { id, yes: true }),
+            (None, Some(id), Some("no")) => Some(Self::Answer { id, yes: false }),
+            _ => None,
+        }
+    }
 }
 
 /// The work a stop is for.
@@ -318,6 +356,7 @@ impl Ask {
             | Self::Say { id, .. }
             | Self::More { id, .. }
             | Self::Hush { id, .. }
+            | Self::Sound { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
@@ -1003,6 +1042,12 @@ impl Turns {
         self.poses.over()
     }
 
+    /// The voice says something to a person now, or is about to: an act's sound gives way to it.
+    pub fn speaks_to_someone(&self) -> bool {
+        let turn = self.held.get(&Device::Voice);
+        self.answer.is_some() || turn.is_some_and(|turn| turn.asked)
+    }
+
     /// The voice answers `line`, as it said at `at_us`, or nobody (`voice/now`): told, never asked.
     /// Said again each second, an answer keeps the time it was first told.
     pub fn answering(&mut self, line: Option<(&str, u64)>) {
@@ -1074,7 +1119,10 @@ impl Turns {
     ) -> Taken {
         let kind = request.action.kind;
         let move_ = kind == ActionKind::Body;
-        if !matches!(kind, ActionKind::Body | ActionKind::Light) {
+        if !matches!(
+            kind,
+            ActionKind::Body | ActionKind::Light | ActionKind::Talk
+        ) {
             return Taken::Passed("not_carried");
         }
         if request.action.check().is_err() || !pai_msgs::is_id(&request.id) {
@@ -1090,6 +1138,12 @@ impl Turns {
         if let Some(why) = held(request, gate) {
             return Taken::Passed(why);
         }
+        // The voice says one thing at a time, and what it says to somebody goes before an act's sound.
+        // It takes no turn itself: nobody's words wait for it ([`crate::Act::hush_sounds`]).
+        let speaks = self.answer.is_some() || self.held.contains_key(&Device::Voice);
+        if kind == ActionKind::Talk && speaks {
+            return Taken::Passed("busy");
+        }
         if move_ && gate.head_reflex {
             return Taken::Passed("busy");
         }
@@ -1103,6 +1157,15 @@ impl Turns {
             self.saw(request);
         } else if kind != ActionKind::Light {
             return Taken::Passed("seen");
+        }
+        if kind == ActionKind::Talk {
+            return Taken::Given(Ask::Sound {
+                id: request.id.clone(),
+                cause: request.cause.clone(),
+                words: request.action.what.trim().to_owned(),
+                made: false,
+                priority: claim_of(request),
+            });
         }
         let Some(mut ask) = self.ask(request, now_us) else {
             return Taken::Passed(if move_ { "unknown_move" } else { "empty" });
@@ -1937,6 +2000,12 @@ impl Turns {
                     let task = stop.as_u64();
                     task.map_or(Which::Only, Which::Task)
                 });
+                // The code and the account are for the talk that says them: nobody else is given either.
+                let sign_in = match action.args.get(ActRequest::SIGN_IN) {
+                    None => None,
+                    Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
+                    Some(_) => return None,
+                };
                 let work = request.work.as_deref().unwrap_or(what).trim();
                 // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the step
                 // for its cause.
@@ -1949,6 +2018,7 @@ impl Turns {
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
                     stop,
+                    sign_in,
                     person: action
                         .args
                         .get(ActRequest::PERSON)
@@ -2619,6 +2689,42 @@ mod tests {
             turns.request(&late, &open(), &judged, 1_300),
             Taken::Passed("held")
         );
+    }
+
+    /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
+    /// it: anything else is taken as no act, never as work to offer.
+    #[test]
+    fn a_sign_in_is_asked_by_the_talk_alone() {
+        let asked = |from: &str, sign_in: Value| {
+            let mut ask = req("d0-a1", "line-1", from, "task", "sign_in");
+            ask.asked_by = Some("line-1".into());
+            ask.action.args.insert(ActRequest::SIGN_IN.into(), sign_in);
+            match Turns::new().request(&ask, &open(), &judged, 60) {
+                Taken::Given(Ask::Task { sign_in, line, .. }) => {
+                    assert_eq!(line.as_deref(), Some("line-1"));
+                    sign_in
+                }
+                _ => None,
+            }
+        };
+        let answer = |answer: &str| json!({"id": 7, "answer": answer});
+        assert_eq!(asked("talk", json!("start")), Some(SignIn::Start));
+        assert_eq!(asked("talk", json!("state")), Some(SignIn::State));
+        for (said, yes) in [("yes", true), ("no", false)] {
+            let taken = asked("talk", answer(said));
+            assert_eq!(taken, Some(SignIn::Answer { id: 7, yes }));
+        }
+        for wrong in [
+            json!("stop"),
+            json!(true),
+            json!({"id": 7}),
+            answer("maybe"),
+        ] {
+            assert_eq!(asked("talk", wrong), None);
+        }
+        for from in ["thought", "app", "computer", "skill", "agent"] {
+            assert_eq!(asked(from, json!("start")), None, "{from}");
+        }
     }
 
     /// A dance an agent runs: the move under way ends with a person's stop, and the next one, asked

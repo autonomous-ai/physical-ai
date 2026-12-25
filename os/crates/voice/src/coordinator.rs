@@ -2307,6 +2307,11 @@ fn run_source(
         if let Err(why) = pai_bus::Bus::from_environment().and_then(crate::ring_clips::spawn) {
             eprintln!("pai-voice: reminders' words are not rendered ahead: {why}");
         }
+        if let Err(why) =
+            pai_bus::Bus::from_environment().and_then(|bus| crate::act_sounds::spawn(&bus))
+        {
+            eprintln!("pai-voice: what the acts say is not rendered ahead: {why}");
+        }
     }
     if let Some(ceiling) = options.ring_channel_ceiling {
         pai_ring::ChannelCeiling::new(ceiling).map_err(io::Error::other)?;
@@ -7535,7 +7540,11 @@ fn conversation_with_gate_inner(
             };
             heard_level = crate::ring_face::level_of(&frame.samples);
             if let Some(mic) = mic_out.as_mut() {
-                mic.block(&frame.samples, at);
+                mic.block(
+                    &frame.samples,
+                    frame.over_voice.as_deref().unwrap_or(&frame.samples),
+                    at,
+                );
             }
             // While keeping an answer in a busy room, let it finish.
             let keeping_answer = reply.as_ref().is_some_and(|current| {
@@ -9929,7 +9938,7 @@ fn conversation_with_gate_inner(
                         (true, _) => "is begun now".to_owned(),
                         (false, Some(why)) => format!("ends unsaid, never begun: {why}"),
                         (false, None) => {
-                            "expired unsaid: its life, paused while held, ran out".to_owned()
+                            "expired unsaid: the time its asker gave it is over".to_owned()
                         }
                     }
                 );
@@ -12175,6 +12184,8 @@ fn play_skill_sound(
     };
     let decided = if ticket.last_words() {
         crate::say::may_play_last_words(now_is)
+    } else if ticket.of_an_act() {
+        crate::say::may_play_act_sound(now_is)
     } else {
         crate::say::may_play_sound(now_is)
     };
@@ -12210,7 +12221,9 @@ fn play_skill_sound(
         trace,
         publish,
     )?;
-    says.sound_played(at_us);
+    if !ticket.of_an_act() {
+        says.sound_played(at_us);
+    }
     ticket.begun(monotonic_us());
     tell_line(bus, &ticket);
     if let Some(current) = reply.as_mut() {
@@ -15454,6 +15467,7 @@ mod tests {
         let frame = |raw: Option<Vec<i16>>, linear: Option<Vec<i16>>| MicrophoneFrame {
             raw,
             linear,
+            over_voice: None,
             epoch: 1,
             dsp_epoch: 1,
             privacy_generation: 2,
@@ -15529,6 +15543,7 @@ mod tests {
             .send(MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: Some(vec![i16::MIN; 160]),
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: 2,
@@ -15568,6 +15583,8 @@ mod tests {
         .unwrap();
         assert_eq!(epoch, Some(1));
         assert_eq!(frame.samples, vec![123; 160]);
+        // The widest second sound there is fits beside it on the way.
+        assert_eq!(frame.over_voice, Some(vec![i16::MIN; 160]));
         assert_eq!(trace.len(), 1);
         frame.epoch = 2;
         assert!(
@@ -15831,6 +15848,7 @@ mod tests {
             .send(MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: None,
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: 2,

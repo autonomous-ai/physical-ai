@@ -290,10 +290,11 @@ At most 12 of each are told; older ones are counted.
 
 **The history has an entry for each thing that happened, not for each step** (`stream::Entry`; the product
 owner, 24 December, #12831 c8029674363). An entry is its input, what had happened by then since the entry
-before it with what came of it, and its output, the record, both sent back to each step after:
+before it with what came of it, and its output, the record. Each step after is sent what happened, oldest
+first, and never a record:
 
 ```
-At 16:55 on Thursday, 14 moments alike: nothing new.
+At 16:55 on Thursday, 14 moments alike: nothing new, and you did nothing.
 At 16:57 on Thursday:
   - they said: "Look at this cake."
   - you said: "Do you have a recipe for that?"
@@ -302,6 +303,13 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
   - you said: "Okay, I'll let you work."
 ```
 
+- **None of its own records is sent back** (`Conversation::ask`). The model writes again what it sees it
+  wrote: a quiet record for 855 steps with one thought (25 Dec, #12964 c8068256594), and with the quiet ones
+  taken out its last act instead, 73 steps of 90 (c8070099843). What it did stands among what happened (`your
+  act: shift (did)`), and its last step's `my notes` come after the newest entry. The records are kept for the
+  page of the day alone (`summary_ask`). A step is sent the opening, the entries before the newest in one
+  message, which stays as it is until something new happens, then the newest entry with the notes, then the
+  moment.
 - **A step to which nothing new had come, and which does what the entry before did, is that entry going on**
   (`Conversation::keep`): one entry stands for them all, with their count, the first and last time and the
   newest record. Doing the same is the same actions, by kind and words, as the model wrote them; none is the
@@ -471,8 +479,8 @@ isn't: told its own word it names it again, and a small sadness over a hard repo
 quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
-curious about, how the person seems, something to bring up. They come back in its newest record, and
-nowhere else; a forget drops them. They are not `note` actions, which
+curious about, how the person seems, something to bring up. They come back once, at the next step,
+after the newest entry of the history; a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and

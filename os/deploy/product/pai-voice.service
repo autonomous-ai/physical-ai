@@ -214,9 +214,6 @@ Environment=PAI_FIRST_WORDS=kept
 # PAI_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.
 Environment=PAI_TASKS_AFTER_NEWS=on
-# PAI_TASKS_SIGN_IN: its why and rules are its row in docs/switches.md (#5198, #1676).
-Environment=PAI_TASKS_SIGN_IN=on
-Environment=PAI_TASKS_SIGN_IN_APP=on
 # PAI_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=PAI_TASKS_HARNESS_STATUS=on
 Environment=PAI_CUT_KEEPS_NAME=on

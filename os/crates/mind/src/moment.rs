@@ -192,6 +192,11 @@ impl Talk {
     fn only_offers(&self) -> bool {
         self.answers.is_none() && self.what.trim() == pai_msgs::MindTalk::OFFER_TASK
     }
+
+    /// Whether it is the question of a computer's sign-in ([`crate::sign_in`]).
+    fn asks_sign_in(&self) -> bool {
+        self.what.trim() == pai_msgs::MindTalk::SIGN_IN
+    }
 }
 
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
@@ -526,6 +531,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            withheld: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -657,6 +663,7 @@ impl Mind {
             None => ("moment", talk.id.clone()),
         };
         let offered = std::sync::OnceLock::new();
+        let secret = std::sync::OnceLock::new();
         let decide = |said: bool, quiet: Option<&str>| Decision {
             id: id.clone(),
             cause: cause.to_owned(),
@@ -666,6 +673,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            withheld: secret.get().copied(),
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -771,11 +779,31 @@ impl Mind {
                 prepared
             }
         };
+        // Asked for only now that it is about to be said: the time for their yes counts from here.
+        let account = if talk.asks_sign_in() {
+            let until = by.checked_sub(TO_WORD_IT);
+            let (act, account) = self.account_of(&id, &cause_id, until).await;
+            let _ = offered.set(act);
+            if account.is_none() {
+                let why = Some(quiet::NOT_OFFERED);
+                return self.quiet(&mut reply, nothing, decide(false, why)).await;
+            }
+            account
+        } else {
+            None
+        };
         let cause = json!({"cause": cause, "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, care, knows_us);
         // Its words are a step's, which may have been asked before a forget and waited since.
         if let Some(forgot_us) = talk.forgot_us {
             telling.knows(forgot_us);
+        }
+        if account.is_some() {
+            let why = pai_msgs::memory_record::Withheld::SignIn;
+            let _ = secret.set(why);
+            telling.withhold(why);
+            let of = [cause_id.clone(), id.clone(), say_id(&id, 1), say_id(&id, 2)];
+            self.keep_untold(crate::sign_in::Secret::Account, of);
         }
         let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
@@ -808,6 +836,19 @@ impl Mind {
             system,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
+                _ if let Some(account) = &account => {
+                    let what = crate::sign_in::question(account);
+                    let talk = Talk {
+                        what,
+                        ..talk.clone()
+                    };
+                    talk_ask(
+                        &talk,
+                        false,
+                        !saying.is_empty(),
+                        &said_since(&own, talk.chosen_us),
+                    )
+                }
                 _ => talk_ask(
                     &talk,
                     offer.is_some(),
@@ -957,7 +998,13 @@ impl Mind {
         };
         // The rest, waited for a moment and said with the first words. Not written by then, they go
         // alone, and the rest follows them.
-        let soon = WHOLE_WITHIN.min(deadline.saturating_duration_since(Instant::now()));
+        let left = deadline.saturating_duration_since(Instant::now());
+        // Words no record may have go in one ask, so that the decision that says so is out before
+        // they are heard.
+        let soon = match decide(true, None).withheld {
+            Some(_) => left,
+            None => WHOLE_WITHIN.min(left),
+        };
         // One sentence is only complete as the model finishes: nothing more comes to be read.
         let written = async {
             done || rest_of(

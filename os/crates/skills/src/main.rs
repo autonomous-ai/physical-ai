@@ -82,10 +82,9 @@ const ACTIONS_TIMEOUT: Duration = Duration::from_secs(2);
 const SAY_TIMEOUT: Duration = Duration::from_secs(180);
 /// The longest a say waits for the voice's first line, its `begun` or its
 /// outcome. The voice answers an ask it has not begun by itself, at the
-/// ask's own expiry; a skill's say held while a person talks with the lamp
-/// (`PAI_SKILL_SAY_WAITS`, #8773) has its life paused meanwhile, so up to
-/// an hour after it was asked (`pai_skills::MOST_SAY_EXPIRES_MS`, the
-/// voice's `LONGEST_EXPIRY_MS`); [`SAY_TIMEOUT`] more for its line. Given
+/// ask's own expiry, held for a talk or not, an hour at most
+/// (`pai_skills::MOST_SAY_EXPIRES_MS`, the voice's `LONGEST_EXPIRY_MS`);
+/// [`SAY_TIMEOUT`] more for its line. Given
 /// up sooner, its run would count it unsaid while the voice, which a closed
 /// connection does not stop, still says it.
 const SAY_BEGUN_WITHIN: Duration =
@@ -3768,20 +3767,7 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                     old.give_back();
                 }
                 if watching.signs.is_none() {
-                    let subscribe = |topic: &str, kind: &str| {
-                        runner
-                            .bus
-                            .subscribe_typed(topic, "skills_watch", kind)
-                            .map_err(|error| {
-                                eprintln!("pai-skills: {topic} not subscribed to: {error}")
-                            })
-                            .ok()
-                    };
-                    watching.signs = Some([
-                        subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
-                        subscribe(LightReached::TOPIC, LightReached::TYPE),
-                        subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE),
-                    ]);
+                    watching.signs = Some(mark_words(&runner.bus));
                 }
                 let shown = light_now(&runner.bus);
                 let mut glow = Glow::new(&runner.glows, &skill, shown).owed(true);
@@ -3987,6 +3973,20 @@ fn watch_call(
     }
 }
 
+/// What the ring and the acts say of a watch's mark, listened to from now on.
+fn mark_words(bus: &Bus) -> [Option<Subscriber>; 3] {
+    let subscribe = |topic: &str, kind: &str| {
+        bus.subscribe_typed(topic, "skills_watch", kind)
+            .map_err(|error| eprintln!("pai-skills: {topic} not subscribed to: {error}"))
+            .ok()
+    };
+    [
+        subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
+        subscribe(LightReached::TOPIC, LightReached::TYPE),
+        subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE),
+    ]
+}
+
 /// While a watch is on: the ring's word on its mark, its time limit, the
 /// known face at the lamp and the privacy switch, looked at. Who is known
 /// is the last answer the eyes pushed to this program's subscription
@@ -3994,6 +3994,9 @@ fn watch_call(
 fn watch_look(out: &mut Publisher, runner: &Runner) {
     let mut watching = runner.watching.borrow_mut();
     if !watching.watches.any_on() {
+        // Nobody reads the words on a mark now, so nobody listens: a full queue would lose the first
+        // words on the next watch's mark. That mark listens anew, before it is asked for.
+        watching.signs = None;
         return;
     }
     let (now_us, minute) = (clock::now_us(), local_minute(runner));
@@ -13150,6 +13153,57 @@ mod tests {
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
 
+    /// With no watch on, nothing of a mark waits unread: a reader that listens and doesn't read has a
+    /// full queue, and loses the first words on the next watch's mark.
+    #[test]
+    fn the_words_on_a_mark_are_listened_to_only_while_a_watch_is_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let (finished, _done) = waking(&Arc::new(waker));
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: Some(mark_words(&bus)),
+                retaken: HashMap::new(),
+            }),
+        };
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let listening = || {
+            [
+                LightOutranked::TOPIC,
+                LightReached::TOPIC,
+                RobotOutcome::TOPIC,
+            ]
+            .map(|topic| bus.subscribers(topic).unwrap().len())
+        };
+        assert_eq!(listening(), [1, 1, 1]);
+        watch_look(&mut out, &runner);
+        assert_eq!(listening(), [0, 0, 0]);
+    }
+
     /// #7757, Heron's P1: a run told through the program's own path
     /// (`dispatch`, which publishes and takes the run's events first) carries
     /// the reason its trigger held on, not the person's asking.
@@ -13523,8 +13577,8 @@ mod tests {
     }
 
     /// #8773, the P1 on #9078: the voice tells a skill's say nothing while
-    /// a person's talk with the lamp holds it, a minute after the talk at
-    /// least, its life paused, up to an hour from the ask. The run waits
+    /// a person's talk with the lamp holds it, until the time its asker
+    /// gave is over, an hour at most. The run waits
     /// for the voice's own answer that long ([`SAY_BEGUN_WITHIN`]), and
     /// never gives up at the gap allowed between two lines of an answer
     /// ([`SAY_TIMEOUT`]): it would count the say unsaid, and its run be

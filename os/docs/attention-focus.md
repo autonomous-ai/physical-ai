@@ -35,11 +35,11 @@ The focus goes to the face with the best reason, in this order:
 
 1. **`called`**: the one who called the lamp by its name. On the first verdict of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
    face in view whose mouth is speaking, else the one looking at the lamp,
-   else the largest. The call holds while a conversation is open, or for 15 s
+   else the largest. Somebody far off who neither speaks nor looks at the lamp is
+   passing by, and isn't taken for the caller. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
    A call nobody was seen to make waits as long for its caller: whose face comes
-   into view meanwhile made it, and is turned to. Not somebody far off who neither
-   speaks nor looks at the lamp.
+   into view meanwhile made it, and is turned to.
    **The name rising** (its first sign, about half a second
    before the line is heard called) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:
@@ -125,10 +125,13 @@ kept, each lasting 250 ms), and `pai-body` takes it from
 `pai-eyes`, which never wrote the topic). One aim a look, as the eyes' own
 aim was:
 
-- **The focused face, when that look has it and it is near:** `{"face":{"x",
-  "y","size","turned"}}`, its box's middle from the picture's middle (-1 left
-  or top, 1 right or bottom), its height as a share of the picture's, and
-  `turned` 0 (the faces don't carry where the nose is, and the body doesn't
+- **The focused face, when that look has it and it is near, or called the lamp
+  from wherever they are:** `{"face":{"x",
+  "y","size","turned"}}`, its middle from the picture's middle (-1 left
+  or top, 1 right or bottom). Where the picture's side cuts a near face, that is
+  the whole face's middle, told by its height (`Face::middle_across`, contract
+  0.260), and `x` goes past 1 when more than half of it is outside. `size` is
+  its height as a share of the picture's, and `turned` 0 (the faces don't carry where the nose is, and the body doesn't
   read it).
 - **A person whose face isn't in the picture, when that look has no face at
   all:** where their head must be, from the eyes' body points
@@ -156,7 +159,8 @@ aim was:
   The body still stays up for them, answers their call and turns to them for
   a look.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room
-  (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
+  that didn't call it (under 0.15 of the picture's height, the line the eyes'
+  own aim drew), or a
   focused face missing from this look. The focus holds such a face for 1 s,
   but no aim is made from where it was: the body holds its aim, and after a
   while lets it go.
