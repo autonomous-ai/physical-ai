@@ -676,28 +676,32 @@ working. Not yet run on a lamp.
   failed a sentence twice (<why>); the lamp's own voice from now on".
 - **A long answer keeps one voice:** a lamp asks each service for two pieces
   at a time, as many as a small plan allows, so an answer's third piece waits.
-  The first piece waits 2 s at most, then the lamp's own voice says it; a
-  later one waits while the pieces before it are on their way or still being
-  heard, till 1.5 s of their audio is left, and only then goes to the lamp's
-  own voice. The wait is no part of the piece's time to its first sound, and
+  The first piece waits 2 s at most, then the lamp's own voice says it. A
+  later one waits till its own turn to be heard has come and the audio before
+  it has run out, and only then goes to the lamp's own voice. The wait is no part of the piece's time to its first sound, and
   never a failure that gives way.
 - **Every other line the lamp says:** the say service's lines and the
   cached fixed lines are rendered by the speech cache, which reads the same
   key and ID (`with_own_keys`). **Gradium's** are said in its voice as
   Gemini's are, the fixed lines kept under `own-gradium:<voice>@<address>`,
   never the lamp's or another voice's, with the same refusal and two-in-a-row
-  give-way rules. **HeyGen's fixed lines stay the lamp's own voice**, kept
-  under the lamp's key: its limit is 30 speech requests a minute, and the
-  warming would otherwise ask for two dozen of them at once at every start.
-  The clips the route renders ahead for itself (the wait's sounds, its fixed
-  answers, the care line) are the lamp's own voice for the same reason, so an
-  answer's sentences have the whole limit. Only a line asked to say (a Store
+  give-way rules. **HeyGen's fixed lines are the lamp's own
+  voice till theirs are made**: its limit is 30 speech requests a minute, and
+  asking for two dozen of them at once at a start would take the minute an
+  answer needs. Each is rendered in the lamp's voice first, kept under its
+  key, so it is there at once; then in the person's, one line at a time, kept
+  under `own-heygen:<voice>@<address>` and played from then on. The clips the
+  route renders ahead for itself (the wait's sounds, its fixed answers, the
+  care line) do the same, theirs kept in the cache's `route` folder, so each
+  is made once and a lamp that starts again has them at once.
+  **Answers take HeyGen's minute first:** a line is made ahead only while no
+  piece of an answer is asking or waiting to, and while the minute holds fewer
+  than 15 requests of any kind, so the next answer finds the rest free. One
+  that fails ends the pass, which goes on later. A line asked to say (a Store
   app's or a paired computer's exact words) is rendered in the person's
-  HeyGen voice, each when asked and never kept, under
-  `own-heygen:<voice>@<address>` for the identity of the cache; a line it
-  fails, a 429 included, is said in the lamp's own, and two lines in a row
-  give way to the lamp's own for 10 minutes. The app's voice preview always
-  uses the lamp's own key.
+  HeyGen voice when asked and never kept; a line it fails, a 429 included, is
+  said in the lamp's own, and two lines in a row give way to the lamp's own
+  for 10 minutes. The app's voice preview always uses the lamp's own key.
 - **Off:** the kinds are "not on this lamp", the helper refuses, and the
   voice reads none of the files, so the route is as it was.
 
@@ -725,16 +729,19 @@ working. Not yet run on a lamp.
 `with_more_own_voices_there_one_speaks_in_a_fixed_order`),
 `crates/voice/src/second_provider/net/pcm_tts.rs` (the request shape of each
 service against a local server, the packets, the rate and format guard, a
-refusal and a limit as plain statuses, a later piece's longer wait),
+refusal and a limit as plain statuses, a later piece's longer
+wait, a line made ahead going after answers),
 `crates/voice/src/second_provider/tests.rs`
-(`the_voice_is_told_the_later_pieces_and_when_the_audio_ends`),
+(`the_voice_is_told_each_piece_and_when_its_turn_to_be_heard_comes`,
+`the_lines_said_ahead_become_the_answers_voice_once_made`),
 `crates/voice/src/second_provider/services.rs`
 (`the_persons_gradium_or_heygen_voice_failing_twice_or_refused_gives_way_to_the_lamps_own`,
 `the_persons_pcm_voice_is_never_near_and_keeps_the_lamps_voice_behind_it`,
-`a_line_ahead_leaves_the_persons_heygen_requests_to_its_answers`),
+`a_line_ahead_leaves_the_persons_heygen_requests_to_its_answers`,
+`a_line_ahead_is_the_persons_heygen_voice_once_made_and_is_made_once`),
 `crates/voice/src/say/tts_cache.rs`
 (`a_say_line_and_a_fixed_line_are_said_in_the_persons_gradium_voice_until_it_is_refused`,
-`heygen_says_the_say_lines_and_leaves_the_fixed_lines_to_the_lamps_own_voice`,
+`heygen_says_the_say_lines_at_once_and_the_fixed_lines_once_made_ahead`,
 `the_persons_pcm_render_asks_the_service_with_their_key_and_voice_and_reads_a_refusal`),
 `crates/voice/src/second_provider/probe.rs`
 (`an_own_gradium_or_heygen_voice_key_is_never_sent_to_the_relay`) and
