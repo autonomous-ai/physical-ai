@@ -428,12 +428,89 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# One case per recording, including both runs of a pair. Pairs overlap on separate
+# spoken lines. The two scripted workers take the same time, so finish in ask order.
+JOB_KINDS = ("look into something", "write something", "plan something", "play a scene",
+             "two jobs at once", "it goes wrong")
+SUBJECTS = (
+    ("ferries", "orchids", "batteries", "lighthouses", "windmills", "tides", "whales", "glaciers", "volcanoes", "satellites"),
+    ("invitation", "toast", "speech", "letter", "poem", "story", "proposal", "review", "announcement", "postcard"),
+    ("picnic", "reunion", "workshop", "hike", "fundraiser", "exhibition", "concert", "treasure hunt", "road trip", "celebration"),
+)
+SCENE_PARTS = (
+    ("a puppy hearing a whistle", "tilt", "bob"), ("a dancer taking a bow", "music_groove", "nod"),
+    ("a bird looking for crumbs", "tilt", "nod"), ("a sleepy cat waking up", "nod", "tilt"),
+    ("a seal balancing a ball", "bob", "tilt"), ("a robot noticing a friend", "tilt", "bob"),
+    ("a penguin at a party", "bob", "music_groove"), ("a drummer finding the beat", "nod", "bob"),
+    ("a parrot saying yes", "tilt", "nod"), ("a bear dancing for honey", "music_groove", "bob"),
+)
+
+
+def jobs(draw, seed, folder):
+    kind, sample = (seed - 1) % 6, (seed - 1) // 6 % 10
+    start = draw.choice((12, 13, 14))
+    lasts = draw.choice((17, 18, 19))
+    events = [(4, "arrive"), (7, "sit")]
+    fault = ("no computer" if sample < 5 else "no worker") if kind == 5 else ""
+    moves, orders, turns = [], [], []
+    if kind == 3:
+        part, *moves = SCENE_PARTS[sample]
+        orders.append(("scene", "act out " + part, "Here goes the scene."))
+    else:
+        kinds = draw.sample(range(3), 2) if kind == 4 else [kind if kind < 3 else sample % 3]
+        for i in kinds:
+            name = SUBJECTS[i][sample]
+            phrase = ("look into the history of " + name, "write a first draft of my " + name,
+                      "plan the details of my " + name)[i]
+            words = ("I'm researching " + name, "I'm writing the " + name, "I'm planning the " + name)[i]
+            orders.append((name, phrase, words + "."))
+    jobs = []
+    for index, (name, phrase, ack) in enumerate(orders):
+        at_s = start + index * draw.choice((9, 10, 11))
+        args = {"task": phrase}
+        if moves:
+            args["skill"] = "act-it-out"
+        if fault == "no computer":
+            args["on"] = "computer 2"
+        where = " on computer two" if "on" in args else ""
+        events.append((at_s, f"say Hey Lamp, please {phrase}{where}."))
+        turns.append({"when": phrase, "first_ms": draw.choice((300, 400, 550)),
+                      "calls": [{"name": "start_skill" if moves else "start_agent_task", "arguments": args}]})
+        jobs.append({"name": name, "goal": phrase, "at": at_s, "ack": ack, "end": f"The {name} job is done."})
+    # Only acknowledge a start if the tool reported one. Leave a negative answer
+    # available in every case, and never schedule a completion from the clock.
+    for job in jobs:
+        turns.append({"role": "tool", "when": '"started"', "say": job["ack"]})
+    turns.append({"role": "tool", "when": '"why"', "again": True, "say": "I couldn't start that job."})
+    for job in jobs:
+        turns.append({"when": "report the finished job", "say": job["end"]})
+    turns.append({"when": "report the finished job", "again": True, "say": "The job is done."})
+    turns.append({"again": True, "say": "Okay."})
+    # The thought model gets the run's real outcome in its next moment. Keep
+    # this turn repeatable so a second telling is visible, even for a single job.
+    observation = ("seeing: a desk\nlistening: nothing\nthe people: one person\nthe mood: calm\n"
+                   "awareness: at the desk\nthought: attentive\nhabits: nothing\naction selection: ")
+    thought = [{"when": "your act: run (did", "again": True, "first_ms": 300, "every_ms": 10,
+                "say": observation + "tell them\nlearning: nothing\nactions:\n- talk: report the finished job"},
+               {"again": True, "first_ms": 300, "every_ms": 10,
+                "say": observation + "nothing\nlearning: nothing\nactions: nothing"}]
+    with open(os.path.join(folder, "made.thought.json"), "w") as out:
+        json.dump({"model": "lamp-stream", "turns": thought}, out, indent=1)
+    if not fault and sample % 2:
+        due = start + lasts
+        events.append((due - 2, f"talk {at(due + 6)}"))
+    events.append((jobs[-1]["at"] + (25 if fault else lasts + 27), "end"))
+    return events, turns, [{"kind": JOB_KINDS[kind], "number": seed, "orders": jobs,
+                            "fault": fault, "moves": moves, "lasts": lasts}]
+
+
+KINDS = {"jobs": jobs, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    extra = (int(seed), folder) if kind == "jobs" else ()
+    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"), *extra)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

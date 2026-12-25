@@ -1,1 +1,9 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 51836783825,
+  "build": "c7d7b0bfb4c2b80f1438bd1632dbd0f503c18e3f",
+  "row": "You give it a longer job",
+  "scene": "made-jobs",
+  "machines": 6,
+  "plays_each": 10,
+  "first_seed": 1
+}

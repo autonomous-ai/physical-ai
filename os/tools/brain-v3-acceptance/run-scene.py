@@ -266,6 +266,7 @@ SCENES = {
     "made-gate": dict(made="gate", at="10:00", speed=1, run=LOOP),
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
+    "made-jobs": dict(made="jobs", at="10:00", speed=1, run=LOOP),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -596,6 +597,15 @@ def run(arguments):
             raise Failed("the scene was not made: " + made.stderr.strip())
         scene_file = os.path.join(folder, "made.scene")
         script = ["--mind-script", os.path.join(folder, "made.model.json")]
+        if scene == "made-jobs":
+            with open(os.path.join(folder, "cases.json")) as questions:
+                case = json.load(questions)["cases"][0]
+            script += ["--thought-script", os.path.join(folder, "made.thought.json")]
+            # An unavailable worker leaves the external service unconnected.
+            script += (["--tasks-outside"] if case["fault"] == "no worker"
+                       else ["--tasks", "--tasks-for", str(case["lasts"])])
+            if case["moves"]:
+                spec = dict(spec, beside=("skill-moves.py", *case["moves"]))
         say(f"{scene}: number {arguments.seed}")
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
@@ -699,7 +709,7 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
         command += ["--record", os.path.join(folder, "memory", "Record")]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
-    if SCENES[scene].get("beside"):
+    if SCENES[scene].get("beside") or os.path.isfile(os.path.join(folder, "beside.log")):
         report = "".join(f"INFO beside: {line}\n" for line in read(folder, "beside.log").splitlines()) + report
     with open(os.path.join(folder, "check.log"), "w") as out:
         out.write(report)
