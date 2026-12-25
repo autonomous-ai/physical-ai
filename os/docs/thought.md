@@ -387,7 +387,9 @@ the step says that line was for the lamp, or `pai-mind` called it, they are left
 talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
-(core-loop-m2, 24 Dec). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
+(core-loop-m2, 24 Dec). The next step alone is told of a talk left out so, and why: `0 s ago, your talk: tell him the
+time (not said, your voice is answering them now)`. With nothing said of it, it wished it again in 22 of 24 steps,
+and told why in 5 (core-loop-m2, #12831 c8066931281). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:

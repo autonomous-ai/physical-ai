@@ -1423,6 +1423,31 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// What was left to the talker is told to the next step, once, with why: its record comes back
+/// without it, and with nothing said of it the model wishes it again.
+#[tokio::test]
+async fn what_was_left_to_the_talker_is_told_once_with_why() {
+    let turns = [
+        "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
+        RECORD,
+        RECORD,
+    ];
+    let model = Scripted::new(turns.map(|said| Turn::says(&[said])).to_vec());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard("what time is it?"));
+    for at in 2..=3 {
+        until_said(&mut stream, at * 1_000_000, &awake()).await;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    let why =
+        "  - 0 s ago, your talk: tell him the time (not said, your voice is answering them now)\n";
+    assert!(asked[1].words.contains(why), "{}", asked[1].words);
+    // The moment after says nothing of it, nor does the history.
+    let after = json!(asked[2].messages[1..]).to_string();
+    assert!(!after.contains("tell him the time"), "{after}");
+}
+
 /// The stream's history shows none of what was left to the talker: the model writes again what it
 /// sees it wrote (core-loop-m2's count on #12831, 24 Dec).
 #[tokio::test]
@@ -1438,8 +1463,10 @@ async fn what_was_left_to_the_talker_is_not_in_the_streams_history() {
     until_said(&mut stream, 2, &awake()).await;
     stream.poll(10_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 10_000_001, &awake()).await;
-    // All but the opening, whose examples have a talk.
-    let told = json!(model.asked()[1].messages[1..]).to_string();
+    // All but the opening, whose examples have a talk, and the moment itself, which says why.
+    let asked = model.asked();
+    let (_moment, history) = asked[1].messages[1..].split_last().unwrap();
+    let told = json!(history).to_string();
     assert!(told.contains("- body: nod"), "{told}");
     assert!(!told.contains("tell him the time"), "{told}");
 }
