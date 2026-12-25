@@ -487,3 +487,15 @@ fn no_frame_of_a_whole_arm_look_meets_the_lamp_or_the_desk() {
         }
     }
 }
+
+/// Where the camera is told to point is where each look by name goes; straight down it is to neither
+/// side.
+#[test]
+fn the_camera_is_told_to_point_where_each_look_goes() {
+    for (name, look) in MOVES {
+        let counts = aim(look).counts;
+        let (left, up) = points(counts.map(|count| (f64::from(count) - MIDDLE) * TAU / 4096.0));
+        assert!((up - look.up_deg).abs() < 6.0, "{name}: {up}");
+        assert!((left - look.across_deg).abs() < 6.0, "{name}: {left}");
+    }
+}

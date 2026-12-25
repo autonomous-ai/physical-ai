@@ -835,10 +835,11 @@ impl Turns {
             if !instead && (!goes_before(request, turn, device) || self.answered_by(request, turn))
             {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
-                // waits it out, where it was lost. One only, as a second would land on other words.
+                // waits it out, where it was lost, and a second look too: a call asks for two. One marked move
+                // only, as a second would land on other words.
                 if request.phrase().is_some()
                     && turn.rank == rank(ActFrom::Attention)
-                    && self.following.is_empty()
+                    && (self.following.iter()).all(|waits| waits.phrase().is_none())
                 {
                     self.following.push_back(request.clone());
                     return Taken::Follows;
@@ -4297,6 +4298,30 @@ mod tests {
             turns
         };
         let laughs = |ask: &Ask| matches!(ask, Ask::Move { name, .. } if name == "laugh");
+        // A call asks for two looks, as it is heard and as it is called: the move waits out both.
+        let mut turns = Turns::new();
+        for (id, why) in [("t1-0", "heard"), ("t2-0", "called")] {
+            let look = ActRequest {
+                cause: Some("l-7".into()),
+                ..turn_to(id, Some(why))
+            };
+            let taken = turns.request(&look, &open(), no, 0);
+            assert_eq!(matches!(taken, Taken::Follows), id == "t2-0", "{taken:?}");
+        }
+        let nod = marked("m1", "nod");
+        assert_eq!(turns.request(&nod, &open(), no, 10), Taken::Follows);
+        let second = marked("m2", "nod");
+        assert_eq!(
+            turns.request(&second, &open(), no, 20),
+            Taken::Passed("busy")
+        );
+        let look = turns.outcome("t1-0", &Went::Did, &open(), 700_000);
+        assert!(look.is_some_and(|look| look.id() == "t2-0"));
+        let next = turns.outcome("t2-0", &Went::Did, &open(), 730_000);
+        assert!(
+            matches!(&next, Some(Ask::Move { name, .. }) if name == "nod"),
+            "{next:?}"
+        );
         // The turn is done.
         let mut turns = turned();
         let second = marked("m2", "nod");
