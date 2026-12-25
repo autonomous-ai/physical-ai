@@ -1,6 +1,9 @@
-//! On the ReSpeaker Lite, a line begun with the lamp quiet is admitted
-//! only once speech to text hears a word in it (#12837,
-//! `docs/duplex-listening.md`, "On the ReSpeaker Lite").
+//! A sound that begins while an answer is awaited, none of it heard yet, is
+//! a line only once a word is heard in it: a person's words take the turn,
+//! and the room's sounds leave the answer to be said
+//! (`docs/duplex-listening.md`, "A sound while an answer is awaited"). On
+//! the ReSpeaker Lite it is so for every line begun with the lamp quiet
+//! (#12837, "On the ReSpeaker Lite").
 //!
 //! The Lite's chip lifts an empty room to about -30 dBFS, and the detector
 //! opens lines on it that hear no words. Admitted at once, as everywhere
@@ -22,10 +25,16 @@
 //!   while this one waited: admitted then, as today.
 //!
 //! Nothing waits on a clock of its own: a result, the line's end, the
-//! stream's own end and the next line's beginning are the only triggers. A
-//! line begun over the lamp's voice (cut-ins, stops) is never held. Off the
-//! Lite, or without the second voice's speech to text, there is no veto and
-//! nothing here runs.
+//! stream's own end, the lamp's name and the next line's beginning are the
+//! only triggers. A line begun over the lamp's voice (cut-ins, stops) is
+//! never held. Without the second voice's speech to text there is no veto,
+//! and nothing here runs.
+//!
+//! Off the Lite, the lamp's own voice reaches the microphone, so its words
+//! are never taken for a person's: as the awaited answer begins to sound,
+//! what was heard before it decides ([`LiteVeto::voice_begins`]). With no
+//! word in it the sound ends there, and from then on the lamp is cut in on
+//! as over any answer.
 use crate::activity::ObservedAudio;
 use crate::admission::{Accepted, InputAdmission, Step};
 use crate::stop_words::{Answer, Ears};
@@ -49,42 +58,106 @@ struct Line {
     accepted: Accepted,
     end: Option<ObservedAudio>,
     opened_us: u64,
+    /// The lamp's voice began while it was held: nothing after that is
+    /// listened to for its words.
+    closed: bool,
 }
 
-/// The veto, on the Lite with the second voice's speech to text only.
+/// The veto, with the second voice's speech to text only.
 pub(super) struct LiteVeto {
     ears: Box<dyn Ears>,
     held: Option<Line>,
+    /// On the ReSpeaker Lite: every line begun with the lamp quiet is held.
+    lite: bool,
+    /// Someone's answer is awaited, none of it heard ([`Self::awaits`]).
+    awaited: bool,
 }
 
 impl LiteVeto {
+    /// On the Lite.
     pub(super) fn new(mut ears: Box<dyn Ears>) -> Self {
         ears.ready();
-        Self { ears, held: None }
+        Self {
+            ears,
+            held: None,
+            lite: true,
+            awaited: false,
+        }
     }
 
-    /// The veto for this lamp: only with the ReSpeaker Lite on its USB and
-    /// the second voice's speech to text configured, as the stop words'
-    /// stream is. Decided once, at the coordinator's first start.
+    /// Off the Lite: only a line begun while an answer is awaited is held.
+    pub(super) fn while_awaited(ears: Box<dyn Ears>) -> Self {
+        Self {
+            ears,
+            held: None,
+            lite: false,
+            awaited: false,
+        }
+    }
+
+    /// Whether an answer is awaited now, none of it heard. Off the Lite its
+    /// stream is open only then, or while a line is held.
+    pub(super) fn awaits(&mut self, awaited: bool) {
+        if self.lite || awaited == self.awaited || self.holding() {
+            return;
+        }
+        self.awaited = awaited;
+        if awaited {
+            self.ears.ready();
+        } else {
+            self.ears.rest();
+        }
+    }
+
+    /// Whether a line begun now, the lamp's voice not heard, is held.
+    /// `goes_on` when it goes on from a line that ended before a name, or
+    /// follows the lamp's name said alone: that is a person's, and its
+    /// answer waits for it.
+    pub(super) fn holds(&self, goes_on: bool) -> bool {
+        self.lite || (self.awaited && !goes_on)
+    }
+
+    /// The lamp's voice begins: off the Lite the microphone hears it, so the
+    /// line held is judged on what came before.
+    pub(super) fn voice_begins(&mut self) {
+        if !self.lite
+            && let Some(held) = self.held.as_mut().filter(|held| !held.closed)
+        {
+            held.closed = true;
+            if held.end.is_none() && !held.accepted.ended {
+                self.ears.finalize();
+            }
+        }
+    }
+
+    /// The veto for this lamp: only with the second voice's speech to text
+    /// configured, as the stop words' stream is. Decided once, at the
+    /// coordinator's first start.
     pub(super) fn for_this_lamp() -> Option<Self> {
         #[cfg(test)]
         if let Some(veto) = TEST_VETO.with(|veto| veto.borrow_mut().take()) {
             return Some(veto);
         }
-        if !crate::slide_wiring::respeaker_lite_here() {
-            return None;
-        }
+        // A loop test's lamp has the ears it is given, or none.
+        #[cfg(test)]
+        return None;
+        #[cfg(not(test))]
+        Self::of_the_relay(crate::slide_wiring::respeaker_lite_here())
+    }
+
+    #[cfg(not(test))]
+    fn of_the_relay(lite: bool) -> Option<Self> {
         let config = match crate::language::hearing_config_from_env() {
             Ok(Some(config)) => config,
             Ok(None) => {
                 eprintln!(
-                    "pai-voice: the ReSpeaker Lite is present, but there is no speech to text without the second voice's configuration: every line is admitted as before (#12837)"
+                    "pai-voice: no speech to text without the second voice's configuration: a sound is a line before a word is heard in it (#12837)"
                 );
                 return None;
             }
             Err(error) => {
                 eprintln!(
-                    "pai-voice: the ReSpeaker Lite is present, but its speech to text cannot be configured ({error}): every line is admitted as before (#12837)"
+                    "pai-voice: speech to text cannot be configured ({error}): a sound is a line before a word is heard in it (#12837)"
                 );
                 return None;
             }
@@ -96,13 +169,22 @@ impl LiteVeto {
         match crate::stop_words::RelayEars::for_lite_lines(config) {
             Ok(ears) => {
                 eprintln!(
-                    "pai-voice: the ReSpeaker Lite is present: a line begun with the lamp quiet is admitted once speech to text hears a word in it (#12837)"
+                    "pai-voice: a sound begun {} is a line once speech to text hears a word in it (#12837)",
+                    if lite {
+                        "with the lamp quiet (ReSpeaker Lite)"
+                    } else {
+                        "while an answer is awaited"
+                    }
                 );
-                Some(Self::new(Box::new(ears)))
+                Some(if lite {
+                    Self::new(Box::new(ears))
+                } else {
+                    Self::while_awaited(Box::new(ears))
+                })
             }
             Err(error) => {
                 eprintln!(
-                    "pai-voice: the ReSpeaker Lite is present, but its lines cannot be heard ({error}): every line is admitted as before (#12837)"
+                    "pai-voice: held lines cannot be heard ({error}): a sound is a line before a word is heard in it (#12837)"
                 );
                 None
             }
@@ -132,8 +214,9 @@ impl LiteVeto {
             accepted,
             end: None,
             opened_us,
+            closed: false,
         });
-        match self.decide(false) {
+        match self.decide(false, None) {
             Held::Admit(accepted, _) => Some(accepted),
             // Let go as the room's, it had ended: nothing of it to drain.
             Held::Kept | Held::Dropped { .. } => None,
@@ -147,32 +230,45 @@ impl LiteVeto {
         let Some(held) = self.held.as_mut() else {
             return;
         };
-        self.ears.hear(frame.captured_at_us, &frame.samples);
+        if !held.closed {
+            self.ears.hear(frame.captured_at_us, &frame.samples);
+        }
         if ended {
             held.end = Some(frame);
-            self.ears.finalize();
+            if !held.closed {
+                self.ears.finalize();
+            }
         } else {
             held.accepted.audio.push(frame);
         }
     }
 
     /// What becomes of the line held now; `late` when another line has
-    /// begun while it waits for its words.
-    pub(super) fn decide(&mut self, late: bool) -> Held {
+    /// begun while it waits for its words, and `named` when the lamp's name
+    /// was last heard to begin.
+    pub(super) fn decide(&mut self, late: bool, named: Option<u64>) -> Held {
         let Some(held) = self.held.as_ref() else {
             return Held::Kept;
         };
         let ended = held.accepted.ended || held.end.is_some();
+        let closed = held.closed;
+        let called = named.is_some_and(|began| began >= held.opened_us);
         let worded = |words: &str| !words.trim().is_empty();
         let heard = std::iter::from_fn(|| self.ears.result()).any(|said| worded(&said.words));
         let (admit, why) = if heard {
             (true, "a word heard")
+        } else if called {
+            (true, "the lamp's name heard")
         } else {
             match self.ears.answer() {
                 Some(Answer::Words(words)) if worded(&words) => (true, "a word heard"),
                 Some(Answer::Words(_)) if ended => {
                     (false, "no word by its end, and speech to text said none")
                 }
+                Some(Answer::Words(_)) if closed => (
+                    false,
+                    "no word before the lamp's voice began, and speech to text said none",
+                ),
                 Some(Answer::Lost) => (true, "speech to text gave no answer"),
                 _ if late => (true, "another line began before speech to text answered"),
                 _ => return Held::Kept,
@@ -187,14 +283,16 @@ impl LiteVeto {
         } = self.held.take().expect("held");
         // The next line has a fresh stream.
         self.ears.forget();
-        self.ears.ready();
+        if self.lite || self.awaited {
+            self.ears.ready();
+        }
         let verdict = if admit {
             "admitted"
         } else {
             "the room's: not admitted, nothing cancelled"
         };
         eprintln!(
-            "pai-voice: Lite line {number}: {why}, {ms} ms after it opened: {verdict} (#12837)"
+            "pai-voice: held line {number}: {why}, {ms} ms after it opened: {verdict} (#12837)"
         );
         if admit {
             Held::Admit(accepted, end.map(Box::new))
@@ -209,13 +307,18 @@ impl LiteVeto {
 /// released and not yet taken, is a candidate deciding now
 /// (`lite_released`); the room's is drained as an accepted line not sent.
 /// A new line's candidate while one is held lets the held one go to be
-/// admitted. With no line held or released, `step` as it was.
+/// admitted. With no line held or released, `step` as it was. `voice` is
+/// whether the lamp's voice can be heard, `named` when its name was last
+/// heard to begin; a sound let go before its end is ended in the detector,
+/// so that the next one is heard as one of its own.
 pub(super) fn lite_step(
     step: Step,
     veto: Option<&mut LiteVeto>,
     released: &mut Option<Accepted>,
     end: &mut Option<ObservedAudio>,
     admission: &mut InputAdmission,
+    detector: &mut crate::activity::TurnDetector,
+    (voice, named): (bool, Option<u64>),
 ) -> std::io::Result<Step> {
     // Released, it is taken at the candidate's decision; a block before
     // then is its own, and its End waits for it.
@@ -242,7 +345,10 @@ pub(super) fn lite_step(
         Step::End(frame) => veto.heard(frame, true),
         _ => {}
     }
-    Ok(match veto.decide(late) {
+    if voice {
+        veto.voice_begins();
+    }
+    Ok(match veto.decide(late, named) {
         Held::Kept => Step::None,
         Held::Admit(accepted, its_end) => {
             let candidate = accepted.candidate;
@@ -253,6 +359,7 @@ pub(super) fn lite_step(
         Held::Dropped { ended } => {
             if !ended {
                 admission.discard_stream_until_end(super::monotonic_us())?;
+                detector.answer_ready(u64::MAX);
             }
             Step::None
         }
@@ -282,8 +389,11 @@ impl Kept {
             // A line held in a cycle that ended is no line of this one.
             if veto.held.take().is_some() {
                 veto.ears.forget();
-                veto.ears.ready();
+                if veto.lite {
+                    veto.ears.ready();
+                }
             }
+            veto.awaits(false);
             veto
         }))
     }
@@ -464,10 +574,20 @@ mod tests {
     fn told(veto: &mut LiteVeto, steps: impl IntoIterator<Item = Step>) -> Steps {
         let (mut released, mut end) = (None, None);
         let mut admission = InputAdmission::default();
+        let mut detector = crate::activity::TurnDetector::default();
         let steps = steps
             .into_iter()
             .map(|step| {
-                lite_step(step, Some(veto), &mut released, &mut end, &mut admission).unwrap()
+                lite_step(
+                    step,
+                    Some(veto),
+                    &mut released,
+                    &mut end,
+                    &mut admission,
+                    &mut detector,
+                    (false, None),
+                )
+                .unwrap()
             })
             .collect();
         Steps {
@@ -575,6 +695,43 @@ mod tests {
         );
         assert!(!veto.holding());
         assert!(matches!(told.end, Some(frame) if frame.sequence == 60));
+    }
+
+    /// Off the Lite, its words are asked for as the lamp's voice begins, and
+    /// nothing after that is listened to: the microphone hears the lamp.
+    #[test]
+    fn what_was_heard_before_the_lamps_voice_decides() {
+        for (words, admitted) in [("", false), ("and a green one", true)] {
+            let ears = Scripted::hearing([Heard::Said(words)]);
+            let mut veto = LiteVeto::while_awaited(Box::new(ears));
+            assert!(!veto.holds(false));
+            veto.awaits(true);
+            assert!(veto.holds(false) && !veto.holds(true));
+            assert!(veto.hold(30, accepted()).is_none());
+            veto.heard(frame(31), false);
+            assert!(matches!(veto.decide(false, None), Held::Kept));
+            veto.voice_begins();
+            veto.heard(frame(32), false);
+            match veto.decide(false, None) {
+                Held::Admit(line, None) => {
+                    assert!(admitted);
+                    assert_eq!(sequences(&line), (1..=32).collect::<Vec<_>>());
+                }
+                Held::Dropped { ended: false } => assert!(!admitted),
+                _ => panic!("neither"),
+            }
+        }
+    }
+
+    /// The lamp's name heard in it is a word, whatever speech to text has.
+    #[test]
+    fn the_lamps_name_admits_a_held_line() {
+        let mut veto = holding(Heard::Never);
+        assert!(matches!(veto.decide(false, Some(9_999)), Held::Kept));
+        assert!(matches!(
+            veto.decide(false, Some(10_000)),
+            Held::Admit(_, None)
+        ));
     }
 
     #[test]

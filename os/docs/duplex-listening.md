@@ -1368,6 +1368,22 @@ a gap of 250 ms, silence heard).
   "Lamp, stop." and "Stop." five times each, on and off, the yields with
   nobody speaking, and the story by ear.
 
+## A sound while an answer is awaited
+
+On Build B, 25 December from 17:28 to 17:56, 13 of 66 answers were held because a new sound had begun before they were heard. 52 of 182 lines had under 0.3 s of speech in them. Each such sound became a line, took the turn from the question, and the answer was said in its place only once the sound had ended and speech to text had given it no words.
+
+**Now** a sound that begins while someone's answer is awaited, with none of it heard yet, is a line only once a word is heard in it. This is what the ReSpeaker Lite does for every quiet line (below), with the same stream and the same ends:
+- **A word heard,** or the lamp's name: the sound is a line at once, with all that was kept of it, and takes the turn.
+- **No word:** it is never a line. The answer is said when it is ready.
+- **The answer begins to sound first:** what was heard before the lamp's voice decides, as the microphone hears the lamp too. With no word in it, the sound ends there, and the lamp is cut in on as over any answer.
+- **Speech to text gives no answer,** or another sound begins meanwhile: a line, as before.
+
+Two sounds are never held: one that goes on from a line that ended before a name, and one that follows the lamp's name said alone. Nor is one with no answer awaited, off the Lite.
+
+**What it costs.** One more speech-to-text stream, open while an answer is awaited. A person who goes on speaking is heard as a line at their first word, not at once, so an answer that is ready in between can begin and be cut.
+
+The journal says `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict}`, for every lamp.
+
 ## On the ReSpeaker Lite: a line heard as the room is not admitted (#12837)
 
 HAT v2's ReSpeaker Lite cancels the lamp's voice on its own chip and lifts an empty room to about -30 dBFS. The voice's detector opens lines on that floor that hear no words:
@@ -1388,7 +1404,7 @@ Measured from the end of the ask to the first piece of the answer on the speaker
 
 There is no timer, cap or word list here: a result, the line's end, the stream's own end and the next line's beginning are the only triggers. Between lines the stream is let go and a fresh one made ready. A line begun over the lamp's own voice (stops and cut-ins over an answer) is never held.
 
-The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: Lite line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
+The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
 
 **The print judge, tried first.** The first version judged each held line by its voice print, nearer the lines that heard words or the lines that heard none. On Jerry's e2e200 of 24 December, 105 of the 106 asks it judged the room were lost. A speaker print tells who is speaking, not whether anyone is.
 

@@ -145,6 +145,9 @@ struct Script {
     /// holds a line that ends before its name (#2135); the requests after
     /// it are answered as usual.
     second_waits_first: bool,
+    /// The second route's first request is answered this many capture
+    /// frames after its End, as a model that takes its time.
+    second_answers_after: Option<u64>,
     /// The second route says at this capture frame that its first request is
     /// a sound with no words and its answer can be said, and at the second
     /// frame, if any, that it had words after all.
@@ -261,6 +264,7 @@ impl Script {
             second_shape: None,
             expression: false,
             second_holds: false,
+            second_answers_after: None,
             second_waits_first: false,
             answer_ready: None,
             listened_behind: false,
@@ -508,6 +512,8 @@ struct Peers {
     /// A call's words held back until the next line begins
     /// (`Script::heard_as_call_late`).
     call_words_held: Option<(usize, u64)>,
+    /// `second_answers_after`: the frame, and whose answer.
+    answer_due: Option<(u64, usize, u64)>,
 }
 
 impl Peers {
@@ -573,6 +579,10 @@ impl Peers {
         {
             let (_, line) = self.script.say_later.take().unwrap();
             line().read_at(monotonic_us());
+        }
+        if let Some((_, index, request)) = self.answer_due.take_if(|due| self.frames >= due.0) {
+            self.audio(index, request, self.script.second_packets, SECOND);
+            self.finish(index, request);
         }
         if let Some((at, not_ready)) = self.script.answer_ready
             && self.frames >= at
@@ -1028,6 +1038,13 @@ impl Peers {
                             });
                         }
                         queued.push_back(ProviderOutput::StepCallHeard { request });
+                    }
+                    if !live
+                        && self.ended.len() == 1
+                        && let Some(after) = self.script.second_answers_after
+                    {
+                        self.answer_due = Some((self.frames + after, index, request));
+                        continue;
                     }
                     if !live && self.script.second_waits_first && self.ended.len() == 1 {
                         if let Some(text) = self.script.second_hears {
@@ -1561,6 +1578,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         hand,
         near_opens,
         call_words_held: None,
+        answer_due: None,
     };
     let started = crate::scenario_clock::instant();
     let mut reported = false;
@@ -5972,8 +5990,82 @@ fn interrupted_12837(run: &Run) -> bool {
         .any(|event| event.to_string().contains("user_interrupted"))
 }
 
-/// #12837 off the ReSpeaker Lite: the quiet line is admitted at once, as
-/// ever, and cuts the question before it short.
+/// The second route alone, off the Lite: a question whose answer comes
+/// `answers_after` frames after its end, and a sound of `lasts` frames begun as it
+/// is awaited, in which speech to text hears `heard`.
+fn a_sound_while_its_answer_is_awaited(
+    answers_after: u64,
+    lasts: u64,
+    heard: crate::coordinator::lite_veto::Heard,
+) -> (Run, usize) {
+    use crate::coordinator::lite_veto::{LiteVeto, Scripted, TEST_VETO};
+    let ears = Scripted::hearing([heard]);
+    let begun = ears.begun.clone();
+    let veto = LiteVeto::while_awaited(Box::new(ears));
+    TEST_VETO.with(|kept| *kept.borrow_mut() = Some(veto));
+    let run = run(Script {
+        only: true,
+        second_answers_after: Some(answers_after),
+        speak_again: Some(When::Ended(1)),
+        speak_again_bursts: Some((lasts, lasts, lasts)),
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(1_200),
+        ..Script::question(Live::Answer(12))
+    });
+    TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run.assert_clean();
+    (run, begun.load(Ordering::SeqCst))
+}
+
+/// A sound with no word in it, over before the answer is ready: the answer
+/// is said, and nothing was begun or cut for the sound.
+#[test]
+fn a_sound_with_no_word_leaves_the_awaited_answer_to_be_said() {
+    let _one = super::pilot_faults::one_session();
+    let (run, begun) = a_sound_while_its_answer_is_awaited(
+        400,
+        200,
+        crate::coordinator::lite_veto::Heard::Said(""),
+    );
+    // The question itself, begun with no answer awaited, was never held.
+    assert_eq!(begun, 1, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    assert!(!run.events("turn_finished").is_empty(), "{}", run.summary());
+}
+
+/// The answer is ready before the sound is known to be over: it is said
+/// then, whole, and the sound is no line.
+#[test]
+fn a_ready_answer_does_not_wait_for_a_sounds_end() {
+    let _one = super::pilot_faults::one_session();
+    let (run, begun) = a_sound_while_its_answer_is_awaited(
+        100,
+        90,
+        crate::coordinator::lite_veto::Heard::Said(""),
+    );
+    assert_eq!(begun, 1, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    assert_eq!(run.events("turn_finished").len(), 1, "{}", run.summary());
+}
+
+/// A person's words take the turn at their first word, whole.
+#[test]
+fn a_persons_words_while_an_answer_is_awaited_take_the_turn() {
+    let _one = super::pilot_faults::one_session();
+    let (run, _) = a_sound_while_its_answer_is_awaited(
+        400,
+        200,
+        crate::coordinator::lite_veto::Heard::WordAfter(80),
+    );
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert!(whole_line(&run.seen.second, 2) >= 200, "{}", run.summary());
+}
+
+/// #12837 with no speech to text for held lines: the quiet line is admitted
+/// at once, and cuts the question before it short.
 #[test]
 fn off_the_lite_a_quiet_line_is_admitted_as_before_and_cuts_the_question_short() {
     let _one = super::pilot_faults::one_session();
