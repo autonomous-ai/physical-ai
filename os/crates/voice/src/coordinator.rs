@@ -11126,7 +11126,8 @@ fn tell_ring_of_turn(
 }
 
 /// The phase `voice/state` says of the turn that owns the lamp: the room
-/// sees the owned turn, except for the lamp's short unshown sounds and a
+/// sees the owned turn, except for the lamp's short unshown sounds (an exact
+/// line is its words: `speaking` while they sound, and nothing before them) and a
 /// person's line `held` by `PAI_SIMPLE_CALL` until a call
 /// ([`quiet_line::QuietLine::holds`], #8875); a call shown after its turn
 /// passed listening says listening first (`listen_first`, #8875). The talk
@@ -11138,7 +11139,14 @@ fn voice_phase(
     listen_first: bool,
 ) -> Option<crate::ring_wire::RingPhase> {
     crate::ring_wire::RingPhase::from_snapshot(snapshot)
-        .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown))
+        .filter(|phase| {
+            let shown = match origin {
+                Some(SpeechOrigin::ExactLine) => *phase == crate::ring_wire::RingPhase::Speaking,
+                Some(origin) => !origin.unshown(),
+                None => true,
+            };
+            shown && !held
+        })
         .map(|phase| {
             if listen_first {
                 crate::ring_wire::RingPhase::Listening

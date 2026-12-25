@@ -19123,6 +19123,42 @@ fn a_skill_or_idle_gesture_playing_ends_when_a_conversation_begins_and_eases_out
     }
 }
 
+/// The lamp's own remark, said from rest, is no conversation: the move it makes
+/// with its words plays to its end. A person who speaks into that remark begins
+/// one, and the move ends as ever.
+#[test]
+fn a_skill_gesture_plays_on_through_the_lamps_own_line_and_ends_when_someone_speaks_into_it() {
+    let (own, person) = (Duration::from_secs(8), Duration::from_secs(9));
+    let stretch = &crate::clips::STRETCHING;
+    for (arbitration, pause) in [(true, false), (true, true), (false, false), (false, true)] {
+        for by in [Priority::Skill, Priority::Idle] {
+            let line = vec![(own, Mood::Speaking), (person, Mood::Resting)];
+            let (_, fates, seen) = moods_run(arbitration, pause, stretch, by, line);
+            assert_eq!(
+                fates,
+                [("stretching", "taken: it was folded and stood up for it")],
+                "{arbitration} {pause} {by:?}"
+            );
+            assert!(seen.iter().any(|step| step.0 > person && step.1.is_some()));
+            let cut_in = vec![
+                (own, Mood::Speaking),
+                (person, Mood::Listening),
+                (person + Duration::from_millis(500), Mood::Thinking),
+            ];
+            let (_, fates, seen) = moods_run(arbitration, pause, stretch, by, cut_in);
+            assert_eq!(
+                fates.last(),
+                Some(&("stretching", "ended: by conversation")),
+                "{arbitration} {pause} {by:?}"
+            );
+            assert!(
+                seen.iter()
+                    .any(|step| step.0 > own && step.0 < person && step.1.is_some())
+            );
+        }
+    }
+}
+
 /// No wait between the word and the ease: the step that reads `listening`
 /// is the stretch's first eased one, so the lamp stops within a motor step
 /// of the mood (the owner's 300 ms from "Lamp," to the stretch giving way).
@@ -24046,6 +24082,16 @@ fn a_replace_over_the_conversation_or_the_person_is_refused() {
     );
 }
 
+/// A talk's mood at `at`, as the voice says it: it speaks an answer only after it thought of it. From
+/// rest, `speaking` is the lamp's own remark, and that is no talk.
+fn in_a_talk(mood: Mood, at: Duration) -> Mood {
+    if mood == Mood::Speaking && at < Duration::from_secs(1) {
+        Mood::Thinking
+    } else {
+        mood
+    }
+}
+
 /// The person always first (the Reviewer-lead's P2 on #4618): while
 /// someone talks with the lamp, a paired computer's motion is refused with
 /// why "the person is using the lamp", with or without arbitration, even
@@ -24058,7 +24104,7 @@ fn a_replace_while_the_person_talks_with_the_lamp_is_refused() {
             let talk: fn(Duration) -> Mood = match mood {
                 Mood::Listening => |_| Mood::Listening,
                 Mood::Thinking => |_| Mood::Thinking,
-                _ => |_| Mood::Speaking,
+                _ => |at| in_a_talk(Mood::Speaking, at),
             };
             // Over a skill's gesture playing.
             let asks = vec![
@@ -24091,6 +24137,27 @@ fn a_replace_while_the_person_talks_with_the_lamp_is_refused() {
     }
 }
 
+/// The lamp's own remark, or a computer's line, is nobody talking with the lamp: a computer moves it
+/// while it says that, as it could before `voice/state` told of such a line.
+#[test]
+fn a_computers_motion_plays_through_a_line_nobody_asked_for() {
+    let asks = vec![(
+        Duration::from_secs(8),
+        &crate::clips::NOD,
+        Priority::Skill,
+        Some("control:c_1"),
+    )];
+    let own: fn(Duration) -> Mood = |at| {
+        if at < Duration::from_secs(1) {
+            Mood::Resting
+        } else {
+            Mood::Speaking
+        }
+    };
+    let (report, fates, ..) = replace_run_in(true, false, own, asks, 10);
+    assert_eq!(report.gestures, 1, "{fates:?}");
+}
+
 /// Holding the body, a paired computer's own motion (`replace` from
 /// `control:<client>`) plays while someone talks with the lamp: the SDK ranks
 /// above speaking (the PM's 12:04 on #12464). A skill's `replace` is no
@@ -24104,7 +24171,7 @@ fn a_replace_by_the_holder_plays_while_the_person_talks() {
         let (mut lamp, mut clock) = folded(Duration::from_secs(14));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
-        let time = clock.time.clone();
+        let (time, hears) = (clock.time.clone(), clock.time.clone());
         let mut asked = false;
         let mut fates = Vec::new();
         let report = run_told(
@@ -24114,7 +24181,7 @@ fn a_replace_by_the_holder_plays_while_the_person_talks() {
             Some(HOME),
             Some(standing(100, 60)),
             None,
-            move || Some((mood, 60)),
+            move || Some((in_a_talk(mood, hears.get()), 60)),
             move || {
                 let due = !asked && time.get() >= ms(8_000);
                 asked |= due;
@@ -32373,10 +32440,10 @@ fn a_talk_begun_under_a_hold_ends_only_what_talk_ends() {
             Some(standing(100, 60)),
             None,
             move || {
-                let mood = if hears.get() < Duration::from_millis(9_500) {
-                    Mood::Resting
-                } else {
-                    Mood::Speaking
+                let mood = match hears.get().as_millis() {
+                    ..9_500 => Mood::Resting,
+                    9_500..10_000 => Mood::Thinking,
+                    _ => Mood::Speaking,
                 };
                 Some((mood, 60))
             },

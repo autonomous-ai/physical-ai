@@ -1662,7 +1662,9 @@ fn a_skill_sound_leaves_the_ring_in_the_lamps_own_light() {
 }
 
 /// The local leader's lamp-29e7 finding, 4 Nov: a computer's exact line
-/// is shown speaking on the ring. The ring prepares its frames while the line plays,
+/// is shown speaking on the ring, and `voice/state` says `speaking` while it sounds
+/// (#12964: the mind says its own lines so, and the lamp talked while it said
+/// `resting`). The ring prepares its frames while the line plays,
 /// with the line's own level, so the camera's mark is drawn on them and a
 /// computer's camera stream goes on (pai-control ends it when the mark
 /// hasn't been drawn for a second). A skill's chime stays unshown.
@@ -1680,26 +1682,27 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     ));
     let origin = reply.as_ref().unwrap().notice.origin();
     assert_eq!(origin, SpeechOrigin::ExactLine);
-    // Shown on the ring alone: still unshown to the head, the room and the
-    // voice's state, so `voice/state` doesn't say speaking and a computer's
-    // lease isn't suspended by its own say (the local leader's P2).
+    // No turn for the head or the room; the ring and the voice's state show it.
     assert!(origin.unshown() && !origin.ring_unshown());
     assert!(SpeechOrigin::SkillSound.ring_unshown());
-    // The voice's state, which pai-control reads as talking (and suspends
-    // every lease for), the head and the room follow: resting, not speaking.
+    // Speaking only while its words sound: resting before the first of them, and
+    // through a skill's chime. No computer loses its lease by it (pai-control's
+    // `talking_touches_no_lease_and_the_lamps_own_flags_lose_them`).
     let folder =
         std::env::temp_dir().join(format!("lamp-voice-exact-state-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
-    let phase = voice_phase(owner.snapshot(now()).unwrap(), Some(origin), false, false);
-    out.state(phase, monotonic_us());
-    let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
-    assert_eq!(
-        message.parse::<pai_msgs::VoiceState>().unwrap().state,
-        pai_msgs::Voice::Resting
-    );
-    let _ = std::fs::remove_dir_all(&folder);
+    let mut said = |snapshot, origin| {
+        out.state(
+            voice_phase(snapshot, Some(origin), false, false),
+            monotonic_us(),
+        );
+        let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
+        message.parse::<pai_msgs::VoiceState>().unwrap().state
+    };
+    let before = owner.snapshot(now()).unwrap();
+    assert_eq!(said(before, origin), pai_msgs::Voice::Resting);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
     tell_ring_of_turn(&mut ring, Some(origin), false);
@@ -1707,6 +1710,13 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
     assert!(reply.as_ref().unwrap().voice_level > 0);
+    let sounding = owner.snapshot(now()).unwrap();
+    assert_eq!(said(sounding, origin), pai_msgs::Voice::Speaking);
+    assert_eq!(
+        said(sounding, SpeechOrigin::SkillSound),
+        pai_msgs::Voice::Resting
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// #8875: a line the detector opened, as the loop tells `voice/state` of

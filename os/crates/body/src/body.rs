@@ -9080,7 +9080,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // or a hand comes on the lamp, and eases out as one ended for a
         // higher ask does. One of the conversation's, a person's or
         // safety's plays on; one such waiting to begin is dropped.
-        let talking = matches!(mood, Mood::Listening | Mood::Thinking | Mood::Speaking);
+        // The lamp's own line, begun from rest, is no conversation: nobody spoke
+        // to it, and the move it makes with its words goes on.
+        let talking =
+            matches!(mood, Mood::Listening | Mood::Thinking) || talked && mood == Mood::Speaking;
         let spoken_to = talking && !talked;
         talked = talking;
         let unprompted = |clip: &Clip, by: Priority| from_outside(clip) && by <= Priority::Skill;

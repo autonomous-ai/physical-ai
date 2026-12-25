@@ -553,6 +553,9 @@ lamp's own motor, heard as a voice, ends nothing the body plays. Until 26 Dec th
 body, a datagram every 40 ms that said `listening` for every sound taken for a line: on lamp-dbda, with nobody near, 15
 of 48 of its moves were cut off by that (#12964).
 
+A line of the lamp's own, begun from rest, is no conversation: the move it makes with its words goes on. When
+somebody speaks into that line, a talk begins, and an unprompted move ends as it does at any other.
+
 Taken from `pai-voice.service` as `root` alone. Three seconds without a word are a voice gone, and rest. How loud it
 speaks moves the head through Expression, which reads `voice/playout`. The datagram had three more things, and they
 went with it: the head came back to the person as the answer's first sound arrived, a few hundred milliseconds before
