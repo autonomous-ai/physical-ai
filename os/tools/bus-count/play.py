@@ -65,28 +65,34 @@ def situation(events, script, draw, words, begin, name):
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
+
+    def again(at):
+        """The act that this situation is, asked for once more: what is asked after it ends it."""
+        if name != "dance":
+            return at
+        events.append((at, call("do the 529 dance", "[dance_529] Here I go.")))
+        return at + 4.5
+
     for turn in range(4):
         if name == "talk":
             events.append((now, call("tell me about the sea", long)))
             now += 3.0
-        elif name == "dance":
-            events.append((now, call("do the 529 dance", "[dance_529] Here I go.")))
-            now += 4.0
+        now = again(now)
         # Heard, and not for the lamp; asked; a timer; a look-up; something forgotten; a skill.
         events.append((now, script.line("I think it rains later,")))
         now += 3.0
         text = draw.choice(("eggs", "tea", "bread", "soup", "rice"))
         events.append((now, call(f"a timer for the {text}", "Okay.", [{"name": "set_timer", "arguments": {"text": f"{text} {script.number}",
                                                                                                               "seconds": 15}}])))
-        now += 3.5
+        now = again(now + 3.5)
         events.append((now, call("look up the tide", "", [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
-        now += 3.5
+        now = again(now + 3.5)
         gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
         if gone:
             events.append((now, call("forget these", "", [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
             now += 3.5
         events.append((now, call("be a cat waking up", "", [{"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}}])))
-        now += 3.5
+        now = again(now + 3.5)
         events.append((now, f"laugh {clock(now + 1.2)}"))
         now += 1.6
         events.append((now, "knock"))
@@ -359,13 +365,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("bin")
     parser.add_argument("folder")
+    parser.add_argument("--trace", help="where strace writes, a new folder: on the disk when FOLDER is in memory, as a lamp's bus is")
     parser.add_argument("--play", default="1", help="which one: another number, other words and another order")
     arguments = parser.parse_args()
     if os.environ.get("BUS_COUNT_TRACED") != "1":
-        os.makedirs(os.path.join(arguments.folder, "trace"), mode=0o700)
+        trace = arguments.trace or os.path.join(arguments.folder, "trace")
+        os.makedirs(trace, mode=0o700)
         os.environ["BUS_COUNT_TRACED"] = "1"
         os.execvp("strace", ["strace", "-ff", "--seccomp-bpf", "-ttt", "-T", "-s", "480", "-e", CALLS, "-e", "signal=none", "-o",
-                             os.path.join(arguments.folder, "trace", "t"), sys.executable, "-B", os.path.abspath(__file__), *sys.argv[1:]])
+                             os.path.join(trace, "t"), sys.executable, "-B", os.path.abspath(__file__), *sys.argv[1:]])
     run(arguments)
 
 
