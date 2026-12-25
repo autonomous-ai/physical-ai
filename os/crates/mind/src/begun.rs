@@ -141,7 +141,13 @@ impl Mind {
         let task = runtime.spawn(async move { mind.begun(line).await });
         if let Ok(mut begun) = self.begun.lock() {
             // More was said since it was begun at a pause: that one answers half a line.
-            begun.retain(|begun| begun.line != id);
+            begun.retain(|begun| {
+                let other = begun.line != id;
+                if !other {
+                    thrown_away(&id, "said_on");
+                }
+                other
+            });
             begun.push_back(Beginning { line: id, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
