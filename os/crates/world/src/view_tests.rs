@@ -1914,6 +1914,54 @@ fn who_was_only_taken_for_the_other_one_hands_no_number_on_by_a_print() {
     assert_eq!(tracks(&mut run, T0 + 131 * S), ["f2", "f5"]);
 }
 
+/// The other one's number, given by the time alone, is no proof of who a third face is, until the eyes say so.
+#[test]
+fn the_other_ones_number_is_a_guess_until_the_eyes_say_so() {
+    let one = |id: &str| face_json(id, 0.3, true, None);
+    let other = |id: &str| face_json(id, 0.2, true, None);
+    for (says, third) in [
+        (json!({"f3": "f1"}), "f5"),
+        (json!({"f3": "f1", "f4": "f2"}), "f2"),
+    ] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 60, &[]);
+        for s in 1..10 {
+            seen_here(&mut run, T0 + s * S, &[one("f1"), other("f2")]);
+        }
+        for s in 10..15 {
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+        seen_again(
+            &mut run,
+            T0 + 15 * S,
+            &[one("f3"), other("f4")],
+            json!({"f3": "f1"}),
+        );
+        for s in 16..20 {
+            seen_again(
+                &mut run,
+                T0 + s * S,
+                &[one("f3"), other("f4")],
+                says.clone(),
+            );
+        }
+        for s in 20..200 {
+            seen_here(&mut run, T0 + s * S, &[one("f3")]);
+        }
+        for s in 200..204 {
+            seen_again(
+                &mut run,
+                T0 + s * S,
+                &[one("f3"), other("f5")],
+                json!({"f5": "f4"}),
+            );
+        }
+        let people = run.world.view(T0 + 203 * S, false).people;
+        let told: Vec<_> = people.into_iter().map(|person| person.track).collect();
+        assert_eq!(told, ["f1", third]);
+    }
+}
+
 /// The list of ids is full, and a face is taken for who left for one look, until its print says
 /// otherwise. Whoever that number belongs to still has it when they are back.
 #[test]
