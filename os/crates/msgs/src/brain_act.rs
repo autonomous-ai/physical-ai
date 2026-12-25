@@ -243,13 +243,13 @@ pub struct NamedAct {
     /// It has that and asks nothing of the body or the light.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voice_only: bool,
-    /// What the act itself says as it goes (contract 0.244), as its file has it written out: the voice
+    /// What the act itself says as it goes (contract 0.250), as its file has it written out: the voice
     /// makes each ahead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub says: Vec<String>,
 }
 
-/// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.244).
+/// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.250).
 pub const ACT_SOUND_SKILL: &str = "act";
 
 /// Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. Told each

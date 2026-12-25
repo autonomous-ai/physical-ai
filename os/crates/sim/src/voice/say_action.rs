@@ -277,7 +277,7 @@ fn speak(
     }
 }
 
-/// Says an act's own sound (contract 0.244), as the real voice does: now, or not at all
+/// Says an act's own sound (contract 0.250), as the real voice does: now, or not at all
 /// (`may_play_act_sound` in `crates/voice/src/say.rs`). It is told without its tags.
 fn speak_for_an_act(
     body: &Value,

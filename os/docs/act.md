@@ -54,7 +54,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   when the body can't move. `whisper` and `drowsy` have that line alone and wait for nothing (`voice_only`): they take
   no turn, so a move may be marked on the same words, and end `did` by the voice as their phrase begins. Asked for
   with no words, by the function `act`, one is refused as `voice_only`.
-  - **Its own voice** (contract 0.244): `robot.say("[sleepy, soft] Mrrrow?", beside=move)` in an act's file, and the
+  - **Its own voice** (contract 0.250): `robot.say("[sleepy, soft] Mrrrow?", beside=move)` in an act's file, and the
     lamp says it in its own voice as that move begins; without `beside`, now. What stands in `[]` goes to the voice as
     it is, so voice and motion carry one feeling; it is told on `voice/line` without them, as the lamp's own words.
     - **Made ahead.** `says` in the list has the words each file says as a text in the call. `pai-voice` renders each one

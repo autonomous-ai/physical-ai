@@ -3136,7 +3136,7 @@ fn an_act_of_the_library_has_a_digest() {
     for bad in [None, Some(""), Some(" "), Some("a] b"), Some("a\nb")] {
         assert!(voiced(bad).check().is_err(), "{bad:?}");
     }
-    // What it says itself (0.244): plain words with the voice's tags, and a list of before has none.
+    // What it says itself (0.250): plain words with the voice's tags, and a list of before has none.
     let says = |words: &str| pai_msgs::NamedAct {
         says: vec![words.into()],
         ..good.clone()

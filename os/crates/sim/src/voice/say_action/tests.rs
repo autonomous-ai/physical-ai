@@ -603,7 +603,7 @@ fn the_line_answered_is_told_from_its_verdict_to_its_talks_end() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// An act's own sound (contract 0.244) is said now, or not at all: told in its words without the tags, left out
+/// An act's own sound (contract 0.250) is said now, or not at all: told in its words without the tags, left out
 /// while somebody talks, and over the moment it is cancelled.
 #[test]
 fn an_acts_sound_is_said_now_or_not_at_all() {

@@ -799,7 +799,7 @@ pub struct LineMeta {
     /// The heard line it answers (`voice/say`'s `answers_line`, contract
     /// 0.146), on its `voice/line` as `answers`. Boxed, as `app` is.
     pub answers: Option<Box<str>>,
-    /// It is what an act of the library says itself (`act`, contract 0.244).
+    /// It is what an act of the library says itself (`act`, contract 0.250).
     pub act: Option<crate::act_sounds::ActSound>,
     /// Asked at a person's rank (its claim's, contract 0.177): it is what a
     /// person asked for, so a computer's stream that plays ends for it.
@@ -891,7 +891,7 @@ struct Wire {
     /// asks (#6062).
     #[serde(default)]
     made: bool,
-    /// With `exact`: an act's own sound (`pai-act`'s alone, contract 0.244), begun at once or not at
+    /// With `exact`: an act's own sound (`pai-act`'s alone, contract 0.250), begun at once or not at
     /// all; with `made_only`, only if it was rendered ahead ([`crate::act_sounds`]).
     #[serde(default)]
     act: bool,

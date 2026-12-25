@@ -500,7 +500,7 @@ fn each_unit_claims_only_as_the_body_takes_its_claims() {
     );
 }
 
-/// An act's own sound is `pai-act`'s alone to ask (contract 0.244), and one that isn't made is refused as such.
+/// An act's own sound is `pai-act`'s alone to ask (contract 0.250), and one that isn't made is refused as such.
 #[test]
 fn an_acts_sound_is_asked_by_pai_act_alone() {
     let body = |priority| {

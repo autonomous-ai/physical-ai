@@ -1,6 +1,6 @@
 //! The voice's side of a talk said as it is written (contract 0.153): each piece is a `voice/say`
 //! goal of its own, asked in order on one thread, and `pai-voice` ends the first one's as the talk's.
-//! A sound of an act's own (contract 0.244) is one goal, which begins at once or not at all.
+//! A sound of an act's own (contract 0.250) is one goal, which begins at once or not at all.
 use crate::{ACT_WAIT, BUS_NAME, Replied, claim_for, turns};
 use pai_bus::{Bus, action::Client};
 use serde_json::{Value, json};

@@ -217,7 +217,7 @@ pub enum Ask {
         id: String,
         piece: Box<pai_msgs::TalkPiece>,
     },
-    /// What an act of the library says itself (contract 0.244), with the tags its file gives it.
+    /// What an act of the library says itself (contract 0.250), with the tags its file gives it.
     /// `made`: it begins with a move, so it is said only if it is made already.
     Sound {
         id: String,
