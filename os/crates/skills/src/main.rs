@@ -11144,7 +11144,7 @@ mod tests {
         assert_eq!(heard.len(), 1, "{heard:?}");
     }
 
-    /// Task news's run with `voice/mute` saying muted by `muted_by`.
+    /// Task news's run with `gate/muted` saying muted by `muted_by`.
     fn tell_news_muted_by(prefix: &str, muted_by: pai_msgs::MutedBy) -> (String, usize) {
         let dir = tempfile::Builder::new()
             .prefix(prefix)
@@ -11152,9 +11152,9 @@ mod tests {
             .unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         bus.publisher_declared(
-            pai_msgs::VoiceMute::TOPIC,
+            pai_msgs::VoiceMute::GATE_TOPIC,
             &pai_msgs::VoiceMute::declaration(),
-            "voice",
+            "gate",
         )
         .unwrap()
         .publish_json(

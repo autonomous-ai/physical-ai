@@ -407,12 +407,12 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
     up says "I'm listening", which a muted lamp must not seem to do. Such a
     tap neither looks up nor wakes a lamp asleep. A mute that begins while
     it looks up ends the look, eased as usual. Muted means either of these:
-    - **The voice's own mute:** `voice/mute` muted, not `sleep`. The
+    - **A person's mute:** `gate/muted` muted, not `sleep`. The
       voice's sleep is not this: a tap still wakes it.
     - **The privacy switch closed:** `voice/privacy` with `physical_muted`.
       Only the Controls privacy route (`PAI_PRIVACY_CONTROLS=on`, or
       `no-slide`, whose leases say `no_slide` and are never closed) says
-      `voice/privacy`, and `voice/mute` leaves the switch out. So with the
+      `voice/privacy`, and `gate/muted` leaves the switch out. So with the
       route off, on every lamp today, a closed switch still gets a look-up
       (the reviewer on #1282).
     - **Read without subscribing:** the lease is said every 10 ms, so it is
@@ -440,7 +440,7 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
 - Nothing else: a request not enabled, or not from the head, does nothing.
   Asleep, only a tap does anything.
 
-**Where the voice says its mute** (`voice/mute`, said every second and kept
+**Where the gate says the mute** (`gate/muted`, said every second and kept
 three), sleep from the head is the voice's, because it is the voice's
 software mute with the reason `sleep`: microphones off (First, #711).
 - While the voice says it was put to sleep, the lamp sleeps, by day too, and

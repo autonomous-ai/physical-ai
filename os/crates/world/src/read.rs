@@ -300,7 +300,7 @@ impl Input {
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
             Input::Turn => (VoiceTurn::TOPIC, VoiceTurn::TYPE),
-            Input::Mute => (VoiceMute::TOPIC, VoiceMute::TYPE),
+            Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
             Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
@@ -372,8 +372,10 @@ pub fn feed(
     // The body and the air sensor stamp by the time since they started
     // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
     // beside the others' times and `now_us`: theirs are taken as they come.
+    // So is the mute, which the gate says each second by the host's clock, on
+    // a scene's desk too.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Motors | Input::Air => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Air | Input::Mute => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,

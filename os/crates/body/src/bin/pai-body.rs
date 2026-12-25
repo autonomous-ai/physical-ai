@@ -1962,7 +1962,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut stand_asked = pai_bus::Bus::from_environment()
         .ok()
         .map(pai_body::stand_in::StandIn::on);
-    // Put to sleep by a hand on its head (`voice/mute`, #1362): it folds
+    // Put to sleep by a hand on its head (`gate/muted`, #1362): it folds
     // now and takes nothing new until woken. Only with `PAI_HEAD_TOUCH=on`;
     // looked at with the moods.
     let mut sleep = pai_body::sleep_in::enabled_from_environment()
