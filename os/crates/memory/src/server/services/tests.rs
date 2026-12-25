@@ -571,6 +571,95 @@ fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
     worker.join().unwrap();
 }
 
+/// A lamp that comes from an older build has a month of lines that no find by meaning knows. As the
+/// lamp runs it, the tiers beside the store, they are all made findable at the model's own pace,
+/// not some each quiet minute, and nobody has to ask for it. One line the model fails on is left
+/// out, and isn't tried again and again.
+#[test]
+fn an_older_builds_lines_are_all_made_findable_with_nobody_asking() {
+    use crate::{semantic::local, store::Person, tiers};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmo{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(&scratch.0.join("b")).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let dir = scratch.0.join("store");
+    let options = Options {
+        dir: dir.clone(),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut store = Days::open(options, NOW).unwrap();
+    let lines = 3 * local::QUEUE;
+    let known = Person::new(PERSON).unwrap();
+    for n in 0..lines {
+        let whose = if n % 2 == 0 {
+            Person::everyone()
+        } else {
+            known.clone()
+        };
+        let heard = if n == 5 {
+            "it fails"
+        } else {
+            "the dog is well"
+        };
+        store.append(&whose, NOW, heard, "Good.", &[]).unwrap();
+    }
+    let made = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&made);
+    let embed = move |text: &str| {
+        asked.fetch_add(1, Ordering::Relaxed);
+        (text != "it fails")
+            .then(|| vec![1.0])
+            .ok_or("no".to_owned())
+    };
+    let backend = local::Local::new("test", Box::new(embed)).with_exchanges(true);
+    store.enable_semantic(Box::new(backend)).unwrap();
+    let options = tiers::Options::new(dir.clone(), tiers::Mode::Shadow, LocalTime::Offset(0));
+    let mut store = tiers::Tiered::start(store, options);
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        // What the loop's quiet minute does first; from here on the model's own pace drives it.
+        store.idle().unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let db = rusqlite::Connection::open(dir.join(crate::days::DATABASE)).unwrap();
+    let findable = || -> usize {
+        let count = "SELECT count(*) FROM semantic_vectors";
+        db.query_row(count, [], |r| r.get(0)).unwrap()
+    };
+    let until = std::time::Instant::now() + 4 * WAIT;
+    while findable() < lines - 1 {
+        assert!(
+            std::time::Instant::now() < until,
+            "{} of {lines}",
+            findable()
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(made.load(Ordering::Relaxed), lines, "each line once");
+    stop.stop();
+    worker.join().unwrap();
+}
+
 /// Recall ahead of the turn, through the application's own server loop,
 /// Days store, socket and bus: a line the voice places on the one known
 /// person alone in view is recalled at once and said ready on

@@ -91,6 +91,11 @@ pub trait Semantic: Send {
             .map(|scope| self.find(db, scope, query, k, true))
             .collect()
     }
+    /// Ready to read when the backend has made what it was given, so that the
+    /// memory's loop comes to [`Self::idle`] then.
+    fn made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        None
+    }
     /// Nobody asks anything now: what isn't findable yet may be made so.
     fn idle(&mut self, _db: &Connection, _scopes: &[Person]) -> Result<()> {
         Ok(())
@@ -273,6 +278,11 @@ impl Days {
                     .collect()
             },
         )
+    }
+
+    /// Ready to read when [`Self::semantic_idle`] has more to do ([`Semantic::made`]).
+    pub fn semantic_made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        self.semantic.as_ref()?.made()
     }
 
     /// Nobody asks anything now: lines not findable by meaning yet, as those

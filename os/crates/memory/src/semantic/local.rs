@@ -16,6 +16,11 @@ use crate::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
+    io::{Read, Write},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixStream,
+    },
     path::Path,
     sync::{
         Arc, Mutex,
@@ -83,6 +88,14 @@ pub struct Local {
     /// transaction, so a find never commits (each commit is a full sync,
     /// and with exchanges a line is made every turn).
     held: Vec<Made>,
+    /// A byte comes when the embedding thread has nothing left to do
+    /// ([`Semantic::made`]).
+    rested: Option<UnixStream>,
+    /// Some lines had no vector at the last look ([`Semantic::idle`]), or one
+    /// was dropped since.
+    behind: bool,
+    /// Lines the model failed on: a find tries one again, the backlog doesn't.
+    failed: std::collections::HashSet<i64>,
 }
 
 impl Local {
@@ -98,9 +111,19 @@ impl Local {
         let embedder = embed.clone();
         let asking = Arc::new(AtomicBool::new(false));
         let asked = asking.clone();
+        // Neither end waits: a byte that finds no room says nothing new.
+        let (rested, rests) = UnixStream::pair()
+            .and_then(|(read, write)| {
+                read.set_nonblocking(true)?;
+                write.set_nonblocking(true)?;
+                Ok((read, write))
+            })
+            .ok()
+            .unzip();
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
-            for (rid, text) in waiting {
+            let mut next = waiting.recv().ok();
+            while let Some((rid, text)) = next {
                 while asked.load(Ordering::Acquire) {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
@@ -117,6 +140,12 @@ impl Local {
                 if done.send((rid, text, vector)).is_err() {
                     return;
                 }
+                next = waiting.try_recv().ok().or_else(|| {
+                    if let Some(mut rests) = rests.as_ref() {
+                        let _ = rests.write(&[1]);
+                    }
+                    waiting.recv().ok()
+                });
             }
         });
         Self {
@@ -130,6 +159,9 @@ impl Local {
             pending: Default::default(),
             exchanges: false,
             held: Vec::new(),
+            rested,
+            behind: true,
+            failed: Default::default(),
         }
     }
 
@@ -162,8 +194,10 @@ impl Local {
                 self.pending.remove(&rid);
                 // One whose embedding failed is queued again by a later find.
                 let Some(vector) = vector else {
+                    self.failed.insert(rid);
                     continue;
                 };
+                self.failed.remove(&rid);
                 let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
                 db.execute(
                     "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND (text=?4 OR (kind='exchange' AND heard=?4)))",
@@ -187,6 +221,7 @@ impl Local {
                 self.held.push(made);
             } else {
                 self.pending.remove(&made.0);
+                self.failed.insert(made.0);
             }
         }
     }
@@ -266,6 +301,7 @@ impl Local {
             return true;
         }
         self.dropped += 1;
+        self.behind = true;
         if self.dropped.is_power_of_two() {
             eprintln!(
                 "pai-memory: semantic index queue full: {} dropped, queued again by a later find",
@@ -352,15 +388,39 @@ impl Semantic for Local {
             .collect()
     }
 
-    /// What was made is written, and the queue filled again.
+    fn made(&self) -> Option<BorrowedFd<'_>> {
+        self.rested.as_ref().map(AsFd::as_fd)
+    }
+
+    /// While lines are missing, what was made is written and the queue filled
+    /// again. With none missing, the line of a turn stays held, as ever.
     fn idle(&mut self, db: &Connection, scopes: &[Person]) -> Result<()> {
+        if let Some(mut rested) = self.rested.take() {
+            let mut bytes = [0; 64];
+            let read = loop {
+                match rested.read(&mut bytes) {
+                    Ok(read) if read == bytes.len() => {}
+                    read => break read,
+                }
+            };
+            // At its end the embedding thread is gone, and nothing more comes.
+            if !matches!(read, Ok(0)) {
+                self.rested = Some(rested);
+            }
+        }
+        if !self.behind {
+            return Ok(());
+        }
         self.settle(db)?;
+        self.behind = false;
         for scope in scopes {
             let room = QUEUE.saturating_sub(self.pending.len());
             if room == 0 {
+                self.behind = true;
                 break;
             }
-            for (rid, text) in self.missing(db, scope, room)? {
+            for (rid, text) in self.missing(db, scope, room, false)? {
+                self.behind = true;
                 self.enqueue(rid, &text);
             }
         }
@@ -370,8 +430,15 @@ impl Semantic for Local {
 
 impl Local {
     /// `person`'s newest lines without a vector of this model, at most
-    /// `most`, but for those on their way.
-    fn missing(&self, db: &Connection, person: &Person, most: usize) -> Result<Vec<(i64, String)>> {
+    /// `most`, but for those on their way and, unless `failed` too, those the
+    /// model failed on.
+    fn missing(
+        &self,
+        db: &Connection,
+        person: &Person,
+        most: usize,
+        failed: bool,
+    ) -> Result<Vec<(i64, String)>> {
         let mut rows = db.prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2) ORDER BY e.rid DESC")?;
         let mut missing = Vec::new();
         for row in rows.query_map(params![person.as_str(), self.model, self.exchanges], |r| {
@@ -381,7 +448,7 @@ impl Local {
             if missing.len() == most {
                 break;
             }
-            if !self.pending.contains(&row.0) {
+            if !self.pending.contains(&row.0) && (failed || !self.failed.contains(&row.0)) {
                 missing.push(row);
             }
         }
@@ -423,7 +490,7 @@ impl Local {
         // FILL_PER_FIND are queued for the embedding thread, and this find
         // answers from the vectors there are (a backlog of 200 at ~179 ms
         // each on a lamp, 7 Dec, would hold memory half a minute).
-        let missing = self.missing(db, person, FILL_PER_FIND)?;
+        let missing = self.missing(db, person, FILL_PER_FIND, true)?;
         if !missing.is_empty() {
             let queued = (missing.iter())
                 .filter(|(rid, text)| self.enqueue(*rid, text))
