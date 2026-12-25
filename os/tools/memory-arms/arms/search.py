@@ -40,6 +40,15 @@ class Postgres:
             rows.append(row.rstrip("\n"))
         return rows
 
+    def files(self, words):
+        """How many of its files still hold the words, as bytes."""
+        wanted, held = words.lower().encode(), 0
+        for at, _, names in os.walk(self.data) if words else ():
+            for name in names:
+                with open(os.path.join(at, name), "rb") as file:
+                    held += wanted in file.read().lower()
+        return held
+
     def stop(self):
         self.psql.stdin.close()
         self.psql.wait()
@@ -89,7 +98,8 @@ def main(folder):
                 db.ask(f"DELETE FROM line WHERE id IN ({', '.join(map(text, asked['ids'])) or 'NULL'})")
             elif op == "look":
                 places, talks = db.ask(f"SELECT count(*) FILTER (WHERE strpos(lower(text), lower({text(asked['words'])})) > 0), count(DISTINCT talk) FROM line")[0].split("|")
-                answer = {"places": int(places), "talks": int(talks), "empty": 0}
+                db.ask("CHECKPOINT")
+                answer = {"places": int(places), "files": db.files(asked["words"]), "talks": int(talks), "empty": 0}
             elif op == "about":
                 answer = {"name": "search", "version": db.ask("SHOW server_version")[0],
                           "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3}}

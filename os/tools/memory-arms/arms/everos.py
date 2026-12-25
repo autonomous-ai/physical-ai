@@ -97,14 +97,15 @@ class EverOS:
         self.settle()
 
     def look(self, words):
-        """The files of its folder that still hold the words, its log of what came in too; and the talks with no episode."""
+        """`places`: its own memories, the Markdown; `files`: all of its folder, its log of what came in too. And the talks with no episode."""
         kept, wanted = [], words.lower().encode()
         for folder, _, names in os.walk(self.root):
             for name in names:
                 with open(os.path.join(folder, name), "rb") as file:
                     kept.append((name, file.read()))
         episodes = b"".join(body for name, body in kept if name.startswith("episode"))
-        return {"places": sum(wanted in body.lower() for _, body in kept) if words else 0, "talks": len(self.talks),
+        held = [name for name, body in kept if words and wanted in body.lower()]
+        return {"places": sum(name.endswith(".md") for name in held), "files": len(held), "talks": len(self.talks),
                 "empty": sum(name.encode() not in episodes for name, lines in self.talks.items() if lines)}
 
     def stop(self):

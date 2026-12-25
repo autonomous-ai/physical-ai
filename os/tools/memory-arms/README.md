@@ -39,7 +39,7 @@ there or into a database of its own.
 | `{"op":"settle"}` | `{"ok":true}`, once everything it does afterwards (reflecting, folding) is done |
 | `{"op":"ask","text":…,"at_ms":…,"who":…}` | `{"found":"…","ids":[…]}` |
 | `{"op":"forget","ids":[…]}` | `{"ok":true}`, once nothing made from those lines can be found |
-| `{"op":"look","words":…}` | `{"places":…,"talks":…,"empty":…}`: in how many places of its whole store the words still are, how many talks it was given, how many left nothing. Asked after each forget, and at the end with no words |
+| `{"op":"look","words":…}` | `{"places":…,"files":…,"talks":…,"empty":…}`: how many memories of its whole store still hold the words, how many of its files on the disk do (a database keeps what it deleted for a while), how many talks it was given, how many left nothing. Asked after each forget, and at the end with no words |
 | `{"op":"about"}` | `{"name":…,"version":…,"settings":{…}}` |
 
 - `found` is the text handed to the answer model, exactly as the product

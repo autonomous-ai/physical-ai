@@ -75,17 +75,24 @@ class Graph:
                     await self.graph.remove_episode(self.episodes[name], GROUP)
                     await self.keep(name)
         elif op == "look":
-            return {"places": self.places(asked["words"].lower().encode()) if asked["words"] else 0, "talks": len(self.talks), "empty": len(self.empty)}
+            return {**await self.look(asked["words"]), "talks": len(self.talks), "empty": len(self.empty)}
         elif op == "about":
             return {"name": "graphiti", "version": "1.0.1", "settings": {"graph": "relate", "search": "its default", "embedding": os.environ["EMBED_MODEL"], "dim": 1024}}
         elif op != "settle":
             return {"cannot": f"no op {op}"}
         return {"ok": True}
 
-    def places(self, wanted):
-        """The files of its store that still hold the words."""
-        files = [self.store] if os.path.isfile(self.store) else [os.path.join(at, name) for at, _, names in os.walk(self.store) for name in names]
-        return sum(wanted in open(file, "rb").read().lower() for file in files)
+    async def look(self, words):
+        """`places`: facts, things and talks in its graph; `files`: its files on the disk."""
+        if not words:
+            return {"places": 0, "files": 0}
+        from graphiti_core.errors import GraphitiError
+        told = []
+        for kind in (self.graph.edges.entity, self.graph.nodes.entity, self.graph.nodes.episode):
+            with contextlib.suppress(GraphitiError):
+                told += [str(row.model_dump(exclude={"fact_embedding", "name_embedding"})) for row in await kind.get_by_group_ids([GROUP])]
+        files = [os.path.join(at, name) for at, _, names in os.walk(self.store) for name in names]
+        return {"places": sum(words.lower() in row.lower() for row in told), "files": sum(words.lower().encode() in open(file, "rb").read().lower() for file in files)}
 
 
 async def main(folder):

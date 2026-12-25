@@ -98,7 +98,7 @@ def play(arm, lines, questions, forgets, keep):
         if line["id"] in forgets:
             took = do(op="forget", ids=forgets[line["id"]]["ids"])[1]
             looked = do(op="look", words=forgets[line["id"]]["value"])[0]
-            forgot.append({"s": round(took / 1000, 1), "places_left": looked.get("places")})
+            forgot.append({"s": round(took / 1000, 1), "places_left": looked.get("places"), "files_left": looked.get("files")})
         if line["id"] in due:
             loading += do(op="settle")[1] / 1000
             for question in due.pop(line["id"]):

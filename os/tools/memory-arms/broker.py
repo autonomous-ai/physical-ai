@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The one way out to a model for every arm: it holds the key, puts in the one model, and counts calls and tokens.
 
-    broker.py PORT COUNTS            BENCH_RELAY_URL (…/v1), BENCH_MODEL, BENCH_MODEL_KEY_FILE, BENCH_MODEL_WITH (more of the body, as JSON)
+    broker.py PORT COUNTS            BENCH_MODEL; BENCH_MODEL_WITH (more of the body, as JSON); BENCH_RELAY_FILE: the relay's address
+                                     and its key, a line each, in any order, bare or as NAME=value; BENCH_RELAY_ROUTE: the
+                                     path after the relay's host, /v1 without one
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
@@ -11,10 +13,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
-RELAY = os.environ.get("BENCH_RELAY_URL", "").rstrip("/")
-KEY = "" if STAND_IN else open(os.environ["BENCH_MODEL_KEY_FILE"], encoding="utf-8").read().strip()
 WITH = json.loads(os.environ.get("BENCH_MODEL_WITH", "{}"))  # what the one model is asked with every time, the same for every arm
 TRIES, LOCK = 3, threading.Lock()
+
+
+def relay_of(path):
+    """The address and the key. A file of another form is refused, and the refusal never shows what is in it."""
+    told = [line.strip().removeprefix("export ") for line in open(path, encoding="utf-8") if line.strip() and not line.startswith("#")]
+    values = [re.sub(r"^\w+\s*=\s*", "", line).strip("'\"") for line in told]
+    urls, keys = [v for v in values if re.match(r"https?://", v)], [v for v in values if not re.match(r"https?://", v)]
+    if len(urls) != 1 or len(keys) != 1 or not re.fullmatch(r"[!-~]+", keys[0]):
+        sys.exit("broker: the relay's file is not one address and one key")
+    host = re.match(r"https?://[^/]+", urls[0])[0]
+    return host + "/" + os.environ.get("BENCH_RELAY_ROUTE", "v1").strip("/"), keys[0]
+
+
+RELAY, KEY = ("", "") if STAND_IN else relay_of(os.environ["BENCH_RELAY_FILE"])
 
 
 def fill(shape, rules, said):
@@ -45,9 +59,16 @@ def made_up_reply(asked):
     schema = ((asked.get("response_format") or {}).get("json_schema") or {}).get("schema")
     if schema and "facts" not in schema.get("properties", {}):
         return json.dumps(fill(schema, schema.get("$defs", {}), said))
+    if "<observations>" in str(asked["messages"][0]["content"]):
+        said = re.findall(r"^\W*(?:User|Assistant)?\W*(?:\([^)]*\))?\W*([\w-]+: .+)$", words, re.M)
+        return "<observations>\n" + "\n".join(f"* {line}" for line in said or ["nothing said"]) + "\n</observations>"
+    new = re.findall(r"^\s*\[(F\d+)\] (.+?)(?: \(mentioned_at.*)?$", words, re.M)
+    if new:  # Hindsight's folding: each fact is a new one; a fact left out would be asked again and again, alone
+        return json.dumps({"facts": [{"fact_id": name, "about": "", "kind": "lasting", "existing": [], "adds": "yes", "new": [what],
+                                      "same_as_fact": None} for name, what in new], "deletes": []})
     facts = [{"what": line, "when": "N/A", "where": "N/A", "who": line.split(" ")[0], "why": "N/A", "fact_type": "world",
               "fact_kind": "conversation", "entities": [{"text": line.split(" ")[0]}]} for line in said]
-    return json.dumps({"facts": facts, "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
+    return json.dumps({"facts": facts, "memory": [{"text": line} for line in said], "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
                        "atomic_facts": {"time": "", "atomic_fact": said}})
 
 
