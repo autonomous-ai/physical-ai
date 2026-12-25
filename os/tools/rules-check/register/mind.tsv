@@ -16,5 +16,3 @@ mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is s
 mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
-mind/reports.rs LOOK_EVERY	plumbing	how often pai-cloud's kept state is looked at while a stop of the reports is awaited
-mind/reports.rs STOPPED_WITHIN	plumbing	how long pai-cloud has to say the reports stopped; past it the lamp says it can't tell

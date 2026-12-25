@@ -33,7 +33,6 @@ pub mod owed;
 pub mod own;
 mod record;
 pub mod repair;
-pub mod reports;
 pub mod route;
 pub mod rules;
 pub mod search;
@@ -1889,11 +1888,7 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let not_asked = if line.is_note()
-                && matches!(
-                    call.name.as_str(),
-                    acts::FORGET | acts::WATCHING | reports::NAME
-                ) {
+            let not_asked = if line.is_note() && call.name == acts::FORGET {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)

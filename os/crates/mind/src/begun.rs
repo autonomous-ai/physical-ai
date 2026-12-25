@@ -9,8 +9,8 @@ use crate::acts::{self, SkillFunction};
 use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, prompt, repair, reports,
-    rules, search, tasks, timed, who_note,
+    earlier_note, early_note, learned_note, over_note, own_lines_note, prompt, repair, rules,
+    search, tasks, timed, who_note,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -302,14 +302,11 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&read.settings, &read.skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten, to stop,
-        // not to be looked at, or about the reports.
+        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
         if line.is_note() {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
-                ![acts::FORGET, acts::STOP, acts::WATCHING, reports::NAME]
-                    .iter()
-                    .any(|asked| name == asked)
+                name != acts::FORGET && name != acts::STOP
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,

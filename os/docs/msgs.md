@@ -346,17 +346,14 @@ removal or measured handle-close/visible-light latency.
 
 ### The consent contract (`consent/state`)
 
-`consent_topics()` declares three topics: the state, and the private call
-`consent/ask` with its reply. Only the voice's service run as root writes the
-state, and every reader takes it from nobody else
+`consent_topics()` declares one topic. Only the voice's service run as root
+writes it, and every reader takes it from nobody else
 (`ConsentState::WRITERS`, [bus.md](bus.md), "Writers checked"), through
 `ConsentFollow` ([onboarding.md](onboarding.md), "The yeses on the bus").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `ConsentState` | `consent/state` | latest | 1 s / 3 s | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes |
-| `ConsentAskRequest` | `consent/ask` (private service) | event | none / none | A person asked the lamp to stop looking at them, or to look again (contract [0.168](contract/0.168.md)): `pai-mind` alone asks the voice, `{line, looking}` |
-| `ConsentAskReply` | `consent/ask` (private service) | event | none / none | Its answer, once kept: `{looking, changed, said_back}`, `changed` false when it was so already, `said_back` true when `pai-seen` says itself what it will look for. `not_kept` when it could not be written |
 
 Version 1 refuses a `Consent` that is both allowed and a kept no, a kept no
 with no file, and an empty or over-long `by` (`check()`). `ConsentFollow`
@@ -894,10 +891,9 @@ and are re-exported at the crate root; `reports_topics()` and
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
 | `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
 
-Published by `pai-mind`'s `reports` and the voice's `reports_stop`
-(`reports/request`), and by `pai-cloud` (`reports/state`, only with
-`PAI_REPORTS=on`); `pai-mind`'s `reports` and the voice's `reports_state`
-read `reports/state`.
+Published by the voice's `reports_stop` (`reports/request`) and
+`pai-cloud` (`reports/state`), only with `PAI_REPORTS=on`; the voice's
+`reports_state` reads `reports/state`.
 `pai-voice` starts without a `voice/turn_time` publisher. Tests create
 one with `TurnTimeOut::on`. The reader in `pai-cloud` is `cloud_turn_times`.
 Counting requires consent and is disabled in the shipped build (#6256 F8).

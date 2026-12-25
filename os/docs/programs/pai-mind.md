@@ -48,7 +48,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
-| `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
@@ -74,7 +73,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
-| `reports/request` | – | `pai-cloud` |
 
 ## Asks
 
@@ -88,7 +86,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|
 | `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
-| `consent/ask` | `pai-voice` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |

@@ -2465,8 +2465,6 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // long as the service runs (`consent_out`): the voice is the consent
     // folder's one always-running writer.
     let _consent = crate::consent_out::ConsentOut::from_environment();
-    // And the one yes a person changes by asking `pai-mind`: whether the lamp looks at them.
-    let _consent_asks = crate::consent_ask::ConsentAsks::from_environment();
     let cues = options
         .cue_socket
         .as_deref()

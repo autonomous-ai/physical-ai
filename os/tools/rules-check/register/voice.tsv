@@ -1,4 +1,3 @@
-voice/consent_ask.rs STOP_WAIT	plumbing	the thread's longest wait for one ask, so a stop of the voice is seen soon; an ask wakes it at once
 voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
 voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
 voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
