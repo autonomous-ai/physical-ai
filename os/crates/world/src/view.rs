@@ -1335,12 +1335,8 @@ impl World {
             .enumerate()
             .map(|(at, face)| {
                 let nearest = at == 0;
-                let since = self
-                    .grown
-                    .tracks
-                    .iter()
-                    .find(|kept| kept.track == face.track)
-                    .map_or(now_us, |kept| kept.since);
+                // By their own face: a number from before the eyes began again may be given anew.
+                let since = self.grown.kept(&face.id).map_or(now_us, |kept| kept.since);
                 let ids: Vec<String> = self
                     .grown
                     .tracks

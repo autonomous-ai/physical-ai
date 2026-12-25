@@ -1252,6 +1252,33 @@ fn the_eyes_beginning_again_is_no_new_person() {
         told,
         [("f1", vec!["f1".to_owned()]), ("f5", vec!["f5".to_owned()])]
     );
+    assert_eq!((people[0].here_s, people[1].here_s), (1, 0));
+}
+
+/// Ana was `f1` last evening. The eyes start again overnight and count from one, so who comes in the
+/// morning is `f1` too: a new person, here since now and not since last evening.
+#[test]
+fn an_old_number_given_again_is_here_since_it_came() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &[face_json("f1", 0.3, true, None)]);
+    for s in 2..=100 {
+        desk_second(&mut run, T0 + s * S, u32::try_from(s - 1).unwrap(), &[]);
+    }
+    let at = T0 + 200 * S;
+    run.presence(at, true, 0);
+    let faces = json!({"faces": [face_json("f1", 0.3, true, None)]});
+    let mut again = message(Input::Faces, "eyes", at, faces);
+    again.header.boot = "00000000000000ff".into();
+    let clock = Clock {
+        boot: None,
+        now_us: at,
+        now_unix_ms: 1_900_000_000_000,
+    };
+    feed(&mut run.world, Input::Faces, &again, clock, &mut run.counts);
+    let one = run.world.view(at, false).people.remove(0);
+    assert_eq!((one.track.as_str(), one.here_s), ("f1", 0));
+    assert_eq!(one.ids, ["f1"]);
 }
 
 /// Taken for the one lost, until the eyes know that it is somebody else: then told as itself,
