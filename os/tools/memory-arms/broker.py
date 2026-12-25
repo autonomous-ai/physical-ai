@@ -15,6 +15,7 @@ PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
 WITH = json.loads(os.environ.get("BENCH_MODEL_WITH", "{}"))  # what the one model is asked with every time, the same for every arm
 TRIES, LOCK = 3, threading.Lock()
+GATE = threading.Semaphore(int(os.environ.get("BENCH_AT_ONCE", "4")))  # the relay is shared: so many calls at a time, the rest wait here
 
 
 def relay_of(path):
@@ -91,6 +92,10 @@ class Door(BaseHTTPRequestHandler):
         self.reply(200, json.dumps({"object": "list", "data": [{"id": MODEL, "object": "model"}]}).encode())
 
     def do_POST(self):
+        with GATE:
+            self.one_call()
+
+    def one_call(self):
         asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
         if not self.path.endswith("/chat/completions"):
             return self.reply(404, b'{"error":{"message":"the broker takes chat completions alone"}}')
