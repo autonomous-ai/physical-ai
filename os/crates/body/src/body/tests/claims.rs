@@ -354,12 +354,22 @@ struct Looked {
     there: bool,
     goals: [u16; 3],
     arm: [f32; 2],
+    /// The head's pitch, where its look has it and where its motor is.
+    pitch: [u16; 2],
 }
 
 /// The whole-arm looks of `asks` in `pai-act`'s turns, each asked once the one before it was said
 /// done, through the door and the motor loop, on a lamp whose servos' ranges are read. Talking, so
 /// that the lamp leans as it does then.
 fn looks(asks: &[(Duration, &'static str)]) -> (BodyReport, Vec<Looked>, Vec<RobotOutcome>) {
+    looks_lifting(asks, None)
+}
+
+/// The same, of a lamp whose head lifts no faster than `lifts` counts a second, against its weight.
+fn looks_lifting(
+    asks: &[(Duration, &'static str)],
+    lifts: Option<f32>,
+) -> (BodyReport, Vec<Looked>, Vec<RobotOutcome>) {
     let mut f = Fixture::new("pai-act.service");
     let mut due = std::collections::VecDeque::new();
     for (at, name) in asks {
@@ -377,6 +387,7 @@ fn looks(asks: &[(Duration, &'static str)]) -> (BodyReport, Vec<Looked>, Vec<Rob
     }
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
+    lamp.climb = lifts.map(|most| (PITCH, most));
     let limits = Limits {
         own_ranges: true,
         app_reach: true,
@@ -418,6 +429,7 @@ fn looks(asks: &[(Duration, &'static str)]) -> (BodyReport, Vec<Looked>, Vec<Rob
                 there: g.gesture_there,
                 goals: g.goals,
                 arm: std::array::from_fn(|index| f32::from(g.arm_goals[index]) - g.arm_led[index]),
+                pitch: [g.wanted[0], g.positions[0]],
             });
             f.door.borrow_mut().step(g, &[]);
         },
@@ -427,6 +439,42 @@ fn looks(asks: &[(Duration, &'static str)]) -> (BodyReport, Vec<Looked>, Vec<Rob
     let more = f.outcomes.recv(Duration::from_millis(60)).unwrap();
     assert!(more.is_none(), "an end is said twice");
     (report, seen, ends)
+}
+
+/// Peter-actor's HOLD on #12831 (8054368243): a look was said done as its goals were there, with a
+/// slowly lifting head still 32 to 87 counts below them. It is done once the head is there, however
+/// slowly it lifts, and before the look is over.
+#[test]
+fn a_look_is_said_done_only_once_a_slow_head_is_there() {
+    let within = crate::lease::REST_SLACK;
+    for (name, _) in crate::aim::MOVES {
+        for lifts in [None, Some(60.0), Some(30.0)] {
+            let (_, seen, ends) = looks_lifting(&[(Duration::from_secs(12), name)], lifts);
+            assert_eq!((ends[0].outcome, &ends[0].why), (Went::Did, &None));
+            let from = seen.iter().position(|step| step.there);
+            let from = from.unwrap_or_else(|| panic!("{name}, {lifts:?}: never there"));
+            let holds = seen[from..]
+                .iter()
+                .take_while(|step| step.there)
+                .collect::<Vec<_>>();
+            let off = |step: &Looked| step.pitch[0].abs_diff(step.pitch[1]);
+            let (first, last) = (holds[0], holds[holds.len() - 1]);
+            eprintln!(
+                "slow head: {name}, lifts {lifts:?}: there {:?}, {} counts off, holds {:?}",
+                first.at,
+                off(first),
+                last.at - first.at
+            );
+            assert!(off(first) <= within, "{name}, {lifts:?}: {:?}", first.pitch);
+            assert!(
+                holds
+                    .iter()
+                    .all(|step| step.pitch[1].abs_diff(first.pitch[1]) <= within),
+                "{name}, {lifts:?}: the head goes on after it is said there"
+            );
+            assert!(last.at - first.at >= Duration::from_millis(500), "{name}");
+        }
+    }
 }
 
 /// Peter-actor's two finds on #12831 (8052533673): asked for in a row, the second look plays from

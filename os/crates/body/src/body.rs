@@ -2154,7 +2154,7 @@ pub struct Glimpse {
     /// A clip ran out of frames. Losing the stand is not completion.
     #[serde(skip)]
     pub gesture_finished: bool,
-    /// A whole-arm look (`aim_run`) has come to where it looks, and holds there or is on its way back.
+    /// A whole-arm look (`aim_run`) has come to where it looks, its motors too, and holds there.
     #[serde(skip)]
     pub gesture_there: bool,
     /// And no joint it asked something of went half as far as it asked
@@ -8031,6 +8031,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut arm_load = [0u16; 2];
     // What the lead added to the arm goals written last (signed as written): a stall's hold is made of the pose without it.
     let mut arm_led = [0.0f32; 2];
+    // Whether the motors have come to where a whole-arm look has their goals.
+    let mut arrival = crate::aim_run::Arrival::default();
     // The arm's own goals on the last step: what a gesture, its lead and a lean are laid over.
     let mut arm_under = arm_written.map(f32::from);
     let mut pending: Option<(&'static Clip, Duration)> = None;
@@ -12745,19 +12747,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 under_move,
             );
         }
-        // A look is there once its ease in is over, nothing of the move before it, of the posture it
-        // rested in or of a lean is left in the pose, and the lamp was read to go.
-        let look_there = turning.is_none()
+        // A look's goals are there once its ease in is over, nothing of the move before it, of the
+        // posture it rested in or of a lean is left in the pose, and the lamp was read to go. The
+        // look is there once its motors are too (`arrival`, below).
+        let look_due = turning.is_none()
             && paused.is_none()
             && playing.is_some_and(|(clip, since)| {
                 let elapsed = now.saturating_sub(since);
-                crate::aim_run::is_look(clip)
-                    && crate::blend::past_hand_over(clip, stretch, elapsed)
+                crate::blend::past_hand_over(clip, stretch, elapsed)
                     && clip
                         .at_within(elapsed.as_micros().try_into().unwrap_or(u64::MAX), stretch)
                         .is_some_and(|at| {
-                            std::iter::zip(at, gesture_now)
-                                .all(|(at, is)| (at - is).abs() <= lease::THERE_WITHIN)
+                            crate::aim_run::holds(clip, at)
+                                && std::iter::zip(at, gesture_now)
+                                    .all(|(at, is)| (at - is).abs() <= lease::THERE_WITHIN)
                         })
             })
             && (0..2).all(|index| {
@@ -12835,7 +12838,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .map(|(clip, _)| clip.name)
                 .or(playing.map(|(clip, _)| clip.name)),
             gesture_finished: std::mem::take(&mut gesture_finished) || there.is_some(),
-            gesture_there: look_there,
+            gesture_there: false,
             gesture_short: std::mem::take(&mut gesture_short),
             gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
@@ -12889,6 +12892,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             home: Some(home),
             app_reach: app,
         };
+        glimpse.gesture_there = arrival.step(
+            look_due,
+            [glimpse.wanted[0], glimpse.wanted[2]],
+            [glimpse.positions[0], glimpse.positions[2]],
+            glimpse.arm_positions,
+        );
         if !unplug_latched {
             watch(&glimpse);
         }

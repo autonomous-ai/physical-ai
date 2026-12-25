@@ -17,6 +17,7 @@
 use crate::aim::{self, Look};
 use crate::clips::Clip;
 use crate::collide::{self, Sweep};
+use crate::lease::{REST_SLACK, REST_STOPPED_STEPS, THERE_STEPS, THERE_WITHIN};
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -169,9 +170,69 @@ fn looks() -> MutexGuard<'static, HashMap<usize, &'static Clip>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether the lamp's motors have come to where a look has their goals (Peter-actor on #12831,
+/// 8054368243: a head that lifts slowly was 32 to 87 counts off its goal when its look was said
+/// done). The head's pitch and the base by the lease's own measure ([`crate::lease`]): within
+/// `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for
+/// `REST_STOPPED_STEPS`. An arm that holds its weight often stops further from its goal than that
+/// (lamp-dbda on 25 Dec, standing still: over 24 counts in a third of the seconds), so of the arm it
+/// asks only that it has stopped: no more than `THERE_WITHIN` moved in `THERE_STEPS`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Arrival {
+    goals: [u16; 2],
+    positions: [u16; 2],
+    /// Steps the head and the base have been still.
+    settled: u32,
+    arm: [u16; 2],
+    /// Steps since the arm was last seen to move.
+    arm_settled: u32,
+    there: bool,
+}
+
+impl Arrival {
+    /// One step on: whether the goals are the look's own now, the goals and positions of the head's
+    /// pitch and the base, and the arm's positions. Once there, it stays so while the goals are.
+    pub fn step(&mut self, due: bool, goals: [u16; 2], positions: [u16; 2], arm: [u16; 2]) -> bool {
+        if !due {
+            *self = Self::default();
+            return false;
+        }
+        let near = |a: [u16; 2], b: [u16; 2], by: u16| {
+            std::iter::zip(a, b).all(|(a, b)| a.abs_diff(b) <= by)
+        };
+        let within = THERE_WITHIN as u16;
+        let still = near(self.goals, goals, 1) && near(self.positions, positions, 1);
+        self.settled = if still { self.settled + 1 } else { 0 };
+        (self.goals, self.positions) = (goals, positions);
+        if near(self.arm, arm, within) {
+            self.arm_settled += 1;
+        } else {
+            (self.arm, self.arm_settled) = (arm, 0);
+        }
+        let long = if near(goals, positions, within) {
+            THERE_STEPS
+        } else {
+            REST_STOPPED_STEPS
+        };
+        self.there |= near(goals, positions, REST_SLACK)
+            && self.settled >= long
+            && self.arm_settled >= THERE_STEPS;
+        self.there
+    }
+}
+
 /// Whether `clip` is a whole-arm look made here.
 pub fn is_look(clip: &Clip) -> bool {
     looks().contains_key(&(clip.frames.as_ptr() as usize))
+}
+
+/// Whether `at`, the offsets a look has now, are the ones it holds: neither its way there nor its way
+/// home.
+pub fn holds(clip: &Clip, at: [f32; crate::JOINT_COUNT]) -> bool {
+    is_look(clip)
+        && crate::blend::hand_over_at(clip)
+            .and_then(|held| clip.at(held.as_micros().try_into().unwrap_or(u64::MAX)))
+            == Some(at)
 }
 
 /// `clip` as it is to begin from the pose itself: a look made to begin where an earlier one held the
@@ -229,6 +290,39 @@ fn made(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_is_there_once_its_motors_are() {
+        // Steps until it is there, the pitch and the elbow where they are at each.
+        let steps = |pitch: fn(u16) -> u16, elbow: fn(u16) -> u16| {
+            let mut arrival = Arrival::default();
+            (0..200).find(|&step| {
+                arrival.step(
+                    true,
+                    [1_800, 2_000],
+                    [pitch(step), 2_000],
+                    [2_700, elbow(step)],
+                )
+            })
+        };
+        let near = THERE_STEPS as u16;
+        assert_eq!(steps(|_| 1_800, |_| 2_500), Some(near));
+        // Half a count a step from 40 off: not before it is within the lease's six.
+        let slow = steps(|step| 1_840 - (step / 2).min(40), |_| 2_500).unwrap();
+        assert!((68..80).contains(&slow), "{slow}");
+        // Stopped short inside the slack, after the lease's second; past it, never.
+        let stopped = Some(REST_STOPPED_STEPS as u16);
+        assert_eq!(steps(|_| 1_820, |_| 2_500), stopped);
+        assert_eq!(steps(|_| 1_830, |_| 2_500), None);
+        // An arm that moves on two counts a step is waited for, wherever it stops.
+        let arm = steps(|_| 1_800, |step| 2_500 - (2 * step).min(100)).unwrap();
+        assert!((50..=50 + near).contains(&arm), "{arm}");
+        // The goals left, it begins again.
+        let mut arrival = Arrival::default();
+        let mut at = |due| arrival.step(due, [1_800, 2_000], [1_800, 2_000], [2_700, 2_500]);
+        assert!((0..=near).map(|_| at(true)).last().unwrap());
+        assert!(!at(false) && !at(true));
+    }
 
     #[test]
     fn each_move_has_a_still_marker_the_loop_knows() {
