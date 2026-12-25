@@ -1321,6 +1321,7 @@ impl Act {
             }
             if let Some(task) = replied.task {
                 self.turns.work_started(&id, task);
+                self.end_stopped_works(now_us);
             }
             if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.
@@ -1380,13 +1381,35 @@ impl Act {
         // the app's, a computer's and the mood's are other askers' claims, and
         // a stop leaves them (Peter-actor's 18:56 on #12464).
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
+        for light in &over {
+            self.turns.stop_work_of(&light.ask);
+        }
         self.give_back(&stop.id, over);
         if let Some(playing) = self.playing.take() {
             if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
             } else {
+                self.turns.stop_work_of(&playing.request.id);
                 self.act_over(playing, Went::Cut, "stopped", now_us);
             }
+        }
+        self.end_stopped_works(now_us);
+    }
+
+    /// The works a person's stop ended are ended in their agents too: refused act by act, an agent
+    /// went on for 8 to 13 s and told its work as done.
+    fn end_stopped_works(&mut self, now_us: u64) {
+        for task in self.turns.stopped_works() {
+            self.parts.send(turns::Ask::Task {
+                id: format!("stop-{task}-{now_us}"),
+                line: self.stopped.clone(),
+                work: String::new(),
+                start: None,
+                skill: None,
+                stop: Some(turns::Which::Task(task)),
+                person: None,
+                priority: Priority::Person,
+            });
         }
     }
 
