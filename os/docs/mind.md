@@ -159,13 +159,18 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
-4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
+4. Its text goes out as it comes. A function call written as text (`<｜DSML｜…`) is no word of it and is never said: the
+   answer has failed there (`model::Words`). Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
 5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
    rules first.
-6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
-   first words after the acts are spaced from those before; every other piece stays as written. That
-   second call goes when the first round's words reached the voice before its acts and every act did
+6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
+   that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
+   the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Each act of an answer has its own id, counted through its
+   rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
+   picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. The
+   first words after the acts are spaced from those before; every other piece stays as written. The next
+   round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, and work for an agent has one only at its end, so each is always worded.
    An act that was refused is told as not done: `state: not_done` beside its code `why`
