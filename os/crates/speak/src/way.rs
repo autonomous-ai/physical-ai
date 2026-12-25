@@ -96,6 +96,11 @@ impl Way {
         }
     }
 
+    /// Whether any of it is on its way to the loudspeaker.
+    pub fn under_way(&self) -> bool {
+        self.sent > 0
+    }
+
     /// How many of its samples were heard.
     pub fn heard(&self) -> u64 {
         self.heard

@@ -14,8 +14,8 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, Diagnostic, GateHold, GateStop, Level, PhrasesEnd,
-    RobotOutcome, SpeakerPlay, SpeakerPlayed, VoicePhrase, Went,
+    ActProgress, ActRequest, Actor, Audio, Diagnostic, GateHold, GateStop, HearingTurn, Level,
+    PhrasesEnd, RobotOutcome, SpeakerPlay, SpeakerPlayed, VoicePhrase, Went,
 };
 use serde_json::json;
 use std::{
@@ -54,6 +54,7 @@ pub struct Doors {
     pub played: Subscriber,
     pub stops: Subscriber,
     pub hold: Subscriber,
+    pub turns: Subscriber,
 }
 
 impl Doors {
@@ -74,6 +75,7 @@ impl Doors {
                 GateStop::WRITERS,
             )?,
             hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
+            turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
         })
     }
 }
@@ -164,7 +166,7 @@ impl Serve {
         let most = if self.open.is_empty() { REST } else { STEP };
         let doors = &self.doors;
         ready_or(
-            [&doors.played, &doors.stops, &doors.hold],
+            [&doors.played, &doors.stops, &doors.hold, &doors.turns],
             Some(doors.goals.goal_fd()),
             most,
         )?;
@@ -179,6 +181,12 @@ impl Serve {
             let hold = message.parse::<GateHold>().ok();
             self.desk
                 .hold(hold.filter(|hold| !message.expired && hold.check().is_ok()));
+        }
+        // A turn that nobody renews is over.
+        if let Some(message) = self.doors.turns.recv(Duration::ZERO)? {
+            let turn = message.parse::<HearingTurn>().ok();
+            let turn = turn.filter(|turn| !message.expired && turn.check().is_ok());
+            self.desk.talks(turn.as_ref());
         }
         self.asked()?;
         for News { ask, nth, made } in self.news.1.try_iter() {

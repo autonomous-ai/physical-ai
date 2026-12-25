@@ -4,7 +4,10 @@
 //! stop comes from the gate too. Each ask that is taken ends exactly once, and its end names who
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
-use pai_msgs::{ActFor, GateHold, GateStop, Output, SpeakerPlayed, StopBy, TalkPiece, Went};
+use pai_msgs::{
+    ActFor, GateHold, GateStop, HearingTurn, Output, SpeakerPlayed, StopBy, TalkPiece, TurnState,
+    Went,
+};
 
 /// Who asks, and what for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,7 +59,8 @@ struct Saying {
     /// The name its later pieces come under.
     talk: String,
     words: Talk,
-    begun: bool,
+    /// When its first sound was heard.
+    begun: Option<u64>,
     /// Who ended it, once somebody has.
     ended_by: Option<(&'static str, Option<String>)>,
 }
@@ -66,6 +70,8 @@ pub struct Desk {
     /// The first sounds, or begins to; the others wait.
     asks: Vec<Saying>,
     hold: Option<GateHold>,
+    /// Somebody talks, or pauses in it.
+    talks: bool,
     tell: Vec<Tell>,
 }
 
@@ -110,8 +116,8 @@ impl Desk {
         if self.holds(ask.whose) {
             return Err("held");
         }
-        let mut before = self.asks.iter();
-        if before.any(|one| !one.ask.gives_way || ask.gives_way) && !ask.waits {
+        let goes_before = |one: &Saying| one.waits_still() || one.ask.gives_way && !ask.gives_way;
+        if !ask.waits && !self.asks.iter().all(goes_before) {
             return Err("busy");
         }
         Ok(())
@@ -121,13 +127,17 @@ impl Desk {
         for saying in self.asks.iter_mut().filter(|one| one.ask.gives_way) {
             saying.end("outranked", ask.source.clone());
         }
-        self.asks.push(Saying {
+        // Before those that wait: what is said to somebody now doesn't stand behind them.
+        let waiting = self.asks.iter().position(Saying::waits_still);
+        let at = waiting.filter(|_| !ask.waits).unwrap_or(self.asks.len());
+        let saying = Saying {
             ask,
             talk,
             words,
-            begun: false,
+            begun: None,
             ended_by: None,
-        });
+        };
+        self.asks.insert(at, saying);
     }
 
     /// More of a talk's words.
@@ -160,9 +170,14 @@ impl Desk {
         }
     }
 
-    /// Somebody talks over it.
-    pub fn talked_over(&mut self) {
-        if let Some(saying) = self.asks.first_mut().filter(|saying| saying.begun) {
+    /// Where somebody's line is; none if nobody talks. Whoever begins over its words ends them.
+    pub fn talks(&mut self, turn: Option<&HearingTurn>) {
+        let turn = turn.filter(|turn| turn.state != TurnState::Ended);
+        self.talks = turn.is_some();
+        let begins = turn.filter(|turn| turn.state != TurnState::Pausing);
+        let begins_us = begins.map(|turn| turn.since_us);
+        let over = |saying: &&mut Saying| saying.begun.is_some_and(|at| begins_us > Some(at));
+        if let Some(saying) = self.asks.first_mut().filter(over) {
             saying.end("user_interrupted", Some(PERSON.to_owned()));
         }
     }
@@ -185,7 +200,9 @@ impl Desk {
 
     /// The talk that sounds, for the service and the speaker.
     pub fn sounding(&mut self) -> Option<&mut Talk> {
-        self.asks.first_mut().map(|saying| &mut saying.words)
+        let talks = self.talks;
+        let first = self.asks.first_mut()?;
+        (!talks || !first.waits_still()).then_some(&mut first.words)
     }
 
     /// The ask that sounds.
@@ -206,8 +223,8 @@ impl Desk {
         };
         let phrases = saying.words.played(played);
         let ask = &saying.ask.id;
-        if !saying.begun && saying.words.way.heard() > 0 {
-            saying.begun = true;
+        if saying.begun.is_none() && saying.words.way.heard() > 0 {
+            saying.begun = Some(played.start_us);
             self.tell.push(Tell::Begun {
                 ask: Box::new(saying.ask.clone()),
                 at_us: played.start_us,
@@ -225,7 +242,7 @@ impl Desk {
     /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
         for saying in &mut self.asks {
-            if !saying.begun && now_us > saying.ask.by_us {
+            if saying.begun.is_none() && now_us > saying.ask.by_us {
                 saying.end("expired", None);
             }
         }
@@ -239,6 +256,11 @@ impl Desk {
 
 impl Saying {
     /// Nothing more of it is said. The first to end it is who ended it.
+    /// It may wait, and none of it is on its way yet.
+    fn waits_still(&self) -> bool {
+        self.ask.waits && !self.words.way.under_way()
+    }
+
     fn end(&mut self, why: &'static str, by: Option<String>) {
         if self.words.ended().is_none() && self.ended_by.is_none() {
             self.ended_by = Some((why, by));
@@ -252,7 +274,7 @@ impl Saying {
         };
         let (outcome, why, by) = match (end.how, self.ended_by.take()) {
             (How::Whole, _) => (Went::Did, None, None),
-            (How::Cut, Some((why, by))) if self.begun => (Went::Cut, Some(why), by),
+            (How::Cut, Some((why, by))) if self.begun.is_some() => (Went::Cut, Some(why), by),
             (_, Some((why, by))) => (Went::Dropped, Some(why), by),
             _ => (Went::Failed, Some("unavailable"), None),
         };

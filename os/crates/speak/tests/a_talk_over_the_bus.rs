@@ -7,7 +7,7 @@ use pai_bus::{
     service::Caller,
 };
 use pai_msgs::{
-    ActRequest, Diagnostic, GateHold, GateStop, PlayedEnd, RobotOutcome, SpeakerPlay,
+    ActRequest, Diagnostic, GateHold, GateStop, HearingTurn, PlayedEnd, RobotOutcome, SpeakerPlay,
     SpeakerPlayed, StopBy, VoicePhrase,
 };
 use pai_speak::{
@@ -229,6 +229,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
+        turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
     };
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
