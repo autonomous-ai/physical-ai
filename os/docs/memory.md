@@ -425,9 +425,10 @@ With `--bus-root`, memory says what it holds for the mind to have before it
 wrote it, and what they asked). Everything longer stays in memory, and
 `memory/recall` finds it.
 
-- **`about`** holds their routines whole, then who they are, then the notes, in
-  60 lines and 2 KiB. When that is too long, the end of the summary and the
-  oldest notes give way.
+- **`about`** holds their routines whole, then the notes, in 60 lines and 2 KiB.
+  When that is too long, the oldest notes give way. Who they are is `pai-learn`'s
+  list alone (contract [0.285](contract/0.285.md)), so nobody is told it twice,
+  in two wordings.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each
   other, at most 6 lines: their own, and the room's they were seen saying. An
   appended line of theirs is told right after its answer, on their topic alone, so no turn

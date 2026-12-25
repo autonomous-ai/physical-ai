@@ -312,24 +312,13 @@ fn about_keeps_the_routines_and_the_newest_within_its_bound() {
     for n in 0..200 {
         page.push_str(&format!("- 2026-12-01 note {n}\n"));
     }
-    let summary = "They paint. They have two cats. ".repeat(100);
-    let told = about(&page, &summary);
+    let told = about(&page);
     assert!(told.len() <= ABOUT_BYTES && told.lines().count() <= ABOUT_LINES);
     assert_eq!(routines::of_page(&told).len(), 1);
-    assert!(told.contains("They paint."), "{told}");
     assert!(told.ends_with("- 2026-12-01 note 199"), "{told}");
     assert!(!told.contains("note 0\n") && !told.contains("# owner"));
-    let who = told.lines().find(|line| line.starts_with("They")).unwrap();
-    assert!(who.ends_with('.'), "whole sentences: {who}");
-    // One alone has the whole room.
-    assert!(about("", &summary).len() > ABOUT_BYTES - 40);
-    assert_eq!(about("", ""), "");
-    assert_eq!(
-        about("# owner\n\n- tea\n", "They paint."),
-        "They paint.\n\n- tea"
-    );
-    // Nothing that is one long run of words is cut in its middle.
-    assert_eq!(about("", &"word ".repeat(1_000)), "");
+    assert_eq!(about(""), "");
+    assert_eq!(about("# owner\n\n- tea\n"), "- tea");
 }
 
 /// What a person and the lamp said last, for when they come back (contract 0.245): their own lines

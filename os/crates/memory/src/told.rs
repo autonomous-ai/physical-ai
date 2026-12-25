@@ -17,11 +17,9 @@ use std::path::{Path, PathBuf};
 /// Memory's source on the bus.
 const SOURCE: &str = "memory";
 
-/// What the store has of a person for their topic: what the night wrote, and their last lines ([`Memory::written_of`]).
+/// What the store has of a person for their topic: the week the night wrote, and their last lines ([`Memory::written_of`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
-    /// Who they are, in a few sentences.
-    pub summary: String,
     /// Their newest week.
     pub week: Option<Chapter>,
     /// The newest lines between them and the lamp, oldest first.
@@ -390,7 +388,7 @@ fn person(
     page.push_str(&pages.page_of(id)?);
     let written = store.written_of(id)?;
     let known = MemoryOfPerson {
-        about: about(&page, &written.summary),
+        about: about(&page),
         week: written.week,
         last: written.last,
         owner,
@@ -404,10 +402,9 @@ fn person(
     })
 }
 
-/// A person's page and summary within a profile's bound: their routines first and whole, then who
-/// they are, then the notes. When it is too long, the end of the summary and the oldest notes give
-/// way, neither to less than half of the room when the other needs more.
-pub fn about(page: &str, summary: &str) -> String {
+/// A person's page within a profile's bound: their routines first and whole, then the notes. When it
+/// is too long, the oldest notes give way. Who they are is `pai-learn`'s list alone (contract 0.285).
+pub fn about(page: &str) -> String {
     let mut head = String::new();
     let usual = routines::of_page(page);
     if !usual.is_empty() {
@@ -428,18 +425,7 @@ pub fn about(page: &str, summary: &str) -> String {
             !line.is_empty() && !line.starts_with('#') && routines::Routine::parse(line).is_none()
         })
         .collect();
-    let room = ABOUT_BYTES - head.len();
-    let needed: usize = notes.iter().map(|note| note.len() + 1).sum();
     let mut out = head;
-    // Its line end, and one empty line after it.
-    let summary = sentences(
-        summary,
-        (room / 2).max(room.saturating_sub(needed)).max(2) - 2,
-    );
-    if !summary.is_empty() {
-        out.push_str(&summary);
-        out.push_str("\n\n");
-    }
     let mut bytes = ABOUT_BYTES - out.len();
     let lines = ABOUT_LINES - out.lines().count();
     let newest: Vec<&str> = notes
@@ -458,20 +444,6 @@ pub fn about(page: &str, summary: &str) -> String {
         out.push('\n');
     }
     out.trim_end().to_owned()
-}
-
-/// `text` on one line, or as many of its first whole sentences as fit in `most` bytes.
-fn sentences(text: &str, most: usize) -> String {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if text.len() <= most {
-        return text;
-    }
-    let end = text
-        .char_indices()
-        .take_while(|(at, _)| *at < most)
-        .filter(|(at, c)| matches!(c, '.' | '!' | '?') && text[at + 1..].starts_with(' '))
-        .last();
-    end.map_or_else(String::new, |(at, _)| text[..=at].to_owned())
 }
 
 #[cfg(test)]
