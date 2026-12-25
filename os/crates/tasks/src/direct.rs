@@ -70,7 +70,9 @@
 //!    once per refresh of the work records).
 //!    Before a "how far along" read is answered, the tracker is read from
 //!    here at once ([`Direct::refresh`]): no `ps` and no wait.
-//! 6. **Hygiene, V1's way.** One kept session, one turn at a time. A run
+//! 6. **Hygiene, V1's way.** OpenClaw keeps one conversation, so its turns
+//!    go one at a time; Hermes makes one for each turn, so its turns go side
+//!    by side ([`side_by_side`]), a task's own in the order asked. A run
 //!    with no event for [`STUCK_AFTER`] (V1's busyTTL) is stuck: aborted and
 //!    ended failed, and the next turn goes on. A refused send, or [`BROKEN_SENDS`] failed in a row, is a
 //!    broken session: [`AgentSession::reset`] and the turn tried once more.
@@ -83,11 +85,9 @@
 //!    [`BUSY_RETRY`]. A send or reset the gateway answers busy
 //!    ([`Error::Busy`]) is tried again after [`BUSY_RETRY`], never a broken
 //!    session nor a readiness look.
-//!    The context rotation is `reset()` too, at the engine's bounds
-//!    ([`near_limit`]: 85% of the engine's context ([`context_tokens`]) or
-//!    150 messages for a task, 60% or 100 for a make; for Hermes also V1's
-//!    40 turns, `one_session::rotation_due`, since Hermes compacts on its
-//!    own and counts after it) on the gateway's own size
+//!    The context rotation of the one conversation is `reset()` too
+//!    ([`near_limit`]: 85% of the model's context or 150 messages for a
+//!    task, 60% or 100 for a make) on the gateway's own size
 //!    of the session ([`DirectSession::session_size`], read before the send
 //!    when not read since the last run), else on the words handed over and
 //!    read. A gateway down is reconnected to for ever;
@@ -95,13 +95,11 @@
 //!    A gateway drop under a run ends it, and every turn queued behind it,
 //!    with the shared [`pai_agent_gateway::DROPPED`] words; nothing is
 //!    run again.
-//! 7. **The kept session across restarts (Hermes).** Hermes's kept
-//!    session's id is pai-tasks' own (`lamp-main-<ms>`): the session keeps
-//!    it in [`KEPT_FILE`], in pai-tasks' state folder (0600), with its turns
-//!    and counted tokens, so a restart of pai-tasks, of the gateway or of
-//!    the lamp keeps the conversation, and the rotation's backstop counts
-//!    ([`DirectSession::rotation_counts`]) go on where they were. A
-//!    rotation names a new id. OpenClaw's kept session is its gateway's
+//! 7. **What Hermes holds.** A turn's session is deleted when its run ends.
+//!    Its id is written in [`KEPT_FILE`], in pai-tasks' state folder (0600),
+//!    before the hand-over and stays there until Hermes has deleted it, so
+//!    one left behind by a drop or a restart is deleted at a later look
+//!    (`AgentSession::ready`). OpenClaw's one conversation is its gateway's
 //!    fixed key (`agent:main:lamp`).
 //! 8. **The agent switch.** The lamp runs one agent's gateway at a time,
 //!    its default's (lamp-update stops the other before it starts the
@@ -195,13 +193,6 @@ pub trait DirectSession: AgentSession {
     /// messages, read now when not read since the last run; `None` when it
     /// can't be read, and pai-tasks judges from the words handed over.
     fn session_size(&mut self) -> Option<crate::harness::SessionSize>;
-    /// The kept session's turns handed over and tokens counted since it
-    /// began, as the session keeps them across restarts ([`KEPT_FILE`],
-    /// Hermes), for V1's rotation backstop ([`near_limit`]); `None` when it
-    /// keeps none, and pai-tasks counts since its own start.
-    fn rotation_counts(&self) -> Option<(u64, u64)> {
-        None
-    }
 }
 
 /// One approvals call's bound over the session.
@@ -240,18 +231,8 @@ impl DirectSession for pai_agent_gateway::hermes::Session {
         Ok(())
     }
     fn session_size(&mut self) -> Option<crate::harness::SessionSize> {
-        // Tokens and messages of the kept session, as its gateway counts
-        // them (after Hermes's own compaction).
-        let (tokens, messages) = self.size_now()?;
-        Some(crate::harness::SessionSize {
-            messages,
-            bytes: tokens.saturating_mul(4),
-        })
-    }
-    fn rotation_counts(&self) -> Option<(u64, u64)> {
-        // Its runs handed over, and the sum of its ended runs'
-        // `usage.input_tokens`, both kept in its file with its id.
-        Some((self.turns(), self.run_tokens()))
+        // Each turn has a session of its own: none grows from one to the next.
+        None
     }
 }
 
@@ -273,8 +254,8 @@ impl DirectSession for pai_agent_gateway::process::Session {
     }
 }
 
-/// The file in pai-tasks' state folder where Hermes's session keeps its
-/// kept session's id, turns and tokens across restarts, 0600
+/// The file in pai-tasks' state folder with the ids of the sessions Hermes
+/// holds for the lamp, 0600
 /// (`pai_agent_gateway::hermes::Config::state_path`, its default).
 pub const KEPT_FILE: &str = pai_agent_gateway::hermes::STATE_PATH;
 
@@ -301,8 +282,8 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 ///   token from the product's file, the one kept session `agent:main:lamp`,
 ///   each task its own run (`followup`);
 /// - Hermes: its gateway's API server on loopback, its key from
-///   [`HERMES_KEY_PATH`], its kept session kept in [`KEPT_FILE`] (none kept:
-///   the session names a fresh one);
+///   [`HERMES_KEY_PATH`], a session for each task, their ids in
+///   [`KEPT_FILE`];
 ///
 /// approvals answered by the skill-start fence's policy
 /// ([`crate::skill_start::LAUNCHER`]);
@@ -530,41 +511,37 @@ pub const BUSY_RETRY: Duration = Duration::from_secs(1);
 /// The getting-ready hook's words while a reset of the kept session runs.
 pub const RESETTING_WHY: &str = "the agent is starting a fresh conversation";
 
-/// The context of the lamp's Hermes model (`hermes_config::MODEL`, the
-/// voice's DeepSeek through pai-cloud's forwarder), in tokens. Not read
-/// from the model: taken as OpenClaw's 128k, the smaller of what that
-/// model is said to take, so a rotation comes early rather than late.
-pub const HERMES_CONTEXT_TOKENS: u64 = 128_000;
-
-/// `engine`'s model context, in tokens, for [`near_limit`].
-pub fn context_tokens(engine: EngineKind) -> u64 {
-    match engine {
-        EngineKind::Hermes => HERMES_CONTEXT_TOKENS,
-        _ => crate::one_session::CONTEXT_TOKENS,
-    }
+/// Whether `engine` keeps one conversation that every turn goes into
+/// (OpenClaw). Hermes makes one for each turn, and Codex and Claude Code
+/// run each as a process of its own.
+pub fn keeps_one(engine: EngineKind) -> bool {
+    matches!(engine, EngineKind::Openclaw)
 }
 
-/// Whether `engine`'s kept session is due a fresh one before the next turn
-/// (a make's when `make`): its size (`size`, the gateway's own; `None`, the
-/// estimate `tokens` of the words handed over and read alone) near the
-/// engine's context (`one_session::near_context_limit_in` at
-/// [`context_tokens`]), or, for an engine that compacts on its own and
-/// reports after it (Hermes), V1's turn backstop (`one_session::rotation_due`,
-/// 40 turns) on `counts`' turns; its tokens are not a bound here. OpenClaw's bounds are exactly those of the one session.
+/// Whether `engine` takes a turn while another is under way: Hermes, whose
+/// turns share no conversation and whose gateway runs them side by side.
+pub fn side_by_side(engine: EngineKind) -> bool {
+    matches!(engine, EngineKind::Hermes)
+}
+
+/// Whether the one conversation `engine` keeps ([`keeps_one`]) is due a
+/// fresh one before the next turn (a make's when `make`): its size (`size`,
+/// the gateway's own; `None`, the estimate `tokens` of the words handed
+/// over and read) near the model's context, at the one session's bounds
+/// (`one_session::near_context_limit_in`).
 pub fn near_limit(
     engine: EngineKind,
     size: Option<crate::harness::SessionSize>,
     tokens: u64,
-    counts: (u64, u64),
     make: bool,
 ) -> bool {
-    // Only the turn count of V1's backstop: a turn's tokens count every
-    // model call's prompt in it (a web search turn passed 250k alone on
-    // ee17, 24 Nov), so the context itself is judged by `size`, as
-    // OpenClaw's is (owner: Hermes behaves as OpenClaw).
-    let (turns, _counted) = counts;
-    crate::one_session::near_context_limit_in(context_tokens(engine), size, tokens, make)
-        || crate::one_session::rotation_due(engine, turns, 0)
+    keeps_one(engine)
+        && crate::one_session::near_context_limit_in(
+            crate::one_session::CONTEXT_TOKENS,
+            size,
+            tokens,
+            make,
+        )
 }
 
 /// The most a Hermes foreground command may run (Hermes's own
@@ -1285,62 +1262,33 @@ impl Direct {
                     }
                 }
             }
-            let in_flight = self
+            let in_flight: Vec<(String, RunId)> = self
                 .lock()
                 .runs
                 .iter()
-                .find(|run| run.in_flight())
+                .filter(|run| run.in_flight())
                 .map(|run| {
                     (
                         run.agent.clone(),
                         run.run.clone().unwrap_or_else(|| RunId(String::new())),
                     )
-                });
-            if let Some((agent, run)) = in_flight {
+                })
+                .collect();
+            let beside = side_by_side(self.engine);
+            if !in_flight.is_empty() {
                 self.let_stops_in();
-                let (waited, progress, stuck) = {
-                    let mut session = self.session();
-                    let waited = session.wait(&run, self.wait_slice);
-                    let progress = session.progress(&run);
-                    let stuck =
-                        matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
-                    if stuck {
-                        // Best effort: the run ends here whatever the abort.
-                        let began = Instant::now();
-                        let aborted = session.abort(&run);
-                        let took = began.elapsed();
-                        crate::brain_bus::cut(self.engine, &agent, "stuck", &aborted, took);
-                        if let Err(error) = aborted {
-                            eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
-                        }
-                    }
-                    (waited, progress, stuck)
-                };
-                if stuck {
-                    let limit = progress.as_ref().map_or(self.stuck_after, |progress| {
-                        quiet_limit(self.stuck_after, progress)
-                    });
-                    eprintln!(
-                        "tasks: direct: run {} had no event in {} s and is stuck; ended, the next turn goes on",
-                        run.0,
-                        limit.as_secs()
-                    );
-                    let mut inner = self.lock();
-                    if let Some(entry) = inner.find_mut(&agent) {
-                        if progress.is_some() {
-                            entry.progress = progress;
-                        }
-                        entry.end.get_or_insert(End::Failed(STUCK_WHY.into()));
-                    }
-                    drop(inner);
-                    self.changed.notify_all();
-                } else {
-                    self.after_wait(&agent, waited, progress);
+                let slice = self.wait_slice / in_flight.len() as u32;
+                for (agent, run) in &in_flight {
+                    self.follow(agent, run, slice);
                 }
-                continue;
+                if !beside {
+                    continue;
+                }
             }
             self.expire_unresolved();
-            if self.lock().sends_held() {
+            // Held for the one conversation: a run in one of its own is in
+            // no other's way.
+            if !beside && self.lock().sends_held() {
                 self.rest(Duration::from_millis(200));
                 continue;
             }
@@ -1351,11 +1299,17 @@ impl Direct {
                 let inner = self.lock();
                 // Spoken tasks go ahead of skill runs and makes, as in the
                 // one session's queue; else the oldest first.
-                inner
-                    .runs
-                    .iter()
-                    .find(|run| run.queued() && run.kind == TurnKind::Spoken)
-                    .or_else(|| inner.runs.iter().find(|run| run.queued()))
+                // One task's turns go in the order they were asked.
+                let mut next = inner.runs.iter().filter(|run| {
+                    run.queued()
+                        && !inner
+                            .runs
+                            .iter()
+                            .any(|other| other.in_flight() && other.name == run.name)
+                });
+                next.clone()
+                    .find(|run| run.kind == TurnKind::Spoken)
+                    .or_else(|| next.next())
                     .map(|run| run.agent.clone())
             };
             if let Some(agent) = next {
@@ -1364,7 +1318,8 @@ impl Direct {
                     .retry_at
                     .and_then(|at| at.checked_duration_since(Instant::now()));
                 match pause {
-                    Some(pause) => self.rest(pause),
+                    Some(pause) if in_flight.is_empty() => self.rest(pause),
+                    Some(_) => {}
                     None => {
                         #[cfg(test)]
                         if let Some(hook) = self
@@ -1380,13 +1335,60 @@ impl Direct {
                 }
                 continue;
             }
-            self.rest(Duration::from_secs(1));
+            // With a run under way its wait was the rest.
+            if in_flight.is_empty() {
+                self.rest(Duration::from_secs(1));
+            }
+        }
+    }
+
+    /// Waits at most `slice` on `agent`'s run `run`, and takes what came: its
+    /// end, its progress, or that it is stuck.
+    fn follow(&self, agent: &str, run: &RunId, slice: Duration) {
+        let (waited, progress, stuck) = {
+            let mut session = self.session();
+            let waited = session.wait(run, slice);
+            let progress = session.progress(run);
+            let stuck = matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
+            if stuck {
+                // Best effort: the run ends here whatever the abort.
+                let began = Instant::now();
+                let aborted = session.abort(run);
+                let took = began.elapsed();
+                crate::brain_bus::cut(self.engine, agent, "stuck", &aborted, took);
+                if let Err(error) = aborted {
+                    eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
+                }
+            }
+            (waited, progress, stuck)
+        };
+        if stuck {
+            let limit = progress.as_ref().map_or(self.stuck_after, |progress| {
+                quiet_limit(self.stuck_after, progress)
+            });
+            eprintln!(
+                "tasks: direct: run {} had no event in {} s and is stuck; ended, the next turn goes on",
+                run.0,
+                limit.as_secs()
+            );
+            let mut inner = self.lock();
+            if let Some(entry) = inner.find_mut(agent) {
+                if progress.is_some() {
+                    entry.progress = progress;
+                }
+                entry.end.get_or_insert(End::Failed(STUCK_WHY.into()));
+            }
+            drop(inner);
+            self.changed.notify_all();
+        } else {
+            self.after_wait(agent, waited, progress);
         }
     }
 
     /// The owner's "forget everything": the kept conversation, with the
     /// person's words in it, is ended and deleted. At once when no turn is
-    /// under way, else right after it and before the next one.
+    /// under way, else right after it and before the next one. On Hermes
+    /// each run's session goes at its end; what was left behind goes now.
     pub fn forget(&self) {
         self.lock().forget_due = true;
         self.changed.notify_all();
@@ -1766,15 +1768,10 @@ impl Direct {
         }
         // The context rotation as `reset()`, at the engine's bounds on the
         // gateway's own size (tokens and messages, of the engine's context);
-        // where it can't be read, on the words handed over and read; for
-        // Hermes also V1's turns and tokens backstop.
-        let (estimate, turns) = {
-            let inner = self.lock();
-            (inner.tokens, inner.session_turns)
-        };
+        // where it can't be read, on the words handed over and read.
+        let estimate = self.lock().tokens;
         let size = session.session_size();
-        let counts = session.rotation_counts().unwrap_or((turns, estimate));
-        let full = !rotated && near_limit(self.engine, size, estimate, counts, make);
+        let full = !rotated && near_limit(self.engine, size, estimate, make);
         if full {
             // Off the pump; the turn stays queued and goes once the reset
             // answered (ee17, 30 Nov: a send into a reset still running is
@@ -1909,7 +1906,11 @@ impl Direct {
             // is held and tried again, never counted, never a reset. A
             // turn the person stopped is settled below as ever.
             let stopped = inner.find(agent).is_some_and(|run| run.stop_asked);
-            if matches!(error, Error::Refused(_)) && !stopped && inner.refused_is_held() {
+            if matches!(error, Error::Refused(_))
+                && !stopped
+                && !side_by_side(self.engine)
+                && inner.refused_is_held()
+            {
                 inner.sends_held_until = Some(Instant::now() + REFUSED_HELD_FOR);
                 if let Some(run) = inner.find_mut(agent) {
                     run.sending = false;
@@ -2029,7 +2030,7 @@ impl Direct {
     /// check in `hand_over` stays the backstop. A failed one is looked at
     /// again at the next idle look ([`IDLE_READY_EVERY`]), never in a loop.
     fn rotate_if_full_while_idle(self: &Arc<Self>) {
-        let (estimate, turns) = {
+        let estimate = {
             let inner = self.lock();
             let paused = inner.retry_at.is_some_and(|at| Instant::now() < at);
             if inner.waiting()
@@ -2041,13 +2042,12 @@ impl Direct {
             {
                 return;
             }
-            (inner.tokens, inner.session_turns)
+            inner.tokens
         };
         let full = {
             let mut session = self.session();
             let size = session.session_size();
-            let counts = session.rotation_counts().unwrap_or((turns, estimate));
-            near_limit(self.engine, size, estimate, counts, false)
+            near_limit(self.engine, size, estimate, false)
         };
         if full {
             eprintln!(

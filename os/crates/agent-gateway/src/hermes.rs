@@ -5,31 +5,24 @@
 //! waiting on a `Condvar` with their own deadline. Runs move only in
 //! [`runs`].
 //!
-//! - Ready: `GET /health` 200, `GET /v1/capabilities` (the key accepted,
-//!   the Runs features there), and the kept session there
-//!   (`GET /api/sessions/{id}`, else `POST /api/sessions {id}`).
-//! - One kept session: its id is pai-tasks' own (`lamp-main-<ms>`), kept
-//!   in a 0600 file ([`Config::state_path`]) so it survives restarts of
-//!   pai-tasks, of the gateway, and reboots; rotated by [`reset`] and
-//!   after a drop.
-//!   Hermes compresses the context itself and follows its own compression
-//!   chain from that id.
-//! - Hand-over: `POST /v1/runs {input, session_id}` with an
-//!   `Idempotency-Key` (`lamp-<task>-<n>`); 202 names the run.
+//! - Ready: `GET /health` 200 and `GET /v1/capabilities` (the key accepted,
+//!   the Runs features there).
+//! - A session for each hand-over: `POST /v1/runs {input, session_id}` with
+//!   an `Idempotency-Key` (`lamp-<task>-<n>`), which is the session's id too;
+//!   202 names the run. Hermes makes the session by itself, and its run's
+//!   thread deletes it at the run's end ([`sessions`]): nothing said in one
+//!   task is there in the next, and runs go on side by side.
 //! - Done: the run's terminal event, or its status after a broken stream.
 //! - A drop (the gateway gone mid-run) ends the run at once with
 //!   [`crate::DROPPED`]; the same turn handed over again within [`STRAYS_FOR`]
-//!   gets that ended run back, so nothing is ever run twice. The next
-//!   turn goes into a fresh kept session: the dead gateway still holds the
-//!   old one's turn lease until its TTL.
+//!   gets that ended run back, so nothing is ever run twice.
 //! - Approvals: answered at once by policy (`once` only for the
 //!   skill-start launcher, else `deny`), never `session`/`always`.
-//!
-//! [`reset`]: AgentSession::reset
 
 mod follow;
 mod http;
 pub(crate) mod runs;
+mod sessions;
 
 /// A scripted Hermes API server for tests, here and (feature `test-fake`)
 /// in pai-tasks' tests of its direct path against this adapter.
@@ -39,7 +32,7 @@ pub mod fake;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,13 +43,14 @@ use serde_json::{Value, json};
 
 use self::follow::{Ctx, Shared};
 use self::http::{HttpError, Req, Resp};
+use self::sessions::{Kept, Sessions};
 use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
 
 /// The API server's loopback address (`API_SERVER_HOST`/`PORT` defaults).
 pub const SERVER_URL: &str = "http://127.0.0.1:8642";
 /// Where the product keeps the API server's key (`API_SERVER_KEY`), 0600.
 pub const KEY_PATH: &str = "/var/lib/pai-hermes-gateway/api-key";
-/// Where pai-tasks keeps the kept session's id and counts.
+/// Where pai-tasks keeps the ids of the sessions Hermes holds for it.
 pub const STATE_PATH: &str = "/var/lib/pai-tasks/hermes-direct.json";
 /// The skill-start fence: the only command an approval may run.
 pub const SKILL_START: &str = crate::openclaw::SKILL_START;
@@ -75,15 +69,13 @@ pub const NEEDED_FEATURES: [&str; 6] = [
 
 /// Longest reconnect backoff.
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
-/// Ended runs whose usage was counted, remembered.
-const COUNTED_MAX: usize = 256;
 
 #[derive(Clone, Debug)]
 pub struct Config {
     /// `http://host:port` of the API server.
     pub url: String,
     pub key_path: PathBuf,
-    /// The kept session's file; `None` keeps it in memory only.
+    /// The sessions' file; `None` keeps them in memory only.
     pub state_path: Option<PathBuf>,
     /// The one command path the default approval policy allows.
     pub fence: PathBuf,
@@ -217,36 +209,6 @@ fn house_log() -> Logger {
     Arc::new(|line: &str| eprintln!("pai-tasks: hermes gateway: {line}"))
 }
 
-/// The kept session as the state file holds it.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Kept {
-    pub session_id: String,
-    /// When it was made (Unix seconds).
-    pub created: u64,
-    /// Runs handed over into it.
-    pub turns: u64,
-    /// The last ended run's `usage.input_tokens` (the prompts of that one
-    /// turn's model calls), as V1 compared one turn's usage with its 250k
-    /// backstop. Never summed across turns: a sum passes 250k after a few
-    /// web searches and would rotate the kept session at nearly every turn
-    /// (ee17, 24 Nov 02:55 and 03:00).
-    pub tokens: u64,
-}
-
-impl Kept {
-    fn fresh() -> Kept {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
-        Kept {
-            session_id: format!("lamp-main-{}", now.as_millis()),
-            created: now.as_secs(),
-            turns: 0,
-            tokens: 0,
-        }
-    }
-}
-
 /// Reconnect pacing: 1, 2, 4 ... 30 s after each failure (at most the
 /// session's `backoff_most`), none after a success.
 #[derive(Debug, Default)]
@@ -269,6 +231,7 @@ impl Backoff {
 
 struct Follower {
     run: RunId,
+    session: String,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -282,7 +245,7 @@ impl Follower {
     }
 }
 
-/// The one kept session on Hermes' API server.
+/// The lamp's turns on Hermes' API server, each in a session of its own.
 pub struct Session {
     cfg: Config,
     shared: Arc<Shared>,
@@ -295,14 +258,12 @@ pub struct Session {
     last_why: String,
     /// The API key, read at each full check.
     key: String,
-    /// Checked (health, capabilities, the kept session) and not seen down
+    /// Checked (health, capabilities) and not seen down
     /// since.
     up: bool,
     /// The last time the server was seen serving.
     checked_at: Option<Instant>,
-    /// The kept session is there on the server.
-    session_ok: bool,
-    kept: Kept,
+    sessions: Arc<Sessions>,
     server_version: Option<String>,
     /// The `<n>` of the next `lamp-<task_id>-<n>`: seeded from the clock so
     /// a restarted pai-tasks never repeats an idempotency key.
@@ -311,30 +272,18 @@ pub struct Session {
     /// with the same key, so the server replays instead of running twice.
     unconfirmed: HashMap<(String, String), String>,
     followers: Vec<Follower>,
-    counted: HashSet<RunId>,
-    /// `(tokens, messages)` of the kept session's live context.
-    size: Option<(u64, u64)>,
-    size_fresh: bool,
-    /// The compression chain's live tip, as the server named it last.
-    tip: Option<String>,
 }
 
 pub type HermesSession = Session;
 
 impl Session {
     pub fn new(cfg: Config) -> Session {
-        let kept = cfg
-            .state_path
-            .as_ref()
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice::<Kept>(&b).ok())
-            .filter(|k| !k.session_id.is_empty());
-        let adopted = kept.is_some();
         let next_n = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(1);
-        let s = Session {
+        let sessions = Arc::new(Sessions::open(cfg.state_path.clone(), house_log()));
+        Session {
             policy: fence_policy(cfg.fence.clone()),
             cfg,
             shared: Arc::new(Shared::default()),
@@ -345,21 +294,12 @@ impl Session {
             key: String::new(),
             up: false,
             checked_at: None,
-            session_ok: false,
-            kept: kept.unwrap_or_else(Kept::fresh),
+            sessions,
             server_version: None,
             next_n,
             unconfirmed: HashMap::new(),
             followers: Vec::new(),
-            counted: HashSet::new(),
-            size: None,
-            size_fresh: false,
-            tip: None,
-        };
-        if !adopted {
-            s.save();
         }
-        s
     }
 
     /// Answers approval prompts with `policy` instead of the fence policy.
@@ -373,27 +313,6 @@ impl Session {
         self
     }
 
-    /// The kept session's id now.
-    pub fn session_id(&self) -> &str {
-        &self.kept.session_id
-    }
-
-    /// The kept session as the state file holds it.
-    pub fn kept(&self) -> &Kept {
-        &self.kept
-    }
-
-    /// Runs handed over into the kept session (V1's 40-turn backstop).
-    pub fn turns(&self) -> u64 {
-        self.kept.turns
-    }
-
-    /// The last ended run's `usage.input_tokens` ([`Kept::tokens`], V1's
-    /// 250k backstop, per turn).
-    pub fn run_tokens(&self) -> u64 {
-        self.kept.tokens
-    }
-
     /// Hermes' own version, from its last `/health`.
     pub fn server_version(&self) -> Option<&str> {
         self.server_version.as_deref()
@@ -401,21 +320,6 @@ impl Session {
 
     fn log(&self, line: &str) {
         (self.log)(line);
-    }
-
-    fn save(&self) {
-        let Some(path) = &self.cfg.state_path else {
-            return;
-        };
-        if let Err(e) = write_private(
-            path,
-            &serde_json::to_vec_pretty(&self.kept).unwrap_or_default(),
-        ) {
-            self.log(&format!(
-                "keeping the session id in {}: {e}",
-                path.display()
-            ));
-        }
     }
 
     fn call_deadline(&self) -> Instant {
@@ -437,7 +341,7 @@ impl Session {
         }
     }
 
-    /// Health, capabilities with the key, and the kept session there.
+    /// Health, and capabilities with the key.
     fn check(&mut self, deadline: Instant) -> Result<(), Error> {
         let key = std::fs::read_to_string(&self.cfg.key_path)
             .map(|t| t.trim().to_owned())
@@ -470,9 +374,6 @@ impl Session {
                 missing.join(",")
             )));
         }
-        if !self.session_ok {
-            self.open_session(deadline)?;
-        }
         Ok(())
     }
 
@@ -497,49 +398,6 @@ impl Session {
         Ok(())
     }
 
-    /// The kept session adopted (`GET`) or made (`POST /api/sessions`). One
-    /// that had turns and is gone is not made again under its id: a fresh
-    /// id is.
-    fn open_session(&mut self, deadline: Instant) -> Result<(), Error> {
-        let path = format!("/api/sessions/{}", self.kept.session_id);
-        let got = self
-            .http(Req::new("GET", &path), deadline)
-            .map_err(Self::lost)?;
-        match got.status {
-            200 => {
-                self.session_ok = true;
-                return Ok(());
-            }
-            404 => {}
-            401 | 403 => return Err(Error::Refused(got.error_words())),
-            _ => return Err(Error::NotReady(got.error_words())),
-        }
-        if self.kept.turns > 0 {
-            let old = self.kept.session_id.clone();
-            self.kept = Kept::fresh();
-            self.save();
-            self.log(&format!(
-                "kept session {old} is gone; a fresh one: {}",
-                self.kept.session_id
-            ));
-        }
-        let made = self
-            .http(
-                Req::new("POST", "/api/sessions").json(&json!({"id": self.kept.session_id})),
-                deadline,
-            )
-            .map_err(Self::lost)?;
-        match made.status {
-            201 | 409 => {
-                self.session_ok = true;
-                self.log(&format!("kept session {}", self.kept.session_id));
-                Ok(())
-            }
-            401 | 403 => Err(Error::Refused(made.error_words())),
-            _ => Err(Error::NotReady(made.error_words())),
-        }
-    }
-
     fn mark_down(&mut self, why: &str) {
         self.up = false;
         self.checked_at = None;
@@ -558,7 +416,7 @@ impl Session {
             {
                 self.mark_down(&why);
             }
-            if self.up && self.session_ok {
+            if self.up {
                 if self
                     .checked_at
                     .is_some_and(|at| at.elapsed() < self.cfg.recheck)
@@ -597,9 +455,8 @@ impl Session {
                 Ok(()) => {
                     if !self.up {
                         self.log(&format!(
-                            "serving: Hermes {} (session {})",
-                            self.server_version.as_deref().unwrap_or("?"),
-                            self.kept.session_id
+                            "serving: Hermes {}",
+                            self.server_version.as_deref().unwrap_or("?")
                         ));
                     }
                     self.up = true;
@@ -621,7 +478,7 @@ impl Session {
         }
     }
 
-    fn follow(&mut self, run: RunId) {
+    fn follow(&mut self, run: RunId, session: String) {
         self.followers
             .retain(|f| f.thread.as_ref().is_some_and(|t| !t.is_finished()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -632,6 +489,8 @@ impl Session {
             policy: self.policy.clone(),
             log: self.log.clone(),
             stop: stop.clone(),
+            session: session.clone(),
+            sessions: self.sessions.clone(),
             call_timeout: self.cfg.call_timeout,
             stream_idle: self.cfg.stream_idle,
             settle: self.cfg.settle,
@@ -644,152 +503,32 @@ impl Session {
             .expect("spawn a run thread");
         self.followers.push(Follower {
             run,
+            session,
             stop,
             thread: Some(thread),
         });
     }
 
-    /// Keeps an ended run's usage once as the kept session's last turn's
-    /// ([`Kept::tokens`]).
-    fn count(&mut self, run: &RunId) {
-        if !self.counted.insert(run.clone()) {
-            return;
-        }
-        if self.counted.len() > COUNTED_MAX {
-            self.counted.clear();
-            self.counted.insert(run.clone());
-        }
-        let usage = self.shared.lock().runs.get(run).and_then(|r| r.usage);
-        if let Some(u) = usage {
-            self.kept.tokens = u.input_tokens;
-            self.save();
-        }
-        self.size_fresh = false;
-    }
-
-    /// The kept session's live context as the server holds it, `(tokens,
-    /// messages)`: the compression tip's messages (`GET
-    /// /api/sessions/{id}/messages`, compacted ones left out), tokens
-    /// estimated at 4 bytes each of their text, tool calls and reasoning.
-    /// Read now when not read since the last run ended; `None` when it
-    /// can't be read.
-    pub fn size_now(&mut self) -> Option<(u64, u64)> {
-        if !self.size_fresh {
-            let deadline = self.call_deadline();
-            if self.ensure(deadline, false).is_ok() {
-                self.read_size(deadline);
+    /// Deletes the sessions left behind: every one the file names that no
+    /// run's thread has. One whose hand-over was never confirmed stays in
+    /// the file: its run may still make it. One a dead gateway's turn
+    /// still holds stays too, for the next look.
+    fn clear_left(&mut self) -> Result<(), Error> {
+        for id in self.sessions.held() {
+            let followed = |f: &Follower| {
+                f.session == id && f.thread.as_ref().is_some_and(|t| !t.is_finished())
+            };
+            if self.followers.iter().any(followed) {
+                continue;
+            }
+            match sessions::delete(&self.cfg.url, &self.key, &id, self.cfg.call_timeout) {
+                Ok(()) if self.unconfirmed.values().any(|key| *key == id) => {}
+                Ok(()) => self.sessions.gone(&id),
+                Err(Kept::Busy(why)) => self.log(&format!("session {id} not deleted yet: {why}")),
+                Err(Kept::Failed(e)) => return Err(Self::lost(e)),
             }
         }
-        if self.size_fresh { self.size } else { None }
-    }
-
-    fn read_size(&mut self, deadline: Instant) {
-        const PAGE: usize = 500;
-        let path = format!(
-            "/api/sessions/{}/messages?limit={PAGE}&order=latest",
-            self.kept.session_id
-        );
-        let Ok(r) = self.http(Req::new("GET", &path), deadline) else {
-            return;
-        };
-        if r.status == 404 {
-            self.session_ok = false;
-            return;
-        }
-        if r.status != 200 {
-            return;
-        }
-        let v = r.json();
-        let tip = v
-            .get("session_id")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let data = v
-            .get("data")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let bytes: u64 = data
-            .iter()
-            .map(|m| {
-                ["content", "tool_calls", "reasoning", "reasoning_content"]
-                    .iter()
-                    .map(|k| match m.get(*k) {
-                        None | Some(Value::Null) => 0,
-                        Some(Value::String(s)) => s.len(),
-                        Some(other) => other.to_string().len(),
-                    })
-                    .sum::<usize>() as u64
-            })
-            .sum();
-        let mut messages = data.len() as u64;
-        if data.len() >= PAGE
-            && let Some(tip) = &tip
-            && let Ok(s) = self.http(Req::new("GET", &format!("/api/sessions/{tip}")), deadline)
-            && let Some(n) = s.json()["session"]["message_count"].as_u64()
-        {
-            messages = messages.max(n);
-        }
-        self.tip = tip;
-        self.size = Some((bytes.div_ceil(4), messages));
-        self.size_fresh = true;
-    }
-
-    /// A fresh session id in place of the kept one (the server serving):
-    /// open runs stopped, the new id kept and made, the old session (and
-    /// its compression tip) deleted, best effort.
-    fn replace(&mut self, deadline: Instant) -> Result<(), Error> {
-        let open = self.shared.lock().runs.open();
-        for run in &open {
-            let _ = self.stop_run(run, deadline);
-            self.shared.lock().runs.abort(run, false);
-        }
-        for f in &mut self.followers {
-            f.halt();
-        }
-        self.followers.clear();
-        self.shared.cv.notify_all();
-        let old = self.kept.session_id.clone();
-        let tip = self.tip.take();
-        self.kept = Kept::fresh();
-        self.save();
-        self.session_ok = false;
-        self.size = None;
-        self.size_fresh = false;
-        let made = self.open_session(deadline);
-        for id in std::iter::once(old.clone()).chain(tip.filter(|t| *t != old)) {
-            let path = format!("/api/sessions/{id}");
-            match self.http(Req::new("DELETE", &path), deadline) {
-                Ok(r) if r.status == 200 || r.status == 404 => {}
-                Ok(r) => self.log(&format!("deleting session {id}: {}", r.error_words())),
-                Err(e) => self.log(&format!("deleting session {id}: {e}")),
-            }
-        }
-        self.log(&format!(
-            "session {old} replaced by {}",
-            self.kept.session_id
-        ));
-        made
-    }
-
-    /// After a run ended by a drop, the kept session is replaced before the
-    /// next turn. The dead gateway still holds the session's turn lease in
-    /// Hermes' state.db (`session_turn_leases`, a fixed 300 s TTL,
-    /// `agent/turn_facade_lease.py`), and the restarted gateway can't free
-    /// it early: its own PID namespace defers a dead holder to the TTL
-    /// (`hermes_state_pidns`), and no API releases another holder's lease.
-    /// A turn into the same id would wait out that lease (ee17, 24 Nov
-    /// 04:23: 211 s). A run that ended normally, also across a graceful
-    /// restart, keeps the id. Called with the server serving.
-    fn replace_after_drop(&mut self, deadline: Instant) -> Result<(), Error> {
-        if !self.shared.lock().runs.take_dropped() {
-            return Ok(());
-        }
-        self.log(&format!(
-            "a run was ended by a drop; replacing session {} (the dead gateway's turn lease)",
-            self.kept.session_id
-        ));
-        self.replace(deadline)
+        Ok(())
     }
 
     /// `POST /v1/runs/{id}/stop`: the server's reply status, or why not.
@@ -798,24 +537,6 @@ impl Session {
         self.http(Req::new("POST", &path), deadline)
             .map_err(Self::lost)
     }
-}
-
-/// Writes `bytes` to `path` as a 0600 file, whole or not at all.
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write as _;
-    let tmp = path.with_extension("json.tmp");
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        open.mode(0o600);
-    }
-    let mut f = open.open(&tmp)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
-    drop(f);
-    std::fs::rename(&tmp, path)
 }
 
 /// `task_id` as a plain word for the idempotency key.
@@ -840,7 +561,10 @@ impl AgentSession for Session {
     fn ready(&mut self, within: Duration) -> Result<(), Error> {
         let deadline = Instant::now() + within;
         self.ensure(deadline, true)?;
-        self.replace_after_drop(deadline.max(self.call_deadline()))
+        if let Err(e) = self.clear_left() {
+            self.log(&format!("a session left behind is still there: {e}"));
+        }
+        Ok(())
     }
 
     fn reset_backoff(&mut self) {
@@ -863,7 +587,6 @@ impl AgentSession for Session {
         }
         let deadline = self.call_deadline();
         self.ensure(deadline, false)?;
-        self.replace_after_drop(deadline)?;
         let key = match self.unconfirmed.get(&pending) {
             Some(key) => key.clone(),
             None => {
@@ -872,7 +595,8 @@ impl AgentSession for Session {
                 format!("lamp-{}-{n}", plain(&turn.task_id))
             }
         };
-        let body = json!({"input": turn.message, "session_id": self.kept.session_id});
+        let body = json!({"input": turn.message, "session_id": key});
+        self.sessions.add(&key);
         let reply = self.http(
             Req::new("POST", "/v1/runs")
                 .header("Idempotency-Key", key.clone())
@@ -882,7 +606,11 @@ impl AgentSession for Session {
         let r = match reply {
             Ok(r) => r,
             Err(HttpError::Connect(why)) => {
-                // Never sent: nothing to replay.
+                // Never sent: nothing to replay, and no session made (one
+                // from an earlier send of it stays known).
+                if !self.unconfirmed.contains_key(&pending) {
+                    self.sessions.gone(&key);
+                }
                 self.mark_down(&why);
                 self.backoff.fail(self.backoff_most);
                 self.log(&format!("task {} not handed over: {why}", turn.task_id));
@@ -937,12 +665,7 @@ impl AgentSession for Session {
             .lock()
             .runs
             .register(run.clone(), &turn.task_id, &turn.message, turn.kind);
-        self.follow(run.clone());
-        if !replayed {
-            self.kept.turns += 1;
-            self.save();
-        }
-        self.size_fresh = false;
+        self.follow(run.clone(), key.clone());
         self.log(&format!(
             "task {} handed over as {} (key {key}{})",
             turn.task_id,
@@ -960,8 +683,6 @@ impl AgentSession for Session {
                 return Err(Error::UnknownRun(run.clone()));
             }
             if let Some(outcome) = st.runs.outcome(run) {
-                drop(st);
-                self.count(run);
                 return Ok(outcome);
             }
             let Some(wait) = deadline.checked_duration_since(Instant::now()) else {
@@ -1057,7 +778,7 @@ impl AgentSession for Session {
         // Settled: closed by its end already, or gone (confirmed). Else
         // left open, still followed: no end yet, and none made up here.
         if settled {
-            self.shared.lock().runs.abort(run, true);
+            self.shared.lock().runs.abort(run);
             self.shared.cv.notify_all();
         }
         self.log(&format!(
@@ -1072,13 +793,12 @@ impl AgentSession for Session {
         Ok(())
     }
 
-    /// A fresh session id in place of the kept one: open runs stopped, the
-    /// new id kept and made, the old session (and its compression tip)
-    /// deleted, best effort.
+    /// Every turn has a session of its own, so there is none to begin again:
+    /// the ones left behind are deleted, and a run under way goes on.
     fn reset(&mut self) -> Result<(), Error> {
         let deadline = self.call_deadline();
         self.ensure(deadline, false)?;
-        self.replace(deadline)
+        self.clear_left()
     }
 }
 
@@ -1094,7 +814,6 @@ impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("url", &self.cfg.url)
-            .field("session_id", &self.kept.session_id)
             .field("up", &self.up)
             .field(
                 "following",

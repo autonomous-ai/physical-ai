@@ -3516,7 +3516,10 @@ forwarded on the lamp").
   the lamp has one memory of a person, `pai-memory`'s, so Hermes keeps none
   of its own and isn't given the tool for it. Last, `logging.level:
   WARNING`: at `INFO` Hermes's `agent.log` holds how each turn's words
-  begin. A `memory:` or `logging:` that can't be merged is left as it is,
+  begin. And `auxiliary.title_generation: {enabled: false}`: Hermes names
+  each new session by one more ask of the model, and writes the name late,
+  which brings a session already deleted back. A `memory:`, `auxiliary:` or
+  `logging:` that can't be merged is left as it is,
   and said in the journal.
 - `.env`: one `PAI_HERMES_TOKEN=<token>` line, the forwarder's local
   token, never the relay's key. Provider keys are taken out
@@ -6966,7 +6969,7 @@ With a session built:
     gateway saturated by its startup took more than the old 2 s ready look
     and 10 s call bound, and pai-tasks dropped each half-made connect.
 - **Rotation.** The context rotation is `reset()`, a fresh conversation, before
-  a turn, at the engine's bounds (`direct::near_limit`; for OpenClaw exactly the
+  a turn, for OpenClaw's one conversation (`direct::near_limit`: exactly the
   one session's, `one_session::near_context_limit`: 85 % of the 128k context
   or more than 150 messages for a task, 60 % or more than 100 for a make). It weighs the gateway's own size of the session
   (`DirectSession::session_size`): the larger of `sessionInfo.totalTokens`
@@ -6985,7 +6988,7 @@ With a session built:
   failed reset's pause is pending, and the kept session is at the engine's
   bounds for a task (`direct::near_limit`, as at a turn's start: the
   gateway's own size at 85 % of the context, 108,800 tokens of the 128k, or
-  more than 150 messages; for Hermes also the 40-turn backstop), it rotates
+  more than 150 messages), it rotates
   now, on the reset's own thread (`rotate_if_full_while_idle`). The check at
   a turn's start stays as the backstop. A busy, timed-out or not-ready one
   waits out the 1 s pause (`BUSY_RETRY`) and is looked at again at a later
@@ -7122,7 +7125,7 @@ same as OpenClaw's skills. What is Hermes's own:
 - **The session.** `pai_agent_gateway::hermes::Session` (`direct::lamp_session`):
   Hermes's gateway API server on loopback (`http://127.0.0.1:8642`), its Bearer
   key from `/var/lib/pai-hermes-gateway/api-key`, its Runs API (`POST
-  /v1/runs` with the kept `session_id`, each run's events over SSE), and
+  /v1/runs` with a `session_id` of the run's own, each run's events over SSE), and
   approval prompts answered at once by the skill-start fence's policy (`once`
   for exactly the launcher, `deny` for anything else, never `session` or
   `always`; Hermes's own `approvals.mode` stays `manual`). Hermes's gateway
@@ -7146,13 +7149,20 @@ same as OpenClaw's skills. What is Hermes's own:
   spoken task waits at most 60 s and is `not_sent`, a queued turn waits at
   most 2 min and ends not ready, a skill run waits to its deadline (at most
   240 s) and fails `openclaw_gateway_not_ready`; the pump keeps reconnecting.
-- **The kept session survives restarts.** Its id is pai-tasks' own
-  (`lamp-main-<ms>`), kept with its turns and tokens in
-  `/var/lib/pai-tasks/hermes-direct.json` (0600, `direct::KEPT_FILE`). A
-  restart of pai-tasks, of Hermes's gateway or of the lamp adopts it, so the
-  conversation goes on; one the gateway no longer has is replaced by a fresh
-  one. A rotation names a new id and the old one is deleted. A drop mid-run
-  is the exception: the next turn goes into a fresh one (see **A drop**).
+- **A session for each task.** Hermes makes the session at the hand-over,
+  under the hand-over's own key (`lamp-<task>-<n>`), and pai-tasks deletes it
+  when the run ends, with any Hermes went on in after it made the
+  conversation shorter. So nothing said in one task is there in the next: the
+  words the voice hands over carry what a task needs, also when a person adds
+  to one that has ended. Hermes refuses the delete while the turn still holds
+  the session, so it is asked again, and the answer never waits for it. The
+  ids are in `/var/lib/pai-tasks/hermes-direct.json` (0600,
+  `direct::KEPT_FILE`) from before the hand-over until the delete: a session
+  left behind by a drop or a restart is deleted at a later look, at most 30 s
+  apart while idle, and so is the one conversation an earlier version kept.
+- **Side by side.** A task is handed over while another runs
+  (`direct::side_by_side`); one task's own turns still go in order. Hermes
+  takes 10 runs at once (its `max_concurrent_runs`).
 - **A spoken task.** A Hermes task for the lamp's own machine with no session
   named is queued and answered `joined`, as above. The tasks-harness worker
   waits for Hermes's own session to be ready (`direct::not_ready_for`, at most
@@ -7204,28 +7214,17 @@ same as OpenClaw's skills. What is Hermes's own:
 - **No allow-list.** Hermes has no exec allow-list: the read before a skill run
   always says allowed, and nothing is put back. The approval policy above and
   the fence guard the run.
-- **Rotation.** At the bounds above, of Hermes's context
-  (`direct::HERMES_CONTEXT_TOKENS`, 128k: the model's own is not read, so the
-  smaller is taken), on the gateway's own size of the kept session (its live,
-  uncompacted messages and their tokens). Because Hermes compacts on its own
-  and its size is after that, V1's turn backstop also holds: 40 turns
-  (`one_session::rotation_due`), the runs handed over since the session
-  began, kept with its id across restarts. A turn's tokens are no bound here:
-  `usage.input_tokens` counts every model call's prompt in the run, so one web
-  search turn passed 250k on lamp-ee17; the size above judges the context, as
-  for OpenClaw.
+- **No rotation.** A session ends with its task, so none grows from one to
+  the next; inside a long run Hermes makes its own conversation shorter.
 - **A drop.** The gateway restarted or gone mid-run (its stream broken and its
   status unreadable for 30 s) ends the run, and every turn queued behind it,
   with the same `pai_agent_gateway::DROPPED` words. Nothing is run again: the
   same turn handed over again within 15 min gets that ended run back, and a
-  new ask is a new task. Once the gateway serves again, the next turn goes
-  into a fresh kept session (a new id, kept in the state file; the old one
-  deleted, best effort), as `reset` does: the dropped gateway still holds the
-  old session's turn lease in Hermes's `state.db` until its 300 s TTL, and the
-  restarted gateway, in its own PID namespace, can't see that holder is dead,
-  so a turn into the old id waited it out (lamp-ee17, 24 Nov: 211 s for
-  "capital of Spain"). A run that ends normally, also across a graceful
-  restart where Hermes drains it, keeps the session.
+  new ask is a new task.
+  The dropped gateway still holds the session's turn lease in Hermes's
+  `state.db` until its 300 s TTL (lamp-ee17, 24 Nov: a turn into the same
+  session waited it out, 211 s). The next task has a session of its own, so
+  it waits for nothing, and the old one is deleted once the lease ends.
 - **Stays on Harness.** Computers' sessions (any engine on a Mac),
   `harness reply-named`, reopening a closed session, sign-in, and
   the lamp's own target discovery. Harness's `hooks:` block in
@@ -7234,7 +7233,7 @@ same as OpenClaw's skills. What is Hermes's own:
 Tests: `direct::tests` runs each scenario above once per engine against a fake
 session (`<scenario>::openclaw`, `<scenario>::hermes`): hand-over, progress,
 queue, stuck, drop, skill run, make; and adds Hermes's own:
-its context bounds and turns backstop, its launcher words, its wait for its own
+its tasks side by side, one task's turns in order, its launcher words, its wait for its own
 session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
 #### Codex and Claude Code run directly
@@ -11320,9 +11319,10 @@ puts it on the records
 (`forget_sessions_spares_a_task_prepared_before_and_confirmed_after`). A
 mark that can't be written answers `forget_failed`. Each direct agent's
 kept conversation is ended and deleted (`Direct::forget`): at once when no
-turn is under way, else after it and before the next. One the gateway
+turn is under way, else after it and before the next; on Hermes each task's
+own session goes at its end. One the gateway
 refuses is tried again and holds no task; a restart of pai-tasks before it
-is done loses it. What Hermes kept of the person before that was switched
+is done loses OpenClaw's. What Hermes kept of the person before that was switched
 off, its own `memories/` and the words in its logs, goes too
 (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
 task handed over

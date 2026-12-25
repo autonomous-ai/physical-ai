@@ -21,6 +21,8 @@
 //!   the lamp has one memory of a person, `pai-memory`'s;
 //! - `logging.level` = `WARNING`: at `INFO` its `agent.log` holds how each
 //!   turn's words begin;
+//! - `auxiliary.title_generation` off: a session's name is one more ask of
+//!   the model, written late and made from the person's words;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -207,6 +209,10 @@ const MEMORY_OFF: &[(&str, &str)] = &[
     ("user_profile_enabled", "false"),
     ("nudge_interval", "0"),
 ];
+/// Hermes names each new session by one more ask of the model, and its late
+/// write brings a session already deleted back, named after the person's
+/// words.
+const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
 /// Hermes's `agent.log` writes how each turn's words begin, at `INFO`.
 const LOG_NO_WORDS: &[(&str, &str)] = &[("level", "WARNING")];
 
@@ -757,6 +763,7 @@ pub fn merge_config_for(
     // One of these it can't merge (flow style, an anchor) keeps the rest.
     for (top, lines, left) in [
         ("memory", MEMORY_OFF, "keep a memory of its own"),
+        ("auxiliary", NO_TITLES, "name sessions after people's words"),
         ("logging", LOG_NO_WORDS, "write people's words in its log"),
     ] {
         if let Err(Refused(why)) = set_all(&mut parts, top, lines) {
@@ -1479,7 +1486,7 @@ custom_providers:
 
     #[test]
     fn the_model_sees_pictures_and_hermes_does_not_review_itself() {
-        let own = "model:\n  supports_vision: false\nmemory:\n  provider: \"\"\n  memory_enabled: true\n  nudge_interval: 10\n";
+        let own = "model:\n  supports_vision: false\nmemory:\n  provider: \"\"\n  memory_enabled: true\n  nudge_interval: 10\nauxiliary:\n  title_generation:\n    enabled: true\n  vision:\n    timeout: 9\n";
         for text in ["", HARNESS, own] {
             let merged = merge_config(text, 7741).unwrap();
             for line in [
@@ -1488,17 +1495,17 @@ custom_providers:
                 "  memory_enabled: false\n",
                 "  user_profile_enabled: false\n",
                 "  nudge_interval: 0\n",
+                "  title_generation: {enabled: false}\n",
                 "logging:\n  level: WARNING\n",
             ] {
                 assert_eq!(merged.matches(line).count(), 1, "{line:?} in {merged}");
             }
         }
-        assert!(
-            merge_config(own, 7741)
-                .unwrap()
-                .contains("  provider: \"\"\n"),
-            "kept"
-        );
+        let merged = merge_config(own, 7741).unwrap();
+        for kept in ["  provider: \"\"\n", "  vision:\n    timeout: 9\n"] {
+            assert!(merged.contains(kept), "{kept:?} in {merged}");
+        }
+        assert!(!merged.contains("enabled: true"), "{merged}");
     }
 
     #[test]
