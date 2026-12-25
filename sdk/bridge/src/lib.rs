@@ -38,6 +38,7 @@ mod feeds;
 mod http;
 mod light;
 pub mod origin;
+mod ring;
 pub mod services;
 pub mod skills;
 pub mod slow;

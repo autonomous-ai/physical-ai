@@ -299,6 +299,8 @@ struct Client {
     /// it, and its kind, then, not at the next read.
     unlisted: BTreeSet<u32>,
     calls: Arc<Semaphore>,
+    /// The lights it asks for, made at its first ([`crate::ring`]).
+    ring: Option<crate::ring::Ring>,
     warned: Option<Instant>,
 }
 
@@ -315,6 +317,7 @@ impl Client {
             publishing: HashMap::new(),
             unlisted: BTreeSet::new(),
             calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
+            ring: None,
             warned: None,
         }
     }
@@ -667,6 +670,15 @@ impl Client {
             None => Some(format!("channel {channel} was not advertised")),
             Some(publisher) => match serde_json::from_slice::<Value>(payload) {
                 Err(_) => Some(format!("a message on {} is not JSON", publisher.topic())),
+                Ok(value) if publisher.topic() == pai_msgs::LightRequest::TOPIC => {
+                    // A program's light is `pai-act`'s to ask of the ring.
+                    let root = self.shared.config.bus.root();
+                    self.ring
+                        .get_or_insert_with(|| crate::ring::Ring::new(root.to_path_buf()))
+                        .take(value)
+                        .err()
+                        .map(|why| format!("{}: {why}", publisher.topic()))
+                }
                 Ok(value) => publisher
                     .publish_json(pai_bus::monotonic_us(), &value)
                     .err()
