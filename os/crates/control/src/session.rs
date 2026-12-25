@@ -2833,7 +2833,7 @@ mod tests {
         assert_eq!(
             shape(&lines[2]),
             format!(
-                "pai-control: {who}: light (blue, level 2, steady, for_ms 10000): ok, to the ring, by light/request"
+                "pai-control: {who}: light (blue, level 2, steady, for_ms 10000): ok, to the ring, by act/ask"
             )
         );
         assert_eq!(

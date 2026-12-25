@@ -275,6 +275,19 @@ Giới hạn an toàn của thân đèn, rồi người (tay trên đầu, công
 rồi đời sống riêng của đèn. Máy khách vẫn giữ mọi lease trong lúc có người trò chuyện
 (SDK đứng trên lời nói). Một bàn tay hay "stop" chấm dứt nó.
 
+Cử động và ánh sáng của máy đã ghép đôi (`gesture`, `move`, `play`, `express`,
+`light`) được hỏi qua `pai-act` (`act/ask`, hợp đồng 0.194), nơi chia lượt cho
+mọi bên. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
+của skill hay của chính đèn; cái bị thay nhận `cut_short`, `replaced`. Điều một
+người đã yêu cầu, lượt quay về phía người gọi và cuộc trò chuyện vẫn giữ thân
+đèn (`busy`). Khi có người đang nói chuyện với đèn, cử động của máy tính chỉ bắt
+đầu nếu máy đó đang giữ thân đèn. `look` và `joints` vẫn đi qua socket của lease.
+
+`done` của một cử động nói `finished`, `dropped` hoặc `cut_short`; `why` là mã
+ngắn (`busy`, `unknown_move`, `replaced`, `away`, `uncertain`...), không còn là
+câu của thân đèn. Không có thời hạn nào: cửa chờ chừng nào `pai-act` còn nói nó
+đang giữ cử động đó.
+
 ## Giới hạn
 
 Mọi cử động đi qua các giới hạn của `pai-body`, không bên gửi nào nâng được;

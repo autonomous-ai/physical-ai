@@ -54,7 +54,7 @@ From the hardware: the servos' own readings.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `body/gesture` | – | `pai-control`, `pai-skills`, `pai-world` |
+| `body/gesture` | – | `pai-skills`, `pai-world` |
 | `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
 | `body/lease` | kept | `pai-act`, `pai-mind` |

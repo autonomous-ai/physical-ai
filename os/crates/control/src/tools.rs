@@ -9,16 +9,16 @@
 //! (`robot/outcome`, by the ask's id). While `pai-act` says itself alive
 //! (`act/now`) an act is waited for as long as it takes; once it no longer
 //! does, the act is `failed`, `away`.
+use crate::acts::{self, Acts, SOURCE, new_id};
 use crate::protocol::{Error, ErrorCode};
-use pai_bus::{Bus, Subscriber, service::Calls};
+use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActNow, ActRequest, ActionKind, BodyMoveRequest, RobotOutcome, RobotTool,
-    StepAction, ToolCaller, Went,
+    ActAskReply, ActFrom, ActRequest, ActionKind, BodyMoveRequest, RobotOutcome, RobotTool,
+    ToolCaller, Went,
 };
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
-    io,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -26,20 +26,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Who answers `act/ask`, as the kernel names it.
-const ACT_SERVER: &[pai_bus::Writer] = ActNow::WRITERS;
-/// The name this door asks and listens under.
-const SOURCE: &str = "control";
-/// How long `pai-act` has to say what becomes of an ask: its own wait for the
-/// part it asks, and the way there and back.
-const ASK_WAIT: Duration = Duration::from_secs(6);
 /// `pai-search`'s service, and who answers it.
 const SEARCH: (&str, &str) = ("search/ask", "pai_msgs/SearchAsk");
 const SEARCH_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-search.service", "pai")];
 /// How long `pai-search` has: its own 1.5 s, and the way there and back.
 const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
-/// How often a wait looks up from one topic to the other.
-const LOOK: Duration = Duration::from_millis(20);
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
@@ -49,8 +40,7 @@ pub const NO_TASK: &str = "hello names no task: say which work this session is f
 /// The robot's tools on the bus.
 #[derive(Clone)]
 pub struct Tools {
-    bus: Bus,
-    act: Calls,
+    acts: Acts,
     search: Calls,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
@@ -87,24 +77,16 @@ enum Ended {
 impl Tools {
     pub fn new(bus: &Bus) -> Self {
         Self::with_calls(
-            bus,
-            Calls::new_private_from(
-                bus,
-                ActAskReply::SERVICE,
-                ActAskReply::STEM,
-                SOURCE,
-                ACT_SERVER,
-            ),
+            Acts::new(bus),
             Calls::new_private_from(bus, SEARCH.0, SEARCH.1, SOURCE, SEARCH_SERVER),
         )
     }
 
     /// Asked with these calls (a test's, their servers named in the kernel's
     /// place).
-    pub(crate) fn with_calls(bus: &Bus, act: Calls, search: Calls) -> Self {
+    pub(crate) fn with_calls(acts: Acts, search: Calls) -> Self {
         Self {
-            bus: bus.clone(),
-            act,
+            acts,
             search,
             open: Arc::default(),
             lit: Arc::default(),
@@ -263,7 +245,7 @@ impl Tools {
         let not = |why: &str| Ended::Not(why.to_owned(), None);
         let id = new_id();
         // Before the ask, so that a quick end is never missed.
-        let mut ends = match self.ends() {
+        let mut ends = match self.acts.ends() {
             Ok(ends) => ends,
             Err(error) => {
                 eprintln!("pai-control: robot/outcome not read: {error}");
@@ -293,7 +275,10 @@ impl Tools {
             return not(&why);
         }
         if to_the_end || reply.turn == "waits" {
-            return ends.wait(&id);
+            return match ends.wait(&id) {
+                Ok(end) => went(end),
+                Err(why) => not(why),
+            };
         }
         let result = reply.result.unwrap_or_else(|| json!({}));
         Ended::Lit(json!({"ok": true, "result": result}), id)
@@ -307,104 +292,12 @@ impl Tools {
         what: &str,
         args: Map<String, Value>,
     ) -> Result<ActAskReply, String> {
-        let request = json!(ActRequest {
-            id: id.to_owned(),
-            at_us: pai_bus::monotonic_us().max(1),
-            cause: None,
-            asked_by: None,
-            from: ActFrom::Agent,
-            action: StepAction {
-                kind,
-                what: what.to_owned(),
-                answers: None,
-                args: args.into_iter().collect(),
-            },
-            when: None,
-            drawn: None,
-            work: None,
-            piece: None,
-            said_us: None,
+        let args = args.into_iter().collect();
+        self.acts.ask(&ActRequest {
             task: Some(task),
-        });
-        let answer = self.act.call_attached(id, &request, None, 0, ASK_WAIT);
-        let (answer, _) = answer.map_err(|_| "away".to_owned())?;
-        serde_json::from_value::<ActAskReply>(answer)
-            .ok()
-            .filter(|reply| reply.check().is_ok())
-            .ok_or_else(|| "unreadable".to_owned())
-    }
-
-    fn ends(&self) -> io::Result<Ends> {
-        Ok(Ends {
-            outcomes: self
-                .bus
-                .subscribe_typed(RobotOutcome::TOPIC, SOURCE, RobotOutcome::TYPE)?,
-            alive: self
-                .bus
-                .subscribe_typed(ActNow::TOPIC, SOURCE, ActNow::TYPE)?,
+            ..acts::request(id, ActFrom::Agent, kind, what, args)
         })
     }
-}
-
-/// The ends of acts, and the word that `pai-act` is there to bring them on.
-struct Ends {
-    outcomes: Subscriber,
-    alive: Subscriber,
-}
-
-impl Ends {
-    /// How the act `id` went, once `pai-act` has it. No time is set for an
-    /// act: it is waited for as long as `act/now` is fresh by its own word and
-    /// has it under way or waiting. An act that is cut leaves `act/now` at
-    /// once, and its part tells the end just after. So the end was lost, and
-    /// how it went is not known, only when `pai-act` still says it has not the
-    /// act a whole [`ActNow::EVERY`] after it first said so.
-    fn wait(&mut self, id: &str) -> Ended {
-        let mut heard = Instant::now();
-        let mut without = None;
-        let mut over = false;
-        // What was said before `pai-act` answered may not have it yet.
-        while let Ok(Some(_)) = self.alive.recv(Duration::ZERO) {}
-        loop {
-            match self.outcomes.recv(LOOK) {
-                Ok(Some(message)) => {
-                    if let Ok(end) = message.parse::<RobotOutcome>()
-                        && end.ask == id
-                    {
-                        return went(end);
-                    }
-                    continue;
-                }
-                Ok(None) if over => return Ended::Not("uncertain".into(), None),
-                Ok(None) => {}
-                Err(_) => return Ended::Not("away".into(), None),
-            }
-            while let Ok(Some(said)) = self.alive.recv(Duration::ZERO) {
-                heard = Instant::now();
-                let Ok(now) = said.parse::<ActNow>() else {
-                    continue;
-                };
-                if has(&now, id) {
-                    without = None;
-                    continue;
-                }
-                let at_us = said.header.at_us;
-                let first = *without.get_or_insert(at_us);
-                over = u128::from(at_us.saturating_sub(first)) >= ActNow::EVERY.as_micros();
-            }
-            if heard.elapsed() > ActNow::LASTS {
-                return Ended::Not("away".into(), None);
-            }
-        }
-    }
-}
-
-/// Whether `pai-act` has the act `id` under way or waiting.
-fn has(now: &ActNow, id: &str) -> bool {
-    [&now.head, &now.voice, &now.skills]
-        .iter()
-        .flat_map(|queue| queue.now.iter().chain(&queue.waiting))
-        .any(|held| held.id == id)
 }
 
 /// An act's own word of its end, as an agent is told it.
@@ -420,16 +313,6 @@ fn went(end: RobotOutcome) -> Ended {
 
 fn failed(why: &str) -> Value {
     json!({"ok": false, "why": why})
-}
-
-/// An act's id: this door's boot and process, and its place, so none is asked
-/// twice.
-fn new_id() -> String {
-    static ASKED: AtomicU64 = AtomicU64::new(0);
-    static BEGAN: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    let began = BEGAN.get_or_init(pai_bus::monotonic_us);
-    let n = ASKED.fetch_add(1, Ordering::Relaxed);
-    format!("tool-{}-{began}-{n}", std::process::id())
 }
 
 /// A call in the list of those not over, for as long as it is answered.
@@ -478,9 +361,10 @@ impl Drop for Going<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use pai_bus::service::{Caller, Server, Writer};
+    use pai_msgs::ActNow;
 
     /// In tests both are root's units, as the kernel would name them on a
     /// lamp (`pai` has no uid on a Mac).
@@ -490,7 +374,8 @@ mod tests {
     /// A pretend `pai-act` on a bus of its own: it answers each ask with
     /// `turn`'s word, ends a move `takes` later as `ends` says, and ends the
     /// acts taken back at once. Alive until dropped.
-    struct Act {
+    pub(crate) struct Act {
+        pub(crate) acts: Acts,
         tools: Tools,
         asked: Arc<Mutex<Vec<ActRequest>>>,
         stop: Arc<std::sync::atomic::AtomicBool>,
@@ -519,7 +404,7 @@ mod tests {
     }
 
     impl Act {
-        fn new(
+        pub(crate) fn new(
             takes: Duration,
             turn: fn(&ActRequest) -> Value,
             ends: fn(&ActRequest) -> (&'static str, Option<&'static str>),
@@ -542,7 +427,8 @@ mod tests {
                     })
                 }),
             );
-            let tools = Tools::with_calls(&bus, calls, search_calls(&bus));
+            let acts = Acts::with_calls(&bus, calls);
+            let tools = Tools::with_calls(acts.clone(), search_calls(&bus));
             let mut server = Server::bind_private_for_test(
                 &bus,
                 ActAskReply::SERVICE,
@@ -643,6 +529,7 @@ mod tests {
                 }
             });
             Self {
+                acts,
                 tools,
                 asked,
                 stop,
@@ -655,7 +542,7 @@ mod tests {
             answer(&self.tools, task, name, args)
         }
 
-        fn asked(&self) -> Vec<ActRequest> {
+        pub(crate) fn asked(&self) -> Vec<ActRequest> {
             self.asked.lock().unwrap().clone()
         }
     }
@@ -674,11 +561,11 @@ mod tests {
         tools.call(task, name, args).unwrap()["answer"].take()
     }
 
-    fn given(_: &ActRequest) -> Value {
+    pub(crate) fn given(_: &ActRequest) -> Value {
         json!({"turn": "given"})
     }
 
-    fn did(_: &ActRequest) -> (&'static str, Option<&'static str>) {
+    pub(crate) fn did(_: &ActRequest) -> (&'static str, Option<&'static str>) {
         ("did", None)
     }
 
@@ -768,7 +655,7 @@ mod tests {
             .asked()
             .into_iter()
             .find(|a| a.action.kind == ActionKind::Withdraw);
-        assert!(back.unwrap().action.what.starts_with("tool-"));
+        assert!(back.unwrap().action.what.starts_with("door-"));
         assert_eq!(act.call(Some(7), "move", &nod)["ok"], true);
         let said = act.call(Some(7), "stop", &json!({}));
         assert_eq!(

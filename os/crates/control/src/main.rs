@@ -2,8 +2,7 @@
 //!
 //! ```text
 //! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
-//!                    [--mood-socket PATH] [--say-socket PATH]
-//!                    [--bus-root DIR] [--boot-id ID]
+//!                    [--say-socket PATH] [--bus-root DIR]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
 //!                    [--microphone on|off] [--speaker on|off]
@@ -19,9 +18,9 @@
 //! The service keeps its certificate and paired computers in
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
-//! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
-//! `--mood-socket`, the voice's `--say-socket`, and the speaker's volume
-//! (pai-actions' `actions/call`) and the ring's light requests
+//! (`/run/pai-control/admin.sock`, 0600). Actions go to the
+//! voice's `--say-socket`, and to the speaker's volume (pai-actions'
+//! `actions/call`) and the body and the ring (pai-act's `act/ask`)
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -42,7 +41,6 @@
 use std::path::{Path, PathBuf};
 
 use pai_control::{cert, pairing::Clients, parts, server, session};
-use pai_msgs::LightRequest;
 use std::sync::{Arc, Mutex};
 
 const STATE_DIR: &str = "/var/lib/pai-control";
@@ -256,7 +254,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             // kept until answered, so a restart re-tells it (Heron's P1 on #8358).
             .with_apps_owed(state.join(pai_control::apps_owed::OWED));
     }
-    let body = option(arguments, "--mood-socket").map(PathBuf::from);
     let say = option(arguments, "--say-socket").map(PathBuf::from);
     // `agent.task`'s way to pai-tasks: its sockets' folder (docs/control.md, "A task for the lamp's agent").
     let tasks_dir = PathBuf::from(
@@ -285,6 +282,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::NpuApp::NAME
         );
     }
+    // Motions are asked of pai-act on the bus; a unit from before it still
+    // passes `--mood-socket`, taken and ignored.
+    if option(arguments, "--mood-socket").is_some() {
+        eprintln!(
+            "pai-control: --mood-socket is no longer used: motions are asked on the bus's {}",
+            pai_msgs::ActAskReply::SERVICE
+        );
+    }
     // The speaker's volume, asked of pai-actions on the bus's
     // `actions/call`; a unit from before it still passes `--actions-socket`,
     // taken and ignored.
@@ -307,22 +312,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         door = door.with_push_bus(bus.clone());
     }
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
-    let light: Option<Box<dyn parts::LightOut>> = match &bus {
-        Some(bus) => {
-            let out = bus
-                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "control")
-                .map_err(|e| format!("light/request: {e}"))?;
-            Some(Box::new(out))
-        }
-        None => None,
-    };
-    let clock_id = option(arguments, "--boot-id")
-        .or_else(|| {
-            std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
-                .ok()
-                .map(|id| id.trim().to_owned())
-        })
-        .unwrap_or_default();
     let watching = watch.clone();
     // The camera from `camera/image` (#10152), only where the bus can say
     // the lamp is private and this process can see the eyes' folder for its
@@ -482,9 +471,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         _ => None,
     };
     let speaker_for_door = speaker.clone();
-    // The body's word on each motion (`body/gesture`), for a gesture's,
-    // move's and feeling's move's `done` (#4209); without it they end at
-    // their answer, as hello's limits then say.
     // A computer's tasks' steps and ends, read off the bus for `task.progress` and `task.done`.
     let task_news: Vec<(&'static str, pai_bus::Subscriber)> = bus
         .as_ref()
@@ -495,16 +481,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 .collect()
         })
         .unwrap_or_default();
-    let gestures = match (&bus, &body) {
-        (Some(bus), Some(_)) => match bus.subscribe(pai_msgs::BodyGesture::TOPIC, "control") {
-            Ok(subscriber) => Some(subscriber),
-            Err(error) => {
-                eprintln!("pai-control: no motion done, since body/gesture can't be read: {error}");
-                None
-            }
-        },
-        _ => None,
-    };
     // What the app's grants screen may offer: wired streams (and the microphone's
     // and the speaker's switches).
     let features = server::Features {
@@ -514,6 +490,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // A computer's motions and lights, asked of pai-act, only with a bus.
+    let acts = bus.as_ref().map(pai_control::acts::Acts::new);
     // `tool.call`, asked of the robot's own programs, only with a bus.
     let tools = bus.as_ref().map(pai_control::tools::Tools::new);
     // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
@@ -521,7 +499,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
     let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
-        let lamp = parts::Lamp::new(body, light, say, clock_id, events)
+        let lamp = parts::Lamp::new(say, events)
             .watching(watching)
             .with_clips(clips);
         let mut lamp = match hearing {
@@ -531,8 +509,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(speaker) = speaker {
             lamp = lamp.speaking(speaker);
         }
-        if let Some(gestures) = gestures {
-            lamp = lamp.telling_motions(gestures);
+        if let Some(acts) = acts {
+            lamp = lamp.acting(&acts);
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
         if let Some(bus) = &tasks_bus {

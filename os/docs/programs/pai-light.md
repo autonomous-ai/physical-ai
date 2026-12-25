@@ -28,7 +28,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 | `light/command` | kept | `pai-actions` |
 | `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
-| `light/request` | event | `pai-act`, `pai-control`, `pai-skills` |
+| `light/request` | event | `pai-act`, `pai-skills` |
 | `light/state` | – | – |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |

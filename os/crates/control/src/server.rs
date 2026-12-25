@@ -1126,12 +1126,12 @@ impl Shared {
 
     fn send_to(&self, client: &str, mut event: Value) {
         // An action's end for one connection (`motion_done`'s
-        // [`crate::motion_done::CONNECTION`]): to that connection alone,
+        // [`crate::parts::CONNECTION`]): to that connection alone,
         // the tag taken off, so another program of the same computer, with
         // its own request numbers, never takes it as its own.
         let only = event
             .as_object_mut()
-            .and_then(|fields| fields.remove(crate::motion_done::CONNECTION))
+            .and_then(|fields| fields.remove(crate::parts::CONNECTION))
             .and_then(|connection| connection.as_u64());
         // A task's news (`task.progress`, `task.done`) is its owner's alone
         // and, as every event from the bus, only to a connection that holds
