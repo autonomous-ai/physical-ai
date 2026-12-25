@@ -359,6 +359,14 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "an act of the library: the 529 dance, asked for, is danced whole with its lights"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "stop, said into the 529 dance: its move, its light and its file end within 1 s"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.lampsim" --no-build

@@ -94,6 +94,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
+ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
 SKILL_DANCE = os.path.join(SCENE_FILES, "skill-dance.model.json")
 # `beside`: a script that runs with the lamp, as an agent's would, the word it begins at, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "dance", "bob", "tilt", "music_groove", "bob")
@@ -240,6 +241,8 @@ SCENES = {
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
+    "act-dance": dict(file="act-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=("--brain", "--mind-script", SKILL_DANCE)),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES,
                              run=("--brain", "--mind-script", SKILL_DANCE)),

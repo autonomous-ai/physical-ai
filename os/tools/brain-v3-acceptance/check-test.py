@@ -1585,6 +1585,39 @@ def skill_dance_test():
     expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
 
 
+def act_dance_test():
+    def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16)):
+        r = Recording().world(4.0)
+        r.add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}] if listed else []})
+        r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
+        if asked:
+            r.add(13.0, "act/request", {"id": "a1", "cause": "l1", "from": "talk", "action": {"kind": "act", "what": "dance_529"}})
+        for i, at in enumerate(lights):
+            r.add(at, "light/show", {"request": {"id": "a1-light", "cause": "a1", "light": {"on": True, "colour": ("red", "green")[i % 2]}}})
+        if stop:
+            r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+        for i, (start, end, how) in enumerate(moves):
+            r.outcome(end, f"a1-{i}", "a1", who="body", what="drawn", outcome=how, took_ms=int((end - start) * 1000))
+        for i, how in enumerate(ends):
+            r.outcome((moves[-1][1] if moves else 14) + 0.1 * (i + 1), "a1", "l1", who="act", what="act.dance_529", outcome=how)
+        return r.world(45.0).run("act-dance-stop" if stop else "act-dance")
+    cut = dict(stop=True, ends=("cut",), moves=((14, 19.4, "cut"),))
+    expect("act-dance: moves, lights and one end passes", run(), 0, "PASS danced-whole")
+    expect("act-dance: how soon it moved is told", run(), 0, "INFO times: its first move was asked 1.0 s after the act")
+    expect("act-dance: an act the minds are not told of fails", run(listed=False), 1, "FAIL act-listed")
+    expect("act-dance: never asked fails", run(asked=False), 1, "FAIL act-asked")
+    expect("act-dance: no move fails", run(moves=()), 1, "FAIL act-moves")
+    expect("act-dance: a refused move fails", run(moves=((14, 19, "did"), (19, 19.1, "dropped"))), 1, "FAIL danced-whole")
+    expect("act-dance: an act that failed fails", run(ends=("failed",)), 1, "FAIL danced-whole")
+    expect("act-dance: two ends fail", run(ends=("did", "did")), 1, "FAIL one-end")
+    expect("act-dance: no light fails", run(lights=()), 1, "FAIL lit")
+    expect("act-dance-stop: act, move and light end within 1 s passes", run(**cut), 0, "PASS act-stopped-within-1s: the act ended cut, 500 ms")
+    expect("act-dance-stop: a move 3 s on fails", run(**{**cut, "moves": ((14, 19.4, "cut"), (19.4, 22, "did"))}), 1, "FAIL nothing-after")
+    expect("act-dance-stop: a light 3 s on fails", run(**{**cut, "lights": (14, 15, 22)}), 1, "FAIL nothing-after")
+    expect("act-dance-stop: danced to its end fails", run(**{**cut, "ends": ("did",)}), 1, "FAIL act-stopped-within-1s")
+    expect("act-dance-stop: over before he said it is no case", run(**{**cut, "moves": ((14, 17, "did"),)}), 1, "FAIL case-dancing")
+
+
 def skill_look_test():
     def run(ends=("did", "did", "did"), looks=check.SKILL_LOOKS):
         r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, can you look for my keys?", "finished": True})
@@ -2689,6 +2722,7 @@ def main():
     cut_then_go_on_test()
     skill_dance_test()
     skill_look_test()
+    act_dance_test()
     exact_lines_test()
     learned_test()
     note_test()
