@@ -3561,7 +3561,8 @@ def scene_act_dance(messages, report, args, requests):
 
 
 def scene_act_asks_doing(messages, report, args, requests):
-    """Asked in the middle of a dance what it does, the talk is told the act by its name; asked once it is over, it isn't told it as under way."""
+    """Asked in the middle of a dance what it does, the talk is told the act by its name, and the dance he asked for goes on: only a call by
+    name, a stop or his app cuts it (`docs/act.md`). Asked once it is over, the talk isn't told it as under way."""
     act = act_run(messages, report, "dance_529")
     if not act:
         return
@@ -3573,8 +3574,13 @@ def scene_act_asks_doing(messages, report, args, requests):
         doing = [line for t in texts(ask) for line in t.splitlines() if line.startswith("what you are doing now:")] if ask else []
         return ask and ask["scene_us"], doing[-1] if doing else "nothing"
     at, doing = told("what are you doing?")
-    if report.check(bool(at) and began < at < end.at_us, "case-dancing", "the talk was asked in the middle of the dance" if at and began < at < end.at_us
-                    else f"the talk was {'asked before the dance or after it' if at else 'never asked'}: the scene's case never came"):
+    line = next((m for m in heard_lines(messages) if "what are you doing?" in m.payload["text"].lower()), None)
+    # A line that cuts the dance ends it as it begins, before the talk is asked.
+    inside = line is not None and began < line.at_us <= end.at_us
+    if report.check(bool(at) and inside, "case-dancing", "he asked in the middle of the dance" if at and inside
+                    else "the talk was never asked: the scene's case never came" if not at else "he asked before the dance or after it: the scene's case never came"):
+        report.check(end.payload.get("outcome") == "did", "dance-goes-on", "the dance he asked for went on to its end" if end.payload.get("outcome") == "did"
+                     else f"the dance he asked for ended {end.payload.get('outcome')}, {end.payload.get('why')} by {end.payload.get('by')}, {(end.at_us - line.at_us) / 1e6:.1f} s after his line, which doesn't call the lamp")
         report.check("dance_529" in doing, "told-the-act", f"it was told: {doing}")
         report.check("drawn" not in doing, "no-piece-told", "no piece is told beside it" if "drawn" not in doing else "it was told of a piece by the name it is played under")
         report.say("INFO", "told-who-asked", f"that a person asked for it {'is' if 'a person asked for it' in doing else 'is not'} told")

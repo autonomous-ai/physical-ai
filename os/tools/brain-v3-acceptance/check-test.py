@@ -1756,12 +1756,13 @@ def act_dance_test():
         for i, how in enumerate(ends):
             r.outcome((moves[-1][1] if moves else 14) + 0.1 * (i + 1), "a1", "l1", who="act", what="act.dance_529", outcome=how)
         return r.world(45.0).run("act-dance-stop" if stop else "act-dance")
-    def doing(first="dance_529 (body, for 6 s)", second=None, asked=20.2, again=38.2):
+    def doing(first="dance_529 (body, for 6 s)", second=None, asked=20.2, again=38.2, end=27.1, how="did"):
         r = Recording().world(4.0).add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}]})
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
         r.add(13.0, "act/request", {"id": "a1", "cause": "l1", "from": "talk", "action": {"kind": "act", "what": "dance_529"}})
         r.outcome(19.0, "a1-0", "a1", who="body", what="move.drawn", outcome="did", took_ms=5000).outcome(27.0, "a1-1", "a1", who="body", what="move.drawn", outcome="did", took_ms=7000)
-        r.outcome(27.1, "a1", "l1", who="act", what="act.dance_529", outcome="did")
+        r.outcome(end, "a1", "l1", who="act", what="act.dance_529", outcome=how)
+        r.add(asked or 20.2, "voice/heard", {"text": "What are you doing?", "finished": True})
         def ask(at, words, told):
             now = [{"role": "system", "content": "Now.\nWhat you are doing now: " + told + ".\nMore."}] if told else []
             return {"scene_us": int(at * S), "body": {"messages": now + [{"role": "user", "content": words}]}}
@@ -1769,6 +1770,8 @@ def act_dance_test():
                                                + [ask(again, "Hey Lamp, and what are you doing now?", second)])}
         return r.world(46.0).run("act-asks-doing", "--asked", "{dir}/asked.jsonl")
     expect("act-asks-doing: told the act, and over once it is over, passes", doing(), 0, "PASS told-the-act")
+    expect("act-asks-doing: a dance he asked for, cut by a line that calls nobody, fails", doing(end=20.2, how="cut"), 1, "FAIL dance-goes-on: the dance he asked for ended cut")
+    expect("act-asks-doing: and what the talk was told still counts", doing(end=20.2, how="cut"), 1, "PASS told-the-act")
     expect("act-asks-doing: told of the piece alone fails", doing(first="drawn (body, for 1 s)"), 1, "FAIL told-the-act: it was told: what you are doing now: drawn")
     expect("act-asks-doing: told of the piece beside the act fails", doing(first="dance_529 (body, for 6 s); drawn (body, for 1 s)"), 1, "FAIL no-piece-told")
     expect("act-asks-doing: told nothing of it fails", doing(first=None), 1, "FAIL told-the-act: it was told: nothing")
