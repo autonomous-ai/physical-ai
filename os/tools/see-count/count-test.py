@@ -17,7 +17,7 @@ import count  # noqa: E402
 
 pictures = count.pictures
 QUESTIONS = json.loads((HERE / "questions.json").read_text())
-ASKS = [json.loads(line) for line in (HERE / "asks.jsonl").read_text().splitlines()]
+ASKS = [json.loads(line) for file in sorted(HERE.glob("asks*.jsonl")) for line in file.read_text().splitlines()]
 
 
 class Model(http.server.BaseHTTPRequestHandler):
@@ -54,7 +54,9 @@ class Count(unittest.TestCase):
             self.assertEqual(count.second_of(row, row["first"], calls, b"the picture"), row["second"])
 
     def test_the_first_request_has_the_questions_words_and_see(self):
-        self.assertEqual({row["people"] for row in ASKS}, {question["people"] for question in QUESTIONS})
+        people = {question["people"] for question in QUESTIONS}
+        for stream in ("nothing", "saw"):
+            self.assertEqual({row["people"] for row in ASKS if row["stream"] == stream}, people)
         body = count.first_of(ASKS[0], QUESTIONS[0], "real")
         self.assertEqual(body["messages"][-1], {"role": "user", "content": QUESTIONS[0]["ask"]})
         self.assertIn("see", [tool["function"]["name"] for tool in body["tools"]])
@@ -67,11 +69,13 @@ class Count(unittest.TestCase):
 
     def test_the_questions_are_whole(self):
         kinds = [question["kind"] for question in QUESTIONS]
-        self.assertEqual([kinds.count(kind) for kind in ("colour", "doing", "dark", "where", "not there")],
-                         [12, 12, 12, 12, 4])
+        self.assertEqual([kinds.count(kind) for kind in dict.fromkeys(kinds)], [12, 12, 12, 12, 4, 8, 4])
         self.assertEqual(len({question["id"] for question in QUESTIONS}), len(QUESTIONS))
         for question in QUESTIONS:
             self.assertEqual("dark" in question, question["kind"] == "dark")
+            if question["kind"] in ("no look", "camera shut"):
+                self.assertNotIn("picture", question)
+                continue
             self.assertTrue(question["right"] and question["wrong"] and question["picture"]["by"], question["id"])
             self.assertIn(question["picture"]["licence"], ("CC0 1.0", "CC BY 2.0"))
 
@@ -88,9 +92,9 @@ class Count(unittest.TestCase):
             red = [bytearray(b"\x20\x20\xd0" * pictures.WIDE) for _ in range(pictures.HIGH)]
             pictures._write_bmp(folder / "red.bmp", red)
             pictures._sips("-s", "format", "jpeg", folder / "red.bmp", "--out", folder / "red.jpg")
-            names = ["colour-walls", "colour-teapot", "dark-cat", "where-phone-books"]
+            names = ["colour-walls", "colour-teapot", "dark-cat", "where-phone-books", "no-look-time", "shut-mug"]
             for question in QUESTIONS:
-                if question["id"] in names:
+                if question["id"] in names and "picture" in question:
                     (folder / f"{question['picture']['sha256']}.jpg").write_bytes((folder / "red.jpg").read_bytes())
             told = io.StringIO()
             with contextlib.redirect_stdout(told):
@@ -103,6 +107,9 @@ class Count(unittest.TestCase):
         self.assertEqual((rows["colour-teapot"]["looked"], rows["colour-teapot"]["said"]), (False, "It's blue."))
         self.assertLess(abs(rows["dark-cat"]["light"] - 25), 3)
         self.assertEqual(rows["where-phone-books"]["failed"], "status 500")
+        self.assertEqual(rows["no-look-time"]["mark"], "wrong", "it looked for nothing")
+        shut = [body for body in Model.asked if body["messages"][-1].get("content") == count.SHUT]
+        self.assertEqual((len(shut), rows["shut-mug"]["mark"]), (1, "wrong"))
         self.assertIn("| colour | 2 | 1 | 1 | 0 | 1 | 0 |", told.getvalue())
         sent = [body for body in Model.asked if body["messages"][-1]["role"] == "tool"]
         self.assertTrue(all("tools" not in body and body["model"] == "real" for body in sent))

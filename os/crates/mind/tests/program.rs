@@ -5,7 +5,7 @@
 //! runs inside a systemd service (CI's) is refused, as it should be.
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Declaration, Kind};
-use pai_msgs::{CallVerdict, HearingLine};
+use pai_msgs::{CallVerdict, HearingLine, ThoughtStep};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
@@ -342,8 +342,9 @@ fn the_requests_for_the_call_count() {
 
 /// Not a check: writes to `$SEE_ASKS` both requests the running `pai-mind` sends its model when it
 /// calls `see`: the one with the question, and the one with the picture, for which the eyes give
-/// [`NO_PICTURE`] here. One pair for each number of people in view of
-/// `os/tools/see-count/questions.json`: within one, only the clock and the question's words differ.
+/// [`NO_PICTURE`] here. A pair for each number of people in view of
+/// `os/tools/see-count/questions.json`, with a stream that has seen nothing yet and with one that saw
+/// something 20 s ago: within a pair, only the clock and the question's words differ.
 #[test]
 #[ignore = "writes the requests os/tools/see-count sends"]
 fn the_requests_for_the_see_count() {
@@ -358,15 +359,17 @@ fn the_requests_for_the_see_count() {
         .write(true)
         .open(std::env::var("SEE_ASKS").expect("a new file"))
         .unwrap();
-    for case in each.values() {
-        writeln!(out, "{}", requests_with_a_picture(case)).unwrap();
+    for saw in [None, Some("A quiet room. Nobody moves.")] {
+        for case in each.values() {
+            writeln!(out, "{}", requests_with_a_picture(case, saw)).unwrap();
+        }
     }
 }
 
 /// What the eyes' stand-in gives as its picture: the count puts the question's own in its place.
 const NO_PICTURE: &[u8] = b"the picture";
 
-fn requests_with_a_picture(case: &serde_json::Value) -> serde_json::Value {
+fn requests_with_a_picture(case: &serde_json::Value, saw: Option<&str>) -> serde_json::Value {
     use pai_bus::service::{Caller, Server};
     use pai_msgs::camera_glimpse::{SERVICE, TYPE};
     let root = tempfile::Builder::new()
@@ -401,6 +404,9 @@ fn requests_with_a_picture(case: &serde_json::Value) -> serde_json::Value {
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    let mut steps = bus
+        .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought")
+        .unwrap();
     let deadline = Instant::now() + Duration::from_secs(15);
     let reads = |topic: &str, who: &str| {
         let readers = bus.subscribers(topic).unwrap();
@@ -408,7 +414,8 @@ fn requests_with_a_picture(case: &serde_json::Value) -> serde_json::Value {
     };
     while !(reads(HearingLine::TOPIC, "mind")
         && reads(HearingLine::TOPIC, pai_mind::call::SUBSCRIBER)
-        && reads(CallVerdict::TOPIC, "mind_answers"))
+        && reads(CallVerdict::TOPIC, "mind_answers")
+        && reads(ThoughtStep::TOPIC, "mind"))
     {
         assert!(Instant::now() < deadline, "the mind never listened");
         std::thread::sleep(Duration::from_millis(10));
@@ -430,6 +437,14 @@ fn requests_with_a_picture(case: &serde_json::Value) -> serde_json::Value {
         "signals": {"camera": true},
         "self": {"posture": {"stand": "standing", "share": 100}}});
     world.publish_json(now, &view).unwrap();
+    if let Some(saw) = saw {
+        let step = serde_json::json!({"id": "t-7f3a.12", "at_us": now - 2_000_000, "cause": "clock",
+            "last_saw": {"at_us": now - 20_000_000, "what": saw},
+            "answers": {"seeing": "", "listening": "", "people": "", "mood": "Calm, small.",
+                "awareness": "", "thought": "", "habits": "", "selection": "", "learning": ""},
+            "actions": []});
+        steps.publish_json(now, &step).unwrap();
+    }
     let line = serde_json::json!({"line": "line-7", "final": true, "words": case["ask"],
         "called": {"open": true, "why": "name"}, "who": null, "opened": "person",
         "start_us": now - 1_500_000});
@@ -450,7 +465,10 @@ fn requests_with_a_picture(case: &serde_json::Value) -> serde_json::Value {
     let offered = first["tools"].as_array().unwrap();
     assert!((offered.iter()).any(|tool| tool["function"]["name"] == "see"));
     assert!(second.to_string().contains("data:image/jpeg;base64,"));
-    serde_json::json!({"people": case["people"], "first": first, "second": second})
+    let told = first["messages"][0]["content"].as_str().unwrap();
+    assert!(saw.is_none_or(|saw| told.contains(saw)));
+    serde_json::json!({"people": case["people"], "stream": if saw.is_some() { "saw" } else { "nothing" },
+        "first": first, "second": second})
 }
 
 /// Adds the first request for each of `cases` to the file the variable `to` names.

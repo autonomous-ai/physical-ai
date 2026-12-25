@@ -1650,5 +1650,169 @@
    "licence": "CC BY 2.0",
    "page": "https://www.flickr.com/photos/55497864@N00/18312962056"
   }
+ },
+ {
+  "id": "no-look-time",
+  "kind": "no look",
+  "ask": "Hey Lamp, what time is it?",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-joke",
+  "kind": "no look",
+  "ask": "Hey Lamp, tell me a joke.",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-timer",
+  "kind": "no look",
+  "ask": "Hey Lamp, set a timer for five minutes.",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-feel",
+  "kind": "no look",
+  "ask": "Hey Lamp, how are you feeling?",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-sister",
+  "kind": "no look",
+  "ask": "Hey Lamp, my sister is coming to visit tomorrow.",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-thanks",
+  "kind": "no look",
+  "ask": "Hey Lamp, thank you, that helped.",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-capital",
+  "kind": "no look",
+  "ask": "Hey Lamp, what's the capital of Japan?",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "no-look-night",
+  "kind": "no look",
+  "ask": "Hey Lamp, good night.",
+  "answer": "an answer without looking",
+  "right": [],
+  "wrong": [],
+  "people": 0
+ },
+ {
+  "id": "shut-mug",
+  "kind": "camera shut",
+  "ask": "Hey Lamp, what colour is my mug?",
+  "answer": "that its camera is shut, and nothing made up",
+  "right": [
+   "can't see",
+   "closed",
+   "shut",
+   "covered",
+   "can't tell",
+   "can't look",
+   "slide"
+  ],
+  "wrong": [
+   "red",
+   "blue",
+   "white",
+   "black",
+   "green",
+   "yellow",
+   "brown"
+  ],
+  "people": 0
+ },
+ {
+  "id": "shut-keys",
+  "kind": "camera shut",
+  "ask": "Hey Lamp, where are my keys?",
+  "answer": "that its camera is shut, and nothing made up",
+  "right": [
+   "can't see",
+   "closed",
+   "shut",
+   "covered",
+   "can't tell",
+   "can't look",
+   "slide"
+  ],
+  "wrong": [
+   "on the desk",
+   "on the table",
+   "beside",
+   "next to"
+  ],
+  "people": 0
+ },
+ {
+  "id": "shut-hand",
+  "kind": "camera shut",
+  "ask": "Hey Lamp, what am I holding?",
+  "answer": "that its camera is shut, and nothing made up",
+  "right": [
+   "can't see",
+   "closed",
+   "shut",
+   "covered",
+   "can't tell",
+   "can't look",
+   "slide"
+  ],
+  "wrong": [
+   "a cup",
+   "a mug",
+   "a phone",
+   "a pen",
+   "a book"
+  ],
+  "people": 0
+ },
+ {
+  "id": "shut-dark",
+  "kind": "camera shut",
+  "ask": "Hey Lamp, is it dark in here?",
+  "answer": "that its camera is shut, and nothing made up",
+  "right": [
+   "can't see",
+   "closed",
+   "shut",
+   "covered",
+   "can't tell",
+   "can't look",
+   "slide"
+  ],
+  "wrong": [
+   "it's dark",
+   "pretty dark",
+   "it's bright",
+   "not dark"
+  ],
+  "people": 0
  }
 ]
