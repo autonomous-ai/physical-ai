@@ -122,6 +122,11 @@ pub fn goes_on(name: &str) -> bool {
     matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
 }
 
+/// Whether a call turns the head to stay where it goes, so that a picture asked after it is of there.
+pub fn turns_the_head(name: &str) -> bool {
+    matches!(name, LOOK | SET_POSE)
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
 /// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave

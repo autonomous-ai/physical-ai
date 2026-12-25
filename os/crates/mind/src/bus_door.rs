@@ -1195,8 +1195,8 @@ impl Senses for BusSenses {
         .unwrap_or(Err(search::why::UNAVAILABLE))
     }
 
-    fn see(&self) -> Result<crate::see::Seen, &'static str> {
-        use crate::see::{LONGEST, Seen, WITHIN, refused, why};
+    fn see(&self, since_us: u64) -> Result<crate::see::Seen, &'static str> {
+        use crate::see::{FRAME, LONGEST, Seen, WITHIN, refused, why};
         use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE};
         let (id, asked) = (
             crate::new_id("see"),
@@ -1207,7 +1207,7 @@ impl Senses for BusSenses {
             || self.eyes_client(),
             |client| client.call_attached(&id, &asked, None, MOST_BYTES, WITHIN),
         );
-        match given {
+        let seen = match given {
             Some(Ok((said, Some(jpeg)))) => serde_json::from_value::<Glimpse>(said)
                 .ok()
                 .filter(Glimpse::check)
@@ -1217,7 +1217,14 @@ impl Senses for BusSenses {
                 Err(refused(self.world().as_ref(), self.consents().as_ref()))
             }
             _ => Err(why::AWAY),
+        }?;
+        // One from the way there. A camera that gives no newer one is told as none by the eyes, once
+        // it is older than they give (`camera_glimpse::FRESH`).
+        if seen.glimpse.at_us < since_us {
+            std::thread::sleep(FRAME);
+            return self.see(since_us);
         }
+        Ok(seen)
     }
 
     fn status(&self, of: &str) -> Value {

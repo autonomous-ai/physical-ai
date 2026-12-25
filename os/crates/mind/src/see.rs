@@ -18,6 +18,12 @@ pub const LONGEST: u32 = 640;
 /// The most the eyes are waited for: they need up to 40 ms.
 pub const WITHIN: Duration = Duration::from_millis(500);
 
+/// About the time to the camera's next frame.
+pub const FRAME: Duration = Duration::from_millis(40);
+/// The most a turn of the head asked before it, in the same answer, is waited for: on the lamp a look
+/// at the desk took 2.2 to 3.8 s. Its own outcome ends the wait.
+pub const ARRIVED: Duration = Duration::from_secs(4);
+
 /// Why there is no picture.
 pub mod why {
     /// The slide is shut, or the lamp is muted.
@@ -54,18 +60,18 @@ pub fn refused(world: Option<&Value>, consents: Option<&ConsentState>) -> &'stat
 
 /// What the model is told beside the picture: how long after the person's words it was taken, as
 /// what they held up may be down again, that small print is easily misread (it was told as sure in
-/// the count), as the eyes don't measure how sharp a picture is, and that the head was moving.
-pub fn told(seen: &Glimpse, said_us: u64, world: Option<&Value>) -> Value {
+/// the count), as the eyes don't measure how sharp a picture is, and that the head was moving:
+/// `there` is whether a turn asked before it has ended, None with none asked.
+pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Value>) -> Value {
     let after_s = seen.at_us.saturating_sub(said_us) as f64 / 1_000_000.0;
     let mut told = json!({
         "ok": true,
         "taken": format!("{after_s:.1} s after they said it"),
         "print": "small or blurred print is easily misread: say so when you aren't sure of it",
     });
-    let moves = world
-        .and_then(|world| world["self"]["doing"].as_array())
-        .is_some_and(|doing| doing.iter().any(|one| one["who"] == "body"));
-    if moves {
+    let doing = world.and_then(|world| world["self"]["doing"].as_array());
+    let moves = || doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "body"));
+    if there.map_or_else(moves, |there| !there) {
         told["your_head"] = json!("was moving");
     }
     told
@@ -94,6 +100,28 @@ pub fn unpictured(message: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A turn asked before the picture tells of the head by itself, and the room's word without one.
+    #[test]
+    fn the_head_is_told_as_moving_by_the_turn_asked_or_else_by_the_room() {
+        let seen = Glimpse {
+            width: 640,
+            height: 480,
+            at_us: 2,
+            at_unix_ms: 1,
+            changed_pct: None,
+        };
+        let moves = json!({"self": {"doing": [{"who": "body", "what": "nod"}]}});
+        for (there, world, moving) in [
+            (Some(true), Some(&moves), false),
+            (Some(false), None, true),
+            (None, Some(&moves), true),
+            (None, None, false),
+        ] {
+            let told = told(&seen, 1, there, world);
+            assert_eq!(told["your_head"] == "was moving", moving, "{told}");
+        }
+    }
 
     #[test]
     fn a_refusal_is_told_by_what_is_so() {

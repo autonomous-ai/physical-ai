@@ -7465,8 +7465,8 @@ impl Senses for Searching {
     }
 }
 
-/// Senses with a picture, or why there is none.
-struct Eyed(Given, Result<&'static [u8], &'static str>);
+/// Senses with a picture, or why there is none, and since when the last one asked had to be.
+struct Eyed(Given, Result<&'static [u8], &'static str>, AtomicU64);
 
 impl Senses for Eyed {
     fn world(&self) -> Option<Value> {
@@ -7475,7 +7475,8 @@ impl Senses for Eyed {
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
         self.0.recall(line, words)
     }
-    fn see(&self) -> Result<see::Seen, &'static str> {
+    fn see(&self, since_us: u64) -> Result<see::Seen, &'static str> {
+        self.2.store(since_us, Ordering::SeqCst);
         let glimpse = pai_msgs::camera_glimpse::Glimpse {
             width: 640,
             height: 480,
@@ -7507,7 +7508,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
         recall_wait: Duration::ZERO,
     };
     let kept = Arc::new(Kept::default());
-    let senses = Arc::new(Eyed(given, Ok(JPEG)));
+    let senses = Arc::new(Eyed(given, Ok(JPEG), AtomicU64::new(0)));
     let mind = Mind::new(model.clone(), senses, kept, Stage::none());
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
     mind.recording(record);
@@ -7537,6 +7538,57 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(!rows.iter().any(|row| row.contains(bytes)), "{rows:?}");
 }
 
+/// "What's on your left?": a turn and a picture in one answer. The picture is one taken after the
+/// turn has ended, however soon the model asked for it, and also when the turn failed: then the model
+/// is told so of the turn. The room's word that the body moves, older than its end, doesn't count.
+#[tokio::test]
+async fn a_picture_asked_with_a_turn_is_taken_once_the_head_is_there() {
+    const TURN: Duration = Duration::from_millis(1_700);
+    for (went, told) in [
+        (Went::Did, json!({"ok": true, "state": "done"})),
+        (
+            Went::Failed,
+            json!({"ok": false, "state": "failed", "why": "blocked"}),
+        ),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[])
+                .calling(acts::LOOK, json!({"at": "left"}))
+                .calling(see::NAME, json!({})),
+            Turn::says(&["A plant."]),
+        ]);
+        let given = Given {
+            world: Some(
+                json!({"self": {"doing": [{"who": "body", "what": "aim_left", "since_us": 1}]},
+                "conversation_open": true}),
+            ),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let why = (went == Went::Failed).then_some("blocked");
+        let stage = Stage::default()
+            .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+            .ending(BODY_MOVE, TURN, went, why);
+        let senses = Arc::new(Eyed(given, Ok(b"a plant"), AtomicU64::new(0)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses.clone(), kept, Arc::new(stage));
+        let began_us = pai_bus::monotonic_us();
+        let (_, out) = hear(&mind, line("l-left", "what's on your left?")).await;
+        assert_eq!(out.concat(), "A plant.");
+        let since_us = senses.2.load(Ordering::SeqCst);
+        assert!(since_us >= began_us + TURN.as_micros() as u64, "{went:?}");
+        let asked = model.asked();
+        let [.., turn, picture] = asked[1].messages.as_slice() else {
+            panic!("two answers")
+        };
+        let read = |text: &Value| serde_json::from_str::<Value>(text.as_str().unwrap()).unwrap();
+        assert_eq!(read(&turn["content"]), told);
+        let picture = read(&picture["content"][0]["text"]);
+        assert_eq!(picture["ok"], true);
+        assert_eq!(picture["your_head"], Value::Null, "{picture}");
+    }
+}
+
 /// With no picture the model is told why, and a program's note is offered no `see` at all.
 #[tokio::test]
 async fn no_picture_is_told_with_why_and_a_note_never_asks_one() {
@@ -7550,7 +7602,7 @@ async fn no_picture_is_told_with_why_and_a_note_never_asks_one() {
         recalled: Vec::new(),
         recall_wait: Duration::ZERO,
     };
-    let senses = Arc::new(Eyed(given, Err(see::why::CLOSED)));
+    let senses = Arc::new(Eyed(given, Err(see::why::CLOSED), AtomicU64::new(0)));
     let mind = Mind::new(
         model.clone(),
         senses,
@@ -8021,7 +8073,14 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
     let senses = Arc::new(bus_door::BusSenses::new(bus));
     for picture in [true, false] {
         let asking = Arc::clone(&senses);
-        let asked = std::thread::spawn(move || asking.see().map(|seen| (seen.glimpse, seen.jpeg)));
+        let asked = std::thread::spawn(move || asking.see(7).map(|seen| (seen.glimpse, seen.jpeg)));
+        if picture {
+            // One from before it was wanted is not taken: the next is asked.
+            let early = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let said = json!({"width": 640, "height": 480, "at_us": 6, "at_unix_ms": 7});
+            eyes.reply_attached(early, Ok(said), Some(b"early".as_slice()))
+                .unwrap();
+        }
         let request = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
         assert_eq!(request.body, json!({"longest": see::LONGEST}));
         let said = json!({"width": 640, "height": 480, "at_us": 7, "at_unix_ms": 8});
@@ -8889,7 +8948,7 @@ struct Room {
 }
 
 impl Senses for Room {
-    fn see(&self) -> Result<see::Seen, &'static str> {
+    fn see(&self, _: u64) -> Result<see::Seen, &'static str> {
         self.looks.fetch_add(1, Ordering::SeqCst);
         Err(see::why::NONE)
     }
