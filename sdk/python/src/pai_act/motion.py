@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import math
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -94,14 +93,15 @@ class Library:
         return frames, round(file["step_ms"] / speed)
 
     def moves(self, poses: list[Any], *, hold: float = 0.3, pace: float = 1.0) -> list[list[list[int]]]:
-        """The keyframes through ``poses`` and back to standing, in as few moves as the body takes."""
+        """The keyframes through ``poses`` and back to standing, in as few moves as the body takes them whole.
+        ``TooLong`` where one pose alone, with its way there and back and its hold, is more than one move."""
         rest, out = [self.pose(pose) for pose in poses], []
         if not rest:
             raise ValueError('a move needs a pose, as in move("tall") or move({"left": 40})')
         while rest:
             for n in range(len(rest), 0, -1):
                 try:
-                    out.append(self._fitted(rest[:n], hold, pace))
+                    out.append(self._frames(rest[:n], hold, pace))
                     break
                 except TooLong:
                     if n == 1:
@@ -109,21 +109,8 @@ class Library:
             rest = rest[n:]
         return out
 
-    def _fitted(self, poses: list[dict[str, Any]], hold: float, pace: float) -> list[list[int]]:
-        """Where they take too long as asked, the holds and what should go slowly get shorter."""
-        for tenths in range(10, -1, -1):
-            out = self._frames(poses, hold, tenths / 10, pace)
-            seconds = (len(out) - 1) * STEP_MS / 1000
-            if seconds <= LONGEST_S:
-                if tenths < 10:
-                    print(f"one move is {LONGEST_S:.0f} s at most: its holds go at {tenths} tenths", file=sys.stderr)
-                return out
-        if pace < 1 and len(poses) == 1:  # one pose can't be split
-            return self._fitted(poses, hold, min(1.0, pace + 0.1))
-        raise TooLong(f"that takes {seconds:.1f} s at its fastest, and one move is at most {LONGEST_S:.0f} s")
-
-    def _frames(self, poses: list[dict[str, Any]], hold: float, short: float, pace: float) -> list[list[int]]:
-        at = STILL
+    def _frames(self, poses: list[dict[str, Any]], hold: float, pace: float) -> list[list[int]]:
+        at, takes = STILL, 0.0
         way, doing, beats = [at], [{}], [BEAT_S]  # at each step: the pose, its rhythms, their beat
         for pose in [*poses, STILL]:
             to = at | {j: _within(j, float(v)) for j, v in pose.items() if j in JOINTS}
@@ -131,14 +118,18 @@ class Library:
             beat = float(pose.get("beat", BEAT_S)) / pace
             if beat <= 0:
                 raise ValueError("a beat takes more than 0 seconds")
-            need = max(0.3, float(pose.get("seconds", 0)) * short / pace)
+            need = max(0.3, float(pose.get("seconds", 0)) / pace)
             # Eased in and out: the middle of a smooth step is 1.5 times its average speed.
             need = max(need, *(1.5 * abs(to[j] - at[j]) / _speed(j, abs(to[j] - at[j])) / min(1.0, pace) for j in JOINTS))
-            steps = math.ceil(need * (1.5 if does else 1) * 1000 / STEP_MS)  # a rhythm on top needs room
+            need *= 1.5 if does else 1  # a rhythm on top needs room
+            still = max(0.0, float(pose.get("hold", 3 if does else hold))) / pace
+            takes += need + still
+            if not takes < LONGEST_S:
+                raise TooLong(f"that takes over {takes:.0f} s, and one move is at most {LONGEST_S:.0f} s")
+            steps = math.ceil(need * 1000 / STEP_MS)
             for i in range(1, steps + 1):
                 k = (i / steps) ** 2 * (3 - 2 * i / steps)
                 way.append({j: at[j] + (to[j] - at[j]) * k for j in JOINTS})
-            still = max(0.0, float(pose.get("hold", 3 if does else hold))) * short / pace
             way += [to] * round(still * 1000 / STEP_MS)
             doing += [does] * (len(way) - len(doing))
             beats += [beat] * (len(way) - len(beats))
@@ -147,6 +138,8 @@ class Library:
         least = round(SHORTEST_S * 1000 / STEP_MS) + 1
         while out[-1] == out[-2] and len(out) > least:  # no waiting at the end
             out.pop()
+        if (len(out) - 1) * STEP_MS > LONGEST_S * 1000:
+            raise TooLong(f"that takes {(len(out) - 1) * STEP_MS / 1000:.1f} s, and one move is at most {LONGEST_S:.0f} s")
         return out + [[0] * 5] * (least - len(out))
 
     @staticmethod

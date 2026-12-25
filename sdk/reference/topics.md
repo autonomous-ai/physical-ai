@@ -6451,7 +6451,9 @@ Example values (made up from the type, not from a lamp):
   "acts": [
     {
       "name": "example",
-      "line": "example"
+      "line": "example",
+      "digest": "example",
+      "open": true
     }
   ]
 }
@@ -6567,7 +6569,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
-| `when` | object, see [`ActWhen`](#type-actwhen) (may be absent) | — | When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the talker marks in its words. |
+| `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker marks in its words, or at a moment, for an act. |
 | `drawn` | one of `Move`, `Light` (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
 | `work` | string (may be absent) | — | The work for the agent, whole and in the person's words, for a task longer than `what` holds: `what` then only names it. |
 | `piece` | object, see [`TalkPiece`](#type-talkpiece) (may be absent) | — | The words themselves, for a talk its asker writes: a piece of it, as it is written (contract 0.153). |
@@ -6592,8 +6594,8 @@ Example values (made up from the type, not from a lamp):
     }
   },
   "when": {
-    "of": "example",
-    "mark": "example"
+    "of": "line-7",
+    "mark": "m1"
   },
   "drawn": {
     "step_ms": 100,
@@ -7763,17 +7765,6 @@ One device's turn, and those waiting behind it, the next first.
 | `now` | object, see [`ActHeld`](#type-actheld) (may be absent) | — | — |
 | `waiting` | list of object, see [`ActHeld`](#type-actheld) | — | — |
 
-<a id="type-actwhen"></a>
-
-### `ActWhen`
-
-The phrase an act goes with (`ActRequest::when`).
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `of` | string | — | The speech: the line it answers, or the lamp's own say's ask id. |
-| `mark` | string | — | The talker's own name for the phrase in it. |
-
 <a id="type-actioncaller"></a>
 
 ### `ActionCaller`
@@ -8563,6 +8554,8 @@ One act the lamp can do: its file's name, and what it shows.
 |---|---|---|---|
 | `name` | string | — | — |
 | `line` | string | — | The first line of what its file says of it: what a mind chooses it by. |
+| `digest` | string | — | The sha256 of its file and of each file of the library it names: two lamps that have the same one do the same act. |
+| `open` | boolean (may be absent) | — | Its file says that another lamp may ask for it. |
 
 <a id="type-onboardinginvitation"></a>
 

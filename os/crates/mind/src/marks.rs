@@ -5,7 +5,7 @@
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
 use crate::acts::MOVES;
-use pai_msgs::{ActFrom, ActRequest, ActWhen, ActionKind, StepAction};
+use pai_msgs::{ActFrom, ActPhrase, ActRequest, ActWhen, ActionKind, StepAction};
 
 /// The lights a mark may name: a light action's own words that need no setting beside them.
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
@@ -51,7 +51,7 @@ impl Marked {
 
     /// The ask of `pai-act`, as the talker's: at the phrase `when` names, or at once. None for a
     /// quiet.
-    pub fn request(self, id: String, cause: &str, when: Option<ActWhen>) -> Option<ActRequest> {
+    pub fn request(self, id: String, cause: &str, when: Option<ActPhrase>) -> Option<ActRequest> {
         let (kind, what) = match self {
             Self::Move(name) => (ActionKind::Body, name),
             Self::Light(name) => (ActionKind::Light, name),
@@ -70,7 +70,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when,
+            when: when.map(ActWhen::Phrase),
             drawn: None,
             work: None,
             piece: None,

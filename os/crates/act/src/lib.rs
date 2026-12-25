@@ -592,7 +592,7 @@ impl Act {
                 let _ = self.withdraw(&request, now_us);
                 continue;
             }
-            if request.when.is_some() {
+            if request.phrase().is_some() {
                 let taken = self
                     .phrases
                     .wait(&request, now_us)
@@ -774,7 +774,7 @@ impl Act {
         }
         // A marked act has its own way in, a talk comes here with its words,
         // and only the stream keeps notes and names a feeling this way.
-        if request.when.is_some()
+        if request.phrase().is_some()
             || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
             || (request.action.kind == ActionKind::Talk && request.piece.is_none())
         {

@@ -167,7 +167,7 @@ impl Drop for Script {
     }
 }
 
-/// An act's file, as the folder has it: a change of any of them has the list asked for again.
+/// A file of the library, as its folder has it: a change of any of them has the list asked for again.
 type File = (PathBuf, u64, Option<SystemTime>);
 
 /// The acts there are.
@@ -206,14 +206,18 @@ impl Library {
         runner.act(&self.folders, name, args)
     }
 
-    fn files(&self) -> Vec<File> {
-        let mut files: Vec<File> = (self.folders.iter())
-            .filter_map(|folder| std::fs::read_dir(folder.join("acts")).ok())
-            .flat_map(|entries| entries.flatten())
-            .filter(|entry| entry.path().extension().is_some_and(|end| end == "py"))
-            .filter_map(|entry| {
-                let about = std::fs::metadata(entry.path()).ok()?;
-                Some((entry.path(), about.len(), about.modified().ok()))
+    pub(crate) fn files(&self) -> Vec<File> {
+        let inside = |folder: PathBuf| {
+            let entries = std::fs::read_dir(folder).into_iter().flatten();
+            entries.flatten().map(|entry| entry.path())
+        };
+        // The acts, and what they are made of: a pose changed is another act too.
+        let kinds = (self.folders.iter()).flat_map(|folder| inside(folder.clone()));
+        let mut files: Vec<File> = kinds
+            .flat_map(inside)
+            .filter_map(|file| {
+                let about = std::fs::metadata(&file).ok()?;
+                (about.is_file()).then(|| (file, about.len(), about.modified().ok()))
             })
             .collect();
         files.sort();

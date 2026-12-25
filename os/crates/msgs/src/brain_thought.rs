@@ -654,8 +654,8 @@ pub struct ActRequest {
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
-    /// When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the
-    /// talker marks in its words. None, at once.
+    /// When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker
+    /// marks in its words, or at a moment, for an act. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
     /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
@@ -705,9 +705,26 @@ impl Drawn {
     }
 }
 
-/// The phrase an act goes with ([`ActRequest::when`]).
+/// What an act waits for ([`ActRequest::when`]): their fields tell the two apart.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ActWhen {
+#[serde(untagged)]
+pub enum ActWhen {
+    Phrase(ActPhrase),
+    Moment(ActMoment),
+}
+
+/// A moment an act of the library begins at, on the lamp's own clock (contract 0.197): two lamps that agreed
+/// on one start together. Its script starts at once, and its first ask waits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActMoment {
+    pub at_us: u64,
+}
+
+/// The phrase an act goes with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActPhrase {
     /// The speech: the line it answers, or the lamp's own say's ask id.
     pub of: String,
     /// The talker's own name for the phrase in it.
@@ -715,6 +732,22 @@ pub struct ActWhen {
 }
 
 impl ActRequest {
+    /// The phrase it goes with, if it goes with one.
+    pub fn phrase(&self) -> Option<&ActPhrase> {
+        match &self.when {
+            Some(ActWhen::Phrase(phrase)) => Some(phrase),
+            _ => None,
+        }
+    }
+
+    /// The moment it begins at, if it has one.
+    pub fn moment_us(&self) -> Option<u64> {
+        match &self.when {
+            Some(ActWhen::Moment(moment)) => Some(moment.at_us),
+            _ => None,
+        }
+    }
+
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
@@ -851,7 +884,10 @@ impl ActRequest {
         if let Some(asked_by) = &self.asked_by {
             check_id("asked_by", asked_by)?;
         }
-        if let Some(when) = &self.when {
+        if self.moment_us().is_some() && self.action.kind != ActionKind::Act {
+            return invalid("only an act of the library begins at a moment".into());
+        }
+        if let Some(when) = self.phrase() {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
             let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
