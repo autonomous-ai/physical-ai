@@ -2943,11 +2943,14 @@ def spoken_stop_test():
         log(1, "ask/end")
         log(2, "voice/heard")
         topic, on, off = {
-            "dance": ("body/now", dict(ask="a-1"), dict(ask=None)),
+            "dance": ("body/posture", dict(moving=True), dict(moving=False)),
             "light": ("light/show", dict(request=dict(cause="a")), {}),
         }.get(mode, ("voice/state", dict(state="speaking"), dict(state="resting")))
         if act:
             log(100, "act/progress", what=act, status="started", id="a")
+        if mode == "dance":
+            log(150, "act/progress", what="move.drawn", status="started", id="m", cause="a")
+            log(165, "body/now", ask="m")
         log(200 if late else 1000, topic, **on)
         events.extend([dict(us=2020000, t="word/start", samples=8000), dict(us=2520000, t="word/end")])
         if heard:

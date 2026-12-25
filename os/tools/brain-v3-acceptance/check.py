@@ -5229,7 +5229,7 @@ def microphone_result(case, events):
     mode, act = case["mode"], case["act"]
     if starts[0]["samples"] != case["word"]["samples"]:
         wrong.append("wrong clip length")
-    if not rows("ask/end") or len(rows("voice/heard")) != 1:
+    if not rows("ask/end") or len(rows("voice/heard")) != 1 or rows("voice/heard", start):
         wrong.append("expected only the opening question as text")
     if events[-1]["us"] < end + 10_000_000:
         wrong.append("less than ten seconds watched after the word")
@@ -5277,7 +5277,13 @@ def microphone_result(case, events):
                 return value == ident or str(value or "").startswith(ident + "-")
 
             if mode == "dance":
-                falls("body/now", lambda p: belongs(p.get("ask")), "body")
+                # A move has its own ask id. Its cause links it to the dance. During an
+                # uncertain pause the ask stays live even while the joints stand still.
+                moves = {e["p"]["id"] for e in rows("act/progress") if e["p"].get("cause") == ident}
+                before = [e for e in rows("body/now") if e["us"] < start]
+                if not before or before[-1]["p"].get("ask") not in moves:
+                    wrong.append("no dance move at the word")
+                falls("body/posture", lambda p: p.get("moving"), "body")
             else:
                 def lit(p):
                     req = p.get("request") or {}
@@ -5299,6 +5305,12 @@ def scene_made_spoken_stop(messages, report, args, requests):
         wrong, trace = microphone_result(case, events)
         if not on(messages, "stop/heard") and not wrong:
             wrong.append("no stop in the bus recording")
+        with open(os.path.join(os.path.dirname(args.cases), "detector.log")) as handle:
+            log = handle.read()
+        if "listening_to=mic2/over_voice" not in log:
+            wrong.append("pai-stop did not load")
+        elif "heard a stop word" not in log and not wrong:
+            wrong.append("pai-stop did not log a detection")
         one_case(report, name, wrong + [trace] if wrong and trace else wrong, trace)
 
 
