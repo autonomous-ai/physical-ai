@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   count:
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [name, stop]
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 45
     steps:
@@ -74,4 +78,5 @@ jobs:
         run: |
           cd os; ulimit -n 65536
           PAI_NAME_MODELS="$RUNNER_TEMP/m" PAI_NAME_CLIPS="$GITHUB_WORKSPACE/models/name/try/play" \
-            cargo test --locked --release -p pai-name --test count -- --ignored --nocapture
+          PAI_STOP_MODELS="$RUNNER_TEMP/m" PAI_STOP_CLIPS="$RUNNER_TEMP/c/models/stop/try/play" \
+            cargo test --locked --release -p pai-${{ matrix.program }} --test count -- --ignored --nocapture
