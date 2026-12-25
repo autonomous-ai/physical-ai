@@ -39,17 +39,7 @@ pub fn plan(units: &[(&str, &str, &str)], enabled: &[&str]) -> Result<Links, Str
     let mut names = BTreeMap::new();
     let mut canonical = BTreeSet::new();
     for &(old, new, _) in units {
-        let suffix = old
-            .strip_prefix("lamp-")
-            .or_else(|| old.strip_prefix("lampos-"));
-        let expected = match old {
-            "lampos.target" => "pai.target".to_owned(),
-            "lampos.slice" => "pai.slice".to_owned(),
-            _ => format!(
-                "pai-{}",
-                suffix.ok_or_else(|| format!("unknown unit {old}"))?
-            ),
-        };
+        let expected = super::names::today(old).ok_or_else(|| format!("unknown unit {old}"))?;
         if !component(old)
             || old.starts_with("lamp-update")
             || new != expected

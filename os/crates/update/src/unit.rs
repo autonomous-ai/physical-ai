@@ -14,6 +14,7 @@
 //! folder. Changing its build is replacing the link; its unit stays as it is.
 
 pub mod activation;
+pub(crate) mod names;
 mod restart_order;
 pub(crate) use restart_order::start_order;
 

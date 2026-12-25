@@ -98,6 +98,24 @@ not affected: the migration retires `lamp-addons.service` and
 22896 need `lamp-update install` once after the build that removes them; a
 round doing it is a follow-up (Reviewer 4 on #11999).
 
+<!-- old names from here -->
+**Three programs under new names** (#12831, 25 Dec 2026): `pai-mind` is
+`pai-talk`, `pai-thought` is `pai-think` and `pai-expression` is `pai-mood`. An
+install takes the three old units off as it does any other the product no longer
+carries, before it writes the new ones, so no two of one kind run. The day kept
+in `/var/lib/pai-thought` stays where it is: a reset wipes it by that name.
+What a unit was called before `pai-`, in both directions, is one table,
+`unit/names.rs`.
+
+**A name given on** (`Retired::name_goes_to`). `main` has a `pai-mood`
+of its own, and the name went to `pai-expression`'s program. The unit's file
+can't say which of the two it is, so the old one is known by its company: it is
+there only while `pai-expression.service` is. Such an install takes the old
+`pai-mood.service` off, then `pai-expression.service`, and only then writes the
+new unit. Of `/opt/pai/mood`, which both programs use, what `current` names
+stays, as the new program is placed before any unit is touched.
+<!-- old names to here -->
+
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
 `/run/pai-photos`, goes from `pai.conf` and from every unit that named

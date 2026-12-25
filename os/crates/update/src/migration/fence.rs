@@ -70,15 +70,7 @@ impl Fence {
         }
         let mut units = BTreeSet::new();
         for (old, new) in aliases {
-            let expected = if old == "lampos.target" {
-                "pai.target".into()
-            } else {
-                let suffix = old
-                    .strip_prefix("lamp-")
-                    .or_else(|| old.strip_prefix("lampos-"))
-                    .ok_or("invalid legacy unit")?;
-                format!("pai-{suffix}")
-            };
+            let expected = crate::unit::names::today(old).ok_or("invalid legacy unit")?;
             if !safe(old)
                 || !safe(new)
                 || *new != expected

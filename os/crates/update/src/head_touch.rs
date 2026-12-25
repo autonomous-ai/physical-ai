@@ -395,8 +395,8 @@ fn no_mode_overrides(
         ];
         // systemd loads alias drop-ins too. Check even before the graph
         // installs its aliases. Legacy captures still read only old names.
-        if let Some(part) = name.strip_prefix("pai-") {
-            folders.extend([ORIGINAL.prefix.to_owned(), format!("lamp-{part}.d")]);
+        if let Some(old) = crate::unit::names::before(name) {
+            folders.extend([ORIGINAL.prefix.to_owned(), format!("{old}.d")]);
         }
         for folder in folders {
             let entries = match inputs.entries(&root.join(base).join(&folder))? {

@@ -672,12 +672,9 @@ impl<'a> Plan<'a> {
         let mut issues = Vec::new();
         let mut idle = BTreeSet::new();
         for old in baseline.independent().difference(running) {
-            match old
-                .strip_prefix("lamp-")
-                .or_else(|| old.strip_prefix("lampos-"))
-            {
-                Some(suffix) => {
-                    idle.insert(format!("pai-{suffix}"));
+            match crate::unit::names::today(old) {
+                Some(today) => {
+                    idle.insert(today);
                 }
                 None => issues.push(format!("{old}: bad saved activation name")),
             }

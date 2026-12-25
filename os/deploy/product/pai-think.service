@@ -8,6 +8,9 @@ Description=lampOS thought (pai-think)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
+# old names from here: this unit is there only with a build from before the rename. That one runs, never both.
+ConditionPathExists=!/etc/systemd/system/pai-thought.service
+# old names to here
 After=local-fs.target pai-world.service
 StartLimitIntervalSec=600
 StartLimitBurst=5

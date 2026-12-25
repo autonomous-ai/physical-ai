@@ -53,28 +53,28 @@ DECISION = re.compile(r"(?:lamp|pai)-policy: decision ([0-9]+) about=([a-z_]{1,3
                       r"probability=([0-9.]{1,8}) by=([a-z_]{1,16}) took_ms=([0-9]{1,9})")
 OUTCOME = re.compile(r"(?:lamp|pai)-policy: outcome of decision ([0-9]+) choice=([a-z_]{1,32}) lamp=(spoke|silent) "
                      r"spoke_after_ms=([0-9]{1,9}|-|none) heard_to_sound_ms=([0-9]{1,9}|-|none)")
-# pai-mind (Brain v3): "line {id}: {how it ended}; first words {N ms|none}, the end {M} ms after it came; {k} acts"
+# pai-talk (Brain v3; pai-mind before the rename of #12831): "line {id}: {how it ended}; first words {N ms|none}, the end {M} ms after it came; {k} acts"
 # then its model rounds
-# and "decision {id} for {line id}: said {bool}, quiet {code|-}" (crates/mind: lib.rs, bus_door.rs)
-# Since the model's rounds are told (crates/mind lib.rs told_rounds), each round follows:
+# and "decision {id} for {line id}: said {bool}, quiet {code|-}" (crates/talk: lib.rs, bus_door.rs)
+# Since the model's rounds are told (crates/talk lib.rs told_rounds), each round follows:
 # "; model {n}: asked at {N} ms, begun at {N} ms|not begun, done at {N} ms|not done". Its times are kept.
 ROUND = r"; model [0-9]{1,2}: asked at [0-9]{1,8} ms, (?:begun at [0-9]{1,8} ms|not begun), (?:done at [0-9]{1,8} ms|not done)"
-MIND_LINE = re.compile(r"pai-mind: line ([A-Za-z0-9_.:@-]{1,64}): ([a-z_]{1,32}); first words (none|[0-9]{1,7} ms), "
+MIND_LINE = re.compile(r"pai-(?:mind|talk): line ([A-Za-z0-9_.:@-]{1,64}): ([a-z_]{1,32}); first words (none|[0-9]{1,7} ms), "
                        r"the end ([0-9]{1,8}) ms after it came; ([0-9]{1,3}) acts((?:" + ROUND + r"){0,8})$")
 ROUND_TIMES = re.compile(r"; model [0-9]{1,2}: asked at ([0-9]{1,8}) ms, (?:begun at ([0-9]{1,8}) ms|not begun), "
                          r"(?:done at ([0-9]{1,8}) ms|not done)")
-MIND_DECISION = re.compile(r"pai-mind: decision ([A-Za-z0-9_.:@-]{1,64}) for ([A-Za-z0-9_.:@-]{1,64}): "
+MIND_DECISION = re.compile(r"pai-(?:mind|talk): decision ([A-Za-z0-9_.:@-]{1,64}) for ([A-Za-z0-9_.:@-]{1,64}): "
                            r"said (true|false), quiet ([a-z0-9_:.-]{1,64}|-)$")
-# The stream (Brain v3's Dec 22 design), for the Stream view. pai-thought writes a step's id, its cause, its
-# actions' count and its time, never the moment's or the answer's words (crates/thought main.rs); a cut,
+# The stream (pai-think; pai-thought before the rename of #12831), for the Stream view. It writes a step's id, its cause, its
+# actions' count and its time, never the moment's or the answer's words (crates/think main.rs); a cut,
 # failed or refused step's reason is mapped here to a fixed code, and a reason no rule knows is "other", since
 # a refused step's reason can quote what the model wrote. pai-choice writes codes per step and per action
 # (crates/choice run.rs): an action's id is its step's id and "-" and its place in the step.
 STEP_ID = r"([A-Za-z0-9_.:@-]{1,96})"
-THOUGHT_STEP = re.compile(r"pai-thought: step " + STEP_ID + r": ([a-z_]{1,24}), ([0-9]{1,3}) actions, ([0-9]{1,7}) ms$")
-THOUGHT_CUT = re.compile(r"pai-thought: step " + STEP_ID + r": cut by (a new moment|a forget)$")
-THOUGHT_FAILED = re.compile(r"pai-thought: step " + STEP_ID + r": failed: (.*)$")
-THOUGHT_REFUSED = re.compile(r"pai-thought: step " + STEP_ID + r": refused: (.*)$")
+THOUGHT_STEP = re.compile(r"pai-(?:thought|think): step " + STEP_ID + r": ([a-z_]{1,24}), ([0-9]{1,3}) actions, ([0-9]{1,7}) ms$")
+THOUGHT_CUT = re.compile(r"pai-(?:thought|think): step " + STEP_ID + r": cut by (a new moment|a forget)$")
+THOUGHT_FAILED = re.compile(r"pai-(?:thought|think): step " + STEP_ID + r": failed: (.*)$")
+THOUGHT_REFUSED = re.compile(r"pai-(?:thought|think): step " + STEP_ID + r": refused: (.*)$")
 FAILED_STATUS = re.compile(r"status ([0-9]{3})")
 REFUSED = [("kind_not_listed", r"^an action of a kind not on the list"), ("too_many", r"too many"),
            ("too_long", r"too long"), ("not_parsed", r"pars|JSON|json")]
@@ -84,7 +84,7 @@ CHOICE_REFUSED = re.compile(r"pai-choice: thought/step " + STEP_ID + r": refused
 CHOICE_TASK = re.compile(r"pai-choice: thought/step " + STEP_ID + r": a task, not carried yet$")
 CHOICE_FOLLOWS = re.compile(r"pai-choice: thought/step " + STEP_ID + r": ([a-z]{1,12}) follows the step's move before it$")
 CHOICE_LIGHT = re.compile(r"pai-choice: thought/step " + STEP_ID + r": light not sent: ")
-UNITS = ["pai-voice", "pai-name", "pai-policy", "pai-mind", "pai-thought", "pai-choice"]
+UNITS = ["pai-voice", "pai-name", "pai-policy", "pai-mind", "pai-talk", "pai-thought", "pai-think", "pai-choice"]
 
 
 def reduce(line):

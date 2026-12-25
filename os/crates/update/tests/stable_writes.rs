@@ -254,6 +254,8 @@ for path in root.rglob('*.fixture'):
     if name == 'lamp-update-harness.service':
         # Only the helper directory moves in this updater unit.
         text = text.replace('/usr/local/lib/lampos', '/usr/local/lib/pai')
+    if folder == 'product' and leaf == 'lamp-mood.service':
+        continue  # Retired (#12577); its name is the old expression's now (#12831).
     if not mapped or (folder == 'product' and leaf in replay.retain):
         add(name, text)
     if mapped:
@@ -269,6 +271,10 @@ for path in root.rglob('*.fixture'):
             # The wrapper checks the gateway unit as an escaped cgroup suffix.
             expected = expected.replace(r'/lamp-openclaw-gateway\.service$',
                                         r'/pai-openclaw-gateway\.service$')
+        if leaf == 'lamp-expression.service':
+            target = 'pai-mood.service'
+            expected = expected.replace('pai-' + 'expression', 'pai-mood')
+            expected = expected.replace('/opt/pai/expression/', '/opt/pai/mood/')  # old name
         add(folder + '/' + target if folder else target, expected)
 json.dump(files, sys.stdout)
 "#,
@@ -312,7 +318,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
+            Some("64fdfb645c0b4ef4bd35ccec2f52c79a1f0665df8cfabfc3f0bb5b67687763d8")
         }
         "product/pai-act.service" => {
             Some("39d6b1aad5eb7b64753dd7b872d7c6ffaa8e5e09bfcae0581933fd01e72741a7")
@@ -327,14 +333,14 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-talk.service" => {
-            Some("d0c24a053f43090c72e5c20e60354db22967a21bb4436d1513d6657710cd8844")
+            Some("269ecd23c388787f64ce07850faa2c0c09d13f600fa898b07f6fd25b571ad5a1")
         }
         "product/pai-think.service" => {
-            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
+            Some("35fa3784861ca76eec8673944f931836e9a48f8b36892c9dfb8035bbe71833e9")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
-            Some("8ba59b1b8a14816ef2d2734f9817e1c4028bd08187c8e6c61ac4369e885ea519")
+            Some("a6cf5df23309344551b3c9c50ad57d07a6fcd00da9e1dedd87c2f40f48109e89")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
@@ -383,7 +389,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // of the kept level and the night's limits, pai-actions' until then.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "2369623e840abe55db236dee44de4f1ede028321d828ce4ceba847bf13ccfa62",
+            "6e3ab45f8d77c957359a6d9063b803c95ee06d09ff68764021ec65dbff8dbe2a",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -426,7 +432,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: act-it-out, a skill the agent does by its page, is new.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "37f3438258ed55e261d0ede3869d980141e6124e2058922ea3e49af2bef2d05d",
+            "a53e42083b7c7d8974f63992346faa43ee16f09ce221e2a8c5327c86b7f57788",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -461,7 +467,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: `page`, a skill an agent does by its page alone.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "46b3d41849b142bde3798b1a1bbdd4a368e1db5a444863ca62e16184747a1075",
+            "bbd90d0bc9e8bddc40ed0ef3398840ec5c3f8895a602087c8f36c3bd4fc9c85e",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -619,6 +625,16 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-skills.service",
         "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
         "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+    ),
+    // old names from here
+    // The unit's program had another name (#12831): with a build from before, that one runs.
+    (
+        "product/pai-mood.service",
+        "ConditionPathExists=/var/lib/pai-setup/done\n",
+        "ConditionPathExists=/var/lib/pai-setup/done\n\
+         # old names from here: this unit is there only with a build from before the rename. That one runs, never both.\n\
+         ConditionPathExists=!/etc/systemd/system/pai-expression.service\n\
+         # old names to here\n",
     ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
