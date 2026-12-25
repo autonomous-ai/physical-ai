@@ -194,7 +194,7 @@ impl Serve {
         if let Some(message) = self.doors.turns.recv(Duration::ZERO)? {
             let turn = message.parse::<HearingTurn>().ok();
             let turn = turn.filter(|turn| !message.expired && turn.check().is_ok());
-            self.desk.talks(turn.as_ref());
+            self.desk.talks(turn);
         }
         self.asked()?;
         for News { ask, nth, made } in self.news.1.try_iter() {

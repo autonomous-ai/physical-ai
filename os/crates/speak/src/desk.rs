@@ -74,8 +74,8 @@ pub struct Desk {
     /// The first sounds, or begins to; the others wait.
     asks: Vec<Saying>,
     hold: Option<GateHold>,
-    /// Somebody talks, or pauses in it.
-    talks: bool,
+    /// Where the line is that somebody is saying; none if nobody talks.
+    talks: Option<HearingTurn>,
     tell: Vec<Tell>,
 }
 
@@ -184,13 +184,16 @@ impl Desk {
         self.asks.iter().any(|saying| saying.begun.is_some())
     }
 
-    /// Where somebody's line is; none if nobody talks. Whoever begins over its words ends them.
-    pub fn talks(&mut self, turn: Option<&HearingTurn>) {
-        let turn = turn.filter(|turn| turn.state != TurnState::Ended);
-        self.talks = turn.is_some();
-        let begins = turn.filter(|turn| turn.state != TurnState::Pausing);
+    /// Where somebody's line is; none if nobody talks. Whoever begins over its words ends them, also
+    /// where their first sound is still on its way.
+    pub fn talks(&mut self, turn: Option<HearingTurn>) {
+        self.talks = turn.filter(|turn| turn.state != TurnState::Ended);
+        let begins = self.talks.as_ref();
+        let begins = begins.filter(|turn| turn.state != TurnState::Pausing);
         let begins_us = begins.map(|turn| turn.since_us);
-        let over = |saying: &&mut Saying| saying.begun.is_some_and(|at| begins_us > Some(at));
+        let over = |saying: &&mut Saying| {
+            saying.words.way.under_way() && begins_us > Some(saying.ask.asked_us)
+        };
         if let Some(saying) = self.asks.first_mut().filter(over) {
             saying.end("user_interrupted", Some(PERSON.to_owned()));
         }
@@ -214,9 +217,10 @@ impl Desk {
 
     /// The talk that sounds, for the service and the speaker.
     pub fn sounding(&mut self) -> Option<&mut Talk> {
-        let talks = self.talks;
+        let talks = self.talks.as_ref();
         let first = self.asks.first_mut()?;
-        (!talks || !first.waits_still()).then_some(&mut first.words)
+        let lets_talk = talks.is_some_and(|turn| first.lets_talk(turn));
+        (!lets_talk).then_some(&mut first.words)
     }
 
     /// The ask that sounds.
@@ -269,12 +273,21 @@ impl Desk {
 }
 
 impl Saying {
-    /// Nothing more of it is said. The first to end it is who ended it.
+    /// Whether its first word waits for whoever is talking. A line that is open now came after the one
+    /// it answers, or is that one going on: they have more to say than it knows. In a pause of the
+    /// very line it answers it may begin.
+    fn lets_talk(&self, turn: &HearingTurn) -> bool {
+        let answers_it = self.ask.cause.as_deref() == Some(turn.line.as_str());
+        let in_its_pause = answers_it && turn.state == TurnState::Pausing;
+        !self.words.way.under_way() && !self.ask.gives_way && !in_its_pause
+    }
+
     /// It may wait, and none of it is on its way yet.
     fn waits_still(&self) -> bool {
         self.ask.waits && !self.words.way.under_way()
     }
 
+    /// Nothing more of it is said. The first to end it is who ended it.
     fn end(&mut self, why: &'static str, by: Option<String>) {
         if self.words.ended().is_none() && self.ended_by.is_none() {
             self.ended_by = Some((why, by));

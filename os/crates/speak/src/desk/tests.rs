@@ -151,7 +151,7 @@ fn an_end_names_who_ended_it_and_what_was_heard() {
             "stopped person",
         ),
         (
-            Box::new(|desk| desk.talks(Some(&turn(TurnState::Speaking, 9 * S)))),
+            Box::new(|desk| desk.talks(Some(turn(TurnState::Speaking, 9 * S)))),
             "user_interrupted person",
         ),
         (
@@ -283,32 +283,68 @@ fn silence_as_an_answer_is_held_by_nothing() {
     assert_eq!(room.steps(1), ["quiet: Did - - 0"]);
 }
 
-/// Somebody who talked before it began isn't talking over it, and one who begins then is.
+/// Who only pauses isn't talking over it; who goes on is, and so is who began before its first sound
+/// was heard, with that sound on its way.
 #[test]
-fn only_who_begins_over_its_words_ends_them() {
+fn whoever_begins_over_its_words_ends_them() {
     let mut room = Room::new();
-    room.desk.talks(Some(&turn(TurnState::Speaking, S)));
     room.desk.ask(ask("a"), line("t-a")).unwrap();
     assert_eq!(room.steps(3), ["a: begun"]);
-    room.desk.talks(Some(&turn(TurnState::Speaking, S)));
-    // They pause, and it isn't them who began over it.
-    room.desk.talks(Some(&turn(TurnState::Pausing, room.now)));
+    room.desk.talks(Some(turn(TurnState::Pausing, room.now)));
     assert_eq!(room.steps(1), ["a: begun"]);
-    room.desk.talks(Some(&turn(TurnState::Resumed, room.now)));
+    room.desk.talks(Some(turn(TurnState::Resumed, room.now)));
     let told = room.steps(3);
     assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
+
+    let mut room = Room::new();
+    let before = room.now;
+    room.desk.ask(ask("b"), line("t-b")).unwrap();
+    assert_eq!(room.steps(1), ["b: begun"]);
+    room.desk.talks(Some(turn(TurnState::Speaking, before)));
+    let told = room.steps(3);
+    assert_eq!(told, ["b: begun", "b: Cut user_interrupted person 0"]);
+}
+
+/// An answer to the first half of what somebody says doesn't begin while they say the second. It is
+/// said once they are done, unless it is taken back; in a pause of the line it answers it begins.
+#[test]
+fn an_answer_lets_whoever_goes_on_finish() {
+    let answer = |id| Ask {
+        cause: Some("l-1".to_owned()),
+        ..ask(id)
+    };
+    let on = HearingTurn {
+        line: "l-2".to_owned(),
+        ..turn(TurnState::Speaking, S)
+    };
+    let pauses = HearingTurn {
+        state: TurnState::Pausing,
+        ..on.clone()
+    };
+    for goes_on in [on, pauses, turn(TurnState::Resumed, S)] {
+        let mut room = Room::new();
+        room.desk.talks(Some(goes_on));
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert!(room.steps(10).is_empty());
+        room.desk.talks(Some(turn(TurnState::Ended, room.now)));
+        assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+    }
+    let mut room = Room::new();
+    room.desk.talks(Some(turn(TurnState::Pausing, S)));
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
 }
 
 /// A line that may wait begins once nobody talks, and holds up no answer.
 #[test]
 fn a_line_that_waits_lets_the_person_talk_and_the_answer_go_first() {
     let mut room = Room::new();
-    room.desk.talks(Some(&turn(TurnState::Speaking, S)));
+    room.desk.talks(Some(turn(TurnState::Speaking, S)));
     room.desk.ask(waits("line"), line("t-l")).unwrap();
     assert!(room.steps(10).is_empty());
     room.desk.ask(ask("answer"), line("t-a")).unwrap();
-    assert_eq!(room.steps(80), ["answer: begun", "answer: Did - - 8"]);
     room.desk.talks(None);
-    let told = room.steps(80);
+    let told = room.steps(160);
+    assert_eq!(told[..2], ["answer: begun", "answer: Did - - 8"]);
     assert_eq!(told[2..], ["line: begun", "line: Did - - 8"]);
 }
