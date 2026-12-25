@@ -106,26 +106,32 @@ Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949
 
 **What an ask may carry**, beside what `act/request` has today:
 
-- `drawn`, from a skill or a computer; for a light `args.level`, `pixels`, `pattern`, `fade_ms`, `lasts_ms`, and `frames` with `step_ms`, a light over time.
+- `drawn`, from a skill or a computer; for a light `args.level`, `pixels`, `pattern`, `fade_ms`, `lasts_ms`, and `frames` with `step_ms`, a light over time: 2 to 101 frames, each one colour or the ring's 32 pixels, 40 ms or more a step, 30 s in all.
 - The same id again renews the ask, and `withdraw` takes it back. Each asking has a call id of its own, since a repeated call id is answered from memory.
-- `args.source`: `skill:NAME`, `control:CLIENT` or `cloud`. `pai-act` checks it against the caller the kernel names, for once `pai-act` is the sender no part can.
+- `drawn.path`: `straight` for a recording, `smooth` for a few poses drawn by hand; absent, smooth. The body holds a drawn move to the same bounds as its own: too quick is slowed, too far or tipping is refused with why, 20 s at most.
+- `args.source`: `skill:NAME`, `control:CLIENT` or `cloud`. A program behind `pai-bridge` may give any name but the lamp's own: `control:…`, `cloud`, `pai-act`, `expression` and `expression-…`. `pai-act` checks it against the caller the kernel names, for once `pai-act` is the sender no part can.
 - `args.priority`, from `computer` alone, never above what the bridge may claim today.
 - `stand`, with `args.share`: up or down to a height, with an end. `pai-act` is the one writer of `body/stand_asked`.
 - `pose`, with `name`, `toward`, `lasts_ms`, and `level` (0 to 255) from `computer`: held, renewed by the same id, ended by `withdraw`. It takes no turn.
 
 **Who ranks where.** `app` is a person's tap, from `pai-cloud` alone. `computer` is a program on a computer, from `pai-control` and `pai-bridge`, below a conversation.
 
-**An act is one Python file,** `acts/NAME.py`: a function of the same name, whose docstring's first line says what the act shows. `poses/`, `rhythms/` and `recordings/` lie beside it. The build's are in `/opt/pai/acts/current/`, those added on the lamp in `/var/lib/pai-acts/`; an added one counts before the build's of the same name.
+**An act is one Python file,** `acts/NAME.py`: a function of the same name, whose docstring's first line says what the act shows. `poses/`, `rhythms/`, `recordings/` and `lights/` (`{on, colour, level, pattern?}`) lie beside it, a JSON file each. The build's are in `/opt/pai/acts/current/`, those added on the lamp in `/var/lib/pai-acts/`; an added one counts before the build's of the same name.
 
 | Channel | Writer | Reader | What it says |
 |---|---|---|---|
 | `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`: from the same program, which answers a first line `{list: true}` with it, reads the files and runs none; told again when a folder changes |
 | `act/request`, `act/ask` | as today | `pai-act` | `action: {kind: "act", what: NAME, args}`. A name the library lacks is refused, `unknown_act` |
 
-- **The script talks to `pai-act` alone,** as its child, `python3 -m pai_act FOLDER [FOLDER]`, the build's folder first; a name in both is the later one's. The first line in is `{act, args?}`. On its output, one JSON line an ask: `{id, action, drawn?}`; `pai-act` alone adds `from`, `cause`, `at_us` and whose act it is. On its input, one line for each ask's end: `{id, went: "did" | "cut" | "dropped" | "failed", why?}`. The last line out is `{done: true}` or `{failed: why}`; a script that ends without one has failed, and one whose input closes ends at once. It can't reach the bus, which `pai-act`'s own unit leaves open to a child: the bus knows a program by its service, so there it would count as `pai-act`. Without a fence, only files that came with the build or that root put there run.
-- **The act has one turn,** from its start to its end, at its asker's rank, and its own asks go inside it. With `when`, the script starts at once and its first ask waits for the phrase.
-- **`with`,** the id of another ask of the same act, begins the two together. **An act has one light,** under the id `light`, sent again with each new colour: `pai-act` holds it until the act ends or sends another.
+- **The script talks to `pai-act` alone,** over one connection to a program of its own, `pai-act-run`, which systemd starts for that act: a user of its own, no bus, no network, nothing to write. It is never `pai-act`'s child: the bus knows a program by its service, so a child would count as `pai-act`. It runs `python3 -m pai_act FOLDER [FOLDER]`, the build's folder first; a name in both is the later one's.
+- **The lines, JSON, one each.** First in: `{act, args?}`, or `{list: true}` for the names and lines, read without running a file. Out, one for each ask: `{id, action, drawn?}`; `pai-act` alone adds `from`, `cause`, `at_us` and whose act it is. In, one for each ask's end: `{id, went: "did" | "cut" | "dropped" | "failed", why?}`. Last out: `{done: true}` or `{failed: why}`; a script that ends without one has failed, and one whose input closes ends at once.
+- **An act holds a part of the lamp while one of its own asks is under way or waiting there,** at its asker's rank, as a skill's steps do. So a dance that asks for its next move before the last is over has no gap, an act of light alone leaves the head free, and a script that hangs holds nothing. There is no time limit.
+- **With `when`,** the act's first ask waits for the phrase. **A name in square brackets in the talk's words** is an ask of that act, for every name of the library.
+- **`with`,** the id of another ask of the same act, begins the two together. It may name an ask that hasn't come yet: the light is kept until that one begins, and let go if the act ends first. `pai-act` sees to it, as it does for a phrase.
+- **An act has one light,** under the id `light`, sent again with each new colour: `pai-act` holds it until the act ends or sends another.
 - **It has one end** on `robot/outcome`, under the act's id: done, cut or failed. A stop ends the script and takes back what it asked for.
+- **A released program's `pai.gesture(NAME)`** becomes an ask of that act by `pai-bridge`. The 28 names stay in the library and in `body/limits`, and `body/gesture` says began and over once each under NAME. They leave `body/move` only after that.
+- **`act/library` stays on the lamp,** for the line of an act added there can hold what a person said, and no skill reads it. `unknown_act` is one of `act/turns`' reasons.
 - **`pai-body` takes no new form:** a pose with a rhythm is drawn by the SDK into `drawn`.
 
 ## What changed, and how it went (0.115, built: #12828, #12830)
