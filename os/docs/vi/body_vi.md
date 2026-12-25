@@ -27,8 +27,11 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   đi lên, ngược với trọng lượng của nó. Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
-  đầu ở dưới đích, dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, thì không bị coi là có tay, dù đích chạy nhanh đã bỏ
-  xa đầu bao nhiêu (`held_by_weight`). Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi tải vượt ngưỡng. Ngày 26/12, khớp gật của lamp-dbda báo chín
+  đầu ở dưới đích không quá 50 count, dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, thì không bị coi là có tay
+  (`held_by_weight`). Động tác đi lên nhanh bắt đầu khi đầu còn dính và ở xa đích hơn thế: đó cũng chưa phải là tay, cho tới khi
+  đầu đã kẹt đủ số bước vốn làm dừng lượt chạy (`tracking_steps`, 0,2 giây). Lúc đó là có vật chặn, và đầu nhường. Nếu bị dừng
+  trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu trong khoảng 50 count, không làm nó dịch
+  chuyển, được báo khi tải vượt ngưỡng. Ngày 26/12, khớp gật của lamp-dbda báo chín
   lần có tay trong 31 phút diễn dù không có ai ở gần, lần nào cũng là lúc đầu bắt đầu đi lên.
 
 ## Tư thế đứng thấp (lamp body v2)

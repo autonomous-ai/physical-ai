@@ -211,8 +211,11 @@ Two loads are the body's own, and never a hand:
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
-  below its goal under its load bound, and nothing took it away from its goal, it is not in a hand, however far a quick
-  goal has run ahead of it (`held_by_weight`). Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over the bound. On 26 Dec lamp-dbda's nod joint said nine hands in 31 minutes of
+  within 50 counts below its goal, under its load bound, and nothing took it away from its goal, it is not in a hand
+  (`held_by_weight`). A quick move up begins farther below, while the head still sticks: that is no hand either, until it
+  has been stuck for the steps that would end the run (`tracking_steps`, 0.2 s). Then something blocks it, and it gives
+  way. Stopped short on its way down, where its weight helps it, it is in a hand. A hand that only blocks it within the 50
+  counts, moving nothing, is said once it is over the bound. On 26 Dec lamp-dbda's nod joint said nine hands in 31 minutes of
   acts with nobody near, all as it began to go up.
 
 The bounds for the head and the base were 170 and 150 until 2026-10-13.

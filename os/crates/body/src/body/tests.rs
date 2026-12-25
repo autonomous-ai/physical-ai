@@ -12092,27 +12092,63 @@ fn a_head_its_own_weight_holds_short_is_not_in_a_hand() {
     assert!(seen.iter().any(|g| g.hand && clock_of(g) >= ms(8_000)));
 }
 
+/// A head blocked on its way up, reading 220, under its bound, and farther below its goal than its weight alone holds it. While it may be sticking it is no hand; blocked there it gives way, and the run doesn't end on tracking, with which
+/// a standing lamp falls (Reviewer 5 on #12964).
+#[test]
+fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+    lamp.servos[PITCH].load = 130;
+    lamp.costs = Some((PITCH, 130.0, 0.29));
+    lamp.against = Some((ms(300), ms(5_000), 90.0, 0.0));
+    let limits = Limits {
+        wake: true,
+        speed: 100.0,
+        ..giving_way(GiveWay::Return)
+    };
+    let mut seen = Vec::new();
+    let time = clock.time.clone();
+    let report = run(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some([HOME[0] - 80, HOME[1], HOME[2]]),
+        rest_then_listen(&time),
+        |glimpse| seen.push(*glimpse),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let apart = seen
+        .iter()
+        .map(|g| g.positions[0].saturating_sub(g.goals[0]));
+    assert!(apart.max() > Some(WAKE_SETTLE), "it was never blocked");
+    assert!(seen.iter().any(|g| g.hand), "{report:?}");
+}
+
 /// Its weight pulls one way: it can keep the head below its goal, never above it (Reviewer 5 on #12964).
 #[test]
 fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
     let limits = waking();
     let below = (1_900, 1_935, 0);
-    assert!(held_by_weight(&limits, below, 0));
+    assert!(held_by_weight(&limits, below, 0, limits.tracking_steps));
     assert!(
-        !held_by_weight(&limits, (1_935, 1_900, 0), 0),
+        !held_by_weight(&limits, (1_935, 1_900, 0), 0, 0),
         "on its way down"
     );
     assert!(
-        !held_by_weight(&limits, below, STALL_SLACK + 1),
+        !held_by_weight(&limits, below, STALL_SLACK + 1, 0),
         "taken away"
     );
     assert!(
-        held_by_weight(&limits, (1_900, 1_953, 0), 0),
+        held_by_weight(&limits, (1_900, 1_953, 0), 0, 0),
         "a quick goal runs ahead of it"
     );
     assert!(
-        !held_by_weight(&limits, (1_900, 1_935, 1), 0),
+        !held_by_weight(&limits, (1_900, 1_935, 1), 0, 0),
         "over its load bound"
+    );
+    assert!(
+        !held_by_weight(&limits, (1_900, 1_953, 0), 0, limits.tracking_steps),
+        "farther than its weight holds it, and stuck there"
     );
 }
 

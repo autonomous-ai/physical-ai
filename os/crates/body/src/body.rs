@@ -4799,16 +4799,24 @@ fn may_rest_short(limits: &Limits, goal: u16, position: u16, over: u8) -> bool {
 
 /// Whether the head's pitch is held short of its goal by the head's weight, and not by a hand. Its motor pushes only as far
 /// as it is behind, so it ends a move up some 32 counts below its goal, reading about 130, with nobody there: 14 of the 19
-/// hands lamp-dbda's pitch said in two hours alone (25 Dec, #12964) were that. A quick move up begins the same way: its
-/// goal runs ahead while the head still sticks, 51 to 53 counts at a load of 208 to 230 (26 Dec). So it is the joint's own
-/// load bound that ends this, not how far it is behind. More counts is down, so a head that stops
+/// hands lamp-dbda's pitch said in two hours alone (25 Dec, #12964) were that. A quick move up begins farther below: its goal
+/// runs ahead while the head still sticks, 51 to 53 counts at a load of 208 to 230 (26 Dec). It comes loose before it counts
+/// as stuck (`stuck` steps, `Limits::tracking_steps`): one that doesn't is blocked, and is let go as in a hand, before the
+/// run would end on tracking. More counts is down, so a head that stops
 /// above its goal, where its weight helps it on, has something under it; and one `taken` away from its goal is in a hand.
-fn held_by_weight(limits: &Limits, (goal, position, over): (u16, u16, u8), taken: u16) -> bool {
-    limits.wake
-        && position > goal
-        && position - goal > limits.tracking
-        && taken <= STALL_SLACK
+fn held_by_weight(
+    limits: &Limits,
+    (goal, position, over): (u16, u16, u8),
+    taken: u16,
+    stuck: u8,
+) -> bool {
+    let sticks = limits.wake
         && over == 0
+        && goal.abs_diff(position) > limits.tracking
+        && stuck < limits.tracking_steps;
+    position > goal
+        && taken <= STALL_SLACK
+        && (sticks || may_rest_short(limits, goal, position, over))
 }
 
 /// With `--wake on`, one step of a commanded joint that may be held short
@@ -13638,6 +13646,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     &limits,
                     (written[index], is.position, over_load[index]),
                     taken,
+                    stuck[index],
                 );
             let pushed = in_a_hand
                 && off_track[index] >= limits.load_steps.max(1)
