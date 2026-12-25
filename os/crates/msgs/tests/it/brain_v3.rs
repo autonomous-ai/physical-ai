@@ -519,7 +519,7 @@ fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
 }
 
 #[test]
-fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
                "who": 1, "start_us": 2, "words": "good morning",
@@ -534,6 +534,11 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    // Its words so far, while it is still being said (contract 0.158).
+    let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "start_us": 1, "words": "good"}))
+    .unwrap();
+    assert_eq!(so_far.check(), Ok(()));
     for (opened, read_as) in [
         ("person", OpenedBy::Person),
         ("touch", OpenedBy::Touch),
@@ -599,6 +604,18 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some(" ".into()),
+            ..read.clone()
+        },
+        // Words not known are none, and known to be so once it is over.
+        HearingLine {
+            words_unknown: true,
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            words_unknown: true,
             ..read.clone()
         },
         HearingLine {

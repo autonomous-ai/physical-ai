@@ -8618,12 +8618,10 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    // With no words of its own, still being said: `so far` has been heard of it.
     let mut heard = |id: &str, words: Option<&str>, ago_s: u64| {
-        let mut line = json!({"line": id, "final": words.is_some(), "called": {"open": false},
-            "start_us": 1});
-        if let Some(words) = words {
-            line["words"] = words.into();
-        }
+        let line = json!({"line": id, "final": words.is_some(), "called": {"open": false},
+            "start_us": 1, "words": words.unwrap_or("so far")});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         voice.publish_json(at_us, &line).unwrap();
     };

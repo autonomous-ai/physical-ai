@@ -708,6 +708,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     sound: None,
                     opened: None,
                     care: false,
+                    words_unknown: false,
                 },
             )
             .unwrap();

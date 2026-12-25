@@ -1023,6 +1023,7 @@ impl World {
 
     /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
+        self.signals.line(line);
         if line.r#final {
             let person = line.face.as_ref().and_then(|face| self.person_of(face));
             self.grown.happened.heard(line, person, at_us);
@@ -1050,6 +1051,7 @@ impl World {
     /// Memory forgot at `at_us`: what was said before it goes.
     pub fn forget(&mut self, at_us: u64) {
         self.grown.happened.forget(at_us);
+        self.signals.lines_over(at_us);
     }
 
     /// The eyes looked at a picture taken at `at_us`.

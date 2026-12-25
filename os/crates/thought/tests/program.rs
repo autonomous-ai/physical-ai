@@ -211,6 +211,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 sound: None,
                 opened: None,
                 care: false,
+                words_unknown: false,
             },
         )
         .unwrap();
@@ -398,6 +399,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             sound: None,
             opened: None,
             care: false,
+            words_unknown: false,
         };
         lines.publish_json(now, &said).unwrap();
     };

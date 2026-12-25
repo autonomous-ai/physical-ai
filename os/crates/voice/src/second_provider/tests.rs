@@ -6105,6 +6105,61 @@ async fn each_failing_service_fails_the_turn_at_its_stage() {
     );
 }
 
+/// Wherever speech to text fails on a line, its words are told as not known
+/// (contract 0.165), before they are told as none: as its stream opens, while
+/// the person still talks, and at its end. A line with no word in it isn't.
+#[tokio::test]
+async fn a_line_says_its_words_are_not_known_wherever_speech_to_text_failed() {
+    let lost = || net::Error::Transport("speech-to-text stream");
+    let not_opened = Script {
+        listen_error: Some(lost()),
+        ..Script::default()
+    };
+    let broken = Script {
+        heard: Mutex::new([Ok("never heard whole".to_owned())].into()),
+        drops_after: Mutex::new([Some(pai_audio::CAPTURE_SAMPLES)].into()),
+        ..Script::default()
+    };
+    let no_answer = Script {
+        heard: Mutex::new([Err(lost())].into()),
+        ..Script::default()
+    };
+    let no_word = Script {
+        heard: Mutex::new([Ok(String::new())].into()),
+        ..Script::default()
+    };
+    for (request, script, unknown) in [
+        (9_171, not_opened, true),
+        (9_172, broken, true),
+        (9_173, no_answer, true),
+        (9_174, no_word, false),
+    ] {
+        let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let (engine, _, _) = scripted(Arc::new(script));
+        let mut engine = engine.telling_every_line(Arc::new(move |request, words| {
+            let unknown = crate::hearing::take_unknown(request);
+            let _ = tell.send((request, words.to_owned(), unknown));
+        }));
+        engine.submit(start(request));
+        for sequence in 1..=3 {
+            engine.submit(audio(request, sequence));
+        }
+        engine.submit(end(request));
+        let line = async {
+            loop {
+                tokio::select! {
+                    line = told.recv() => break line,
+                    _ = engine.next() => {}
+                }
+            }
+        };
+        let line = tokio::time::timeout(Duration::from_secs(2), line)
+            .await
+            .expect("each line's words are told");
+        assert_eq!(line, Some((request, String::new(), unknown)));
+    }
+}
+
 /// #1844's D: speech to text's stream lost mid-line fails that turn where
 /// it was (`InputOpen`, `Transport`, which #1942's link check takes up), and
 /// the next line opens a stream of its own and is answered: nothing of the

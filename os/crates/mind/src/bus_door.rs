@@ -403,7 +403,7 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    if line.words.is_some() {
+                    if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
                     } else if line.r#final {
                         wordless.push_back((at_us, line));

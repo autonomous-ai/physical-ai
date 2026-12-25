@@ -61,7 +61,8 @@ pub struct Happened {
 /// A line heard, as `hearing/line` said it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HappenedLine {
-    /// Absent when none came: a sound with none in it, or speech to text that failed.
+    /// Absent when none came: a sound with none in it, or, with `words_unknown`, speech to text
+    /// that failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,6 +88,9 @@ pub struct HappenedLine {
     /// Its words say a person might harm themselves (contract 0.121): no reader keeps them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// What was said is not known (contract 0.165).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_unknown: bool,
 }
 
 /// What the lamp said, as `voice/line` said it.

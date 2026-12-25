@@ -593,6 +593,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
             sound: None,
             opened: None,
             care: false,
+            words_unknown: false,
         }
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
@@ -782,6 +783,28 @@ fn a_line_of_early_words_says_so() {
     assert!(!is_early(&finals[0].line));
 }
 
+/// Speech to text failed on a line: its final one says that its words are not
+/// known, and the next line with none in it is just that (contract 0.165).
+#[test]
+fn a_line_speech_to_text_failed_on_says_its_words_are_not_known() {
+    let mut hearing = Hearing::new("t-unknown");
+    for (request, at) in [(9_161, S), (9_162, 4 * S)] {
+        begun(request);
+        run(&mut hearing, at, at + 2 * S, |h, now| {
+            h.activity(&activity(request, now <= at + S, now), now);
+        });
+        if request == 9_161 {
+            words_unknown(request);
+        }
+        hearing.words(request, "", at + 2 * S);
+    }
+    let (_, lines) = hearing.take();
+    let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
+    let unknown: Vec<_> = finals.iter().map(|line| line.words_unknown).collect();
+    assert_eq!(unknown, [true, false], "{finals:?}");
+    assert!(finals.iter().all(|line| line.check().is_ok()));
+}
+
 /// Under the speech split the voice says which model heard a line from its
 /// start, and its final line carries it in `sound.heard_by`, once: a later
 /// line of another request carries none.
@@ -848,6 +871,72 @@ fn a_line_the_engine_never_began_is_said_with_no_words() {
         let lines = finals(&mut hearing);
         assert_eq!(lines[0].words.as_deref(), Some("pass the salt"));
     }
+}
+
+/// Contract 0.158: an open line's words so far are said as they are settled,
+/// the line not final, and stay with it as it is called and placed. Not twice
+/// the same, not another line's, and not once it is over.
+#[test]
+fn an_open_line_says_its_words_so_far() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(7, true, S), S);
+    let _ = hearing.take();
+    hearing.so_far(7, " Hey Lamp, ");
+    hearing.so_far(7, "Hey Lamp,");
+    hearing.so_far(6, "pass the salt");
+    hearing.name_heard(1_500 * MS);
+    hearing.so_far(7, "Hey Lamp, what time");
+    hearing.seen(Some(Speaker {
+        at: 0,
+        face: "f3".into(),
+    }));
+    let (_, lines) = hearing.take();
+    let said: Vec<_> = lines
+        .iter()
+        .map(|line| (line.words.as_deref(), line.called.open, line.who))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (Some("Hey Lamp,"), false, None),
+            (Some("Hey Lamp,"), true, None),
+            (Some("Hey Lamp, what time"), true, None),
+            (Some("Hey Lamp, what time"), true, Some(0)),
+        ]
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|line| !line.r#final && line.check().is_ok())
+    );
+    hearing.words(7, "Hey Lamp, what time is it?", 2 * S);
+    hearing.so_far(7, "Hey Lamp, what time");
+    let (_, lines) = hearing.take();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].r#final);
+    assert_eq!(
+        lines[0].words.as_deref(),
+        Some("Hey Lamp, what time is it?")
+    );
+    // The next line begins with none of them.
+    hearing.activity(&activity(8, true, 3 * S), 3 * S);
+    assert_eq!(hearing.take().1[0].words, None);
+}
+
+/// The microphones shut on a line still being said: what was heard of it so
+/// far and not told yet is not told, and nothing more of it is.
+#[test]
+fn a_mute_stops_the_words_so_far() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(7, true, S), S);
+    hearing.so_far(7, "a secret");
+    hearing.shut(true, 2 * S);
+    hearing.so_far(7, "a secret and more");
+    hearing.shut(false, 3 * S);
+    hearing.activity(&activity(7, true, 3 * S), 3 * S);
+    hearing.so_far(7, "a secret and more");
+    let (_, lines) = hearing.take();
+    assert!(lines.iter().all(|line| line.words.is_none()), "{lines:?}");
 }
 
 /// Shut in the middle of a line, or before its words are in:

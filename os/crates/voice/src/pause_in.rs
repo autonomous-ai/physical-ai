@@ -59,6 +59,9 @@ pub fn just_judged(now_us: u64) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
     pub pause: bool,
+    /// The pause was heard by its sound (`pai-stop`) and is no line's: the
+    /// voice had none open. Its words say whether it was a stop, or neither.
+    pub no_line: bool,
     pub stop: Option<GateStop>,
     /// `pai-act` is gone, and nobody else can end what the lamp is saying.
     pub act_left: bool,
@@ -162,6 +165,7 @@ impl PauseIn {
             {
                 self.taken_at_us = verdict.at_us;
                 asked.pause = true;
+                asked.no_line = verdict.line.is_empty();
                 crate::typed_line::settled(&verdict.line);
             }
         }
@@ -223,11 +227,32 @@ mod tests {
         said(2_000_002, None);
         assert!(!pauses.asked(2_100_000).pause, "no pause among them");
         said(3_000_000, Some(CallKind::Pause));
-        assert!(pauses.asked(3_050_000).pause);
+        let asked = pauses.asked(3_050_000);
+        assert!(asked.pause && !asked.no_line);
         said(3_000_000, Some(CallKind::Pause));
         assert!(!pauses.asked(3_100_000).pause, "the same one said again");
         said(4_000_000, Some(CallKind::Pause));
         assert!(!pauses.asked(5_000_000).pause, "a second old");
+        // One heard with no line open names none.
+        let verdict = CallVerdict {
+            line: String::new(),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Window),
+            },
+            score: None,
+            waited_ms: 0,
+            at_us: 6_000_000,
+            kind: Some(CallKind::Pause),
+            unsure: true,
+            settled: false,
+            over: Vec::new(),
+            stop_sound: false,
+            ended_us: None,
+        };
+        call.publish_json(6_000_000, &verdict).unwrap();
+        let asked = pauses.asked(6_050_000);
+        assert!(asked.pause && asked.no_line);
         // A stop said is taken once while fresh; a press is not taken here.
         let mut gate = bus
             .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")

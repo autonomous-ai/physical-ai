@@ -111,6 +111,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `faces` | `{at_us, age_ms, faces[]}`: lần nhìn mới nhất của mắt, đúng như mắt đã nói, cả khi không có ai | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: cơ thể chắc chắn nhất trong khung hình. Nó không nói là ai: mắt không ghép cơ thể với khuôn mặt | `humans/bodies/tracked` |
 | `turn` | câu đang được nói, và câu mới nhất khi đã xong, cho đến khi giọng nói mất hoặc khởi động lại: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
+| `line` | câu đang được nói, kèm các lời đã nghe được đến lúc đó, để tâm trí bắt đầu suy nghĩ sớm (contract 0.158). Mất đi khi câu có lời cuối cùng: lời đó nằm trong `happened`, và chỉ lời đó mới tính | `hearing/line`, chưa phải bản cuối |
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-mind` |
 | `stop` | `{id, by, said_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`. Nó dừng những gì được yêu cầu trước `said_us`, không dừng gì được yêu cầu sau đó: lúc bắt đầu nhấn, hoặc, với lệnh nói, lúc câu nói kết thúc, hay lúc nghe thấy từ đó nếu câu chưa kết thúc; không bao giờ là lúc câu nói bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
@@ -136,6 +137,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 - **Mỗi thứ một lần, theo thứ tự, có số.** `n` chỉ tăng, kể cả khi khởi động lại, nên bên đọc chỉ cần giữ số cuối đã lấy. Những gì đọc được trong một lượt được xếp theo thời điểm của chúng. Câu được báo lại chỉ kể một lần, và câu đèn đã nói xong chỉ được kể bằng chính lời của nó.
 - **Một câu không bao giờ chờ kết luận về nó,** vì `pai-mind` có thể đang chờ stream đọc chính câu đó.
 - **Câu được nói ra sao thì không có ở đây:** `talking`, `talking_over`, `paused` và `faced_line` vẫn ở `world/events`. `heard.faced` cho biết có người quay về phía đèn.
+- **Một câu không rõ lời** được ghi rõ: `heard.words_unknown`, khi việc chuyển giọng nói thành chữ bị lỗi ở câu đó (contract 0.165). Không có dấu này mà cũng không có `words` thì đó là một âm thanh không có lời nào.
 - **Khi có lệnh quên** (`memory/forgot`, `memory/forgot_one`), mọi lời nói trước đó bị xoá, cả câu trả lời đến sau cho một câu từ trước. Những việc đã làm thì còn.
 - **Danh sách ngắn:** 64 mục mới nhất, hoặc 32 KiB lời nói. Nó chỉ nằm trong bộ nhớ: khởi động lại thì không giữ mục nào, và số bắt đầu từ đồng hồ của đèn, lớn hơn mọi số đã cấp.
 - **Nó ở lại trên đèn,** không kỹ năng nào đọc được, và không lời nào vào nhật ký hay chẩn đoán. Câu nói về tự làm hại bản thân giữ dấu `care`, và câu trả lời cho nó cũng vậy.
