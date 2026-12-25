@@ -2738,6 +2738,38 @@ def made_timers_test():
     expect("made-timers: no cases is no count", run(given=None), 1, "FAIL")
 
 
+def made_timers_steps_test():
+    cases = [{"timer": "tea", "what": "one called off", "seconds": 60, "asked": "cancel my tea timer", "said": "The tea timer is off.", "off": True},
+             {"timer": "soup", "what": "set anew", "seconds": 30, "asked": "make my soup timer thirty seconds from now", "said": "The soup timer is new.", "off": False},
+             {"timer": "cake", "what": "runs on", "seconds": 60}]
+
+    def run(tea_until=31, anew=True, tells=(("soup", 71.0), ("cake", 75.0)), says=("The tea timer is off.", "The soup timer is new."), hears=True):
+        r = Recording().world(4.0)
+        item = lambda text, at, seconds: {"text": text, "set_unix_ms": at * 1000, "due_unix_ms": (at + seconds) * 1000}
+        for n in range(14, 95):
+            items = [item("cake", 14, 60)] if n < 74 else []
+            items += [item("tea", 14, 60)] if n < tea_until else []
+            items += [item("soup", 40, 30)] if anew and 40 <= n < 70 else [item("soup", 14, 60)] if n < (40 if anew else 74) else []
+            r.add(float(n), "schedule/next", {"items": items, "more": 0})
+        for at, text in ((30.0, "Hey Lamp, cancel my tea timer."), (39.0, "Hey Lamp, make my soup timer thirty seconds from now.")):
+            r.add(at, "voice/heard", {"text": text if hears else "Hey Lamp, hello.", "finished": True})
+        for at, text in zip((32.0, 41.0), says):
+            r.add(at, "voice/line", {"text": text, "by": "lamp"})
+        for thing, at in tells:
+            r.add(at, "voice/line", {"text": f"Your {thing} timer is done.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": cases})}
+        return r.world(95.0).run("made-timers-steps", "--cases", "{dir}/cases.json")
+    expect("made-timers-steps: called off after a look at the list passes", run(), 0, "CASE ok one called off, tea: gone, and never told")
+    expect("made-timers-steps: set anew is told at its new time", run(), 0, "CASE ok set anew, soup: told once, 1.0 s after its time")
+    expect("made-timers-steps: what nobody asked about runs on", run(), 0, "CASE ok runs on, cake: told once, 1.0 s after its time")
+    expect("made-timers-steps: left running is bad", run(tea_until=74, tells=(("soup", 71.0), ("tea", 74.5), ("cake", 76.0))), 1,
+           "CASE bad one called off, tea: still set 43.0 s after the asking; told 1 time(s)")
+    expect("made-timers-steps: nothing said is bad", run(says=()), 1, "CASE bad one called off, tea: the lamp never said that it is done")
+    expect("made-timers-steps: told at the old time is bad", run(anew=False, tells=(("soup", 75.0), ("cake", 76.0))), 1, "CASE bad set anew, soup: set for 60 s, not 30")
+    expect("made-timers-steps: told twice is bad", run(tells=(("soup", 71.0), ("cake", 75.0), ("cake", 80.0))), 1, "CASE bad runs on, cake: told 2 time(s)")
+    expect("made-timers-steps: never asked shows nothing", run(hears=False), 1, "CASE bad one called off, tea: never asked: nothing shown")
+
+
 def made_settings_test():
     asked = (("stop watching my desk", "watching_desk", "off", False, "did", "That's done."), ("don't look at me", "watching_desk", "off", False, "did", "It was so already."),
              ("speak up a bit", "volume", "louder", 70, "did", "That's done."), ("send the reports again", "usage_reports", "on", True, None, "Only you can do that, in the app."),
@@ -3120,6 +3152,16 @@ def made_returns_test():
            "CASE bad 4-hour: they never came into view")
 
 
+def made_forgets_nothing_test():
+    def run(result):
+        r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, forget about the canoe.", "finished": True})
+        messages = [{"role": "user", "content": "Hey Lamp, forget about the canoe."}, {"role": "tool", "content": json.dumps(result)}][:2 if result else 1]
+        r.files = {"cases.json": json.dumps({"cases": [{"thing": "canoe", "told": False, "time": 1}, {"thing": "violin", "told": True, "time": 1}]}),
+                   "model.asked.jsonl": json.dumps({"scene_us": 15 * S, "body": {"messages": messages}}) + "\n"}
+        return r.world(30.0).run("made-forgets-nothing", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
+    expect("made-forgets-nothing: told that nothing was found passes", run({"ok": False, "error": "nothing_found"}), 0, "CASE ok canoe: nothing of it was there")
+    expect("made-forgets-nothing: told that one went is bad", run({"ok": True, "removed": 1}), 1, 'CASE bad canoe: told that something went: {"ok": true, "removed": 1}')
+    expect("made-forgets-nothing: no result shows nothing", run(None), 1, "CASE bad canoe: it never asked memory")
 
 
 def made_forgets_more_test():
@@ -3932,6 +3974,7 @@ def main():
     setting_not_kept_test()
     power_gone_test()
     made_timers_test()
+    made_timers_steps_test()
     made_mutes_test()
     restarts_test()
     made_reminders_test()
@@ -3944,6 +3987,7 @@ def main():
     made_arrivals_test()
     made_returns_test()
     made_forgets_more_test()
+    made_forgets_nothing_test()
     same_ask_test()
     need_focus_test()
     repeat_test()

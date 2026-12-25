@@ -241,8 +241,9 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
         "\n\nAlso said to you just before this line, and not answered yet, as this line began over \
          them. Your answer is to these too. Oldest first:",
     );
+    let now = Sayer::seen(line.face.as_deref(), world);
     for earlier in &line.earlier {
-        let who = match one_person(earlier.face.as_deref(), line.face.as_deref(), world) {
+        let who = match Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
             Some(true) => "the same person",
             Some(false) => "another person, not the one speaking to you now",
             None => "someone",
@@ -294,9 +295,10 @@ fn who_note(
     let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let then = (list("/happened/entries").into_iter().flatten())
         .find(|entry| entry["ref"] == id && entry["heard"].is_object());
-    let now = list("/people").into_iter().flatten().find(|person| {
-        let ids = person["ids"].as_array();
-        person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
+    // By their very face: whoever sits down where they just left is taken for them in `ids`.
+    let now = number_of(Some(face), world).and_then(|n| {
+        let mut people = list("/people").into_iter().flatten();
+        people.find(|person| person["face"]["n"] == n)
     });
     let known = then.is_some_and(|then| then["heard"]["person"].is_string())
         || now.is_some_and(|now| now["known"] == true || now["person"].is_string());
@@ -308,23 +310,55 @@ fn who_note(
     }
 }
 
-/// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
-/// lost for a while a new id, so two ids are two people's only when the world has each under a
-/// person of its own, both in view (`people[].ids`, contract 0.139).
-fn one_person(theirs: Option<&str>, now: Option<&str>, world: Option<&Value>) -> Option<bool> {
-    let (theirs, now) = (theirs?, now?);
-    if theirs == now {
-        return Some(true);
+/// Who said a line, by what the eyes knew as it came: what tells them from another later, when
+/// the face may be gone and its id another's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sayer {
+    /// The face's passing id, as the line has it ([`Line::face`]).
+    pub face: Option<String>,
+    /// The very face's number ([`number_of`]).
+    pub face_n: Option<u64>,
+    /// Memory's id of them, when they were known.
+    pub person: Option<String>,
+}
+
+impl Sayer {
+    /// Whoever has the face `face` in `world`.
+    fn seen(face: Option<&str>, world: Option<&Value>) -> Self {
+        let face_n = number_of(face, world);
+        Self {
+            face: face.map(str::to_owned),
+            face_n,
+            person: person_with(face_n, world),
+        }
     }
-    let people = world?["people"].as_array()?;
-    let of = |face: &str| {
-        people.iter().position(|person| {
-            person["ids"]
-                .as_array()
-                .is_some_and(|ids| ids.iter().any(|id| id == face))
-        })
-    };
-    Some(of(theirs)? == of(now)?)
+
+    /// Whether `other` is the same one; none when nobody can tell. One very face is one person, and
+    /// so are two under one name: they went and came back. Two faces with no name to go by are two
+    /// people only while both are in view. Never by `people[].ids`, which take whoever sits down
+    /// where another just left for them (contract 0.270).
+    fn is(&self, other: &Self, world: Option<&Value>) -> Option<bool> {
+        if let (Some(one), Some(two)) = (self.face_n, other.face_n)
+            && one == two
+        {
+            return Some(true);
+        }
+        let named = |who: &Self| {
+            who.person
+                .clone()
+                .or_else(|| person_with(who.face_n, world))
+        };
+        if let (Some(one), Some(two)) = (named(self), named(other)) {
+            return Some(one == two);
+        }
+        let (Some(one), Some(two)) = (self.face_n, other.face_n) else {
+            // The eyes don't hold one of them by now: one id is one face all the same.
+            return (self.face.is_some() && self.face == other.face).then_some(true);
+        };
+        let people = world?["people"].as_array()?;
+        let there = |n: u64| people.iter().any(|person| person["face"]["n"] == n);
+        (there(one) && there(two)).then_some(false)
+    }
 }
 
 /// Memory's id of the known person whose face said `line`; none when the lamp can't tell who did.
@@ -499,8 +533,8 @@ pub struct Own {
     pub ago: Duration,
     /// The person's, said to the lamp; else the lamp's own.
     pub theirs: bool,
-    /// The face the eyes saw saying one of theirs, by its passing id.
-    pub face: Option<String>,
+    /// Who said one of theirs.
+    pub by: Sayer,
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
@@ -533,13 +567,11 @@ struct JustSaid {
     whole: bool,
 }
 
-/// A line heard lately: its id, its words, the face the eyes saw saying it, and when it came.
+/// A line heard lately: its id, its words, who said it, and when it came.
 struct LineKept {
     id: String,
     words: String,
-    face: Option<String>,
-    /// That face's number as the line came ([`number_of`]).
-    face_n: Option<u64>,
+    by: Sayer,
     /// As [`Own::misnamed`].
     misnamed: bool,
     at_us: u64,
@@ -623,8 +655,8 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. A line of theirs is told as another person's than the one speaking
-/// `now` only when their faces say so ([`one_person`]). Nothing when nothing was said.
-pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -> String {
+/// `now` only when their faces say so ([`Sayer::is`]). Nothing when nothing was said.
+pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> String {
     if lines.is_empty() {
         return String::new();
     }
@@ -638,7 +670,7 @@ pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}{}",
-            match one_person(line.face.as_deref(), now, world) {
+            match line.by.is(now, world) {
                 _ if !line.theirs => "you said",
                 Some(false) => "another person, not the one speaking to you now, said",
                 _ => "they said",
@@ -1222,7 +1254,8 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
-pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
+pub const SEES_NOTHING: &str =
+    "What you have noticed with your eyes by yourself so far: nothing yet.";
 
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
@@ -1590,14 +1623,14 @@ impl Mind {
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);
         let world = self.senses.world();
-        let face_n = number_of(line.face.as_deref(), world.as_ref());
+        let by = Sayer::seen(line.face.as_deref(), world.as_ref());
+        let face_n = by.face_n;
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back(LineKept {
                     id: earlier.line.clone(),
                     words: earlier.words.clone(),
-                    face: earlier.face.clone(),
-                    face_n: number_of(earlier.face.as_deref(), world.as_ref()),
+                    by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
                     misnamed: misnamed(earlier.called.why, &earlier.words),
                     at_us: clock::now_us(),
                 });
@@ -1605,8 +1638,7 @@ impl Mind {
             lines.push_back(LineKept {
                 id: line.line.clone(),
                 words: line.words.clone(),
-                face: line.face.clone(),
-                face_n,
+                by,
                 misnamed: misnamed(line.why, &line.words),
                 at_us: clock::now_us(),
             });
@@ -1943,7 +1975,11 @@ impl Mind {
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
-        system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
+        system.push_str(&own_lines_note(
+            &own,
+            &Sayer::seen(line.face.as_deref(), world.as_ref()),
+            world.as_ref(),
+        ));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
@@ -2474,7 +2510,10 @@ impl Mind {
             })
             .await;
             match done {
-                Ok((act, result)) => {
+                Ok((act, mut result)) => {
+                    if calls[at].name == remembered::CORRECT && result["ok"] == true {
+                        result[acts::PUT_ASIDE] = put_aside(&result, &answer.kept);
+                    }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
                     if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
@@ -2538,7 +2577,8 @@ impl Mind {
     async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
         if acts::keeps(&call.name) && call.args.is_object() {
             call.args[acts::SPEAKER] = serde_json::json!(self.who_said(answer).await);
-            call.args[acts::SHOWN] = serde_json::json!(answer.kept);
+            let shown: Vec<u64> = answer.kept.iter().map(|(number, _)| *number).collect();
+            call.args[acts::SHOWN] = serde_json::json!(shown);
             let at = call.args["number"]
                 .as_u64()
                 .and_then(|number| number.checked_sub(1));
@@ -2886,7 +2926,7 @@ impl Mind {
             said.extend(just_said.as_ref().map(|just| Own {
                 ago: Duration::from_micros(now_us.saturating_sub(just.over_us)),
                 theirs: false,
-                face: None,
+                by: Sayer::default(),
                 text: if just.whole {
                     just.text.clone()
                 } else {
@@ -2910,7 +2950,7 @@ impl Mind {
                     .map(|kept| Own {
                         ago: Duration::from_micros(now_us.saturating_sub(kept.at_us)),
                         theirs: true,
-                        face: kept.face.clone(),
+                        by: kept.by.clone(),
                         text: kept.words.trim().to_owned(),
                         cut: false,
                         as_is: false,
@@ -2958,14 +2998,11 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// The number of the face that said `line` as it came ([`LineKept::face_n`]); the outer none is
-    /// a line this program doesn't hold.
-    fn face_n_of(&self, line: &str) -> Option<Option<u64>> {
+    /// Who said `line`, as it came ([`LineKept::by`]); none is a line this program doesn't hold.
+    fn sayer_of(&self, line: &str) -> Option<Sayer> {
         let lines = self.lines.lock().ok()?;
-        lines
-            .iter()
-            .find(|kept| kept.id == line)
-            .map(|kept| kept.face_n)
+        let kept = lines.iter().find(|kept| kept.id == line)?;
+        Some(kept.by.clone())
     }
 
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
@@ -3111,8 +3148,8 @@ struct Answer {
     person: Option<(String, u64)>,
     /// The number of the face that said its line, as it came ([`number_of`]).
     face_n: Option<u64>,
-    /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
-    kept: Vec<u64>,
+    /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
+    kept: Vec<(u64, String)>,
     /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
@@ -3153,6 +3190,14 @@ struct Answer {
     nothing_of_it: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
+}
+
+/// What the correction `result` tells of took the place of, in the words `kept` had for it: a number
+/// alone doesn't show that it was another thing's. Null when what is right took nothing's place.
+fn put_aside(result: &Value, kept: &[(u64, String)]) -> Value {
+    let replaced = result[acts::PUT_ASIDE].as_u64();
+    let old = kept.iter().find(|(number, _)| Some(*number) == replaced);
+    old.map_or(Value::Null, |(_, words)| words.clone().into())
 }
 
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.

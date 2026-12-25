@@ -723,7 +723,7 @@ stop model; the offline replay example below still does.
   eight grids, not measured on a lamp).
 - **It says** `stop/heard` at the step the score first reaches the bar, 0.9,
   or 0.7 over the lamp's own voice and for 1.5 s after it, or 0.8 while a
-  skill moves it and it is silent, once a word: the next counts after the score has fallen and 1 s has passed. A score that
+  skill or an act moves it (`act/now`) and it is silent, once a word: the next counts after the score has fallen and 1 s has passed. A score that
   rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
   the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
@@ -769,7 +769,8 @@ stop model; the offline replay example below still does.
   speaks 6 minutes in the hour would hear a tenth of them more. A false one
   holds its voice until the person's words lift it. No canceller was in these,
   and no lamp has run it.
-- **In a dance, or any skill that moves it, the bar is 0.8.** Its breath and
+- **In a dance, or any skill or act somebody asked for that moves it, the bar is 0.8.** Until 26 Dec
+  only a skill counted, so over `pai-act`'s dances it stayed 0.9 (#12964). Its breath and
   its own small moves keep 0.9: an excited lamp breathes for about 45 % of the
   time, with nothing to stop. Of 72 bare "stop"s by computer voices
   with room echo, 43 reached it and 27 reached 0.9 (24 Dec, on a Mac). The

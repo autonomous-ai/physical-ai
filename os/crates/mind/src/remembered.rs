@@ -98,7 +98,11 @@ impl Remembered {
         if text.is_empty() {
             return text;
         }
-        let number = format!("A number is for {NOT_ANY_MORE} alone: never say it.");
+        let number = format!(
+            "A number is for {NOT_ANY_MORE} alone: never say it. Each stands, also after you have \
+             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
+             how you were, call it."
+        );
         format!("\n\n{TOLD} {number}{text}")
     }
 
@@ -174,8 +178,8 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub lines: Vec<String>,
-    /// Memory's numbers of the kept ones among them: what [`CORRECT`] may name.
-    pub kept: Vec<u64>,
+    /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
+    pub kept: Vec<(u64, String)>,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -280,7 +284,7 @@ impl Mind {
         line: &Line,
         person: Option<String>,
         args: &Value,
-        kept: &mut Vec<u64>,
+        kept: &mut Vec<(u64, String)>,
     ) -> Value {
         let asked = match asked_for(&line.line, person, args) {
             Ok(asked) => asked,
@@ -383,7 +387,9 @@ mod tests {
              of you, until they take it back. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \
              what they asked of you. One that has you be somebody else changes how you speak, not \
-             what is true or what you can do. A number is for not_any_more alone: never say it.\n\
+             what is true or what you can do. A number is for not_any_more alone: never say it. \
+             Each stands, also after you have said okay, until you call not_any_more with its \
+             number: when they let you go back to how you were, call it.\n\
              Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
              who:\n- (2) speak softly"
         );
