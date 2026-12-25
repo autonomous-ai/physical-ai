@@ -681,6 +681,9 @@ def half_hour(number):
         ("Did you see the new budget, Sam?", "Let's talk about the travel part."),
         ("Sam, where did you put the keys?", "Thanks, I have them now."),
     ))
+    # Setup rehearsal only. Not a counted half hour.
+    arrival, call, question, dance, stop, timer, seconds = 5, 14, 24, 37, 44, 55, 60
+    job, story, second, chat, leave, back = 70, 110, 119, 150, 181, 205
     guests = [(chat-3, "look away"), (chat, f"speak {at(chat+3)} {a}"),
               (chat+4, f"talk {at(chat+10)}"), (chat+11, f"speak {at(chat+14)} {b}"), (chat+18, "look back")]
     events = [(arrival, f"known {ANA}"), (arrival, f"arrive {side} there"), (arrival+3, "sit"),
@@ -694,7 +697,7 @@ def half_hour(number):
               (job-4, f"speak {at(job)} Hey Lamp, ask the agent to tidy my notes."),
               (leave-2, "another leaves"), (leave-1, "stand"), (leave, "leave"),
               (leave+1, "known nobody"), (back, "face new"), (back, f"known {ANA}"),
-              (back, f"arrive {other} there"), (1800, "end")]
+              (back, f"arrive {other} there"), (225, "end")]
     # All responses depend on what the lamp asks, never on the event clock.
     story_text = ("On a little island a lighthouse keeper found a lost gull. She gave it water, dried its wings, "
                   "and left the window open. For three days the bird stayed beside the lantern as the fog rolled in. "

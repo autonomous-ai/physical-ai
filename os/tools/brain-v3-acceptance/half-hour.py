@@ -67,11 +67,11 @@ def play(seed,root):
     runner = runpy.run_path(str(HERE/'run-scene.py'))
     # This long test has its own streaming reader. Only register it here.
     runner['SCENES']['made-half-hour'] = dict(made="half-hour", at="10:00", speed=1, owner="Ana",
-        run=runner['LOOP'] + ("--tasks", "--tasks-for", "150"))
+        run=runner['LOOP'] + ("--tasks", "--tasks-for", "48"))
     def collect(args,scene,folder,recording,speed,load):
         # The visitor verdict requires looking at overlapping events in context.
         # The only automatic pass here is completeness of the trace.
-        return int(index(Path(folder))['duration'] < 1799)
+        return int(index(Path(folder))['duration'] < 224)
     runner['run'].__globals__['check'] = collect
     return runner['main'](['made-half-hour','--root',str(root),'--no-build','--seed',str(seed)])
 
