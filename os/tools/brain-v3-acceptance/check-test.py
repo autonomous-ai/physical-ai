@@ -2721,6 +2721,11 @@ def record_test():
     expect("seam-record: everything in it, and a last line cut, passes", run(record_kept()), 0, "PASS way-back")
     early = [{**r, "id": "1", "at_us": int(2 * S), "at_ms": 2000} for r in record_kept() if r.get("id") == "40" and r["what"] != "facts"]
     expect("seam-record: a step before any world has no facts, passes", run(early + record_kept()), 0, "PASS asked-with-facts")
+    piece = lambda cause: [{"id": "act-9-0", "what": "turn", "by": "act", "at_ms": 20_000, "at_us": 20 * S, "words": {},
+                            "facts": {"from": "thought", "turn": "given", "kind": "light", "cause": cause}}]
+    expect("seam-record: a piece leads back by the act it names", run(record_kept() + piece("40-0")), 0, "PASS way-back: each of the 3 acts")
+    expect("seam-record: a piece of an act nobody asked for fails", run(record_kept() + piece("41-0")), 1, "FAIL way-back: 1 of 3 lead nowhere: act-9-0")
+    expect("seam-record: a piece that names no act fails", run(record_kept() + piece(None)), 1, "FAIL way-back: 1 of 3 lead nowhere: act-9-0")
     expect("seam-record: no record fails", run(None), 1, "FAIL record-there")
     expect("seam-record: the stream writes none, fails", run([r for r in record_kept() if r["by"] != "stream"]), 1, "FAIL record-stream")
     expect("seam-record: a stream's nod with no step behind it fails", run([r for r in record_kept() if r["by"] != "stream"]), 1,

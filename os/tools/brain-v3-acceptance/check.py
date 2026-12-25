@@ -2014,8 +2014,10 @@ def scene_seam_record(messages, report, args, requests):
                  not without else f"{len(without)} have no facts: {', '.join(map(str, without[:6]))}")
     # The way back: an act's id begins with its step's or decision's (`4520-0`, `d-9-a1`), whose own rows say the rest.
     askers = {name for name, _ in asked}
-    mine = {row["id"] for row in kept("turn") if row.get("from") in ("thought", "talk")}
-    adrift = sorted(name for name in mine if name.rsplit("-", 1)[0] not in askers)
+    # A piece of an act of the library's has an id of `pai-act`'s own, and names the act as its cause (contract 0.197).
+    mine = {row["id"]: row.get("cause") for row in kept("turn") if row.get("from") in ("thought", "talk")}
+    leads = lambda name: name.rsplit("-", 1)[0] in askers
+    adrift = sorted(name for name, cause in mine.items() if not leads(name) and not (cause in mine and leads(cause)))
     report.check(bool(mine) and not adrift, "way-back", f"each of the {len(mine)} acts a model wanted leads back to its ask"
                  if mine and not adrift else f"{len(adrift)} of {len(mine)} lead nowhere: {', '.join(adrift[:6])}" if mine
                  else "no act of a model's in the record")
