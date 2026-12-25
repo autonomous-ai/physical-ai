@@ -427,7 +427,7 @@ impl Mind {
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
         if !line.care {
-            system.push_str(&self.hard_note(to));
+            system.push_str(&self.hard_note(person.as_deref()));
         }
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
