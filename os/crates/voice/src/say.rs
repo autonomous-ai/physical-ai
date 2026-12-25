@@ -2778,6 +2778,26 @@ impl Says {
         self.expire(now_us);
     }
 
+    /// Asks for a turn to say that the line `line` has no answer: what is kept
+    /// for it is a failed one.
+    pub fn answer_lost(&mut self, line: String, now_us: u64) {
+        const WITHIN_US: u64 = 10_000_000;
+        let (answer, _) = mpsc::channel();
+        self.order += 1;
+        self.waiting.push(Waiting {
+            request: Request::for_talk(line, true, Some(now_us + WITHIN_US)),
+            answer,
+            guard: None,
+            gone: None,
+            cancel: Cancel::default(),
+            expires_at_us: now_us + WITHIN_US,
+            order: self.order,
+            asked_at_us: now_us,
+            held_since_us: None,
+            paused_since_us: None,
+        });
+    }
+
     /// Answers those not begun by `now_us` `expired`, an ask its asker
     /// cancelled `dropped` ([`STOPPED_BY_ASKER`]), and a turn start
     /// whose asker went while it waited `dropped` ([`ASKER_GONE`]): a

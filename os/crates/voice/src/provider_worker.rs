@@ -492,6 +492,17 @@ pub enum ProviderOutput {
         request: u64,
         key: String,
     },
+    /// How many lines are for the lamp and wait for the mind's answer: the
+    /// lamp thinks while there are any, with no turn open for them.
+    AnswersOwed {
+        count: u32,
+    },
+    /// Nobody will answer the line kept as `line`: the mind that had it is
+    /// gone, or was never told its words. The lamp says so in a turn of its
+    /// own.
+    AnswerLost {
+        line: String,
+    },
     /// The second route answered `request` as a stop said over, or just
     /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`).
     StopAnswered {

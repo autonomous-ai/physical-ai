@@ -2111,7 +2111,7 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
                     signs: quiet_line::Signs,
                     snapshot: Snapshot| {
         let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
-        tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
+        out.state(voice_phase(snapshot, None, held, false), monotonic_us());
         bus.latest(pai_msgs::VoiceState::TOPIC)
             .unwrap()
             .unwrap()

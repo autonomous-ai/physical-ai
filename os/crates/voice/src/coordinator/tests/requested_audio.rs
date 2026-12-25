@@ -743,7 +743,7 @@ fn a_held_line_is_said_resting_on_voice_state() {
         (false, false, Voice::Thinking),
         (false, true, Voice::Listening),
     ] {
-        tell_voice_of_turn(&mut out, test.snapshot, None, held, late, monotonic_us());
+        out.state(voice_phase(test.snapshot, None, held, late), monotonic_us());
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
         assert_eq!(
             message.parse::<VoiceState>().unwrap().state,
@@ -760,12 +760,13 @@ fn requested_audio_keeps_voice_state_non_resting_until_final_retirement() {
     let bus = Bus::new(test._directory.path.join("bus")).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
     let mut state = |test: &Test, stage: &str, expected: Voice| {
-        tell_voice_of_turn(
-            &mut out,
-            test.snapshot,
-            test.reply.as_ref().map(|current| current.notice.origin()),
-            false,
-            false,
+        out.state(
+            voice_phase(
+                test.snapshot,
+                test.reply.as_ref().map(|current| current.notice.origin()),
+                false,
+                false,
+            ),
             monotonic_us(),
         );
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();

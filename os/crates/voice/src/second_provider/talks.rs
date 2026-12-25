@@ -149,6 +149,11 @@ pub(crate) fn while_its_mind_runs(
     .boxed()
 }
 
+/// The failed talk that stands for an answer to `line` nobody will write.
+fn lost_of(line: &str) -> String {
+    format!("{line}-lost")
+}
+
 struct Talk {
     id: String,
     /// The heard line it answers.
@@ -333,7 +338,7 @@ impl Talks {
         let now_us = pai_ipc::monotonic_us();
         let stall_us = u64::try_from(net::STALL.as_micros()).unwrap_or(u64::MAX);
         let failed = TalkPiece {
-            talk: format!("{line}-lost"),
+            talk: lost_of(line),
             n: 1,
             text: String::new(),
             marks: Vec::new(),
@@ -417,6 +422,38 @@ impl Talks {
                 return events;
             }
             begun.await;
+        }
+    }
+
+    /// Whether the answer to `line` is lost, once that is known: false when its
+    /// talk has come, and when the mind says nothing to it for [`net::STALL`],
+    /// as it may. The turn opened to say so finds a failed answer.
+    pub(crate) async fn lost(&self, bus: &Bus, line: &str) -> bool {
+        const LOOK_EVERY: Duration = Duration::from_millis(250);
+        let asked = minds(bus);
+        let by = Instant::now() + net::STALL;
+        loop {
+            let begun = self.begun.notified();
+            tokio::pin!(begun);
+            begun.as_mut().enable();
+            let come = self
+                .open()
+                .iter()
+                .find(|talk| talk.line == line)
+                .map(|talk| talk.id == lost_of(line));
+            if let Some(lost) = come {
+                return lost;
+            }
+            tokio::select! {
+                () = begun => continue,
+                () = tokio::time::sleep_until(by) => return false,
+                () = tokio::time::sleep(LOOK_EVERY) => {}
+            }
+            if let (Some(asked), Some(now)) = (&asked, minds(bus))
+                && !now.iter().any(|mind| asked.contains(mind))
+            {
+                self.no_answer(line);
+            }
         }
     }
 

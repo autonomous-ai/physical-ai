@@ -818,6 +818,30 @@ struct LineOver {
     marks: Arc<Marks>,
 }
 
+/// A line that waits for the mind's answer, counted until this is dropped.
+struct AnswerOwed<'a>(&'a Shared);
+
+impl<'a> AnswerOwed<'a> {
+    fn new(shared: &'a Shared) -> Self {
+        shared.owed.fetch_add(1, Ordering::AcqRel);
+        let owed = Self(shared);
+        owed.tell();
+        owed
+    }
+
+    fn tell(&self) {
+        let count = self.0.owed.load(Ordering::Acquire);
+        let _ = self.0.out.try_send(ProviderOutput::AnswersOwed { count });
+    }
+}
+
+impl Drop for AnswerOwed<'_> {
+    fn drop(&mut self) {
+        self.0.owed.fetch_sub(1, Ordering::AcqRel);
+        self.tell();
+    }
+}
+
 /// [`Shared::once_judged`]'s own.
 async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOver) {
     let LineOver {
@@ -887,7 +911,14 @@ async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOv
             app_took_the_line(shared, request, &words).await;
         }
     };
-    tokio::join!(again, app);
+    let answer = async {
+        let _owed = called.then(|| AnswerOwed::new(shared));
+        if let Some(line) = shared.services.answer_lost(request).await {
+            eprintln!("pai-voice second: request {request}: the mind that had it is gone");
+            shared.emit(ProviderOutput::AnswerLost { line }).await;
+        }
+    };
+    tokio::join!(again, app, answer);
 }
 
 /// A task that ends when this is dropped.
@@ -1010,6 +1041,8 @@ pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 struct Shared {
     services: Arc<dyn Services>,
     clock: Clock,
+    /// How many lines wait for the mind's answer ([`AnswerOwed`]).
+    owed: std::sync::atomic::AtomicU32,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
     /// [`Self::said_until_us`] as a spoken stop left it, silent since: a stop
@@ -3257,6 +3290,7 @@ impl Engine {
             shared: Arc::new(Shared {
                 services,
                 clock,
+                owed: Default::default(),
                 said_until_us: AtomicU64::new(0),
                 stopped_until_us: AtomicU64::new(0),
                 rest_said_by: AtomicU64::new(0),
@@ -5937,6 +5971,10 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no request (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        // What a line was is judged after its turn is over.
+        | ProviderOutput::StopAnswered { .. }
+        | ProviderOutput::AnswersOwed { .. }
+        | ProviderOutput::AnswerLost { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }
@@ -5949,7 +5987,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
-        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }

@@ -340,12 +340,6 @@ impl Watch {
         // Its turn has begun, and how it ended, once it has.
         let (mut opened, mut turn) = (false, None);
         let outcome = loop {
-            for told in self.turn.try_iter() {
-                match told {
-                    Answer::Done(outcome) => turn = Some(outcome),
-                    _ => opened = true,
-                }
-            }
             if !stopped && self.cancel.load(Ordering::Acquire) {
                 stopped = true;
                 self.own.0.store(true, Ordering::Release);
@@ -356,6 +350,14 @@ impl Watch {
             let Some(talk) = self.phrases.talk(&self.line) else {
                 break None;
             };
+            // Read after the talk: its own turn says that it begins before it
+            // takes the talk.
+            for told in self.turn.try_iter() {
+                match told {
+                    Answer::Done(outcome) => turn = Some(outcome),
+                    _ => opened = true,
+                }
+            }
             if let (Some(at_us), false) = (talk.begun_us, begun) {
                 begun = true;
                 let _ = self.send.send(Answer::Begun(at_us));

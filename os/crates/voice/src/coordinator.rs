@@ -3264,7 +3264,9 @@ fn observe_provider_output(
         | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
-        ProviderOutput::MakesUnderWay { .. } => {}
+        ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::AnswersOwed { .. }
+        | ProviderOutput::AnswerLost { .. } => {}
         // The failed calls of a request, from the second worker, a process of
         // its own, for the turn's record (#8726).
         ProviderOutput::Cases {
@@ -3475,8 +3477,9 @@ struct BodyCues {
     sound_turn: bool,
     /// The talk around it has not been for the lamp.
     attention_settled: bool,
-    /// A make cut from its turn is thought on, with no turn ([`MakeHeld`]).
-    make_thinking: bool,
+    /// The lamp thinks with no turn: of its answer to a line, or on a make cut
+    /// from its turn ([`MakeHeld`]).
+    thinking: bool,
 }
 
 /// The phase the body is told, from the ring's phase of the turn in hand
@@ -3490,7 +3493,7 @@ fn body_phase(
         // A make its stall cut from its turn still runs: the lamp thinks
         // on with no turn until its line, and any turn takes over at once
         // (#7418).
-        None if cues.make_thinking => Some(RingPhase::Waiting),
+        None if cues.thinking => Some(RingPhase::Waiting),
         Some(RingPhase::Speaking) if cues.attending => Some(RingPhase::Listening),
         Some(RingPhase::Waiting) if cues.about_to_speak => Some(RingPhase::Speaking),
         // A sound sent on for the model to judge is not something to think
@@ -5076,6 +5079,8 @@ fn conversation_with_gate_inner(
     let mut floor_held_for: Option<u64> = None;
     // The turn ended for an answer that is ready, till that answer begins.
     let mut answer_ready: Option<u64> = None;
+    // How many lines wait for the mind's answer (`ProviderOutput::AnswersOwed`).
+    let mut answers_owed = 0;
     // The turn the lamp last ended, for speech that goes on with it
     // (`PAI_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
@@ -6816,6 +6821,7 @@ fn conversation_with_gate_inner(
             match event {
                 ProviderOutput::Ready { setup_us } => {
                     // A worker begun again runs no make of the old one's.
+                    answers_owed = 0;
                     if make_held.gone() {
                         make_held_ended(trace, "provider_ready")?;
                     }
@@ -6826,6 +6832,12 @@ fn conversation_with_gate_inner(
                 }
                 // The worker's makes under way (#7418): thinking with no
                 // turn while any runs, bounded.
+                ProviderOutput::AnswersOwed { count } => answers_owed = count,
+                ProviderOutput::AnswerLost { line } => {
+                    if let Some(says) = says.as_mut() {
+                        says.answer_lost(line, monotonic_us());
+                    }
+                }
                 ProviderOutput::MakesUnderWay { count, within_ms } => {
                     make_held.told(count, within_ms, monotonic_us());
                     record(
@@ -9252,12 +9264,19 @@ fn conversation_with_gate_inner(
         // pai-skills reads the topic (`PAI_SKILL_SAY_WAITS`, #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
+        // A line's turn is over while the mind answers it: the lamp thinks, with
+        // no turn, until the answer's own begins.
+        let answering = reply.is_none()
+            && snapshot.microphone_permission() == Permission::Allowed
+            && (answers_owed > 0 || says.as_ref().is_some_and(crate::say::Says::mind_answers));
+        let phase = voice_phase(snapshot, origin, held, listen_first)
+            .or(answering.then_some(crate::ring_wire::RingPhase::Waiting));
         // The memory's nightly pass begins nothing during a person's turn.
-        crate::nightly::talk(persons_turn(snapshot, reply.as_ref()));
+        crate::nightly::talk(answering || persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
-                crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),
-                persons_turn(snapshot, reply.as_ref()),
+                crate::bus_out::voice_of(phase),
+                answering || persons_turn(snapshot, reply.as_ref()),
                 clock,
             );
         }
@@ -9266,7 +9285,7 @@ fn conversation_with_gate_inner(
                 bus.sounded(current.owner.turn());
             }
             bus.settle(reply.is_some(), monotonic_us());
-            tell_voice_of_turn(bus, snapshot, origin, held, listen_first, clock);
+            bus.state(phase, clock);
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
             bus.set_ring_off(rig.ring.off_for_good());
             bus.set_chat_key_refused(key_refusals.said(clock));
@@ -9404,7 +9423,7 @@ fn conversation_with_gate_inner(
                 sound_turn: sound_turn.is_some()
                     && sound_turn == reply.as_ref().map(|current| current.owner.turn()),
                 attention_settled: attention.settled(),
-                make_thinking: make_held.shows(reply.is_none(), clock, trace)?,
+                thinking: answering || make_held.shows(reply.is_none(), clock, trace)?,
             };
             body.tell(body_phase(phase, cues), voice_level, clock);
             // After words of self-harm the body keeps still (#7689): no
@@ -11831,19 +11850,6 @@ fn voice_phase(
 /// a head cue) has neither.
 fn persons_turn(snapshot: Snapshot, reply: Option<&Reply>) -> bool {
     snapshot.input_active() || reply.is_some_and(|current| current.input_sequence > 0)
-}
-
-/// The room sees on `voice/state` the phase [`voice_phase`] says of the
-/// owned turn.
-fn tell_voice_of_turn(
-    bus: &mut crate::bus_out::BusOut,
-    snapshot: Snapshot,
-    origin: Option<SpeechOrigin>,
-    held: bool,
-    listen_first: bool,
-    at_us: u64,
-) {
-    bus.state(voice_phase(snapshot, origin, held, listen_first), at_us);
 }
 
 /// Whether the reply in hand is cut by the care hold (`PAI_CARE_LINE`,
@@ -16081,7 +16087,7 @@ mod tests {
             ring,
             BodyCues {
                 about_to_speak: about_to_speak(reply.as_ref()),
-                make_thinking: held
+                thinking: held
                     .shows(reply.is_none(), at_us, &mut SessionState::default())
                     .unwrap(),
                 ..BodyCues::default()

@@ -34,6 +34,13 @@ pub trait Services: Send + Sync + 'static {
         no_answer("no talks route")
     }
 
+    /// Done once the mind's answer to the line `request` has come, however it
+    /// went. The line's id when none will: the mind that had it is gone, or was
+    /// never told its words.
+    fn answer_lost(&self, _request: u64) -> BoxFuture<'static, Option<String>> {
+        Box::pin(std::future::ready(None))
+    }
+
     /// Done once words of an answer wait for a turn to say them.
     fn answer_waits(&self) -> BoxFuture<'static, ()> {
         Box::pin(std::future::pending())
@@ -1300,6 +1307,16 @@ impl Services for Net {
             Some(bus) => while_its_mind_runs(bus.clone(), answer),
             None => answer,
         }
+    }
+
+    fn answer_lost(&self, request: u64) -> BoxFuture<'static, Option<String>> {
+        let Agent(talks, Some(bus), _) = self.agent.clone() else {
+            return Box::pin(std::future::ready(None));
+        };
+        Box::pin(async move {
+            let line = crate::hearing::line_known(request).await?;
+            talks.lost(&bus, &line).await.then_some(line)
+        })
     }
 
     fn answer_waits(&self) -> BoxFuture<'static, ()> {
