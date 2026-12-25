@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "you had not seen them for 1 h",
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: them, back at the desk\nlistening: nothing\nthe people: somebody you know\nthe mood: glad\nawareness: they are back after an hour\nthought: nothing\nhabits: nothing\naction selection: say hello\nlearning: nothing\nactions: \n- talk: they are back, say hello and ask about their driving test"
+    },
+    {
+      "again": true,
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: the desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

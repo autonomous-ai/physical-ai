@@ -62,6 +62,9 @@ pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Pa
         "--zone",
         "system",
         "--memory-days",
+        // Whose lamp it is: the name a run leaves there, as the unit's credential has it on a lamp. No file is no owner.
+        "--owner-file",
+        &at("owner"),
         "--bus-root",
         &bus_root.display().to_string(),
     ]);

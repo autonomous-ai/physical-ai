@@ -425,6 +425,10 @@ wrote it, and what they asked). Everything longer stays in memory, and
 - **`about`** holds their routines whole, then who they are, then the notes, in
   60 lines and 2 KiB. When that is too long, the end of the summary and the
   oldest notes give way.
+- **`last`** (contract 0.245) is the newest of what they and the lamp said to each
+  other, at most 6 lines: their own, and the room's they were seen saying. An
+  appended line waits until nobody has asked anything for a minute, so no turn
+  waits on it. **`owner`** says whether they are the one the lamp lives with.
 - **Made again from the pages and the store** after each ask that may have
   changed them, and said only when it differs from what was last said. A
   recall, a search and an appended line aren't such asks, on a socket or over

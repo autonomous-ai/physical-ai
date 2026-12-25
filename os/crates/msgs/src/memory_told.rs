@@ -65,6 +65,18 @@ pub struct Chapter {
     pub text: String,
 }
 
+/// How many lines [`MemoryOfPerson::last`] has, and the most bytes of each side of one.
+pub const LAST_LINES: usize = 6;
+pub const LAST_BYTES: usize = 300;
+
+/// One line a person said to the lamp, and what it answered.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastLine {
+    pub at_unix_ms: u64,
+    pub heard: String,
+    pub said: String,
+}
+
 /// One person, on their own topic. Not `pai_msgs/MemoryPerson`, which is the ask
 /// [`crate::memory_person`] that gives a skill the owner's name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,11 +84,18 @@ pub struct MemoryOfPerson {
     /// Their name, when memory has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Whether they are the one the lamp lives with, its owner (contract 0.245).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owner: bool,
     /// What is known of them, at most [`ABOUT_LINES`] and [`ABOUT_BYTES`]; empty for nothing.
     pub about: String,
     /// The newest week the night wrote of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub week: Option<Chapter>,
+    /// The newest of what they and the lamp said to each other, oldest first, at most
+    /// [`LAST_LINES`] (contract 0.245): only lines memory knows were theirs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last: Vec<LastLine>,
     /// What they asked of the lamp from then on, until they take it back.
     #[serde(default)]
     pub asked: Vec<Asked>,
@@ -159,7 +178,11 @@ impl MemoryOfPerson {
 
     /// Whether nothing is known of them, or all of it was forgotten.
     pub fn nothing_known(&self) -> bool {
-        self.name.is_none() && self.about.is_empty() && self.week.is_none() && self.asked.is_empty()
+        self.name.is_none()
+            && self.about.is_empty()
+            && self.week.is_none()
+            && self.last.is_empty()
+            && self.asked.is_empty()
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -172,6 +195,12 @@ impl MemoryOfPerson {
         if let Some(week) = &self.week {
             day_ok(&week.from)?;
             day_ok(&week.to)?;
+        }
+        let long = |line: &LastLine| line.heard.len().max(line.said.len()) > LAST_BYTES;
+        if self.last.len() > LAST_LINES || self.last.iter().any(long) {
+            return invalid(format!(
+                "last: at most {LAST_LINES} lines, {LAST_BYTES} bytes a side"
+            ));
         }
         Ok(())
     }
