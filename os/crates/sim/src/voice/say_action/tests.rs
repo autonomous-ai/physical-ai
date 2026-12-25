@@ -1,5 +1,5 @@
 use super::*;
-use pai_msgs::{LineBy, SaidLine};
+use pai_msgs::LineBy;
 
 /// A claim as `pai-mind` makes one for its own line at an opening: `skill`, on the host's clock.
 fn minds_claim(priority: &str, until_in_us: u64) -> Value {
@@ -429,6 +429,51 @@ fn a_talk_in_pieces_is_said_whole_and_ends_with_one_outcome() {
     // Over: more of it is refused.
     let late = more("t-1-4", json!({"talk": "t-1", "n": 3, "text": " Bye."}));
     assert_eq!(late.unwrap_err(), "cut");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// What somebody spoke over is told on `voice/line` only once their own line is over, with that time.
+#[test]
+fn a_line_spoken_over_is_told_once_theirs_is_over() {
+    let (root, bus, _mind) = door("over");
+    let mut heard = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let publisher = bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice");
+    let voices = Voices {
+        lines: Arc::new(Mutex::new(publisher.unwrap())),
+        state: super::super::standing(&bus, false, None).unwrap(),
+        bus: bus.clone(),
+        phonon: None,
+        talks: Arc::new(Mutex::new(talk_topics(&bus).unwrap())),
+    };
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let cut_us = bus.now().monotonic_us;
+    let mut turn = |state, since_us| {
+        let turn = HearingTurn {
+            line: "h-5".into(),
+            state,
+            since_us,
+            request: None,
+            words: None,
+        };
+        turns.publish_json(bus.now().monotonic_us, &turn).unwrap();
+    };
+    // An older line's end is none of it.
+    turn(TurnState::Ended, cut_us - 1);
+    let line: SaidLine = serde_json::from_value(json!({"text": "Once upon", "by": "lamp",
+        "source": "reply", "cut": true}))
+    .unwrap();
+    told_once_they_are_done(&voices, line, cut_us);
+    turn(TurnState::Speaking, cut_us + 1);
+    assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
+    let over_us = bus.now().monotonic_us;
+    turn(TurnState::Ended, over_us);
+    let told = heard.recv(Duration::from_secs(10)).unwrap().unwrap();
+    assert!(told.header.at_us >= over_us);
+    assert!(told.parse::<SaidLine>().unwrap().cut);
     let _ = std::fs::remove_dir_all(root);
 }
 

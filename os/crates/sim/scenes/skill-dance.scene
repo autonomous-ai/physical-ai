@@ -1,0 +1,9 @@
+# A skill moves the body (number 3 of the PM's #12831 c8053020102). He asks for a dance and says yes, so work
+# starts (the stand-in for `pai-tasks`), and a skill's script beside the scene (`os/tools/brain-v3-acceptance/skill-moves.py`, as the agent of that work would run it) asks `pai-act` for four moves, each once the one before
+# it is over. All four are made, in order, and never two at once. No agent and no model picks the skill here: that is another count's.
+# `run-scene.py` starts the script with the lamp.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, do a little dance.
+0:22 say Yes, go ahead.
+1:10 end

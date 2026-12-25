@@ -20,7 +20,7 @@
 //! runs as its developer, so the door lets in that user, and a claim is held
 //! to what the voice takes from the mind (`person` only with a cause).
 
-use super::{State, locked, tell, utter};
+use super::{State, locked, tell, tell_worded, utter};
 use crate::phonon_say::Phonon;
 use pai_bus::{
     Bus, Publisher,
@@ -28,8 +28,8 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, Priority, RobotOutcome, Speech,
-    TalkPiece, VoiceNow, VoicePhrase, Went,
+    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, HearingTurn, Priority, RobotOutcome,
+    SaidLine, Speech, TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -55,6 +55,8 @@ const INTERRUPTED: &str = "user_interrupted";
 /// How long a called line waits for its talk before the stand-in takes the
 /// mind for gone.
 const ANSWER_WAIT: Duration = Duration::from_secs(20);
+/// The most a line that somebody cut waits for theirs to be over.
+const LINE_OPEN_MOST: Duration = Duration::from_secs(20);
 /// How long the door waits for a goal before it looks at its cancels and
 /// ends again.
 const POLL: Duration = Duration::from_millis(20);
@@ -268,9 +270,13 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
+    let stopped = uttered(body, cancelled, voices, &mut || {});
+    let over_us = voices.bus.now().monotonic_us;
+    let ask = ask.map(|ask| ask.id.as_str());
+    tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
     Ended {
         begun: true,
-        stopped: uttered(body, cancelled, voices, &mut || {}),
+        stopped,
         heard: None,
     }
 }
@@ -335,7 +341,7 @@ fn uttered(
     voices: &Voices,
     begun: &mut dyn FnMut(),
 ) -> Option<&'static str> {
-    locked(&voices.state).begin(cancelled);
+    locked(&voices.state).begin(body, cancelled);
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
     let by_a_person = locked(&voices.state).end();
@@ -390,7 +396,11 @@ fn speak_talk(
         bus: &voices.bus,
         said,
         lines: &mut |at_us, line| {
-            let _ = locked(&voices.lines).publish_json(at_us, line);
+            if line.cut && locked(&voices.state).spoken_over {
+                told_once_they_are_done(voices, line.clone(), at_us);
+            } else {
+                let _ = locked(&voices.lines).publish_json(at_us, line);
+            }
         },
         phrases,
     };
@@ -404,6 +414,30 @@ fn speak_talk(
         stopped,
         heard: Some(heard),
     }
+}
+
+/// Tells `line`, which somebody cut at `cut_us` by beginning to speak, once theirs is over: the real
+/// voice tells the end of a talk at once, and its `voice/line` only then (3.6 s late on the test
+/// lamp, 25 Dec 07:19).
+fn told_once_they_are_done(voices: &Voices, line: SaidLine, cut_us: u64) {
+    let (bus, lines) = (voices.bus.clone(), Arc::clone(&voices.lines));
+    let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, "sim_say", HearingTurn::TYPE);
+    thread::spawn(move || {
+        let by = Instant::now() + LINE_OPEN_MOST;
+        while let Ok(turns) = &mut turns
+            && Instant::now() < by
+        {
+            let turn = turns.recv(by.saturating_duration_since(Instant::now()));
+            let Ok(turn) = turn else {
+                break;
+            };
+            let turn = turn.and_then(|turn| turn.parse::<HearingTurn>().ok());
+            if turn.is_some_and(|turn| turn.state == TurnState::Ended && turn.since_us >= cut_us) {
+                break;
+            }
+        }
+        let _ = locked(&lines).publish_json(bus.now().monotonic_us, &line);
+    });
 }
 
 /// The door's own: its outcomes' publisher, on the bus's clock.
