@@ -610,6 +610,9 @@ comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
 (`feeling.rs`, `stream::act_requests`): `<step>-feel`, kind `feel`, `what` the name and
 `args.strength`. It is not among the step's own `actions`. An empty answer and anything else ask nothing.
 
+A step is told `energy` and `warmth` alone of `self.mood` (`picture`), never the feeling by name: told its
+own word it names it again, and a small sadness no longer ends (contract 0.116).
+
 ## `mind/state`
 
 What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract 0.152), in one message on a change and once a

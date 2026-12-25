@@ -190,7 +190,7 @@ fn below_one(phase: f64) -> f32 {
 /// Who may ask: `pai-act`, for the mind, and a person's own root shell on the lamp, for a test. Where
 /// nobody can be named (a Mac, the virtual lamp), this process's own user.
 fn callers() -> Vec<Writer> {
-    let mut callers = vec![Writer::new("pai-act.service", "root"), Writer::by_hand()];
+    let mut callers = vec![Writer::new("pai-act.service", "pai"), Writer::by_hand()];
     let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
     if pai_bus::sim_units::SIM_PATHS || pai_bus::service::GUESSES_SAME_USER_CALLERS || container {
         callers.push(Writer::same_user());
@@ -410,13 +410,23 @@ mod tests {
         }
     }
 
-    /// Over the bus: `pai-act` and root by hand are answered, another part of the lamp is refused.
+    /// `pai-act` is named as its unit runs, or a lamp would refuse every feeling: the virtual lamp and a
+    /// Mac take any program of the same user, so nothing else shows it (Reviewer 4, 25 Dec).
     #[test]
-    fn a_feeling_is_asked_for_by_the_mind_or_by_hand_alone() {
+    fn the_user_named_for_pai_act_is_its_units() {
+        let unit = include_str!("../../../deploy/product/pai-act.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        assert!(callers().contains(&Writer::new("pai-act.service", user.unwrap())));
+    }
+
+    /// Over the bus: root by hand is answered; another part of the lamp, or `pai-act`'s name under
+    /// another user, is refused.
+    #[test]
+    fn a_feeling_is_asked_for_by_hand_and_by_no_other_part() {
         use pai_bus::service::{Client, TEST_BY_HAND};
         for (n, (unit, taken)) in [
-            ("pai-act.service", true),
             (TEST_BY_HAND, true),
+            ("pai-act.service", false),
             ("pai-skills.service", false),
         ]
         .into_iter()

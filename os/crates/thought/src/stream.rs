@@ -2817,7 +2817,11 @@ pub fn picture(world: &Value) -> String {
         }
     }
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
-        picture.insert("mood".to_owned(), mood.clone());
+        // Never the feeling's name, nor what goes with it: told its own word the stream names it again,
+        // and a small sadness no longer ends (contract 0.116). `breath` is for what breathes.
+        let told = ["energy", "warmth"].map(|field| (field.to_owned(), mood[field].clone()));
+        let told = told.into_iter().filter(|(_, value)| !value.is_null());
+        picture.insert("mood".to_owned(), Value::Object(told.collect()));
     }
     // What the lamp is doing, and the times of `here` and `turn`, are told in words ([`Now`]):
     // a monotonic time means nothing to the model.

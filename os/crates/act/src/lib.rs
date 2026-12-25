@@ -1950,9 +1950,10 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
+const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];
+
 /// `expression/feel` is private: on a lamp only pai-expression's answer is taken.
 fn expression_client(bus: &Bus) -> io::Result<Client> {
-    const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];
     pai_ipc::private_call::client(
         bus,
         pai_msgs::FeelAsk::SERVICE,
@@ -2835,6 +2836,14 @@ mod tests {
         );
         memory.reply(call, Ok(json!({"taken": true}))).unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Expression is named as its unit runs, or a lamp would take no answer of its.
+    #[test]
+    fn the_user_named_for_pai_expression_is_its_units() {
+        let unit = include_str!("../../../deploy/product/pai-expression.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        assert_eq!(Some(EXPRESSION[0].user), user);
     }
 
     /// A feeling is asked of `pai-expression` with the step it is felt by, on a lamp a person has just

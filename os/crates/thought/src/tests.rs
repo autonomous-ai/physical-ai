@@ -484,12 +484,15 @@ fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
 fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     let world = json!({
         "people_in_view": 1, "facing_lamp": 1, "seq": 9, "at_ms": 5,
-        "self": {"mood": {"awake": 0.8}, "health": "ok"},
+        "self": {"mood": {"energy": 0.3, "warmth": 0.6,
+            "breath": {"phase": 0.5, "pace": 1.0, "at_us": 7},
+            "felt": {"kind": "sad", "strength": "small", "until_us": 90, "step": "s-1"}}, "health": "ok"},
         "room": null,
     });
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["people_in_view"], 1);
-    assert_eq!(told["mood"]["awake"], 0.8);
+    // Two numbers, and never what it feels by name: told it, it would name it again (0.116).
+    assert_eq!(told["mood"], json!({"energy": 0.3, "warmth": 0.6}));
     assert!(told.get("seq").is_none() && told.get("room").is_none());
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
     // (contracts 0.139 and 0.159).
