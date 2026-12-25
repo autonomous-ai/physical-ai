@@ -1846,6 +1846,7 @@ fn a_move_may_be_sent_whole() {
             frames: vec![[0; 5]; frames],
             hand_over_at_ms: None,
             path: Default::default(),
+            as_it_is: false,
         };
         let ask = BodyMoveRequest {
             drawn: Some(drawn),
@@ -1853,6 +1854,15 @@ fn a_move_may_be_sent_whole() {
         };
         assert!(ask.check().is_err(), "{frames} frames");
     }
+    // For the lamp as it is: said only when it is so.
+    assert!(!whole.drawn.as_ref().unwrap().as_it_is);
+    assert!(!serde_json::to_string(&whole).unwrap().contains("as_it_is"));
+    let glance: BodyMoveRequest = contract(
+        json!({"id": "move-5", "claim": claim(), "move": "glance",
+               "drawn": {"step_ms": 120, "frames": [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], "as_it_is": true}}),
+        &["id", "claim", "move"],
+    );
+    assert!(glance.drawn.unwrap().as_it_is);
     let named: BodyMoveRequest =
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
@@ -2984,9 +2994,10 @@ fn an_asked_act_is_given_waits_or_is_refused() {
     assert!(step("call").check().is_err());
 }
 
-/// Stage 1, seam 1: a move sent whole on `act/request` is a skill's own, and a move.
+/// Stage 1, seam 1: a move sent whole on `act/request` is a skill's own, or the glance at a sudden
+/// sound, which its script would begin too late.
 #[test]
-fn only_a_skill_sends_a_drawn_move_to_be_given_its_turn() {
+fn a_skill_or_expression_sends_a_drawn_move_to_be_given_its_turn() {
     let ask = |from: &str, kind: &str, frames: usize| -> pai_msgs::ActRequest {
         serde_json::from_value(
             json!({"id": "run-1-0", "at_us": 9, "cause": "run-1", "from": from,
@@ -2996,9 +3007,10 @@ fn only_a_skill_sends_a_drawn_move_to_be_given_its_turn() {
         .unwrap()
     };
     assert_eq!(ask("skill", "body", 3).check(), Ok(()));
+    assert_eq!(ask("expression", "body", 3).check(), Ok(()));
     assert!(ask("skill", "body", 1).check().is_err());
     assert!(ask("skill", "light", 3).check().is_err());
-    for from in ["thought", "talk", "attention", "expression", "app"] {
+    for from in ["thought", "talk", "attention", "app"] {
         assert!(ask(from, "body", 3).check().is_err(), "{from}");
     }
 }

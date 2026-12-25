@@ -5097,17 +5097,17 @@ fn breathing_run(
     found_up: bool,
     share: Option<f32>,
 ) -> (BodyReport, Vec<(Duration, u16)>) {
-    let (report, seen, _) = shifting_run(told, seconds, found_up, share, None);
+    let (report, seen, _) = shifting_run(told, seconds, found_up, move |_| share, None);
     (report, seen)
 }
 
-/// The same, asked for a `shift` once, at `shift` seconds; and whether it
+/// The same, its height asked over time, asked for a `shift` once, at `shift` seconds; and whether it
 /// sat in a posture of its own at each step.
 fn shifting_run(
     told: impl Fn(Duration) -> Breathing + 'static,
     seconds: u64,
     found_up: bool,
-    share: Option<f32>,
+    share: impl Fn(Duration) -> Option<f32> + 'static,
     shift: Option<u64>,
 ) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
@@ -5157,7 +5157,7 @@ fn shifting_run(
                 still: false,
                 paused: false,
                 seen: None,
-                stand_share: share,
+                stand_share: share(asked_at.get()),
                 breath: breath.filter(|_| !held),
                 held,
                 ..Asked::PAUSED
@@ -5211,6 +5211,77 @@ fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
     assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
 }
 
+/// Asked lower from the posture it sits in, the lamp goes down from there, and is at that height as
+/// soon as without a posture. It rose first: the posture was gone before the height had begun to come
+/// down. Asked for a height above its seat, it goes up to that and no higher.
+#[test]
+fn asked_lower_from_its_posture_it_never_rises_first() {
+    let calm = || {
+        breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        })
+    };
+    let quiet = move |_| (Mood::Resting, calm(), false);
+    let plain = |_| (Mood::Resting, None, false);
+    // The first is under the lowest it sits, the others above it. Up, it goes hardly
+    // quicker than out of its posture and its breath by itself, however short the way is.
+    for lower in [0.3, 0.9, 0.95, 0.99] {
+        let height = move |at: Duration| Some(if at.as_secs() < 30 { 1.0 } else { lower });
+        let (report, seen, sits) = shifting_run(quiet, 45, true, height, None);
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.stalls, [0; 5], "{report:?}");
+        assert!(sits.iter().any(|(at, sits)| at.as_secs() == 29 && *sits));
+        let after = |seen: &At<u16>| -> Vec<u16> {
+            // As the run ends, the lamp folds.
+            let asked = seen
+                .iter()
+                .filter(|(at, _)| (30..44).contains(&at.as_secs()));
+            asked.map(|(_, shoulder)| *shoulder).collect()
+        };
+        let went = after(&seen);
+        let (from, to) = (went[0], *went.last().unwrap());
+        let (_, tall, _) = shifting_run(plain, 45, true, height, None);
+        let tall = after(&tall);
+        assert_eq!(to, *tall.last().unwrap(), "the height asked for");
+        assert_eq!(from > to, lower < 0.5, "from {from} to {to}");
+        let (least, most) = (from.min(to), from.max(to));
+        for shoulder in &went {
+            let within = (least - 1..=most + 1).contains(shoulder);
+            assert!(within, "from {from} to {to} by {shoulder}: {went:?}");
+        }
+        let quickest = |went: &[u16]| {
+            went.windows(2)
+                .map(|two| two[1].saturating_sub(two[0]))
+                .max()
+        };
+        let own = {
+            let (_, taken_out, _) = shifting_run(
+                move |at: Duration| match at.as_secs() {
+                    0..30 => (Mood::Resting, calm(), false),
+                    _ => (Mood::Resting, None, false),
+                },
+                45,
+                true,
+                |_| None,
+                None,
+            );
+            quickest(&after(&taken_out))
+        };
+        assert!(
+            quickest(&went) <= own.map(|own| own + own / 2),
+            "to {lower} it comes up by {:?} a step, by itself {own:?}",
+            quickest(&went)
+        );
+        let there = |went: &[u16]| went.iter().position(|at| at.abs_diff(to) <= 2).unwrap();
+        let sooner = there(&went) <= there(&tall);
+        assert!(
+            from < to || sooner,
+            "it took longer than from its full height"
+        );
+    }
+}
+
 /// #12872: the lamp's own thinking can have it sit another way (`shift`,
 /// contract 0.148). It leaves its posture, settles into another and keeps
 /// that one. Asked as it listens to someone, it waits until that is over, so
@@ -5225,7 +5296,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         })
     };
     let quiet = move |_| (Mood::Resting, calm(), false);
-    let (report, seen, sits) = shifting_run(quiet, 110, true, None, Some(40));
+    let (report, seen, sits) = shifting_run(quiet, 110, true, |_| None, Some(40));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.stalls, [0; 5], "{report:?}");
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 75));
@@ -5252,7 +5323,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         };
         (mood, calm(), false)
     };
-    let (report, seen, _) = shifting_run(talk, 110, true, None, Some(45));
+    let (report, seen, _) = shifting_run(talk, 110, true, |_| None, Some(45));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let (lowest, highest) = arm_between(&seen, 44, 59);
     assert!(
@@ -5262,7 +5333,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
     assert!(!same(before, after), "it forgot the shift: {before:?}");
 
-    let (_, seen, sits) = shifting_run(quiet, 60, false, None, Some(30));
+    let (_, seen, sits) = shifting_run(quiet, 60, false, |_| None, Some(30));
     let (lowest, highest) = arm_between(&seen, 20, 59);
     assert_eq!(lowest, highest, "folded, it stood up for a shift");
     assert!(
@@ -21286,6 +21357,167 @@ fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
     }
 }
 
+/// A hand holds the roll 6 counts past the end of its servo's range (2018, the range from 2024) from
+/// `from` on, as a lamp woken from a power cut stands; the pose and the cancel are the caller's.
+fn woken_under_a_hand(
+    from: Duration,
+    cancel: Duration,
+    hand_at: f32,
+    lowest: u16,
+    mood: Mood,
+    load: Option<(Duration, usize, u16)>,
+    push: Option<(Duration, usize, f32)>,
+) -> BodyReport {
+    let (mut lamp, mut clock) = folded(cancel);
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, at) in [
+        (YAW, 1_958.0),
+        (1, 2_045.0),
+        (2, 2_083.0),
+        (ROLL, 2_100.0),
+        (PITCH, 2_034.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+    }
+    lamp.hand = Some((from, Duration::from_secs(60), ROLL, hand_at));
+    lamp.strains = vec![(from, Duration::from_secs(60), ROLL, 116)];
+    if let Some((at, servo, load)) = load {
+        lamp.strains
+            .push((at, at + Duration::from_secs(3), servo, load));
+    }
+    lamp.event = push.map(|(at, servo, by)| (at, servo, Event::Push(by)));
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            wake: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        move || Some((mood, 100)),
+        |_| {},
+    )
+}
+
+/// A joint that gave way is commanded where it was read, and on the next steps that command was
+/// written as its goal: past the end of the range it was refused.
+#[test]
+fn a_head_joint_that_gave_way_past_the_end_of_its_range_is_held_inside_it() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 2_000, 5_000] {
+        let report = woken_under_a_hand(
+            ms(from),
+            ms(14_000),
+            2_018.0,
+            2_024,
+            Mood::Listening,
+            None,
+            None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// Asked to stop while it wakes under such a hand: the lamp is held, the roll at the end of its range.
+#[test]
+fn a_wake_that_stops_under_a_hand_past_the_end_of_a_range_still_holds_the_lamp() {
+    let ms = Duration::from_millis;
+    for cancel in [300, 4_000] {
+        let report = woken_under_a_hand(
+            ms(0),
+            ms(cancel),
+            2_018.0,
+            2_024,
+            Mood::Listening,
+            None,
+            None,
+        );
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "cancel {cancel} ms: {report:?}"
+        );
+        let held = report.held_at.map(|held| held[1]);
+        // Early in the wake the roll is still on its way to the hand: held where it then is.
+        assert!(
+            held.is_some_and(|held| held >= 2_024),
+            "cancel {cancel} ms: {report:?}"
+        );
+        if cancel > 300 {
+            assert_eq!(held, Some(2_024), "cancel {cancel} ms: {report:?}");
+        }
+    }
+}
+
+/// A wake that ends with the joint farther from home than it may be tracked takes its goal where it
+/// reads: past the end of the range, that is the end.
+#[test]
+fn a_wake_that_ends_under_a_hand_past_the_end_of_a_range_runs_on() {
+    let ms = Duration::from_millis;
+    let report = woken_under_a_hand(ms(0), ms(14_000), 2_006.0, 2_012, Mood::Resting, None, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+}
+
+/// A joint that arrives at rest under such a hand takes its hold inside the range.
+#[test]
+fn a_joint_that_arrives_under_a_hand_past_the_end_of_a_range_is_held_inside_it() {
+    let ms = Duration::from_millis;
+    let report = woken_under_a_hand(
+        ms(15_000),
+        ms(60_000),
+        2_018.0,
+        2_024,
+        Mood::Resting,
+        None,
+        Some((ms(200), 1, 300.0)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+}
+
+/// A run ended by another joint's load under such a hand is still held where it lies.
+#[test]
+fn a_run_that_ends_under_a_hand_past_the_end_of_a_range_still_holds_the_lamp() {
+    let (mut lamp, mut clock) = folded(Duration::from_millis(1_500));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.hand = Some((Duration::ZERO, Duration::from_secs(60), ROLL, 2_018.0));
+    lamp.strains = vec![
+        (Duration::ZERO, Duration::from_secs(60), ROLL, 116),
+        (
+            Duration::from_millis(600),
+            Duration::from_millis(3_600),
+            YAW,
+            600,
+        ),
+    ];
+    lamp.servos[ROLL].range = (2_024, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    assert!(matches!(report.stop, Stop::Load { .. }), "{report:?}");
+    assert_eq!(
+        report.held_at.map(|held| held[1]),
+        Some(2_024),
+        "{report:?}"
+    );
+}
+
 /// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
 /// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
 #[test]
@@ -31908,7 +32140,7 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
     };
     let mut sent = crate::moves::Sent::within(250);
     let clip = sent
-        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth)
+        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth, false)
         .unwrap();
     for ranges in [None, Some(PAI_75C9_RANGES)] {
         let (report, _, seen) = gesture_run_full(
@@ -31953,16 +32185,16 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
         assert!(both <= 474, "{both}");
     }
     assert!(
-        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth)
+        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth, false)
             .is_ok()
     );
     assert!(
-        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth)
+        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth, false)
             .is_ok()
     );
     for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
         let why = sent
-            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth)
+            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth, false)
             .unwrap_err();
         assert!(why.contains("joint 1"), "{name}: {why}");
     }
@@ -32010,4 +32242,78 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
             most - 20
         );
     }
+}
+
+/// V1's recordings are drawn over a standing lamp. Sitting low, seven of them would tip it and were
+/// refused whole (`laugh`, 25 Dec). Each plays now with as much of its arm as the lamp takes there
+/// and its head whole; standing, each is as it was recorded.
+#[test]
+fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
+    let ms = Duration::from_millis;
+    // The test lamp's own numbers.
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let play = |clip: &'static Clip, share: f32| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(32));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut fates, mut worst, mut nods, mut lowest) = (Vec::new(), 0.0f64, 0u16, 1.0f32);
+        let mut before = None;
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Reading, 60)),
+            move || Asked {
+                stand_share: Some(share),
+                gesture: (asked_at.get() >= ms(18_000) && asked_at.get() < ms(18_020))
+                    .then_some(clip),
+                ..Asked::default()
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter().map(|fate| fate.1));
+                // While it plays, and well before the run's end folds the lamp.
+                if (ms(18_000)..ms(28_000)).contains(&seen_at.get()) {
+                    let ([pitch, roll, yaw], [shoulder, elbow]) =
+                        (glimpse.goals, glimpse.arm_goals);
+                    let at = [yaw, shoulder, elbow, roll, pitch].map(f32::from);
+                    worst = worst.max(crate::cog::off_axis_mm(at));
+                    nods = nods.max(pitch.abs_diff(*before.get_or_insert(pitch)));
+                    lowest = lowest.min(glimpse.stand);
+                }
+            },
+        );
+        (report.tipping.refused, fates, worst, nods, lowest)
+    };
+    std::thread::scope(|scope| {
+        for chunk in crate::v1_moves::NAMES.chunks(7) {
+            scope.spawn(move || {
+                for (name, _) in chunk {
+                    let clip = crate::v1_moves::played(name, None).unwrap();
+                    let whole = play(clip, 1.0);
+                    for share in [1.0f32, 0.6, 0.3, 0.15] {
+                        let (refused, fates, worst, nods, lowest) = play(clip, share);
+                        assert_eq!(refused, 0, "{name} at {share}: {fates:?}");
+                        assert!(
+                            fates.contains(&"taken: it plays"),
+                            "{name} at {share}: {fates:?}"
+                        );
+                        assert!(worst < 22.05, "{name} at {share}: {worst:.2} mm");
+                        assert!(
+                            nods.abs_diff(whole.3) <= 2,
+                            "{name} at {share}: a nod of {nods}"
+                        );
+                        // Its arm's swing is never taken for the lamp's own height.
+                        assert!(
+                            lowest > share - 0.001,
+                            "{name} at {share}: down to {lowest}"
+                        );
+                    }
+                }
+            });
+        }
+    });
 }

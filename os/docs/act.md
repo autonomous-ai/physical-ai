@@ -298,10 +298,11 @@ before that.
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
-    most): a laugh or a shy look stands on the first words. A second one meanwhile is `busy`, and a speech
-    that is cut takes it along (`speech_over`);
-  - it never follows the phrase before: with that one's move still playing it
-    is `busy`, since after it the words have moved on;
+    most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
+    (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
+  - it takes the place of the same speech's mark before it, still playing: the words have moved on, and the
+    lamp with them. That one's end is `cut`, by it. It never waits behind it. An act asked for with the tool
+    is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A phrase begun before the end keeps its move, so a mark at
     the very end plays; a speech that is `cut` keeps none. One asked after that

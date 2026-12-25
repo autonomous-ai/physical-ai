@@ -1571,6 +1571,10 @@ pub fn serve(
     // The names the lamp knows, listened for beside the unit's words, with
     // `PAI_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
     crate::second_provider::net::key_terms::start_from_environment(&files.tools);
+    // The names of the acts the lamp can do, as `act/library` says them.
+    if let Some(root) = files.bus_root.as_deref() {
+        crate::second_provider::net::key_terms::follow_acts(root);
+    }
     // The owner's place's names too, with PAI_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
@@ -12621,7 +12625,6 @@ mod tests {
             quoted: false,
             news: true,
             moment: false,
-            typed: None,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -12658,7 +12661,6 @@ mod tests {
             text,
             quoted: false,
             news: false,
-            typed: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -12735,7 +12737,6 @@ mod tests {
             text: "Hermes: the report is done.".to_owned(),
             quoted: true,
             news: false,
-            typed: None,
         };
         let mut thread = crate::thread::Thread::new();
         keep_written(&mut thread, &quoted, true, None);
@@ -12761,7 +12762,6 @@ mod tests {
             text: "(Sip of water: suggest a glass of water.)".into(),
             quoted: false,
             news: false,
-            typed: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -12808,7 +12808,6 @@ mod tests {
             text: text.to_owned(),
             quoted,
             news: false,
-            typed: None,
         };
         let said = [
             (
