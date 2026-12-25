@@ -1,0 +1,99 @@
+name: lampOS scene plays
+
+# Scenes played many times (os/tools/brain-v3-acceptance/plays.py), for a row's count: the programs are those another run of
+# "lampOS brain v3 scenes" built, named in os/tools/brain-v3-acceptance/plays.json. Not a gate: it starts by a push to a branch
+# named `*/plays` or `*/plays-…` alone, and is always green; the count is in its last job.
+
+on:
+  push:
+    branches: ['*/plays', '*/plays-*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: lampos-scene-plays-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    name: what is played
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      scenes: ${{ steps.plan.outputs.scenes }}
+      times: ${{ steps.plan.outputs.times }}
+      machines: ${{ steps.plan.outputs.machines }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json
+          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
+          print("run=%d" % plan["run"])
+          print("scenes=" + ",".join(plan["scenes"]))
+          print("times=%d" % plan["times_each_machine"])
+          print("machines=" + json.dumps(list(range(1, plan["machines"] + 1))))
+          P
+
+  plays:
+    name: machine ${{ matrix.machine }}
+    needs: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.read.outputs.machines) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: ${{ needs.read.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: unpack the virtual lamp
+        run: |
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.lampsim"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          fi
+          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+      - name: play
+        run: >
+          python3 -B os/tools/brain-v3-acceptance/plays.py play "${{ needs.read.outputs.scenes }}" "${{ needs.read.outputs.times }}"
+          "$HOME/plays-${{ matrix.machine }}.jsonl" --root "$HOME/.lampsim"
+      - name: keep the counts, and what wasn't right
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plays-${{ matrix.machine }}
+          path: |
+            /home/runner/plays-*.jsonl
+            /home/runner/.lampsim/rs-*/**
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 3
+
+  count:
+    name: the count
+    needs: plays
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: plays-*
+          path: ${{ runner.temp }}/plays
+      - run: python3 -B os/tools/brain-v3-acceptance/plays.py count "$RUNNER_TEMP/plays/**/plays-*.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
