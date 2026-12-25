@@ -7184,6 +7184,37 @@ async fn only_the_persons_cut_in_on_the_minds_own_words_is_told() {
     }
 }
 
+/// A story that made room for a timer was cut there by the mind, which `pai-world`'s reply can't say. Its
+/// rest was said to the end, so nobody cut in. One whose rest they talked over, or never heard, was cut.
+#[tokio::test]
+async fn a_story_that_made_room_and_was_said_to_its_end_was_not_cut_in_on() {
+    let own = |went, by| words_ended("", "say.mind", went, by);
+    let parted = [
+        own(Went::Cut, Some("pai-mind")),
+        words_ended("", repair::REPLY, Went::Cut, None),
+    ];
+    for (rest, cut) in [
+        (Some(own(Went::Did, None)), false),
+        (Some(own(Went::Cut, Some("person"))), true),
+        (None, true),
+    ] {
+        let (mind, model, _, stage) = acting(
+            vec![Turn::says(&["A long story."]), Turn::says(&["Okay."])],
+            Stage::default(),
+        );
+        let (first, _) = hear(&mind, line("l-166", "tell me a story")).await;
+        let ends = parted.iter().cloned().chain(rest.clone());
+        for (n, mut ended) in ends.enumerate() {
+            ended.ask = format!("voice-{n}");
+            ended.cause = Some(first.id.clone());
+            stage.outcomes.keep(ended);
+        }
+        hear(&mind, line("l-167", "and then?")).await;
+        let told = model.asked()[1].system.contains(repair::CUT_NOTE);
+        assert_eq!(told, cut, "{rest:?}");
+    }
+}
+
 /// The mind's words go to the voice as every ask does (contract, "An ask, a claim, an outcome"): with
 /// the decision as their cause, so the voice's `robot/outcome` names it, and a claim at `skill` (the
 /// lamp's own line at an opening) from `pai-mind`, on the host's clock.
@@ -9466,6 +9497,18 @@ async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
     let just_said = mind.just_said.lock().unwrap();
     let just_said = just_said.as_ref().expect("said");
     assert!(just_said.whole && just_said.text.ends_with("a whale sang."));
+}
+
+/// An answer to words that may mean harm is said in one: the tea waits for its end.
+#[tokio::test]
+async fn an_answer_to_words_of_harm_makes_no_room() {
+    let ((mind, _, _, stage, _), ..) = a_story_with_the_tea_ready(true);
+    let mut line = said_ago("h-1.2-3", "I can't go on any more", 2);
+    line.care = true;
+    let told = tokio::time::timeout(Duration::from_millis(1_000), mind.hear_aloud(line)).await;
+    assert!(told.is_err(), "it goes on");
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    assert!(stage.unsaid.lock().unwrap().is_empty());
 }
 
 /// What waits is what a person asked for in another way than the line answered now. `act/now` shows that

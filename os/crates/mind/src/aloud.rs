@@ -677,6 +677,7 @@ impl Mind {
         let answers = line.line.clone();
         let said_us = line.said_us();
         let called = line.why != Some(CalledWhy::ForMe);
+        let care = line.care;
         let (out, words) = mpsc::channel(16);
         let (heard_tx, heard) = oneshot::channel();
         let (written_tx, written) = oneshot::channel();
@@ -692,6 +693,7 @@ impl Mind {
             id: &id,
             answers: &answers,
             called,
+            care,
             lines,
             marks: marks.clone(),
         };
@@ -777,7 +779,7 @@ impl Mind {
     ///
     /// Something a person asked for that waits for the voice meanwhile ("your tea is ready", in a
     /// long story) is told as the sentence under way ends: the talk ends there, `pai-act` gives the
-    /// turn to what waits, and the rest is said after it as a talk of its own (contract 0.273).
+    /// turn to what waits, and the rest is said after it as a talk of its own (contract 0.275).
     async fn say_talk(
         &self,
         talk: &Talk<'_>,
@@ -859,7 +861,13 @@ impl Mind {
         // Until when it may still begin, once its last words are written.
         let by = Mutex::new(None);
         let over = self.over(&first, Some(talk.answers), &by);
-        let way = self.gives_way(talk.answers);
+        let way = async {
+            if talk.care {
+                std::future::pending().await
+            } else {
+                self.gives_way(talk.answers).await
+            }
+        };
         tokio::pin!(over, way);
         let (mut begun, mut n) = (false, 0);
         let mut begins_by = Instant::now();
@@ -1050,6 +1058,7 @@ impl Mind {
             id: &id,
             answers: line,
             called: false,
+            care: false,
             lines: &[],
             marks: None,
         };
@@ -1179,6 +1188,8 @@ struct Talk<'a> {
     answers: &'a str,
     /// Somebody called the lamp by that line, so they are told when it has no answer.
     called: bool,
+    /// The line may mean harm to themselves: its answer is said in one, and what waits comes after it.
+    care: bool,
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,

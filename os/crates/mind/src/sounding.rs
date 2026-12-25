@@ -1,4 +1,4 @@
-//! Where the sentence the lamp is saying ends (contract 0.273). The voice says where each sentence
+//! Where the sentence the lamp is saying ends (contract 0.275). The voice says where each sentence
 //! lies in the sound of its answer (`voice/sentence`), and which of that sound plays when
 //! (`voice/playout`). A talk that makes room for something a person asked to be told ends there, and
 //! never in the middle of its words.
