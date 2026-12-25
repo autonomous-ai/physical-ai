@@ -542,7 +542,7 @@ struct Ticking(
 );
 
 impl Ticking {
-    fn every(wait: Duration, tick: impl Fn() + Send + 'static) -> Self {
+    fn every(wait: Duration, mut tick: impl FnMut() + Send + 'static) -> Self {
         let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let ends = over.clone();
         let running = std::thread::spawn(move || {
@@ -562,6 +562,53 @@ impl Drop for Ticking {
             let _ = running.join();
         }
     }
+}
+
+/// Takes each piece of an answer as `pai-act` does, and tells that the whole of it was said.
+fn voice_beside(bus: &Bus, root: &std::path::Path) -> Ticking {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::{ActAskReply, ActProgress, RobotOutcome};
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let callers = [pai_bus::Writer::new("pai-test.service", "root")];
+    let (service, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
+    // A private service is on the host's clock, whatever clock the scene has.
+    let host = Bus::new(root.join("bus")).unwrap();
+    let mut act =
+        Server::bind_private_for_test(&host, service, stem, "act", &callers, caller).unwrap();
+    let publisher = |topic: &str, declaration: &Declaration| {
+        let mut publisher = bus.publisher_declared(topic, declaration, "voice").unwrap();
+        publisher.stamp_monotonic_clock();
+        publisher
+    };
+    let mut ends = publisher(RobotOutcome::TOPIC, &RobotOutcome::declaration());
+    let mut goes = publisher(ActProgress::TOPIC, &ActProgress::declaration());
+    let (bus, mut first) = (bus.clone(), String::new());
+    Ticking::every(Duration::ZERO, move || {
+        let Some(asked) = act.recv(Duration::from_millis(20)).unwrap() else {
+            return;
+        };
+        let (id, piece) = (asked.body["id"].clone(), asked.body["piece"].clone());
+        let cause = asked.body["cause"].clone();
+        act.reply(asked, Ok(serde_json::json!({"turn": "given"})))
+            .unwrap();
+        if piece["n"] == 1 {
+            first = id.as_str().unwrap().to_owned();
+        }
+        if piece["ended"].is_string() {
+            let at = bus.now().monotonic_us;
+            let end = serde_json::json!({"ask": first, "cause": cause, "who": "voice", "what": "say",
+                "outcome": "did", "why": null, "by": null, "at_us": at, "took_ms": 5});
+            let end: RobotOutcome = serde_json::from_value(end).unwrap();
+            ends.publish_json(at, &end).unwrap();
+            if let Some(act) = ActProgress::of(&end) {
+                goes.publish_json(at, &act).unwrap();
+            }
+        }
+    })
 }
 
 /// The first request for a question on `page`, by a mind that was there: it runs on the page's clock,
@@ -637,6 +684,7 @@ fn request_on(page: &serde_json::Value) -> serde_json::Value {
     let kept = Declaration::new("pai_msgs/WorldState", 1, Kind::Latest);
     let mut world = publisher("world/state", &kept, "world");
     let script = serde_json::json!({"model": "lamp-mind", "turns": turns}).to_string();
+    let speaks = voice_beside(&bus, root.path());
     let (_mind, standin, _) = mind_beside(root.path(), &script, Some(&clock));
     let mut heard = publisher(HearingLine::TOPIC, &HearingLine::declaration(), "voice");
     let mut said = publisher(SaidLine::TOPIC, &SaidLine::declaration(), "voice");
@@ -716,7 +764,13 @@ fn request_on(page: &serde_json::Value) -> serde_json::Value {
         "face": asks["ids"].as_array().unwrap().last().unwrap(), "start_us": now - 1_500_000});
     heard.publish_json(now, &line).unwrap();
     let body = wait_for(ASKED);
-    drop(running);
+    let told = body["messages"][0]["content"].as_str().unwrap();
+    assert!(
+        !told.contains("not answered yet"),
+        "{}: it has answered those",
+        page["page"]
+    );
+    drop((running, speaks));
     let offered = body["tools"].as_array().unwrap();
     assert!((offered.iter()).any(|tool| tool["function"]["name"] == "see"));
     serde_json::json!({"page": page["page"], "body": body})
@@ -762,6 +816,10 @@ fn mind_beside(
         standin.follow_clock(clock.to_owned()).unwrap();
     }
     let (key, settings) = (root.join("token"), root.join("second.json"));
+    // Whom a line was said to is asked of the same model: the robot's own door goes to the relay.
+    let door = root.join("models");
+    let line = format!("pai-thought lamp-mind {}\n", standin.base_url());
+    std::fs::write(&door, line).unwrap();
     std::fs::write(&key, &token).unwrap();
     // As on a lamp, whose talk has the model's thinking off.
     let reached = serde_json::json!({"llm_base_url": standin.base_url(),
@@ -782,6 +840,8 @@ fn mind_beside(
             .arg(root.join("bus"))
             .args(["--listen", &listen.to_string(), "--second-config"])
             .arg(&settings)
+            .arg("--models")
+            .arg(&door)
             .args(clock.iter().flat_map(|clock| {
                 let clock = clock.to_str().unwrap();
                 ["--clock-file", clock, "--boot-id", BOOT]
