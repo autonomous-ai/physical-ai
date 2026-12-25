@@ -8,7 +8,7 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 | | Topic | What |
 |---|---|---|
 | in | `light/call` (a private service) | the `light` tool: on, off, a colour, a level, a step; from `pai-act` alone |
-| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool, `pai-actions` and `pai-cloud` |
+| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool and the app, and `pai-actions` |
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses: a skill's, a paired computer's, the app's preview |
 | in | `light/reached` | the voice's word that the ring showed a request's light |

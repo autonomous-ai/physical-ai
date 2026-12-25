@@ -73,7 +73,10 @@ fn ask(light: Light, said: impl Into<String>) -> Job {
 /// What `light` was asked for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Asked {
+    /// The one word, or, of a light asked for whole, its colour, or `off`.
     pub to: String,
+    /// The light whole, colour and level at once, as the app sets it.
+    pub whole: Option<Light>,
     /// For how long, and then as it was. None: it stays, as the person's own light.
     pub seconds: Option<u64>,
     /// How it moves, for a light that ends by itself.
@@ -84,7 +87,8 @@ pub struct Asked {
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
 const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];
 
-/// What `args` ask for: `to`, the one word it is to be, `seconds` for a light that ends by itself,
+/// What `args` ask for: `to`, the one word it is to be, or a whole light (`{on, colour, level}`,
+/// which no model is told of), `seconds` for a light that ends by itself,
 /// and with it a `pattern`. None for anything else, or anything more.
 pub fn asked(args: &Value) -> Option<Asked> {
     let args = args.as_object()?;
@@ -103,8 +107,22 @@ pub fn asked(args: &Value) -> Option<Asked> {
     if pattern.is_some() && seconds.is_none() {
         return None;
     }
+    let whole = match args.get("to")? {
+        Value::Object(light) => {
+            let light: Light = serde_json::from_value(Value::Object(light.clone())).ok()?;
+            light.check().ok()?;
+            Some(light)
+        }
+        _ => None,
+    };
+    let to = match &whole {
+        Some(light) if light.on => light.colour.clone(),
+        Some(_) => "off".to_owned(),
+        None => to(args)?,
+    };
     Some(Asked {
-        to: to(args)?,
+        to,
+        whole,
         seconds,
         pattern,
     })
@@ -165,7 +183,10 @@ pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
 /// and whether something is drawn over it (`covered`). What the light can't do
 /// is refused before anything is read.
 pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
-    let Some(Asked { to, seconds, .. }) = asked(args) else {
+    let Some(Asked {
+        to, whole, seconds, ..
+    }) = asked(args)
+    else {
         return failed(NO_SUCH);
     };
     // For a while, it is asked for even when it is so already: it may be changed meanwhile.
@@ -173,6 +194,16 @@ pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
     let Some(now) = shown else {
         return failed(UNREAD);
     };
+    if let Some(light) = whole {
+        return if light == now && !covered {
+            already("My light is already like that.")
+        } else if light.on {
+            let said = colour_line(&light.colour);
+            ask(light, said)
+        } else {
+            ask(light, OFF)
+        };
+    }
     match to.as_str() {
         "on" => on(now, covered),
         "off" => off(now, covered),

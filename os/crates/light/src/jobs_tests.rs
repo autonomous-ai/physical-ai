@@ -337,11 +337,34 @@ fn the_one_tool_offers_what_the_light_takes() {
     for to in offered {
         let stays = Asked {
             to: to.clone(),
+            whole: None,
             seconds: None,
             pattern: None,
         };
         assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }
+}
+
+/// Colour and level at once, as the app sets it: whole, and what `to` can't say is refused.
+#[test]
+fn a_whole_light_is_asked_for_as_it_is() {
+    let warm = light(true, "warm", 2);
+    let pink = json!({"to": {"on": true, "colour": "pink", "level": 1}});
+    let asks = job(&pink, Some(warm.clone()), false);
+    assert_eq!(asks, ask(light(true, "pink", 1), "My light is pink now."));
+    assert_eq!(asked(&pink).unwrap().to, "pink");
+    let same = job(&json!({ "to": warm }), Some(warm.clone()), false);
+    assert_eq!(same, already("My light is already like that."));
+    let dark = json!({"to": {"on": false, "colour": "warm", "level": 2}});
+    assert_eq!(asked(&dark).unwrap().to, "off");
+    assert_eq!(
+        asked(&json!({"to": {"on": true, "colour": "mud", "level": 1}})),
+        None
+    );
+    assert_eq!(
+        asked(&json!({"to": {"on": true, "colour": "pink", "level": 9}})),
+        None
+    );
 }
 
 /// For a while: asked for though it is so already, said with its time, and moving only where that
