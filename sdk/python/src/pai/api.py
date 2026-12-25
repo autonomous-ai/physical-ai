@@ -302,7 +302,7 @@ class topics:
     services_linked_reply = Topic("services/linked/reply")
     """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
     services_linked_request = Topic("services/linked/request")
-    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` alone asks, `{line}`"""
+    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}`"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     setup_voice = Topic("setup/voice")
