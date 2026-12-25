@@ -276,6 +276,22 @@ impl Invitations {
     }
 
     /// How the plan's acts ended on this lamp.
+    /// The plan this program had said when it last ended. Nothing here holds it any more, so it
+    /// is off, and the others are told as after a person's stop.
+    pub fn left_behind(&self, plan: &LampsPlan, now: Now) -> Vec<Out> {
+        if plan.state != LampsPlanState::Agreed {
+            return Vec::new();
+        }
+        let off = LampsPlan {
+            state: LampsPlanState::Off,
+            why: Some("restarted".into()),
+            at_us: now.mono_us.max(1),
+            ..plan.clone()
+        };
+        let stop = json!({"act": "stop", "code": plan.code});
+        vec![send("", "It is off.", stop), Out::Plan(off)]
+    }
+
     pub fn played(&mut self, code: &str, did: bool, why: &str) -> Vec<Out> {
         if self.mine.as_ref().is_none_or(|m| m.code != code) {
             return Vec::new();

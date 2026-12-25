@@ -8,7 +8,7 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target network-online.target
 StartLimitIntervalSec=600
-StartLimitBurst=5
+StartLimitBurst=30
 
 [Service]
 Type=simple
@@ -17,8 +17,10 @@ Group=pai
 Slice=pai-parts.slice
 Nice=10
 ExecStart=/opt/pai/lamps/current/pai-lamps --bus-root /run/pai-bus
-Restart=on-failure
-RestartSec=10s
+# A plan this program had said stays agreed on the bus until it is back and says it off: back within a
+# second, before the start, however it ended.
+Restart=always
+RestartSec=1s
 StandardInput=null
 StandardOutput=journal
 StandardError=journal

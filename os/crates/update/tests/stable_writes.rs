@@ -325,7 +325,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // Lamps together (docs/lamps.md).
         "product/pai-lamps.service" => {
-            Some("3faf7ac736ace60cc342034698e8c3fddd56eac3d849c78622af75b85f22d5f4")
+            Some("d5c9227d9d9508dee8e5c26ec61a78486d1a7fc6ce5f8c4bd282e23d6fb4a86d")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
