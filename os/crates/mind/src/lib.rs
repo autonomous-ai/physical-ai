@@ -2426,7 +2426,11 @@ impl Mind {
                         ask: answer.ask_id(at),
                     });
                 }
-                results.push(serde_json::json!({"ok": true, "state": "once your answer is said"}));
+                results.push(serde_json::json!({
+                    "ok": true,
+                    "state": "you sleep once your answer is said, and then hear and see nothing",
+                    "woken_by": "a tap on your head, or your button",
+                }));
                 continue;
             }
             if call.name == search::NAME {

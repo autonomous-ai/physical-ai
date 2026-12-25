@@ -9829,6 +9829,11 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
         assert!(mutes.iter().all(|(_, _, body)| *body == ask), "{mutes:?}");
         mind.hear_aloud(said_ago("h-1.2-4", "are you there?", 0))
             .await;
+        // How it is woken comes back with the call, never before it: a good night that tells it is one
+        // that was called for.
+        let asks = model.asked();
+        assert!(!format!("{:?}", asks[0]).contains("a tap on your head"));
+        assert!(format!("{:?}", asks[1]).contains("a tap on your head"));
         // What it was told, not the names of the tools it was offered.
         let asked = model.asked();
         let last = asked.last().unwrap();

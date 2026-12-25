@@ -97,7 +97,7 @@ It takes nothing.
 
 Done by `pai-gate`.
 
-Go to sleep yourself, because somebody tells you to. You sleep as soon as your answer to them has been said, and then hear and see nothing until somebody taps your head or presses your button: tell them so in it.
+Go to sleep yourself, because somebody tells you to. This is what puts you to sleep: with words alone you stay awake, and go on hearing and seeing. How they wake you comes back with it, for your good night.
 
 It takes nothing.
 
