@@ -60,7 +60,7 @@ impl Playing {
         };
         let missed = Undone {
             what: what.clone(),
-            outcome: went.clone(),
+            outcome: *went,
             why: why.unwrap_or("not_done").to_owned(),
             by: None,
         };
