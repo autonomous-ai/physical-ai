@@ -208,7 +208,7 @@ lamp says so.
 | `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while pai-control's admin socket is there (check `control.clients` → `listening` for network access), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of pai-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a pai-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while a `pai-setup recover` that opens the hotspot on a loss runs (#3020; none does now; its file `/run/pai-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
 | `system.info`'s `character` | `{"energy_alone": true}` whenever `character.set` is taken (with `character_energy_supported`, #7566): the lamp takes the movement level alone, `{"energy": N}` with no `text`, and keeps the kept words ([chosen-voice.md](chosen-voice.md)). Missing on an older build, so the app keeps its "save the words first" path there |
-| `system.info`'s `onboarding_done_at` | when the lamp's setup walk ended, in Unix ms (#5812): the voice's `onboarding/pending` heartbeat's `done_at_unix_ms`, said whenever it is known, so an app that missed `onboarding.done` opens Skills on its page's open if it hasn't for that `at`. No field while unknown: a walk not ended, a lamp set up before it was dated, or the voice not running ("Setup done, told to the app" below) |
+| `system.info`'s `onboarding_done_at` | when the lamp's first talk was over, in Unix ms (#5812, contract 0.212): `setup/meeting`'s `ended_ms`, said whenever it is known, so an app that missed `onboarding.done` opens Skills on its page's open if it hasn't for that `at`. A lamp set up before 0.212 says no `setup/meeting`: its date is the one the app was told, kept in `$STATE_DIRECTORY/onboarding-done`. No field while unknown: a talk not over, or a lamp that never told a date ("Setup done, told to the app" below) |
 | `system.info`'s `onboarding_done_supported` | `true` with a state folder: this lamp will send `onboarding.done`, so the app may wait for it (Mobile's ask on #5824). No field otherwise: an older lamp, or the switch off, never sends it, so the app doesn't wait ("Setup done, told to the app" below) |
 | `system.info`'s `onboarding_step_supported` | `true` with the same switch: this lamp sends `onboarding.step` as each walk step ends (#5979). No field otherwise ("Each setup step, told to the app" below) |
 | `system.info`'s `make_skill_most_chars` and `make_skill_most_bytes` | `7500` and `30000` while `can` names `skills.make`: the most characters of words it takes (#8630, 25 Nov: the lamp's one large safety bound, which the app follows with no counter and no cap of its own; 2,000 from #7245, 19 Nov; bytes, 2,000, from 18 Nov), and those in bytes at most, four a letter, for an app that still counts bytes. No fields otherwise, so the app holds a lamp that says nothing, an older one, to 480 bytes; past the bound the lamp says plainly, with no number, "what the skill should do is too long for the lamp to make as one skill: shorten it", a fallback the app normally never shows: it tells the person in their own language before it sends anything past the bound it read (Mobile, 17:00 on #8630) |
@@ -216,7 +216,6 @@ lamp says so.
 | `system.info`'s `onboarding_page_supported` | `true` with the same switch: this lamp takes `onboarding.page` and sends `onboarding.page_done` (#6076). No field otherwise, so the app keeps its Next ("The app's onboarding pages, done on the lamp" below) |
 | `system.info`'s `onboarding_page_version` | `2` with the same switch (#6366): which `onboarding.page` contract the lamp speaks. 2 is per-tap Add (`added: [id]`, one tap a message, the page done with its first installed skill's line) and the `done` page (#6353). No field means 1, #6076's: picks sent once as Add is left, done at once. A version-2 lamp still ends Add on a 1-era leave: an `added` of no ids or several. The app sends per-tap adds and `done` only when it reads `>= 2` |
 | `system.info`'s `agent_model_version` | `1` whenever `agents.model.*` are taken (with `PAI_OWN_KEYS=on`, #10758): the agents' model contract on #10762. No field: the app hides the agents' model screen |
-| `system.info`'s `onboarding_walk_version` and `onboarding_walk_steps` | `2`, and the walk's steps after Wi-Fi in order (`["where_you_sit", "who_you_are", "touch", "how_you_sound", "try_skill", "make_skill"]`, the ones this lamp offers), while the voice's `PAI_ONBOARDING_WALK_V2` is on, with the same switch as `onboarding_done_supported` (#8871): Lamp leads the whole walk by voice, so the app shows progress only, Wi-Fi as step one. Read from the heartbeat's `walk_steps`. No fields otherwise: the walk is as before ("Setup done, told to the app" below) |
 | `system.info`'s `reset` | whether the reset button's 5 s hold takes this lamp back into setup (#2937): `hold` when `/etc/pai/controls/controls-pins.json` names a `reset` line (a product lamp), `none` when not (a lamp moved from V1, whose pins never carry one: its way back is the hotspot, [setup.md](setup.md)). No field when the pins can't be read; the app reads a missing field as before, the hold. The app keeps the last one it heard, for a lamp it can't ask |
 | `volume.get`, `volume.set` (`{"volume": 0..100}`) | through `pai-actions`' `actions/call` on the bus, its answers taken only from pai-actions' unit (`volume_level`, `volume_to`, `actions.md`), its only writer: `{"volume", "raw", "max_volume"}`, a set read back |
 | `harness.sign_in.start`, `harness.sign_in.state`, `harness.sign_in.answer` | Harness signed in from the app by its 8-digit code or its QR link (#5198, `PAI_TASKS_SIGN_IN_APP=on`, the QR with no switch of its own, `crate::harness_sign_in`): handed to pai-tasks' app route (`/run/pai-tasks/app.sock`, `serve --app-socket`) as `app_sign_in_start` (`{"method":"code"}` or none, or `{"method":"qr"}`, whose view is `sign_in:"qr"` with `expires_in` and `expires_at` and no code; another method, or `qr` refused by a pai-tasks from before it, fails `method_not_supported`, "This lamp can't sign in to Harness that way. Use the code."), `app_sign_in_state` and `app_sign_in_answer` (`{"id","answer"}`). The view on the broker (`sign_in`, `id`, `revision`, `instance_id`, `by`, `method`, `answer_here`, `expires_in`, `expires_at`, `answer_within`, `answer`, `result`, `error`, `message`, `already_signed_in`, and `signed_in`: whether Harness is signed in, `yes`, `offline` or `no`, as pai-tasks last read it from Harness itself, right after a restart too, absent before its first read, #5524) never holds the code, the QR link or the email (`SECRET_FIELDS`): those go to the backend over HTTPS only (Backend2's `<base>/devices/harness/sign-in`, the same base and lamp key as `/devices/get-message`: `PUT` `{id, code, expires_at}` for any sign-in's code, again when `expires_at` moves; `PUT` `{id, qr_url, expires_at}` for a QR sign-in's link (Backend2, live 11 Nov), in the same hand-off and the same order, each time pai-tasks gives the link (once per telling, again on a keepalive), only when it is the Harness sign-in page (`https://harness.autonomous.ai/signin#k=` and a key of 1 to 512 letters, digits, `-`, `_`, `.` or `~`, `qr_url_ok`), which the backend requires (any other is its 400): another link is never sent, is said in the journal without the link, and is told to pai-tasks as a failed put (`relay_failed` below); `PUT` `{id, email}` for an app-started question, which replaces the code there; `DELETE ?id=N` once it ends; one call at a time, each after the last answered, in the order seen; an extension's new `expires_at` put as soon as Harness gives it; a 5xx (503 `unavailable` too) tried again once, then said in the journal without the body, and the sign-in goes on; after each put pai-cloud tells pai-tasks `app_sign_in_relay {id, delivered}`, so a failed put (5xx after its retry, 401, 400 (also an extension the backend finds already past), 409 `sign_in_old_id` (also after the 11 minutes)) gives the view `error:"relay_failed"` and the message "The sign-in code couldn't reach the app. Try again." with a new revision, cleared with another by the next put that works). Without the backend's base or key the kinds stay off. The sign-in's `id` only grows, across pai-tasks restarts too (`docs/tasks.md`). It is also pushed unasked as `harness.sign_in.state` whenever its `instance_id`, `revision` or `signed_in` moves (looked at every second while a sign-in is open, every 3 s otherwise, only while connected). A failure carries `error` and a plain `message`. No journal line or error holds the code, the QR link or the email |
@@ -870,10 +869,9 @@ the app's Update now takes a build that waits for a quiet moment at once.
   folder only its owner may write, at most 5 s old
   (`UpdateCheck::NOW_WITHIN`), each mark once (`update_now::Marks`). Any
   other `now` is a plain check, said in its journal with why.
-- **When.** Never during the setup walk (`onboarding/pending`'s `walk`, or
-  on a lamp that says `setup/meeting`, its first talk while it is on):
-  the first update already runs before it (#6284), and the walk would be cut
-  mid-step. Between rounds it starts one, not held to the check's minute; a
+- **When.** Never during a new lamp's first talk (`setup/meeting`, while it
+  is on): the first update already runs before it (#6284), and the talk would
+  be cut. Between rounds it starts one, not held to the check's minute; a
   round waiting for its quiet moment is taken over at its next look (once a
   second). A second tap, or any other moment of a round, is
   `a round is running`.
@@ -3123,33 +3121,19 @@ backend's side, to be confirmed by them). The rest is in
 
 ## Setup done, told to the app (#5812, `onboarding.done`)
 
-Once per lamp setup, the app is told the walk ended, so it opens Skills. On with `PAI_CLOUD=on` and a
+Once per lamp setup, the app is told the lamp's first talk is over, so it opens Skills. On with `PAI_CLOUD=on` and a
 state folder (`STATE_DIRECTORY`); on in the product unit, the lead's call on
 9 Nov (the design on #1711).
 
 - **What.** One unasked `data` reply on `fd_channel`, in V1's envelope, as
   `harness.sign_in.state` is pushed:
   `{"type":"data","kind":"onboarding.done","status":"success","data":{"at":<unix ms>},"device":"lamp",...}`.
-  `data` holds `at` only, the app's dedupe key. With the voice's
-  `PAI_ONBOARDING_WALK_V2` on (#8871), and only then, `data` also holds
-  `steps`, each walk step that ended to its outcome (`done`, `later`,
-  `skipped` or `not_available`): `{"at": …, "steps": {"where_you_sit":
-  "done", "touch": "later", "make_skill": "done", …}}`. No names and no
-  words: the app shows generic rows, and the skill made from its skills
-  list. A non-face step that exhausts its bounded attempts is `later` with that
-  switch; it is not automatically offered indefinitely. Required face stays
-  incomplete until its durable receipt and whole success playback
-  (`onboarding_done::data_with_steps`).
-- **When.** `at` is the voice's own date for the walk's done line, set
-  once that closing line ("All done, <Name>! …") has finished playing, or
-  at its cut (#6353: the app no longer moves on while the lamp still
-  speaks), `onboarding/pending`'s `done_at_unix_ms` ([onboarding.md](onboarding.md)):
-  kept through `redo_setup`, so a redo never sends it again, and wiped by a
-  factory reset, so a new owner gets it. A lamp set up before it was dated
-  has none and never sends it. pai-cloud reads the heartbeat's latest value
-  at most once a second on its tick (`crate::onboarding_done`). On a lamp
-  that says `setup/meeting` (contract 0.212) `at` is its `ended_ms`: when
-  its first talk was over.
+  `data` holds `at` only, the app's dedupe key.
+- **When.** `at` is `setup/meeting`'s `ended_ms` (contract 0.212): when the
+  lamp's first talk was over. A factory reset wipes it, so a new owner gets
+  it. A lamp set up before 0.212 says no `setup/meeting` and sends nothing
+  new. pai-cloud reads the latest value at most once a second on its tick
+  (`crate::onboarding_done`).
 - **Offline.** Sent only while connected and kept until the broker's ack,
   as a change's result is: lost with the connection, it is sent again on
   the next. Once acked, `at` is written to `$STATE_DIRECTORY/onboarding-done`,
@@ -3157,8 +3141,8 @@ state folder (`STATE_DIRECTORY`); on in the product unit, the lead's call on
   The journal says `onboarding.done: handed to the client, at <at>` and
   `onboarding.done: acked by the broker, at <at> kept`.
 - **Missed.** An app that wasn't listening reads `system.info`'s
-  `onboarding_done_at` when its page opens. It is said whenever the voice's
-  heartbeat carries the date, with the switch or without it.
+  `onboarding_done_at` when its page opens. On a lamp
+  set up before 0.212 it is the date kept in `onboarding-done`.
 - **Will it come.** `system.info`'s `onboarding_done_supported: true` says
   the switch is on, so the app waits for the event only on such a lamp; an
   older lamp, or one with the switch off, says no field.
@@ -3175,31 +3159,25 @@ and `app_contract.rs`'s `system.info` row.
 
 ## Each setup step, told to the app (#5979, `onboarding.step`)
 
-As each step of the setup walk ends, the app is told, once. Sent with a state folder, as `onboarding.done` is.
+As each of the four things a new lamp meets comes true, the app is told, once. Sent with a state folder, as `onboarding.done` is.
 
 - **What.** One unasked `data` reply on `fd_channel` per step, as
   `onboarding.done` is pushed:
   `{"type":"data","kind":"onboarding.step","status":"success","data":{"step":"touch","outcome":"done","at":<unix ms>,"walk_id":<unix ms>},"device":"lamp",...}`.
   `step` is one of `where_you_sit`, `who_you_are`, `touch`, `how_you_sound`;
-  `outcome` is the walk's own: `done`, `skipped`, `failed` (touch with no
-  touch felt, how you sound after its near-call misses) or `not_available`
-  (no touch pads). `at` is the step's end. No names, no words: `data` holds
-  these four keys only.
-- **When.** From `onboarding/pending`'s `walk_id` and `steps_ended`
-  ([onboarding.md](onboarding.md)), read at most once a second on the tick,
+  They are `setup/meeting`'s four facts (contract 0.212): seen, face, petted
+  and called. `outcome` is `done`, or `skipped` for one still open when the
+  first talk was over. `at` is when it came true, or when the talk was over.
+  No names, no words: `data` holds these four keys only.
+- **When.** From `setup/meeting`, read at most once a second on the tick,
   only while connected, on the same look as `onboarding.done` and sent
-  before it, so a heartbeat with the last step ended and the walk's end dated
-  sends the step first, then `onboarding.done` (neither waits on the other's
-  ack; `crate::onboarding_step`). Each step's end, `(step, at)`, once per
-  `walk_id`: what was tried is written to `$STATE_DIRECTORY/onboarding-step`
-  (`{"walk_id", "steps": [{"step", "at"}]}`), so a restart doesn't send it
-  again. A new `walk_id`, a redo of the whole walk, starts it over. A redo of
-  one step keeps the `walk_id`; the step's new end is a new `at`, sent
-  again, and the app replaces that step's mark with it (Mobile on #5979).
-  On a lamp that says `setup/meeting` (contract 0.212) `walk_id` is its
-  `began_ms`, and the steps are its four facts: seen, face, petted and
-  called, each `done` when it came true, and `skipped` for one still open
-  when the talk was over. One that comes true later is sent again, `done`.
+  before it (neither waits on the other's ack; `crate::onboarding_step`).
+  Nothing before the talk begins. `walk_id` is its `began_ms`. Each,
+  `(step, at)`, once per `walk_id`: what was tried is written to
+  `$STATE_DIRECTORY/onboarding-step` (`{"walk_id", "steps": [{"step",
+  "at"}]}`), so a restart doesn't send it again. One that comes true after
+  the talk is a new `at`, sent again, `done`, and the app replaces that
+  step's mark with it (Mobile on #5979).
 - **Best effort** (the lead's rule on #5979). Tried once: one the client
   doesn't take is not tried again, and nothing waits for the broker's ack.
   An end first looked at more than 2 minutes after it (ended while offline)
@@ -3207,24 +3185,6 @@ As each step of the setup walk ends, the app is told, once. Sent with a state fo
   kept-until-acked rule; the app never waits on a step event. The journal
   says `onboarding.step: <step> handed to the client, walk <walk_id>`, or
   `not handed to the client, not tried again`.
-- **The step asked** (#8871, only with the voice's
-  `PAI_ONBOARDING_WALK_V2` on). The owner publishes `asking` only when the
-  current ask first reaches accepted speaker playback, never when queued or
-  merely bound. Cloud forwards it on the existing heartbeat look (at most
-  once a second), best effort. `at` is the owner's playback-observation Unix
-  timestamp. The initial 1.5-second mailbox/save settling bound is not an app
-  readiness signal. An ask and an end at the same timestamp remain separate
-  records. Every v2 `onboarding.step`, asked or ended, also carries
-  `onboarding_walk_version: 2` and `onboarding_walk_steps` in the six-ID order.
-  An empty/off walk adds neither field; legacy serialization is unchanged.
-  A terminal step suppresses its cached ask, including on the first look or
-  after reconnect, so a delayed heartbeat cannot reopen a closed app page.
-  `system.info` uses the same switch-gated contract. `how_you_sound` keeps
-  `tries_ok` 0 or 1 and `tries_need` 1; only the first accepted strict product
-  call qualifies. Three completed misses or a three-minute opportunity end
-  incomplete; unsaid prompts retry and never count as accepted calls.
-  This changes no product call/window decision and proves no acoustic or
-  phone-render latency.
 - **Will it come.** `system.info`'s `onboarding_step_supported: true` beside
   `onboarding_done_supported`, with the switch on.
 

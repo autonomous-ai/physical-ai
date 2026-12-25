@@ -37,8 +37,8 @@ const READ: &[(&str, &str, Type)] = &[
     ("system.info", "host.hostname", Type::Text),
     // The owner's language (#4473), always said: `en` with no file.
     ("system.info", "host.language", Type::Text),
-    // The walk's end in Unix ms (#5812), said once the voice's heartbeat
-    // carries it: an app that missed `onboarding.done` opens Skills on it.
+    // The walk's end in Unix ms (#5812), said once the first talk is over:
+    // an app that missed `onboarding.done` opens Skills on it.
     ("system.info", "onboarding_done_at", Type::Whole),
     // This lamp will send `onboarding.done` (Mobile's ask on #5824): said
     // only with a state folder, so the app waits for the event
@@ -229,18 +229,19 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     pai_cloud::onboarding_done::switch(Some(root.join(pai_cloud::onboarding_done::FILE)));
     // And the update's events' switch (#6284).
     pai_cloud::update_events::switch(Some(root.join(pai_cloud::update_events::FILE)));
-    // The voice's heartbeat, its walk ended (#5812).
+    // What the lamp has met, its first talk over (#5812).
     let mut walk = ring
         .publisher_declared(
-            pai_msgs::OnboardingPending::TOPIC,
-            &pai_msgs::OnboardingPending::declaration(),
-            "voice",
+            pai_msgs::SetupMeeting::TOPIC,
+            &pai_msgs::SetupMeeting::declaration(),
+            "setup",
         )
         .unwrap();
     walk.publish_json(
         pai_ipc::monotonic_us(),
-        &pai_msgs::OnboardingPending {
-            done_at_unix_ms: Some(1_762_675_200_000),
+        &pai_msgs::SetupMeeting {
+            began_ms: Some(1_762_675_100_000),
+            ended_ms: Some(1_762_675_200_000),
             ..Default::default()
         },
     )
@@ -1523,7 +1524,7 @@ fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
     };
     let said = |real: &mut Real, kind: &str| answer(real, kind, &Value::Null).unwrap().unwrap();
     assert!(said(&mut real, "system.info").get("account").is_none());
-    // No heartbeat from the voice: the walk's end is not known (#5812).
+    // Nothing said, and no date kept: the end is not known (#5812).
     assert!(
         said(&mut real, "system.info")
             .get("onboarding_done_at")
