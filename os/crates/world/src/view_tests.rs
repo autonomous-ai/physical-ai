@@ -3484,16 +3484,80 @@ fn a_line_does_not_wait_for_its_judgment() {
 fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
     use WorldEventKind::{Outcome, Said};
     let mut run = Replay::new();
-    let end = act("a-1", "say.mind", "cut", T0);
-    run.feed(Input::Outcome, "voice", T0, end);
+    run.feed(Input::Outcome, "voice", T0, cut_end("a-1", T0));
     assert_eq!(listed(&mut run), [named(1, Outcome, "a-1")]);
+    let went = run.world.happened().entries[0].went.clone().unwrap();
+    assert_eq!((went.by.as_deref(), went.heard), (Some("person"), Some(12)));
     let nod = act("a-2", "move.nod", "did", T0 + S);
     run.feed(Input::Outcome, "body", T0 + S, nod);
     let words = spoke("Once upon a time", Some("l-1"), "a-1", true);
     run.feed(Input::Line, "voice", T0 + 2 * S, words);
-    let once = [named(2, Outcome, "a-2"), named(3, Said, "a-1")];
+    // In the order of their times: it was cut before the nod, whenever its words came.
+    let once = [named(2, Said, "a-1"), named(3, Outcome, "a-2")];
     assert_eq!(listed(&mut run), once);
-    assert!(run.world.happened().entries[1].said.as_ref().unwrap().cut);
+    assert_cut_by_a_person(&run.world.happened().entries[0]);
+}
+
+fn cut_end(ask: &str, at: u64) -> Value {
+    let mut end = act(ask, "say.mind", "cut", at);
+    end["who"] = json!("voice");
+    end["by"] = json!("person");
+    end["heard"] = json!(12);
+    end
+}
+/// Cut at [`T0`], by whom, and after how much of it.
+fn assert_cut_by_a_person(told: &pai_msgs::Happened) {
+    let said = told.said.as_ref().unwrap();
+    let ended = said.ended.as_ref().unwrap();
+    assert_eq!((said.cut, told.at_us), (true, T0));
+    let how = (ended.by.as_deref(), ended.why.as_deref(), ended.heard);
+    assert_eq!(how, (Some("person"), Some("user_interrupted"), Some(12)));
+}
+
+/// Words told before their end: read together they are one entry with how it was cut; told already,
+/// that is an entry of its own, so nobody misses who cut it. A line of another ask takes no end.
+#[test]
+fn how_an_answer_was_cut_is_kept_whichever_comes_first() {
+    use WorldEventKind::{Outcome, Said};
+    let words = |ask: &str| spoke("Once upon a time", Some("l-1"), ask, true);
+    let mut run = Replay::new();
+    run.feed(Input::Line, "voice", T0 + S, words("a-1"));
+    run.feed(Input::Outcome, "voice", T0 + S, cut_end("a-1", T0));
+    assert_eq!(listed(&mut run), [named(1, Said, "a-1")]);
+    assert_cut_by_a_person(&run.world.happened().entries[0]);
+
+    run.feed(Input::Line, "voice", T0 + 2 * S, words("a-2"));
+    assert_eq!(listed(&mut run).len(), 2);
+    let list = run.world.happened();
+    assert!(list.entries[1].said.as_ref().unwrap().ended.is_none());
+    run.feed(
+        Input::Outcome,
+        "voice",
+        T0 + 3 * S,
+        cut_end("a-2", T0 + 2 * S),
+    );
+    let all = [
+        named(1, Said, "a-1"),
+        named(2, Said, "a-2"),
+        named(3, Outcome, "a-2"),
+    ];
+    assert_eq!(listed(&mut run), all);
+}
+
+/// The words come seconds after the cut. A forget in between takes them too: they were said before it.
+#[test]
+fn a_remark_cut_before_a_forget_stays_forgotten_when_its_words_come() {
+    let mut run = Replay::new();
+    run.feed(Input::Outcome, "voice", T0, cut_end("a-1", T0));
+    assert_eq!(listed(&mut run).len(), 1);
+    run.world.forget(T0 + S);
+    let words = spoke("You told me about Ann", None, "a-1", true);
+    run.feed(Input::Line, "voice", T0 + 2 * S, words);
+    let list = run.world.happened();
+    assert!(
+        list.entries.iter().all(|told| told.said.is_none()),
+        "{list:?}"
+    );
 }
 
 /// A say that was never spoken, or cut after it began, has its end told; one whose words say that
