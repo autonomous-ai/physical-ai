@@ -10,6 +10,9 @@ KIND=talk,people,sound,night   only these      RUNS=2   each row twice      SHOW
 EMPTY, PERSON: the two pictures (alone_built.py's by default). At night they must be dark, or the picture says it is day:
     ffmpeg -i picss/empty.jpg  -vf eq=brightness=-0.45:contrast=0.7:saturation=0.4 picss/empty-night.jpg
     ffmpeg -i picss/person.jpg -vf eq=brightness=-0.35:contrast=0.7:saturation=0.5 picss/person-night.jpg
+FACES=0       leaves out who faces the lamp and who is near, which pai-thought tells (`people`, `facing_lamp`): the rows' counts up to
+    04:03 on 26 Dec were made so, and one who walks past was told just as one who comes to the lamp
+PASSER=picss/passer.jpg   the picture while nobody in view is near or faces the lamp; PERSON's when it isn't given
 BEFORE=1      also tells for how long nobody was there before somebody came (core-loop-m2, 26 Dec): not in the product yet
 FAKE=nothing | hello | dance | fits   a stand-in that always does that, without a key: what the judge says of each (`fits`: the
     first thing of the row's own `must`, once, when it happens)
@@ -81,6 +84,28 @@ def parted(events):
             [x for x in events if x.startswith("your act: ")])
 
 
+def faces(row, n):
+    """Everybody in view at step `n`, as `people[]` says them: what the row's events up to then made of each. Who was there before
+    the row begins sits near; in a talk they face it, and at their work they don't until they turn."""
+    if not there(row, n):
+        return []
+    began = there(row, 0) and not any(x.startswith(("arrived", "face_came (t7)")) for x in row["then"].get(0, []))
+    seen = {"t7": {"near": True, "facing": row["kind"] == "talk", "since": -1500}} if began else {}
+    for step in range(n + 1):
+        for event in row["then"].get(step, []):
+            told = re.fullmatch(r"(face_came|face_gone|facing|facing_away|near|moved_back) \((t\d+)\)", event)
+            if not told:
+                continue
+            what, track = told.groups()
+            if what == "face_gone":
+                seen.pop(track, None)
+                continue
+            one = seen.setdefault(track, {"near": False, "facing": False, "since": EVERY_S * step - 1})
+            one.update({"facing": {"facing": True}, "facing_away": {"facing": False}, "near": {"near": True}, "moved_back": {"near": False}}.get(what, {}))
+    return [{"facing": one["facing"], "here_s": EVERY_S * n - one["since"], "known": False, "near": one["near"], "speaking": False, "track": track}
+            for track, one in seen.items()]
+
+
 def moment(row, n, seeing, own, body, spoke):
     """The words of step `n`. `own`: what its last step's acts and words came to. `spoke`: when each side last spoke, by step seconds."""
     events, lines, reflex = parted(row["then"].get(n, []))
@@ -89,11 +114,14 @@ def moment(row, n, seeing, own, body, spoke):
     news = [(now - EVERY_S * k + 1, x) for k in range(n + 1) for x in parted(row["then"].get(k, []))[0]] + [(ago + now, x) for ago, x in row["was"]]
     news = [(ago, NEWS[x.split(" ")[0]]) for ago, x in news if x.split(" ")[0] in NEWS and ago <= 60]
     picture = {"conversation_open": False, "here": {"someone": stay is not None}, "people_in_view": int(here)}
+    if os.environ.get("FACES") != "0":
+        people = faces(row, n)
+        picture.update(facing_lamp=sum(one["facing"] for one in people), known_in_view=0, people=people, people_in_view=len(people))
     if news:
         newest = {x: ago for ago, x in sorted(news, reverse=True)}  # each kind once, its newest, oldest first
         picture["news"] = ", ".join(f"{x} {ago} s ago" for x, ago in sorted(newest.items(), key=lambda told: -told[1]))
     text = f"A new moment ({'change' if change else 'clock'}).\nIt is {clock(row['at'], now)} on {DAY}.\n"
-    text += f"The picture: {json.dumps(picture, separators=(',', ':'))}\n"
+    text += f"The picture: {json.dumps(picture, sort_keys=True, separators=(',', ':'))}\n"
     before = ""
     if os.environ.get("BEFORE") and any("arrived" in row["then"].get(k, []) for k in range(n + 1)):
         before = f"; before that nobody for {long(next((ago for ago, x in reversed(row['was']) if x == 'left'), row['nobody']))}"
@@ -147,10 +175,12 @@ def run(job):
     row, r = job
     night = "-night" if row["kind"] == "night" and not row["at"].startswith("07") else ""
     if os.environ.get("FAKE"):
-        call, pictures = fake(os.environ["FAKE"]), {True: "none", False: "none"}
+        call, pictures = fake(os.environ["FAKE"]), {True: "none", False: "none", "passes": "none"}
     else:
         import stream_see
         name = {True: os.environ.get("PERSON", "picss/person.jpg"), False: os.environ.get("EMPTY", "picss/empty.jpg")}
+        if os.environ.get("PASSER"):
+            name["passes"] = os.environ["PASSER"]
         read = lambda path: "data:image/jpeg;base64," + base64.b64encode(open(path, "rb").read()).decode()
         call, pictures = stream_see.call, {k: read(re.sub(r"\.jpg$", night + ".jpg", path)) for k, path in name.items()}
     history, own, steps = begun(row), [], []
@@ -164,7 +194,9 @@ def run(job):
             spoke["them"] = EVERY_S * n - 1
         now = moment(row, n, seeing, own, body, spoke)
         try:
-            raw = call(bench.messages("built", history, now, pictures[there(row, n)]))
+            seen = faces(row, n)
+            passes = os.environ.get("PASSER") and seen and not any(one["near"] or one["facing"] for one in seen)
+            raw = call(bench.messages("built", history, now, pictures["passes" if passes else there(row, n)]))
             if os.environ.get("FAKE") == "fits" and row["must"] and n == happens(row):
                 raw = raw.replace("actions: none", "actions:\n- " + ("look: left" if row["must"][0] == "look" else f"act: {row['must'][0]}"))
         except Exception as error:
