@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The one way out to a model for every arm: it holds the key, puts in the one model, and counts calls and tokens.
 
-    broker.py PORT COUNTS            BENCH_MODEL, and BENCH_RELAY_FILE: the relay's address (…/v1) and its key, a line each,
-                                     in any order, bare or as NAME=value
+    broker.py PORT COUNTS            BENCH_MODEL; BENCH_MODEL_WITH (more of the body, as JSON); BENCH_RELAY_FILE: the relay's address
+                                     and its key, a line each, in any order, bare or as NAME=value; BENCH_RELAY_ROUTE: the
+                                     path after the relay's host, /v1 without one
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
@@ -12,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
+WITH = json.loads(os.environ.get("BENCH_MODEL_WITH", "{}"))  # what the one model is asked with every time, the same for every arm
 TRIES, LOCK = 3, threading.Lock()
 
 
@@ -22,7 +24,8 @@ def relay_of(path):
     urls, keys = [v for v in values if re.match(r"https?://", v)], [v for v in values if not re.match(r"https?://", v)]
     if len(urls) != 1 or len(keys) != 1 or not re.fullmatch(r"[!-~]+", keys[0]):
         sys.exit("broker: the relay's file is not one address and one key")
-    return urls[0].rstrip("/").removesuffix("/v1") + "/v1", keys[0]
+    host = re.match(r"https?://[^/]+", urls[0])[0]
+    return host + "/" + os.environ.get("BENCH_RELAY_ROUTE", "v1").strip("/"), keys[0]
 
 
 RELAY, KEY = ("", "") if STAND_IN else relay_of(os.environ["BENCH_RELAY_FILE"])
@@ -91,7 +94,7 @@ class Door(BaseHTTPRequestHandler):
             return self.reply(404, b'{"error":{"message":"the broker takes chat completions alone"}}')
         begun, streamed = time.time(), asked.pop("stream", False)
         asked.pop("stream_options", None)
-        asked["model"] = MODEL
+        asked |= {"model": MODEL, **WITH}
         status, body = self.stand_in(asked) if STAND_IN else self.relay(asked)
         try:
             answer = json.loads(body)
@@ -116,7 +119,7 @@ class Door(BaseHTTPRequestHandler):
     def relay(self, asked):
         for left in reversed(range(TRIES)):
             ask = urllib.request.Request(RELAY + "/chat/completions", json.dumps(asked).encode(),
-                                         {"content-type": "application/json", "authorization": "Bearer " + KEY})
+                                         {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "bench/1"})
             try:
                 with urllib.request.urlopen(ask, timeout=600) as answer:
                     return answer.status, answer.read()
