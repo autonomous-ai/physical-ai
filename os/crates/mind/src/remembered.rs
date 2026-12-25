@@ -24,14 +24,19 @@ use serde_json::{Value, json};
 pub(crate) const OVER: &str = "A person asked a small lamp on a desk to do something from then on. You \
 are given what they asked, and something they have said to the lamp since. Does what they said now \
 end that wish: do they no longer want it, or say that the lamp may do again what it had stopped? \
-What is only about the same thing, for one time only, or said of somebody else ends nothing. Answer \
-with one word: yes or no.";
+What is only about the same thing, for one time only, or said of somebody else ends nothing. A wish \
+with an end is over once that time is past, whatever they said. Answer with one word: yes or no.";
 
-/// What [`OVER`] is asked of.
-pub(crate) fn over_of(wish: &str, said: &str) -> String {
+/// What [`OVER`] is asked of. `now` is the time and date ([`crate::time::at`]): a wish kept until an
+/// hour is over by the clock, and nothing else in the lamp ends it.
+pub(crate) fn over_of(wish: &str, said: &str, now: Option<&str>) -> String {
     let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
     let (wish, said) = (quoted(wish), quoted(said));
-    format!("What they asked: {wish}\nWhat they said now: {said}")
+    let now = now.map(|now| format!("\nIt is now {now}."));
+    format!(
+        "What they asked: {wish}\nWhat they said now: {said}{}",
+        now.unwrap_or_default()
+    )
 }
 
 /// One thing asked of the lamp from then on, as it was told for a line.

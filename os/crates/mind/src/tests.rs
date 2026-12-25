@@ -8955,6 +8955,8 @@ struct Room {
     answering: Mutex<Option<String>>,
     /// How many pictures were asked for.
     looks: AtomicU64,
+    /// What somebody asked of the lamp from then on, while the room's list has it.
+    wish: Option<&'static str>,
 }
 
 impl Senses for Room {
@@ -8982,6 +8984,19 @@ impl Senses for Room {
     }
     fn answering_now(&self) -> Option<String> {
         self.answering.lock().unwrap().clone()
+    }
+    fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
+        let asked = self.wish.map(|text| pai_msgs::memory_asked::Asked {
+            id: 1,
+            text: text.into(),
+        });
+        crate::remembered::Remembered {
+            today: Some(pai_msgs::memory_told::MemoryToday {
+                asked: asked.into_iter().collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
     }
     fn own_lines(&self) -> Vec<Own> {
         let said = Own {
@@ -11687,6 +11702,9 @@ struct Remembers {
 }
 
 impl Senses for Remembers {
+    fn at(&self) -> Option<String> {
+        Some("4:02 in the afternoon, Saturday 26 December 2026".into())
+    }
     fn forgot_us(&self) -> u64 {
         u64::from(self.forgets && self.left.load(Ordering::SeqCst))
     }
@@ -12011,6 +12029,14 @@ async fn what_still_holds_is_told_beside_the_line() {
             format!("(Somebody asked you for this before, and it still holds: Hum.)\n{words}"),
         ),
         (note("n-1", words), words.to_owned()),
+        // How to answer words that may mean harm: nothing stands nearer to them than the words.
+        (
+            Line {
+                care: true,
+                ..from("7", words)
+            },
+            words.to_owned(),
+        ),
     ] {
         let (mind, model, _, _) = remembering(vec![Turn::says(&["Noon."])], Stage::default());
         hear(&mind, line).await;
@@ -12061,13 +12087,34 @@ async fn a_line_that_ends_a_wish_takes_it_back_with_nothing_called() {
         assert_eq!(question.messages[0]["content"], crate::remembered::OVER);
         assert_eq!(
             question.messages[1]["content"],
-            "What they asked: \"Speak only when asked.\"\nWhat they said now: \"you can talk to me again\""
+            "What they asked: \"Speak only when asked.\"\nWhat they said now: \"you can talk to me again\"\nIt is now 4:02 in the afternoon, Saturday 26 December 2026."
         );
         assert!(question.tools.is_empty());
         let took: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
         let theirs = (ends && !forgets).then(|| json!(TakeBack::of(Some(ANA), 1)));
         let rooms = (rooms == "yes" && !forgets).then(|| json!(TakeBack::of(None, 1)));
         assert_eq!(took, theirs.into_iter().chain(rooms).collect::<Vec<_>>());
+    }
+}
+
+/// "You can talk to me again", and "when I'm off the phone" before a word of the answer was heard:
+/// the first half alone ends nothing. It is asked once an answer was heard, of all they said
+/// (Reviewer 4 on #12969).
+#[tokio::test]
+async fn half_of_what_they_said_ends_no_wish() {
+    for (went, questions) in [(Went::Dropped, 0), (Went::Did, 1)] {
+        let room = Room {
+            wish: Some("Speak only when asked."),
+            ..Default::default()
+        };
+        let turns = vec![Turn::says(&["Gladly."]), Turn::says(&["no"])];
+        let (mind, model, _, _, _) = in_a_room(room, Some(went), turns);
+        mind.hear_aloud(said_ago("h-1.2-3", "you can talk to me again", 2))
+            .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asked = model.asked().into_iter();
+        let over = asked.filter(|ask| ask.system == crate::remembered::OVER);
+        assert_eq!(over.count(), questions);
     }
 }
 

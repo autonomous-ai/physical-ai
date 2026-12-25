@@ -108,22 +108,35 @@ pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
 /// The time at `unix_ms` in `zone`, the date, and how the time is said aloud.
 fn said(zone: &LocalTime, unix_ms: u64) -> String {
     let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
-    let days = zone.day(unix_ms);
-    let (year, month, day) = civil(days);
     let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
-    let part = match hour {
+    format!(
+        "{}. Said aloud: {} {}",
+        at(zone, unix_ms),
+        aloud(if hour % 12 == 0 { 12 } else { hour % 12 }, minute),
+        part(hour)
+    )
+}
+
+fn part(hour: i64) -> &'static str {
+    match hour {
         5..=11 => "in the morning",
         12..=16 => "in the afternoon",
         17..=20 => "in the evening",
         _ => "at night",
-    };
+    }
+}
+
+/// The time at `unix_ms` in `zone`, and the date.
+pub fn at(zone: &LocalTime, unix_ms: u64) -> String {
+    let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
+    let days = zone.day(unix_ms);
+    let (year, month, day) = civil(days);
+    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
+    let part = part(hour);
     let weekday = DAYS[days.rem_euclid(7) as usize];
     let month = MONTHS[month - 1];
     let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
-    format!(
-        "{hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}",
-        aloud(hour, minute)
-    )
+    format!("{hour}:{minute:02} {part}, {weekday} {day} {month} {year}")
 }
 
 /// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
@@ -139,6 +152,11 @@ pub fn for_a_line(told: String, reminders: bool) -> String {
     } else {
         told
     }
+}
+
+/// The time and date alone, now, by the clock [`told_now`] reads; none while it is not set.
+pub fn at_now() -> Option<String> {
+    zone_now().map(|(zone, unix_ms)| at(&zone, unix_ms))
 }
 
 /// The time paragraph now: the system's zone, and this process's wall clock
