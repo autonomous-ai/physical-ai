@@ -1,7 +1,8 @@
 # `pai-hear`: sound into words
 
 A page before the code. Nothing here is built yet. It replaces the hearing half of `pai-voice`, and runs
-beside it until both have been compared on the same sound.
+beside it until both have been compared on the same sound. The topics between it, `pai-speak` and `pai-sound` are on
+Hearing's page (`hear-and-speak.md`, branch `hearing-dec-22/speak-page`); this one says what goes on inside.
 
 ## Its one job
 
@@ -14,7 +15,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 
 | Topic | From | For |
 |---|---|---|
-| `mic2/audio` | `pai-voice` today, the sound card's own program later | the sound, with the lamp's own voice taken out. `pai-name` and `pai-stop` read the same |
+| `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out. `pai-name` and `pai-stop` read the same |
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below) |
 | `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
@@ -29,7 +30,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `voice/stt` | as each speech to text opens and closes |
 | `diagnostics` | that it runs, and what is wrong |
 
-While it runs beside the old one it says the first two as `hear/turn` and `hear/line`, the same types. Nobody
+While it runs beside the old one it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
 acts on those; only the comparison reads them.
 
 ## Each field of a line
