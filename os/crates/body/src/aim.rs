@@ -648,8 +648,9 @@ pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
 
 /// The whole-arm looks every body plays by name on `body/move` (contract
 /// 0.71), shaped like V1's aim presets: down at a page on the desk from
-/// close, at the person's face, up at the wall ahead, and to either side.
-pub const MOVES: [(&str, Look); 5] = [
+/// close, at the person's face, up at the wall ahead, and to either side; and
+/// high up and down ahead (0.197), the ways between those.
+pub const MOVES: [(&str, Look); 7] = [
     (
         "aim_desk",
         Look {
@@ -687,6 +688,22 @@ pub const MOVES: [(&str, Look); 5] = [
         Look {
             across_deg: -45.0,
             up_deg: 0.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_up",
+        Look {
+            across_deg: 0.0,
+            up_deg: 50.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_down",
+        Look {
+            across_deg: 0.0,
+            up_deg: -35.0,
             close: false,
         },
     ),

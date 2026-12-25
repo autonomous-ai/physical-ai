@@ -3902,19 +3902,19 @@ to the left, which once leaned back over the base, now looks 33° high: the
 postures nearer it have the head in the base. A span past the stops is
 cut to them. `aim` is `aim_within` with the base's whole stops.
 
-**Every joint held, and the five looks as moves** (`aim::aim_inside(look,
+**Every joint held, and the seven looks as moves** (`aim::aim_inside(look,
 spans)`, `aim::frames(look, pose, spans)`): `aim_inside` holds every joint to a
 span of counts, the reach the body gives a move from its pose now, and starts
 from the grid's postures inside it. `aim_within` is `aim_inside` with only the
-base's span narrowed. `aim::MOVES` names five whole-arm looks shaped like V1's
-presets: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
+base's span narrowed. `aim::MOVES` names seven whole-arm looks, five shaped like
+V1's presets and two between them: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
 person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
-side, level). `frames` makes one a move the body plays from `pose`: offsets
+side, level), `aim_up` (50° up) and `aim_down` (35° down, ahead of the lamp; 0.197). `frames` makes one a move the body plays from `pose`: offsets
 from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
 at half each joint's fastest on average), held 3 s for the eyes to take a
 settled frame, then eased back. The way back may be taken over from its start.
 From the stand with every joint's stops, `aim_desk` takes 7.3 s, `aim_user`
-and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
+and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All seven keep a drawn
 move's bounds, and every frame of each is a pose the sweep calls clear (the
 old `aim_desk` had 43 of its 63 in colliding cells). Held to today's move reach (yaw 480, shoulder and elbow 350,
 roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
@@ -5418,7 +5418,7 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
 `playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without
 `instead` over another ask's move is ranked by its claim, as before.
 
-**Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
+**Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did, `aim_up` high up and `aim_down` down ahead (0.197).
 - **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
   - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);
   - the head inside its bounds, and the arm inside its window;
@@ -5426,7 +5426,7 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
 - **How it plays:** it eases in, holds 3 s, and eases back, and a newer move may take its way back (`blend::register`). Each pose and span is made once and kept.
 - **The aim's grid** is made off the motor loop when the door starts (`aim_run::warm`). On M2 the first aim took 15 ms, and each after under 1 ms.
 - **Every pose on the way is clear of the lamp and the desk, or the look is refused.** The aim ends in a pose the CAD sweep calls clear when one is in reach, but from another pose than the stand, or with little reach, there may be none, and the way there may cross one that isn't. So each frame is judged as the move is made (`crate::collide`), the pose it starts from too. One not clear, and nothing plays: `dropped: it would meet the lamp or the desk`, `why` `collides` (Reviewer 4's HOLD on #12656; the PM's ruling 2). From every height between the fold and the stand all five are made.
-- **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all five play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
+- **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all seven play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
 - **Tests:** `with_no_clear_pose_in_reach_no_look_is_made`, `a_look_whose_way_there_is_not_clear_is_not_made`, `from_the_fold_to_the_stand_every_look_is_made`, and through the motor loop `a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays`.
 
 **The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.
