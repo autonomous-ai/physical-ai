@@ -7,7 +7,7 @@ os.environ["DRY"], os.environ["PAI_SIM_SPEAKER"] = "" if os.environ.get("REAL") 
 SDK, BIN = os.environ["PAI_SDK"], os.environ["BIN"]; sys.path.insert(0, os.environ["SDK"])
 import hermes_side as h, on_the_body as b
 from robot import now_us
-CFG = os.environ.get("CFG", HERE + "/way"); said, t0 = [], time.monotonic()
+SKILL = os.environ.get("SKILL", HERE + "/way/look-for-things").rstrip("/"); NAME = os.path.basename(SKILL); WORDS = os.environ.get("WORDS", "Where are my keys?"); CFG = os.environ.get("CFG", HERE + "/way"); said, t0 = [], time.monotonic()
 def model(messages, tools):
     u = max(i for i, m in enumerate(messages) if m["role"] == "user"); words = str(messages[u]["content"]); told = [str(m["content"]) for m in messages[u:] if m["role"] == "tool"]
     if told: said.append((round(time.monotonic() - t0, 2), told[-1].split("\n\n")[-1].replace("</untrusted_tool_result>", "").strip()[:200]))
@@ -33,8 +33,8 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
     door, bus_dir = f"{folder}/run/c.sock", f"{folder}/bus"
     os.environ.update(PAI_CONTROL_RUN_SOCKET_USER="same-user", Q2_RUN_SOCKET=door, Q2_BUS_ROOT=bus_dir)
     for d in ("skills", "skills-state", "store", "tasks"): os.mkdir(f"{folder}/{d}", 0o700)
-    shutil.copytree(os.environ.get("SKILL", HERE + "/way/look-for-things"), f"{folder}/skills/look-for-things")
-    open(f"{folder}/skills-state/camera", "w").write("look-for-things\n")
+    shutil.copytree(SKILL, f"{folder}/skills/{NAME}")
+    open(f"{folder}/skills-state/camera", "w").write(NAME + "\n")
     sim, bus = b.lamp(folder, 8961); g = tasks = None
     try:
         print("the lamp stands; the door:", os.path.exists(door))
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
                     line = f"line-k{n}"
                     subprocess.run([*bus.command, "pub", "call/verdict", "latest", json.dumps({"line": line, "called": {"open": True, "why": "name"}, "waited_ms": 0, "at_us": now_us(), "kind": "start"}), "--type", "pai_msgs/CallVerdict"], check=True, capture_output=True); time.sleep(float(os.environ.get("LINE_WAIT", "1.5")))
                     since = time.monotonic()
-                    got = bus.call("act/ask", "pai_msgs/ActAsk", {"id": f"k{n}", "at_us": now_us(), "cause": line, "from": "talk", "action": {"kind": "task", "what": "work", "args": {"skill": "look-for-things"}}, "work": "Where are my keys?"})
+                    got = bus.call("act/ask", "pai_msgs/ActAsk", {"id": f"k{n}", "at_us": now_us(), "cause": line, "from": "talk", "action": {"kind": "task", "what": "work", "args": {"skill": NAME}}, "work": WORDS})
                     took = round(time.monotonic() - since, 3)
                     heads = lambda: [(t, (v.get("head") or {}).get("now") or {}) for t, m, v in events if m == "act/now" and t > since]
                     ends = lambda: [(v["what"], v["outcome"], v.get("why"), round(t - since, 2)) for t, m, v in events if m == "robot/outcome" and t > since and v["what"] != "move.look_at_face"]
