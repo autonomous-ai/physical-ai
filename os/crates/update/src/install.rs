@@ -297,6 +297,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "task-news",
     "onboarding",
     "dance",
+    // Done by the agent, by its page alone, with the robot's own tools (#12831).
+    "act-it-out",
     "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -546,6 +548,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("onboarding", "skill.toml"),
     skill_file!("onboarding", "SKILL.md"),
     skill_file!("dance", "skill.toml"),
+    skill_file!("act-it-out", "SKILL.md"),
+    skill_file!("act-it-out", "skill.toml"),
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),

@@ -423,9 +423,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // a search setting the voice had; a comment only.
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
+        // #12831: act-it-out, a skill the agent does by its page, is new.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "435debc1a31285876ad3bc1e702f28612cfea3f47b7bdec3273f74a7aaaff895",
+            "17782ba05cbd1acb785be58582050650383f1b1f6856bc6d2039ca08af608126",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -612,8 +613,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-bridge.service",
         "InaccessiblePaths=-/run/pai-apps-manage\n",
         "InaccessiblePaths=-/run/pai-apps-manage\n\
-         # One act of the library under way: pai-act alone starts one (contract 0.197).\n\
-         InaccessiblePaths=-/run/pai-act-run\n",
+         # One act of the library under way: pai-act alone starts one (contract 0.197). The acts added on the lamp.\n\
+         InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).

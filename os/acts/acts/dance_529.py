@@ -11,9 +11,10 @@ MID = {"shoulder": 0, "elbow": 6, "nod": 2}
 HIGH = {"shoulder": 16, "elbow": 42, "nod": -18}
 # Its two parts, how many beats each has, and in each: from beat, shape, hip degrees, beats a side,
 # how much further the head goes than the face needs, dip.
+# A sway of one beat throws the head less than one of two: motors that speed up slowly fall behind more than that.
 PARTS = [
-    (12, [(0, MID, 0, 1, 0, 0), (1, LOW, 7, 1, 0.9, 3), (7, HIGH, 14, 2, 0.9, 2), (11, MID, 0, 1, 0, 0)]),
-    (14, [(0, MID, 0, 1, 0, 0), (1, MID, 7, 1, 0.9, 3), (4, LOW, 14, 2, 0.9, 2), (8, HIGH, 7, 1, 0.9, 3), (13, MID, 0, 1, 0, 0)]),
+    (12, [(0, MID, 0, 1, 0, 0), (1, LOW, 7, 1, 0.6, 3), (7, HIGH, 14, 2, 0.9, 2), (11, MID, 0, 1, 0, 0)]),
+    (14, [(0, MID, 0, 1, 0, 0), (1, MID, 7, 1, 0.6, 3), (4, LOW, 14, 2, 0.9, 2), (8, HIGH, 7, 1, 0.6, 3), (13, MID, 0, 1, 0, 0)]),
 ]
 # The whole ring in one colour: red and green side by side make a yellow table.
 COLOURS = [("red", (120, 0, 0)), ("green", (0, 120, 10)), ("red", (120, 0, 21)), ("green", (0, 80, 28)), ("red", (120, 16, 0)), ("green", (33, 120, 0))]

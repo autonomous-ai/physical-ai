@@ -399,7 +399,7 @@ impl Mind {
         tools.push(status::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();
+            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
             let named = self
                 .app_named
                 .lock()

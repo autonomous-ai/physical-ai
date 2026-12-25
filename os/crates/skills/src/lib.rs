@@ -13755,7 +13755,12 @@ pub fn replayed_calls(dir: &Path, case: &str) -> Result<Vec<Call>, String> {
 /// [`run_tests`] with the character's energy level set (#6893): a `lively`
 /// trigger's cooldown and rearm follow it. A watch is replayed as ever.
 pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
-    let watches = load_with(dir, false)?.watch.is_some();
+    let skill = load_with(dir, false)?;
+    if skill.page {
+        // An agent does it by its page: it makes no call here to replay.
+        return Ok((0, 0));
+    }
+    let watches = skill.watch.is_some();
     let mut cases: Vec<PathBuf> = fs::read_dir(dir.join("tests"))
         .map_err(|error| format!("tests/: {error}"))?
         .flatten()
@@ -14712,7 +14717,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 50);
+        assert_eq!(all.len(), 51);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14758,7 +14763,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 50);
+        assert_eq!(skills.len(), 51);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
