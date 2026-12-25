@@ -23,7 +23,7 @@ fn main() {
         .subscribe_typed(Faces::TOPIC, "setup_eyes", Faces::TYPE)
         .unwrap();
     let mut eyes = Recognition::open(&dir, &root).unwrap();
-    let mut count = 0;
+    let mut previous = Vec::new();
     // Independently ask who the service sees. A successful tool reply alone
     // does not prove it can match the person after they return.
     std::thread::spawn(move || {
@@ -59,11 +59,15 @@ fn main() {
         let heights: Vec<_> = faces
             .iter()
             .flat_map(|v| v.faces.iter())
-            .map(|f| f.ymax - f.ymin)
+            // The scene's "far" box is exactly the minimum height for a
+            // close face. Model a wider camera frame for all three sizes:
+            // desk .45, second person .15, across the room .075.
+            .map(|f| (f.ymax - f.ymin) * 0.75)
             .collect();
-        if faces.is_some() && heights.len() != count {
-            count = heights.len();
-            eprintln!("visible {count}");
+        if faces.is_some() && heights != previous {
+            eprintln!("visible {}", heights.len());
+            eprintln!("heights {:?}", heights);
+            previous.clone_from(&heights);
         }
         let mut sample = || {
             let vector: Vec<_> = (1..=128)
