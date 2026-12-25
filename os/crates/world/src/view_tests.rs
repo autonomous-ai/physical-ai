@@ -3189,6 +3189,37 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     assert_eq!(listed(&mut run)[..3], talk);
 }
 
+/// A talk in pieces that is spoken over ends at once, and its words are told only once that line is
+/// over. The words tell the cut. One nobody heard a character of has no words to come.
+#[test]
+fn a_talk_cut_before_its_words_are_told_is_told_once() {
+    use WorldEventKind::{Outcome, Said};
+    let mut run = Replay::new();
+    let cut = |ask: &str, heard: u32, at: u64| {
+        let mut end = act(ask, "say", "cut", at);
+        end["who"] = json!("voice");
+        end["heard"] = json!(heard);
+        end
+    };
+    run.feed(Input::Outcome, "voice", T0, cut("a-1", 87, T0));
+    assert_eq!(listed(&mut run), [], "its words are still to come");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 2 * S,
+        spoke("Once upon a time", Some("l-1"), "a-1", true),
+    );
+    assert_eq!(listed(&mut run), [named(1, Said, "a-1")]);
+    assert!(run.world.happened().entries[0].said.as_ref().unwrap().cut);
+    run.feed(
+        Input::Outcome,
+        "voice",
+        T0 + 3 * S,
+        cut("a-2", 0, T0 + 3 * S),
+    );
+    assert_eq!(listed(&mut run)[1..], [named(2, Outcome, "a-2")]);
+}
+
 /// A line is told at once, and `pai-call`'s word on it when it comes: the stream may have to read
 /// the line first. An early word is not the last one; a line judged before it is read has it.
 #[test]

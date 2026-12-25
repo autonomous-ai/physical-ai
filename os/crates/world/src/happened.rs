@@ -31,7 +31,7 @@ pub(crate) struct List {
     /// came first may be read last.
     new: Vec<Happened>,
     lines: VecDeque<Line>,
-    /// The asks whose words were told as cut short.
+    /// The asks whose words tell that they were cut short: told already, or still to come.
     cut: VecDeque<String>,
     forgot_us: u64,
     picture: Option<WorldPicture>,
@@ -167,10 +167,7 @@ impl List {
         if line.cut
             && let Some(ask) = &line.ask
         {
-            if self.cut.len() == LINES_KEPT {
-                self.cut.pop_front();
-            }
-            self.cut.push_back(ask.clone());
+            self.words_tell(ask);
         }
         self.new.push(Happened {
             said: Some(said),
@@ -178,8 +175,20 @@ impl List {
         });
     }
 
-    /// What an act came to.
+    /// The words of the say `ask` tell that it was cut.
+    fn words_tell(&mut self, ask: &str) {
+        if self.cut.len() == LINES_KEPT {
+            self.cut.pop_front();
+        }
+        self.cut.push_back(ask.to_owned());
+    }
+
+    /// What an act came to. A talk cut after some of it was heard has its words told next, on
+    /// `voice/line`, once the line that cut it is over.
     pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
+        if outcome.outcome == Went::Cut && outcome.heard.is_some_and(|heard| heard > 0) {
+            self.words_tell(&outcome.ask);
+        }
         self.new.push(Happened {
             went: Some(HappenedAct::from(outcome)),
             ..entry(
