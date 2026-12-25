@@ -481,8 +481,9 @@ def functions(text: str) -> list[tuple[str, list[str], int, int]]:
         if params is None or close < 0:
             continue
         brace = text.find("{", close)
-        semi = text.find(";", close)
-        if brace < 0 or (0 <= semi < brace):
+        # A `;` before the body ends a function without one, but not the `;` of an array's length
+        # (`-> [Option<Subscriber>; 3] {`).
+        if brace < 0 or ";" in re.sub(r"\[[^\[\]]*\]", "", text[close:brace]):
             continue
         end = matching(text, brace)
         if end > brace:

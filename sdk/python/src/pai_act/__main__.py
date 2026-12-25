@@ -2,7 +2,7 @@
 
 ``pai-act`` has it started for each act and talks to it in JSON lines. The first line in says what is
 wanted: ``{"list": true}``, answered with
-``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?}]}``, or ``{"act": NAME, "args"?}``.
+``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?, "says"?}]}``, or ``{"act": NAME, "args"?}``.
 Then each thing the act asks is a line out, ``{"id", "action", "drawn"?, "with"?}``, an ``ActRequest``'s
 own fields without who asks: whose act it is, ``pai-act`` knows. How each ended is a line in,
 ``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
@@ -36,15 +36,19 @@ def acts(library: Library) -> list[dict[str, Any]]:
     ``digest`` is the same on two robots whose act is the same: a hash of its file and of every file of the
     library that the file, or a pose it names, names. ``open`` is there where the file says ``OPEN = True``:
     another robot may ask for it. ``voice`` is its ``VOICE = "whispers"``: how the voice says the words the
-    act is marked on. ``voice_only`` is there where the file has that and waits for nothing of the robot."""
+    act is marked on. ``voice_only`` is there where the file has that and waits for nothing of the robot.
+    ``says`` is what the act itself says (``robot.say``), as its file has it written out: the voice makes it
+    ahead."""
     out = []
     for name, file in library.files("acts", ".py").items():
         try:
             tree = ast.parse(file.read_text(), file.name)
             act = {"name": name, "line": _line(name, tree), "digest": _digest(library, file, tree)}
+            if says := _says(tree):
+                act["says"] = says
             if voice := _voice(tree):
                 act["voice"] = voice
-                if not any(isinstance(part, ast.Await) for part in ast.walk(tree)):
+                if not says and not any(isinstance(part, ast.Await) for part in ast.walk(tree)):
                     act["voice_only"] = True
             out.append(act | ({"open": True} if _open(tree) else {}))
         except Exception as error:  # one bad file takes no other act with it
@@ -76,6 +80,15 @@ def _open(tree: ast.Module) -> bool:
 def _voice(tree: ast.Module) -> str | None:
     voice = _set(tree, "VOICE")
     return voice.strip() if isinstance(voice, str) else None
+
+
+def _says(tree: ast.Module) -> list[str]:
+    """The words the file has in a call of ``say``, each once, in their order. Words worked out as the act
+    goes can't be known here."""
+    calls = (part for part in ast.walk(tree) if isinstance(part, ast.Call) and part.args)
+    first = [part.args[0] for part in calls if isinstance(part.func, ast.Attribute) and part.func.attr == "say"]
+    words = [part.value for part in first if isinstance(part, ast.Constant) and isinstance(part.value, str)]
+    return list(dict.fromkeys(words))
 
 
 def _digest(library: Library, file: Path, tree: ast.Module) -> str:

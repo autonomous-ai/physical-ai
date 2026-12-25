@@ -353,7 +353,7 @@ pub struct Engine {
     /// down (held a few seconds); stale after `context_stale_us`.
     head_down: Option<(u64, bool)>,
     rest_since: Option<u64>,
-    legacy_voice: Option<VoiceState>,
+    legacy_voice: Option<(u64, VoiceState)>,
     rejected: u64,
     /// The voice has said the turn (`hearing/turn`): its activity is read
     /// from there, and `voice/activity` is passed over.
@@ -941,6 +941,14 @@ impl Engine {
         self.catalogue.gaze.minimum_confidence
     }
 
+    /// Whether the lamp thinks of what it was told, as `voice/state` says.
+    pub fn thinks(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            now.state == Voice::Thinking && age <= VoiceState::LASTS
+        })
+    }
+
     /// Whether this planner asks the body and the light, or only plans
     /// beside them (shadow).
     pub fn asks(&self) -> bool {
@@ -1074,7 +1082,7 @@ impl Engine {
                 }
                 self.head_down = Some((stamp.at_us, down));
             }
-            Input::VoiceState { value, .. } => self.legacy_voice = Some(value),
+            Input::VoiceState { stamp, value } => self.legacy_voice = Some((stamp.at_us, value)),
             Input::Joints { stamp, value } => {
                 self.joints_at = Some(stamp.at_us);
                 if let Some(life) = &mut self.life {
@@ -1636,7 +1644,7 @@ impl Engine {
         }
         if self
             .legacy_voice
-            .is_some_and(|old| old.state != voice.state)
+            .is_some_and(|(_, old)| old.state != voice.state)
         {
             state
                 .warnings

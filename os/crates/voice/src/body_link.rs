@@ -1,33 +1,25 @@
-//! Tells the lamp's body what the lamp is doing: one small datagram, never
-//! waited for. A body that is absent, slow or stopped changes nothing here,
-//! and nothing comes back.
+//! Tells the lamp's body to keep still for someone: one small datagram,
+//! never waited for. A body that is absent, slow or stopped changes nothing
+//! here, and nothing comes back. What the voice is doing the body reads on
+//! `voice/state`, as the ring of light does.
 //!
 //! The body is a separate process (`pai-body` in `pai-body`) that owns the
-//! servo port. This side only names a mood and a voice level; what moves, how
-//! far and whether at all is decided there.
-use crate::ring_wire::RingPhase;
+//! servo port; what moves, how far and whether at all is decided there.
 use std::{io, os::unix::net::UnixDatagram, path::PathBuf};
 
 /// The body's socket, when the service is to tell one. Unset: nothing is sent.
 pub const ENVIRONMENT: &str = "PAI_BODY_MOOD_SOCKET";
-/// A change of mood is told at once; an unchanged one this often, so that
-/// the voice level arrives and the body knows this side is alive.
+/// While the lamp keeps still the body is told this often, so that it knows
+/// this side is alive.
 const REPEAT_US: u64 = 40_000;
 
-/// Turns in a row the lamp did not answer after which its head stops
-/// lifting for what it hears: the talk around it is not for it.
-const SETTLE_AFTER: u8 = 2;
 /// Turns in a row the lamp did not answer after which the room counts as
 /// busy with other people's talk ([`Attention::busy`]).
 const BUSY_AFTER: u8 = 3;
-/// Quiet after which that is forgotten and the next voice gets its head again.
+/// Quiet after which that is forgotten.
 const FORGET_US: u64 = 30_000_000;
 
-/// Whether what the lamp has been hearing lately was for it. A lamp beside
-/// two people talking to each other looks up at the first sentences and then
-/// settles; it does not lift its head and look away at every one. The light
-/// still shows that it hears, and it still answers when it is spoken to: the
-/// answer brings the head back and clears this.
+/// Whether what the lamp has been hearing lately was for it.
 #[derive(Default)]
 pub struct Attention {
     /// The turn in progress and whether the lamp has had anything to say in it.
@@ -75,11 +67,6 @@ impl Attention {
         self.uncounted = Some(turn);
     }
 
-    /// The head stays down for listening and thinking.
-    pub fn settled(&self) -> bool {
-        self.unanswered >= SETTLE_AFTER
-    }
-
     /// People are talking to each other around the lamp: the last three
     /// things it heard went unanswered. Someone who then does speak to it
     /// is not to lose their answer to the next voice in the room.
@@ -103,7 +90,6 @@ impl Attention {
 pub struct BodyLink {
     socket: UnixDatagram,
     path: PathBuf,
-    last: Option<(&'static str, u64)>,
     /// When `{"quiet":true}` was last told, while the lamp keeps still.
     quiet_at: Option<u64>,
 }
@@ -120,14 +106,13 @@ impl BodyLink {
         Ok(Self {
             socket,
             path,
-            last: None,
             quiet_at: None,
         })
     }
 
     /// Whether the lamp keeps still for someone (the care hold,
-    /// #7689): told `{"quiet":true}` as often as a mood,
-    /// so a body hearing none lets it go as it lets a mood go, and
+    /// #7689): told `{"quiet":true}` every 40 ms,
+    /// so a body hearing none lets it go, and
     /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
     /// built before it drops it and keeps the mood. It says nothing of why,
     /// and goes only to the body's socket. The body lets in root and five
@@ -151,27 +136,6 @@ impl BodyLink {
             return;
         };
         let _ = self.socket.send_to(message, &self.path);
-    }
-
-    /// `phase` is the phase of the turn that owns the lamp, or none between
-    /// turns. `level` is the voice in play, as for the ring's face.
-    pub fn tell(&mut self, phase: Option<RingPhase>, level: u8, now_us: u64) {
-        let mood = match phase {
-            None => "resting",
-            Some(RingPhase::Listening) => "listening",
-            Some(RingPhase::Waiting) => "thinking",
-            Some(RingPhase::Speaking) => "speaking",
-        };
-        if self
-            .last
-            .is_some_and(|(told, at)| told == mood && now_us.saturating_sub(at) < REPEAT_US)
-        {
-            return;
-        }
-        self.last = Some((mood, now_us));
-        let message = format!(r#"{{"mood":"{mood}","level":{level}}}"#);
-        // Nobody listening, a full queue, a missing path: all the same here.
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
     }
 
     /// Ask the body for one gesture by name. Whether it makes it is the
@@ -684,30 +648,6 @@ mod tests {
     }
 
     #[test]
-    fn the_head_settles_after_two_turns_it_did_not_answer_and_comes_back_for_one_it_does() {
-        let mut attention = Attention::default();
-        let mut now = 0;
-        assert!(!attention.settled());
-        turn(&mut attention, &mut now, 1, false);
-        assert!(!attention.settled(), "one sentence is not a conversation");
-        turn(&mut attention, &mut now, 2, false);
-        assert!(attention.settled());
-        // Spoken to: the answer arrives and the head is free again at once,
-        // while that turn is still in progress.
-        attention.observe(Some((3, false)), now + 1);
-        assert!(attention.settled());
-        attention.observe(Some((3, true)), now + 2);
-        assert!(!attention.settled());
-        turn(&mut attention, &mut now, 3, true);
-        assert!(!attention.settled());
-        // One turn replacing another before any answer counts each of them.
-        attention.observe(Some((4, false)), now + 3);
-        attention.observe(Some((5, false)), now + 4);
-        attention.observe(None, now + 5);
-        assert!(attention.settled());
-    }
-
-    #[test]
     fn a_room_is_busy_after_three_things_unanswered_until_the_lamp_answers_or_it_goes_quiet() {
         let mut room = Attention::default();
         let mut now = 0;
@@ -750,27 +690,6 @@ mod tests {
         assert!(!room.busy_lately(busy_at + 181_000_000));
     }
 
-    #[test]
-    fn half_a_minute_of_quiet_gives_the_next_voice_the_head_again() {
-        let mut attention = Attention::default();
-        for id in 1..=3 {
-            attention.observe(Some((id, false)), id * 1_000_000);
-            attention.observe(None, id * 1_000_000 + 500_000);
-        }
-        assert!(attention.settled());
-        attention.observe(None, 3_500_000 + FORGET_US - 1);
-        assert!(attention.settled());
-        attention.observe(None, 3_500_000 + FORGET_US);
-        assert!(!attention.settled());
-        // A long turn is not quiet.
-        let mut attention = Attention::default();
-        attention.observe(Some((1, false)), 0);
-        attention.observe(None, 1);
-        attention.observe(Some((2, false)), 2);
-        attention.observe(Some((2, false)), 2 + 2 * FORGET_US);
-        attention.observe(None, 3 + 2 * FORGET_US);
-        assert!(attention.settled());
-    }
     use std::sync::atomic::{AtomicU32, Ordering};
 
     fn listener() -> (UnixDatagram, PathBuf) {
@@ -786,39 +705,6 @@ mod tests {
         (socket, path)
     }
 
-    fn received(socket: &UnixDatagram) -> Vec<String> {
-        let mut messages = Vec::new();
-        let mut bytes = [0u8; 128];
-        while let Ok(length) = socket.recv(&mut bytes) {
-            messages.push(String::from_utf8(bytes[..length].to_vec()).unwrap());
-        }
-        messages
-    }
-
-    #[test]
-    fn each_mood_is_told_at_once_and_an_unchanged_one_only_now_and_then() {
-        let (socket, path) = listener();
-        let mut link = BodyLink::to(path.clone()).unwrap();
-        link.tell(None, 0, 1_000);
-        link.tell(Some(RingPhase::Listening), 90, 1_001);
-        // The same mood again within the interval: not repeated.
-        link.tell(Some(RingPhase::Listening), 200, 20_000);
-        link.tell(Some(RingPhase::Listening), 210, 41_001);
-        link.tell(Some(RingPhase::Waiting), 0, 41_002);
-        link.tell(Some(RingPhase::Speaking), 255, 41_003);
-        assert_eq!(
-            received(&socket),
-            [
-                r#"{"mood":"resting","level":0}"#,
-                r#"{"mood":"listening","level":90}"#,
-                r#"{"mood":"listening","level":210}"#,
-                r#"{"mood":"thinking","level":0}"#,
-                r#"{"mood":"speaking","level":255}"#,
-            ]
-        );
-        std::fs::remove_file(path).unwrap();
-    }
-
     #[test]
     fn a_body_that_is_not_there_changes_nothing() {
         let (socket, path) = listener();
@@ -826,7 +712,7 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let mut link = BodyLink::to(path).unwrap();
         for at in 0..100 {
-            link.tell(Some(RingPhase::Speaking), 255, 1 + at * 50_000);
+            link.quiet(true, 1 + at * 50_000);
         }
     }
 }

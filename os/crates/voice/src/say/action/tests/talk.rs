@@ -7,7 +7,7 @@ use crate::{
     second_provider::{TalkEvent, Talks},
 };
 use futures_util::{StreamExt, stream::BoxStream};
-use pai_msgs::{CallVerdict, PhrasesEnd};
+use pai_msgs::PhrasesEnd;
 
 const LINE: &str = "h-9.8-7";
 const ACT: &str = "pai-act.service";
@@ -223,6 +223,20 @@ fn a_talk_with_nothing_to_say_is_over_at_once() {
     assert_eq!(words(&mut talks.answer(LINE)), None);
 }
 
+/// Under the gate's hold, as just after a stop, an answer's words are held back, and the word that
+/// a line gets none is not.
+#[test]
+fn a_talk_with_nothing_to_say_is_taken_under_a_hold() {
+    let (mut lamp, talks) = lamp();
+    lamp.gate(&["all"]);
+    let held = lamp.client.goal("d-1", &first("The "), WAIT).unwrap();
+    assert_eq!(held, Err("held".into()));
+    let mut nothing = first("");
+    nothing["ended"] = json!("whole");
+    lamp.client.goal("d-2", &nothing, WAIT).unwrap().unwrap();
+    assert_eq!(words(&mut talks.answer(LINE)), None);
+}
+
 #[test]
 fn a_piece_missing_or_from_another_part_is_refused() {
     let (mut lamp, _talks) = lamp();
@@ -261,31 +275,14 @@ impl Fixture {
         std::mem::forget(ticket);
         Some(answers)
     }
-
-    fn settled(&self, line: &str, why: pai_msgs::CalledWhy) {
-        settle(&mut self.call(), line, why);
-    }
-
-    /// `pai-call`'s own end of its topic.
-    fn call(&self) -> pai_bus::Publisher {
-        let told = CallVerdict::declaration();
-        let call = self
-            .bus
-            .publisher_declared(CallVerdict::TOPIC, &told, "call");
-        call.unwrap()
-    }
 }
 
 #[test]
-fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
-    use pai_msgs::CalledWhy;
-    for (why, opened) in [(CalledWhy::Name, None), (CalledWhy::ForMe, Some(true))] {
-        let (mut lamp, _talks) = lamp();
-        lamp.settled(LINE, why);
-        let goal = lamp.client.goal("f-1", &first("Oh, hello."), WAIT);
-        goal.unwrap().unwrap();
-        assert_eq!(lamp.turn_asked(LINE), opened, "{why:?}");
-    }
+fn every_talk_has_a_turn_opened_for_it_an_answer_and_a_remark() {
+    let (mut answering, _talks) = lamp();
+    let goal = answering.client.goal("f-1", &first("Oh, hello."), WAIT);
+    goal.unwrap().unwrap();
+    assert_eq!(answering.turn_asked(LINE), Some(true));
     let (mut lamp, talks) = lamp();
     let mut remark = first("It's raining.");
     remark.as_object_mut().unwrap().remove("answers_line");
@@ -305,20 +302,39 @@ fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
     assert_eq!(lamp.phrases.ask_of("t-1").as_deref(), Some("g-1"));
 }
 
-/// A line typed on the lamp itself was never heard, so its answer has a turn opened for it as its
-/// words come, with no word from `pai-call`: words of self-harm are answered before that.
+/// A note of the lamp's own still has its turn open and says its answer there:
+/// the turn asked for the talk is never opened, and the talk goes on.
 #[test]
-fn a_typed_lines_answer_has_a_turn_opened_for_it() {
-    const TYPED: &str = "h-9.8-typed-7";
-    crate::typed_line::took(TYPED);
+fn a_talk_another_turn_says_lets_its_own_turn_go() {
     let (mut lamp, talks) = lamp();
-    let mut answer = first("Oh, hello.");
-    answer["answers_line"] = json!(TYPED);
-    answer["cause"] = json!(TYPED);
-    lamp.client.goal("t-1", &answer, WAIT).unwrap().unwrap();
-    assert_eq!(lamp.turn_asked(TYPED), Some(true));
-    let said = words(&mut talks.answer(TYPED));
-    assert_eq!(said.as_deref(), Some("Oh, hello."));
+    lamp.client
+        .goal("n-1", &first("Oh, hello."), WAIT)
+        .unwrap()
+        .unwrap();
+    lamp.says.poll(pai_ipc::monotonic_us());
+    assert!(lamp.says.talk_next());
+    let mut coming = talks.answer(LINE);
+    assert_eq!(words(&mut coming).as_deref(), Some("Oh, hello."));
+    lamp.phrases.observe(&ProviderOutput::Answering {
+        request: TURN,
+        of: LINE.into(),
+    });
+    lamp.phrases.answering(Some(TURN));
+    let by = Instant::now() + WAIT;
+    while lamp.says.talk_next() {
+        assert!(Instant::now() < by, "it still waits for a turn");
+        thread::sleep(POLL);
+        lamp.says.poll(pai_ipc::monotonic_us());
+    }
+    lamp.client
+        .goal("n-2", &next(2, " Come in.", Some("whole")), WAIT)
+        .unwrap()
+        .unwrap();
+    assert_eq!(words(&mut coming).as_deref(), Some(" Come in."));
+    lamp.sounds("Oh, hello. Come in.");
+    lamp.played(1_000);
+    lamp.phrases.ended(TURN, PhrasesEnd::Done, 1);
+    assert_eq!(lamp.outcome().outcome, Went::Did);
 }
 
 /// A due reminder is asked at a person's rank: the voice knows it as what a
@@ -341,35 +357,9 @@ fn a_talk_at_a_persons_rank_is_known_as_what_a_person_asked_for() {
     }
 }
 
-fn settle(call: &mut pai_bus::Publisher, line: &str, why: pai_msgs::CalledWhy) {
-    let verdict = json!({"line": line, "called": {"open": true, "why": why}, "settled": true, "waited_ms": 0, "at_us": 1});
-    let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
-    call.publish_json(pai_ipc::monotonic_us(), &verdict)
-        .unwrap();
-}
-
-/// A television talks for hours, and then somebody says a line only the
-/// stream calls: its verdict must not be the one a full queue lost.
-#[test]
-fn a_line_only_the_stream_called_after_a_thousand_others_has_its_turn_opened() {
-    let (mut lamp, _talks) = lamp();
-    let mut call = lamp.call();
-    for n in 0..3_000 {
-        settle(&mut call, &format!("tv-{n}"), pai_msgs::CalledWhy::Window);
-        if n % 25 == 0 {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-    settle(&mut call, LINE, pai_msgs::CalledWhy::ForMe);
-    let goal = lamp.client.goal("j-1", &first("Oh, hello."), WAIT);
-    goal.unwrap().unwrap();
-    assert_eq!(lamp.turn_asked(LINE), Some(true));
-}
-
 #[test]
 fn a_talk_whose_own_turn_never_begins_ends_as_that_does() {
     let (mut lamp, _talks) = lamp();
-    lamp.settled(LINE, pai_msgs::CalledWhy::ForMe);
     lamp.client
         .goal("i-1", &first("Oh, hello."), WAIT)
         .unwrap()

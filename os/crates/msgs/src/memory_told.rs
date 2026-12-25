@@ -185,9 +185,69 @@ pub fn memory_told_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
+/// All of it as it is now, in one answer: what the talk asks before a line, a moment and a talk of
+/// its own (contract 0.239). One part that can't be read fails the whole.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MemoryTold {
+    pub week: MemoryWeek,
+    /// The one asked for; none when nobody was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<MemoryOfPerson>,
+    pub today: MemoryToday,
+}
+
+impl MemoryTold {
+    /// The ask's word on `memory/page`.
+    pub const PAGE: &str = "told";
+
+    /// The ask, of `person` too when there is one.
+    pub fn ask(person: Option<&str>) -> serde_json::Value {
+        let mut ask = serde_json::json!({"page": Self::PAGE});
+        if let Some(person) = person {
+            ask["who"] = person.into();
+        }
+        ask
+    }
+
+    /// Whom `body` asks for beside the days, if it is exactly this ask.
+    pub fn asked(body: &serde_json::Value) -> Option<Option<String>> {
+        let ask = body.as_object()?;
+        if ask.get("page")?.as_str()? != Self::PAGE {
+            return None;
+        }
+        match (ask.get("who"), ask.len()) {
+            (None, 1) => Some(None),
+            (Some(who), 2) => {
+                let who = who.as_str()?;
+                crate::known::is_person_id(who).then(|| Some(who.to_owned()))
+            }
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_of_it_is_asked_for_exactly_and_a_person_by_memorys_id() {
+        use serde_json::json;
+        const ANA: &str = "p-0123456789abcdef";
+        for who in [None, Some(ANA)] {
+            let asked = MemoryTold::asked(&MemoryTold::ask(who));
+            assert_eq!(asked, Some(who.map(str::to_owned)));
+        }
+        for wrong in [
+            json!({"page": "today"}),
+            json!({"page": "told", "who": "ana"}),
+            json!({"page": "told", "who": null}),
+            json!({"page": "told", "all": true}),
+            json!("told"),
+        ] {
+            assert_eq!(MemoryTold::asked(&wrong), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn what_is_told_of_a_person_is_a_profiles_length_at_most() {

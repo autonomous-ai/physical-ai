@@ -1,8 +1,8 @@
 //! The list kept on the lamp (contract 0.100): when nobody is talking and there's something new,
 //! the talk `pai-memory` journalled since the last list and today's notes go to the engine
 //! ([`crate::list`]) with the list as it is, and the new list replaces the `learned` page. Each
-//! person memory knows has a list of their own, made from their own lines alone; what nobody known
-//! said, and the notes, go on the room's. This
+//! person memory knows has a list of their own, made from their own lines alone, wherever they stand
+//! (contract 0.239); all that stands with the room, and the notes, go on the room's. This
 //! module is the part with no bus and no model: when to learn ([`due`]), what's new, and the
 //! pages read back ([`listed`], [`noted`]).
 use pai_msgs::memory_page;
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, VecDeque};
 pub const QUIET_US: u64 = 60_000_000;
 /// The least time between two lists.
 pub const EVERY_US: u64 = 300_000_000;
-/// Exchanges asked of memory at once (`exchanges_after`'s most).
+/// Exchanges asked of memory at once (`said_after`'s most).
 pub const PAGE_LIMIT: u64 = 100;
 /// The most asks for exchanges in one list.
 pub const MOST_PAGES: usize = 64;
@@ -96,7 +96,7 @@ impl Seen {
     }
 }
 
-/// The exchanges read from memory's pages of `exchanges_after`, the newest `keep` of them kept,
+/// The exchanges read from memory's pages of `said_after`, the newest `keep` of them kept,
 /// and the newest id read.
 #[derive(Debug)]
 pub struct Talk {
@@ -133,7 +133,7 @@ impl Talk {
         batches
     }
 
-    /// Takes one answer of `exchanges_after`: its exchanges, and whether there are more.
+    /// Takes one answer of `said_after`: its exchanges, and whether there are more.
     pub fn take(&mut self, answer: &Value) -> Result<bool, String> {
         let exchanges = answer["exchanges"]
             .as_array()
@@ -237,20 +237,20 @@ impl Learner {
                 place.seen = Seen::default();
             }
         }
-        let issued = world.recall(json!({"op": "history_issued"}))?;
-        let mut last: BTreeMap<&str, u64> = issued["issued"]
+        let said = world.recall(json!({"op": "said_by", "back": FIRST_LINES}))?;
+        let mut start: BTreeMap<&str, u64> = said["said"]
             .as_object()
             .into_iter()
             .flatten()
             .filter(|(scope, _)| memory_page::person_id(scope))
-            .filter_map(|(scope, last)| Some((scope.as_str(), last.as_u64()?)))
+            .filter_map(|(scope, after)| Some((scope.as_str(), after.as_u64()?)))
             .collect();
         // The room's has the notes too, so it is read when nobody spoke.
-        last.entry(ROOM).or_default();
+        start.entry(ROOM).or_default();
         let (mut all, mut why) = (None::<Made>, None);
-        for (scope, last) in last {
+        for (scope, start) in start {
             let place = self.each.entry(scope.to_owned()).or_default();
-            match place.round(world, mark, scope, last) {
+            match place.round(world, mark, scope, start) {
                 Ok(None) => {}
                 Ok(Some(made)) => {
                     let all = all.get_or_insert_default();
@@ -271,7 +271,7 @@ impl Learner {
 impl Place {
     /// What's new since the last, a conversation at a time, each list written before the next
     /// conversation is read, so one that fails loses none before it. None when nothing is new.
-    /// `last` is the newest id of `scope`.
+    /// The newest lines of `scope`, all that a first list reads, come after `start`.
     ///
     /// A conversation with no list is asked again the next round. After [`STUCK_ROUNDS`] it's
     /// passed over, but only once a later one is answered: while the model is out of reach
@@ -281,10 +281,10 @@ impl Place {
         world: &mut impl World,
         mark: u64,
         scope: &str,
-        last: u64,
+        start: u64,
     ) -> Result<Option<Made>, String> {
         let before = self.seen.after;
-        let made = self.learn(world, mark, scope, last);
+        let made = self.learn(world, mark, scope, start);
         self.stuck = if made.is_err() && self.seen.after == before {
             self.stuck.saturating_add(1)
         } else {
@@ -298,18 +298,17 @@ impl Place {
         world: &mut impl World,
         mark: u64,
         scope: &str,
-        last: u64,
+        start: u64,
     ) -> Result<Option<Made>, String> {
         let person = (scope != ROOM).then_some(scope);
         let mut talk = if self.seen.after == 0 {
-            // Near the newest, never through the whole store. An id may be a kept thing's and no
-            // line's, so more are asked than are kept.
-            Talk::after(last.saturating_sub(4 * FIRST_LINES as u64), FIRST_LINES)
+            // Near the newest, never through the whole store.
+            Talk::after(start, FIRST_LINES)
         } else {
             Talk::after(self.seen.after, MOST_LINES)
         };
         for _ in 0..MOST_PAGES {
-            let mut ask = json!({"op": "exchanges_after", "after": talk.newest,
+            let mut ask = json!({"op": "said_after", "after": talk.newest,
                                  "limit": PAGE_LIMIT});
             if let Some(person) = person {
                 ask["person"] = json!(person);
@@ -431,14 +430,19 @@ mod tests {
 
     impl World for Desk {
         fn recall(&mut self, body: Value) -> Result<Value, String> {
-            if body["op"] == "history_issued" {
-                let last = self.talk.last().map_or(0, |(id, _)| *id);
-                let mut issued = json!({"everyone": last});
-                if let Some((id, _)) = self.ana.last() {
-                    issued[ANA] = json!(id);
+            if body["op"] == "said_by" {
+                let back = body["back"].as_u64().unwrap() as usize;
+                let start = |talk: &[(u64, &str)]| {
+                    let before = talk.len().checked_sub(back + 1);
+                    before.map_or(0, |n| talk[n].0)
+                };
+                let mut said = json!({"everyone": start(&self.talk)});
+                if !self.ana.is_empty() {
+                    said[ANA] = json!(start(&self.ana));
                 }
-                return Ok(json!({"ok": true, "issued": issued}));
+                return Ok(json!({"ok": true, "said": said}));
             }
+            assert_eq!(body["op"], "said_after");
             let theirs = body["person"] == ANA;
             assert!(theirs || body.get("person").is_none());
             let after = body["after"].as_u64().unwrap();
@@ -617,10 +621,12 @@ mod tests {
     #[test]
     fn the_first_round_begins_near_the_newest_line() {
         let (mut desk, mut learner) = (desk(), Learner::default());
-        desk.talk.push((6_000, "today"));
+        desk.talk = (1..=FIRST_LINES as u64).map(|id| (id, "new")).collect();
+        desk.talk.splice(0..0, [(0, "long ago")]);
+        desk.talk.iter_mut().for_each(|(id, _)| *id += 6_000);
         learner.round(&mut desk).unwrap().unwrap();
-        assert_eq!(desk.read, [6_000 - 4 * FIRST_LINES as u64]);
-        assert_eq!(desk.list, ["today"]);
+        assert_eq!(desk.read, [6_000]);
+        assert!(!desk.list.iter().any(|line| line == "long ago"));
     }
 
     #[test]

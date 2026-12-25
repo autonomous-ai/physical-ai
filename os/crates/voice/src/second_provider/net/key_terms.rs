@@ -51,10 +51,10 @@ pub fn follow_acts(root: &std::path::Path) {
 
 /// `act/library`, from its one writer, checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
-fn subscribe(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+pub(crate) fn subscribe(bus: &pai_bus::Bus, reader: &str) -> std::io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(
         ActLibrary::TOPIC,
-        ACTS_READER,
+        reader,
         ActLibrary::TYPE,
         ActLibrary::WRITERS,
     )
@@ -63,12 +63,12 @@ fn subscribe(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
 /// Off Linux no kernel names a writer, and a test on Linux is no
 /// `pai-act.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(ActLibrary::TOPIC, ACTS_READER, ActLibrary::TYPE)
+pub(crate) fn subscribe(bus: &pai_bus::Bus, reader: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(ActLibrary::TOPIC, reader, ActLibrary::TYPE)
 }
 
 fn follow(root: &std::path::Path, names: &'static Mutex<Vec<String>>) {
-    let said = pai_bus::Bus::new(root).and_then(|bus| subscribe(&bus));
+    let said = pai_bus::Bus::new(root).and_then(|bus| subscribe(&bus, ACTS_READER));
     let following = said.and_then(|mut said| {
         std::thread::Builder::new()
             .name("act-names".into())
@@ -275,6 +275,7 @@ mod tests {
             open: false,
             voice: None,
             voice_only: false,
+            says: Vec::new(),
         };
         let library = ActLibrary {
             acts: names.iter().map(act).collect(),

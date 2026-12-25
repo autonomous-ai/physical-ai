@@ -18,6 +18,8 @@ pai-mind = { path = "../mind" }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
+# The store itself, for the test of a person's talk from the mind's line to their list.
+pai-memory = { path = "../memory" }
 tempfile = "3"
 # A scripted OpenAI-compatible model for `pai-learn list`'s program test, as pai-thought's uses.
 pai-model-standin = { path = "../model-standin" }

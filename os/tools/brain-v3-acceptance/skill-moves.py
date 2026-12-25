@@ -7,19 +7,33 @@ It begins when `tasks/status` says that work is under way, and asks `pai-act` fo
 it is over (`robot/outcome`), as the agent of that work (`from: agent`, `task`): `pai-act` knows whose words started it, so a move waits
 its turn as theirs, and a stop after them ends it. It
 ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an agent would. It prints
-what became of each: names and times, no words."""
+what became of each: names and times, no words. A MOVE written `act.NAME` is an act of the library, whose file `NAME.py` beside the
+scenes it first puts where an owner's own acts go (`act-sounds`)."""
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import threading
 import time
 
 OVER_S = 30
+SCENES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "sim", "scenes")
+
+
+def put(folder, name):
+    """The act's file, whole at once, where the lamp finds an owner's."""
+    acts = os.path.join(folder, "pai-acts-added", "acts")
+    os.makedirs(acts, exist_ok=True)
+    half = os.path.join(acts, f".{name}.new")
+    shutil.copyfile(os.path.join(SCENES, f"{name}.py"), half)
+    os.replace(half, os.path.join(acts, f"{name}.py"))
 
 
 def main(folder, pai_bus, *moves):
+    for name in {move.partition(".")[2] for move in moves if move.startswith("act.")}:
+        put(folder, name)
     # Topics on the scene's clock; an ask on the host's, as every caller's.
     asks = [pai_bus, "--root", os.path.join(folder, "bus")]
     topics = asks + ["--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene"]
@@ -46,8 +60,9 @@ def main(folder, pai_bus, *moves):
             work = works.get()
         task, begun = work["tasks"][0]["task"], time.monotonic()
         for n, move in enumerate(moves):
+            kind, _, name = move.rpartition(".")
             ask, asked = f"skill-moves-{n}", time.monotonic()
-            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "agent", "task": task, "action": {"kind": "body", "what": move}}
+            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "agent", "task": task, "action": {"kind": kind or "body", "what": name}}
             told = subprocess.run(asks + ["call", "act/ask", "pai_msgs/ActAsk", json.dumps(request), "--private", "on"], capture_output=True, text=True)
             if told.returncode:
                 return print(f"{move}: not asked: {told.stderr.strip().splitlines()[-1:]}", flush=True)
