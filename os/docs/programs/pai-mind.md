@@ -55,7 +55,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
