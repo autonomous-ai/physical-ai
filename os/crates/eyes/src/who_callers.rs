@@ -23,7 +23,7 @@
 //!   unsure; #10152). Guard mode names nobody, so it asks no yes to being
 //!   named.
 //! - **pai-act**, `pai-act.service` run as `pai`: what a person asks about
-//!   their own face (contract 0.200): remember it (one face), and by memory's
+//!   their own face (contract 0.201): remember it (one face), and by memory's
 //!   id of who said the line, forget it or a yes or no to being named. It
 //!   sends no name to forget, so none a model wrote reaches a face.
 //! - **The developer kit's bridge**, `pai-bridge.service` run as `pai`,

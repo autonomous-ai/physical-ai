@@ -1,4 +1,4 @@
-//! What a person asks about their own face (contract 0.200), asked of `pai-eyes` on `eyes/who`, and what came of it as
+//! What a person asks about their own face (contract 0.201), asked of `pai-eyes` on `eyes/who`, and what came of it as
 //! the eyes say it: `remember_face`, `forget_face`, and the setting `tell_others_i_was_here`.
 //!
 //! A forget and that setting are for whoever said the line, by memory's id as `world/state` has it. When nobody can tell

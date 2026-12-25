@@ -1938,7 +1938,7 @@ this room" until someone asks to be recognised.
   | Request | Who may ask | Why |
   |---|---|---|
   | `remember` (plain) | the voice; the kit's bridge | the kit's documented `eyes/who` remember |
-  | `remember` with `one_face` | the voice; the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.200) |
+  | `remember` with `one_face` | the voice; the kit's bridge; pai-act | `remember_face`, asked of pai-act (contract 0.201) |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |

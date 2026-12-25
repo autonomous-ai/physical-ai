@@ -1992,7 +1992,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     );
 }
 
-/// What a person asks about their own face goes the same way (contract 0.200): no name stands in the
+/// What a person asks about their own face goes the same way (contract 0.201): no name stands in the
 /// decision, and a program's note asks neither.
 #[tokio::test]
 async fn a_person_has_their_own_face_learned_and_forgotten() {

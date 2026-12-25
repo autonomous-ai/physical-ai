@@ -1,4 +1,4 @@
-//! What a person may ask about their own face (contract 0.200): that the lamp learns it, forgets it, or may tell others
+//! What a person may ask about their own face (contract 0.201): that the lamp learns it, forgets it, or may tell others
 //! they came by. `pai-act` asks each of `pai-eyes`, on `eyes/who`, for the line a person said.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

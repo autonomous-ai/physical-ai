@@ -157,7 +157,7 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
-/// What a person asks about their own face (contract 0.200).
+/// What a person asks about their own face (contract 0.201).
 pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.

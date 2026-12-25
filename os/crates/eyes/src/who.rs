@@ -1711,7 +1711,7 @@ pub enum Ask {
     /// Their no: not named to others any more.
     VisitsNo(String),
     Forget(String),
-    /// What the person who said a line asks of their own face (contract 0.200), by memory's id:
+    /// What the person who said a line asks of their own face (contract 0.201), by memory's id:
     /// [`People::called`] says whom the eyes keep under it.
     Theirs(pai_msgs::TheirFace),
     List,
@@ -3223,7 +3223,7 @@ pub struct Remembered {
 
 impl Ask {
     /// The ask itself, for one that is a person's by id; an answer when the eyes keep nobody under it.
-    pub fn of_theirs(self, people: &People) -> Result<Self, serde_json::Value> {
+    pub fn of_theirs(self, people: &People) -> std::result::Result<Self, serde_json::Value> {
         use pai_msgs::TheirWish;
         let Ask::Theirs(ask) = self else {
             return Ok(self);
@@ -5595,7 +5595,7 @@ mod tests {
     }
 
     /// What a person asks of their own face reaches the one kept under memory's id, and nobody when no one is
-    /// (contract 0.200): with an id of its own, which a new name keeps, or by the name.
+    /// (contract 0.201): with an id of its own, which a new name keeps, or by the name.
     #[test]
     fn an_ask_for_whoever_said_a_line_is_theirs_by_id() {
         let ask = |id: &str, wish: &str| {
