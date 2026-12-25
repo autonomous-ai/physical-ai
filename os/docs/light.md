@@ -156,6 +156,11 @@ claim}`, and answers its asker with what comes back
   it). On and off keep the colour and the level, a colour or a level switches
   the light on, a step is one level or one shade and stops at the ends. Anything
   else is refused. It stays as the person's own light.
+- **Over time:** a `light/request` may carry `drawn: {step_ms, frames}`, sent whole as a drawn move is
+  (contract 0.197). `pai-light` plays it, blending from each frame to the next, and gives the ring `pixels`
+  alone, every 40 ms. A frame is one colour for the whole ring, or its 32 pixels. 2 to 101 frames, steps
+  of 40 ms or more, 30 s at most. The last frame stays while the claim holds; the same `drawn` asked
+  again goes on, another begins at its first. It has no `pixels` or `pattern` beside it.
 - **Whole:** the app's Light row sets colour and level at once, `{light: {on, colour, level}}`,
   from the app alone, and it stays.
 - **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,

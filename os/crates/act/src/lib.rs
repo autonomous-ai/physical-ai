@@ -962,6 +962,7 @@ impl Act {
                 from,
                 source,
                 pixels,
+                drawn,
                 cause,
                 light,
                 pattern,
@@ -988,6 +989,7 @@ impl Act {
                     light,
                     pattern,
                     pixels,
+                    drawn,
                     fade_ms,
                     lasts_us,
                     back,
@@ -1334,6 +1336,7 @@ impl Act {
                 light,
                 pattern: None,
                 pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 0,
                 back: true,
@@ -1527,6 +1530,7 @@ struct Shown {
     light: serde_json::Map<String, Value>,
     pattern: Option<Value>,
     pixels: Option<Value>,
+    drawn: Option<Value>,
     fade_ms: Option<u64>,
     lasts_us: u64,
     back: bool,
@@ -1560,6 +1564,9 @@ fn light_request(
     }
     if let Some(pixels) = shown.pixels {
         asked["pixels"] = pixels;
+    }
+    if let Some(drawn) = shown.drawn {
+        asked["drawn"] = drawn;
     }
     if let Some(fade_ms) = shown.fade_ms {
         asked["fade_ms"] = Value::from(fade_ms);
@@ -3447,6 +3454,7 @@ mod tests {
             light: warm,
             pattern: None,
             pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us: 0,
             back: true,
@@ -3665,6 +3673,7 @@ mod tests {
                 light: warm(),
                 pattern: None,
                 pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 1_000_000,
                 back: false,
@@ -3698,6 +3707,7 @@ mod tests {
             light: warm(),
             pattern: None,
             pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us,
             back,

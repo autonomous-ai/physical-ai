@@ -115,6 +115,8 @@ struct Held {
     taken_at_us: u64,
     /// The order it was taken in, so the newest of equal priority wins.
     order: u64,
+    /// When its drawn light began: kept while the same one is renewed, so it goes on.
+    drawn_us: u64,
     /// When, on the ring's clock, this claim began: kept while it is
     /// renewed without a gap.
     since_us: u64,
@@ -206,7 +208,12 @@ impl Requests {
             Some(held) => {
                 let clock_id = &self.clock_id;
                 let renewed = held.request.claim.holds_at(clock_id, now_us);
-                let ask = (held.asked_us, held.reached, held.ended);
+                let drawn_us = if held.request.drawn == request.drawn {
+                    held.drawn_us
+                } else {
+                    now_us
+                };
+                let ask = (held.asked_us, held.reached, held.ended, drawn_us);
                 (Some(ask), renewed.then_some(held))
             }
             None => (None, None),
@@ -240,13 +247,15 @@ impl Requests {
             self.taken += 1;
             self.taken
         });
-        let (asked_us, reached, ended) = same_ask.unwrap_or_else(|| {
+        let (asked_us, reached, ended, drawn_us) = same_ask.unwrap_or_else(|| {
             let id = request.id.as_ref();
-            (now_us, false, id.is_some_and(|id| self.ended.contains(id)))
+            let ended = id.is_some_and(|id| self.ended.contains(id));
+            (now_us, false, ended, now_us)
         });
         self.held.push(Held {
             request,
             taken_at_us: now_us,
+            drawn_us,
             order,
             since_us,
             before_person: was_before,
@@ -450,10 +459,34 @@ impl Requests {
         self.shown_at(now_us).map(|at| &self.held[at].request)
     }
 
-    /// [`Requests::shown`], with when its asker last asked for it.
-    pub fn shown_taken(&self, now_us: u64) -> Option<(&LightRequest, u64)> {
+    /// [`Requests::shown`] as the ring is to draw it now, with when its asker last asked for it: a
+    /// drawn light as the pixels it has come to.
+    pub fn shown_taken(&self, now_us: u64) -> Option<(LightRequest, u64)> {
         let held = &self.held[self.shown_at(now_us)?];
-        Some((&held.request, held.taken_at_us))
+        let asked = &held.request;
+        let playing = asked.drawn.as_ref();
+        let played = playing.map(|drawn| drawn.at(now_us.saturating_sub(held.drawn_us) / 1_000));
+        let request = LightRequest {
+            claim: asked.claim.clone(),
+            light: asked.light.clone(),
+            pattern: asked.pattern,
+            fade_ms: asked.fade_ms,
+            pixels: played.or_else(|| asked.pixels.clone()),
+            drawn: None,
+            id: asked.id.clone(),
+            cause: asked.cause.clone(),
+        };
+        Some((request, held.taken_at_us))
+    }
+
+    /// Whether the light shown at `now_us` is a drawn one that has not come to its last frame.
+    pub fn plays(&self, now_us: u64) -> bool {
+        self.shown_at(now_us).is_some_and(|at| {
+            let held = &self.held[at];
+            let since_ms = now_us.saturating_sub(held.drawn_us) / 1_000;
+            let drawn = held.request.drawn.as_ref();
+            drawn.is_some_and(|drawn| since_ms <= drawn.lasts_ms())
+        })
     }
 
     /// When the next claim that holds at `now_us` lapses, if one holds.
@@ -519,6 +552,7 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         }

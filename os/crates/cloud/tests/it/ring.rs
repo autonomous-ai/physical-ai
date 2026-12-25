@@ -67,6 +67,7 @@ fn act(bus_root: &std::path::Path, calls: usize) -> std::thread::JoinHandle<()> 
                 pattern: None,
                 fade_ms: None,
                 pixels: None,
+                drawn: None,
                 id: Some(asked.id),
                 cause: None,
             };

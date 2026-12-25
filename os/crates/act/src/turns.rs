@@ -169,6 +169,8 @@ pub enum Ask {
         from: ActFrom,
         source: Option<String>,
         pixels: Option<Value>,
+        /// A light over time ([`pai_msgs::DrawnLight`]).
+        drawn: Option<Value>,
         cause: Option<String>,
         light: Map<String, Value>,
         pattern: Option<Value>,
@@ -1403,6 +1405,12 @@ impl Turns {
                     pixels: (action.args.get("pixels"))
                         .filter(|_| whose.is_some())
                         .cloned(),
+                    drawn: (action.args.get("frames"))
+                        .filter(|_| whose.is_some())
+                        .map(|frames| {
+                            let step_ms = action.args.get("step_ms");
+                            serde_json::json!({"step_ms": step_ms, "frames": frames})
+                        }),
                     source: whose,
                     cause,
                     light,

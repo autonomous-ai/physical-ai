@@ -8,8 +8,8 @@ use crate::{
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ActRequest, Actor, Claim, GateStop, Light, LightOutranked, LightReached, LightRequest,
-    LightShow, RobotOutcome, is_code,
+    ActRequest, Actor, Claim, DrawnLight, GateStop, Light, LightOutranked, LightReached,
+    LightRequest, LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -21,6 +21,8 @@ use std::{
 /// flood of one never holds the other back.
 const MOST_AT_ONCE: usize = 8;
 
+/// How often a drawn light moves on: as a drawn move's shortest step.
+const DRAWS_EVERY: Duration = Duration::from_millis(DrawnLight::LEAST_STEP_MS as u64);
 /// How the lamp's skills begin their `claim.source` (`skill:<name>`).
 const SKILL: &str = "skill:";
 
@@ -143,6 +145,7 @@ impl Asks {
             pattern: lit.pattern,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: Some(lit.id),
             cause: lit.cause,
         };
@@ -322,11 +325,7 @@ impl Asks {
     }
 
     fn say(&mut self, now_us: u64) {
-        let (request, taken_at_us) = self
-            .requests
-            .shown_taken(now_us)
-            .map(|(request, at)| (request.clone(), at))
-            .unzip();
+        let (request, taken_at_us) = self.requests.shown_taken(now_us).unzip();
         let (person, person_at_ms) = self.person.clone().unzip();
         let show = LightShow {
             person,
@@ -344,13 +343,16 @@ impl Asks {
     }
 
     /// How long nothing is due after `now_us` unless something is asked: until
-    /// the next claim lapses, or the light is to be said again.
+    /// the next claim lapses, the light is to be said again, or a drawn one has moved on.
     pub fn rest(&self, now_us: u64) -> Duration {
         let say = self
             .said
             .as_ref()
             .map_or(now_us, |(_, at)| at + LightShow::EVERY_MS * 1_000);
         let lapse = self.requests.next_lapse(now_us).unwrap_or(u64::MAX);
+        if self.requests.plays(now_us) {
+            return DRAWS_EVERY;
+        }
         Duration::from_micros(say.min(lapse).saturating_sub(now_us))
     }
 }
@@ -625,6 +627,60 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// A drawn light goes to the ring as pixels alone, blended from one frame to the next. The same
+    /// one asked again goes on; its last frame stays while its claim holds.
+    #[test]
+    fn a_drawn_light_is_played_as_pixels_and_a_renewal_goes_on() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-drawn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let frames = vec![vec![[0, 0, 0]], vec![[200, 0, 100]], vec![[200, 0, 0]]];
+        let asked = LightRequest {
+            claim: Claim {
+                source: "pai-act".into(),
+                priority: Priority::Skill,
+                clock_id: "boot".into(),
+                until_us: 6 * S,
+            },
+            light: Light::new(true, "pink", 3).unwrap(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            drawn: Some(DrawnLight {
+                step_ms: 1_000,
+                frames,
+            }),
+            id: Some("d-1".into()),
+            cause: None,
+        };
+        let mut again = asked.clone();
+        again.claim.until_us = 9 * S;
+        assert!(asks.requests.take(asked, S, false));
+        let shown = |asks: &mut Asks, at_us: u64| {
+            asks.look(at_us);
+            let (show, _) = asks.said.clone().unwrap();
+            let request = show.request.unwrap();
+            assert_eq!(request.drawn, None);
+            let pixels = request.pixels.unwrap();
+            assert_eq!(pixels.len(), LightRequest::PIXELS);
+            (pixels[31], asks.rest(at_us) <= DRAWS_EVERY)
+        };
+        assert_eq!(shown(&mut asks, S), ([0, 0, 0], true));
+        assert_eq!(shown(&mut asks, S + S / 2), ([100, 0, 50], true));
+        assert_eq!(shown(&mut asks, 2 * S), ([200, 0, 100], true));
+        assert_eq!(shown(&mut asks, 5 * S).0, [200, 0, 0]);
+        assert!(asks.requests.take(again, 5 * S, false));
+        assert_eq!(
+            shown(&mut asks, 5 * S + 1).0,
+            [200, 0, 0],
+            "it goes on, not again"
+        );
+        assert!(!asks.requests.plays(5 * S));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// One the ring never shows is not held on to: it ends with its first claim, as not shown.
     #[test]
     fn a_light_for_a_while_never_shown_is_dropped() {
@@ -664,6 +720,7 @@ mod tests {
                 pattern: None,
                 fade_ms: None,
                 pixels: None,
+                drawn: None,
                 id: None,
                 cause: None,
             };
@@ -708,6 +765,7 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: Some(id.into()),
             cause: None,
         };

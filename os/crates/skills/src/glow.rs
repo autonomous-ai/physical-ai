@@ -568,6 +568,7 @@ fn ask_ring(
         pattern: *pattern,
         fade_ms: *fade_ms,
         pixels: None,
+        drawn: None,
         id: Some(id.to_owned()),
         cause: cause.map(str::to_owned),
     };
