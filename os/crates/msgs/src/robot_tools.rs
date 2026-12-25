@@ -612,7 +612,7 @@ mod tests {
         );
         assert!(
             talk("move", json!({"moves": [{"name": "aim_desk"}]}))
-                .starts_with("name is one of stand, lower, sit, nod")
+                .starts_with("name is one of stand, sit, nod")
         );
         assert_eq!(
             talk("move", json!({"moves": [{"name": "nod", "level": 9}]})),
