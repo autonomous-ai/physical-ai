@@ -1,10 +1,17 @@
 //! `pai-sound`: the speaker, microphone 2 and the canceller between them (`docs/hear-and-speak.md`). It runs until
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
-use std::{path::PathBuf, process::ExitCode};
+use pai_bus::Bus;
+use pai_sound::{serve::serve, virtual_lamp, volume::Volume};
+use std::{
+    io,
+    path::PathBuf,
+    process::ExitCode,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 const USAGE: &str = "usage: pai-sound [--speaker ALSA_NAME] [--microphone ALSA_NAME] [--bus-root ABSOLUTE_DIR]\n\
-  --speaker     the loudspeaker (plug:device_speaker)\n\
-  --microphone  microphone 2 (plug:device_micro2)\n\
+  --speaker     the loudspeaker (plug:device_speaker), or bus:speaker1 for pai-sim's\n\
+  --microphone  microphone 2 (plug:device_micro2), or bus:mic1 for pai-sim's\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
 
 struct Args {
@@ -35,14 +42,11 @@ fn args(mut given: impl Iterator<Item = String>) -> Option<Args> {
 
 #[cfg(target_os = "linux")]
 mod lamp {
-    use super::Args;
-    use pai_audio::{RENDER_SAMPLES, device::AlsaCapture, pcm::open_queue};
-    use pai_bus::Bus;
-    use pai_sound::{card::Card, serve::serve, volume::Volume};
-    use std::{
-        fs, io,
-        sync::{Arc, atomic::AtomicBool},
-    };
+    use pai_audio::{RENDER_SAMPLES, pcm::open_queue};
+    use pai_sound::card::Card;
+    use std::{fs, io};
+
+    pub type Microphone = pai_audio::device::AlsaCapture;
 
     /// HAT v2's ReSpeaker Lite, as the USB names it. Its 40 ms ring came within 1 ms of running dry with one block
     /// ahead (#12233), so it is given two.
@@ -60,7 +64,7 @@ mod lamp {
         })
     }
 
-    fn open_speaker(name: &str) -> io::Result<Card> {
+    pub fn speaker(name: &str) -> io::Result<Card> {
         let (queue, format) =
             open_queue(name, true).map_err(|error| io::Error::other(error.to_string()))?;
         let holds_two = format.buffer_frames >= (RENDER_SAMPLES * 3) as i64;
@@ -71,28 +75,35 @@ mod lamp {
         };
         Ok(Card { queue, ahead })
     }
-
-    pub fn run(args: &Args) -> io::Result<()> {
-        let stop = Arc::new(AtomicBool::new(false));
-        signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
-        signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-        let bus = Bus::new(args.root.clone())?;
-        let _volume = Volume::from_environment(&bus);
-        let speaker = || open_speaker(&args.speaker);
-        serve::<AlsaCapture>(&bus, &args.microphone, speaker, &stop)
-    }
 }
 
-#[cfg(not(target_os = "linux"))]
-mod lamp {
-    pub fn run(args: &super::Args) -> std::io::Result<()> {
-        Err(std::io::Error::other(format!(
-            "{} and {} on {} need the lamp's Linux",
-            args.speaker,
-            args.microphone,
-            args.root.display()
-        )))
+fn run(args: &Args) -> io::Result<()> {
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let bus = Bus::new(args.root.clone())?;
+    let _volume = Volume::from_environment(&bus);
+    let speaker = || {
+        if args.speaker == virtual_lamp::SPEAKER {
+            return virtual_lamp::speaker(&bus);
+        }
+        #[cfg(target_os = "linux")]
+        return lamp::speaker(&args.speaker);
+        #[cfg(not(target_os = "linux"))]
+        Err(io::Error::other("it needs the lamp's Linux"))
+    };
+    if args.microphone == virtual_lamp::MICROPHONE {
+        let root = args.root.to_str();
+        let root = root.ok_or_else(|| io::Error::other("the bus's directory has no plain name"))?;
+        return serve::<virtual_lamp::BusMicrophone>(&bus, root, speaker, &stop);
     }
+    #[cfg(target_os = "linux")]
+    return serve::<lamp::Microphone>(&bus, &args.microphone, speaker, &stop);
+    #[cfg(not(target_os = "linux"))]
+    Err(io::Error::other(format!(
+        "{} needs the lamp's Linux",
+        args.microphone
+    )))
 }
 
 fn main() -> ExitCode {
@@ -100,7 +111,7 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match lamp::run(&args) {
+    match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-sound: stopped: {error}");

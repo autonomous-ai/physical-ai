@@ -184,9 +184,7 @@ pub fn run<D: CaptureDevice>(
             tried = Some(Instant::now());
             match Microphone::open(name) {
                 Ok(open) => {
-                    log("the microphone is open");
                     counts.open.store(true, Ordering::Relaxed);
-                    why.clear();
                     reference.microphone_begins();
                     microphone = Some(open);
                 }
@@ -204,7 +202,12 @@ pub fn run<D: CaptureDevice>(
             Ok(Some(waiting)) => waiting,
             Ok(None) => continue,
             Err(error) => {
-                log(&format!("the microphone stopped: {error}"));
+                // Once, however often it is opened anew: a microphone that is gone would fill the journal.
+                let now = error.to_string();
+                if now != why {
+                    log(&format!("the microphone stopped: {now}"));
+                    why = now;
+                }
                 counts.stopped.fetch_add(1, Ordering::Relaxed);
                 counts.open.store(false, Ordering::Relaxed);
                 microphone = None;
@@ -242,6 +245,10 @@ pub fn run<D: CaptureDevice>(
         };
         counts.begun.store(reference.begun, Ordering::Relaxed);
         block.begins = std::mem::take(&mut open.begins);
+        if block.begins {
+            log("the microphone hears");
+            why.clear();
+        }
         // The gate may have shut meanwhile.
         if gate.is_open() {
             heard(block);

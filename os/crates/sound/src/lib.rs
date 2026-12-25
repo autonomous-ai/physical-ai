@@ -10,6 +10,7 @@ pub mod microphone;
 pub mod player;
 pub mod reference;
 pub mod serve;
+pub mod virtual_lamp;
 pub mod volume;
 
 /// A device that isn't there is tried again this often.
