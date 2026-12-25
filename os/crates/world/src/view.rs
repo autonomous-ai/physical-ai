@@ -178,6 +178,8 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
+    /// While `here` says nobody, after somebody left: the last sign of anyone.
+    left_us: Option<u64>,
     /// When the stay before this one ended: a face from before it is no lost one.
     stay_over: u64,
     arrived_at: Option<u64>,
@@ -355,6 +357,7 @@ impl Grown {
     /// A hand on the lamp or its name called: someone is there, seen or not.
     fn shown(&mut self, at_us: u64) {
         self.unseen_since = self.unseen_since.map(|_| at_us);
+        self.left_us = self.left_us.map(|_| at_us);
         self.shown_at = Some(at_us);
     }
 
@@ -426,6 +429,11 @@ impl Grown {
         }
     }
 
+    /// The eyes had stopped looking: somebody may have been here since the last one left.
+    pub(crate) fn not_looked(&mut self) {
+        self.left_us = None;
+    }
+
     /// Whether someone is at the lamp, as presence says it now: a change
     /// is an arrival or a leaving. The first reading is neither, and nobody
     /// for less than [`STAY_US`] is no leaving: the stay goes on from when it
@@ -449,11 +457,13 @@ impl Grown {
         self.here = Some(WorldHere {
             someone,
             since_us: self.unseen_since.take().unwrap_or(at_us),
+            nobody_since_us: self.left_us.take(),
         });
         match was {
             Some(false) => self.arrived(at_us),
             Some(true) => {
                 let since = last_sign_us.max(self.shown_at).unwrap_or(at_us);
+                self.left_us = Some(since);
                 self.event_since(WorldEventKind::Left, at_us, None, since);
             }
             None => {}

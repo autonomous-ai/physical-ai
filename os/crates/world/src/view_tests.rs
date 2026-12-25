@@ -1085,7 +1085,13 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     let mut run = Replay::new();
     assert_eq!(run.world.view(T0, false).here, None, "nothing known");
     run.presence(T0, false, 300);
-    let here = |someone, since_us| Some(WorldHere { someone, since_us });
+    let here = |someone, since_us| {
+        Some(WorldHere {
+            someone,
+            since_us,
+            nobody_since_us: None,
+        })
+    };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
     run.presence(T0 + S, true, 0);
     run.presence(T0 + 12 * S, true, 0);
@@ -1126,6 +1132,56 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// Somebody who comes back is told with since when nobody was there: the last sign of whoever left. The
+/// first to come since `pai-world` started are told without it, as it doesn't know how long nobody was.
+#[test]
+fn who_comes_is_told_with_since_when_nobody_was_there() {
+    let mut run = Replay::new();
+    run.presence(T0, false, 300);
+    run.presence(T0 + S, true, 0);
+    let first = run.world.view(T0 + S, false).here.unwrap();
+    assert_eq!((first.someone, first.nobody_since_us), (true, None));
+    for s in 2..=180 {
+        run.presence(T0 + s * S, false, u32::try_from(s - 1).unwrap());
+    }
+    let gone = run.world.view(T0 + 180 * S, false).here.unwrap();
+    assert_eq!((gone.someone, gone.nobody_since_us), (false, None));
+    run.presence(T0 + 181 * S, true, 0);
+    // It stays so for as long as they are here, a look away and back too.
+    for (s, someone) in [(182, true), (183, false), (184, true)] {
+        run.presence(T0 + s * S, someone, u32::from(!someone));
+        let back = run.world.view(T0 + s * S, false).here.unwrap();
+        assert_eq!(
+            (back.someone, back.since_us, back.nobody_since_us),
+            (true, T0 + 181 * S, Some(T0 + S)),
+            "{s}"
+        );
+    }
+}
+
+/// While the camera is shut nobody can be said to be away, so it isn't told for how long nobody was: they
+/// may have sat there all day (Reviewer 5 and Reviewer 1, 26 Dec).
+#[test]
+fn a_time_the_eyes_did_not_look_is_never_told_as_nobody_there() {
+    for (first_back, shut_s) in [(true, 18_000), (false, 18_000), (true, 0), (false, 0)] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=120 {
+            run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+        }
+        let open = T0 + 121 * S + shut_s * S;
+        run.presence(open, first_back, 0);
+        run.presence(open + S, true, 0);
+        let here = run.world.view(open + S, false).here.unwrap();
+        let known = (shut_s == 0).then_some(T0);
+        assert_eq!(
+            (here.someone, here.nobody_since_us),
+            (true, known),
+            "{first_back} {shut_s}"
+        );
+    }
 }
 
 /// Contract 0.115: a leaving is told late, with when the last sign of
@@ -5259,5 +5315,27 @@ fn a_face_is_its_own_whoever_it_is_taken_for() {
         let left: Value = serde_json::from_slice(&left).unwrap();
         assert_eq!(left["people"][0]["track"], "f1");
         assert_eq!(left["people"][0].get("face"), None);
+    }
+}
+
+/// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
+/// then on nobody can be said to be away. Who sits down next is told with that as the last sign.
+#[test]
+fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
+    for hand in [true, false] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=600 {
+            run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+            if s == 500 && hand {
+                let touch = touch_event(TouchGesture::Tap, true);
+                run.feed(Input::Touch, "controls", T0 + s * S, touch);
+            } else if s == 500 {
+                run.world.grown.called(T0 + s * S);
+            }
+        }
+        run.presence(T0 + 601 * S, true, 0);
+        let here = run.world.view(T0 + 601 * S, false).here.unwrap();
+        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
     }
 }

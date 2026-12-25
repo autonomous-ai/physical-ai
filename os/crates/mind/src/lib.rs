@@ -1102,6 +1102,7 @@ const NOT_TOLD: [&str; 18] = [
     "/self/meeting",
     "/self/sign_in",
     "/here/since_us",
+    "/here/nobody_since_us",
     "/turn",
     "/self/doing",
     "/self/posture",
