@@ -1,0 +1,6 @@
+line = "Stretched up, its face to the sky."
+
+[joints]
+shoulder = 18
+elbow = 66
+nod = 5

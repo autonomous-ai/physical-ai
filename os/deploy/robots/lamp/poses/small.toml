@@ -1,0 +1,6 @@
+line = "Sunk back, looking up at someone bigger."
+
+[joints]
+shoulder = -30
+elbow = -30
+nod = 17

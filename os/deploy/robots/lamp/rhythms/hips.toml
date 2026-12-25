@@ -1,0 +1,11 @@
+line = "The base swings and the head turns against it: the face stays."
+
+[[swing]]
+joint = "turn"
+degrees = 18
+a_beat = 1
+
+[[swing]]
+joint = "tilt"
+degrees = -18
+a_beat = 1

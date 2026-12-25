@@ -1,0 +1,6 @@
+line = "Two small nods a beat."
+
+[[swing]]
+joint = "nod"
+degrees = 7
+a_beat = 2

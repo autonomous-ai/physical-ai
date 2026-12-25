@@ -1,0 +1,8 @@
+line = "Low, its head right above the base, and only the hips go."
+hold = 4.5
+with = ["hips"]
+
+[joints]
+shoulder = -28
+elbow = -40
+nod = 17
