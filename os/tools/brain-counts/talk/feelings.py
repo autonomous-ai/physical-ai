@@ -26,6 +26,7 @@ END = SYSTEM.index("\n\nYour body and your light speak", START)
 OLD = (SYSTEM[:START] + SYSTEM[END:]).replace("\nYou feel calm.", "")
 NAMES = SYSTEM[START:END].split("The feeling names are ")[1].rstrip(".").split(", ")
 EXAMPLES = json.loads(Path(__file__).with_name("feelings_examples.json").read_text())
+SYSTEM = SYSTEM[:START] + EXAMPLES["intro"] + SYSTEM[END:]
 SYSTEM = SYSTEM.replace(EXAMPLES["before"], EXAMPLES["after"])
 assert EXAMPLES["after"] in SYSTEM
 NEWS = {
@@ -127,7 +128,7 @@ def run():
                     # An ordinary calm at 20 s still ends the original sadness
                     # even if the talk echoed it. A changed name belongs to talk.
                     held, since, thought = "calm", 20, False
-                fact = "You feel calm." if held == "calm" else EXAMPLES["held"].format(name=held, age=at - since)
+                fact = "You feel calm." if held == "calm" else EXAMPLES["thought" if thought else "held"].format(name=held, age=at - since)
                 system = SYSTEM.replace("You feel calm.", fact)
                 raw = line(f"{row}-{n}-{i}", held, system, history, user)
                 if words(raw):
