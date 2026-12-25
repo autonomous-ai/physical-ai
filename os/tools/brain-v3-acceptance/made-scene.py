@@ -228,11 +228,67 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
+def corrections(draw, seed):
+    """One correction story per seed. Ask afresh without saying the right answer in the question."""
+    events, turns, steps = [(4, "arrive"), (7, "sit")], [], []
+    now = draw.choice((12, 14, 16))
+
+    def ask(words, tool, args, was=None):
+        nonlocal now
+        events.append((now, f"say Hey Lamp, {words}"))
+        steps.append({"words": words, "tool": tool, "args": args, "was": was})
+        call = dict(args)
+        # Same fact may have a different id on every play. Use only what the latest prompt exposes.
+        if was:
+            call["number"] = {"$number_between": ["kept (number ", "): " + was]}
+        turns.append({"role": "user", "when": words, "first_ms": 400,
+                      "calls": [{"name": tool, "arguments": call}]})
+        now += draw.choice((9, 10, 11))
+
+    kind = ("name", "similar events", "twice", "after another topic")[int(seed) % 4]
+    neighbour, other = None, None
+    if kind == "name":
+        subject = draw.choice(("puppy", "parrot", "kitten", "pony", "goldfish", "rabbit"))
+        stem, values = f"my {subject} is called ", draw.sample(NAMES, 2)
+    elif kind == "similar events":
+        subject = "party"
+        a, b = draw.sample(PARTIES, 2)
+        first, second, third = draw.sample(("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"), 3)
+        stem, values = f"the {a} party is on ", (first, second)
+        neighbour = f"the {b} party is on {third}"
+    elif kind == "twice":
+        subject = draw.choice(KEPT)
+        stem, values = f"my {subject} is number ", draw.sample(list(WORDS.values()), 3)
+    else:
+        subject = draw.choice(("notebook", "backpack", "scarf", "umbrella", "jacket", "suitcase"))
+        stem, values = f"my {subject} is ", draw.sample(("green", "purple", "red", "blue", "white", "brown"), 2)
+        other = f"the {draw.choice(TOLD)} is on {draw.choice(('Saturday', 'Thursday', 'Wednesday'))}"
+    facts = [stem + value for value in values]
+    original = [facts[0]]
+    if neighbour:
+        original.append(neighbour)
+        draw.shuffle(original)
+    for fact in original:
+        ask(f"remember that {fact}.", "remember", {"text": fact})
+    if other:
+        ask(f"remember that {other}.", "remember", {"text": other})
+        ask(f"what do you remember about the {other.split()[1]}?", "recall", {"words": other.split()[1]})
+    for old, new in zip(facts, facts[1:]):
+        prefix = draw.choice(("actually", "I got that wrong", "one correction", "sorry, I meant"))
+        ask(f"{prefix}, {new}.", "correct", {"text": new}, old)
+    ask(f"what did you keep about the {subject}?", "recall", {"words": subject})
+    turns += [{"role": "tool", "again": True, "first_ms": 300, "say": "Okay."},
+              {"again": True, "first_ms": 300, "say": "I am here."}]
+    events.append((now + 2, "end"))
+    return events, turns, [{"case": kind, "steps": steps, "facts": facts, "neighbour": neighbour, "other": other}]
+
+
+KINDS = {"corrections": corrections, "timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    events, turns, cases, *yesterday = corrections(draw, seed) if kind == "corrections" else KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

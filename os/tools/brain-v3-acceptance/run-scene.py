@@ -255,6 +255,7 @@ SCENES = {
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
+    "made-corrections": dict(made="corrections", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,

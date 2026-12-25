@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-corrections", "made-forgets", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4768,6 +4768,56 @@ def scene_made_mutes(messages, report, args, requests):
         one_case(report, f"mute-{number}", wrong, f"{case['when']}, {(end - start) / 1e6:.1f} s: shut, silent, and open again")
     if shut_after:
         report.say("INFO", "shut-after", f"longest {max(shut_after):.1f} s")
+
+
+def correction_calls(requests):
+    """Read calls paired with their actual replies from the talker's next request."""
+    for ask in requests or []:
+        rows = ask.get("body", ask).get("messages", [])
+        if len(rows) < 2 or rows[-1].get("role") != "tool":
+            continue
+        for call in rows[-2].get("tool_calls", []):
+            if call.get("id") != rows[-1].get("tool_call_id"):
+                continue
+            fn = call["function"]
+            yield fn["name"], json.loads(fn["arguments"]), json.loads(rows[-1]["content"]), ask
+
+
+def scene_made_corrections(messages, report, args, requests):
+    """Count each story once. Old dialogue may quote a mistake. Only active, numbered facts count."""
+    heard = [m.payload["text"].lower() for m in heard_lines(messages)]
+    calls = list(correction_calls(requests))
+    for case in the_cases(report, args):
+        wrong, steps = [], case["steps"]
+        if not all(any(step["words"].lower().rstrip(".?") in line for line in heard) for step in steps):
+            wrong.append("missing spoken turn")
+        if [c[0] for c in calls] != [s["tool"] for s in steps]:
+            wrong.append("tool sequence was " + (", ".join(c[0] for c in calls) or "empty"))
+        else:
+            for (name, given, result, ask), step in zip(calls, steps):
+                if not result.get("ok"):
+                    wrong.append(f"{name} failed: {result.get('why', 'no acknowledgement')}")
+                if any(given.get(k) != v for k, v in step["args"].items()):
+                    wrong.append(f"{name} used different arguments")
+                if name == "correct":
+                    number = given.get("number")
+                    shown = f"kept (number {number}): {step['was']}".lower()
+                    if not isinstance(number, int) or not any(shown in text for text in texts(ask)):
+                        wrong.append("correction did not name the shown old fact")
+                if name == "recall":
+                    kept = [match[1] for line in result.get("found", [])
+                            if (match := re.fullmatch(r"kept \(number [0-9]+\)(?:, [^:]+)?: (.*)", line))]
+                    if step is not steps[-1]:
+                        if case["other"] not in kept:
+                            wrong.append("intervening recall missed its fact")
+                        continue
+                    if kept.count(case["facts"][-1]) != 1:
+                        wrong.append("latest fact missing or duplicated")
+                    if any(old in kept for old in case["facts"][:-1]):
+                        wrong.append("superseded fact still active")
+                    if case["neighbour"] and kept.count(case["neighbour"]) != 1:
+                        wrong.append("similar fact changed or lost")
+        one_case(report, case["case"], wrong, "latest alone on fresh recall, other matching facts preserved")
 
 
 def scene_made_forgets(messages, report, args, requests):

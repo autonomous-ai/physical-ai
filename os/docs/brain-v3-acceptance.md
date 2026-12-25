@@ -21,6 +21,18 @@ Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scen
 
 Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it rests on. Any FAIL exits 1. The checker's own tests are `python3 -I os/tools/brain-v3-acceptance/check-test.py`: each scene passes on a recording that has what it must, and fails on recordings that break it in the ways below.
 
+## Correcting a kept fact
+
+Run `python3 -I os/tools/brain-v3-acceptance/run-scene.py made-corrections --seed 0` on the correction rig.
+Each consecutive group of four seeds covers a changed name, two similar events with only one changed,
+two successive corrections, and a change after an unrelated exchange. Seeds 0 through 99 give 25 of each.
+
+The stand-in copies the old entry's number from the current prompt. It refuses a missing or ambiguous
+number. The checker reads the recorded speech and the tool calls and results, including a fresh recall
+whose question omits the answer. Only numbered kept entries are current facts. A past exchange can quote
+the original mistake. An acknowledgement alone earns no credit. Each story counts once, including a
+double correction. These plays test the programs with scripted model decisions.
+
 ## Every scene
 
 | Check | What must hold |

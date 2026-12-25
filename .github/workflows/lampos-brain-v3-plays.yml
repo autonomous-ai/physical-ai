@@ -120,3 +120,16 @@ jobs:
           subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
                           "--build", plan.get("build") or "?"] + row)
           PY
+      - name: collect correction evidence for an independent count
+        if: always() && github.ref_name == 'mirror/plays-corrections'
+        uses: actions/upload-artifact@v4
+        with:
+          name: correction-evidence
+          path: |
+            ${{ runner.temp }}/plays/**/check.log
+            ${{ runner.temp }}/plays/**/cases.json
+            ${{ runner.temp }}/plays/**/made.scene
+            ${{ runner.temp }}/plays/**/sim.log
+            ${{ runner.temp }}/plays/**/brain/model.asked.jsonl
+          if-no-files-found: error
+          retention-days: 2

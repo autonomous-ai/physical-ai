@@ -2645,6 +2645,42 @@ def made_reminders_test():
     expect("made-reminders: a wrong time left is bad", run(left="5 min 0 s"), 1, "CASE bad how long is left: told 300 s left of 240")
 
 
+def made_corrections_test():
+    steps = [{"words": "remember my puppy is called Eva", "tool": "remember", "args": {"text": "puppy Eva"}},
+             {"words": "actually, the puppy is Hannah", "tool": "correct", "args": {"text": "puppy Hannah"}, "was": "puppy Eva"},
+             {"words": "the puppy?", "tool": "recall", "args": {"words": "puppy"}}]
+    case = {"case": "name", "steps": steps, "facts": ["puppy Eva", "puppy Hannah"], "neighbour": "puppy Ed"}
+
+    def run(current=("puppy Hannah", "puppy Ed"), number=3, ok=True, cut=False):
+        r, asks = Recording().world(4.0), []
+        for i, step in enumerate(steps):
+            r.add(14 + 10 * i, "voice/heard", {"finished": True, "text": step["words"]})
+            args, reply = dict(step["args"]), {"ok": True}
+            if step["tool"] == "correct":
+                args["number"] = number
+                reply["ok"] = ok
+            if step["tool"] == "recall":
+                reply["found"] = ["earlier, they said: puppy Eva"] + [
+                    f"kept (number {n}): {fact}" for n, fact in enumerate(current, 7)]
+            fn = {"name": step["tool"], "arguments": json.dumps(args)}
+            rows = [{"role": "system", "content": "kept (number 3): puppy Eva" if i == 1 else ""},
+                    {"role": "user", "content": step["words"]},
+                    {"role": "assistant", "tool_calls": [{"id": "a", "function": fn}]},
+                    {"role": "tool", "tool_call_id": "a", "content": json.dumps(reply)}]
+            asks.append(json.dumps({"body": {"messages": rows}}))
+        r.files = {"cases.json": json.dumps({"cases": [case]}), "model.asked.jsonl": "\n".join(asks[:-1] if cut else asks)}
+        return r.world(48).run("made-corrections", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
+
+    expect("correction: exchanges may quote old facts", run(), 0, "CASE ok name")
+    expect("correction: no proof of recall", run(cut=True), 1, "tool sequence")
+    expect("correction: wrong id", run(number=7), 1, "did not name the shown old fact")
+    expect("correction: refused", run(ok=False), 1, "correct failed")
+    expect("correction: no replacement", run(["puppy Ed"]), 1, "latest fact missing")
+    expect("correction: stale fact", run(["puppy Eva", "puppy Hannah", "puppy Ed"]), 1, "superseded fact")
+    expect("correction: neighbour gone", run(["puppy Hannah"]), 1, "similar fact changed")
+    expect("correction: duplicates", run(["puppy Hannah", "puppy Hannah", "puppy Ed"]), 1, "duplicated")
+
+
 def made_forgets_test():
     cases = [{"thing": "canoe", "forgotten": True}, {"thing": "violin", "forgotten": False}]
 
@@ -3383,6 +3419,7 @@ def main():
     made_timers_test()
     made_mutes_test()
     made_reminders_test()
+    made_corrections_test()
     made_forgets_test()
     made_forgets_more_test()
     same_ask_test()
