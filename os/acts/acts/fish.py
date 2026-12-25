@@ -19,14 +19,14 @@ async def fish(robot, size=1.0, speed=1.0):
     surface = {"turn": 8 * side, "tilt": -11 * side, "shoulder": 9, "elbow": 17, "nod": 6}
     swim = Flow(
         body=[
-            (1.9, {"turn": -13 * side, "tilt": 15 * side, "shoulder": 13, "elbow": -16, "nod": -5}),
-            (3.4, {"turn": -4 * side, "tilt": 17 * side, "shoulder": 10, "elbow": 0, "nod": 8}),
-            (4.8, {"turn": 15 * side, "tilt": -8 * side, "shoulder": 1, "elbow": 17, "nod": 1}),
-            (6.6, {"turn": -7 * side, "tilt": -15 * side, "shoulder": 14, "elbow": -14, "nod": -7}),
-            (7.8, {"turn": -16 * side, "tilt": 9 * side, "shoulder": 16, "elbow": -3, "nod": 9}),
+            (1.9, {"turn": -13 * side, "tilt": 15 * side, "shoulder": 5, "elbow": -16, "nod": -5}),
+            (3.4, {"turn": -4 * side, "tilt": 17 * side, "shoulder": 6, "elbow": 0, "nod": 8}),
+            (4.8, {"turn": 15 * side, "tilt": -8 * side, "shoulder": 9, "elbow": 17, "nod": 1}),
+            (6.6, {"turn": -7 * side, "tilt": -15 * side, "shoulder": 5, "elbow": -14, "nod": -7}),
+            (7.8, {"turn": -16 * side, "tilt": 9 * side, "shoulder": 7, "elbow": -3, "nod": 9}),
             (9.4, surface), (10, surface),
-            (11.2, {"turn": 17 * side, "tilt": -19 * side, "elbow": 30, "nod": 14}),
-            (13.6, {"turn": -12 * side, "tilt": 10 * side, "shoulder": 14, "elbow": -12, "nod": -10}),
+            (11.2, {"turn": 17 * side, "tilt": -19 * side, "shoulder": 15, "elbow": 30, "nod": 14}),
+            (13.6, {"turn": -12 * side, "tilt": 10 * side, "shoulder": 5, "elbow": -12, "nod": -10}),
             (15.6, {}),
         ],
         light=[
