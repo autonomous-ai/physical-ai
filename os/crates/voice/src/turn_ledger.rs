@@ -1759,7 +1759,8 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked >= 22, "{checked}");
+        // 19 since the old setup walk went.
+        assert!(checked >= 19, "{checked}");
         // The say guard's one reason (`cut_why`), and the receipts' names.
         assert!(terminal_known(crate::say::unplug_guard::LOST));
         // And the reasons `cut_why` and the receipts name.
@@ -1798,8 +1799,8 @@ mod tests {
                 checked += 1;
             }
         }
-        // 13 since the voice's own look turns went (Brain v3).
-        assert!(checked >= 13, "{checked}");
+        // 8 since the voice's own look turns and the old setup walk went (Brain v3).
+        assert!(checked >= 8, "{checked}");
         for name in [
             "crate::run_write_yes::BASIS",
             "crate::long_make::BASIS",
@@ -1920,7 +1921,8 @@ mod tests {
                 }
             }
         }
-        assert!(checked >= 20, "{checked}");
+        // 18 since the old setup walk went.
+        assert!(checked >= 18, "{checked}");
     }
 
     /// The `index`th argument of each call of `name(` in `text`.
