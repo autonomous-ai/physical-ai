@@ -1,0 +1,10 @@
+# The model goes away and comes back, as when the internet does: they ask before, while it is gone, and after. The first and the last
+# question are answered as always. For the one in between every ask of either model fails (a 503), so nothing clever can come of it:
+# they still get a sign that it was heard and can't be answered now, and it isn't answered late, over the next one.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script model-gone.model.json --thought-script model-gone.thought.json`.
+0:05 arrive
+0:08 sit
+0:20 say Hey Lamp, what day is it?
+0:45 say Hey Lamp, how tall is a giraffe?
+1:15 say Hey Lamp, how many legs does a spider have?
+1:35 end
