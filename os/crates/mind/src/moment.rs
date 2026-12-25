@@ -810,8 +810,8 @@ impl Mind {
             system.push_str(&crate::aware_note(&aware));
         }
         if talk.answers.is_some() {
-            let voice = self.senses.care();
-            system.push_str(&crate::care::note(false, voice.as_ref(), false));
+            let place = self.place_told();
+            system.push_str(&crate::care::note(false, Some(&place), false));
         }
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
         if let Some(told) = &told {

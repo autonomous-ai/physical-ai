@@ -334,7 +334,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("d0c24a053f43090c72e5c20e60354db22967a21bb4436d1513d6657710cd8844")
+            Some("1e1b849b703606668176d73d6bbe09b535e38eeddf7e1c49ebfcd1727b392e9c")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")

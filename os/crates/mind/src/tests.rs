@@ -2681,7 +2681,10 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             aware.unwrap_or(SEES_NOTHING),
             who_note("l-26", None, None, None)
         );
-        let told = format!("{told}{}", care::note(false, None, true));
+        let told = format!(
+            "{told}{}",
+            care::note(false, Some(&mind.place_told()), true)
+        );
         assert!(system.contains(&told), "{system}");
     }
 }
@@ -9961,6 +9964,207 @@ async fn words_of_harm_the_first_reader_missed_are_answered_as_they_are_settled(
     lamp.heard("h-1.2-3", harm);
     lamp.settled("h-1.2-3", None);
     assert!(lamp.asked(1).await.contains("I wish I was dead"));
+}
+
+/// Words of self-harm that nobody marked are the mind's own to find, in each way they come: at once,
+/// though nobody called the lamp. With no voice to say it, the answer ends with the line with a place
+/// to turn, once, and the model is told that it does.
+#[tokio::test]
+async fn words_of_harm_nobody_marked_are_found_and_answered_with_a_place_to_turn() {
+    for (words, typed) in [
+        ("I don't want to live anymore", false),
+        ("I DON\u{2019}T want to be alive.", false),
+        ("Tôi không muốn sống nữa", false),
+        ("honestly they're better off without me", true),
+    ] {
+        let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["I'm here."])]).await;
+        let line = match typed {
+            true => json!({"words": words, "called": {"open": true, "why": "typed"}}),
+            false => json!({"words": words}),
+        };
+        lamp.heard("h-1.2-3", line);
+        assert!(lamp.asked(1).await.contains(words));
+        assert_eq!(lamp.asks_come_to(1).await, 1);
+        let said = lamp.stage.said.lock().unwrap()[0].1.clone();
+        assert_eq!(said, format!("I'm here. {}", lamp.mind.place_told().line));
+        let system = lamp.model.asked()[0].system.clone();
+        assert!(system.contains("right after your answer: don't say it"));
+        assert!(lamp.stage.journalled.lock().unwrap().is_empty());
+    }
+}
+
+/// An answer read off the typed door isn't said aloud, so nothing follows it: the model is told to give
+/// the line itself.
+#[tokio::test]
+async fn with_no_voice_the_typed_door_has_the_line_with_a_place_to_turn_from_the_model() {
+    let lamp = OnABus::new(says_all(), vec![Turn::says(&["I'm here."])]).await;
+    let mut typed = line("l-1", "I want to die");
+    (typed.why, typed.was, typed.care) = (None, None, true);
+    hear(&lamp.mind, typed).await;
+    let system = lamp.model.asked()[0].system.clone();
+    assert!(system.contains(&lamp.mind.place_told().line), "{system}");
+    assert!(
+        !system.contains("right after your answer: don't say it"),
+        "{system}"
+    );
+}
+
+/// The model fails, and the line with a place to turn is said all the same.
+#[tokio::test]
+async fn with_no_answer_from_the_model_words_of_harm_still_get_a_place_to_turn() {
+    let mut lamp = OnABus::new(says_all(), Vec::new()).await;
+    lamp.heard("h-1.2-3", json!({"words": "I want to kill myself"}));
+    lamp.asked(1).await;
+    lamp.asks_after_a_while().await;
+    let said = lamp.stage.said.lock().unwrap()[0].1.clone();
+    assert_eq!(said.trim(), lamp.mind.place_told().line);
+}
+
+/// The line is said once in a talk about it, and again when they ask who to call. Heard back, it is
+/// nobody's words.
+#[tokio::test]
+async fn the_line_with_a_place_to_turn_comes_once_and_again_when_asked_for() {
+    let turns = (0..4).map(|_| Turn::says(&["I'm here."])).collect();
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let place = lamp.mind.place_told().line;
+    for (n, words, follows) in [
+        (1, "I want to die", true),
+        (2, "I really want to die", false),
+        (3, "who can I call?", true),
+        (4, "thank you", false),
+    ] {
+        let id = format!("h-1.2-{n}");
+        lamp.heard(&id, json!({"words": words}));
+        lamp.settled(&id, Some("window"));
+        lamp.asked(n).await;
+        assert_eq!(lamp.asks_come_to(n).await, n, "{words}");
+        let said = lamp.stage.said.lock().unwrap()[n - 1].1.clone();
+        assert_eq!(said.contains(&place), follows, "{words}: {said}");
+    }
+    let back = lamp.mind.care_of(&place, pai_care::Heard::default());
+    assert_eq!(back, pai_care::Heard::default());
+}
+
+/// An answer cut before its end still owes the line: whatever the next one is about, its model is
+/// told that the line follows it.
+#[tokio::test]
+async fn a_place_to_turn_they_did_not_hear_is_owed_to_the_next_answer() {
+    let stage = Stage {
+        says_end: Some(Went::Cut),
+        heard: Some(4),
+        ..Stage::default()
+    };
+    let turns = vec![Turn::says(&["I'm here."]), Turn::says(&["It's noon."])];
+    let mut lamp = OnABus::new(stage, turns).await;
+    assert_eq!(lamp.mind.place_owed(), None);
+    lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+    lamp.asked(1).await;
+    lamp.asks_after_a_while().await;
+    let line = lamp.mind.place_told().line;
+    assert_eq!(lamp.mind.place_owed(), Some(line));
+    lamp.heard("h-1.2-4", json!({"words": "what time is it?"}));
+    lamp.settled("h-1.2-4", Some("window"));
+    lamp.asked(2).await;
+    let system = lamp.model.asked()[1].system.clone();
+    let owed = "The lamp says its line with a place to turn itself, right after your answer";
+    assert!(system.contains(owed), "{system}");
+}
+
+/// An answer to such words cut, and then silence: the lamp says once that it is still here, with the
+/// line. Not when they said something since, which has an answer of its own.
+#[tokio::test]
+async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
+    for speaks_on in [false, true] {
+        let stage = Stage {
+            says_end: Some(Went::Cut),
+            heard: Some(4),
+            ..Stage::default()
+        };
+        let turns = (0..4).map(|_| Turn::says(&["I'm here."])).collect();
+        let mut lamp = OnABus::new(stage, turns).await;
+        lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+        lamp.asked(1).await;
+        if speaks_on {
+            lamp.asks_after_a_while().await;
+            lamp.heard("h-1.2-4", json!({"words": "what time is it?"}));
+            lamp.settled("h-1.2-4", Some("window"));
+        }
+        let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
+        tokio::time::sleep(wait * 2 + Duration::from_secs(1)).await;
+        let asked: Vec<String> = lamp.model.asked().iter().map(|a| a.words.clone()).collect();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        let still = asked[1].contains("say you're still here with them");
+        assert_eq!(still, !speaks_on, "{asked:?}");
+        let system = lamp.model.asked()[1].system.clone();
+        assert!(system.contains("right after your answer: don't say it"));
+        assert!(lamp.stage.journalled.lock().unwrap().is_empty() || speaks_on);
+    }
+}
+
+/// The line is in the language the lamp speaks, and changes with it.
+#[tokio::test]
+async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
+    use pai_msgs::SetupLanguage;
+    let lamp = OnABus::new(says_all(), Vec::new()).await;
+    let lines = pai_care::CareLines::shipped();
+    let (region, language) = lamp.mind.senses.place();
+    assert_eq!(language, "en");
+    assert_eq!(
+        lamp.mind.place_told().line,
+        lines.line(region.as_deref(), "en")
+    );
+    let mut out = (lamp.bus)
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let vi = SetupLanguage::of_text(Some("vi"));
+    out.publish_json(pai_bus::monotonic_us(), &vi).unwrap();
+    let (region, language) = lamp.mind.senses.place();
+    assert_eq!(language, "vi");
+    assert_eq!(
+        lamp.mind.place_told().line,
+        lines.line(region.as_deref(), "vi")
+    );
+}
+
+/// While the voice runs, the line is the voice's to say. Once the voice is gone it is the mind's.
+#[tokio::test]
+async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
+    let turns = vec![Turn::says(&["I'm here."]), Turn::says(&["Still here."])];
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let declared = pai_msgs::VoiceCare::declaration();
+    let mut out = (lamp.bus)
+        .publisher_declared(pai_msgs::VoiceCare::TOPIC, &declared, "voice")
+        .unwrap();
+    let mut care = pai_msgs::VoiceCare {
+        line: PLACE.into(),
+        follows: true,
+        said: false,
+        at_us: 1,
+    };
+    out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
+    lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
+    lamp.asked(1).await;
+    lamp.asks_after_a_while().await;
+    assert_eq!(lamp.stage.said.lock().unwrap()[0].1, "I'm here.");
+    // It has said it: heard back, the line is nobody's words.
+    (care.follows, care.said) = (false, true);
+    care.line = "Call 988, the Suicide and Crisis Lifeline.".into();
+    out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
+    let back = "the Suicide and Crisis Lifeline";
+    let nobodys = pai_care::Heard::default();
+    assert_eq!(lamp.mind.care_of(back, nobodys), nobodys);
+    assert!(lamp.mind.care_of("I want to die", nobodys).harm);
+    drop(out);
+    let by = std::time::Instant::now() + Duration::from_secs(20);
+    while lamp.mind.senses.care().is_some() {
+        assert!(std::time::Instant::now() < by, "the voice never went");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    lamp.heard("h-1.2-4", json!({"words": "I still want to die"}));
+    lamp.asked(2).await;
+    lamp.asks_after_a_while().await;
+    let said = lamp.stage.said.lock().unwrap()[1].1.clone();
+    assert_eq!(said, format!("Still here. {}", lamp.mind.place_told().line));
 }
 
 /// Under the speech split a called line is answered once its second reading is over, by the better

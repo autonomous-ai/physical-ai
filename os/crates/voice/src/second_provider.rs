@@ -137,7 +137,7 @@ pub const BEGIN_WITHIN: Duration = Duration::from_secs(3);
 /// Where the voice reads the region the backend places the lamp in (#6414):
 /// the file pai-cloud keeps in its state folder from the ping's reply,
 /// `CN` or empty. Unset: [`REGION_FILE`].
-pub const REGION_FILE_ENVIRONMENT: &str = "PAI_REGION_FILE";
+pub const REGION_FILE_ENVIRONMENT: &str = pai_care::REGION_FILE_ENVIRONMENT;
 pub const REGION_FILE: &str = "/var/lib/pai-cloud/region";
 
 /// The region file's text, from [`REGION_FILE_ENVIRONMENT`] or
