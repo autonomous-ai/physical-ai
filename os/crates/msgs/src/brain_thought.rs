@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{DrawnMove, FeltKind, Invalid, invalid};
+use crate::{DrawnLight, DrawnMove, FeltKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -623,9 +623,10 @@ pub struct ActRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
     /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
-    /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
+    /// `pai-act` passes it on unread, and what a joint may do is the body's to judge. Or, with a
+    /// light, one over time, as `light/request` takes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drawn: Option<DrawnMove>,
+    pub drawn: Option<Drawn>,
     /// The work for the agent, whole and in the person's words, for a task longer than `what`
     /// holds: `what` then only names it. How long it may be is `pai-tasks`' to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -642,6 +643,30 @@ pub struct ActRequest {
     /// model. It says whose act it is and gives no right (contract 0.188).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u64>,
+}
+
+/// What an act's asker drew itself ([`ActRequest::drawn`]): their frames tell the two apart.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Drawn {
+    Move(DrawnMove),
+    Light(DrawnLight),
+}
+
+impl Drawn {
+    pub fn a_move(&self) -> Option<&DrawnMove> {
+        match self {
+            Self::Move(drawn) => Some(drawn),
+            Self::Light(_) => None,
+        }
+    }
+
+    pub fn a_light(&self) -> Option<&DrawnLight> {
+        match self {
+            Self::Light(drawn) => Some(drawn),
+            Self::Move(_) => None,
+        }
+    }
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -784,10 +809,14 @@ impl ActRequest {
         }
         if let Some(drawn) = &self.drawn {
             let draws = matches!(self.from, ActFrom::Skill | ActFrom::Computer);
-            if !draws || self.action.kind != ActionKind::Body {
-                return invalid("only a skill or a computer draws a move".into());
+            match (drawn, self.action.kind) {
+                _ if !draws => {
+                    return invalid("only a skill or a computer draws a move or a light".into());
+                }
+                (Drawn::Move(drawn), ActionKind::Body) => drawn.check()?,
+                (Drawn::Light(drawn), ActionKind::Light) => drawn.check()?,
+                _ => return invalid("a move is drawn as a move, and a light as a light".into()),
             }
-            drawn.check()?;
         }
         if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
             return invalid("an intention or a search stays in the stream".into());

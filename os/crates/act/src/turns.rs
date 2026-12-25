@@ -26,7 +26,8 @@
 
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
-    DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went, memory_note::Note, rank,
+    Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went,
+    memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -169,8 +170,8 @@ pub enum Ask {
         from: ActFrom,
         source: Option<String>,
         pixels: Option<Value>,
-        /// A light over time ([`pai_msgs::DrawnLight`]).
-        drawn: Option<Value>,
+        /// A light over time.
+        drawn: Option<DrawnLight>,
         cause: Option<String>,
         light: Map<String, Value>,
         pattern: Option<Value>,
@@ -680,7 +681,7 @@ impl Turns {
             return Taken::Passed("not_a_turn");
         }
         if action.kind == ActionKind::Body
-            && request.drawn.is_none()
+            && drawn_move(request).is_none()
             && body_word(&action.what).is_none()
         {
             return Taken::Passed(if action.what.trim().is_empty() {
@@ -1370,13 +1371,13 @@ impl Turns {
         let what = action.what.trim();
         let whose = request.source().map(str::to_owned);
         match action.kind {
-            ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
+            ActionKind::Body if drawn_move(request).is_some() => Some(Ask::Move {
                 id,
                 cause,
                 name: what.to_owned(),
                 level: None,
                 priority,
-                drawn: request.drawn.clone(),
+                drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
                 said_us: line_us,
                 instead: None,
@@ -1414,12 +1415,7 @@ impl Turns {
                     pixels: (action.args.get("pixels"))
                         .filter(|_| whose.is_some())
                         .cloned(),
-                    drawn: (action.args.get("frames"))
-                        .filter(|_| whose.is_some())
-                        .map(|frames| {
-                            let step_ms = action.args.get("step_ms");
-                            serde_json::json!({"step_ms": step_ms, "frames": frames})
-                        }),
+                    drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).cloned(),
                     source: whose,
                     cause,
                     light,
@@ -1649,7 +1645,7 @@ fn claim_of(request: &ActRequest) -> Priority {
 fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     let action = &request.action;
     let what = match action.kind {
-        ActionKind::Body if request.drawn.is_none() => body_word(&action.what),
+        ActionKind::Body if drawn_move(request).is_none() => body_word(&action.what),
         ActionKind::Body | ActionKind::Skill => Some(action.what.trim().to_owned()),
         _ => None,
     };
@@ -1749,6 +1745,11 @@ fn settled(
 /// ask it came from, or it's the talk that answers a line.
 fn by_a_person(request: &ActRequest) -> bool {
     request.asked_by.is_some() || request.action.answers.is_some()
+}
+
+/// The move its asker drew itself, if it did.
+fn drawn_move(request: &ActRequest) -> Option<&DrawnMove> {
+    request.drawn.as_ref().and_then(Drawn::a_move)
 }
 
 /// Whether an agent, a skill or a computer's program asks it, in work a person may have asked for.
@@ -1901,7 +1902,7 @@ mod tests {
             frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
             hand_over_at_ms: Some(40),
         };
-        wave.drawn = Some(drawn.clone());
+        wave.drawn = Some(Drawn::Move(drawn.clone()));
         assert_eq!(wave.check(), Ok(()));
         let mut turns = Turns::new();
         let taken = turns.request(&wave, &open(), &unjudged, 1);
