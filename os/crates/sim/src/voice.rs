@@ -58,6 +58,8 @@ struct State {
     saying: Option<Arc<AtomicBool>>,
     /// A person stopped the line being spoken ([`State::stop`]).
     stopped: bool,
+    /// They stopped it by beginning to speak, with a line of theirs that is open since.
+    spoken_over: bool,
     /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
     /// own, so two in one process (the tests) never wait for each other.
     turn: Arc<Mutex<()>>,
@@ -77,6 +79,7 @@ impl State {
             said_us: None,
             saying: None,
             stopped: false,
+            spoken_over: false,
             turn: Arc::default(),
         }
     }
@@ -86,6 +89,7 @@ impl State {
     fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
         self.saying = Some(Arc::clone(cancelled));
         self.stopped = false;
+        self.spoken_over = false;
         if asked["exact"] != true {
             self.say(Voice::Speaking);
         }
@@ -99,12 +103,13 @@ impl State {
     }
 
     /// A person said stop: cuts the line being spoken, whoever asked for it. False with none.
-    fn stop(&mut self) -> bool {
+    fn stop(&mut self, spoken_over: bool) -> bool {
         let Some(saying) = &self.saying else {
             return false;
         };
         saying.store(true, Ordering::SeqCst);
         self.stopped = true;
+        self.spoken_over = spoken_over;
         true
     }
 
@@ -706,7 +711,8 @@ fn say(
     };
     // A stop heard over the voice (`brain.rs`'s hand-over): what is being said ends, whoever asked for it.
     if asked["stop"] == true {
-        let outcome = if locked(state).stop() {
+        // `begins`: by beginning to speak, not by a word or a button.
+        let outcome = if locked(state).stop(asked["begins"] == true) {
             "stopped"
         } else {
             "nothing"
@@ -1263,7 +1269,7 @@ mod tests {
             let told = said.recv(Duration::from_millis(200)).unwrap();
             let told = told.map(|message| message.parse::<VoiceState>().unwrap().state);
             assert_eq!(told, begins, "exact: {exact}");
-            assert!(state.stop() && cancelled.load(Ordering::SeqCst));
+            assert!(state.stop(false) && cancelled.load(Ordering::SeqCst));
             assert!(state.end());
             let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
             let rests = message.parse::<VoiceState>().unwrap();
