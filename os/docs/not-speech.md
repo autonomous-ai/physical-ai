@@ -455,8 +455,7 @@ ones are `ASK_AGAIN_NOTE`'s case (above).
 **Removed in Brain v3.** Neither route tells the cut-in note now.
 `PAI_CUT_IN_TOLD` was read through the simple call (`PAI_SIMPLE_CALL=on`,
 the product's), which held it off, and its switch, its flag and both
-routes' paths are gone. The note's words stay in `crate::cut_in_told` for
-`pai-voice probe-cut-in`. What follows is how it worked.
+routes' paths are gone, its words too. What follows is how it worked.
 
 With `PAI_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
 the request that committed a spoken cut-in over the

@@ -2631,6 +2631,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             aware.unwrap_or(SEES_NOTHING),
             who_note("l-26", None, None, None)
         );
+        let told = format!("{told}{}", care::note(false, None, true));
         assert!(system.ends_with(&told), "{system}");
     }
 }

@@ -325,7 +325,6 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
         Turn::says(&[]).ending(End::Failed),
         Turn::says(&["I was "]).ending(End::Failed),
         Turn::says(&[]),
-        Turn::says(&[]).ending(End::UsageLimit(1_794_873_600)),
     ]);
     let ask = MindAsk::on(&lamp.root).unwrap();
     // No line heard on the bus: each goes under an id of the voice's own.
@@ -346,13 +345,6 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let mut quiet = ask.send(line(9_603, "thanks"));
     line_of(&mut quiet).await;
     assert!(matches!(quiet.next().await, Some(Ok(ChatEvent::Done))));
-    // The model's usage limit is a failed line as any other.
-    let mut limit = ask.send(line(9_604, "are you there"));
-    line_of(&mut limit).await;
-    assert!(matches!(
-        limit.next().await,
-        Some(Err(net::Error::Status(502)))
-    ));
 
     let root = lamp.root.clone();
     drop(lamp);

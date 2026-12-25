@@ -1816,9 +1816,8 @@ order is kept. A written turn is the same from the chat on.
   - **A cut-in (removed in Brain v3):** no line is told it cut in now, and
     no cut answer is marked in the history. `PAI_CUT_IN_TOLD` was read
     through the simple call, which held it off; the switch, the worker's
-    `--cut-in-told`, `Marks::cut_in` and the notes' place last in the list
-    are gone, and `cut_in_told` keeps only the words for
-    `pai-voice probe-cut-in`. As it was: a
+    `--cut-in-told`, `Marks::cut_in`, the notes' place last in the list and
+    their words are gone. As it was: a
     line begun over the lamp's audible answer (`over_the_lamps_voice`),
     and not the first after a stop, which is told the stop instead, is
     told `cut_in_told::NOTE`, last among the notes, right before the
@@ -7628,103 +7627,6 @@ set; #2135's row, the first builder on #1722, 20 Oct 10:37), the change
     Speech is about 0.5 s of an answer's 2.5 s, and the chat's first event
     (about 1.6 s) is where time is to be won.
 
-### How much the prompt cache holds (`probe-cache`)
-
-`pai-voice probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20,
-three unless said) settles where DeepSeek puts the functions in its prompt,
-which `PAI_SECOND_STEADY_FIRST` depends on (#1712, the first builder at
-18:56). It asks DeepSeek's `hosted.deepseek_model`, thinking off, with the
-unit's `deepseek.key`. Each run asks each arm twice, 5 s apart (`PAUSE`).
-The second request's changing part is not the first's, as the time and the
-room change between turns:
-
-- **same:** the whole request twice, unchanged: what the cache holds at
-  most;
-- **one:** the character, then the changing part, in one system message, as
-  today;
-- **steady:** the character alone, an exchange, then the changing part as a
-  system message, as `PAI_SECOND_STEADY_FIRST=on` lays it out;
-- **steady-bare:** `steady` with no functions, to count them.
-
-The functions are the voice's own, as a spoken turn declares them: the
-decline, the time, the memory's, the faces', a mark, setup's walk and the
-stop of reports. The actions part's light and volume aren't among them. The
-changing part is the probe's own, about 1 KB.
-
-Each arm's line gives both requests' `first_event_ms`, `prompt_tokens` and
-`cached_tokens`. Then come the medians of the second requests, the functions'
-size (steady less steady-bare), and a verdict:
-- **the functions are held with what comes before the changing part:**
-  steady's cached tokens reach steady-bare's plus 80% of the functions. The
-  switch lets the cache hold the character, the functions and the exchanges.
-- **otherwise, they're not held before the changing part.** DeepSeek puts
-  them after every system message, so the changing part has to leave the
-  system messages for them to be held.
-- A third line says when today's layout (one) holds them too: DeepSeek puts
-  them first.
-
-It prints counts and milliseconds only. Run it like `probe-cascade`:
-
-```sh
-systemd-run --pty --wait \
-  -p LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key \
-  /opt/pai/voice/current/pai-voice probe-cache \
-  /etc/pai/voice/provider.json /etc/pai/voice/second.json 3
-```
-
-### Which function a question about a reminder calls (`probe-reminders`)
-
-`pai-voice probe-reminders PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20,
-3 by default; `second_provider/probe/reminders.rs`), run as `probe-tools` is,
-with the unit's credentials. It measures `list_reminders`' description
-([schedule.md](schedule.md), the person's call of 30 Oct) on DeepSeek,
-reached as `probe-tools` reaches it, thinking off. Each of ten lines is
-asked on its own as a spoken turn's first: the spoken character with the
-memory's note, a turn's changing part and the memory note
-(`tools::DAYS_NOTE`), with every function a spoken turn declares and the
-schedule's, read from the actions part's catalog in `PAI_ACTIONS_DIR` as
-`probe-tools` reads it, so the arms differ only in that one description:
-`before` (`BEFORE`, the description before #7987, held the same as
-`pai_actions::schedule::LIST_DESCRIBED_BEFORE` by a test) and `now` (the
-installed one, which must be this build's: without `NOW_SAYS`, "answered
-only after calling this in that turn", in it the probe refuses to run).
-Six lines ask about a reminder ("what did I ask you to remind me about?",
-"when is my reminder?", "when did I set that reminder?", "do I have any
-reminders for tomorrow?", "Hey Lamp, what reminders do I?", a question heard
-a word short, which the reminders question forces too since #7987, and "Mình có
-những lời nhắc nào?", the same question in Vietnamese; #7987) and are right
-with `list_reminders` first; four
-are right with anything else (a memory question, a new reminder, yesterday's
-talk, a greeting: never listed unasked). It prints counts only.
-### A cut-in made plain (`probe-cut-in`)
-
-`pai-voice probe-cut-in PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20, 3
-by default; `second_provider/probe/cut_in.rs`, #3997's cut-in proposal).
-Each line is a fresh session as the route asks it (the character, the
-spoken words, a turn's changing part, the voice's own functions, DeepSeek
-reached as `probe-tools` reaches it), asked with two arms: `before`, the
-cut-in note as it was and no mark after a cut; `now`, `cut_in_told::NOTE`
-and `cut_in_told::CUT_HERE`. A story about a lighthouse keeper, cut with
-its dash, comes before the cut-in lines.
-
-- **stop** ("Wait.", "Hold on.", "Pause.", "Stop." over the story): right
-  for at most eight words that don't go on with it. With
-  `PAI_SPOKEN_STOP_ENDS=on` a lamp answers "Stop." itself and never asks
-  the model, so that row measures the note alone.
-- **ack** (two plus two, what a keeper does, how to spell lighthouse, over
-  the story): right for an opening of at most four words from an
-  acknowledgement's few ("oh", "sure", "okay", …) and an answer; a long
-  apology is counted as one.
-- **resume** ("Okay, go on with the story.", "Continue." after the story was
-  cut and two plus two answered, no note): right when its first 25 words
-  say where it was ("where was I" or the cut's last moment) and it doesn't
-  start over.
-- **plain** (two plus two, a joke, no cut): right with no acknowledgement
-  first.
-
-It prints counts only: each arm and line's outcomes, then each arm's total
-for each kind. Never the character, a key or what the model said.
-
 ### One nightly pass through the relay (`probe-tools --nightly`)
 
 `pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly`
@@ -7827,7 +7729,7 @@ lamp ended 20 steps louder. Live calls `volume_down`, then `volume_up`.
   Each line is asked with the lines before it as right history: the right
   call, the actions part's short answer to it (`PAI_SHORT_DONE=on`, as on
   the lamps), and a word or two. So each line is judged on its own.
-- **The functions:** the voice's own, as `probe-cache` declares them, and
+- **The functions:** the voice's own, as a spoken turn declares them, and
   the actions part's from its catalog in `PAI_ACTIONS_DIR`
   (`/run/pai-actions`), the way the voice reads them. On a lamp that's
   the light and volume with their installed descriptions. Without them it
@@ -8074,7 +7976,7 @@ bakery") is sent with the id of the one shown kept thing it denies; more
 than one keeps nothing and the model asks (memory.md, "A correction in
 their words, with no id"). With the switch off, nothing changes.
 
-Run it like `probe-cache`, where pai-actions runs:
+Run it like `probe-cascade`, where pai-actions runs:
 
 ```sh
 systemd-run --pty --wait \
