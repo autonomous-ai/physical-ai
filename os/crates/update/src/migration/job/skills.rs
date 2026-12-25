@@ -123,7 +123,30 @@ pub(super) fn plan(
         next.settings
             .insert(path, manifest::sha256_hex(file.text.as_bytes()));
     }
+    // The skills the old product wrote and this build no longer brings: their records take the
+    // folder's new name, so the plan finds what to take away, now or in a later round.
+    let old: Vec<String> = next
+        .settings
+        .keys()
+        .filter(|path| {
+            path.strip_prefix(OLD)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(product::is_skill_path)
+        })
+        .cloned()
+        .collect();
+    for path in old {
+        if let Some(sha) = next.settings.remove(&path) {
+            let path = format!("{FOLDER}{}", &path[OLD.len()..]);
+            recorded.insert(path.clone(), sha.clone());
+            next.settings.entry(path).or_insert(sha);
+        }
+    }
     let mut steps = product::plan(root, bundle, &recorded, &BTreeMap::new()).map_err(|_| BAD)?;
+    for step in steps.iter().filter(|step| step.act == Act::Remove) {
+        check_path(root, &step.path)?;
+        next.settings.remove(&step.path);
+    }
     steps.extend(store_key(root, settings, next)?);
     for step in &steps {
         if matches!(step.act, Act::PutBack(_)) {
@@ -336,6 +359,94 @@ mod tests {
         assert_eq!(fs::read(old.join("personal")).unwrap(), b"untouched");
         assert!(!live.exists());
         assert!(!old.join("store-key.pub").exists());
+    }
+
+    /// A skill of the old product this build no longer brings goes with the move, and comes back whole
+    /// with a return, also from the journal and twice. One somebody changed stays, and never refuses
+    /// the move; its record has the folder's new name, for a later round.
+    #[test]
+    fn a_skill_the_build_no_longer_brings_goes_with_the_move_and_comes_back_with_a_return() {
+        let (tmp, bundle, mut next) = fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let live = root.join(&FOLDER[1..]);
+        for path in [
+            "posture/skill.toml",
+            "posture/x/a.toml",
+            "light-out/skill.toml",
+        ] {
+            fs::create_dir_all(live.join(path).parent().unwrap()).unwrap();
+            fs::write(live.join(path), "old").unwrap();
+            next.settings
+                .insert(format!("{OLD}/{path}"), manifest::sha256_hex(b"old"));
+        }
+        fs::write(live.join("light-out/skill.toml"), "changed").unwrap();
+        let (steps, backs) = plan(&root, &bundle, &[], &mut next).unwrap();
+        assert!(next.settings.keys().all(|path| !path.starts_with(OLD)));
+        assert!(next.settings.keys().all(|path| !path.contains("posture")));
+        let kept = format!("{FOLDER}/light-out/skill.toml");
+        assert_eq!(next.settings[&kept], manifest::sha256_hex(b"old"));
+        let receipt = serde_json::to_vec(&backs).unwrap();
+        install(&root, &steps, &bundle, &next).unwrap();
+        assert!(!live.join("posture").exists());
+        assert_eq!(
+            fs::read(live.join("light-out/skill.toml")).unwrap(),
+            b"changed"
+        );
+        assert_eq!(fs::read(live.join("faq/mine")).unwrap(), b"personal");
+        for _ in 0..2 {
+            let reopened: Vec<SkillBack> = serde_json::from_slice(&receipt).unwrap();
+            check_scratch(&root, &reopened).unwrap();
+            restore(&root, &reopened).unwrap();
+            for path in ["posture/skill.toml", "posture/x/a.toml", "faq/skill.toml"] {
+                assert_eq!(fs::read(live.join(path)).unwrap(), b"old", "{path}");
+            }
+        }
+    }
+
+    /// Build 21233's own skills, moved to this repository's: only this build's folders are left.
+    #[test]
+    fn a_21233_lamp_has_only_this_builds_skills_after_the_move() {
+        let old: Bundle = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/21233/lamp-product-skills.fixture"
+        ))
+        .unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let now = product::make(&source, crate::install::PRODUCT_SKILLS).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let live = root.join(&FOLDER[1..]);
+        let mut next = State::default();
+        for file in &old.files {
+            let at = live.join(&file.path);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, &file.text).unwrap();
+            next.settings.insert(
+                format!("{OLD}/{}", file.path),
+                manifest::sha256_hex(file.text.as_bytes()),
+            );
+        }
+        let folders = || {
+            let mut names: Vec<String> = fs::read_dir(&live)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort_unstable();
+            names
+        };
+        let before = folders();
+        let (steps, backs) = plan(&root, &now, &[], &mut next).unwrap();
+        install(&root, &steps, &now, &next).unwrap();
+        let mut brought = now.skills.clone();
+        brought.sort_unstable();
+        assert_eq!(folders(), brought);
+        restore(&root, &backs).unwrap();
+        assert_eq!(folders(), before);
+        for file in &old.files {
+            assert_eq!(
+                fs::read_to_string(live.join(&file.path)).unwrap(),
+                file.text
+            );
+        }
     }
 
     #[test]

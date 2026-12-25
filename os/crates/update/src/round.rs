@@ -1252,11 +1252,16 @@ impl Run<'_, '_> {
     /// once it is written, never before (the reviewer on #2585).
     fn say_put_back(&mut self, steps: &[product_skills::Step]) {
         for step in steps {
-            if let product_skills::Act::PutBack(why) = step.act {
-                self.say(&format!(
+            match step.act {
+                product_skills::Act::PutBack(why) => self.say(&format!(
                     "put back {}: {why}; a core skill's files are the build's",
                     step.path
-                ));
+                )),
+                product_skills::Act::Remove => self.say(&format!(
+                    "took away {}: this build no longer brings its skill",
+                    step.path
+                )),
+                _ => {}
             }
         }
     }
@@ -5348,6 +5353,9 @@ fn describe(
                 lines.push(format!("product skills: put back {} ({why})", step.path));
             }
             product_skills::Act::Record => {}
+            product_skills::Act::Remove => {
+                lines.push(format!("product skills: take away {}", step.path));
+            }
         }
     }
     for placing in placings {
@@ -5369,9 +5377,14 @@ fn describe(
 }
 
 /// Each product skill's file written or found already the build's, as
-/// install records its own: the build's before at the next round.
+/// install records its own: the build's before at the next round. One taken
+/// away has no record left.
 fn record_skills(state: &mut State, steps: &[product_skills::Step]) {
     for step in steps {
+        if step.act == product_skills::Act::Remove {
+            state.settings.remove(&step.path);
+            continue;
+        }
         state
             .settings
             .insert(step.path.clone(), step.sha256.clone());
