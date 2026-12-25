@@ -304,7 +304,7 @@ impl Held {
             Some(crate::Own {
                 ago: call.at.elapsed(),
                 theirs: false,
-                face: None,
+                by: crate::Sayer::default(),
                 text: format!("you called {}. Not done yet: {answer}", call.act),
                 cut: false,
                 as_is: true,
