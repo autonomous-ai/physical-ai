@@ -480,7 +480,8 @@ ASK_ENDS_US = 5_000_000
 
 def asks_ended(messages, speed=1.0):
     """Each ask on `act/request`, the first message of each id, with its `robot/outcome`s and its last turn on `act/turns`;
-    those of the recording's last moments left out, and a feeling's light, whose end is told to nobody (`docs/act.md`)."""
+    those of the recording's last moments left out, a feeling's light, whose end is told to nobody (`docs/act.md`),
+    and a feeling itself: it plays nothing, and `expression/state` says how long it holds (contract 0.175)."""
     ends, turns, asks = {}, {}, {}
     for m in on(messages, "robot/outcome"):
         ends.setdefault(m.payload.get("ask"), []).append(m)
@@ -488,7 +489,8 @@ def asks_ended(messages, speed=1.0):
         turns[m.payload.get("id")] = m
     last = messages[-1].at_us if messages else 0
     for m in on(messages, "act/request"):
-        if m.at_us <= last - ASK_ENDS_US * speed and not (act_kind(m) == "light" and m.payload.get("cause") == "feeling"):
+        of_a_feeling = act_kind(m) == "feel" or act_kind(m) == "light" and m.payload.get("cause") == "feeling"
+        if m.at_us <= last - ASK_ENDS_US * speed and not of_a_feeling:
             asks.setdefault(m.payload.get("id"), m)
     return [(m, ends.get(i, []), turns.get(i)) for i, m in asks.items()]
 
