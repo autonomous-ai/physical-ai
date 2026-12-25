@@ -1,7 +1,7 @@
 //! An act of the library's under way ([`crate::acts`]): what its script asks goes to the parts inside the act's
 //! one turn, and the act has one end.
 use crate::{Act, Ended, acts, turns};
-use pai_msgs::{ActNow, ActRequest, ActionKind, Drawn, StepAction, Went};
+use pai_msgs::{ActNow, ActRequest, ActionKind, Drawn, StepAction, Undone, Went};
 
 /// An act under way: its request, its script, and what it asked for.
 pub(crate) struct Playing {
@@ -14,8 +14,10 @@ pub(crate) struct Playing {
     names: Vec<String>,
     /// The asks whose end hasn't come, by their ids.
     open: Vec<(String, ActionKind)>,
-    /// The moves asked so far, by their ids.
-    asked: Vec<String>,
+    /// The moves asked so far, by their ids, each with its name on `robot/outcome`.
+    asked: Vec<(String, String)>,
+    /// Those that weren't done: a dance with its middle missing says so.
+    undone: Vec<Undone>,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
     /// Asks that begin with another one, by that one's id.
@@ -46,6 +48,24 @@ impl Playing {
             drawn,
             when: None,
             ..self.request.clone()
+        }
+    }
+
+    /// The move `id` ended so. The same one missed for the same reason is told once.
+    fn not_done(&mut self, id: &str, went: &Went, why: Option<&str>) {
+        let what = self.asked.iter().find(|(asked, _)| asked == id);
+        let Some((_, what)) = what.filter(|(_, what)| *went != Went::Did && !what.is_empty())
+        else {
+            return;
+        };
+        let missed = Undone {
+            what: what.clone(),
+            outcome: went.clone(),
+            why: why.unwrap_or("not_done").to_owned(),
+            by: None,
+        };
+        if !self.undone.contains(&missed) {
+            self.undone.push(missed);
         }
     }
 
@@ -131,6 +151,7 @@ impl Act {
                     names: Vec::new(),
                     open: Vec::new(),
                     asked: Vec::new(),
+                    undone: Vec::new(),
                     let_go: false,
                     with: Vec::new(),
                     light: None,
@@ -210,7 +231,8 @@ impl Act {
         // What goes with a move goes as the body says that one plays, or once it is over. It may be asked
         // before that move is.
         for (with, request) in std::mem::take(&mut playing.with) {
-            let over = playing.asked.contains(&with) && !playing.moves().any(|id| *id == with);
+            let over = playing.asked.iter().any(|(id, _)| *id == with)
+                && !playing.moves().any(|id| *id == with);
             let waits = !over && gate.head_plays.as_ref() != Some(&with);
             if waits {
                 playing.with.push((with, request));
@@ -243,7 +265,8 @@ impl Act {
         let taken = self.turns.step(&playing.request, &request, gate, now_us);
         let (id, kind) = (request.id.clone(), request.action.kind);
         if kind == ActionKind::Body {
-            playing.asked.push(id.clone());
+            let what = Ended::of(&request).map(|ended| ended.what);
+            playing.asked.push((id.clone(), what.unwrap_or_default()));
         }
         match &taken {
             turns::Taken::Given(ask) => {
@@ -261,6 +284,7 @@ impl Act {
                 // Asked again, its end is its own; a new one ends here.
                 let name = playing.name_of(&id);
                 playing.open.retain(|(open, _)| *open != id);
+                playing.not_done(&id, &Went::Dropped, Some(why));
                 playing.script.ended(&name, &Went::Dropped, Some(why));
             }
             _ => {}
@@ -277,6 +301,7 @@ impl Act {
             return;
         };
         playing.open.remove(at);
+        playing.not_done(id, went, why);
         let name = playing.name_of(id);
         playing.script.ended(&name, went, why);
     }
@@ -309,6 +334,7 @@ impl Act {
                 .seen_us
                 .map_or(0, |at_us| now_us.saturating_sub(at_us));
             end.took_ms = took_us / 1_000;
+            end.undone = playing.undone;
             self.tell_end(&end, now_us);
         }
     }
@@ -635,6 +661,25 @@ mod tests {
         lamp.ask("a1", "act", "sway");
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
         assert_eq!(lamp.end_of("a1"), [(Went::Failed, Some("script".into()))]);
+    }
+
+    /// An act that goes on past a move it didn't get is done, and its end names that move.
+    #[test]
+    fn a_dance_with_its_middle_missing_says_so() {
+        let dances = r#"
+            echo '{"id": "1", "action": {"kind": "body", "what": "fly"}}'; read end
+            echo '{"id": "2", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("b6", dances);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+        assert_eq!((&end.outcome, end.undone.len()), (&Went::Did, 1), "{end:?}");
+        assert_eq!(end.undone[0].what, "move.fly");
+        assert_eq!(end.undone[0].outcome, Went::Dropped);
     }
 
     /// What an act's function is given are its own words, never who asked for it.
