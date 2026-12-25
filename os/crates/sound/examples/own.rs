@@ -6,8 +6,8 @@
 //! ```
 //!
 //! Raw 16-bit samples from the same moment on: the microphone at 16 kHz, what the speaker played at 24 kHz.
+use pai_audio::duplex::own;
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
-use pai_sound::microphone::own;
 
 fn samples(path: &str) -> Vec<i16> {
     let bytes = std::fs::read(path).expect("the sound");
