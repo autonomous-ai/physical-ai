@@ -7841,7 +7841,7 @@ async fn after_a_picture_a_forget_and_an_app_wait_for_the_persons_word() {
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(first, args),
             Turn::says(&[])
-                .calling(acts::FORGET, json!({"words": "the pizza"}))
+                .calling(acts::FORGET, json!({"words": ["the pizza"]}))
                 .calling("gym_coach_set_plan", json!({"days": 3})),
             Turn::says(&["Shall I?"]),
         ]);
