@@ -246,6 +246,14 @@ async fn say_kept_pieces(
         ..Pieces::default()
     };
     let mut said = 0usize;
+    // Its words can be said and none has sounded yet: a sound that begins now
+    // takes no turn until they do, as when `request` was ended for them.
+    let ready = |ready| ProviderOutput::AnswerReady {
+        request,
+        ready,
+        // `request` is over, so there is no more of it to listen to.
+        listened_us: 0,
+    };
     loop {
         let Ok(next) = tokio::time::timeout(kept_round::KEPT_FOR, answer.next()).await else {
             eprintln!(
@@ -304,6 +312,9 @@ async fn say_kept_pieces(
                 eprintln!(
                     "pai-voice second: request {request}: a line not answered began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
                 );
+                if !shared.emit(ready(true)).await {
+                    return false;
+                }
             }
             if play_words(
                 shared,
@@ -315,6 +326,9 @@ async fn say_kept_pieces(
             .await
             .is_none()
             {
+                if said == 0 {
+                    shared.emit(ready(false)).await;
+                }
                 return said > 0;
             }
             said += 1;

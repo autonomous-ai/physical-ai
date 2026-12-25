@@ -510,8 +510,12 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
         );
         engine.submit(end(base + 1));
         let events = turn_within(&mut engine, Duration::from_secs(5)).await;
+        // Also over a sound that ended by itself: the coordinator is told
+        // before the first of it, so the next sound doesn't cut it unheard.
+        let told = format!("answer_ready:{}:true", base + 1);
+        let of = |wanted: &str| events.iter().position(|event| event == wanted);
         assert!(
-            events.iter().any(|event| event == "said:Once."),
+            of(&told).is_some_and(|told| of("said:Once.").is_some_and(|said| told < said)),
             "case {at}: {events:?}"
         );
         assert_eq!(script.asked.lock().unwrap().len(), 1, "case {at}");
