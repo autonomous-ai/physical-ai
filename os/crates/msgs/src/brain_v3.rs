@@ -947,9 +947,10 @@ impl HearingLine {
             return invalid("a line has its sound and faced only once it is final".into());
         }
         if let Some(until_us) = self.until_us
-            && (self.r#final || self.words.is_none() || until_us < self.start_us)
+            && (self.r#final || self.words.is_none() || until_us == 0)
         {
-            return invalid("until_us is of an open line's words, said since it began".into());
+            // `start_us` is when the line was noticed: a very short one can be over by then.
+            return invalid("until_us is of an open line's words".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());

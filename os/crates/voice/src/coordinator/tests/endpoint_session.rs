@@ -555,6 +555,7 @@ fn provider_peer(
     refused: Option<crate::provider_worker::Fault>,
     shape: Option<fn(u64) -> i16>,
     words_end: Option<crate::unfinished_words::Trailing>,
+    pause_answers: &'static [pai_msgs::Finished],
 ) -> PeerStep {
     assert!(reply.is_none_or(|reply| reply.packets <= PEER_STEP_BUDGET));
     let mut ready = false;
@@ -693,7 +694,22 @@ fn provider_peer(
                 ProviderInput::Talk { .. } => seen.provider.push("talk"),
                 ProviderInput::Called { .. } => seen.provider.push("called"),
                 ProviderInput::Voiced { .. } => seen.provider.push("voiced"),
-                ProviderInput::Paused { .. } => seen.provider.push("paused"),
+                ProviderInput::Paused {
+                    request, until_us, ..
+                } => {
+                    seen.provider.push("paused");
+                    // Each pause asked about gets the next answer, if any.
+                    if let Some(until_us) = until_us {
+                        let asked = seen.provider.iter().filter(|kind| **kind == "paused");
+                        if let Some(finished) = pause_answers.get(asked.count() - 1) {
+                            outbox.push_back(ProviderOutput::PauseJudged {
+                                request,
+                                until_us,
+                                finished: *finished,
+                            });
+                        }
+                    }
+                }
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),
                 ProviderInput::TurnOpened { .. } => seen.provider.push("turn_opened"),
                 ProviderInput::LampSaid { .. } => seen.provider.push("lamp_said"),
@@ -1081,6 +1097,8 @@ struct Lamp {
     /// end unfinished.
     unfinished_wait: bool,
     /// The provider tells this end of each line's words so far as it starts.
+    /// The provider is the second route, and answers its pauses so, in order.
+    pause_answers: &'static [pai_msgs::Finished],
     words_end: Option<crate::unfinished_words::Trailing>,
 }
 
@@ -1138,8 +1156,13 @@ fn run_policy_with_peers_held(
         Worker::cooperative_ready_fixture(&dir.path, "capture");
     let (mut speaker, speaker_peer_channels, speaker_input) =
         Worker::cooperative_ready_fixture(&dir.path, "speaker");
+    let role = if lamp.pause_answers.is_empty() {
+        "provider"
+    } else {
+        "second"
+    };
     let (mut provider, provider_peer_channels, provider_input) =
-        Worker::cooperative_ready_fixture(&dir.path, "provider");
+        Worker::cooperative_ready_fixture(&dir.path, role);
     let (mut privacy, privacy_peer_channels, privacy_input) =
         Worker::cooperative_ready_fixture(&dir.path, "privacy");
     capture.end_on_stop(capture_input);
@@ -1181,6 +1204,7 @@ fn run_policy_with_peers_held(
             lamp.provider_refused,
             lamp.reply_shape,
             lamp.words_end,
+            lamp.pause_answers,
         ),
         speaker_peer(
             speaker_peer_channels,
@@ -1485,6 +1509,53 @@ fn a_lines_pause_reaches_the_provider_only_with_the_switch() {
     off.result.as_ref().unwrap();
     assert!(!off.seen.provider.contains(&"paused"));
     assert!(off.seen.provider.contains(&"end"));
+}
+
+/// Through the coordinator, each pause of a line is asked about and answered:
+/// the words end it at once, however unfinished it sounded; with "not
+/// finished" it stays open past every wait of the sound's; and when nobody
+/// knows it ends as today.
+#[test]
+fn a_line_ends_as_its_words_are_judged_at_its_pause() {
+    use pai_msgs::Finished::{No, NotKnown, Yes};
+    let _one = one_session();
+    let run = |probability, pause_answers| {
+        let session = run_policy_with_peers(
+            TurnTaking::V1Baseline,
+            5,
+            question_with_a_pause,
+            EndpointRig::double(delayed(probability, Duration::from_millis(60))),
+            None,
+            None,
+            PeerMode::Stepped,
+            Lamp {
+                pause_answers,
+                ..Lamp::default()
+            },
+        );
+        session.result.as_ref().unwrap();
+        let asked = session.seen.provider.iter();
+        assert_eq!(asked.filter(|kind| **kind == "paused").count(), 2);
+        endpoint_rows(&session)
+            .iter()
+            .map(|row| {
+                (
+                    row["endpoint"]["basis"].as_str().unwrap().to_owned(),
+                    row["includes_silence_wait_ms"].as_u64().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let ended = run(0.001, &[No, Yes]);
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert_eq!(ended[0].0, "words_finished");
+    assert!((200..300).contains(&ended[0].1), "{ended:?}");
+    assert_eq!(run(0.99, &[No, No]), []);
+    // The sure model's own wait in these sessions.
+    assert_eq!(
+        run(0.99, &[No, NotKnown]),
+        [("model_complete".to_owned(), 1_000)]
+    );
 }
 
 /// The Reviewer-lead on #3045 (P3): through the coordinator, the provider's

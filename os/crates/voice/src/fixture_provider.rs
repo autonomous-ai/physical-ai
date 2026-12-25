@@ -509,6 +509,7 @@ impl FixtureProvider {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::StopWords {
                 request,
@@ -846,6 +847,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
+        | ProviderOutput::PauseJudged { request, .. }
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,

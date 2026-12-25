@@ -678,7 +678,7 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
     for (key, value) in [
         ("final", json!(true)),
         ("words", Value::Null),
-        ("until_us", json!(4)),
+        ("until_us", json!(0)),
     ] {
         let mut bad = line.clone();
         bad[key] = value;

@@ -169,6 +169,16 @@ pub struct ObservedAudio {
     pub samples: CaptureBlock,
 }
 
+/// A pause whose words are being judged: whether the person has finished is
+/// `pai-mind`'s to say (`call/pause`).
+#[derive(Clone, Copy, Debug)]
+struct AskedPause {
+    /// When the last speech before it was read.
+    until_us: u64,
+    /// They have finished: the line ends with the next block.
+    finished: bool,
+}
+
 #[derive(Debug)]
 pub enum Activity {
     Quiet,
@@ -263,6 +273,8 @@ pub struct TurnDetector {
     /// It has no words so far, listened to up to this moment, and an answer
     /// waits to be said ([`Self::answer_ready`]).
     answer_ready: Option<u64>,
+    /// The pause the mind is asked about ([`Self::ask_of_pause`]).
+    asked: Option<AskedPause>,
     /// When its newest speech-like block was read.
     last_speech_us: u64,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
@@ -319,6 +331,7 @@ impl Default for TurnDetector {
             waited: false,
             unfinished: None,
             answer_ready: None,
+            asked: None,
             last_speech_us: 0,
             held_end: None,
             held_blocks: 0,
@@ -481,6 +494,60 @@ impl TurnDetector {
     fn listened_to_all(&self) -> bool {
         self.answer_ready
             .is_some_and(|listened_us| listened_us >= self.last_speech_us)
+    }
+
+    /// The pause the utterance in hand has just come into, for its words to be
+    /// judged, by when the last speech before it was read: at the moment its
+    /// sound goes to the end-of-turn model, once a pause. None without that
+    /// model, or for an utterance given up.
+    pub fn pause_to_ask(&self) -> Option<u64> {
+        let policy = self.confirmation_policy()?;
+        (self.active && !self.abandoned && self.silence_count == policy.check_blocks)
+            .then_some(self.last_speech_us)
+    }
+
+    /// Whether they have finished is asked of the pause after `until_us`. From
+    /// here on no quiet ends the utterance, however long: the answer does
+    /// ([`Self::pause_judged`]), and speech makes it another pause.
+    pub fn ask_of_pause(&mut self, until_us: u64) {
+        if self.in_pause_after(until_us) {
+            self.asked = Some(AskedPause {
+                until_us,
+                finished: false,
+            });
+        }
+    }
+
+    /// The answer about the pause after `until_us`. Finished, the utterance
+    /// ends with its next block; not finished, it goes on, and a later answer
+    /// about the same pause may still end it. Nobody can say: the sound decides,
+    /// as without the question. An answer about any other pause says nothing.
+    pub fn pause_judged(&mut self, until_us: u64, finished: pai_msgs::Finished) {
+        if !self.in_pause_after(until_us) {
+            return;
+        }
+        let Some(asked) = self
+            .asked
+            .as_mut()
+            .filter(|asked| asked.until_us == until_us)
+        else {
+            return;
+        };
+        match finished {
+            pai_msgs::Finished::Yes => asked.finished = true,
+            pai_msgs::Finished::No => asked.finished = false,
+            pai_msgs::Finished::NotKnown => self.asked = None,
+        }
+    }
+
+    /// Nobody can answer about the pause any more: the sound decides.
+    pub fn nobody_judges(&mut self) {
+        self.asked = None;
+    }
+
+    /// Whether nobody has spoken in the utterance in hand since `until_us`.
+    fn in_pause_after(&self, until_us: u64) -> bool {
+        self.active && self.silence_count > 0 && self.last_speech_us == until_us
     }
 
     /// The utterance begun with `audio` does not take the turn now. Its sound
@@ -700,6 +767,7 @@ impl TurnDetector {
             if speech {
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
                 self.last_speech_us = frame.captured_at_us;
+                self.asked = None;
             }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
                 Some(confirmation) => {
@@ -739,9 +807,20 @@ impl TurnDetector {
                     decision = Some(ran_out);
                 }
             }
-            // Words so far that can't end a request: the end waits a little
-            // longer (`crate::unfinished_words`).
-            decision = self.hold_unfinished(decision, speech, quiet_before);
+            decision = match self.asked {
+                // The words are being judged, and they tell better than the
+                // sound and its waits (hear-m2 on #12964, 25 Dec).
+                Some(asked) => asked.finished.then(|| {
+                    self.cancel_confirmation();
+                    EndpointDecision {
+                        basis: "words_finished",
+                        ..EndpointDecision::silence(self.silence_count)
+                    }
+                }),
+                // Words so far that can't end a request: the end waits a little
+                // longer (`crate::unfinished_words`).
+                None => self.hold_unfinished(decision, speech, quiet_before),
+            };
             // Bound audio and provider work per segment. A continuous speaker
             // can start the next segment immediately, with normal pre-roll.
             // Stopped speech, however, stays discarded through its real pause.
@@ -767,6 +846,7 @@ impl TurnDetector {
                 self.waiting = false;
                 self.unfinished = None;
                 self.answer_ready = None;
+                self.asked = None;
                 self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
@@ -839,6 +919,7 @@ impl TurnDetector {
             self.waiting = false;
             self.unfinished = None;
             self.answer_ready = None;
+            self.asked = None;
             self.held_end = None;
             self.held_blocks = 0;
             self.waited = false;
@@ -989,6 +1070,7 @@ impl TurnDetector {
         self.waiting = false;
         self.unfinished = None;
         self.answer_ready = None;
+        self.asked = None;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -1010,6 +1092,7 @@ impl TurnDetector {
         self.waiting = false;
         self.unfinished = None;
         self.answer_ready = None;
+        self.asked = None;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -1060,6 +1143,7 @@ impl TurnDetector {
         self.waiting = false;
         self.unfinished = None;
         self.answer_ready = None;
+        self.asked = None;
         self.held_end = None;
         self.waited = true;
     }
@@ -1264,7 +1348,8 @@ impl ConfirmPolicy {
 pub struct EndpointDecision {
     /// `segment_limit`, `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
     /// (a verdict between the thresholds, ended on the silence window) or
-    /// `silence_fallback` (no usable verdict).
+    /// `silence_fallback` (no usable verdict), `answer_ready`, or `words_finished`
+    /// (the mind judged the words so far: [`TurnDetector::pause_judged`]).
     pub basis: &'static str,
     /// Pause length at the decision, including this block. Without
     /// confirmation it is the consecutive low-score run.
@@ -2324,5 +2409,99 @@ mod tests {
             }
         );
         assert!(dialed.validate().is_ok());
+    }
+
+    /// Speech, then quiet, to a detector that asks of its pauses; the time of
+    /// the last speech when it asked, and how each block ended.
+    struct Asking {
+        detector: TurnDetector,
+        at: u64,
+    }
+    impl Asking {
+        fn new(probability: f32) -> Self {
+            let mut asking = Self {
+                detector: TurnDetector::default()
+                    .with_confirmation(
+                        Box::new(Answers(probability, None)),
+                        ConfirmPolicy::responsive(),
+                    )
+                    .unwrap(),
+                at: 0,
+            };
+            assert_eq!(asking.run(0.95, 100), (None, None));
+            asking
+        }
+        /// `blocks` more of `score`: the pause asked about, and the end.
+        fn run(&mut self, score: f32, blocks: u16) -> (Option<u64>, Option<&'static str>) {
+            let mut asked = None;
+            for _ in 0..blocks {
+                self.at += 1;
+                let frame = ObservedAudio {
+                    sequence: self.at,
+                    captured_at_us: self.at * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                };
+                if let Activity::End(_) = self.detector.push(frame, score) {
+                    return (asked, Some(self.detector.last_endpoint().unwrap().basis));
+                }
+                if let Some(until_us) = self.detector.pause_to_ask() {
+                    assert_eq!(asked.replace(until_us), None, "asked twice in one pause");
+                    self.detector.ask_of_pause(until_us);
+                }
+            }
+            (asked, None)
+        }
+    }
+
+    /// Asked about a pause, the sound ends nothing, sure or not: the answer
+    /// does, and nothing else about the line's words.
+    #[test]
+    fn the_words_end_a_line_and_not_the_sound_once_they_are_judged() {
+        use pai_msgs::Finished::{No, NotKnown, Yes};
+        for probability in [0.99, 0.6, 0.01] {
+            // Two seconds: past every wait of the sound's.
+            let mut asking = Asking::new(probability);
+            assert_eq!(asking.run(0.0, 200), (Some(1_000_000), None));
+            asking.detector.pause_judged(1_000_000, No);
+            assert_eq!(asking.run(0.0, 200), (None, None));
+            // A word that can't end a request doesn't hold up a yes.
+            asking
+                .detector
+                .words_end(Some(crate::unfinished_words::Trailing::Joining));
+            asking.detector.pause_judged(1_000_000, Yes);
+            assert_eq!(asking.run(0.0, 1), (None, Some("words_finished")));
+
+            // Nobody can say: as today, from where the pause is.
+            let mut asking = Asking::new(probability);
+            asking.run(0.0, 200);
+            asking.detector.pause_judged(1_000_000, NotKnown);
+            assert!(
+                asking
+                    .run(0.0, 1)
+                    .1
+                    .is_some_and(|basis| basis.starts_with("model_"))
+            );
+        }
+    }
+
+    /// They go on: the answer about the pause before says nothing any more, and
+    /// the next pause is asked about anew.
+    #[test]
+    fn an_answer_about_an_older_pause_ends_nothing() {
+        use pai_msgs::Finished::Yes;
+        let mut asking = Asking::new(0.99);
+        assert_eq!(asking.run(0.0, 30), (Some(1_000_000), None));
+        asking.run(0.95, 50);
+        asking.detector.pause_judged(1_000_000, Yes);
+        assert_eq!(asking.run(0.95, 10), (None, None));
+        assert_eq!(asking.run(0.0, 30), (Some(1_900_000), None));
+        asking.detector.pause_judged(1_000_000, Yes);
+        assert_eq!(asking.run(0.0, 30), (None, None));
+        asking.detector.pause_judged(1_900_000, Yes);
+        assert_eq!(asking.run(0.0, 1), (None, Some("words_finished")));
+        // Nor does it end the next line.
+        assert_eq!(asking.run(0.95, 100), (None, None));
+        asking.detector.pause_judged(1_900_000, Yes);
+        assert_eq!(asking.run(0.95, 10), (None, None));
     }
 }
