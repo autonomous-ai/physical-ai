@@ -65,6 +65,11 @@ TOOLS = ["pai-bus"]
 # the product's `--endpoint smart-turn-fast`) from its own folder.
 # pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
 HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
+# A swapped program runs by the build's own unit, whole, so its settings are the build's and not the
+# lamp's (25 Dec: the arm ran the build's programs with the lamp's older body values and no
+# --owner-file for the memory). Those named here keep the lamp's own unit and take only the build's
+# binary: the body, whose build values move faster and further, until the lead says otherwise.
+KEEP = ["pai-body"]
 # What systemd starts for an added part, each by a socket: the unit of one act of the library
 # (contract 0.197), which runs the part's own program.
 SOCKETS = {"pai-act": ["pai-act-run"]}
@@ -144,8 +149,9 @@ def unit_text(root, name, program=None):
     return "\n".join(lines).strip("\n")
 
 
-def make(artifact, root, swap, new, tools, stop=()):
+def make(artifact, root, swap, new, tools, stop=(), keep=KEEP):
     stop = list(stop)
+    keep = [b for b in swap if b in keep]
     for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
                       ("pai-thought", "the voice on the lamp may not say hearing/line")):
         if part in new and "pai-voice" not in swap:
@@ -159,7 +165,7 @@ def make(artifact, root, swap, new, tools, stop=()):
     if len(set(names + stop)) != len(names + stop):
         raise Refused("a program is named twice")
     for name in swap:
-        unit_file(root, name)  # a swap reads the lamp's own unit, which the product must have
+        unit_file(root, name)  # the product must have a swapped program's unit, kept or written
     with open(TEMPLATE) as f:
         text = f.read()
     tree = ""
@@ -169,6 +175,7 @@ def make(artifact, root, swap, new, tools, stop=()):
     texts = [(n + ".service", unit_text(root, n)) for n in new]
     sockets = [s for b in new for s in SOCKETS.get(b, [])]
     texts += [t for b in new for s in SOCKETS.get(b, []) for t in socket_texts(root, s, b)]
+    whole = ["  cat > $C/%s.service <<'UNIT'\n%s\nUNIT" % (b, unit_text(root, b)) for b in swap if b not in keep]
     units = ["  cat > $U/%s <<'UNIT'\n%s\nUNIT" % text for text in texts]
     count = len(names)
     fill = {
@@ -177,6 +184,8 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@SWAP@": " ".join(swap),
         "@NEW@": " ".join(new),
         "@STOP@": " ".join(stop),
+        "@KEEP@": " ".join(keep),
+        "@WHOLE@": "\n".join(whole) or "  :",
         "@TOOLS@": " ".join(tools),
         "@SOCKETS@": " ".join(sockets),
         "@HEAR@": HEAR,
@@ -197,11 +206,13 @@ def main(argv):
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
     p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
+    p.add_argument("--keep", nargs="*", default=KEEP,
+                   help="swapped programs that keep the lamp's own unit; with no name, none does")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)
     try:
-        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop)
+        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop, args.keep)
     except (Refused, OSError) as error:
         print("arm.py: %s" % error, file=sys.stderr)
         return 1
