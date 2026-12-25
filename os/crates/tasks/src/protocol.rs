@@ -108,6 +108,12 @@ pub enum Request {
         /// The asker's claim, carried for the record. Absent, as before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         claim: Option<pai_msgs::Claim>,
+        /// When the line that asked for the work ended, on the bus's clock. Absent: now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_us: Option<u64>,
+        /// Memory's id of who asked, when they are known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
     },
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the

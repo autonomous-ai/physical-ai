@@ -13365,7 +13365,7 @@ fn play_exact_line(
     let answers = says.exact_answers();
     let gate = crate::say::SoundNow {
         conversing: now_is.conversing && !answers,
-        listening: if says.mind_answers() {
+        listening: if says.starts_in_a_pause() {
             now_is.talked_over
         } else {
             now_is.listening

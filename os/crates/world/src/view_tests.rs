@@ -1160,11 +1160,14 @@ fn one_of_two_lost_and_found_is_the_same_one() {
     }
     for (n, id) in ["f11", "f12", "f13"].into_iter().enumerate() {
         let from = T0 + (6 + 30 * n as u64) * S;
+        // Neither is news: not that the face is lost, nor that it is found.
         for s in 0..25 {
-            desk_second(&mut run, from + s * S, 0, &[other()]);
+            let news = desk_second(&mut run, from + s * S, 0, &[other()]);
+            assert_eq!(news, [], "{id}, {s} s");
         }
         for s in 25..30 {
-            desk_second(&mut run, from + s * S, 0, &[mine(id), other()]);
+            let news = desk_second(&mut run, from + s * S, 0, &[mine(id), other()]);
+            assert_eq!(news, [], "{id}, {s} s");
         }
         let view = run.world.view(from + 29 * S, false);
         let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
@@ -1183,6 +1186,30 @@ fn one_of_two_lost_and_found_is_the_same_one() {
     let view = run.world.view(at + S, false);
     let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
     assert_eq!(tracks, ["f21", "f22", "f2"]);
+}
+
+/// Two sit there and one leaves: told once, when a face found again would no longer be taken for
+/// theirs. Whoever sits down after that is new.
+#[test]
+fn one_of_two_who_leaves_is_told_gone_once_and_the_next_face_is_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let other = || face_json("f2", 0.2, true, None);
+    let one = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..=5 {
+        desk_second(&mut run, T0 + s * S, 0, &[one("f1"), other()]);
+    }
+    let told: Vec<_> = (6..=100)
+        .filter_map(|s| {
+            let news = desk_second(&mut run, T0 + s * S, 0, &[other()]);
+            (!news.is_empty()).then_some((s, news))
+        })
+        .collect();
+    assert_eq!(told, [(66, vec![Kind::FaceGone])]);
+    desk_second(&mut run, T0 + 101 * S, 0, &[one("f7"), other()]);
+    let news = desk_second(&mut run, T0 + 102 * S, 0, &[one("f7"), other()]);
+    assert_eq!(news, [Kind::FaceCame, Kind::Facing, Kind::Near]);
 }
 
 /// Ana looks away, Cara comes and is taken for her, then Ana looks up, under her old id or one that
@@ -3928,6 +3955,40 @@ fn a_reply_and_a_fixed_line_are_told_once() {
     run.world.voice_gone(T0 + 11 * S);
     let after = kinds(&mut run, T0 + 11 * S);
     assert_eq!(after[5..], [Outcome]);
+}
+
+/// `self.tasks` (contract 0.184): each piece of work with how it stands and who asked, as `pai-tasks`
+/// said it last, and none of it for a skill.
+#[test]
+fn the_work_the_lamp_has_is_in_the_view_and_no_skill_is_given_it() {
+    let mut run = Replay::new();
+    let tasks = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().tasks;
+    assert_eq!(tasks(&mut run, T0), None);
+    let store = "0123456789abcdef0123456789abcdef";
+    let work = |status: &str| {
+        json!({"store_id": store, "tasks": [{"id": 4, "status": status, "line_us": T0,
+            "cause": "h-1.2-3", "person": "p-0123456789abcdef"}]})
+    };
+    run.feed(Input::Work, "tasks", T0 + S, work("started"));
+    // One of no store is not taken.
+    run.feed(
+        Input::Work,
+        "tasks",
+        T0 + S,
+        json!({"store_id": "", "tasks": []}),
+    );
+    let view = run.world.view(T0 + 60 * S, false);
+    view.check().unwrap();
+    let told = &view.lamp.as_ref().unwrap().tasks.as_ref().unwrap()[0];
+    assert_eq!((told.id, told.status), (4, pai_msgs::WorkStatus::Started));
+    assert_eq!(told.person.as_deref(), Some("p-0123456789abcdef"));
+    let whole = serde_json::to_vec(&view).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &whole);
+    let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
+    assert_eq!(left["self"].get("tasks"), None);
+    run.feed(Input::Work, "tasks", T0 + 61 * S, work("done"));
+    let told = tasks(&mut run, T0 + 61 * S).unwrap();
+    assert_eq!(told[0].status, pai_msgs::WorkStatus::Done);
 }
 
 /// `self.timers` (contract 0.189): as `pai-schedule` said them last, none set told as none, and
