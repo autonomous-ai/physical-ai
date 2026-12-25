@@ -61,8 +61,8 @@ class Fixture:
         with open(os.path.join(self.root, folder, name + ".service"), "w") as f:
             f.write(text if text is not None else UNIT % (name, part, name))
 
-    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=()):
-        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop))
+    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=(), keep=()):
+        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop), list(keep))
 
     def close(self):
         shutil.rmtree(self.dir)
@@ -199,13 +199,13 @@ class Refused(unittest.TestCase):
 SYSTEMCTL = r"""#!/usr/bin/env python3
 import os, subprocess, sys
 lamp = os.environ["LAMP"]
-etc, run, up = (os.path.join(lamp, d) for d in ("etc", "run", "up"))
+etc, run, up, control = (os.path.join(lamp, d) for d in ("etc", "run", "up", "control"))
 bad = []  # the starts refused, as at the start limit
 args = [a for a in sys.argv[1:] if a != "--value"]
 verb, rest = args[0], args[1:]
 def text(name):
     unit = name if name.endswith(".socket") else name + ".service"
-    paths = [p for p in (os.path.join(d, unit) for d in (etc, run)) if os.path.isfile(p)]
+    paths = [p for p in (os.path.join(d, unit) for d in (control, etc, run)) if os.path.isfile(p)]
     if not paths:
         return None
     drops = {f: os.path.join(d, name + ".service.d", f) for d in (etc, run)
@@ -278,7 +278,7 @@ class OnTheLamp(unittest.TestCase):
     def setUp(self):
         self.f = Fixture()
         self.lamp = os.path.join(self.f.dir, "lamp")
-        for d in ("etc", "run", "up", "stubs", "mute"):
+        for d in ("etc", "run", "up", "stubs", "mute"):   # "control" is the script's to make
             os.makedirs(os.path.join(self.lamp, d))
         for name, body in STUBS.items():
             path = os.path.join(self.lamp, "stubs", name)
@@ -314,6 +314,7 @@ class OnTheLamp(unittest.TestCase):
         text = self.f.make(**sets)
         mute = " ".join(os.path.join(self.lamp, "mute", n) for n in ("voice.json", "gate.json"))
         for line, value in (("BIN=/opt/pai-brain-trial/bin", "BIN=" + os.path.join(self.lamp, "bin")),
+                            ("C=/run/systemd/system.control", "C=" + os.path.join(self.lamp, "control")),
                             ("U=/run/systemd/system", "U=" + os.path.join(self.lamp, "run")),
                             ('MUTE="/var/lib/pai/voice/mute/record.json /var/lib/pai-gate/mute.json"',
                              'MUTE="%s"' % mute),
@@ -371,6 +372,58 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def lamps_unit(self, name, args):
+        path = os.path.join(self.lamp, "etc", name + ".service")
+        part = name[len("pai-"):]
+        with open(path, "w") as f:
+            f.write((UNIT % (name, part, name)).replace("/opt/pai/", self.a_root() + "/")
+                    .replace("--bus-root /run/pai-bus", args))
+        return path
+
+    def effective(self, name):
+        done = subprocess.run(["systemctl", "cat", name], env=self.env(), capture_output=True, text=True, check=True)
+        return [line for line in done.stdout.splitlines() if line.startswith("ExecStart=/")][-1]
+
+    def test_a_swapped_program_runs_by_bs_own_unit_and_a_kept_one_by_the_lamps(self):
+        world = self.lamps_unit("pai-world", "--old-world")
+        voice = self.lamps_unit("pai-voice", "--old-voice")
+        with open(world) as f:
+            before = f.read()
+        done = self.run_script("on", keep=("pai-voice",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("--bus-root /run/pai-bus", self.effective("pai-world"))
+        self.assertNotIn("--old-world", self.effective("pai-world"))
+        self.assertIn("--old-voice", self.effective("pai-voice"))
+        self.assertIn("pai-world: B's unit", done.stdout)
+        self.assertIn("pai-voice: the lamp's own unit", done.stdout)
+        with open(world) as f:
+            self.assertEqual(f.read(), before)
+        done = self.run_script("back", keep=("pai-voice",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "control")), [])
+        self.assertIn("--old-world", self.effective("pai-world"))
+        self.assertIn("--old-voice", self.effective("pai-voice"))
+        self.assertTrue(os.path.isfile(voice))
+
+    def test_a_second_on_can_hold_back_what_the_first_gave_bs_unit(self):
+        self.lamps_unit("pai-world", "--old-world")
+        self.assertEqual(self.run_script("on", keep=()).returncode, 0)
+        done = self.run_script("on", keep=("pai-world",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("--old-world", self.effective("pai-world"))
+        self.assertEqual(self.run_script("back").returncode, 0)
+
+    def test_a_lamps_drop_in_with_its_own_start_line_stops_the_switch(self):
+        d = os.path.join(self.lamp, "etc", "pai-world.service.d")
+        os.makedirs(d)
+        with open(os.path.join(d, "own.conf"), "w") as f:
+            f.write("[Service]\nExecStart=\nExecStart=/somewhere/else\n")
+        before = self.running()
+        done = self.run_script("on", keep=())
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("pai-world: a drop-in of the lamp's keeps its own start line", done.stderr)
+        self.assertEqual(self.running(), before)
 
     def test_on_copies_a_swapped_parts_a_folder_and_puts_bs_binary_on_top(self):
         """What the swapped voice reads beside its binary is copied from A's folder, and its own binary is
@@ -466,11 +519,9 @@ class OnTheLamp(unittest.TestCase):
         with open(cond, "w") as f:
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(cond, 0o755)
-        world = os.path.join(self.lamp, "etc", "pai-world.service")
-        with open(world) as f:
-            text = f.read()
-        with open(world, "w") as f:
-            f.write(text.replace("[Service]\n", "[Service]\nExecCondition=%s\n" % cond, 1))
+        text = UNIT % ("pai-world", "world", "pai-world")
+        self.f.unit(os.path.join("os", "deploy", "product"), "pai-world",
+                    text.replace("[Service]\n", "[Service]\nExecCondition=%s\n" % cond, 1))
         self.assertEqual(self.run_script("on").returncode, 0)
         self.assertNotIn("pai-world", self.running())
         checked = self.run_script("check")
