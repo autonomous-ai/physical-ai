@@ -1,40 +1,44 @@
 import random
 
-from pai_act.flow import Flow, breathe, burst, glow, over, run
+from pai_act.flow import TALL, Flow, breathe, burst, glow, over, run
 
 
 async def ballerina(robot, size=1.0, speed=1.0):
-    """Rises onto tiptoe, turns under a pink and white ribbon, balances and sinks into a curtsy."""
+    """Dips in a plié, turns on tiptoe in a swirl of white, holds its balance and takes a deep curtsy."""
     side = random.choice((-1, 1))
-    plie = {"turn": -12 * side, "tilt": -8 * side, "shoulder": -12, "elbow": -16, "nod": -6}
-    high = {"turn": 15 * side, "tilt": 13 * side, "shoulder": 19, "elbow": 28, "nod": 10}
+    plie = {"turn": -20 * side, "tilt": -6 * side, "shoulder": -12, "elbow": -17, "nod": 5}
+    poise = TALL | {"turn": 21 * side, "tilt": 10 * side, "nod": 6}
     dance = Flow(
         body=[
-            (1.6, plie),
-            (2.3, plie),
-            (5, high),
-            (7, {"turn": -15 * side, "tilt": -13 * side, "shoulder": 13, "elbow": 20, "nod": -1}),
-            (9, high),
-            (10.7, {"turn": 0, "tilt": -26 * side, "shoulder": 17, "elbow": 25, "nod": 6}),
-            (11.6, {"tilt": -23 * side, "elbow": 23}),
-            (14, {"turn": -7 * side, "tilt": -5 * side, "shoulder": -12, "elbow": -14, "nod": -13}),
-            (16, {}),
+            (1.8, plie),
+            (2.5, plie),
+            (5.4, TALL | {"turn": -20 * side, "tilt": -9 * side}),
+            (7, {"turn": 0, "tilt": 0, "nod": 3}),
+            (8.6, poise),
+            (10.5, poise),
+            (11.7, {"turn": 8 * side, "tilt": 5 * side, "shoulder": 16, "elbow": 18, "nod": 2}),
+            (13.9, {"turn": -11 * side, "tilt": -14 * side, "shoulder": -9, "elbow": -22, "nod": -17}),
+            (14.4, {"elbow": -22}),
+            (16.5, {}),
         ],
         light=[
-            (0, breathe("pink", 0.1, 0.55, 3.2)),
-            (2.4, over(breathe("pink", 0.32, 0.82, 4), run("white", 3.3, width=10, way=side)), 0.9),
-            (8.8, over(burst("white", 2.5), glow("pink", 0.72)), 0.4),
-            (10.5, breathe("pink", 0.18, 0.62, 4), 1.6),
-            (13, glow("warm", 0.24), 3),
+            (0, breathe("white", 0.27, 0.67, 3.6)),
+            (2.5, over(glow("blue", 0.38), run("white", 2.1, width=15, way=side)), 0.7),
+            (8.6, over(burst("white", 2), glow("white", 0.89)), 0.25),
+            (10.8, run("white", 3, width=17, back=0.22, way=-side), 1.5),
+            (13.4, glow("warm", 0.2), 2.9),
         ],
-        beat=random.uniform(0.43, 0.46) / speed,
-        size=size * random.uniform(0.93, 1.03),
+        beat=random.uniform(0.44, 0.46) / speed,
+        size=size * random.uniform(0.95, 1.02),
     )
-    move = dance.play(robot, "pink")
-    await dance.at(2.6)
+    move = dance.play(robot, "white")
+    await dance.at(1.8)
+    if hasattr(robot, "say"):
+        robot.say("[softly, poised] Plié...")
+    await dance.at(8.65)
     if hasattr(robot, "say"):
         if random.choice((False, True)):
-            robot.say("[hums softly] Mmm...")
+            robot.say("[delighted, airy] Pirouette!")
         else:
-            robot.say("[light, airy] Ooh...")
+            robot.say("[breathless] Et voilà!")
     await move
