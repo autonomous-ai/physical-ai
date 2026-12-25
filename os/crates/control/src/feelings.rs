@@ -66,8 +66,8 @@ pub const WHOLE_AT: f32 = 0.5;
 /// A smaller move is a quarter, a half or three quarters of the skill's,
 /// each its own name (`glad-lift-50`): the body keeps a sent move by name,
 /// and a name sent again with other frames leaves the frames it replaced in
-/// memory, at most 4 MiB of them a run
-/// (`pai_body::moves::MOST_REPLACED_BYTES`, the Reviewer-lead's P2 on
+/// memory, at most 32 MiB of them a run
+/// (`pai_body::moves::MOST_SENT_BYTES`, the Reviewer-lead's P2 on
 /// #4020). So the three feelings send at most 12 names, every one fixed.
 pub const STEPS: u8 = 4;
 

@@ -192,6 +192,42 @@ mod tests {
         );
     }
 
+    /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
+    /// the mood socket's stricter check takes three of them.
+    #[test]
+    fn the_body_takes_every_recording_sent_to_it_as_positions() {
+        let as_sent = |name: &str| {
+            let file = recording(name).unwrap();
+            crate::moves::Move {
+                // Never by a name of the body's own: `nod` is one.
+                name: format!("act-{}", name.replace('_', "-")),
+                step_ms: file.step_ms,
+                frames: file.frames,
+                hand_over_at_ms: None,
+            }
+        };
+        let mut sent = crate::moves::Sent::within(250);
+        let mut strict = 0;
+        for (name, _) in NAMES {
+            let clip = sent.keep_positions(as_sent(name)).unwrap();
+            assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
+            strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
+        }
+        assert_eq!(strict, 3);
+        // Too far is still refused, and so is one the servos could not play in 20 s.
+        let mut far = as_sent("nod");
+        far.frames[10][3] = 361;
+        let why = sent.keep_positions(far).unwrap_err();
+        assert!(why.contains("farther than 360"), "{why}");
+        let mut long = as_sent("nod");
+        long.frames = (0..=600)
+            .map(|at| [0, 0, 0, if at % 2 == 1 { 300 } else { 0 }, 0])
+            .collect();
+        long.step_ms = 20;
+        let why = sent.keep_positions(long).unwrap_err();
+        assert!(why.contains("would last 180000 ms"), "{why}");
+    }
+
     /// A long dance is one clip: the first up to its point, then the second whole once the first has
     /// faded out under it, and back at nothing at its end.
     #[test]

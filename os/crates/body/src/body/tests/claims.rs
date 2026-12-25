@@ -722,8 +722,8 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
         why(f.draw("wave-3", "wave", &other, renews.clone())),
         "refused"
     );
-    // A refused ask keeps no move: the names the body has room for are left.
-    for n in 0..crate::moves::MOST_MOVES {
+    // A refused ask keeps no move, and the next one is still taken.
+    for n in 0..3 {
         let name = format!("other-{n}");
         assert_eq!(why(f.draw(&name, &name, &still, renews.clone())), "refused");
     }

@@ -386,13 +386,13 @@ fn admitted(
     Ok((clip, c.priority, source))
 }
 
-/// The clip of a move sent whole, held to what the mood socket holds one to
-/// ([`Sent`]), and never under a name `body/move` already plays.
+/// The clip of positions sent whole, held to what the body holds its own to
+/// ([`moves::check_positions`]), whoever sent them, and never under a name `body/move` already plays.
 fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Clip, String> {
     if BodyMoveRequest::NAMED.contains(&name) {
         return Err(format!("{name:?} is one of the body's own moves"));
     }
-    sent.keep(moves::Move {
+    sent.keep_positions(moves::Move {
         name: name.to_owned(),
         step_ms: drawn.step_ms,
         frames: drawn.frames.clone(),

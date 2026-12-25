@@ -725,8 +725,8 @@ pub struct DrawnMove {
 }
 
 impl DrawnMove {
-    /// Ten seconds of the shortest steps, 40 ms, and the first frame.
-    pub const MOST_FRAMES: usize = 251;
+    /// Twenty seconds of the shortest steps, 20 ms, and the first frame.
+    pub const MOST_FRAMES: usize = 1_001;
 
     /// Shape only: what a joint may do is the body's to judge.
     pub fn check(&self) -> Result<(), Invalid> {

@@ -5308,14 +5308,18 @@ The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
-send one, or `pai-act`, which passes a skill's on unread. It is held to what the mood socket holds one to: this lamp's reach,
-the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
+send one, or `pai-act`, which passes a skill's on unread. Whoever sends it, it is held to what the body
+holds its own clips to (`moves::check_positions`): this lamp's reach (220 counts for the head, 360 for the
+arm, the base's own), the tip rule as it begins, 1.5 to 20 seconds as it is played, steps of 20 ms or more,
+and beginning and ending at nothing. One that is quicker than the servos is slowed as it plays, never
+refused. So each of the lamp's own recordings can be sent to it (`acts/recordings`). The mood socket keeps
+its narrower check (`moves::check`) for what still comes that way. A
 name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
-`body/move` keeps the moves sent to it beside the mood socket's, each with its
-own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+`body/move` keeps the moves sent to it beside the mood socket's. There is no number of names; each side
+holds 32 MB of different moves between two starts (`MOST_SENT_BYTES`), one sent again unchanged counted once.
 
 **Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
 move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or

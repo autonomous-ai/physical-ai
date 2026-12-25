@@ -87,13 +87,29 @@ impl Clip {
     /// would go faster than `ceiling` counts a second, so that none does;
     /// a step under it keeps its time (V1's stretch, #6893).
     pub(crate) fn step_within_us(&self, frame: usize, ceiling: f32) -> u64 {
-        let (from, to) = (self.frames[frame], self.frames[frame + 1]);
+        Self::step_us(
+            self.frames[frame],
+            self.frames[frame + 1],
+            self.step_ms,
+            ceiling,
+        )
+    }
+
+    /// How long `frames` last at `step_ms`, each step stretched to `ceiling`.
+    pub(crate) fn played_us(frames: &[[i16; 5]], step_ms: u16, ceiling: f32) -> u64 {
+        frames
+            .windows(2)
+            .map(|pair| Self::step_us(pair[0], pair[1], step_ms, ceiling))
+            .sum()
+    }
+
+    fn step_us(from: [i16; 5], to: [i16; 5], step_ms: u16, ceiling: f32) -> u64 {
         let farthest = (0..5)
             .map(|joint| (i32::from(to[joint]) - i32::from(from[joint])).unsigned_abs())
             .max()
             .unwrap_or(0);
         let needed = (f64::from(farthest) / f64::from(ceiling.max(1.0)) * 1e6).ceil() as u64;
-        (u64::from(self.step_ms) * 1_000).max(needed)
+        (u64::from(step_ms) * 1_000).max(needed)
     }
 
     /// [`Self::duration_us`] with each step stretched to `ceiling`
