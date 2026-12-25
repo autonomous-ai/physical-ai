@@ -2651,9 +2651,9 @@ def restarts_test():
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
     def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None):
-        r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
-        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
-                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
+        r = Recording().world(4.0).add(10.0, "gate/muted", {"muted": False})
+        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "gate/muted", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
+                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "gate/muted", {"muted": False}, 0),
                                      (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": "speaking"}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
@@ -2790,11 +2790,11 @@ def made_new_lamp_test():
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
-        r.add(10.0, "voice/mute", {"muted": False})
+        r.add(10.0, "gate/muted", {"muted": False})
         r.add(10.0, "gate/senses", {"open": True})
         for start, end in mutes:
-            r.add(start, "voice/mute", {"muted": True})
-            r.add(end, "voice/mute", {"muted": False})
+            r.add(start, "gate/muted", {"muted": True})
+            r.add(end, "gate/muted", {"muted": False})
         if shut:
             r.add(shut, "gate/senses", {"open": False, "why": "muted"})
         if slip:

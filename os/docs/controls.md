@@ -1838,6 +1838,9 @@ me from listening, even across a power cut.** Tests: `a_power_cut_ends_the_butto
 `a_power_cut_keeps_an_unreadable_record_muted`,
 `the_buttons_sleep_ends_at_a_power_cut_and_says_so_once_end_to_end`.
 
+**The app's `mic.set`** is asked of `pai-gate` now, as the button and the head are (cloud.md). What
+follows is the old voice's own way, until it goes.
+
 **The app's `mic.set` clears a sleep or the software mute** (#9036, the
 first builder's 09:20): `{"muted": false}` from the app, through pai-cloud,
 asks the voice's say socket `{"skill":"app","listen":true}`, answered

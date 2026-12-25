@@ -42,7 +42,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-body`, `pai-control`, `pai-mind`, `pai-voice`, `pai-world` |
+| `name/heard` | – | `pai-body`, `pai-mind`, `pai-voice`, `pai-world` |
 | `name/near` | – | `pai-mind` |
 | `name/nearing` | – | `pai-world` |
 | `name/rising` | – | `pai-voice`, `pai-world` |

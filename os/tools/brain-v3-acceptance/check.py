@@ -640,7 +640,7 @@ def happened_once(messages, report):
 
 
 # What `world/state`'s `signals` holds just as a sense said it, and the topic it was said on (World, #12831 c8033350420).
-SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "voice/mute", "touch": "controls/touch", "press": "controls/gesture",
+SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "gate/muted", "touch": "controls/touch", "press": "controls/gesture",
            "mind": "mind/state", "stop_heard": "stop/heard", "sudden": "ears/sudden", "faces": "humans/faces/tracked"}
 SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-world` puts one beside it (`SaidAt`)
 SAID_AGAIN_US = 250_000   # one more of its kind this soon: the newer one stands for both
@@ -4937,16 +4937,15 @@ def scene_made_gate(messages, report, args, requests):
 
 
 def mutes_judged(messages, report, cases, restarts=False):
-    """Each of `cases` against its mute on `voice/mute`; with `restarts`, the gate starts again within each."""
+    """Each of `cases` against its mute on `gate/muted`; with `restarts`, the gate starts again within each."""
     spans = []
-    for m in on(messages, "voice/mute"):
+    for m in on(messages, "gate/muted"):
         muted = bool(m.payload.get("muted"))
         if muted and (not spans or spans[-1][1] is not None):
             spans.append([m.at_us, None])
         elif not muted and spans and spans[-1][1] is None:
             spans[-1][1] = m.at_us
-    # A build before the scene's mute was the voice's: the gate refused it, and the stand-in voice said "not muted" over it.
-    if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `voice/mute`"):
+    if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `gate/muted`"):
         return
     senses, lines, shut_after = on(messages, "gate/senses"), lines_of_its_own(messages), []
     for number, (case, (start, end)) in enumerate(zip(cases, spans), 1):

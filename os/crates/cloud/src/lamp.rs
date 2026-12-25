@@ -15,9 +15,7 @@ use pai_msgs::{
     ActAskReply, ActFrom, ActRequest, ActionKind, ChatIn, ChatOut, Light, MessageOut, StepAction,
 };
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, UdpSocket};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -804,33 +802,24 @@ impl Lamp for Real {
         .and_then(|result| Self::level(&result))
     }
 
-    /// The voice's say socket (`PAI_SAY_SOCKET`, else pai-voice's
-    /// default), `{"skill":"app","listen":true}` (#9036): answered at once,
-    /// `lifted` once asked.
+    /// Asked of the gate, which keeps a person's mute (`gate/mute`), as the app's: a sleep or any
+    /// other mute ends, and the privacy slide stays as it is. Refused when the lift can't be kept.
     fn clear_mute(&mut self) -> Result<(), String> {
-        let socket =
-            pai_env::var_os("PAI_SAY_SOCKET").unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
-        let mut stream =
-            UnixStream::connect(&socket).map_err(|_| "the voice is not running".to_owned())?;
-        let bound = Some(Duration::from_secs(2));
-        let _ = stream.set_write_timeout(bound);
-        let _ = stream.set_read_timeout(bound);
-        stream
-            .write_all(b"{\"skill\":\"app\",\"listen\":true}\n")
-            .map_err(|_| "the voice did not take the ask".to_owned())?;
-        let mut answer = String::new();
-        BufReader::new(stream)
-            .read_line(&mut answer)
-            .map_err(|_| "the voice did not answer".to_owned())?;
-        let outcome: Value = serde_json::from_str(answer.trim())
-            .map_err(|_| "the voice did not answer".to_owned())?;
-        match outcome["outcome"].as_str() {
-            Some("lifted") => Ok(()),
-            _ => Err(outcome["why"]
-                .as_str()
-                .unwrap_or("the voice refused it")
-                .to_owned()),
-        }
+        let bus = self.bus.as_ref().ok_or("the lamp's bus is not here")?;
+        let ask = pai_msgs::GateMuteRequest {
+            muted: false,
+            reason: None,
+            muted_by: None,
+            by: pai_msgs::GateMuteBy::App,
+        };
+        let (name, stem) = (
+            pai_msgs::GateMuteRequest::SERVICE,
+            pai_msgs::GateMuteRequest::STEM,
+        );
+        pai_bus::service::Client::new_private(bus, name, stem, SOURCE)
+            .and_then(|mut gate| gate.call(&call_id(), &json!(ask), ANSWERED_WITHIN))
+            .map(|_| ())
+            .map_err(|error| format!("the lamp is still muted: {error}"))
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
