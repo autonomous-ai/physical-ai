@@ -62,8 +62,8 @@ class Script:
 
 
 def situation(events, script, draw, words, begin, name, taken):
-    """The same things happen in each situation, so that the rows can be told apart by it. Returns when it is over. `taken`: what the app has
-    memory forget while the lamp talks or dances, and when: that changes the week's page and the person's in the middle of it."""
+    """The same things happen in each situation, so that the rows can be told apart by it. Returns when it is over. `taken`: what memory
+    is asked to forget while the lamp talks or dances, and when: that changes the week's page and the person's in the middle of it."""
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
@@ -297,10 +297,10 @@ class Lamp:
                 pass
 
     def forget(self, word):
-        """One thing forgotten at the wish of the lamp's own app, with no line said to the lamp: asked of memory as pai-control may, on the
-        machine's clock, as memory's services are."""
+        """One thing forgotten with no line said to the lamp, which would end the talk or the dance: asked of memory in pai-mind's place, the
+        only one that may, on the machine's clock, as memory's services are."""
         self.start([self.program("pai-bus"), "--root", self.bus, "call", "--private", "on", "memory/forget", "pai_msgs/Forget", json.dumps({"op": "forget_about", "about": [[word]]})],
-                   "forget.log", "pai-control")
+                   "forget.log", "pai-mind")
         self.mark(forget=word)
 
     def hands(self):
