@@ -2294,7 +2294,7 @@ impl Mind {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
             let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
-            ("skill", started)
+            ("run", started)
         } else if call.name == tasks::START_TASK {
             let Some(task) = call.args["task"]
                 .as_str()

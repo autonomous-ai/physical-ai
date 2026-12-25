@@ -4923,10 +4923,11 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             Turn::says(&[]).calling(START_SKILL, json!({"skill": "find", "task": words})),
             Turn::says(&["I'm on it."]),
         ]);
+        let kept = Arc::new(Kept::default());
         let mind = Mind::with_tasks(
             model.clone(),
             Arc::new(Paged(there)),
-            Arc::new(Kept::default()),
+            kept.clone(),
             Stage::none(),
             handed.clone(),
         );
@@ -4942,6 +4943,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             };
             assert_eq!((*verb, what.as_str()), ("skill", "find: Look for my keys."));
             assert_eq!(ask.cause.as_deref(), Some("line-1"));
+            // The bus takes the decision: one with a verb the contract hasn't is lost whole.
+            let decision = kept.all().pop().unwrap();
+            let run = Act::new("tasks", "run", Some("accepted".to_owned()));
+            assert_eq!(decision.acts, [run]);
+            assert_eq!(
+                crate::bus_door::contract(&decision).unwrap().check(),
+                Ok(())
+            );
         }
     }
     // A program's note has no such function, and a model that calls it anyway starts nothing.
