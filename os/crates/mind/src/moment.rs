@@ -180,8 +180,8 @@ pub struct Talk {
     pub with: String,
     /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
     pub task: Option<String>,
-    /// How long ago the stream asked it, as its turn came.
-    pub waited: Duration,
+    /// How long ago the step that chose it began, as its turn came.
+    pub chosen: Duration,
 }
 
 impl Talk {
@@ -228,7 +228,7 @@ none.",
 /// `offered`: the work it offers, if any, is prepared and can start on a yes. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
-/// #12464, 24 Dec). `since`: what the lamp said after the stream asked this ([`said_since`]). The
+/// #12464, 24 Dec). `since`: what the lamp said after the stream chose this ([`said_since`]). The
 /// stream asked one question three times before it heard itself ask it (the test lamp, 25 Dec). Told
 /// so, the model asked it again in 0 of 18, else in 18, and said any other remark in 54 of 54. With the
 /// facts first and the saying last it lost 5 of 18 of those (core-loop-m2, 25 Dec).
@@ -271,10 +271,10 @@ you said, or is better left unsaid now, write only [quiet].",
     text
 }
 
-/// What the lamp said in the time a `talk` waited for its turn, of the lines said lately, `own`:
-/// its stream didn't know of it as it asked. Empty when nothing was.
-fn said_since(own: &[crate::Own], waited: Duration) -> String {
-    let since = own.iter().filter(|line| line.lamps() && line.ago < waited);
+/// What the lamp said since the step that chose a `talk` began, of the lines said lately, `own`: its
+/// stream didn't know of it. Empty when nothing was.
+fn said_since(own: &[crate::Own], chosen: Duration) -> String {
+    let since = own.iter().filter(|line| line.lamps() && line.ago < chosen);
     let words = since.map(|line| line.text.chars().take(crate::OWN_CHARS).collect::<String>());
     let words = words.collect::<Vec<_>>().join(" ");
     words.replace('"', "'").replace(['\n', '\r'], " ")
@@ -289,7 +289,7 @@ impl Mind {
             what: talk.what.clone(),
             with: with_it(&talk.args, &self.senses.acts()),
             task: talk.task.clone(),
-            waited: Duration::from_millis(talk.waited_ms.unwrap_or_default()),
+            chosen: Duration::from_millis(talk.chosen_ms.unwrap_or_default()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -741,7 +741,7 @@ impl Mind {
                     &talk,
                     offer.is_some(),
                     !saying.is_empty(),
-                    &said_since(&own, talk.waited),
+                    &said_since(&own, talk.chosen),
                 ),
             },
             plain: match owed {

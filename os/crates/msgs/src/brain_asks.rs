@@ -229,10 +229,10 @@ pub struct MindTalk {
     /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
-    /// How long it waited for its turn since the stream asked it (contract 0.233): what the lamp said meanwhile, the
-    /// stream didn't know as it chose this.
+    /// How long ago the step that chose it began, as its turn came (contract 0.233): what the lamp
+    /// said since, the stream didn't know as it chose this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waited_ms: Option<u64>,
+    pub chosen_ms: Option<u64>,
 }
 
 impl MindTalk {
