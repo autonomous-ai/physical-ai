@@ -150,7 +150,10 @@ impl Table {
         let mut changed = self.by_id.len() != before;
         let listed = |topic: &str| wanted.contains_key(topic);
         let tell_mood = listed(crate::feeds::EXPRESSION_STATE) && !listed(MOOD_STATE_TOPIC);
-        let telling = self.by_id.values().any(|channel| channel.source == Source::Mood);
+        let telling = self
+            .by_id
+            .values()
+            .any(|channel| channel.source == Source::Mood);
         if tell_mood != telling {
             if tell_mood {
                 self.add(
@@ -159,7 +162,8 @@ impl Table {
                     Source::Mood,
                 );
             } else {
-                self.by_id.retain(|_, channel| channel.source != Source::Mood);
+                self.by_id
+                    .retain(|_, channel| channel.source != Source::Mood);
             }
             changed = true;
         }
