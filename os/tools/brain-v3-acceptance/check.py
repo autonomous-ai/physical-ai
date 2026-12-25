@@ -41,7 +41,7 @@ HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
-           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-tools",
+           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
@@ -4747,6 +4747,36 @@ def scene_thought_saw(messages, report, args, requests):
 
 FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
 FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Builder 4, 19:35: smaller ones often not)
+
+
+def scene_thought_feeling_acts(messages, report, args, requests):
+    """A big feeling moves the lamp by an act's file (contract 0.197): as each feeling begins `pai-expression` asks for one act, one the
+    library has, under the feeling's own time, and it ends `did` with its own move done."""
+    acts = {a.get("name") for m in on(messages, "act/library") for a in m.payload.get("acts") or []}
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "expression" and act_kind(m) in ("act", "body")]
+    outcomes = on(messages, "robot/outcome")
+    began = {}
+    for m in on(messages, "expression/state"):
+        felt = (m.payload.get("mood") or {}).get("felt") or {}
+        if felt.get("since_us") is not None:
+            began.setdefault(felt["since_us"], (felt.get("kind"), m))
+    if not need(report, [m for _, m in began.values()], "felt", "a feeling on `expression/state`"):
+        return
+    kinds = [kind for kind, _ in began.values()]
+    report.check(kinds == ["happy", "scared", "sad"], "felt-in-turn", ", ".join(kinds))
+    for since, (feeling, _) in began.items():
+        mine = [m for m in asks if m.payload.get("id") == f"feeling-{since}"]
+        names = [act_what(m) for m in mine]
+        ok = len(mine) == 1 and act_kind(mine[0]) == "act" and names[0] in acts
+        if not report.check(ok, f"{feeling}-asks-an-act", f"{names[0]}, asked once, {(mine[0].at_us - since) / 1e6:.1f} s after it was felt" if ok
+                            else f"asked: {[(act_kind(m), act_what(m)) for m in mine]}, the library has {len(acts)} acts"):
+            continue
+        ident = mine[0].payload.get("id")
+        ends = [m.payload for m in outcomes if m.payload.get("ask") == ident]
+        moves = [m.payload for m in outcomes if m.payload.get("who") == "body" and m.payload.get("ask") != ident and names_step(m, ident)]
+        report.check([p.get("outcome") for p in ends] == ["did"] and bool(moves) and all(p.get("outcome") == "did" for p in moves), f"{feeling}-played",
+                     f"{names[0]} ended {[p.get('outcome') for p in ends]}, its move(s): "
+                     + (", ".join(f"{p.get('what')} {p.get('outcome')} {p.get('why') or ''} {(p.get('took_ms') or 0) / 1000:.1f} s" for p in moves) or "none"))
 
 
 def scene_thought_feelings(messages, report, args, requests):
