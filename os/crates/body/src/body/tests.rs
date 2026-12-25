@@ -5726,6 +5726,95 @@ fn sounds_with_no_words_do_not_send_the_head_to_someone_and_home_again() {
     assert!(back <= 12, "it went home {back} of {farthest}");
 }
 
+/// Called just after a stop, the lamp stays with them. A stop holds the head
+/// still for seconds, and the call that ends the hold asks for a look at a
+/// face the head is on already. On the virtual lamp it then went home, 7 of 8
+/// times: in the hold no face was seen, so the look was given up at once.
+#[test]
+fn a_call_as_a_stops_hold_ends_keeps_the_head_on_them() {
+    let s = Duration::from_secs;
+    // Whether a sight comes with the hold's end or up to 150 ms after it.
+    for more in [0, 40, 80, 120] {
+        let ends = s(23) + Duration::from_millis(more);
+        let (mut lamp, mut clock) = folded(s(29));
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let yaw_now = Rc::new(Cell::new(HOME[2]));
+        let taken = yaw_now.clone();
+        let mut last = Duration::ZERO;
+        let mut looks = vec![ends, s(15)];
+        let mut yaws: Vec<(Duration, i32)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = asked_at.get();
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: Some(crate::gaze::Sight {
+                            x: (f32::from(HOME[2]) + 137.0 - f32::from(taken.get())) / 342.0,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                let look = looks.last().is_some_and(|at| now >= *at);
+                if look {
+                    looks.pop();
+                }
+                Asked {
+                    seen,
+                    held_still: (s(20)..ends).contains(&now),
+                    someone: Some(true),
+                    gesture: look.then_some(&crate::clips::FACE_LOOK),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                yaw_now.set(glimpse.positions[2]);
+                yaws.push((
+                    seen_at.get(),
+                    i32::from(glimpse.goals[2]) - i32::from(HOME[2]),
+                ));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let least = |from: Duration, to: Duration| {
+            (yaws.iter())
+                .filter(|(at, _)| (from..to).contains(at))
+                .map(|(_, yaw)| *yaw)
+                .min()
+                .unwrap()
+        };
+        let before = least(s(19), s(20));
+        assert!(
+            before >= 100,
+            "{more} ms: only {before} of 137 before the stop"
+        );
+        let after = least(ends, ends + s(4));
+        assert!(
+            after + 12 >= before,
+            "{more} ms: went home from {before} to {after}"
+        );
+    }
+}
+
 /// #12872, piece 4 (Reviewer 4's two): someone sits there while the stream
 /// attends to a thing (`let_go`). The head lets them go, but they are still
 /// there: the lamp stays up for them, long after one with nobody has folded,
