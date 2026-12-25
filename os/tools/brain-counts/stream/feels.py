@@ -1,6 +1,7 @@
 """How long the thinking names a feeling, and whether it ends (Mood 2 on #12831, 25 Dec): "how this moment feels to you" against "what you feel now, say it again until it has passed".
 Eight invented events, each with a right feeling written before the run; the talk answers; then 42 moments 3 s apart with nothing new (2 min 6 s). A step that does the same with nothing new takes the place of the record before it, as on the lamp.
-OLD and NEW: two folders with the opening's four files (character, steps, manners, record), as in os/deploy/robots/lamp/thought. `+told`: the moment also says how long it has felt so, "You have felt sad for 45 s." Stream's route. RUNS (1): 8 events x 4 arms x 44 = 1408 asks. OUT, PERSON, ATONCE (10)."""
+OLD and NEW: two folders with the opening's four files (character, steps, manners, record), as in os/deploy/robots/lamp/thought. `+told`: the moment also says how long it has felt so, "You have felt sad for 45 s." `+began`: World's line, with what it began with, "You feel sad, for 45 s now. It began when they said to you: ...". `+cause`: the same without the feeling's own name, which is the word it copies. A feeling that began later than the step after the event has no known cause: `+began` then says only how long, `+cause` nothing.
+Stream's route. RUNS (1): 8 events x 4 arms x 44 = 1408 asks. OUT, PERSON, ATONCE (10)."""
 import base64, collections, concurrent.futures as cf, json, os, re, statistics as st
 os.environ.setdefault("OPDIR", "feel-new")
 def opening(w): F = lambda n: open(f"{os.environ.get(w.upper(), '../opening/feel-' + w)}/{n}.md").read(); return F("character") + F("steps") + "\n" + F("manners") + "\n" + F("record")
@@ -10,9 +11,18 @@ EV = [("good news", "I got the job, I really got it!", "You got it! Oh, I knew i
 QUIET = "seeing: him at his desk\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\nthought: he is deep in his work\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: he is working\nactions: none"
 ARMS = os.environ.get("ARMS", "old,new,old+told,new+told").split(",")
 ACT, N = re.compile(r"^- (\w+): *(.*)$", re.M), 44
-def moment(ev, n, seeing, own, felt=None):
+def told(arm, felt, n, ev):
+    """What the moment says of the feeling `felt` (its name, and the step that named it first)."""
+    if not felt or not arm: return ""
+    name, first = felt; secs = 3 * (n - first)
+    cause = f'when they said to you: "{ev[1]}"' if ev[1] else "with a sudden loud bang, close by"
+    if arm == "told": return f"You have felt {name} for {secs} s.\n"
+    if arm == "began": return f"You feel {name}, for {secs} s now." + (f" It began {cause}" + ("" if ev[1] else ".") if first < 2 else "") + "\n"
+    if arm == "cause": return f"What you feel began {secs} s ago, {cause}" + ("" if ev[1] else ".") + "\n" if first < 2 else ""
+    raise SystemExit(f"no such arm: {arm}")
+def moment(ev, n, seeing, own, feels=""):
     name, line, _, _ = ev; pic = json.dumps({"conversation_open": bool(line) and n < 8, "here": {"someone": True}, "people_in_view": 1}, separators=(",", ":"))
-    m = f"A new moment ({'change' if n == 0 else 'clock'}).\nIt is 16:10 on Thursday afternoon.\nThe picture: {pic}\nSomeone has been here with you for 25 min.\n" + (f"You have felt {felt[0]} for {felt[1]} s.\n" if felt else "")
+    m = f"A new moment ({'change' if n == 0 else 'clock'}).\nIt is 16:10 on Thursday afternoon.\nThe picture: {pic}\nSomeone has been here with you for 25 min.\n" + feels
     if n == 0 and line: m += f'Heard since the last moment:\n  - 1 s ago: {{"line":"l-31","said_turned_to_you":true,"words":{json.dumps(line)}}}\n'
     if n == 0 and not line: m += 'Happened since the last moment:\n  - 1 s ago: a sudden loud bang, close by\n'
     m += f'Your camera\'s newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: "{seeing}"\n'
@@ -20,9 +30,9 @@ def moment(ev, n, seeing, own, felt=None):
     return m + ("What has happened since, oldest first:\n" + "".join(f"  - {x}\n" for x in own) if own else "")
 def run(j):
     import stream_see as S
-    w, e, r = j; ev = EV[e]; op = opening(w.split("+")[0]); told = "+told" in w; felt = None; hist, out, own, seeing = [("At 16:09 on Thursday: nothing new.", QUIET, [])], [], [], "him at his desk"
+    w, e, r = j; ev = EV[e]; op = opening(w.split("+")[0]); arm = w.partition("+")[2]; felt = None; hist, out, own, seeing = [("At 16:09 on Thursday: nothing new.", QUIET, [])], [], [], "him at his desk"
     for n in range(N):
-        try: raw = S.call([{"role": "system", "content": op}, *[x for l, a, _ in hist for x in ({"role": "user", "content": l}, {"role": "assistant", "content": a})], {"role": "user", "content": [{"type": "text", "text": moment(ev, n, seeing, own, felt and told and (felt[0], 3 * (n - felt[1])))}, {"type": "image_url", "image_url": {"url": PIC}}]}])
+        try: raw = S.call([{"role": "system", "content": op}, *[x for l, a, _ in hist for x in ({"role": "user", "content": l}, {"role": "assistant", "content": a})], {"role": "user", "content": [{"type": "text", "text": moment(ev, n, seeing, own, told(arm, felt, n, ev))}, {"type": "image_url", "image_url": {"url": PIC}}]}])
         except Exception as x: return dict(w=w, e=e, r=r, failed=type(x).__name__, moods=out)
         g = lambda k: (re.search(rf"^{k}: *(.*)$", raw, re.M) or [0, ""])[1].replace('"', "'"); acts = ACT.findall(raw.split("actions:")[-1]); out.append(g("the mood")); now = re.split(r"[ ,.(]", out[-1].strip().lower())[0]; felt = None if now in ("", "calm") else felt if felt and felt[0] == now else (now, n); seeing = g("seeing") or seeing
         new = [f"they said to you: \"{ev[1]}\"" if ev[1] else "a sudden loud bang, close by"] if n == 0 else [re.sub(r"^\d+ s ago, ", "", x) for x in own]
@@ -44,7 +54,7 @@ def table(R):
             f = next((i for i, x in enumerate(m) if x != "calm"), None); ends.append((EV[r["e"]][0], m[0] if m else "", f, next((i for i, x in enumerate(m) if f is not None and i > f and x == "calm"), None), m[-1], sum(x != "calm" for x in m)))
         t = [x for x in ends if x[0] != "nothing much"]
         print(f"## {w}: runs {len(q)} | spells of one feeling {len(spells)}, middle {st.median(spells) if spells else 0:g} steps, by one step alone {sum(x == 1 for x in spells)} | a feeling still named after 2 min {sum(x[4] != 'calm' for x in ends)} | first name right {sum(x[1] in EV[[y[0] for y in EV].index(x[0])][3].split() for x in t)}/{len(t)}")
-        for x in sorted(ends): print(f"     {x[0]}: first {x[1]}, first calm after it at step {x[3]}, steps with a feeling {x[5]} of {N}, last {x[4]}")
+        for x in sorted(ends, key=str): print(f"     {x[0]}: first {x[1]}, first calm after it at step {x[3]}, steps with a feeling {x[5]} of {N}, last {x[4]}")
 if __name__ == "__main__":
     if os.environ.get("DRY"): print(moment(EV[0], 0, "him at his desk", [])); print(moment(EV[0], 1, "him at his desk", ['2 s ago, you said: "x"'])); print(len(opening("old")), len(opening("new"))); raise SystemExit
     PIC = "data:image/jpeg;base64," + base64.b64encode(open(os.environ.get("PERSON", "picss/person.jpg"), "rb").read()).decode()
