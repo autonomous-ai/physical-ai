@@ -58,7 +58,7 @@ const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 pub const ROBOT_TOOLS: [RobotTool; 16] = [
     RobotTool {
         name: "move",
-        line: |_| "Make one or more of your own moves, in order. stand, lower and sit set your height.",
+        line: |_| "Make one or more of your own moves, in order. stand and sit set your height.",
         parts: &["pai-body"],
         answers: ToolAnswers::Begins,
         callers: ALL,
@@ -421,7 +421,8 @@ impl RobotTool {
 /// The moves a model may name: all the contract's but a feeling's own (it names the feeling, and the move follows), the
 /// whole-arm looks (`look` makes those), and two. `perk_up`: where a standing lamp's head rests its bounds leave it no room
 /// (it was made in 3 of 11 asks, 24 Dec). `shift`: another way of sitting at rest, which a lamp that talks takes only once it
-/// is done. `lower` and `sit` are the two lower stands; the body's own word for the lowest is `fold`.
+/// is done. `sit` is the lowest stand; the body's own word for it is `fold`. One between the two is a share of the height
+/// (`stand` with `args.share`), which `pai-act` doesn't carry yet: `lower` was offered here, and refused each time.
 pub fn tool_moves() -> Vec<&'static str> {
     let not = [
         BodyMoveRequest::STAND,
@@ -432,7 +433,7 @@ pub fn tool_moves() -> Vec<&'static str> {
     let own = BodyMoveRequest::NAMED.into_iter().filter(|name| {
         !not.contains(name) && !BodyMoveRequest::FELT.contains(name) && !name.starts_with("aim_")
     });
-    [BodyMoveRequest::STAND, "lower", "sit"]
+    [BodyMoveRequest::STAND, "sit"]
         .into_iter()
         .chain(own)
         .collect()
@@ -577,6 +578,14 @@ mod tests {
             may("start_task", json!({"offer": "o-1"}), ToolCaller::Thinking),
             Err("there is no offer".into())
         );
+        // A skill needs no yes, so both minds have it (contract 0.201); an agent starts no work.
+        let skill = json!({"skill": "act-it-out", "words": "Be a cat waking up."});
+        assert_eq!(may("start_task", skill.clone(), ToolCaller::Talk), Ok(()));
+        assert_eq!(
+            may("start_task", skill.clone(), ToolCaller::Thinking),
+            Ok(())
+        );
+        assert!(may("start_task", skill, ToolCaller::Agent).is_err());
         assert_eq!(may("stop", json!({"task": 4}), ToolCaller::Talk), Ok(()));
         assert_eq!(
             may("stop", json!({"task": 4}), ToolCaller::Agent),
@@ -599,7 +608,7 @@ mod tests {
         );
         assert!(
             talk("move", json!({"moves": [{"name": "aim_desk"}]}))
-                .starts_with("name is one of stand, lower, sit, nod")
+                .starts_with("name is one of stand, sit, nod")
         );
         assert_eq!(
             talk("move", json!({"moves": [{"name": "nod", "level": 9}]})),
@@ -645,16 +654,16 @@ mod tests {
         );
     }
 
-    /// Each move a model may name is one the body has, or one of the two stands with a name of its own.
+    /// Each move a model may name is one the body has, or the stand with a name of its own.
     #[test]
     fn the_moves_are_the_bodys() {
         let moves = tool_moves();
         assert!(
-            moves.iter().all(
-                |name| BodyMoveRequest::NAMED.contains(name) || ["lower", "sit"].contains(name)
-            )
+            moves
+                .iter()
+                .all(|name| BodyMoveRequest::NAMED.contains(name) || *name == "sit")
         );
-        for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
+        for not in ["lower", "shift", "fold", "perk_up", "aim_left", "cower"] {
             assert!(!moves.contains(&not), "{not}");
         }
     }

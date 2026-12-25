@@ -519,7 +519,7 @@ fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
 }
 
 #[test]
-fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
                "who": 1, "start_us": 2, "words": "good morning",
@@ -534,6 +534,11 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    // Its words so far, while it is still being said (contract 0.158).
+    let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "start_us": 1, "words": "good"}))
+    .unwrap();
+    assert_eq!(so_far.check(), Ok(()));
     for (opened, read_as) in [
         ("person", OpenedBy::Person),
         ("touch", OpenedBy::Touch),
@@ -615,6 +620,18 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some(" ".into()),
+            ..read.clone()
+        },
+        // Words not known are none, and known to be so once it is over.
+        HearingLine {
+            words_unknown: true,
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            words_unknown: true,
             ..read.clone()
         },
         HearingLine {
@@ -3391,10 +3408,10 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
-/// who asks is memory's id. A skill is started by its name, alone (0.201). Only the talk, which has
-/// a person's line, gives any of them.
+/// who asks is memory's id. A skill is started by its name, alone, by either mind (0.201). The
+/// rest is the talk's, which has a person's line.
 #[test]
-fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
+fn the_talk_stops_work_and_says_who_asks_and_both_minds_start_a_skill() {
     let good = |from: &str, args: serde_json::Value| {
         let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
             "action": {"kind": "task", "what": "stop", "args": args}});
@@ -3432,7 +3449,10 @@ fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
         ),
     ] {
         assert_eq!(good("talk", args.clone()), taken, "{args}");
-        assert!(!good("thought", args.clone()), "{args}");
+        // The thinking starts a skill alone, and says of nobody that they asked.
+        let theirs = args == json!({"skill": "look-for-things"});
+        assert_eq!(good("thought", args.clone()), theirs, "{args}");
+        assert!(!good("skill", args.clone()), "{args}");
     }
     assert!(good("thought", json!({"start": "a-0"})));
 }

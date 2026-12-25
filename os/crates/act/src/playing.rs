@@ -628,10 +628,20 @@ mod tests {
         let mut lamp = Lamp::new("lights", shows);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
         lamp.ask("a1", "act", "sway");
-        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        // From the turn its light went out in, to the turn it ended in.
+        let turned = |lamp: &mut Lamp, so: fn(&Lamp) -> bool| {
+            let mut now = 0;
+            while !so(lamp) {
+                now = pai_ipc::monotonic_us();
+                lamp.turn_at(now);
+            }
+            now
+        };
+        let lit_us = turned(&mut lamp, |lamp| !lamp.lit.is_empty());
+        let over_us = turned(&mut lamp, |lamp| !lamp.end_of("a1").is_empty());
         let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
         assert_eq!((end.who, end.outcome), (pai_msgs::Actor::Light, Went::Did));
-        assert!(end.took_ms >= 250, "{}", end.took_ms);
+        assert_eq!(end.took_ms, (over_us - lit_us) / 1_000);
         assert_eq!(lamp.moves(), 0);
     }
 

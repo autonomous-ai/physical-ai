@@ -725,7 +725,8 @@ looked for by its own name for 15 minutes, and settled (`pai-tasks`
   cloud agent's, Devin's (its words typed after) and OpenClaw's (its first
   prompt proved apart) stay as before. The dispatch stays `uncertain` with
   code `start_checking`. It never goes back to `prepared` or `queued`, and
-  is never sent again by itself.
+  is never sent again by itself. Meanwhile `tasks/progress` tells it as
+  `started`: it may be under way there, so the talk doesn't say it failed.
 - **Looked for, 15 minutes.** On the next round, then every 30 s
   (`START_LOOK_EVERY_MS`), the Harness worker runs one `harness ps
   --machine <id> --json` (`Cli::started`, `read_timeout`), never on the
@@ -8104,6 +8105,8 @@ used only to say it.
   look still reads idle twice, and neither `show` nor Harness's own `wait`
   (two looks about 3 s apart) can tell, so after an idle answer is kept the
   watch goes on looking every 2 minutes for 10 (`WATCH_FOLLOW_MS`).
+  Found at work again, it is said to be `started` on `tasks/progress` until its
+  next answer, and is looked at for as long as any work under way.
   From Harness 0.6.52 (openharness#4229) `show` says it: an idle agent
   carries `backgroundCommands`, and one idle with more than zero still
   running is read as `working` (#5689), so it is not kept, listed settled

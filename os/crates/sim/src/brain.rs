@@ -813,6 +813,7 @@ pub fn heard_line(
         care: false,
         harm: false,
         cut_answer: false,
+        words_unknown: false,
     }
 }
 
