@@ -5,7 +5,7 @@
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
     Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
+    PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
     WorldEventKind, WorldState,
 };
 use std::io::Read;
@@ -544,7 +544,7 @@ fn nonstop_steps_back_to_back() {
             WorldState::SOURCE,
         )
         .unwrap();
-    // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
+    // Muted, with the slide unknown: thinking goes on.
     let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
     // Said again and again, as pai-world says it: a kept state that runs out.
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -580,15 +580,23 @@ fn nonstop_steps_back_to_back() {
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
-    // Each step's one act, the record's glance, went to `pai-act` on `act/request`.
+    // What the step feels, then its one act, the record's glance, went to `pai-act` on `act/request`.
     let deadline = Instant::now() + Duration::from_secs(5);
-    let act = loop {
+    let mut next_act = || loop {
         if let Some(message) = acts.recv(Duration::from_millis(50)).unwrap() {
             assert_eq!(message.header.source, "thought");
             break message.parse::<pai_msgs::ActRequest>().unwrap();
         }
         assert!(Instant::now() < deadline, "no act/request");
     };
+    let feels = next_act();
+    assert_eq!(
+        feels.id,
+        format!("{}-feel", feels.cause.as_deref().unwrap())
+    );
+    assert_eq!(feels.action.kind, pai_msgs::ActionKind::Feel);
+    let act = next_act();
+    assert_eq!(act.cause, feels.cause);
     assert_eq!(act.id, format!("{}-0", act.cause.as_deref().unwrap()));
     assert_eq!(act.from, pai_msgs::ActFrom::Thought);
     assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
@@ -713,7 +721,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
     }
     while let Some(message) = acts.recv(Duration::ZERO).unwrap() {
         let act = message.parse::<pai_msgs::ActRequest>().unwrap();
-        assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
+        assert_ne!(act.action.kind, pai_msgs::ActionKind::Search);
     }
     let _ = program.0.kill();
     let stderr = program.stderr();
@@ -722,66 +730,6 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
         "{stderr}"
     );
     assert!(!stderr.contains("small blue bird"), "{stderr}");
-}
-
-/// Sleep is parked (the product owner's, 23 Dec 2026): in the program itself, with no model and no
-/// network, on a scene's clock, hours of nobody leave it awake.
-#[test]
-fn hours_with_nobody_leave_it_awake() {
-    let root = root("ths");
-    let files = tempfile::tempdir().unwrap();
-    let clock = files.path().join("scene-clock");
-    let set = |us: u64| {
-        let next = files.path().join("next");
-        std::fs::write(&next, format!("{us} {}", 1_766_500_000_000 + us / 1_000)).unwrap();
-        std::fs::rename(next, &clock).unwrap();
-    };
-    const START: u64 = 100_000_000;
-    set(START);
-    let reading = pai_mind::clock::Reading::attach(&clock).unwrap();
-    let (wall, monotonic) = (reading.clone(), reading);
-    let bus = Bus::new(root.path())
-        .unwrap()
-        .clocks(move || wall.now().1, move || monotonic.now().0)
-        .boot_id(Some("scene"));
-    let mut program = Running(
-        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
-            .env_clear()
-            .args(["--boot-id", "scene", "--bus-root"])
-            .arg(root.path())
-            .arg("--clock-file")
-            .arg(&clock)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
-    // The newest state said at `now` or after, in the scene's time.
-    let mut said = |now: u64| {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(message) = bus.latest(MoodState::TOPIC).unwrap()
-                && let Some(state) = MoodState::fresh_in(&message, now)
-                && state.stamp.at_us >= now
-            {
-                return state;
-            }
-            if let Some(status) = program.0.try_wait().unwrap() {
-                panic!("pai-thought ended, {status}: {}", program.stderr());
-            }
-            assert!(Instant::now() < deadline, "no mood/state at {now}");
-            thread::sleep(Duration::from_millis(10));
-        }
-    };
-    let hour = 3_600 * 1_000_000;
-    // Past the parked rule's 15 minutes, and a night on.
-    for now in [START, START + hour / 4 + 1_000_000, START + 9 * hour] {
-        set(now);
-        let state = said(now);
-        assert!(!state.asleep, "at {now}");
-        assert!(state.awake > 0.0, "at {now}");
-    }
 }
 
 /// Contract 0.115: `pai-skills` starts after the stream, then a skill is added. The opening takes

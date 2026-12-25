@@ -2650,7 +2650,7 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 **At rest the lamp breathes with its arm** (`crate::breath`, the PM's 23:07 on #12464, 23 Dec):
 - **What it does:** standing at its full height with nothing to do, the arm sinks a little along its own way to the fold and rises again, never above the height asked for. One breath is 0.13 of that way (`SWING`), about 60 counts of the shoulder, or 5 degrees asked.
 - **Why the arm:** Expression's breath lifts the head by 1.7 degrees, where a standing head has almost no room. In 69 of 109 quiet stretches of one session its goal did not change. The arm's servos mostly ignore a slow move under 30 counts, and the shoulder makes over half of one of 45 to 70, with no jump.
-- **A feeling changes only its speed and the lamp's height** (`look`, from `mood/state`'s `felt`, `crate::felt_in`):
+- **A feeling changes only its speed and the lamp's height** (`look`, from `world/state`'s `self.mood.felt`, `crate::felt_in`):
 
 | Feeling | Top of a breath, share of the way down | One breath |
 |---|---|---|
@@ -3072,8 +3072,8 @@ never the one it left, in 4 s. The lamp's own thinking can ask for another too:
 talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
 dropped as `not_standing`
 (`a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps`). Which one is drawn by the energy in
-`mood/state`: lively it sits taller, tired lower. A talk and a move of the head
-alone leave it as it sits. With no fresh `mood/state` it stands as asked. V1's
+`self.mood`: lively it sits taller, tired lower. A talk and a move of the head
+alone leave it as it sits. With no fresh `world/state` it stands as asked. V1's
 tip rule judges a move of the arm frame by frame from where the arm will be by
 then, as the lamp leaves its posture and its breath when the move begins.
 
@@ -3912,7 +3912,9 @@ person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
 side, level). `frames` makes one a move the body plays from `pose`: offsets
 from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
 at half each joint's fastest on average), held 3 s for the eyes to take a
-settled frame, then eased back. The way back may be taken over from its start.
+settled frame, then eased back. A newer move may take over from the moment it is
+there (`hand_over_at_ms` is the end of the ease in): the hold is for a look that
+nothing follows. `frames_from` begins one where an earlier look holds the lamp.
 From the stand with every joint's stops, `aim_desk` takes 7.3 s, `aim_user`
 and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
 move's bounds, and every frame of each is a pose the sweep calls clear (the
@@ -5388,7 +5390,8 @@ The mood socket and `body/request` know neither name.
 
 **What plays now** (`body/now`, `BodyNow`): the id of the ask that plays, or `called` while the body looks to
 someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
-id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
+id; this does. A move's outcome is always out before this leaves it. A whole-arm look and a lean are said done
+once they are there, and stay named here until they no longer play. `other` is true while a move plays that
 came another way (the voice's nod, an app's or a computer's, by the mood socket or `body/request`), whether it
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 `sits_since_us` (contract 0.148) is since when it has sat at rest the way it sits: absent while it is folded, on its
@@ -5423,11 +5426,14 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
   - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);
   - the head inside its bounds, and the arm inside its window;
   - none farther than a gesture may take it.
-- **How it plays:** it eases in, holds 3 s, and eases back, and a newer move may take its way back (`blend::register`). Each pose and span is made once and kept.
+- **How it plays:** it eases in, holds 3 s, and eases back. Each pose and span is made once and kept.
+- **It is done once it is there** (`Glimpse::gesture_there`): its ease in over, nothing of the move before it, of the posture it rested in or of a lean left in the pose (within `lease::THERE_WITHIN`), the lamp read to go, and its motors there too (`aim_run::Arrival`). The head's pitch and the base are there by the lease's own measure: within `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for `REST_STOPPED_STEPS`. The arm is there within `THERE_WITHIN` of its goals and stopped for `THERE_STEPS`, or stopped anywhere for `REST_STOPPED_STEPS`, as it often rests further from its goal while it holds its weight. A look whose motors never get there is told at its end. `robot/outcome` says `did` then, so the first picture after it is the one it was asked for. The hold plays on, and `body/now` goes on naming its ask. Its end isn't told again.
+- **The next move needn't wait for the hold:** from that moment a newer one may take over (`blend::register`). Another whole-arm look goes straight on from where the first one holds the lamp, in one ease, when the sweep calls every pose on that way clear. If one isn't clear, or a hand or a pause comes between, the first eases out and the second is made from the pose, as before.
+- **It's made from the arm's own goals,** not from what was last written. What was last written may still have the talk's lean, the last move's lead or the posture it rests in, all of which go as the look plays. The look then ended that much off (Peter-actor on #12831: 33 and 44 counts), or `aim_desk` was refused from rest as it would tip (Builder #2, 27.7 mm). A look takes the lamp out of its posture and its breath even when its arm has nowhere to go (`has_the_arm`).
 - **The aim's grid** is made off the motor loop when the door starts (`aim_run::warm`). On M2 the first aim took 15 ms, and each after under 1 ms.
 - **Every pose on the way is clear of the lamp and the desk, or the look is refused.** The aim ends in a pose the CAD sweep calls clear when one is in reach, but from another pose than the stand, or with little reach, there may be none, and the way there may cross one that isn't. So each frame is judged as the move is made (`crate::collide`), the pose it starts from too. One not clear, and nothing plays: `dropped: it would meet the lamp or the desk`, `why` `collides` (Reviewer 4's HOLD on #12656; the PM's ruling 2). From every height between the fold and the stand all five are made.
 - **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all five play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
-- **Tests:** `with_no_clear_pose_in_reach_no_look_is_made`, `a_look_whose_way_there_is_not_clear_is_not_made`, `from_the_fold_to_the_stand_every_look_is_made`, and through the motor loop `a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays`.
+- **Tests:** `with_no_clear_pose_in_reach_no_look_is_made`, `a_look_whose_way_there_is_not_clear_is_not_made`, `from_the_fold_to_the_stand_every_look_is_made`, and through the motor loop `a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays`, `a_look_is_said_done_once_there_and_still_plays_under_its_ask`, `two_looks_in_a_row_each_come_to_where_they_look` and `from_rest_each_whole_arm_look_plays_and_points_where_it_does_from_the_stand`.
 
 **The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.
 - **Judged whole, on what plays:** each frame of a gesture is checked on the pose the 22 mm rule judges, turned into the sweep's units (URDF degrees from each span's middle, the zeros from `lean-first-software.json`, as the study's `units.py` does).

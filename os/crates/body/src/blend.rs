@@ -15,7 +15,9 @@
 //!
 //! A clip says where its way home begins with `hand_over_at_ms`
 //! ([`crate::moves::Move`]): from there a newer gesture of the same or a
-//! higher rank may take over, and the rest of the way home is dropped.
+//! higher rank may take over, and the rest of the way home is dropped. A
+//! whole-arm look says the moment it is there (`aim::frames`): what follows
+//! it need not wait for its hold.
 //! Absent, the clip hands over only at its end, as before. Only a move from
 //! a file or a skill has one, and it keeps it at every energy level and
 //! variant: `energy::livelier` and `vary` change built-in clips alone and
@@ -394,6 +396,13 @@ impl Table {
         self.0.get(tick).copied().unwrap_or([0.0; 5])
     }
 
+    /// What `offsets` has beside the clip's own first frame, for a [`Carry`]: all of it, but for a
+    /// whole-arm look begun where an earlier one holds the lamp (`aim_run::played`).
+    pub fn beside(&self, offsets: [f32; 5]) -> [f32; 5] {
+        let first = self.at(0);
+        std::array::from_fn(|joint| offsets[joint] - first[joint])
+    }
+
     fn over(&self, carry: &Carry, tick: usize) -> [f32; 5] {
         let (own, over) = (self.at(tick), carry.at(tick as f32 * TICK));
         std::array::from_fn(|joint| own[joint] + over[joint])
@@ -644,6 +653,7 @@ impl Planning {
         let table = play.table();
         // A fade that outlasted the clip would end in a jump to nothing.
         let len = USUAL_FADE.min(play.seconds());
+        let from = table.beside(from);
         Planning {
             carry: Carry { from, speed, len },
             table,

@@ -906,31 +906,31 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
     }
 }
 
-/// What Mood felt stays on the lamp though its state leaves it (#1671,
+/// What the lamp feels stays on the lamp though its state leaves it (#1671,
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
-/// `mood/state` gets the kept value and a new one with every other field,
+/// `expression/state` gets the kept value and a new one with every other field,
 /// and never `felt`.
 #[tokio::test]
-async fn what_mood_felt_never_reaches_a_client() {
-    let felt = |n: u64| json!({"energy": 0.4, "warmth": 0.6, "n": n, "felt": {"kind": "low", "until_us": 9}});
+async fn what_the_lamp_feels_never_reaches_a_client() {
+    let felt = |n: u64| json!({"n": n, "mood": {"energy": 0.4, "warmth": 0.6, "felt": {"kind": "low", "until_us": 9}}});
     let lamp = Lamp::start(|bus, _| {
         let mut state = bus
-            .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+            .publisher(pai_msgs::ExpressionState::TOPIC, Kind::Latest, "expression")
             .unwrap();
         state.publish_json(1, &felt(1)).unwrap();
     })
     .await;
     let mut client = Client::connect(&lamp).await;
-    client.channel(pai_msgs::MoodState::TOPIC).await;
-    client.subscribe(1, pai_msgs::MoodState::TOPIC).await;
+    client.channel(pai_msgs::ExpressionState::TOPIC).await;
+    client.subscribe(1, pai_msgs::ExpressionState::TOPIC).await;
     assert_eq!(
         client.data(1).await,
-        json!({"energy": 0.4, "warmth": 0.6, "n": 1}),
+        json!({"n": 1, "mood": {"energy": 0.4, "warmth": 0.6}}),
         "the kept value, without felt"
     );
     let mut state = lamp
         .bus
-        .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+        .publisher(pai_msgs::ExpressionState::TOPIC, Kind::Latest, "expression")
         .unwrap();
     let until = Instant::now() + WAIT;
     let mut seen = json!(null);
@@ -942,7 +942,10 @@ async fn what_mood_felt_never_reaches_a_client() {
             seen = payload;
         }
     }
-    assert_eq!(seen, json!({"energy": 0.4, "warmth": 0.6, "n": 2}));
+    assert_eq!(
+        seen,
+        json!({"n": 2, "mood": {"energy": 0.4, "warmth": 0.6}})
+    );
 }
 
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
