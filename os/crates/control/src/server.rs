@@ -23,11 +23,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use futures_util::{SinkExt as _, StreamExt as _};
+use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, UnixListener};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
@@ -328,6 +328,10 @@ pub struct Shared {
     /// The owner turned the network's door off: a connection still shaking
     /// hands then is not let in either.
     network_shut: std::sync::atomic::AtomicBool,
+    /// How the switch ends each network connection's task, by connection,
+    /// whatever that task waits on: it is handed what it drops once all the
+    /// connection held is let go.
+    network_ends: Mutex<HashMap<u64, oneshot::Sender<oneshot::Sender<()>>>>,
     /// Why the lamp ended a connection (a revoke, a change of grants), by connection:
     /// said in the close frame, so the computer's SDK can log why it was cut off.
     close_reasons: Mutex<HashMap<u64, &'static str>>,
@@ -614,6 +618,7 @@ impl Shared {
             listening: std::sync::atomic::AtomicBool::new(false),
             network: OnceLock::new(),
             network_shut: std::sync::atomic::AtomicBool::new(false),
+            network_ends: Mutex::new(HashMap::new()),
             close_reasons: Mutex::new(HashMap::new()),
             features: Mutex::new(Features::default()),
         })
@@ -657,8 +662,9 @@ impl Shared {
         }
     }
 
-    /// Ends every connection that came by the network, as a revoke ends one.
-    fn shut_network(&self) {
+    /// Ends every connection that came by the network, one stuck in a send
+    /// included. What it returns answers as each has let go of all it held.
+    fn shut_network(&self) -> Vec<oneshot::Receiver<()>> {
         self.set_listening(false);
         let mut open = self.open.lock().expect("open");
         self.network_shut.store(true, Ordering::SeqCst);
@@ -669,6 +675,14 @@ impl Shared {
             }
             !each.network
         });
+        let mut ends = self.network_ends.lock().expect("network ends");
+        ends.drain()
+            .filter_map(|(id, end)| {
+                reasons.insert(id, NETWORK_SHUT);
+                let (let_go, waits) = oneshot::channel();
+                end.send(let_go).ok().map(|()| waits)
+            })
+            .collect()
     }
 
     pub fn set_listening(&self, listening: bool) {
@@ -1054,6 +1068,7 @@ impl Shared {
                 listening: std::sync::atomic::AtomicBool::new(false),
                 network: OnceLock::new(),
                 network_shut: std::sync::atomic::AtomicBool::new(false),
+                network_ends: Mutex::new(HashMap::new()),
                 close_reasons: Mutex::new(HashMap::new()),
                 features: Mutex::new(Features::default()),
             }
@@ -1775,11 +1790,15 @@ impl Network {
         let mut accepting = self.accepting.lock().await;
         let on = (self.on)();
         if !on {
-            shared.shut_network();
+            let ending = shared.shut_network();
             if let Some(task) = accepting.take() {
                 task.abort();
                 // The port is given back before this answers.
                 let _ = task.await;
+            }
+            // Nothing of theirs is held or handled once this has answered.
+            for let_go in ending {
+                let _ = let_go.await;
             }
         } else if accepting.is_none() {
             let listener = TcpListener::bind(&self.listen)
@@ -2175,6 +2194,10 @@ async fn connection<S>(
     // and an app's on the lamp; never the remote door, the local agent's or
     // a run's.
     let takes_pose = !remote && local.is_none() && !run;
+    // What the switch ends this connection's task by, and whether it was
+    // already off when the connection got here.
+    let mut ended_by_switch = None;
+    let mut shut = false;
     {
         let mut open = shared.open.lock().expect("open");
         // Shut while it was shaking hands: with no entry, it ends as one the
@@ -2183,7 +2206,17 @@ async fn connection<S>(
             let mut reasons = shared.close_reasons.lock().expect("close reasons");
             reasons.insert(id, NETWORK_SHUT);
             drop((outbox, frames, body_state));
+            shut = true;
         } else {
+            if network {
+                let (end, ended) = oneshot::channel();
+                shared
+                    .network_ends
+                    .lock()
+                    .expect("network ends")
+                    .insert(id, end);
+                ended_by_switch = Some(ended);
+            }
             open.insert(
                 id,
                 Open {
@@ -2206,390 +2239,401 @@ async fn connection<S>(
     // Set once from the welcome: frames before `hello` buy no more time
     // (Fourteen's P3 on #3778).
     let mut quiet_until = tokio::time::Instant::now() + hello;
-    if socket
-        .send(Message::text(welcome.to_string()))
-        .await
-        .is_ok()
-    {
-        loop {
-            tokio::select! {
-                incoming = socket.next() => {
-                    let text = match incoming {
-                        Some(Ok(Message::Text(text))) => text,
-                        // A live client's keepalive keeps it open, a listener
-                        // holding no lease included (blue's P2 on #3778);
-                        // before hello it buys no more than the hello's time.
-                        Some(Ok(Message::Ping(_) | Message::Pong(_))) => {
-                            if session.client().is_some() {
-                                quiet_until = tokio::time::Instant::now() + quiet;
-                            }
-                            continue;
-                        }
-                        // A binary message is sound for the speaker, from a
-                        // known computer's own stream, and nothing else: any
-                        // other is dropped with no answer at all (before
-                        // hello, with no stream, from a revoked grant), so a
-                        // flood costs a counter and nothing more. It takes no
-                        // lock of the door's or the parts', is not a request
-                        // (the rates never count it), and the stream's own
-                        // frames keep the connection from going quiet.
-                        Some(Ok(Message::Binary(data))) => {
-                            if session.client().is_some()
-                                && let Some(speaker) = shared.speaker.get()
-                                && speaker.frame(id, &data)
-                            {
-                                quiet_until = tokio::time::Instant::now() + quiet;
-                            }
-                            continue;
-                        }
-                        _ => break,
-                    };
-                    let mut receipt = action_reports::begin(
-                        reporter, session.client().is_some(), text.as_str(),
-                    );
-                    // Over 64 KiB: a pose alone, said after hello, on a door
-                    // that takes one; anything else is told and closed, as
-                    // the WebSocket's own cap would close it.
-                    if !frame_taken(text.len(), takes_pose, session.client().is_some(), text.as_str()) {
-                        let refused = crate::protocol::refused(
-                            None,
-                            &crate::protocol::Error::new(
-                                crate::protocol::ErrorCode::BadRequest,
-                                FRAME_TOO_BIG,
-                            ),
-                        );
-                        let _ = Outgoing { value: refused, receipt }.send(&mut socket).await;
-                        break;
-                    }
-                    // Older clients may still ask. No fact is ever forwarded.
-                    if session.app_peer().is_some()
-                        && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
-                        && crate::app_remember::is_ours(&frame)
-                    {
-                        let reply = crate::app_remember::refusal(&frame, session.client().is_some());
-                        if socket.send(Message::text(reply.to_string())).await.is_err()
-                        {
-                            break;
-                        }
-                        quiet_until = tokio::time::Instant::now() + quiet;
-                        continue;
-                    }
-                    // An app's live context line (`apps.context`): judged
-                    // here, told to the voice on the bus, answered once told.
-                    if let Some(app) = session.app_peer().cloned()
-                        && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
-                        && crate::app_context::is_ours(&frame)
-                    {
-                        let reply = if session.client().is_none() {
-                            crate::protocol::refused(
-                                frame.get("id").and_then(Value::as_u64),
-                                &crate::protocol::Error::new(
-                                    crate::protocol::ErrorCode::NoHello,
-                                    "say hello first",
-                                ),
-                            )
-                        } else {
-                            shared.app_context(&app, &frame)
-                        };
-                        if socket.send(Message::text(reply.to_string())).await.is_err() {
-                            break;
-                        }
-                        quiet_until = tokio::time::Instant::now() + quiet;
-                        continue;
-                    }
-                    // The ops only an app has, answered before the door parses
-                    // a frame, once it has said hello.
-                    if let Some(name) = session.app_name().map(str::to_owned)
-                        && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
-                        && crate::app_socket::is_app_op(&frame)
-                    {
-                        let reply = if session.client().is_none() {
-                            crate::protocol::refused(
-                                frame.get("id").and_then(Value::as_u64),
-                                &crate::protocol::Error::new(
-                                    crate::protocol::ErrorCode::NoHello,
-                                    "say hello first",
-                                ),
-                            )
-                        } else {
-                            let state = shared.task_yes.lock().expect("task_yes").clone();
-                            let apps_dir = shared.apps_dir.lock().expect("apps_dir").clone();
-                            let place = crate::app_yes::Place {
-                                apps: &apps_dir,
-                                state: state.as_deref(),
-                            };
-                            let mut apps = shared.apps.lock().expect("apps");
-                            let reply = crate::app_socket::answer(
-                                &mut apps.1,
-                                &place,
-                                &name,
-                                &frame,
-                                std::time::Instant::now(),
-                            )
-                            .unwrap_or_else(|| {
-                                crate::protocol::refused(
-                                    None,
-                                    &crate::protocol::Error::new(
-                                        crate::protocol::ErrorCode::BadRequest,
-                                        "an op has an id and a name",
-                                    ),
-                                )
-                            });
-                            // A turn the app took is told to the voice after
-                            // the apps' lock is let go.
-                            let took = apps.1.drain_took();
-                            let called = apps.1.drain_called();
-                            drop(apps);
-                            shared.tell_took(took);
-                            // An app's answer goes to the voice at once, not
-                            // at the next sweep.
-                            shared.tell_called(called);
-                            reply
-                        };
-                        if socket.send(Message::text(reply.to_string())).await.is_err() {
-                            break;
-                        }
-                        quiet_until = tokio::time::Instant::now() + quiet;
-                        continue;
-                    }
-                    let now = shared.now_us();
-                    let wall = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|since| since.as_secs())
-                        .unwrap_or_default();
-                    // An app's `phrases.set` is the door's own `subscribe` to
-                    // `phrase.heard` (or its `unsubscribe`), so its limits,
-                    // its `hear` grant and its rate are the door's; only
-                    // the reply is the app's.
-                    let (door_text, phrases_set) = if session.app_name().is_some() {
-                        match crate::app_socket::phrases_set_as_subscribe(text.as_str()) {
-                            crate::app_socket::PhrasesSet::NotOurs => (text.to_string(), None),
-                            crate::app_socket::PhrasesSet::Door(door, count) => (door, Some(count)),
-                            crate::app_socket::PhrasesSet::Refused(reply) => {
-                                if socket.send(Message::text(reply.to_string())).await.is_err() {
-                                    break;
+    let talk = async {
+        if socket
+            .send(Message::text(welcome.to_string()))
+            .await
+            .is_ok()
+        {
+            loop {
+                tokio::select! {
+                    incoming = socket.next() => {
+                        let text = match incoming {
+                            Some(Ok(Message::Text(text))) => text,
+                            // A live client's keepalive keeps it open, a listener
+                            // holding no lease included (blue's P2 on #3778);
+                            // before hello it buys no more than the hello's time.
+                            Some(Ok(Message::Ping(_) | Message::Pong(_))) => {
+                                if session.client().is_some() {
+                                    quiet_until = tokio::time::Instant::now() + quiet;
                                 }
-                                quiet_until = tokio::time::Instant::now() + quiet;
                                 continue;
                             }
-                        }
-                    } else {
-                        (text.to_string(), None)
-                    };
-                    // An app's `say` within 3 s of a trigger offered it takes
-                    // that line, as an `app.took` does (#7979, App Only), but
-                    // only once the door has accepted the `say`: a refused one
-                    // (a bad field, the rate, quiet hours, no `speak`) takes
-                    // nothing, or the person would hear neither the app nor
-                    // the model (Heron on #7979).
-                    let say_id = (session.app_may_speak() && text.contains("\"say\""))
-                        .then(|| serde_json::from_str::<Value>(text.as_str()).ok())
-                        .flatten()
-                        .filter(|frame| frame.get("op").and_then(Value::as_str) == Some("say"))
-                        .and_then(|frame| frame.get("id").and_then(Value::as_u64));
-                    let mut outcome = {
-                        let mut door = shared.door.lock().expect("door");
-                        let mut parts = shared.parts.lock().expect("parts");
-                        door.handle(&mut session, &door_text, parts.as_mut(), now, wall)
-                    };
-                    if let (Some(say_id), Some(name)) = (say_id, session.app_name().map(str::to_owned))
-                        && outcome
-                            .send
-                            .iter()
-                            .any(|reply| reply["re"] == say_id && reply["ok"] == true)
-                    {
-                        let took = {
-                            let mut apps = shared.apps.lock().expect("apps");
-                            apps.1.took_by_say(&name, std::time::Instant::now());
-                            apps.1.drain_took()
+                            // A binary message is sound for the speaker, from a
+                            // known computer's own stream, and nothing else: any
+                            // other is dropped with no answer at all (before
+                            // hello, with no stream, from a revoked grant), so a
+                            // flood costs a counter and nothing more. It takes no
+                            // lock of the door's or the parts', is not a request
+                            // (the rates never count it), and the stream's own
+                            // frames keep the connection from going quiet.
+                            Some(Ok(Message::Binary(data))) => {
+                                if session.client().is_some()
+                                    && let Some(speaker) = shared.speaker.get()
+                                    && speaker.frame(id, &data)
+                                {
+                                    quiet_until = tokio::time::Instant::now() + quiet;
+                                }
+                                continue;
+                            }
+                            _ => break,
                         };
-                        shared.tell_took(took);
-                    }
-                    if let Some(count) = phrases_set {
-                        for reply in &mut outcome.send {
-                            crate::app_socket::phrases_reply(reply, count);
+                        let mut receipt = action_reports::begin(
+                            reporter, session.client().is_some(), text.as_str(),
+                        );
+                        // Over 64 KiB: a pose alone, said after hello, on a door
+                        // that takes one; anything else is told and closed, as
+                        // the WebSocket's own cap would close it.
+                        if !frame_taken(text.len(), takes_pose, session.client().is_some(), text.as_str()) {
+                            let refused = crate::protocol::refused(
+                                None,
+                                &crate::protocol::Error::new(
+                                    crate::protocol::ErrorCode::BadRequest,
+                                    FRAME_TOO_BIG,
+                                ),
+                            );
+                            let _ = Outgoing { value: refused, receipt }.send(&mut socket).await;
+                            break;
                         }
-                    }
-                    // A key paired again with other grants: each of its other
-                    // connections reads them now too, so one without `agent`
-                    // any more is told no task's news (the Reviewer's P2 on
-                    // #9130); this one is refreshed just below as before.
-                    let regranted = shared.door.lock().expect("door").take_regranted();
-                    if !regranted.is_empty() {
-                        let mut open = shared.open.lock().expect("open");
-                        for (client, grants) in regranted {
-                            for entry in open.values_mut() {
-                                if entry.client.as_deref() == Some(client.as_str()) {
-                                    entry.grants = grants.clone();
+                        // Older clients may still ask. No fact is ever forwarded.
+                        if session.app_peer().is_some()
+                            && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
+                            && crate::app_remember::is_ours(&frame)
+                        {
+                            let reply = crate::app_remember::refusal(&frame, session.client().is_some());
+                            if socket.send(Message::text(reply.to_string())).await.is_err()
+                            {
+                                break;
+                            }
+                            quiet_until = tokio::time::Instant::now() + quiet;
+                            continue;
+                        }
+                        // An app's live context line (`apps.context`): judged
+                        // here, told to the voice on the bus, answered once told.
+                        if let Some(app) = session.app_peer().cloned()
+                            && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
+                            && crate::app_context::is_ours(&frame)
+                        {
+                            let reply = if session.client().is_none() {
+                                crate::protocol::refused(
+                                    frame.get("id").and_then(Value::as_u64),
+                                    &crate::protocol::Error::new(
+                                        crate::protocol::ErrorCode::NoHello,
+                                        "say hello first",
+                                    ),
+                                )
+                            } else {
+                                shared.app_context(&app, &frame)
+                            };
+                            if socket.send(Message::text(reply.to_string())).await.is_err() {
+                                break;
+                            }
+                            quiet_until = tokio::time::Instant::now() + quiet;
+                            continue;
+                        }
+                        // The ops only an app has, answered before the door parses
+                        // a frame, once it has said hello.
+                        if let Some(name) = session.app_name().map(str::to_owned)
+                            && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
+                            && crate::app_socket::is_app_op(&frame)
+                        {
+                            let reply = if session.client().is_none() {
+                                crate::protocol::refused(
+                                    frame.get("id").and_then(Value::as_u64),
+                                    &crate::protocol::Error::new(
+                                        crate::protocol::ErrorCode::NoHello,
+                                        "say hello first",
+                                    ),
+                                )
+                            } else {
+                                let state = shared.task_yes.lock().expect("task_yes").clone();
+                                let apps_dir = shared.apps_dir.lock().expect("apps_dir").clone();
+                                let place = crate::app_yes::Place {
+                                    apps: &apps_dir,
+                                    state: state.as_deref(),
+                                };
+                                let mut apps = shared.apps.lock().expect("apps");
+                                let reply = crate::app_socket::answer(
+                                    &mut apps.1,
+                                    &place,
+                                    &name,
+                                    &frame,
+                                    std::time::Instant::now(),
+                                )
+                                .unwrap_or_else(|| {
+                                    crate::protocol::refused(
+                                        None,
+                                        &crate::protocol::Error::new(
+                                            crate::protocol::ErrorCode::BadRequest,
+                                            "an op has an id and a name",
+                                        ),
+                                    )
+                                });
+                                // A turn the app took is told to the voice after
+                                // the apps' lock is let go.
+                                let took = apps.1.drain_took();
+                                let called = apps.1.drain_called();
+                                drop(apps);
+                                shared.tell_took(took);
+                                // An app's answer goes to the voice at once, not
+                                // at the next sweep.
+                                shared.tell_called(called);
+                                reply
+                            };
+                            if socket.send(Message::text(reply.to_string())).await.is_err() {
+                                break;
+                            }
+                            quiet_until = tokio::time::Instant::now() + quiet;
+                            continue;
+                        }
+                        let now = shared.now_us();
+                        let wall = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|since| since.as_secs())
+                            .unwrap_or_default();
+                        // An app's `phrases.set` is the door's own `subscribe` to
+                        // `phrase.heard` (or its `unsubscribe`), so its limits,
+                        // its `hear` grant and its rate are the door's; only
+                        // the reply is the app's.
+                        let (door_text, phrases_set) = if session.app_name().is_some() {
+                            match crate::app_socket::phrases_set_as_subscribe(text.as_str()) {
+                                crate::app_socket::PhrasesSet::NotOurs => (text.to_string(), None),
+                                crate::app_socket::PhrasesSet::Door(door, count) => (door, Some(count)),
+                                crate::app_socket::PhrasesSet::Refused(reply) => {
+                                    if socket.send(Message::text(reply.to_string())).await.is_err() {
+                                        break;
+                                    }
+                                    quiet_until = tokio::time::Instant::now() + quiet;
+                                    continue;
+                                }
+                            }
+                        } else {
+                            (text.to_string(), None)
+                        };
+                        // An app's `say` within 3 s of a trigger offered it takes
+                        // that line, as an `app.took` does (#7979, App Only), but
+                        // only once the door has accepted the `say`: a refused one
+                        // (a bad field, the rate, quiet hours, no `speak`) takes
+                        // nothing, or the person would hear neither the app nor
+                        // the model (Heron on #7979).
+                        let say_id = (session.app_may_speak() && text.contains("\"say\""))
+                            .then(|| serde_json::from_str::<Value>(text.as_str()).ok())
+                            .flatten()
+                            .filter(|frame| frame.get("op").and_then(Value::as_str) == Some("say"))
+                            .and_then(|frame| frame.get("id").and_then(Value::as_u64));
+                        let mut outcome = {
+                            let mut door = shared.door.lock().expect("door");
+                            let mut parts = shared.parts.lock().expect("parts");
+                            door.handle(&mut session, &door_text, parts.as_mut(), now, wall)
+                        };
+                        if let (Some(say_id), Some(name)) = (say_id, session.app_name().map(str::to_owned))
+                            && outcome
+                                .send
+                                .iter()
+                                .any(|reply| reply["re"] == say_id && reply["ok"] == true)
+                        {
+                            let took = {
+                                let mut apps = shared.apps.lock().expect("apps");
+                                apps.1.took_by_say(&name, std::time::Instant::now());
+                                apps.1.drain_took()
+                            };
+                            shared.tell_took(took);
+                        }
+                        if let Some(count) = phrases_set {
+                            for reply in &mut outcome.send {
+                                crate::app_socket::phrases_reply(reply, count);
+                            }
+                        }
+                        // A key paired again with other grants: each of its other
+                        // connections reads them now too, so one without `agent`
+                        // any more is told no task's news (the Reviewer's P2 on
+                        // #9130); this one is refreshed just below as before.
+                        let regranted = shared.door.lock().expect("door").take_regranted();
+                        if !regranted.is_empty() {
+                            let mut open = shared.open.lock().expect("open");
+                            for (client, grants) in regranted {
+                                for entry in open.values_mut() {
+                                    if entry.client.as_deref() == Some(client.as_str()) {
+                                        entry.grants = grants.clone();
+                                    }
                                 }
                             }
                         }
-                    }
-                    if let Some(client) = session.client() {
-                        let grants = shared
-                            .door
-                            .lock()
-                            .expect("door")
-                            .clients()
-                            .get(client)
-                            .map(|paired| paired.grants.clone())
-                            .unwrap_or_default();
-                        if let Some(entry) = shared.open.lock().expect("open").get_mut(&id) {
-                            entry.client = Some(client.to_owned());
-                            entry.events = session.events().clone();
-                            // An unsubscribe drops a state still held, so
-                            // none goes after it (El's P3 on #4564).
-                            if !entry.events.contains(&EventKind::BodyState) {
-                                entry.body_state.send_replace(None);
+                        if let Some(client) = session.client() {
+                            let grants = shared
+                                .door
+                                .lock()
+                                .expect("door")
+                                .clients()
+                                .get(client)
+                                .map(|paired| paired.grants.clone())
+                                .unwrap_or_default();
+                            if let Some(entry) = shared.open.lock().expect("open").get_mut(&id) {
+                                entry.client = Some(client.to_owned());
+                                entry.events = session.events().clone();
+                                // An unsubscribe drops a state still held, so
+                                // none goes after it (El's P3 on #4564).
+                                if !entry.events.contains(&EventKind::BodyState) {
+                                    entry.body_state.send_replace(None);
+                                }
+                                entry.phrases = session.phrases().to_vec();
+                                entry.grants = grants;
                             }
-                            entry.phrases = session.phrases().to_vec();
-                            entry.grants = grants;
+                        }
+                        if session.client().is_some()
+                            && let Some(receipt) = receipt.as_mut()
+                        {
+                            receipt.caller(ActionCaller::Skill);
+                        }
+                        if let Some(ask) = outcome.ask.take() {
+                            shared.ask_helper(ask, answers.clone(), receipt.take());
+                        }
+                        if let Some(later) = outcome.later.take() {
+                            shared.answer_later(later, answers.clone(), receipt.take());
+                        }
+                        // A pairing that changed a computer's grants.
+                        shared.tell_helper();
+                        let mut gone = false;
+                        let cue = outcome.cue;
+                        let terminal = outcome.send.iter().rposition(|reply| reply.get("ok").is_some());
+                        for (index, reply) in outcome.send.into_iter().enumerate() {
+                            let receipt = if Some(index) == terminal { receipt.take() } else { None };
+                            gone |= Outgoing { value: reply, receipt }.send(&mut socket).await.is_err();
+                        }
+                        // After the reply has gone, never before it.
+                        if cue {
+                            shared.show_pair_cue();
+                        }
+                        if gone || outcome.close {
+                            break;
+                        }
+                        if session.client().is_some() {
+                            quiet_until = tokio::time::Instant::now() + quiet;
                         }
                     }
-                    if session.client().is_some()
-                        && let Some(receipt) = receipt.as_mut()
-                    {
-                        receipt.caller(ActionCaller::Skill);
-                    }
-                    if let Some(ask) = outcome.ask.take() {
-                        shared.ask_helper(ask, answers.clone(), receipt.take());
-                    }
-                    if let Some(later) = outcome.later.take() {
-                        shared.answer_later(later, answers.clone(), receipt.take());
-                    }
-                    // A pairing that changed a computer's grants.
-                    shared.tell_helper();
-                    let mut gone = false;
-                    let cue = outcome.cue;
-                    let terminal = outcome.send.iter().rposition(|reply| reply.get("ok").is_some());
-                    for (index, reply) in outcome.send.into_iter().enumerate() {
-                        let receipt = if Some(index) == terminal { receipt.take() } else { None };
-                        gone |= Outgoing { value: reply, receipt }.send(&mut socket).await.is_err();
-                    }
-                    // After the reply has gone, never before it.
-                    if cue {
-                        shared.show_pair_cue();
-                    }
-                    if gone || outcome.close {
-                        break;
-                    }
-                    if session.client().is_some() {
-                        quiet_until = tokio::time::Instant::now() + quiet;
-                    }
-                }
-                frame = framed.recv() => {
-                    let Some((media, turn, frame)) = frame else { continue };
-                    // Never beyond the lamp's own network (control.md, "The
-                    // camera", "The microphone").
-                    if remote {
-                        continue;
-                    }
-                    // Only while its own stream still runs: a picture or a
-                    // block queued before an `off`, a `stop`, a re-pairing
-                    // or an end never goes (Thirteen's P3 on #4521), and a
-                    // block of an ended stream never goes through the stream
-                    // that replaced it (Second's P1 on #5839).
-                    let streaming = session.client().is_some_and(|client| {
-                        shared.parts.lock().expect("parts").streaming(client, media, turn)
-                    });
-                    if !streaming {
-                        continue;
-                    }
-                    if socket.send(Message::Binary(frame.into())).await.is_err() {
-                        break;
-                    }
-                }
-                event = inbox.recv() => {
-                    let Some(Outgoing { value: event, receipt }) = event else { break };
-                    // A picture or a sound started from the lamp's own
-                    // network never goes to the same computer's connection
-                    // from beyond it.
-                    if remote
-                        && event["ev"]
-                            .as_str()
-                            .is_some_and(|ev| ev.starts_with("camera.")
-                                || ev.starts_with("microphone.")
-                                || ev.starts_with("speaker."))
-                    {
-                        continue;
-                    }
-                    // Ended: the pictures or blocks still queued for it never
-                    // go (Thirteen's P3 on #4521); the other kind's stay.
-                    let ended = match event["ev"].as_str() {
-                        Some("camera.ended") => Some(Media::Camera),
-                        Some("microphone.ended") => Some(Media::Microphone),
-                        _ => None,
-                    };
-                    let mut event = event;
-                    if let Some(ended) = ended {
-                        // An older stream's end, late after a newer stream of
-                        // this computer started, is not the newer one's: it
-                        // neither empties its queue nor reaches the computer
-                        // (Second's P2 on #5839). Its turn is the door's own,
-                        // taken off before it goes.
-                        let turn = event
-                            .as_object_mut()
-                            .and_then(|fields| fields.remove(crate::camera::TURN_FIELD))
-                            .and_then(|turn| turn.as_u64());
-                        let newest = session.client().and_then(|client| {
-                            shared.parts.lock().expect("parts").newest_turn(client, ended)
-                        });
-                        if crate::camera::older_end(turn, newest) {
+                    frame = framed.recv() => {
+                        let Some((media, turn, frame)) = frame else { continue };
+                        // Never beyond the lamp's own network (control.md, "The
+                        // camera", "The microphone").
+                        if remote {
                             continue;
                         }
-                        let others: Vec<(Media, Option<u64>, Vec<u8>)> = std::iter::from_fn(|| framed.try_recv().ok())
-                            .filter(|(media, _, _)| *media != ended)
-                            .collect();
-                        for other in others {
-                            let _ = requeue.try_send(other);
-                        }
-                    }
-                    // A picture goes only while the stream that made it runs,
-                    // never through one started after it (banana, 9 Nov), and
-                    // its turn is the door's own, taken off before it goes.
-                    if event["ev"] == "camera.frame" {
-                        let turn = event
-                            .as_object_mut()
-                            .and_then(|fields| fields.remove(crate::camera::TURN_FIELD))
-                            .and_then(|turn| turn.as_u64());
-                        let streaming = turn.is_some_and(|turn| {
-                            session.client().is_some_and(|client| {
-                                shared
-                                    .parts
-                                    .lock()
-                                    .expect("parts")
-                                    .streaming(client, Media::Camera, Some(turn))
-                            })
+                        // Only while its own stream still runs: a picture or a
+                        // block queued before an `off`, a `stop`, a re-pairing
+                        // or an end never goes (Thirteen's P3 on #4521), and a
+                        // block of an ended stream never goes through the stream
+                        // that replaced it (Second's P1 on #5839).
+                        let streaming = session.client().is_some_and(|client| {
+                            shared.parts.lock().expect("parts").streaming(client, media, turn)
                         });
                         if !streaming {
                             continue;
                         }
+                        if socket.send(Message::Binary(frame.into())).await.is_err() {
+                            break;
+                        }
                     }
-                    // A task's news queued before a revoke, a grant taken away
-                    // or an unsubscribe never goes after it: checked again
-                    // here, as it leaves (the Reviewer's P2 on #9130).
-                    if !shared.task_news_may_go(id, &event) {
-                        continue;
+                    event = inbox.recv() => {
+                        let Some(Outgoing { value: event, receipt }) = event else { break };
+                        // A picture or a sound started from the lamp's own
+                        // network never goes to the same computer's connection
+                        // from beyond it.
+                        if remote
+                            && event["ev"]
+                                .as_str()
+                                .is_some_and(|ev| ev.starts_with("camera.")
+                                    || ev.starts_with("microphone.")
+                                    || ev.starts_with("speaker."))
+                        {
+                            continue;
+                        }
+                        // Ended: the pictures or blocks still queued for it never
+                        // go (Thirteen's P3 on #4521); the other kind's stay.
+                        let ended = match event["ev"].as_str() {
+                            Some("camera.ended") => Some(Media::Camera),
+                            Some("microphone.ended") => Some(Media::Microphone),
+                            _ => None,
+                        };
+                        let mut event = event;
+                        if let Some(ended) = ended {
+                            // An older stream's end, late after a newer stream of
+                            // this computer started, is not the newer one's: it
+                            // neither empties its queue nor reaches the computer
+                            // (Second's P2 on #5839). Its turn is the door's own,
+                            // taken off before it goes.
+                            let turn = event
+                                .as_object_mut()
+                                .and_then(|fields| fields.remove(crate::camera::TURN_FIELD))
+                                .and_then(|turn| turn.as_u64());
+                            let newest = session.client().and_then(|client| {
+                                shared.parts.lock().expect("parts").newest_turn(client, ended)
+                            });
+                            if crate::camera::older_end(turn, newest) {
+                                continue;
+                            }
+                            let others: Vec<(Media, Option<u64>, Vec<u8>)> = std::iter::from_fn(|| framed.try_recv().ok())
+                                .filter(|(media, _, _)| *media != ended)
+                                .collect();
+                            for other in others {
+                                let _ = requeue.try_send(other);
+                            }
+                        }
+                        // A picture goes only while the stream that made it runs,
+                        // never through one started after it (banana, 9 Nov), and
+                        // its turn is the door's own, taken off before it goes.
+                        if event["ev"] == "camera.frame" {
+                            let turn = event
+                                .as_object_mut()
+                                .and_then(|fields| fields.remove(crate::camera::TURN_FIELD))
+                                .and_then(|turn| turn.as_u64());
+                            let streaming = turn.is_some_and(|turn| {
+                                session.client().is_some_and(|client| {
+                                    shared
+                                        .parts
+                                        .lock()
+                                        .expect("parts")
+                                        .streaming(client, Media::Camera, Some(turn))
+                                })
+                            });
+                            if !streaming {
+                                continue;
+                            }
+                        }
+                        // A task's news queued before a revoke, a grant taken away
+                        // or an unsubscribe never goes after it: checked again
+                        // here, as it leaves (the Reviewer's P2 on #9130).
+                        if !shared.task_news_may_go(id, &event) {
+                            continue;
+                        }
+                        if (Outgoing { value: event, receipt }).send(&mut socket).await.is_err() {
+                            break;
+                        }
                     }
-                    if (Outgoing { value: event, receipt }).send(&mut socket).await.is_err() {
-                        break;
+                    changed = newest_body.changed(), if body_open => {
+                        if changed.is_err() {
+                            body_open = false;
+                            continue;
+                        }
+                        let Some(event) = newest_body.borrow_and_update().clone() else {
+                            continue;
+                        };
+                        if socket.send(Message::text(event.to_string())).await.is_err() {
+                            break;
+                        }
                     }
+                    () = tokio::time::sleep_until(quiet_until) => break,
                 }
-                changed = newest_body.changed(), if body_open => {
-                    if changed.is_err() {
-                        body_open = false;
-                        continue;
-                    }
-                    let Some(event) = newest_body.borrow_and_update().clone() else {
-                        continue;
-                    };
-                    if socket.send(Message::text(event.to_string())).await.is_err() {
-                        break;
-                    }
-                }
-                () = tokio::time::sleep_until(quiet_until) => break,
             }
         }
+    };
+    // The switch ends the talk wherever it waits, a send with no end included,
+    // and then nothing more of this connection is read.
+    let mut let_go = None;
+    tokio::select! {
+        biased;
+        waits = switched_off(&mut ended_by_switch), if !shut => let_go = Some(waits),
+        () = talk, if !shut => {}
+        else => {}
     }
     // The close frame says why when the lamp cut the connection (a revoke, a
     // change of the computer's grants): one line the SDKs log.
@@ -2598,12 +2642,20 @@ async fn connection<S>(
         .lock()
         .expect("close reasons")
         .remove(&id);
-    let _ = socket
-        .close(why.map(|why| CloseFrame {
-            code: CloseCode::Normal,
-            reason: why.into(),
-        }))
-        .await;
+    let why = why.map(|why| CloseFrame {
+        code: CloseCode::Normal,
+        reason: why.into(),
+    });
+    // This goodbye can wait on a computer that doesn't read too, and all
+    // below waits behind it: the switch ends it as it ends the talk.
+    if !shut && let_go.is_none() {
+        tokio::select! {
+            biased;
+            waits = switched_off(&mut ended_by_switch) => let_go = Some(waits),
+            _ = socket.close(why.clone()) => {}
+        }
+    }
+    let switched = shut || let_go.is_some();
     // The stream this connection opened ends with it.
     if let Some(speaker) = shared.speaker.get() {
         speaker.end_conn(id);
@@ -2626,6 +2678,30 @@ async fn connection<S>(
         }
     }
     shared.tell(changes);
+    shared
+        .network_ends
+        .lock()
+        .expect("network ends")
+        .remove(&id);
+    if switched {
+        // Told if the socket takes the word at once: the switch never waits
+        // for a computer to read.
+        let _ = socket.close(why).now_or_never();
+    }
+    drop(let_go);
+}
+
+/// Answers once the switch ends this connection, with what to drop when all it
+/// held is let go; never for a connection the switch has no hand on.
+async fn switched_off(
+    ended: &mut Option<oneshot::Receiver<oneshot::Sender<()>>>,
+) -> oneshot::Sender<()> {
+    if let Some(ended) = ended.as_mut()
+        && let Ok(let_go) = ended.await
+    {
+        return let_go;
+    }
+    std::future::pending().await
 }
 
 /// The owner's side, one JSON object a line on a Unix socket:
