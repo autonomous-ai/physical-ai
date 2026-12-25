@@ -151,7 +151,6 @@ name = "Autonomous Lamp"
             assert!(attention::only_the_name(call));
             let line = format!("{call}, turn blue");
             assert!(attention::called(&line));
-            assert!(attention::called_by_name(&line));
             assert!(!attention::only_the_name(&line));
             assert_eq!(
                 crate::second_provider::past_the_name_heard_as(&line, false),
@@ -170,7 +169,6 @@ name = "Autonomous Lamp"
             "Um, hey Reachy Mini",
         ] {
             assert!(!attention::called(line), "{line}");
-            assert!(!attention::called_by_name(line), "{line}");
         }
     }
 

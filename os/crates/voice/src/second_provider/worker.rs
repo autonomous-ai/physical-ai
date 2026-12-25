@@ -1764,12 +1764,6 @@ pub fn serve(
                 engine = engine.settling(crate::settled::start(root)?);
             }
         }
-        // Talk left unanswered makes the room busy for the world's room word.
-        if files.name_or_follow_up
-            && let Ok(mut room) = crate::room_told::room().lock()
-        {
-            room.count_held_talk(true);
-        }
         engine = engine.hearing(hearing_hook(&lines));
         // A camera close or a mute: no voice print of the caller outlives it.
         let forgets = lines.clone();

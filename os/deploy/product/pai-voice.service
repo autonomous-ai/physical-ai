@@ -193,18 +193,8 @@ Environment=PAI_GUARD_NEVER_LISTENED=on
 Environment=PAI_NAME_IN_PASSING=ignored
 # PAI_SPOKEN_TO: its why and rules are its row in docs/switches.md (#828).
 Environment=PAI_SPOKEN_TO=on
-# PAI_SAID_TO_ME: its why and rules are its row in docs/switches.md (#7442).
-Environment=PAI_SAID_TO_ME=on
-# PAI_SAID_TO_ME_NAME_IN_LINE: its why and rules are its row in docs/switches.md (#8384). DEFAULT-ON asked of the first builder
-# on #8384.
-Environment=PAI_SAID_TO_ME_NAME_IN_LINE=on
-# PAI_FOLLOW_UPS: the product owner's rules of 25 Nov 2026 (#7570): in a conversation no line is held on a camera sign alone,
-# and a busy room's conversation goes on 20 s. Its why and rules are its row in docs/switches.md. DEFAULT-ON asked of its readers.
-Environment=PAI_FOLLOW_UPS=on
 # PAI_SPEAKING_READ_LOOKS: its why and rules are its row in docs/switches.md (#7442, #7419).
 Environment=PAI_SPEAKING_READ_LOOKS=on
-# PAI_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
-Environment=PAI_ONE_AS_LAMP=on
 Environment=PAI_FIRST_WORDS=kept
 # PAI_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.

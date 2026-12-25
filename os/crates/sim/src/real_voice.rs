@@ -545,7 +545,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
     Ok(launch(setup, &provider, &language, Vec::new()))
 }
 
-/// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line, `PAI_SESSION_PERSON`,
+/// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line,
 /// `PAI_SECOND_MEMORY_HITS`, `PAI_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
 /// `PAI_NIGHTLY_RETRY_ONCE`, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
 /// `PAI_TOLD_DATES`, with `PAI_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own pai-memory

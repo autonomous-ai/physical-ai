@@ -3714,10 +3714,6 @@ mod tests {
         assert_eq!(person, "Tell me about Saigon.");
         assert!(lamp.starts_with("Saigon is a busy city"), "{lamp}");
         assert!(lamp.contains("dry season"), "{lamp}");
-        assert!(crate::untied_going_on::tied(
-            "Is it humid in the dry months?",
-            &[&person, &lamp]
-        ));
         thread.person("Did you send the slides?", true, now);
         thread.lamp(2, "I hope so.", now);
         assert!(
