@@ -1,38 +1,39 @@
 # Learned from: https://mixkit.co/free-stock-video/worried-and-sad-man-with-his-head-down-4701/
-# 1.25–6.75 s, @photooles, Mixkit Stock Video Free License.
+# 8.75–15.25 s, @photooles, Mixkit Stock Video Free License.
 import random
 
-from pai_act.flow import CURL, Flow, glow
+from pai_act.flow import Flow, glow
 
 
 async def droop(robot, size=1.0, speed=1.0):
-    """Tries to look up at you, then folds into one side, head hanging low in blue light. Very sad."""
+    """Loses heart, eyes down first, then the whole arm sinking under the weight of the head."""
     side = random.choice((-1, 1))
-    look = {"shoulder": 6, "elbow": 8, "nod": 9}
-    low = CURL | {"shoulder": 7, "turn": 18 * side, "tilt": 11 * side}
 
     def tear(beat, pixel):
         # One glint slips down the cheek and rests at the bottom of the ring.
-        distance = abs((side * pixel) % 32 - min(16, 5 + 4.5 * beat))
+        distance = abs((side * pixel) % 32 - min(16, 5 + 3 * beat))
         glint = max(0, 1 - distance / 3) ** 2
         return 0.36 * glint, 0.12 + 0.78 * glint, 0.66 + 0.34 * glint
 
-    # He holds the look, drops his forehead into one palm, then leans on it as he comes back up.
+    # The forehead finds the palm, hangs there, then rolls deeper into it as the shoulders give.
+    low = {"nod": -13, "tilt": 15 * side, "turn": 9 * side, "shoulder": 5, "elbow": -24}
     await Flow(
         body=[
-            (2.2, look),
-            (3.8, look),
-            (5.7, low),
-            (6.8, low),
-            (9, {"turn": 12 * side, "tilt": 9 * side, "shoulder": -4, "elbow": -11, "nod": -7}),
-            (10.8, {}),
+            (1.4, {"nod": -7, "tilt": 4 * side}),
+            (3.1, {"nod": -10, "tilt": 9 * side, "turn": 4 * side, "shoulder": 0, "elbow": -9}),
+            (4.6, {"nod": -11, "tilt": 10 * side, "turn": 5 * side, "shoulder": 1, "elbow": -12}),
+            (7.2, low),
+            (8.7, low),
+            (11, {"nod": -10, "tilt": 11 * side, "turn": 5 * side, "shoulder": 1, "elbow": -12}),
+            (13, {}),
         ],
         light=[
-            (0, glow("warm", 0.45)),
-            (0.2, glow("blue", 0.75), 2.2),
-            (2.9, tear, 0.5),
-            (7, glow("blue", 0.25), 3.8),
+            (0, glow("warm", 0.4)),
+            (0.15, glow("blue", 0.67), 2),
+            (2.4, tear, 1),
+            (8, glow("blue", 0.24), 4.8),
         ],
         beat=0.5 / speed,
         size=size,
+        follow=0.3,
     ).play(robot, "blue")
