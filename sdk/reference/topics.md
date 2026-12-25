@@ -5674,6 +5674,7 @@ Example values (made up from the type, not from a lamp):
       "waits_for": "person",
       "line_us": 1,
       "cause": "example",
+      "skill": "example",
       "person": "example",
       "goal": "example",
       "note": "example"
@@ -9151,6 +9152,7 @@ One piece of work a person or the lamp's own thinking started.
 | `waits_for` | one of `person` (may be absent) | — | — |
 | `line_us` | integer | µs | When the line that asked for it ended, on the bus's clock; with no line, when it was started. |
 | `cause` | string (may be absent) | — | The id of that line. |
+| `skill` | string (may be absent) | — | The skill it runs, for work that is one: the robot's own doing, so a person's stop ends it between two moves too. |
 | `person` | string (may be absent) | — | Memory's id of who asked (`crate::known::is_person_id`). |
 | `goal` | string (may be absent) | — | What it is for, in the words it was started with. |
 | `note` | string (may be absent) | — | The work's own last word: what it asks while it waits for the person, what came of it once it is done or failed. |
