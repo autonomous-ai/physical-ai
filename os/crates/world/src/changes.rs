@@ -17,10 +17,11 @@ pub const HELD_US: u64 = 500_000;
 /// A face out of view this long has gone: a head turned away is lost for a
 /// second and found again.
 pub const GONE_US: u64 = 2_000_000;
-/// The only face told, while someone is still here
-/// ([`crate::view::STAY_US`]), is not gone for being out of view: it is told
-/// when they leave, or after this long.
-pub const LONE_GONE_US: u64 = crate::view::STAY_US;
+/// While someone is still here, a face out of view is not gone yet: one found
+/// again within this long is taken for the same person's, whoever else is in
+/// view, so neither losing nor finding it is news. It is told when they
+/// leave, or after this long.
+pub const STAY_GONE_US: u64 = crate::view::STAY_US;
 /// The air's word and the lamp's health sit near a bar for a while when
 /// they cross it: told once they have held this long.
 pub const SLOW_US: u64 = 5_000_000;
@@ -97,12 +98,7 @@ impl Changes {
         let arriving = view
             .here
             .is_some_and(|here| here.someone && now_us.saturating_sub(here.since_us) < HELD_US);
-        let lone = view.here.is_some_and(|here| here.someone)
-            && self
-                .told
-                .range((Fact::Face, None)..(Fact::Known, None))
-                .count()
-                == 1;
+        let someone = view.here.is_some_and(|here| here.someone);
         // A reading that went before it was told was never a change.
         self.waiting.retain(|key, _| now.contains_key(key));
         let mut events = Vec::new();
@@ -130,7 +126,7 @@ impl Changes {
             };
             let vouched = arriving && new_face;
             let hold = match (key.0, &value) {
-                (Fact::Face, Value::Is(false)) if lone && view.people.is_empty() => LONE_GONE_US,
+                (Fact::Face, Value::Is(false)) if someone => STAY_GONE_US,
                 (fact, value) => holds(fact, value),
             };
             if !vouched && now_us.saturating_sub(since) < hold {

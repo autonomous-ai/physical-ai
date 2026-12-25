@@ -177,7 +177,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | An act's end | `outcome` | the ask's id |
 
 - **pai-world weighs nothing.** It tells every change it knows and never says whether now is a good moment: the stream judges that. Until 23 Dec 2026 `world/state` had a field `open` (`settled`, `busy`, ...) that a hand-written rule here worked out. It is gone; `here` and `turn` are the facts it hid.
-- **A lone face out of view is told gone late.** While `here` says someone, the only face told is `face_gone` after 60 s, not 2, or when they leave: looking down at the desk and up again brings no event.
+- **A face out of view is told gone late.** While `here` says someone, a face is `face_gone` after 60 s, not 2, or when they leave, whoever else is in view: a face found again within that time is taken for the same person's, so looking down at the desk and up again brings no event.
 - **What is no change:** a number that drifts (the mood, the CO2, a time), what the lamp itself is doing (its own words open the window, but `conversation` waits for a person's part in it: a call, or a line of theirs), how things stood when pai-world began, and a fact becoming known or unknown.
 - **A flicker is no change.** A face's fact is told once it has held 0.5 s (at once with an arrival, which it is part of), a face gone after 2 s, the air and the health after 5 s (`crates/world/src/changes.rs`). The rest are told at once.
 - **The state goes first.** `world/state` is said just before its event, so a reader the event wakes finds the change in the kept state, and a lost event costs nothing.
