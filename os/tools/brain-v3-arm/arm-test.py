@@ -367,7 +367,7 @@ class OnTheLamp(unittest.TestCase):
             found = {}
             for name in ("pai-world", "pai-voice"):
                 with open(os.path.join(self.lamp, "run", name + ".service.d", "zz-b-arm.conf")) as f:
-                    found[name] = f.read().splitlines()[-1].split("/bin/")[1]
+                    found[name] = f.read().splitlines()[2].split("/bin/")[1]
             return found
 
         lamps = {n: n + " --bus-root /run/pai-bus" for n in ("pai-world", "pai-voice")}
@@ -382,6 +382,37 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.run_script("back").returncode, 0)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
         self.assertEqual(os.listdir(os.path.join(self.lamp, "etc")), before)
+
+    def test_a_part_that_moved_brings_its_settings_and_its_folder_to_the_program_that_has_it_now(self):
+        """The volume went from pai-actions to pai-voice: the voice takes its mixer and its folder from the
+        build's own unit, and only those of its settings. `back` leaves nothing of it. A build that says
+        nothing of them changes nothing for the voice."""
+        def drop_in():
+            with open(os.path.join(self.lamp, "run", "pai-voice.service.d", "zz-b-arm.conf")) as f:
+                return f.read().splitlines()[3:]
+
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.assertEqual(drop_in(), ["StateDirectory="])
+        volume = ["StateDirectory=pai-output-caps", "StateDirectoryMode=0700",
+                  "Environment=PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps", "Environment=PAI_MIXER_CARD=card",
+                  "Environment=PAI_MIXER_CONTROL=Speaker"]
+        unit = UNIT % ("the voice", "voice", "pai-voice")
+        self.f.unit(os.path.join("os", "deploy", "product"), "pai-voice",
+                    unit.replace("[Install]", "\n".join(["Environment=PAI_OTHER=on"] + volume + ["[Install]"])))
+        done = self.run_script("on")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(drop_in(), volume)
+        self.assertEqual(self.run_script("check").returncode, 0)
+        self.assertEqual(self.run_script("back").returncode, 0)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def test_a_program_whose_folder_went_lets_it_go(self):
+        product = os.path.join("os", "deploy", "product")
+        self.f.unit(product, "pai-actions")
+        self.assertIn("\nStateDirectory=\n", arm.own_settings(self.f.root, "pai-actions"))
+        self.f.unit(product, "pai-actions", "[Service]\nStateDirectory=pai-output-caps\n")
+        self.assertIn("\nStateDirectory=pai-output-caps\n", arm.own_settings(self.f.root, "pai-actions"))
+        self.assertEqual(arm.own_settings(self.f.root, "pai-world"), "")
 
     def test_an_added_parts_socket_comes_and_goes_with_it(self):
         """pai-act starts each act by a socket of its own (contract 0.197): its two units go on with

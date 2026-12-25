@@ -30,6 +30,13 @@ own_line() {
   *) return 1;;
   esac
 }
+# What the build's own unit of a program in SWAP says of the settings arm.py's OWN_SETTINGS names.
+own_settings() {
+  case "$1" in
+@SETTINGS@
+  *) :;;
+  esac
+}
 HEAR="@HEAR@"   # how the voice has the mind's answers: bus:voice/say
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
 # neither: `on` notes what it found and `check` says it beside the mute now. A person may mute
@@ -169,7 +176,7 @@ SUMS
     exec_line=$(own_line "$b" || systemctl cat "$b" | grep '^ExecStart=/' | grep -v "^ExecStart=$BIN/" | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
-    printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
+    { printf '[Service]\nExecStart=\n%s\n' "$exec_line"; own_settings "$b"; } > "$d/zz-b-arm.conf"
   done
   # A's programs in STOP stay down. Their units are in /etc, which wins over a mask in /run, so a
   # condition that is never met holds them: a start by anything does nothing. Same file name as a

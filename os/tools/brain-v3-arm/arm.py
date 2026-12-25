@@ -66,6 +66,13 @@ HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-bo
 # What systemd starts for an added part, each by a socket: the unit of one act of the library
 # (contract 0.197), which runs the part's own program.
 SOCKETS = {"pai-act": ["pai-act-run"]}
+# Settings a swapped program takes from the build's own unit, where that says something else than
+# the lamp's: a part that moved to another program needs them there. Once the volume
+# is the voice's, it needs its mixer and its folder, and pai-actions no longer has that folder. Both units
+# with it, as root and as pai, would leave it to whichever starts last. `back` starts the lamp's own
+# pai-actions, whose unit takes the folder and all in it again.
+OWN_SETTINGS = {"pai-voice": ["StateDirectory", "StateDirectoryMode", "PAI_OUTPUT_CAPS_DIR", "PAI_MIXER_CARD", "PAI_MIXER_CONTROL"],
+                "pai-actions": ["StateDirectory"]}
 # How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
 # voice/say, the only way.
 HEAR = "bus:voice/say"
@@ -150,6 +157,18 @@ def own_line(root, name):
     return "  %s) cat <<'UNIT'\n%s\nUNIT\n  ;;" % (name, line)
 
 
+def own_settings(root, name):
+    """The lines of OWN_SETTINGS in a swapped program's own unit, as a case of the script's own_settings.
+    A folder the unit doesn't have is taken from the lamp's by the empty line systemd resets it with."""
+    keys = OWN_SETTINGS.get(name, [])
+    with open(unit_file(root, name)) as f:
+        lines = [l.rstrip("\n") for l in f]
+    said = [l for l in lines for k in keys if l.startswith((k + "=", "Environment=" + k + "="))]
+    if "StateDirectory" in keys and not any(l.startswith("StateDirectory=") for l in said):
+        said.insert(0, "StateDirectory=")
+    return "  %s) cat <<'UNIT'\n%s\nUNIT\n  ;;" % (name, "\n".join(said)) if said else ""
+
+
 def make(artifact, root, swap, new, tools, stop=(), own=()):
     stop = list(stop)
     for name in own:
@@ -190,6 +209,7 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
         "@SOCKETS@": " ".join(sockets),
         "@HEAR@": HEAR,
         "@OWN@": "\n".join(own_line(root, name) for name in own),
+        "@SETTINGS@": "\n".join(filter(None, (own_settings(root, name) for name in swap))),
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
     }
