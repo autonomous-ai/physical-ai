@@ -2388,6 +2388,27 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def seam_wish_left_test():
+    why = "0 s ago, your talk: tell them which day it is (not said, your voice is answering them now)"
+
+    def run(line="you heard: \"hey lamp, what day is it?\"", first=why, second="nothing new since your last step", asked=False, says=1):
+        r = Recording().world(4.0)
+        r.add(25.0, "voice/heard", {"text": "Hey Lamp, what day is it?", "finished": True})
+        for n in range(says):
+            r.add(26.5 + n, "voice/line", {"text": "It's Friday."})
+        if asked:
+            r.add(26.0, "act/request", {"id": "t-1-0", "cause": "t-1", "from": "thought", "action": {"kind": "talk", "what": "tell them which day it is"}})
+        r.files = {"thought.jsonl": stream_asked([ask(20, "nothing new"), ask(25.2, line), ask(27, first), ask(29, second)])}
+        return r.world(44.0).run("seam-wish-left", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-wish-left: left to the talk and told why passes", run(), 0, "PASS told-why")
+    expect("seam-wish-left: the next step told nothing fails", run(first="nothing new since your last step"), 1, "FAIL told-why")
+    expect("seam-wish-left: the wish told with no why fails", run(first="0 s ago, your talk: tell them which day it is"), 1, "FAIL told-why")
+    expect("seam-wish-left: told again at the step after fails", run(second=why), 1, "FAIL told-once")
+    expect("seam-wish-left: the thinking's own talk asked for all the same fails", run(asked=True), 1, "FAIL left-to-the-talk")
+    expect("seam-wish-left: the day said twice fails", run(says=2), 1, "FAIL answered-once")
+    expect("seam-wish-left: a line no step had shows nothing, fails", run(line="nothing new"), 1, "FAIL case-heard: no step had the line")
+
+
 def same_ask_test():
     told = '{ago} s ago, you said: "do you like the tea?" and nobody has answered yet'
     def run(times=(10.0,), asks=5, after=told, between=None):
@@ -2969,6 +2990,7 @@ def main():
     stand_test()
     record_test()
     forget_test()
+    seam_wish_left_test()
     same_ask_test()
     need_focus_test()
     repeat_test()

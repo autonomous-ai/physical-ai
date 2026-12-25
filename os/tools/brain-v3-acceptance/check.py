@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4354,6 +4354,24 @@ def asked_not_said(messages, steps):
     return sent, blind, half
 
 
+def scene_seam_wish_left(messages, report, args, requests):
+    """They ask the lamp something and the talk answers. The thinking wanted to answer that line too: its talk is asked of nobody, and its
+    next step is told its own words with why they weren't said. Told once: the step after that has nothing of it as news."""
+    line, wish = "what day is it", "tell them which day it is"
+    steps = sorted((r for r in args.thought_requests or [] if r.get("scene_us")), key=lambda r: r["scene_us"])
+    judged = next((i for i, r in enumerate(steps) if line in " ".join(texts(r, newest=True)) and "just now, somebody said" not in " ".join(texts(r))), None)
+    after = steps[judged + 1:] if judged is not None else []
+    if not report.check(len(after) > 1, "case-heard", f"{len(after)} step(s) after the one that had the line" if judged is not None else "no step had the line"):
+        return
+    said = [m for m in on(messages, "voice/line") if "friday" in (m.payload.get("text") or "").lower()]
+    report.check(len(said) == 1, "answered-once", f"the day was said {len(said)} time(s)")
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "talk" and m.payload.get("from") == "thought"]
+    report.check(not asks, "left-to-the-talk", f"the thinking asked for {len(asks)} talk(s) of its own" if asks else "the thinking's own talk is asked of nobody")
+    told = [any(wish in text and re.search(re.escape(wish) + r"\"? \(not said, ", text) for text in texts(r, newest=True)) for r in after]
+    report.check(told[0], "told-why", "the next step is told its wish and why it wasn't said" if told[0] else "the next step isn't told why its wish wasn't said")
+    report.check(not any(told[1:]), "told-once", f"{sum(told[1:])} later step(s) are told it again as news" if any(told[1:]) else "no later step is told it as news")
+
+
 def scene_seam_same_ask(messages, report, args, requests):
     """The stream asks the same talk at each step. Once its question is said, each step is told its words, how long ago, and
     that nobody has answered. How many times it is said is told as a count: which part should end it isn't settled yet."""
@@ -4381,7 +4399,6 @@ def scene_seam_same_ask(messages, report, args, requests):
     report.check(not silent, "told-unanswered", f"{len(silent)} of {len(steps_after)} steps aren't told that nobody has answered"
                  if silent else "each is told that nobody has answered yet")
     sent, blind, half = asked_not_said(messages, args.thought_requests or [])
-    # A failure once the stream is told of its own ask (Quiet 2, #12831 8066288465, 2).
     if sent:
         report.check(not blind and not half, "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
                    f" and {half} only that something waits to be said" if blind or half else f"all {sent} steps sent between its ask and the words are told that it asked")
