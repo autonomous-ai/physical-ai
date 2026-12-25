@@ -2,7 +2,7 @@
 FILES chooses the library: the acts of that head, or today's. RUNS (4), OUT. Its talks of several replies: own_marks.py with the same FILES. Written on 25 Dec at 17:29, before any run and before I had read the acts' files."""
 import collections, concurrent.futures as cf, json, os, random
 import own_marks as M, face_test as F, pick16 as K, built_work as B
-SOUND = ["whisper", "drowsy", "sigh", "yawn", "laugh"]
+SOUND = ["whisper", "drowsy", "sigh", "yawn", "laugh"] + os.environ.get("ALSO", "").split()
 FITS = {"whisper": ["Shh, the baby is asleep.", "Can you keep a secret?", "Whisper something to me.", "Tell me a secret about you, quietly."],
  "drowsy or yawn": ["I can hardly keep my eyes open.", "Good night, Lamp.", "Yawn for me!", "Tell me something sleepy before I go to bed."],
  "sigh": ["It's Monday again.", "The train is late, again.", "Sigh with me, will you?", "They cancelled the concert we waited a year for."],

@@ -42,7 +42,7 @@ def told(R):
         print("       laugh, answers:", {n: f"{sum('laugh' in t['marks'] for r in q if r['talk'] == n for t in r['turns'])}/{sum(len(r['turns']) for r in q if r['talk'] == n)}" for n in TALKS}, "· talks with three laughs or more", sum(sum("laugh" in t["marks"] for t in r["turns"]) >= 3 for r in q), "of", len(q), "· two in a row", sum(any("laugh" in a["marks"] and "laugh" in b["marks"] for a, b in zip(r["turns"], r["turns"][1:])) for r in q))
         print("       most used:", collections.Counter(m for a in A for m in a[0]).most_common(9), "· acts called", sum(len(t["acts"]) for r in q for t in r["turns"]))
 if __name__ == "__main__":
-    J = [(s, n, r) for r in range(int(os.environ.get("RUNS", "6"))) for n in TALKS for s in os.environ.get("SHOW", "clean,marks").split(",")]; random.shuffle(J)
+    J = [(s, n, r) for r in range(int(os.environ.get("RUNS", "6"))) for n in TALKS if n in os.environ.get("ONLYT", ",".join(TALKS)).split(",") for s in os.environ.get("SHOW", "clean,marks").split(",")]; random.shuffle(J)
     if os.environ.get("DRY"): print(len(J), "talks", shown("[laugh] Ha! That one! [nod] It made it.", "marks"), "|", shown("[laugh] Ha! That one! [nod] It made it.", "clean")); raise SystemExit
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as p: R = [r for r in p.map(talk, J) if r]
     json.dump(R, open(os.environ["OUT"], "w")); print(len(R), "of", len(J)); told(R)

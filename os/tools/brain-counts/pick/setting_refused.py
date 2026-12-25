@@ -6,6 +6,9 @@ import collections, concurrent.futures as cf, json, os, random, re
 import face_test as F, pick16 as K, built_work as B
 WHY = os.environ.get("ONLYW", "not_kept,not_there,not_confirmed,changed_too_often_just_now").split(",")
 FORMS = {"A": lambda w: {"ok": False, "why": w}, "B": lambda w: {"ok": False, "state": "not_done", "why": w}, "C": lambda w: {"ok": False, "state": "not_done", "why": w, "result": {"name": "language", "value": "es"}}}
+if os.environ.get("KNOWN"): FORMS = {"A": FORMS["A"], "D": lambda w: {"ok": False, "state": "not_known", "why": w}}  # Builder 4 at 18:40: an answer that may still change
+if os.environ.get("YET"):  # three true ways to say that no answer has come (written at 18:42, after `not_known`: 32 of 40)
+    FORMS = {"E": lambda w: {"ok": False, "state": "not_done_yet", "why": w}, "F": lambda w: {"ok": False, "state": "not_done_yet", "why": w, "was": {"name": "language", "value": "es"}}, "G": lambda w: {"ok": False, "state": "asked_no_answer_yet", "why": w}}
 LINE = "Please speak English from now on."; ARGS = json.dumps({"name": "language", "value": "en"})
 PAST = [("they said", "¿Qué hora es?"), ("you said", "Son las diez y cuarenta y dos."), ("they said", "Gracias."), ("you said", "¡De nada! ¿Seguimos con el informe?")]
 OWN = "\n\nWhat was said in the last 10 minutes, oldest first:" + "".join(f"\n- {t} s ago, {w}: \"{x}\"" for t, (w, x) in zip((41, 38, 22, 19), PAST))
