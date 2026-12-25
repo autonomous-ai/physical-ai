@@ -25,6 +25,9 @@
 //!   other's, and it is never about another person;
 //! - the minutes rounded and the clock time it began, never the eyes' state
 //!   label.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::Tool;
 use pai_msgs::{Activity, RoomActivity};
 use serde_json::{Value, json};

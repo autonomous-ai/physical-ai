@@ -681,13 +681,10 @@ impl VoicePlan {
                     .extend(pai_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // Only with the camera grant: the voice grants access on `voice/camera_permit` and takes a look, whose picture
-        // is the first `camera/image` frame after the head settles (#10152). `pai_sim::eyes` says those frames from the lamp's picture
-        // into the lamp's own `/run` (`DIR/run`), which a `sim-paths` voice is told (`PAI_SIM_RUN_DIR`) and keeps its still in.
+        // Only with the camera grant: the voice says on `voice/camera_permit` when the camera may be open, and
+        // `pai_sim::eyes` says `camera/image` from the lamp's picture while it may.
         if self.eyes {
-            launch
-                .set
-                .extend(pai_sim::eyes::voice_environment(&self.dir));
+            launch.set.extend(pai_sim::eyes::voice_environment());
         }
         // The eyes' stand-in (people.rs) says eyes/near from DIR/people (`pai-sim people N`, the MuJoCo person) on the
         // sim's bus, which the voice reads (#10152: once a file named here), so news held for a person is told once one is

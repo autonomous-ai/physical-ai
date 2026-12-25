@@ -35,8 +35,7 @@ impl From<Control> for RingControl {
             Control::Stop => Self::Stop,
             Control::StartCapture
             | Control::ConnectReference { .. }
-            | Control::ProviderOutputCapacity { .. }
-            | Control::AirSaid { .. } => Self::Foreign,
+            | Control::ProviderOutputCapacity { .. } => Self::Foreign,
         }
     }
 }

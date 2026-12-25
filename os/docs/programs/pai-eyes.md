@@ -50,7 +50,7 @@ From the hardware: the camera.
 | Topic | Kind | Read by |
 |---|---|---|
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
-| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen`, `pai-voice` |
+| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |

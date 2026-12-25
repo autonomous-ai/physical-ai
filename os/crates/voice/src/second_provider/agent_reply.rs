@@ -2,10 +2,6 @@
 //! Only speech packet delivery and turn accounting are shared with local chat.
 use super::*;
 
-pub(super) fn handles(services: &dyn Services, asked: Asker) -> bool {
-    services.agent_route() && matches!(asked, Asker::Spoken | Asker::Written { quoted: false, .. })
-}
-
 /// A quoted say has already passed the say service's admission checks.
 /// Its framing is for local models only. Never forward it as a user request.
 pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
@@ -19,18 +15,31 @@ pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
             .await;
         return;
     };
-    if deliver(shared, request, words, None).await {
+    if deliver(shared, request, words, None, false).await {
+        complete_fixed(shared, request).await;
+    }
+}
+
+/// One of the lamp's own fixed lines (`onboarding::own_words`), said as
+/// written and told as such, so its end ends no refusal of the model's.
+pub(super) async fn say_own(shared: &Shared, request: u64, words: &str) {
+    eprintln!("pai-voice second: request {request} is the lamp's own line: said as written");
+    if shared.emit(ProviderOutput::OwnWordsSaid { request }).await
+        && deliver(shared, request, words, None, true).await
+    {
         complete_fixed(shared, request).await;
     }
 }
 
 /// A quote or one item of a reminder group. Only a complete, nonempty
-/// synthesis may advance the group or produce a completion event.
+/// synthesis may advance the group or produce a completion event. With `own`,
+/// a line of the lamp's own ([`say_own`]).
 pub(super) async fn deliver(
     shared: &Shared,
     request: u64,
     words: &str,
     reminder_index: Option<usize>,
+    own: bool,
 ) -> bool {
     let reminder = reminder_index.is_some();
     let Some((played, whole)) = play_words(
@@ -42,7 +51,7 @@ pub(super) async fn deliver(
         } else {
             "quoted say"
         },
-        reminder,
+        (reminder, own),
     )
     .await
     else {
@@ -78,8 +87,6 @@ pub(super) async fn answer(
 /// The turn `request`, opened for the talk kept as `name` alone.
 pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc<Mutex<Times>>) {
     let asked = Asker::Written {
-        looking: false,
-        search: false,
         quoted: false,
         news: false,
         moment: false,
@@ -108,7 +115,6 @@ async fn answer_with(
     // says only when none was heard ([`kept_round::take_answer`]).
     let spoke = Arc::new(AtomicBool::new(false));
     let playback = Playback {
-        agent: true,
         shared,
         request,
         asked,
@@ -117,22 +123,14 @@ async fn answer_with(
         times: &times,
         spoke: spoke.as_ref(),
         answered: &AtomicBool::new(false),
-        words_out: &AtomicUsize::new(0),
         first_reply_ms: &Mutex::new(None),
-        carrying: None,
     };
     let monitor = shared.exchanges.is_some() && pai_ipc::monitor::on();
-    let tools = Mutex::new(TurnTools {
-        words: monitor,
-        sent: match &asking {
-            Asking::Line(said) => monitor.then(|| pai_msgs::ExchangeWords::of(said)),
-            Asking::Talk(_) => None,
-        },
-        remember_offered: Some(false),
-        ..TurnTools::default()
-    });
+    let sent = match &asking {
+        Asking::Line(said) => monitor.then(|| pai_msgs::ExchangeWords::of(said)),
+        Asking::Talk(_) => None,
+    };
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
-    let (_, waiting) = tokio::sync::watch::channel(false);
     // Every piece of the mind's answer written, for a spoken line
     // ([`Shared::words_whole`]): its line was done with it, so a line with
     // no words that cuts it from here on is still the mind's to answer
@@ -144,10 +142,9 @@ async fn answer_with(
         }
         written
     };
-    let ended = tokio::try_join!(writing, playback.say(rx, waiting));
-    let ran = AtomicBool::new(false);
-    report_reply(&playback, &ended, &ran, &tools).await;
-    finish_reply(&playback, ended, &ran, &ran, false).await;
+    let ended = tokio::try_join!(writing, playback.say(rx));
+    report_reply(&playback, &ended, sent).await;
+    finish_reply(&playback, ended).await;
 }
 
 /// An older line called and never asked is asked at once, while `request`, a
@@ -173,9 +170,6 @@ pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
             line.request
         );
         shared.let_out_by_the_rule(line.request);
-        if let Some(heard) = &shared.words_heard {
-            heard(line.request, &line.words);
-        }
         // The answer to one before it, asked ahead too and never heard.
         let (cut, unheard) = cut_before(shared, request);
         let chat = shared.services.agent_chat(AgentLine {
@@ -316,7 +310,7 @@ async fn say_kept_pieces(
                 (request, heard_at),
                 (&piece, None, most),
                 "the kept answer",
-                true,
+                (true, false),
             )
             .await
             .is_none()
@@ -360,9 +354,17 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     }
 }
 
+/// How long the usage limit's line with its time may take to render before
+/// the plain one, rendered ahead, is said instead.
+const LIMIT_RENDER_WITHIN: Duration = Duration::from_secs(3);
+
 /// The mind's model is at its usage limit, and nothing of this line was
-/// answered: a person who spoke (`heard`) hears so, and when it comes back
-/// ([`say_limit`]), not that their line was lost. Every line let in hears it.
+/// answered: a person who spoke (`heard`) hears so, not that their line was
+/// lost, with when it comes back if the service said (`reset`,
+/// [`usage_limit::line_at`]). That line is rendered now, as its time can't be
+/// known ahead; one that can't be in [`LIMIT_RENDER_WITHIN`] (the voice may be
+/// at the same limit) gives way to [`DOWN_LINE_LIMIT`], rendered ahead. Every
+/// line let in hears it. As audio only, so it is no answer in the thread.
 /// Nothing is done here without the mind: it may have acted before its model
 /// was refused. True when the line was said.
 async fn say_the_limit(
@@ -370,14 +372,62 @@ async fn say_the_limit(
     (request, heard): (u64, bool),
     reset: Option<i64>,
 ) -> Result<bool, Stop> {
-    let Some(lasted) = shared
-        .down
-        .as_ref()
-        .and_then(|down| down.refused(429, true))
-    else {
+    if !heard || !shared.says_the_limit {
         return Ok(false);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    let timed = reset.and_then(|reset| {
+        let offset = crate::local_time::offset_here()?;
+        usage_limit::line_at(shared.language, reset, now, offset)
+    });
+    let mut clip = match &timed {
+        Some(line) => {
+            tokio::time::timeout(LIMIT_RENDER_WITHIN, render_line(&shared.services, line))
+                .await
+                .unwrap_or_default()
+        }
+        None => Vec::new(),
     };
-    say_limit(shared, (request, heard, true), true, lasted, reset).await
+    let with_time = !clip.is_empty();
+    if !with_time {
+        clip = shared.fixed_clips.kept(DOWN_LINE_LIMIT).unwrap_or_default();
+    }
+    if clip.is_empty() {
+        return Ok(false);
+    }
+    // Its time counts in what was heard, with no words.
+    shared.said_piece(request, None);
+    for part in clip.chunks(PACKET_SAMPLES) {
+        let audio = ProviderOutput::Audio {
+            spoken: false,
+            request,
+            sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
+            provider_event_at_us: monotonic_us(),
+            source_frames: part.len(),
+            source_offset: 0,
+            samples: part.to_vec(),
+        };
+        if !shared.emit(audio).await {
+            return Err(Stop::Gone);
+        }
+        shared.said_samples(request, part.len());
+    }
+    // After its audio, before the turn's failure, which then says no
+    // `turn_lost` over it.
+    if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
+        return Err(Stop::Gone);
+    }
+    eprintln!(
+        "pai-voice second: request {request} said it has hit its usage limit{}",
+        if with_time {
+            ", with when it comes back"
+        } else {
+            ""
+        }
+    );
+    Ok(true)
 }
 
 /// The answer cut before what is asked now, in `request`'s turn, and how much
@@ -397,7 +447,7 @@ async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
     asking: Asking,
-    tx: mpsc::Sender<(String, Packets, bool)>,
+    tx: mpsc::Sender<(String, Packets)>,
     spoke: Arc<AtomicBool>,
 ) -> Result<(), Stop> {
     let Playback {
@@ -452,10 +502,6 @@ async fn stream_reply(
         let text = match event {
             Some(Ok(ChatEvent::Text(text))) => {
                 reached(times, |t| &mut t.chat);
-                // Its model answers: the usage limit, if any, has passed.
-                if let Some(down) = &shared.down {
-                    down.answered();
-                }
                 Some(text)
             }
             Some(Ok(ChatEvent::Done)) => None,
@@ -516,9 +562,7 @@ async fn stream_reply(
                 piece.clone(),
                 net::Turn { request, heard_at },
             );
-            tx.send((piece, packets, false))
-                .await
-                .map_err(|_| Stop::Gone)?;
+            tx.send((piece, packets)).await.map_err(|_| Stop::Gone)?;
         }
         if text.is_none() {
             break;
@@ -581,10 +625,6 @@ mod tests {
     }
 
     impl Services for Adapter {
-        fn agent_route(&self) -> bool {
-            true
-        }
-
         fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
             self.inputs.lock().unwrap().push(line.words);
             self.whys.lock().unwrap().push(line.why);
@@ -595,11 +635,6 @@ mod tests {
             self.inputs.lock().unwrap().push(format!("talk {name}"));
             self.replies.lock().unwrap().take().expect("no retry")
         }
-
-        fn chat(&self, _: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
-            panic!("no local round")
-        }
-
         fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
             unreachable!()
         }
@@ -617,11 +652,7 @@ mod tests {
             whys: Mutex::default(),
             speech: Mutex::default(),
         });
-        let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
-        let mut engine = Engine::new(adapter.clone(), Told::default, tools)
-            .holding_answers(true)
-            .speaking_tags(Some(true))
-            .checking_live_facts(true);
+        let mut engine = Engine::new(adapter.clone());
         engine.begin(7, 3);
         (adapter, engine)
     }
@@ -642,12 +673,7 @@ mod tests {
             (7, lease),
             line.into(),
             asked,
-            None,
-            None,
-            vec!["local note".into()],
             Times::new(Instant::now(), false),
-            None,
-            None,
         );
         let collect = async {
             let mut events = Vec::new();
@@ -668,24 +694,6 @@ mod tests {
         })
         .await
         .unwrap()
-    }
-
-    #[test]
-    fn quoted_text_and_due_reminders_never_authorize_an_agent_request() {
-        let (_, engine) = fixture(stream::empty().boxed());
-        let services = engine.shared.services.as_ref();
-        assert!(handles(services, Asker::Spoken));
-        assert!(!handles(
-            services,
-            Asker::Written {
-                looking: false,
-                search: false,
-                quoted: true,
-                news: false,
-                moment: false,
-                typed: false,
-            }
-        ));
     }
 
     #[test]
@@ -722,8 +730,6 @@ mod tests {
             for asked in [
                 Asker::Spoken,
                 Asker::Written {
-                    looking: false,
-                    search: false,
                     quoted: false,
                     news: false,
                     moment: false,
@@ -746,11 +752,6 @@ mod tests {
                     })
                     .collect();
                 assert_eq!(transcript, reply);
-                assert!(
-                    !events
-                        .iter()
-                        .any(|event| matches!(event, ProviderOutput::HoldingAnswer { .. }))
-                );
                 assert!(matches!(
                     events.last(),
                     Some(ProviderOutput::TurnComplete {
@@ -875,8 +876,6 @@ mod tests {
     #[tokio::test]
     async fn other_words_other_peoples_talk_and_written_lines_start_no_app() {
         let written = Asker::Written {
-            looking: false,
-            search: false,
             quoted: false,
             news: false,
             moment: false,
@@ -990,12 +989,7 @@ mod tests {
                 (7, None),
                 "Hi".into(),
                 Asker::Spoken,
-                None,
-                None,
-                vec![],
                 Times::new(Instant::now(), false),
-                None,
-                None,
             )
             .await;
         });
@@ -1027,8 +1021,6 @@ mod tests {
             ];
             let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
             let asked = Asker::Written {
-                looking: false,
-                search: false,
                 quoted: false,
                 news: false,
                 moment: false,

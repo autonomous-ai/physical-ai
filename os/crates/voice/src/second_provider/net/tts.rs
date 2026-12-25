@@ -545,7 +545,7 @@ pub(super) fn without_tags(text: &str) -> String {
 
 /// The configured voice's connection is opened ahead as a line begins
 /// when no request went this long ([`Tts::warm`]), as the chat's is.
-pub const WARM_AFTER: Duration = super::chat::WARM_AFTER_KEPT;
+pub const WARM_AFTER: Duration = Duration::from_secs(20);
 /// The most of a warming answer read (a models list), so its connection
 /// goes back to the pool; a longer one is dropped with its connection.
 const WARM_BYTES: usize = 256 << 10;
