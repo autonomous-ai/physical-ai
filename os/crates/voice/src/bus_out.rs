@@ -1343,6 +1343,9 @@ pub struct BusOut {
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
+    /// The reply whose line was told as the line that cut it began: words of
+    /// it still on their way were never said, and make no second line.
+    told_cut: Option<u64>,
     /// The request whose words are one of the voice's own lines, and which.
     own: Option<(u64, OwnLine)>,
     /// The request whose answer the care line followed.
@@ -1455,6 +1458,7 @@ impl BusOut {
             )?,
             last_now: None,
             replying: None,
+            told_cut: None,
             own: None,
             care_after: None,
             answering: None,
@@ -1523,6 +1527,7 @@ impl BusOut {
         let before = self.replying.as_ref().map(|(held, _, _)| *held);
         if before.is_some_and(|held| held != request) {
             self.flush_reply(true, now_us);
+            self.told_cut = before;
         }
         self.heard_in = Some(request);
         self.input_at = Some((request, std::time::Instant::now()));
@@ -1735,6 +1740,9 @@ impl BusOut {
                 .publish_json(now_us, &speech(Some(request), text, finished)),
             self.said.topic(),
         );
+        if self.told_cut == Some(request) {
+            return;
+        }
         // The line it makes: told when it has played ([`Self::reply_ended`]),
         // or, cut, when the next line or reply begins or it goes stale (#4209).
         if self
@@ -3428,7 +3436,9 @@ mod tests {
         assert_eq!(told(), None, "still being said");
         out.input_started(2, 4);
         assert_eq!(told(), Some(("Once there was".to_owned(), Some(1), true)));
-        // Once: neither the next reply nor a late end tells it again.
+        // Once: neither a late piece of it, nor its end, nor the next reply
+        // tells it again.
+        out.said(1, " a lamp.", true, 5);
         out.reply_ended(1, true, 5);
         out.said(2, "Noon.", true, 6);
         out.reply_ended(2, false, 7);
