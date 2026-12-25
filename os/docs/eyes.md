@@ -1846,8 +1846,8 @@ this room" until someone asks to be recognised.
     crash left there (`….json.new`) is neither searched nor counted, and a
     `set-aside` that is a link is never followed (`forget` refuses with
     `{"error":"storage"}`, health counts it as one).
-  - `{"list":true}` answers the names (`people`), to the voice each one's
-    memory id beside it (`ids`, 0.202), and never a face from a
+  - `{"list":true}` answers the names (`people`), to the voice (0.202) and
+    to `pai-memory` (0.245) each one's memory id beside it (`ids`), and never a face from a
     photo still waiting for its yes. `{"list":true,"waiting":true}`, which
     only pai-cloud asks for the owner's own page (`face.list`, #2192), and
     only pai-cloud is answered ([who may ask](#who-is-there)), names those
@@ -1888,7 +1888,7 @@ this room" until someone asks to be recognised.
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
-  | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
+  | `list` | the voice; the kit's bridge; pai-memory | the voice's names (`known_faces::names_known`); the kit's list; pai-memory's, for the name on each person's topic (contract 0.245) |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
   | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |

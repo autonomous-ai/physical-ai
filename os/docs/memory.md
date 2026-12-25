@@ -428,6 +428,12 @@ wrote it, and what they asked). Everything longer stays in memory, and
 - **`about`** holds their routines whole, then who they are, then the notes, in
   60 lines and 2 KiB. When that is too long, the end of the summary and the
   oldest notes give way.
+- **`last`** (contract 0.245) is the newest of what they and the lamp said to each
+  other, at most 6 lines: their own, and the room's they were seen saying. An
+  appended line of theirs is told right after its answer, on their topic alone, so no turn
+  waits on it. **`owner`** says whether they are the one the lamp lives with, and
+  **`name`** is told of everybody the eyes have a name for, asked of them
+  (`eyes/who`, `{"list":true}`) each time this is made again.
 - **Made again from the pages and the store** after each ask that may have
   changed them, and said only when it differs from what was last said. A
   recall, a search and an appended line aren't such asks, on a socket or over
@@ -440,7 +446,7 @@ wrote it, and what they asked). Everything longer stays in memory, and
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
 - **Asked for:** `memory/page` with `{page: "told", who?}` answers the same in
-  one reply, read at the ask, to `pai-mind` alone (contract 0.239).
+  one reply, read at the ask, to `pai-mind` (contract 0.239) and `pai-thought` (0.245) alone.
 - **A lamp whose clock isn't set** says no day.
 - **A bus that can't be written to:** the journal says "what is remembered could
   not all be told on the bus", and it is tried again at the next look.

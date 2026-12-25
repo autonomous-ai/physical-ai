@@ -34,6 +34,8 @@ msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may 
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile
+msgs/memory_told.rs LAST_BYTES	plumbing	The size of a message: each side of a line on a person's topic. Nothing the lamp does turns on it
+msgs/memory_told.rs LAST_LINES	plumbing	The size of a message: the newest lines on a person's topic; memory/recall has the rest. Nothing the lamp does turns on it
 msgs/memory_told.rs WEEK_BYTES	plumbing	a bound on the message's size: past it the older days give way
 msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today it holds
 msgs/mood.rs MOOD_LASTS_US	plumbing	how long the mood is good for once its writer is gone, as mood/state had it

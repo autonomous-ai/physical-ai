@@ -1663,6 +1663,124 @@ fn known_again_later_they_are_the_one_from_before() {
     assert_eq!(faces, [(gone, Some("f1")), (came, Some("f9"))]);
 }
 
+/// Out of view for some seconds in the same stay: still the one who had been away.
+#[test]
+fn lost_and_found_they_had_still_been_away() {
+    let mut run = Replay::new();
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let mine = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..5 {
+        seen_here(&mut run, T0 + s * S, &[mine("f1")]);
+    }
+    run.world.known_faces(known("f1"));
+    for s in 5..105 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for (face, from) in [("f2", 105), ("f3", 120)] {
+        for s in from..from + 5 {
+            seen_here(&mut run, T0 + s * S, &[mine(face)]);
+        }
+        run.world.known_faces(known(face));
+        for s in from + 5..from + 10 {
+            seen_here(&mut run, T0 + s * S, &[mine(face)]);
+        }
+        let view = run.world.view(T0 + (from + 9) * S, false);
+        assert_eq!(view.people[0].away_s, Some(101), "{face}");
+        for s in from + 10..from + 15 {
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+    }
+}
+
+/// A face taken for somebody who was away, then known as somebody else: how long the first one was
+/// away is not told of them.
+#[test]
+fn somebody_known_as_another_after_all_has_no_time_away_of_the_first() {
+    let mut run = Replay::new();
+    let known = |face: &str, person: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: person.into(),
+        }]
+    };
+    let mine = |id: &str| [face_json(id, 0.2, true, None)];
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..20 {
+        run.world.known_faces(known("f1", "p-0123456789abcdef"));
+        seen_here(&mut run, T0 + s * S, &mine("f1"));
+    }
+    run.world.known_faces(vec![]);
+    for s in 20..620 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for (from, person, told) in [
+        (620, "p-0123456789abcdef", ("f1", Some(601))),
+        (630, "p-fedcba9876543210", ("f9", None)),
+    ] {
+        for s in from..from + 10 {
+            seen_here(&mut run, T0 + s * S, &mine("f9"));
+            run.world.known_faces(known("f9", person));
+        }
+        let one = run.world.view(T0 + (from + 9) * S, false).people.remove(0);
+        assert_eq!((one.track.as_str(), one.away_s), told);
+        assert_eq!(one.person.as_deref(), Some(person));
+    }
+}
+
+/// Somebody the eyes know comes back: the view says how long they were away, and `known` is told
+/// once for each stay, of each person and not the nearest alone, also when the eyes doubt between.
+#[test]
+fn who_comes_back_has_how_long_they_were_away_and_is_told_as_known_once_a_stay() {
+    let mut run = Replay::new();
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let mine = |id: &str| face_json(id, 0.2, true, None);
+    // Nearer than they are, and nobody the eyes know.
+    let other = || face_json("f2", 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    let mut news = Vec::new();
+    for s in 1..20 {
+        run.world
+            .known_faces(if s % 5 == 4 { vec![] } else { known("f1") });
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f1"), other()]));
+    }
+    let of = |run: &mut Replay, at: u64, track: &str| {
+        let view = run.world.view(at, false);
+        let one = view.people.into_iter().find(|one| one.track == track);
+        one.unwrap().away_s
+    };
+    assert_eq!(
+        of(&mut run, T0 + 19 * S, "f1"),
+        None,
+        "nothing is known of before"
+    );
+    run.world.known_faces(vec![]);
+    for s in 20..620 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[other()]));
+    }
+    for s in 620..640 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other()]));
+        run.world.known_faces(known("f9"));
+    }
+    assert_eq!(of(&mut run, T0 + 639 * S, "f1"), Some(601));
+    assert_eq!(of(&mut run, T0 + 639 * S, "f2"), None);
+    let told = news
+        .iter()
+        .filter(|told| told.0 == WorldEventKind::Known)
+        .map(|told| told.1.as_deref());
+    assert_eq!(told.collect::<Vec<_>>(), [Some("f1"), Some("f1")]);
+}
+
 /// One of two left more than a minute ago: a new face is new.
 #[test]
 fn a_new_face_beside_another_is_new_when_nobody_was_just_lost() {

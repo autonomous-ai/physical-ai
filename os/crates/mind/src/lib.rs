@@ -1058,8 +1058,10 @@ fn told_world(world: &Value) -> Value {
     }
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            person.remove("ids");
-            person.remove("person");
+            // How long they had been away is the thinking's, in words (contract 0.245).
+            for field in ["ids", "person", "away_s"] {
+                person.remove(field);
+            }
         }
     }
     told
@@ -2096,9 +2098,8 @@ impl Mind {
         if heard.is_empty() || line.is_note() || line.care {
             return;
         }
-        let at_unix_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
+        // The time of the clock its lines are heard on, which on the virtual lamp is the scene's.
+        let at_unix_ms = clock::wall_ms().unwrap_or(0);
         let (heard, said) = (heard.to_owned(), said.trim().to_owned());
         let (actors, senses, face) = (self.actors.clone(), self.senses.clone(), line.face.clone());
         tokio::task::spawn_blocking(move || {
