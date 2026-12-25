@@ -56,7 +56,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 
 ## Rules to go
 
-The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go. One is gone: after a stop everything the lamp would start itself was held until someone spoke to it; now the stream is told of the stop, and decides (0.279).
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go. One is gone: after a stop everything the lamp would start itself was held until someone spoke to it; now the stream is told of the stop, and decides (0.283).
 
 | Rule | What replaces it |
 |---|---|

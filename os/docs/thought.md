@@ -154,7 +154,7 @@ with all its fields, isn't told twice.
   the lamp wakes.
 - **That a person stopped it,** by a word or by hand (the stop on `act/request`), among what has happened, with how long
   ago. The gate holds the lamp's own acts for three seconds after it; from then on it is the stream's to judge when to do
-  something again (contract 0.279).
+  something again (contract 0.283).
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
   `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.

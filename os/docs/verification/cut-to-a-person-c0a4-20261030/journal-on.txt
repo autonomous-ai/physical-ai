@@ -408,7 +408,7 @@
 2026-10-30T12:02:28+0700 lamp-c0a4 lamp-voice[242678]: lamp-voice second: request 30: its answer is held back: said to someone it calls by name, not to the lamp
 2026-10-30T12:02:50+0700 lamp-c0a4 lamp-name[232022]: lamp-name: heard its name: score=0.901 began_ms_ago=80
 2026-10-30T12:02:50+0700 lamp-c0a4 lamp-name[232022]: lamp-name: near its name: score=0.901 began_ms_ago=802
-2026-10-30T12:03:25+0700 lamp-c0a4 lamp-name[232022]: lamp-name: under its bars: best=0.279 began_ms_ago=637
+2026-10-30T12:03:25+0700 lamp-c0a4 lamp-name[232022]: lamp-name: under its bars: best=0.283 began_ms_ago=637
 2026-10-30T12:03:26+0700 lamp-c0a4 lamp-voice[242678]: lamp-voice second: request 31: speech to text kept ready in 0 ms, 70 ms of the line's sound waiting
 2026-10-30T12:03:27+0700 lamp-c0a4 lamp-voice[242678]: lamp-voice second: ElevenLabs: the speech connection opened ahead in 428 ms (HTTP 200)
 2026-10-30T12:03:27+0700 lamp-c0a4 lamp-voice[242678]: lamp-voice second: the chat's connection opened ahead in 484 ms (HTTP 200)
