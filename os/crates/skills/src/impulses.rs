@@ -180,6 +180,7 @@ pub fn dropped_outcome(
         at_us,
         took_ms: 0,
         undone: Vec::new(),
+        heard: None,
     }
 }
 

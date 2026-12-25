@@ -3,7 +3,7 @@
 //! 0.56) and the coordinator cuts the speech at once ([`PauseIn`]). That is all
 //! the voice does: `pai-mind` holds what it was saying, and decides at the
 //! next line whether to go on with it. A stop said is cut in the same place,
-//! from `pai-gate` (`gate/stop`, contract 0.57), so one that only `pai-call`
+//! from `pai-gate` (`act/request`, contract 0.151), so one that only `pai-call`
 //! hears ends the speech too; a press the voice reads itself.
 use std::{
     io,
@@ -13,7 +13,7 @@ use std::{
 };
 
 use pai_bus::Bus;
-use pai_msgs::{CallKind, CallVerdict, GateStop, StopBy};
+use pai_msgs::{ActRequest, CallKind, CallVerdict, GateStop, StopBy};
 
 /// A verdict older than this when read is not acted on: `call/verdict` is
 /// kept, so a voice that starts late reads an old one.
@@ -60,6 +60,8 @@ pub fn just_judged(now_us: u64) -> bool {
 pub struct Asked {
     pub pause: bool,
     pub stop: Option<GateStop>,
+    /// `pai-act` is gone, and nobody else can end what the lamp is saying.
+    pub act_left: bool,
 }
 
 /// Whether `stop` ends the answer to `line`, begun at `began_us` when that is
@@ -69,8 +71,10 @@ pub fn ends_answer(stop: &GateStop, line: Option<&str>, began_us: Option<u64>) -
     line != Some(stop.id.as_str()) && began_us.is_none_or(|began| began < stop.said())
 }
 
-/// `call/verdict`, read for a pause, and `gate/stop`, for a stop said.
+/// `call/verdict`, read for a pause, a person's stop on `act/request`, and
+/// whether `pai-act` is there.
 pub struct PauseIn {
+    act: pai_body::act_in::ActIn,
     verdicts: pai_bus::Subscriber,
     stops: pai_bus::Subscriber,
     /// The stop last taken: each is acted on once.
@@ -92,9 +96,9 @@ impl PauseIn {
         )?;
         #[cfg(all(target_os = "linux", not(test)))]
         let stops = bus.subscribe_from(
-            GateStop::TOPIC,
+            ActRequest::TOPIC,
             SUBSCRIBER,
-            GateStop::TYPE,
+            ActRequest::TYPE,
             GateStop::WRITERS,
         )?;
         // Off Linux no sender is named, and a test on Linux is neither
@@ -102,8 +106,9 @@ impl PauseIn {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
         #[cfg(not(all(target_os = "linux", not(test))))]
-        let stops = bus.subscribe_typed(GateStop::TOPIC, SUBSCRIBER, GateStop::TYPE)?;
+        let stops = bus.subscribe_typed(ActRequest::TOPIC, SUBSCRIBER, ActRequest::TYPE)?;
         Ok(Self {
+            act: pai_body::act_in::ActIn::on(bus, None),
             verdicts,
             stops,
             stopped: String::new(),
@@ -131,8 +136,8 @@ impl PauseIn {
     }
 
     /// Whether a new pause came, said within [`FRESH_US`] of `now_us`, and
-    /// whether a new stop did. Never waits, and looks at the bus at most
-    /// every 20 ms.
+    /// whether a new stop did, and whether `pai-act` went. Never waits, and
+    /// looks at the bus at most every 20 ms.
     pub fn asked(&mut self, now_us: u64) -> Asked {
         if self
             .looked_at_us
@@ -141,7 +146,10 @@ impl PauseIn {
             return Asked::default();
         }
         self.looked_at_us = Some(now_us);
-        let mut asked = Asked::default();
+        let mut asked = Asked {
+            act_left: self.act.left(),
+            ..Asked::default()
+        };
         for _ in 0..8 {
             let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) else {
                 break;
@@ -161,7 +169,7 @@ impl PauseIn {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
             };
-            if let Ok(stop) = message.parse::<GateStop>()
+            if let Some(stop) = GateStop::read(&message)
                 && stop.by == StopBy::Said
                 && stop.id != self.stopped
                 && stop.fresh(now_us)
@@ -222,7 +230,7 @@ mod tests {
         assert!(!pauses.asked(5_000_000).pause, "a second old");
         // A stop said is taken once while fresh; a press is not taken here.
         let mut gate = bus
-            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
             .unwrap();
         let mut stopped = |id: &str, by: StopBy, at_us: u64| {
             let stop = GateStop {
@@ -231,7 +239,7 @@ mod tests {
                 at_us,
                 said_us: None,
             };
-            gate.publish_json(at_us, &stop).unwrap();
+            gate.publish_json(at_us, &stop.asks()).unwrap();
         };
         stopped("touch-1", StopBy::Touch, 20_000_000);
         assert_eq!(pauses.asked(20_050_000), Asked::default());

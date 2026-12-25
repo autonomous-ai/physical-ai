@@ -87,8 +87,9 @@ impl List {
         self.new.push(entry(kind, at_us, since_us, reference));
     }
 
-    /// A line that is over. The voice says one again when `pai-call` comes back: it was said once.
-    pub(crate) fn heard(&mut self, line: &HearingLine, at_us: u64) {
+    /// A line that is over, and who said it when that is known. The voice says one again when
+    /// `pai-call` comes back: it was said once.
+    pub(crate) fn heard(&mut self, line: &HearingLine, person: Option<String>, at_us: u64) {
         let known = self.line(&line.line);
         if known.heard_us.is_some() {
             return;
@@ -99,6 +100,7 @@ impl List {
             words: line.words.clone(),
             who: line.who,
             face: line.face.clone(),
+            person,
             faced: line.faced,
             called: known.called,
             opened: line.opened,
@@ -183,7 +185,7 @@ impl List {
             ..entry(
                 WorldEventKind::Outcome,
                 outcome.at_us,
-                // When it began, so that a reader can tell a line that came over it.
+                // When it was asked for: `took_ms` counts from there.
                 outcome
                     .at_us
                     .saturating_sub(outcome.took_ms.saturating_mul(1_000)),

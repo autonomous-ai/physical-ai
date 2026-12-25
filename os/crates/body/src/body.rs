@@ -1155,6 +1155,10 @@ pub struct Asked {
     /// goal following where it lies. Taken back, where it lies, as soon as
     /// this or `held` ends. Base yaw only: it cannot fall.
     pub limp: bool,
+    /// `pai-act` went this step (`crate::act_in::ActIn::left`), and nobody
+    /// else can end what it began: whatever plays ends as on a person's stop,
+    /// said [`ACT_GONE`], and what waits goes, said [`ACT_GONE_DROPPED`].
+    pub act_left: bool,
     /// `act/now` has gone stale (`crate::act_in`): `pai-act` is gone, and
     /// nobody chooses how the lamp stands, so the body goes by its own clocks.
     pub act_gone: bool,
@@ -1200,7 +1204,7 @@ pub struct Asked {
     /// The one gentle motion at rest (`crate::breath`). None: the lamp
     /// stands as asked and does not breathe, as under an app's hold.
     pub breath: Option<crate::breath::Asked>,
-    /// A person's stop came this step (`gate/stop`, contract 0.57,
+    /// A person's stop came this step (contract 0.57,
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
     /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
@@ -1288,6 +1292,7 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
+        act_left: false,
         act_gone: false,
         aim_from_home: false,
         replace: false,
@@ -1331,6 +1336,7 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
+        act_left: false,
         act_gone: false,
         aim_from_home: false,
         replace: false,
@@ -1357,6 +1363,13 @@ pub const STOPPED: &str = "ended: a person's stop";
 /// What a gesture still waiting, or asked, as a person's stop comes is
 /// said: `robot/outcome` `dropped`, why `stop`, by `person`.
 pub const STOP_DROPPED: &str = "dropped: a person's stop";
+
+/// What a gesture ended because `pai-act` went ([`Asked::act_left`]) is said:
+/// `robot/outcome` `cut`, why `act_gone`, by nobody.
+pub const ACT_GONE: &str = "ended: pai-act is gone";
+
+/// The same for one still waiting, or asked: `dropped`, why `act_gone`.
+pub const ACT_GONE_DROPPED: &str = "dropped: pai-act is gone";
 
 /// Whether a gesture is the lamp's own, as the gate weighs it
 /// (`pai_msgs::ActFor::Own`, the only kind `gate/hold` holds): asked at the
@@ -6240,6 +6253,7 @@ pub(crate) fn run_looking(
         aim: None,
         limp: false,
         unseat: false,
+        act_left: false,
         act_gone: false,
         aim_from_home: false,
         replace: false,
@@ -8948,18 +8962,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
-        // A person's stop (`gate/stop`): everything but safety's ends. Looked
+        // A person's stop: everything but safety's ends. Looked
         // at before a hand: a hand leaves the conversation's and a person's
         // to play on, and a stop said while the head is held must not be lost.
         let stops = |(priority, source): (Priority, Option<Source>)| {
-            asked_now
-                .stopped
-                .is_some_and(|said| crate::claims::ended_by_stop(priority, source, said))
+            // Nobody asked for the end as `pai-act` goes, so nothing was asked after it.
+            let ended = if asked_now.act_left {
+                Some(u64::MAX)
+            } else {
+                asked_now.stopped
+            };
+            ended.is_some_and(|said| crate::claims::ended_by_stop(priority, source, said))
+        };
+        let (ended_so, dropped_so) = if asked_now.stopped.is_some() {
+            (STOPPED, STOP_DROPPED)
+        } else {
+            (ACT_GONE, ACT_GONE_DROPPED)
         };
         let stopped =
             playing.is_some() && stops(playing_by) || pending.is_some() && stops(pending_by);
         let ends = if stopped {
-            Some(STOPPED)
+            Some(ended_so)
         } else if in_hand_now {
             Some(crate::moves::ENDED_BY_HAND)
         } else if quiet_began {
@@ -9079,7 +9102,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }) {
                 let why = if stopped && !in_hand_now {
-                    STOP_DROPPED
+                    dropped_so
                 } else if !in_hand_now {
                     crate::moves::busy(Priority::Conversation)
                 } else if limits.arbitration {
@@ -9144,7 +9167,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let over = if slumped || leaving.is_some() {
                 Some(crate::moves::CANT_STAND)
             } else if stops((Priority::Skill, source)) {
-                Some(STOPPED)
+                Some(ended_so)
             } else if deadlines.expired(source) {
                 Some("ended: claim expired")
             } else if !std::ptr::eq(clip, &clips::STAND) {
@@ -9937,8 +9960,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     None,
                 ))
             } else if stops((asked_by, asked_source)) {
-                // On its way as the person said stop.
-                Some((STOP_DROPPED, None))
+                // On its way as the person said stop, or as `pai-act` went.
+                Some((dropped_so, None))
             } else if asked_now.held_still && its_own(asked_by, asked_now.program) {
                 Some((HELD_STILL, None))
             } else if asked_now.quiet && (asked_now.lively || clip.name != "nod") {

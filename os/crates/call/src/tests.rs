@@ -66,9 +66,7 @@ fn each_line_gets_one_settled_verdict() {
 fn a_sound_with_no_words_in_it_goes_on_with_no_talk() {
     let spoken = || {
         let mut call = Call::new();
-        call.voice(Voice::Speaking, 90 * S);
-        call.said(Went::Did, 95 * S);
-        call.voice(Voice::Listening, 95 * S);
+        spoke_until(&mut call, 95 * S);
         call
     };
     let over = || {
@@ -332,7 +330,7 @@ fn the_window_after_any_of_the_lamps_words_calls_at_once() {
     // "Hey Lamp, what's the weather?", answered, and a follow-up 12 s after
     // the answer: the window, whatever carried the answer.
     let mut call = Call::new();
-    call.said(Went::Did, 100 * S);
+    spoke_until(&mut call, 100 * S);
     begun(&mut call, "twelve-s-on", 112 * S);
     assert_eq!(why(&mut call, 112 * S), Some(CalledWhy::Window));
     begun(&mut call, "at-twenty", 100 * S + WINDOW_US);
@@ -344,6 +342,42 @@ fn the_window_after_any_of_the_lamps_words_calls_at_once() {
         why(&mut call, 100 * S + WINDOW_US + 1 + NOTHING_CALLS_US),
         None
     );
+}
+
+/// "Go on" to a story just cut (a lamp, 25 Dec, 07:19): the voice cuts itself for the line and says
+/// so 5.5 ms before the line begins, and `robot/outcome` tells the cut only 3.6 s later. The call by
+/// name was long over, so nothing called it, and the lamp said nothing.
+#[test]
+fn a_line_the_lamp_cut_its_words_for_goes_on_with_them() {
+    let cut_us = 160 * S;
+    let story = || {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 100 * S);
+        call.voice(Voice::Listening, cut_us);
+        call
+    };
+    let start_us = cut_us + 5_500;
+    let mut call = story();
+    begun(&mut call, "l-10", start_us);
+    assert_eq!(why(&mut call, start_us), Some(CalledWhy::Window));
+    call.turn("l-10", TurnState::Ended, start_us + 1_650 * MS);
+    words(&mut call, "l-10", "Please go on.", start_us + 3_620 * MS);
+    let told = settled_of(&mut call, start_us + 3_620 * MS);
+    assert_eq!(told.called.why, Some(CalledWhy::Window));
+    // First told with its words, seconds after it was said.
+    let mut call = story();
+    let late = final_line("l-10", "Please go on.", cut_us + 2 * S);
+    call.words(&late, cut_us + 2 * S);
+    let told = settled_of(&mut call, cut_us + 2 * S);
+    assert_eq!(told.called.why, Some(CalledWhy::Window));
+    // Begun a moment before the voice said it had stopped, and read after: over its words.
+    let mut call = story();
+    begun(&mut call, "l-10", cut_us - 2 * MS);
+    assert_eq!(why(&mut call, cut_us), Some(CalledWhy::Window));
+    // The window is what it was, from where the words ended.
+    let mut call = story();
+    begun(&mut call, "l-11", cut_us + WINDOW_US + 1);
+    assert!(take(&mut call, cut_us + WINDOW_US + 1).is_empty());
 }
 
 #[test]
@@ -358,9 +392,8 @@ fn a_line_said_over_the_lamps_words_goes_on_with_them() {
 fn a_stop_keeps_the_window_from_where_it_cut_and_ends_the_calls_carry() {
     // The product owner, 27 Nov: "any conversation has a 20s window".
     let mut call = Call::new();
-    call.said(Went::Did, 100 * S);
-    call.said(Went::Failed, 101 * S);
-    call.said(Went::Cut, 110 * S);
+    spoke_until(&mut call, 110 * S);
+    call.said("answer", Went::Cut, 140 * S);
     begun(&mut call, "after-a-stop", 125 * S);
     assert_eq!(why(&mut call, 125 * S), Some(CalledWhy::Window));
     // A stop ends the call's carry. After a stop the window from the cut
@@ -371,11 +404,48 @@ fn a_stop_keeps_the_window_from_where_it_cut_and_ends_the_calls_carry() {
     call.heard(0.95, 100 * S);
     assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
     assert_eq!(call.called_us, Some(101 * S));
-    call.said(Went::Cut, 102 * S);
+    spoke_until(&mut call, 102 * S);
+    call.said("answer", Went::Cut, 140 * S);
     assert_eq!(call.called_us, None);
     call.turn("hey-lamp", TurnState::Ended, 103 * S);
     assert_eq!(call.called_us, None);
     assert_eq!(call.words_ended_us, Some(102 * S));
+}
+
+/// A hello or a remark is never "speaking" on `voice/state`: only its outcome says where it ended.
+/// "Good morning, how did you sleep?" "Quite well, thanks."
+#[test]
+fn a_line_after_words_the_voices_state_never_showed_goes_on_with_them() {
+    for went in [Went::Did, Went::Cut] {
+        let mut call = Call::new();
+        call.unshown(Some("hello"));
+        call.said("hello", went, 100 * S);
+        begun(&mut call, "quite-well", 100 * S + WINDOW_US);
+        assert_eq!(why(&mut call, 100 * S + WINDOW_US), Some(CalledWhy::Window));
+    }
+    // Never begun, it was not said.
+    let mut call = Call::new();
+    call.said("hello", Went::Dropped, 100 * S);
+    begun(&mut call, "to-somebody-else", 101 * S);
+    assert!(take(&mut call, 101 * S).is_empty());
+}
+
+/// Each line has one end: a shown answer's is where `voice/state` left speaking, though its outcome
+/// comes seconds later, with a hello before it or asked for while it was said.
+#[test]
+fn an_answers_late_outcome_moves_no_end() {
+    let mut call = Call::new();
+    call.unshown(Some("hello"));
+    call.said("hello", Went::Did, 90 * S);
+    spoke_until(&mut call, 100 * S);
+    call.said("answer", Went::Cut, 104 * S);
+    assert_eq!(call.words_ended_us, Some(100 * S));
+    // The remark that waited for the answer ends later, by its own outcome.
+    call.unshown(Some("remark"));
+    call.said("answer", Went::Did, 105 * S);
+    assert_eq!(call.words_ended_us, Some(100 * S));
+    call.said("remark", Went::Did, 108 * S);
+    assert_eq!(call.words_ended_us, Some(108 * S));
 }
 
 #[test]
@@ -522,7 +592,7 @@ fn what_comes_after_a_line_while_it_waits_never_calls_it() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     call.turn("l-1", TurnState::Ended, 102 * S);
-    call.said(Went::Did, 104 * S);
+    spoke_until(&mut call, 104 * S);
     assert!(take(&mut call, 104 * S).is_empty());
     assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None);
     // A hand on it, for the next line: that one is called, not this.
@@ -557,6 +627,12 @@ fn the_name_calls_at_once_and_does_not_wait_for_the_stream() {
 /// A line's words, once it is over.
 fn words(call: &mut Call, line: &str, words: &str, now_us: u64) {
     call.words(&final_line(line, words, now_us - S), now_us);
+}
+
+/// The lamp speaks for a second, until `end_us`.
+fn spoke_until(call: &mut Call, end_us: u64) {
+    call.voice(Voice::Speaking, end_us - S);
+    call.voice(Voice::Listening, end_us);
 }
 
 /// As [`said`]: its words are read, and only the stream can still call it.
@@ -815,7 +891,7 @@ fn a_stop_alone_just_after_the_lamps_words_is_never_answered() {
         (30, "Stop.", false),
     ] {
         let mut call = Call::new();
-        call.said(Went::Did, 100 * S);
+        spoke_until(&mut call, 100 * S);
         let start_us = (100 + gone_s) * S;
         begun(&mut call, "l-1", start_us);
         let _ = said(&mut call, start_us);
@@ -1395,7 +1471,7 @@ fn one_name_opens_one_line() {
 fn a_name_in_the_window_carries_to_the_next_line() {
     let next = |by_words: bool, stopped: bool| {
         let mut call = Call::new();
-        call.said(Went::Did, 80 * S);
+        spoke_until(&mut call, 80 * S);
         begun(&mut call, "l-1", 99 * S + 500 * MS);
         let early = said(&mut call, 99 * S + 500 * MS);
         assert_eq!(early, [("l-1".into(), true, None)], "by the window");
@@ -1430,7 +1506,7 @@ fn a_name_in_the_window_carries_to_the_next_line() {
 #[test]
 fn a_late_name_never_shortens_a_newer_calls_carry() {
     let mut call = Call::new();
-    call.said(Went::Did, 80 * S);
+    spoke_until(&mut call, 80 * S);
     begun(&mut call, "l-1", 99 * S);
     call.turn("l-1", TurnState::Ended, 100 * S);
     take(&mut call, 100 * S);

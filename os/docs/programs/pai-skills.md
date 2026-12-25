@@ -23,6 +23,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
@@ -39,7 +40,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `expression/state` | – | `pai-expression` |
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/stop` | kept | `pai-gate` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
 | `humans/faces/tracked` | – | `pai-eyes` |
@@ -102,7 +102,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `skills/brief` | `pai-mind`, `pai-thought` |
 | `skills/call` | `pai-voice` |
 | `skills/catalog` | `pai-cloud` |
-| `skills/run` | `pai-act`, `pai-mind` |
+| `skills/run` | `pai-act` |
 | `skills/state` | `pai-cloud` |
 
 | It asks | Answered by |
@@ -119,7 +119,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-skills`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

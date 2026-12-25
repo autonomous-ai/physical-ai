@@ -763,6 +763,15 @@ impl Reply {
             && self.notice.origin() == SpeechOrigin::Provider
     }
 
+    /// Whether this turn, as it ends, had all of its words said. A gap in its
+    /// sound is no cut: every word was played, only later. `voice/line` told as
+    /// cut says to the mind that the person may not have heard it all.
+    fn said_whole(&self) -> bool {
+        matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
+            && self.had_audio
+            && !self.notice.origin().unshown()
+    }
+
     /// Whether this turn, as it ends, was the model's and heard whole:
     /// settled and complete, its audio played with no gap, nobody else
     /// owning the turn, and the mic allowed.
@@ -4190,6 +4199,7 @@ fn flush_provider_input_with(
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::Reminder { request, .. }
+            | ProviderInput::Talk { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
         if request != current.owner.turn() {
@@ -5526,7 +5536,7 @@ thread_local! {
         Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
     > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
-    /// stops (`gate/stop`).
+    /// stops (`act/request`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -7341,6 +7351,10 @@ fn conversation_with_gate_inner(
         });
         let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
+        let act_gone = asked.act_left && speaking;
+        if act_gone {
+            eprintln!("pai-voice: pai-act is gone: what the lamp is saying ends now");
+        }
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7450,6 +7464,7 @@ fn conversation_with_gate_inner(
                 || head_stop
                 || spoken_stop
                 || spoken_pause
+                || act_gone
                 || body_pushed
                 || control_ended
             {
@@ -7461,6 +7476,7 @@ fn conversation_with_gate_inner(
                         || head_stop
                         || spoken_stop
                         || spoken_pause
+                        || act_gone
                         || body_pushed
                         || control_ended),
                 ) {
@@ -7543,6 +7559,7 @@ fn conversation_with_gate_inner(
                     && !head_stop
                     && !spoken_stop
                     && !spoken_pause
+                    && !act_gone
                     && !body_pushed
                     && !control_ended
                     && !muted
@@ -7593,8 +7610,8 @@ fn conversation_with_gate_inner(
                 asked_in_busy_room = None;
                 busy_answer_since = None;
                 use crate::receipt_history::{
-                    BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
-                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
+                    ACT_GONE, BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP,
+                    HEAD_STOP, SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7626,6 +7643,8 @@ fn conversation_with_gate_inner(
                     SPOKEN_STOP
                 } else if spoken_pause {
                     SPOKEN_PAUSE
+                } else if act_gone {
+                    ACT_GONE
                 } else if body_pushed {
                     BODY_PUSHED
                 } else if control_ended {
@@ -11095,12 +11114,9 @@ fn conversation_with_gate_inner(
                 "start_need_censored":!matches!(current.cloud.outcome,Some(RequestOutcome::Complete))}),
             )?;
             finish_duplex_yield(trace, monotonic_us(), "reply_completed", None, None)?;
-            let sound_finished = current.notice.origin().unshown();
-            let played_whole = matches!(current.cloud.outcome, Some(RequestOutcome::Complete))
-                && current.delivery_outcome() == "audio_written_unscored"
-                && !sound_finished;
+            let played_whole = current.said_whole() && current.playback_gaps == 0;
             if let Some(bus) = bus_out.as_mut() {
-                bus.reply_ended(turn, !played_whole, monotonic_us());
+                bus.reply_ended(turn, !current.said_whole(), monotonic_us());
                 // A reply cut short is taken away before it comes here
                 // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
                 // no cut.
@@ -12830,6 +12846,11 @@ fn conversation_with_gate_inner(
                 at_us,
                 owner,
                 reply,
+                (
+                    &mut provider_queue,
+                    unasked_session(&cloud, unasked_paused)
+                        .filter(|_| rig.provider.role == "second"),
+                ),
                 rig.playout_start_now(),
                 trace,
                 bus_out.as_mut(),
@@ -14866,7 +14887,7 @@ fn closes_conversation(reason: &str, muted: bool) -> bool {
 fn own_words(input: &ProviderInput) -> bool {
     matches!(
         input,
-        ProviderInput::Written { .. } | ProviderInput::Reminder { .. }
+        ProviderInput::Written { .. } | ProviderInput::Talk { .. } | ProviderInput::Reminder { .. }
     )
 }
 
@@ -14877,6 +14898,7 @@ fn play_exact_line(
     at_us: u64,
     owner: &mut Controller,
     reply: &mut Option<Reply>,
+    (provider_queue, provider_session): (&mut VecDeque<ProviderInput>, Option<u64>),
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     bus: Option<&mut crate::bus_out::BusOut>,
@@ -14905,7 +14927,9 @@ fn play_exact_line(
     match decided {
         crate::say::ExactNow::Wait(_) => return Ok(None),
         crate::say::ExactNow::Refuse(why) => {
-            if let Some((_, ticket)) = says.take_exact(at_us) {
+            if let Some((_, ticket)) = says.take_talk(at_us) {
+                ticket.answer(crate::say::Outcome::Refused(why.into()));
+            } else if let Some((_, ticket)) = says.take_exact(at_us) {
                 record(
                     trace,
                     json!({"kind":"exact_line","at_us":at_us,"skill":ticket.skill(),"text":ticket.said(),"plays":false,"why":why}),
@@ -14915,6 +14939,47 @@ fn play_exact_line(
             return Ok(None);
         }
         crate::say::ExactNow::Play => {}
+    }
+    if says.talk_next() {
+        // The route that says it is away: it waits for it, or for its end.
+        let Some(session) = provider_session else {
+            return Ok(None);
+        };
+        let Some((name, ticket)) = says.take_talk(at_us) else {
+            return Ok(None);
+        };
+        let snapshot = commit_written_turn(
+            owner,
+            reply,
+            provider_queue,
+            "",
+            false,
+            "mind_talk",
+            session,
+            playout_start,
+            trace,
+            publish,
+        )?;
+        if let Some(input) = provider_queue.back_mut()
+            && let ProviderInput::Written {
+                request,
+                session,
+                privacy_generation,
+                ..
+            } = *input
+        {
+            *input = ProviderInput::Talk {
+                request,
+                session,
+                privacy_generation,
+                name,
+            };
+        }
+        ticket.begun(monotonic_us());
+        if let Some(current) = reply.as_mut() {
+            current.say = Some(ticket);
+        }
+        return Ok(Some(snapshot));
     }
     let Some((samples, ticket)) = says.take_exact(at_us) else {
         return Ok(None);

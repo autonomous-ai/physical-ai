@@ -67,8 +67,39 @@ pub(super) async fn deliver(
 
 pub(super) async fn answer(
     shared: &Shared,
-    (request, scope): (u64, Option<crate::memory_scope::ScopeLease>),
+    context: (u64, Option<crate::memory_scope::ScopeLease>),
     said: String,
+    asked: Asker,
+    times: Arc<Mutex<Times>>,
+) {
+    answer_with(shared, context, Asking::Line(said), asked, times).await;
+}
+
+/// The turn `request`, opened for the talk kept as `name` alone.
+pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc<Mutex<Times>>) {
+    let asked = Asker::Written {
+        looking: false,
+        search: false,
+        quoted: false,
+        news: false,
+        moment: false,
+        typed: false,
+    };
+    answer_with(shared, (request, None), Asking::Talk(name), asked, times).await;
+}
+
+/// Whose words a turn says.
+enum Asking {
+    /// The mind's answer to these words.
+    Line(String),
+    /// A talk's, by the name it is kept under.
+    Talk(String),
+}
+
+async fn answer_with(
+    shared: &Shared,
+    (request, scope): (u64, Option<crate::memory_scope::ScopeLease>),
+    asking: Asking,
     asked: Asker,
     times: Arc<Mutex<Times>>,
 ) {
@@ -93,7 +124,10 @@ pub(super) async fn answer(
     let monitor = shared.exchanges.is_some() && pai_ipc::monitor::on();
     let tools = Mutex::new(TurnTools {
         words: monitor,
-        sent: monitor.then(|| pai_msgs::ExchangeWords::of(&said)),
+        sent: match &asking {
+            Asking::Line(said) => monitor.then(|| pai_msgs::ExchangeWords::of(said)),
+            Asking::Talk(_) => None,
+        },
         remember_offered: Some(false),
         ..TurnTools::default()
     });
@@ -104,7 +138,7 @@ pub(super) async fn answer(
     // no words that cuts it from here on is still the mind's to answer
     // ([`kept_round::cut_in_part`]).
     let writing = async {
-        let written = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone()).await;
+        let written = stream_reply(&playback, scope.as_ref(), asking, tx, spoke.clone()).await;
         if written.is_ok() && asked == Asker::Spoken {
             shared.words_whole.store(request, Ordering::Relaxed);
         }
@@ -398,7 +432,7 @@ fn cut_before(shared: &Shared, request: u64) -> (Option<(u64, u32)>, bool) {
 async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
-    said: String,
+    asking: Asking,
     tx: mpsc::Sender<(String, Packets, bool)>,
     spoke: Arc<AtomicBool>,
 ) -> Result<(), Stop> {
@@ -414,22 +448,29 @@ async fn stream_reply(
         return Err(Stop::Held);
     }
     shared.services.open_speech_ahead(request);
-    let (cut, unheard) = cut_before(shared, request);
-    let why = called_why(playback, &said);
-    let chat = shared.services.agent_chat(AgentLine {
-        request,
-        words: said,
-        why,
-        cut,
-        unheard,
-        earlier: shared.overtaken.beside(request),
-        // Marked before the answer is asked, alone or for a line beside it.
-        care: shared
-            .care
-            .as_ref()
-            .is_some_and(|care| care.is_turn(request)),
-        was: was_of(shared, request),
-    });
+    let (chat, unheard) = match asking {
+        Asking::Talk(name) => (shared.services.agent_talk(&name), false),
+        Asking::Line(said) => {
+            let (cut, unheard) = cut_before(shared, request);
+            let why = called_why(playback, &said);
+            let line = AgentLine {
+                request,
+                words: said,
+                why,
+                cut,
+                unheard,
+                earlier: shared.overtaken.beside(request),
+                // Marked before the answer is asked, alone or for a line
+                // beside it.
+                care: shared
+                    .care
+                    .as_ref()
+                    .is_some_and(|care| care.is_turn(request)),
+                was: was_of(shared, request),
+            };
+            (shared.services.agent_chat(line), unheard)
+        }
+    };
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's
     // own flag says when any of it was heard: then it is never said again
@@ -584,6 +625,11 @@ mod tests {
         fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
             self.inputs.lock().unwrap().push(line.words);
             self.whys.lock().unwrap().push(line.why);
+            self.replies.lock().unwrap().take().expect("no retry")
+        }
+
+        fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+            self.inputs.lock().unwrap().push(format!("talk {name}"));
             self.replies.lock().unwrap().take().expect("no retry")
         }
 
@@ -760,6 +806,36 @@ mod tests {
                 ));
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_turn_opened_for_a_talk_says_its_words_and_asks_nothing() {
+        let events = ["Rain ", "at four."].map(|words| Ok(ChatEvent::Text(words.into())));
+        let line = [Ok(ChatEvent::Line("t-1".into()))];
+        let events = line.into_iter().chain(events).chain([Ok(ChatEvent::Done)]);
+        let (adapter, mut engine) = fixture(stream::iter(events).boxed());
+        engine.submit(ProviderInput::Talk {
+            request: 7,
+            session: 1,
+            privacy_generation: 1,
+            name: "t-1".into(),
+        });
+        let mut named = false;
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                match engine.output.recv().await.unwrap() {
+                    ProviderOutput::Answering { request: 7, of } => named = of == "t-1",
+                    ProviderOutput::TurnComplete { request: 7, .. } => break,
+                    failed @ ProviderOutput::TurnFailed { .. } => panic!("{failed:?}"),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(named);
+        assert_eq!(*adapter.inputs.lock().unwrap(), ["talk t-1"]);
+        assert_eq!(adapter.speech.lock().unwrap().concat(), "Rain at four.");
     }
 
     /// One running app, which takes a line or doesn't, and what it was told.

@@ -8,6 +8,8 @@ const WAIT: Duration = Duration::from_secs(4);
 const UNIT: &str = "pai-voice.service";
 const MIND: &str = "pai-mind.service";
 
+mod talk;
+
 struct Root(PathBuf);
 impl Drop for Root {
     fn drop(&mut self) {
@@ -21,6 +23,7 @@ struct Fixture {
     outcomes: pai_bus::Subscriber,
     says: Says,
     bus: Bus,
+    phrases: Arc<crate::phrases::Phrases>,
     _root: Root,
 }
 
@@ -97,7 +100,9 @@ impl Fixture {
                 sounds: path.clone(),
                 clips: path,
             }),
+            phrases: Arc::default(),
         };
+        let phrases = lines.phrases.clone();
         let endpoint = Endpoint::serve(&bus, server, lines).unwrap();
         let client = Client::new_private(&bus, NAME, TYPE, "test").unwrap();
         Self {
@@ -106,6 +111,7 @@ impl Fixture {
             outcomes,
             says,
             bus,
+            phrases,
             _root: root,
         }
     }

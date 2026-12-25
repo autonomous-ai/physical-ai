@@ -25,6 +25,9 @@ impl Actors for Nothing {
     fn ask(&self, _: Service, _: &str, _: &Value) -> Result<Value, String> {
         Err("not_there".into())
     }
+    fn act(&self, _: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+        Err("not_there".into())
+    }
     fn settings(&self) -> Vec<Value> {
         Vec::new()
     }

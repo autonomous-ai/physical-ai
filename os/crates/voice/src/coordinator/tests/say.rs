@@ -354,7 +354,13 @@ fn a_say_played_to_its_end_through_gaps_is_spoken() {
         let current = test.reply.as_mut().unwrap();
         current.playback_gaps = 2;
         current.gap_zeros.total = zeros;
+        assert!(!test.reply.as_ref().unwrap().said_whole(), "more may come");
         test.provider_complete();
+        let current = test.reply.as_mut().unwrap();
+        assert!(current.said_whole(), "its line is told whole");
+        current.had_audio = false;
+        assert!(!current.said_whole(), "words with no sound");
+        current.had_audio = true;
         assert!(test.finish_if_settled());
         assert_eq!(
             test.answered.try_recv(),
@@ -1945,6 +1951,7 @@ fn take_exact(
         monotonic_us(),
         owner,
         reply,
+        (&mut VecDeque::new(), Some(1)),
         PlayoutStart::default(),
         trace,
         None,
@@ -1952,6 +1959,54 @@ fn take_exact(
     )
     .unwrap()
     .is_some()
+}
+
+/// A talk with no turn of its own begins as the mind's exact answer does, in
+/// a pause of the room's talk, and the second route is given its name.
+#[test]
+fn a_talk_in_pieces_opens_a_turn_for_the_second_route() {
+    let words = crate::say::Words::Talk("h-1".into());
+    let (mut says, line, answered) =
+        crate::say::Says::skill_line_for_test(crate::say::MIND_SKILL, words);
+    line.read_at(monotonic_us());
+    says.poll(monotonic_us());
+    let mut owner = resting_owner();
+    let (mut reply, mut queue) = (None, VecDeque::new());
+    let mut trace = SessionState::default();
+    let now_is = crate::say::SoundNow {
+        conversing: true,
+        ..sound_now(&mut owner, &reply, &InputAdmission::default(), &says)
+    };
+    let mut play = |session| {
+        play_exact_line(
+            &mut says,
+            &now_is,
+            monotonic_us(),
+            &mut owner,
+            &mut reply,
+            (&mut queue, session),
+            PlayoutStart::default(),
+            &mut trace,
+            None,
+            |_| Ok(()),
+        )
+        .unwrap()
+        .is_some()
+    };
+    assert!(!play(None), "the route is away: it waits");
+    assert!(play(Some(3)));
+    let turn = reply.as_ref().unwrap().owner.turn();
+    assert!(matches!(
+        queue.front(),
+        Some(ProviderInput::Talk { request, session: 3, name, .. })
+            if *request == turn && name == "h-1"
+    ));
+    assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+    cancel_reply(&mut owner, &mut reply, &mut trace, "user_interrupted").unwrap();
+    assert!(matches!(
+        answered.try_recv(),
+        Ok(Answer::Done(Outcome::Dropped(_)))
+    ));
 }
 
 /// #938: a skill's sound cut before its end, as by a person speaking over
