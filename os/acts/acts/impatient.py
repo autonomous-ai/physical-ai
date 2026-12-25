@@ -6,17 +6,17 @@ from pai_act.flow import Flow, burst, fill, glow, over, run
 async def impatient(robot, size=1.0, speed=1.0):
     """Checks the time, taps faster and faster, then leans right in with an impatient huff."""
     side = random.choice((-1, 1))
-    watch = {"turn": 17 * side, "tilt": -16 * side, "nod": -12, "shoulder": 10, "elbow": -7}
-    lift = {"turn": 14 * side, "tilt": -10 * side, "nod": -5, "shoulder": 5, "elbow": 3}
-    stare = {"turn": 0, "tilt": 7 * side, "nod": 12, "shoulder": 11, "elbow": 2}
+    watch = {"turn": 17 * side, "tilt": -16 * side, "nod": -12, "shoulder": 7, "elbow": -6}
+    lift = {"turn": 14 * side, "tilt": -10 * side, "nod": -5, "shoulder": 3, "elbow": 3}
+    stare = {"turn": 0, "tilt": 7 * side, "nod": 12, "shoulder": 8, "elbow": 4}
     # The ticking hand winds up over amber, then the last tap lights the whole ring.
     waiting = Flow(
         body=[
             (1.8, watch), (2.6, watch),
             (3.6, lift), (4.4, watch), (5.2, lift), (5.9, watch), (6.5, lift), (7.1, watch),
             (8.9, stare), (9.6, stare),
-            (11, {"turn": -7 * side, "tilt": 15 * side, "nod": 16, "shoulder": 20, "elbow": -8}),
-            (12.9, {"turn": -11 * side, "tilt": 4 * side, "nod": -10, "shoulder": 4, "elbow": -15}),
+            (11, {"turn": -7 * side, "tilt": 15 * side, "nod": 11, "shoulder": 14, "elbow": 6}),
+            (12.9, {"turn": -11 * side, "tilt": 4 * side, "nod": -10, "shoulder": -2, "elbow": -15}),
             (15, {}),
         ],
         light=[
