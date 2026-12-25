@@ -1927,6 +1927,18 @@ cấu hình đó đã phát hành. Đèn v1, hay đèn không có part nào, kh�
 nào trong số đó, không ghi nhận part nào và không báo gì về chúng. Đèn bật
 công tắc ảnh hệ thống vẫn ghi như trước.
 
+Đèn đã chạy bản dựng như vậy mà chưa có tệp của part, như đèn 21233 sau
+migration job (job không ghi tệp nào của ảnh hệ thống, #12192 R16b trên
+25554), hay đèn mà part chỉ được nhận ra sau lần chuyển, sẽ nhận các tệp đó ở
+lượt kế tiếp (`Run::parts_owed`): lượt đó đọc part, ghi nhận part, lập kế hoạch
+cho cùng tập tệp đó, rồi chuyển sang chính bản dựng đang chạy chỉ với các tệp
+đó. Khi một lượt thấy không còn gì phải ghi (không có part, tệp đã là của bản
+dựng hoặc được giữ lại, hoặc bản dựng đã bị trả lại trên đèn này), `parts-seen`
+trong thư mục records lưu số của bản dựng, và board không được đọc lại cho bản
+dựng đó nữa. Tệp của part không cần unit của nó: sau khi ghi,
+`systemctl try-restart lamp-amp-auto.service` được chạy, và nếu đèn không có
+unit đó thì lỗi chỉ được báo (`image::after`).
+
 ## Nhật ký hệ thống (#7254)
 
 Quy trình phát hành không dùng `--image` hay `--journal-image`; nó chỉ
