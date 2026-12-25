@@ -408,7 +408,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the mind has a due reminder said.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b3b55a398dcf2f586b6e73fba323b4bf02ba8a3f9d450a46b0d5b993a53e0c60",
+            "cdf7664984352446c6cb6433c3f60f0fd319a2ea147d8a4f07ca4402cd360f16",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -543,6 +543,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai/consent\n\
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
+    // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
+    // ring is gone.
+    (
+        "product/pai-skills.service",
+        "# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).\n\
+         Environment=PAI_LIGHT_REQUESTS=on\n",
+        "",
     ),
     // #10709, B1, B3, B4 and B7: pai-cloud asks pai-skills on `skills/state`
     // for its off file, the camera's and seen_more's yeses and the runs
