@@ -386,7 +386,7 @@ impl Cut {
 }
 
 /// `words` where their first `heard` characters end, spaces left out.
-fn split(words: &str, heard: u32) -> (&str, &str) {
+pub(crate) fn split(words: &str, heard: u32) -> (&str, &str) {
     let mut left = heard;
     for (at, c) in words.char_indices() {
         if c.is_whitespace() {
