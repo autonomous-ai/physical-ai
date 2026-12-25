@@ -138,15 +138,18 @@ fn what_is_heard_is_what_was_given_to_the_byte() {
 #[test]
 fn a_lost_message_changes_nothing_that_is_heard() {
     let given = sound(48_000);
-    let mut way = Way::new("say-1");
-    way.sound(&given);
-    way.whole();
-    let mut speaker = Sound::default();
-    run(&mut way, &mut speaker, 2_000, |step| {
-        [step % 3 == 1, step % 3 == 2]
-    });
-    assert_eq!(way.ended(), Some(PlayedEnd::Whole));
-    assert!(speaker.have == bytes(&given));
+    // Each of the last messages is lost once, the one that says how it ended too.
+    for lost in 0..3 {
+        let mut way = Way::new("say-1");
+        way.sound(&given);
+        way.whole();
+        let mut speaker = Sound::default();
+        run(&mut way, &mut speaker, 2_000, |step| {
+            [step % 3 == lost, step % 3 == (lost + 1) % 3]
+        });
+        assert_eq!(way.ended(), Some(PlayedEnd::Whole));
+        assert!(speaker.have == bytes(&given));
+    }
 }
 
 /// A slow service doesn't break the first word; a short line doesn't wait for more than it has.
@@ -234,6 +237,10 @@ fn it_ends_as_failed_where_the_speaker_started_anew_or_is_gone() {
             way.taken(block);
         }
         speaker.plays().iter().for_each(|told| way.played(told));
+    }
+    // As much as may be is handed over, so nothing new is due.
+    while let Some(block) = way.due().filter(|block| Some(block) != way.newest.as_ref()) {
+        way.taken(block);
     }
     let took = run(&mut way, &mut Sound::default(), 50, |_| [false; 2]);
     assert_eq!((took, way.ended()), (0, Some(PlayedEnd::Failed)));
