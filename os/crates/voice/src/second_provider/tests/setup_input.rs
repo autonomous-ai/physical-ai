@@ -68,7 +68,7 @@ async fn setup_words_have_the_original_capture_join_only_after_input_checks() {
             chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
-        let (mut engine, _, _) = scripted(script);
+        let (mut engine, _) = scripted(script);
         engine.privacy((true, 1, true, 1));
         let mut begin = start(1);
         if mode == 3
@@ -130,7 +130,7 @@ async fn setup_words_have_the_original_capture_join_only_after_input_checks() {
 #[tokio::test]
 async fn a_new_turn_or_privacy_change_revokes_setup_posting_authority() {
     let _switch = WalkSwitch::on();
-    let (mut engine, _, _) = scripted(Arc::new(Script::default()));
+    let (mut engine, _) = scripted(Arc::new(Script::default()));
     engine.privacy((true, 1, true, 1));
     engine.submit(start(1));
     engine.submit(captured(1, 1));
@@ -158,65 +158,6 @@ async fn a_new_turn_or_privacy_change_revokes_setup_posting_authority() {
 }
 
 #[tokio::test]
-async fn unproved_start_words_cannot_arm_a_later_setup_confirmation() {
-    use crate::onboarding::{self, walk_v2};
-    let _switch = WalkSwitch::on();
-    for (words, mode) in ["start setup", "Hey Lamp, redo the setup"]
-        .into_iter()
-        .flat_map(|words| (0..3).map(move |mode| (words, mode)))
-    {
-        walk_v2::set_state(None);
-        onboarding::set_under_way(false);
-        onboarding::set_updating(None);
-        let state = walk_v2::StateLines {
-            which: "Setup is idle.".into(),
-            explicit_start_required: true,
-            walk_id: Some(71),
-            evidence_generation: 9,
-            talk: walk_v2::talk_lines(onboarding::Step::WhereYouSit, 6, None),
-            ..Default::default()
-        };
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(words.to_owned())].into()),
-            chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (mut engine, _, _) = scripted(script);
-        engine.privacy((true, 1, true, 1));
-        engine.submit(start(1));
-        engine.submit(ProviderInput::WalkUnderWay {
-            request: 1,
-            privacy_generation: 1,
-            on: false,
-            updating: None,
-            state: Some(Box::new(state)),
-        });
-        engine.submit(captured(1, 1));
-        engine.submit(captured(1, 2));
-        if mode != 0 {
-            engine.submit(proof(1));
-        }
-        engine.submit(end(1));
-        person_words(&mut engine).await;
-        if mode == 2 {
-            engine.privacy((true, 1, false, 2));
-            engine.privacy((true, 1, true, 3));
-        }
-        let mut posted = None;
-        let answer = walk_v2::talk_words("yes", |value| posted = Some(value.clone()));
-        assert_eq!(answer.is_some(), mode == 1, "{words}: mode {mode}");
-        assert_eq!(
-            posted.as_ref().is_some_and(|value| value["redo"] == true),
-            mode == 1
-        );
-        assert!(
-            !onboarding::under_way_now(),
-            "the worker cannot start the runner itself"
-        );
-    }
-}
-
-#[tokio::test]
 async fn setup_input_marker_has_no_authority_with_walk_v2_off() {
     crate::onboarding::walk_v2::set_on_for_test(false);
     let script = Arc::new(Script {
@@ -224,7 +165,7 @@ async fn setup_input_marker_has_no_authority_with_walk_v2_off() {
         chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
     });
-    let (mut engine, _, _) = scripted(script);
+    let (mut engine, _) = scripted(script);
     engine.privacy((true, 1, true, 1));
     engine.submit(start(1));
     engine.submit(captured(1, 1));
@@ -256,55 +197,23 @@ fn correlated_setup_output_is_retired_with_its_own_input_request() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn untrusted_said_quote_cannot_exempt_model_reply_from_walk_guards() {
-    use crate::onboarding::{Step, walk_v2};
-    let _switch = WalkSwitch::on();
-    for reply in ["Setup is complete.", "I'll remember your face."] {
-        walk_v2::set_state(Some(walk_v2::StateLines {
-            step: Step::WhoYouAre.name().into(),
-            ..Default::default()
-        }));
-        let script = Arc::new(Script {
-            chats: Mutex::new([vec![text(reply), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.announcing(false);
-        engine.submit(written(1, &format!("Say exactly this: \"{reply}\"")));
-        let out = turn(&mut engine).await;
-        assert!(
-            !out.iter()
-                .any(|event| event.starts_with("said:") || event.starts_with("audio:")),
-            "{reply}: output={out:?}, speech requested={:?}",
-            script.spoken.lock().unwrap()
-        );
-        assert!(!walk_v2::state().unwrap().step_closed);
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authority() {
-    use crate::memory_scope::{FaceCache, ScopeLease};
+async fn walk_try_echo_is_asked_only_with_person_words() {
+    use crate::memory_scope::FaceCache;
     use crate::onboarding::{self, Step, walk_v2};
     let _one = crate::provider_worker::tests::one_thread();
     let kept_thread = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
     let _switch = WalkSwitch::on();
-    let owner = crate::remember::person_id("echo-fixture-owner");
-    let target = pai_msgs::required_face::PersonId::new(&owner)
-        .unwrap()
-        .target_digest();
     let face = std::env::temp_dir().join(format!("walk-echo-face-{}", std::process::id()));
     // Exact named tail: yes_echo holds even a named line while a yes waits.
     // Ordinary judge intentionally exempts "Hey Lamp" by name; do not
     // mislabel that existing admission as a Held fixture.
-    for (note, words, waits, admits_owner, revoke, expect_tool) in [
+    for (note, words, waits, admits_owner, asks) in [
         (
             walk_v2::TRY_FIRST,
             "Hey Lamp, turn blue.",
             true,
             true,
             false,
-            false,
         ),
         (
             walk_v2::TRY_REMIND,
@@ -312,28 +221,12 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
             true,
             true,
             false,
-            false,
         ),
-        (
-            walk_v2::TRY_REMIND,
-            "Lamp, turn blue.",
-            true,
-            true,
-            false,
-            false,
-        ),
-        (
-            walk_v2::TRY_FIRST,
-            "Hang on. Turn blue.",
-            false,
-            true,
-            false,
-            true,
-        ),
+        (walk_v2::TRY_REMIND, "Lamp, turn blue.", true, true, false),
+        (walk_v2::TRY_FIRST, "Hang on. Turn blue.", false, true, true),
         (
             walk_v2::TRY_REMIND,
             "Hang on. Turn blue.",
-            false,
             false,
             false,
             true,
@@ -342,7 +235,6 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
             walk_v2::TRY_REMIND,
             "Hang on. Turn blue.",
             false,
-            true,
             true,
             true,
         ),
@@ -397,70 +289,9 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         }
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(words.to_owned())].into()),
-            chats: Mutex::new(
-                [
-                    vec![Ok(ChatEvent::ToolCalls(vec![call(
-                        "blue",
-                        "light_colour",
-                        json!({"colour":"blue"}),
-                    )]))],
-                    vec![text("Blue, as asked."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
+            chats: Mutex::new([vec![text("Blue, as asked."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let completed = Arc::new(Mutex::new(Vec::new()));
-        let seen_tool = seen.clone();
-        let evidence = completed.clone();
-        let expected_owner = owner.clone();
-        let runner: ScopedToolRunner =
-            Arc::new(move |request, heard, name, args, lease: ScopeLease| {
-                seen_tool
-                    .lock()
-                    .unwrap()
-                    .push((name.clone(), args.clone(), heard));
-                let forced = walk_v2::try_force()(&[Message::user(words)]).unwrap();
-                assert_eq!(forced.name, "light_colour");
-                assert_eq!(forced.only, Some(("colour", "blue")));
-                assert_eq!(lease.admitted_person(), lease.scope().unwrap().person());
-                if admits_owner {
-                    assert_eq!(lease.admitted_person(), Some(expected_owner.as_str()));
-                }
-                assert!(heard);
-                assert_eq!(
-                    crate::thread::THREAD
-                        .lock()
-                        .unwrap()
-                        .heard_in_own_line(request)
-                        .as_deref(),
-                    Some(words)
-                );
-                let receipt = crate::tools::walk_runtime::blue_completion_for_test(
-                    &pai_gemini::ToolCall {
-                        id: "blue".into(),
-                        name,
-                        args,
-                    },
-                    (request, heard, &lease),
-                    walk_v2::Exercise {
-                        walk_id: 71,
-                        generation: 9,
-                        face_target: target,
-                        step: Step::TrySkill,
-                    },
-                    || {
-                        if revoke {
-                            lease.narrow_to_room();
-                        }
-                    },
-                );
-                if let Some(receipt) = receipt {
-                    evidence.lock().unwrap().push(receipt);
-                }
-                Box::pin(async { json!({"ok":true}) })
-            });
         let cache = Arc::new(FaceCache::default());
         let name = if admits_owner {
             "echo-fixture-owner"
@@ -480,12 +311,10 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
             },
         };
         crate::eyes_known::v2(&face, Some(known));
-        let (engine, _, _) = scripted(script.clone());
+        let (engine, _) = scripted(script.clone());
         let mut engine = engine.holding_own_echo(true).with_memory_scope(
             pai_turn_owner::BootId::new([91; 16]).unwrap(),
             cache.clone(),
-            runner,
-            None,
         );
         engine.memory_camera(true, 1);
         cache.replace(
@@ -505,26 +334,9 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         engine.submit(end(2));
         let out = turn(&mut engine).await;
         let asked = script.asked.lock().unwrap();
-        assert_eq!(!asked.is_empty(), expect_tool, "{words}: {out:?}");
-        assert_eq!(
-            seen.lock().unwrap().len(),
-            usize::from(expect_tool),
-            "{words}"
-        );
-        if expect_tool {
+        assert_eq!(!asked.is_empty(), asks, "{words}: {out:?}");
+        if asks {
             assert_eq!(asked[0].last(), Some(&Message::user(words)));
-        }
-        let closes = expect_tool && admits_owner && !revoke;
-        assert_eq!(
-            completed.lock().unwrap().len(),
-            usize::from(closes),
-            "{words}"
-        );
-        assert_eq!(walk_v2::state().unwrap().step_closed, closes, "{words}");
-        if closes {
-            let rows = completed.lock().unwrap();
-            assert_eq!(rows[0]["step"], "try_skill");
-            assert_eq!(rows[0]["face_target"], json!(target));
         }
         crate::skill_write_yes::clear_for_test();
     }

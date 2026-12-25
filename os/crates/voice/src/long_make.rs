@@ -54,9 +54,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// From a make's waiting line to [`RUN_ON_LINE`] (the first builder: "At
-/// 60 s, not 90").
-pub const RUN_ON_AFTER: Duration = Duration::from_secs(60);
 /// Said once, at [`RUN_ON_AFTER`]; the voice turn ends after it.
 pub const RUN_ON_LINE: &str = "This one's taking a while. I'll tell you when it's ready.";
 /// The longest a make that may run on goes on, its repairs included
@@ -445,43 +442,6 @@ pub fn cut(request: u64, now_ms: u64) -> bool {
         .iter()
         .any(|(of, phase)| *of == request && matches!(phase, Phase::Running { agent: true, .. }));
     agent && let_go(request, now_ms)
-}
-
-/// Held by the voice turn waiting on `request`'s make: dropped before
-/// [`Self::answered`], the turn was cut, and the make is let run on at
-/// once ([`cut`]), its `making` mark written then, not only when it ends;
-/// so a mute, sleep or worker restart before it ends tells it as not
-/// finished ([`after_start`]), never loses it untold. A make not handed to
-/// the agent yet goes as before (its end checks the cut again).
-pub struct CutAtDrop {
-    request: u64,
-    waiting: bool,
-}
-
-impl CutAtDrop {
-    /// The turn waits on `request`'s make.
-    pub fn new(request: u64) -> Self {
-        Self {
-            request,
-            waiting: true,
-        }
-    }
-
-    /// The turn took the make's answer: no cut.
-    pub fn answered(mut self) {
-        self.waiting = false;
-    }
-}
-
-impl Drop for CutAtDrop {
-    fn drop(&mut self) {
-        if self.waiting && cut(self.request, crate::app_make::now_unix_ms()) {
-            eprintln!(
-                "pai-voice: request {}: a long make's turn was cut before its minute: it runs on, marked making",
-                self.request
-            );
-        }
-    }
 }
 
 /// The voice turn waiting on `request`'s make lets it run on, at `now_ms`:

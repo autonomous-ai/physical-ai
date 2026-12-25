@@ -95,7 +95,6 @@ impl Harness {
             input_sequence: 1,
             setup_input: None,
             had_audio: false,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,
@@ -108,7 +107,6 @@ impl Harness {
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: pai_audio::playout::StartGate::new(0),
@@ -1292,7 +1290,7 @@ fn news_a_turn_did_not_get_heard_is_told_not_heard() {
 #[test]
 fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
     use crate::receipt_history::{
-        BODY_PUSHED, CAPTURE_GAP, HAND_STOP, HEAD_SLEEP, HEAD_STOP, SOFTWARE_MUTED, SPOKEN_STOP,
+        CAPTURE_GAP, HAND_STOP, HEAD_SLEEP, HEAD_STOP, SOFTWARE_MUTED, SPOKEN_STOP,
     };
     use crate::task_news::{NotHeard, Wake};
     let question = || Wake::Cut("sign-in-7-asking".into());
@@ -1306,7 +1304,6 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
         (HAND_STOP, true, false),
         (HEAD_STOP, true, false),
         (SPOKEN_STOP, true, false),
-        (BODY_PUSHED, true, false),
         ("requested_audio_revoked", true, false),
         ("speaker_lapsed", true, false),
         ("user_interrupted", true, true),

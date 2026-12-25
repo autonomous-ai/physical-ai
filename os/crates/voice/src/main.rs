@@ -51,60 +51,38 @@ fn stt_check_options(rest: &[String]) -> Result<(u32, u32)> {
     Ok((rounds, held))
 }
 
-/// `probe-cascade`'s `[RUNS] [--look JPEG | --wire [--kept] [--speech] | --wire --socket | --wire --sizes]`,
-/// in that order: five runs, every candidate and no look unless said; at
-/// most 50 runs, 20 with `--kept` or `--socket`. With `--wire`, `Some`, holding how it
-/// asks.
+/// `probe-cascade`'s `[RUNS] [--wire [--kept] --speech | --wire --socket]`:
+/// five runs unless said; at most 50 runs, 20 with `--kept` or `--socket`.
+/// With `--wire`, `Some`, holding how it asks.
 fn probe_options(
     rest: &[String],
-) -> Result<(
-    u32,
-    Option<std::path::PathBuf>,
-    Option<pai_voice::second_provider::probe::wire::Mode>,
-)> {
+) -> Result<(u32, Option<pai_voice::second_provider::probe::wire::Mode>)> {
     use pai_voice::second_provider::probe::wire::Mode;
     let usage = || {
         io::Error::other(
-            "usage: probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire [--kept] [--speech] | --wire --socket | --wire --sizes]",
+            "usage: probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--wire [--kept] --speech | --wire --socket]",
         )
     };
     let (runs, rest) = match rest {
         [runs, rest @ ..] if !runs.starts_with("--") => (runs.parse().map_err(|_| usage())?, rest),
         _ => (5, rest),
     };
-    let (look, wire) = match rest {
-        [] => (None, None),
-        [flag, jpeg] if flag == "--look" => (Some(std::path::PathBuf::from(jpeg)), None),
-        [flag, how @ ..] if flag == "--wire" => {
-            let how: Vec<&str> = how.iter().map(String::as_str).collect();
-            let (kept, speech, socket, sizes) = match how.as_slice() {
-                [] => (false, false, false, false),
-                ["--kept"] => (true, false, false, false),
-                ["--speech"] => (false, true, false, false),
-                ["--kept", "--speech"] => (true, true, false, false),
-                ["--socket"] => (false, false, true, false),
-                ["--sizes"] => (false, false, false, true),
-                _ => return Err(usage().into()),
-            };
-            (
-                None,
-                Some(Mode {
-                    kept,
-                    speech,
-                    socket,
-                    sizes,
-                }),
-            )
-        }
+    let how: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let (kept, socket) = match how.as_slice() {
+        [] => (None, false),
+        ["--wire", "--speech"] => (Some(false), false),
+        ["--wire", "--kept", "--speech"] => (Some(true), false),
+        ["--wire", "--socket"] => (Some(false), true),
         _ => return Err(usage().into()),
     };
+    let wire = kept.map(|kept| Mode { kept, socket });
     if !(1..=50).contains(&runs)
         || (wire.is_some_and(|mode| mode.kept || mode.socket)
             && runs > pai_voice::second_provider::probe::wire::MOST_KEPT_RUNS)
     {
         return Err(usage().into());
     }
-    Ok((runs, look, wire))
+    Ok((runs, wire))
 }
 
 fn run() -> Result<()> {
@@ -309,7 +287,7 @@ fn run() -> Result<()> {
                 pai_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
         }
-        // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--wait-cue] [--down-line] [--only-voice] [--deepseek-chat | --agent-chat] [--gemini-speech] [the flags `provider_worker::parse_flags` takes]
+        // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--only-voice] [--deepseek-chat | --agent-chat] [--gemini-speech] [the flags `provider_worker::parse_flags` takes]
         [command, role, dir, parent, worker, provider_config, second_config, flags @ ..] if command == "worker" && role == "second" => {
             let (route, flags) = pai_voice::second_provider::worker::RouteFlags::take(flags);
             let (files, _) = pai_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
@@ -326,176 +304,35 @@ fn run() -> Result<()> {
             let boots = pai_voice::second_provider::worker::WorkerBoots { coordinator: parent, own: worker };
             pai_voice::second_provider::worker::serve(channels, boots, Path::new(provider_config), Path::new(second_config), files, route)?;
         }
-        // probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]
-        [command, provider_config, second_config, rest @ ..] if command == "probe-cache" => {
-            let usage = || io::Error::other("usage: probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20]");
-            let runs = match rest {
-                [] => 3,
-                [runs] => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                _ => return Err(usage().into()),
-            };
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                pai_voice::second_provider::probe::cache::run(Path::new(provider_config), Path::new(second_config), runs),
-            )?;
-        }
-        // probe-cut-in PROVIDER_CONFIG SECOND_CONFIG [RUNS]
-        [command, provider_config, second_config, rest @ ..] if command == "probe-cut-in" => {
-            let usage = || io::Error::other("usage: probe-cut-in PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20]");
-            let runs = match rest {
-                [] => 3,
-                [runs] => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                _ => return Err(usage().into()),
-            };
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                pai_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
-            )?;
-        }
-        // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
-        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
-        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]
-        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day YYYY-MM-DD
-        [command, provider_config, second_config, rest @ ..] if command == "probe-tools" => {
-            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --make [--times 1 to 20] < RELAY.key, or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY], or --observe --socket PATH --person ID --day YYYY-MM-DD");
-            // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key (#10046)
-            if rest.first().is_some_and(|first| first == "--make") {
-                let runs = match &rest[1..] {
-                    [] => 3,
-                    [times, runs] if times == "--times" => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                    _ => return Err(usage().into()),
-                };
-                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    pai_voice::second_provider::probe::make_asks::run(Path::new(provider_config), Path::new(second_config), runs),
-                )?;
-                return Ok(());
-            }
-            // probe-tools PROVIDER_CONFIG SECOND_CONFIG --held-yes [--wording new|old] [--times N]
-            if rest.first().is_some_and(|first| first == "--held-yes") {
-                use pai_voice::second_provider::probe::held_yes::Wording;
-                let (mut runs, mut wordings) = (10, Wording::ALL.to_vec());
-                let mut options = rest[1..].iter();
-                while let Some(option) = options.next() {
-                    let value = options.next().ok_or_else(usage)?;
-                    match option.as_str() {
-                        "--times" => runs = value.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                        "--wording" => wordings = vec![Wording::parse(value).ok_or_else(usage)?],
-                        _ => return Err(usage().into()),
-                    }
-                }
-                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    pai_voice::second_provider::probe::held_yes::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
-                )?;
-                return Ok(());
-            }
-            if rest.first().is_some_and(|first| first == "--doubt") {
-                use pai_voice::second_provider::probe::doubt::Wording;
-                let (mut runs, mut wordings) = (3, Wording::ALL.to_vec());
-                let mut options = rest[1..].iter();
-                while let Some(option) = options.next() {
-                    let value = options.next().ok_or_else(usage)?;
-                    match option.as_str() {
-                        "--times" => runs = value.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                        "--wording" => wordings = vec![Wording::parse(value).ok_or_else(usage)?],
-                        _ => return Err(usage().into()),
-                    }
-                }
-                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    pai_voice::second_provider::probe::doubt::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
-                )?;
-                return Ok(());
-            }
-            if let Some(asked) = pai_voice::remember::observe_past::asked(rest) {
-                // The pass's own blocking model call, as on the lamp: no outer runtime.
-                pai_voice::remember::observe_past::run(Path::new(second_config), &asked.ok_or_else(usage)?)?;
-                return Ok(());
-            }
+        [command, _, second_config, rest @ ..] if command == "probe-tools" => {
+            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] --nightly, or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]");
+            // The night's own runtime, as on the lamp: blocking, no outer one.
             if let Some(past) = pai_voice::second_provider::probe::nightly::past_of(rest) {
-                // The night's own runtime, as on the lamp: blocking, no outer one.
                 pai_voice::second_provider::probe::nightly::run_past(Path::new(second_config), &past.ok_or_else(usage)?)?;
                 return Ok(());
             }
-            if let [first @ .., last] = rest
-                && last == "--face"
-            {
-                let runs = match first {
-                    [] => 1,
-                    [runs] => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                    _ => return Err(usage().into()),
-                };
-                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    pai_voice::second_provider::probe::face_question::run(Path::new(provider_config), Path::new(second_config), runs),
-                )?;
-                return Ok(());
-            }
-            let (rest, keep_said) = match rest {
-                [first @ .., last] if last == "--keep-said" => (first, true),
-                _ => (rest, false),
-            };
-            if let [first @ .., last] = rest
-                && last == "--keep"
-            {
-                let runs = match first {
-                    [] => 2,
-                    [runs] => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                    _ => return Err(usage().into()),
-                };
-                tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    pai_voice::second_provider::probe::keep_quietly::run(Path::new(provider_config), Path::new(second_config), runs, keep_said),
-                )?;
-                return Ok(());
-            }
-            if keep_said {
-                return Err(usage().into());
-            }
-            let (rest, recall_only, when_only, nightly) = match rest {
-                [first @ .., last] if last == "--recall" => (first, true, false, false),
-                [first @ .., last] if last == "--when" => (first, false, true, false),
-                [first @ .., last] if last == "--nightly" => (first, false, false, true),
-                _ => (rest, false, false, false),
-            };
             let runs = match rest {
-                [] => 3,
-                [runs] => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
+                [last] if last == "--nightly" => 3,
+                [runs, last] if last == "--nightly" => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
                 _ => return Err(usage().into()),
             };
-            if nightly {
-                // The night's own runtime, as on the lamp: blocking, no outer one.
-                pai_voice::second_provider::probe::nightly::run(Path::new(second_config), runs)?;
-                return Ok(());
-            }
-            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-            if when_only {
-                runtime.block_on(pai_voice::second_provider::probe::when_asked::run(Path::new(provider_config), Path::new(second_config), runs))?;
-            } else {
-                runtime.block_on(pai_voice::second_provider::probe::tools::run(Path::new(provider_config), Path::new(second_config), runs, recall_only))?;
-            }
+            pai_voice::second_provider::probe::nightly::run(Path::new(second_config), runs)?;
         }
-        // probe-reminders PROVIDER_CONFIG SECOND_CONFIG [RUNS]
-        [command, provider_config, second_config, rest @ ..] if command == "probe-reminders" => {
-            let usage = || io::Error::other("usage: probe-reminders PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20]");
-            let runs = match rest {
-                [] => 3,
-                [runs] => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                _ => return Err(usage().into()),
-            };
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                pai_voice::second_provider::probe::reminders::run(Path::new(provider_config), Path::new(second_config), runs),
-            )?;
-        }
-        // probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire [--kept] [--speech] | --wire --socket | --wire --sizes]
+        // probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--wire [--kept] --speech | --wire --socket]
         [command, provider_config, second_config, rest @ ..] if command == "probe-cascade" => {
-            let (runs, look, wire) = probe_options(rest)?;
+            let (runs, wire) = probe_options(rest)?;
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             if let Some(mode) = wire {
                 // The relay's near addresses, read as the voice reads them.
                 let routes = runtime.block_on(pai_voice::second_provider::probe::relay_routes_at(Path::new(second_config)))?;
-                // Its requests are made by hand, one at a time, blocking;
-                // the chats that build them are made in the runtime.
+                // Its requests are made by hand, one at a time, blocking.
                 let _entered = runtime.enter();
-                pai_voice::second_provider::probe::wire::run(Path::new(provider_config), Path::new(second_config), runs, mode, &routes)?;
+                pai_voice::second_provider::probe::wire::run(Path::new(second_config), runs, mode, &routes)?;
             } else {
                 runtime.block_on(
-                    pai_voice::second_provider::probe::run(Path::new(provider_config), Path::new(second_config), runs, look.as_deref()),
+                    pai_voice::second_provider::probe::run(Path::new(provider_config), Path::new(second_config), runs),
                 )?;
             }
         }
@@ -617,8 +454,7 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
-                | Control::RingHold { .. }
-                | Control::AirSaid { .. },
+                | Control::RingHold { .. },
             ) => {
                 return Err(io::Error::other("invalid probe command").into());
             }
