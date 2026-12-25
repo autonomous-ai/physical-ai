@@ -372,24 +372,6 @@ pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<
     value.filter(|_| !simple)
 }
 
-/// Where the worker reads whether a line that cut the one before it short
-/// is asked with that one's words when the same person said both: `on`,
-/// and nothing else ([`Engine::joining_cut_words`]). On lamp-4ace on 21 Oct
-/// a line's words were let go when the next one cut them short 31 times,
-/// most in two-person scenes, where that is right (the first builder on
-/// Queue #2602 at 17:22); a person who paused mid-request lost its first
-/// half the same way (Eighth's long request).
-pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "PAI_JOIN_CUT_WORDS";
-
-/// Where the worker reads whether the join of cut words reads the voice
-/// prints made for the linked services (`PAI_SAME_VOICE_FOR=services`), or,
-/// where none are made (the private room, no services), prints of its own:
-/// `on`, and nothing else (#8003: on lamp-9adf on 19 Nov one person's 21 s
-/// request said in the dark was heard as five lines, and only the last was
-/// asked). Only with [`JOIN_CUT_WORDS_ENVIRONMENT`] or
-/// [`NAME_CARRIES_ENVIRONMENT`].
-pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "PAI_JOIN_SAME_VOICE";
-
 /// Talks dropped by a refused forget they asked for
 /// ([`refused_forget_drops`]), for the journal's count and tests.
 #[cfg(not(test))]
@@ -4358,20 +4340,6 @@ struct Kept {
     setting: u64,
     opening: JoinHandle<net::Result<Box<dyn Listener>>>,
 }
-
-/// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
-/// else.
-pub const NAME_CARRIES_ENVIRONMENT: &str = "PAI_SECOND_NAME_CARRIES";
-
-/// Where the worker reads [`Engine::journaling_short_lines`]: `on`, and
-/// nothing else.
-pub const SHORT_LINE_TEXT_ENVIRONMENT: &str = "PAI_SHORT_LINE_TEXT";
-
-/// Where the worker reads whether, right after a start, a line's room not
-/// yet known only for want of history is taken as quiet for a join when the
-/// ears show it is ([`worker::Heeding::showing_the_first_seconds_quiet`]):
-/// `on`, and nothing else.
-pub const FIRST_SECONDS_QUIET_ENVIRONMENT: &str = "PAI_FIRST_SECONDS_QUIET";
 
 /// Where the worker reads [`Engine::holding_own_echo`] (#2997): `on`, and
 /// nothing else.

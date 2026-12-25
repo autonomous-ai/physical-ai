@@ -2822,12 +2822,6 @@ fn second_route_worker_environment(
         // The name at a line's start dated from its usual start (#4226).
         // The conversation's windows measured to a line's start (#4594).
         // The weather's second lookup of a name that won't open (#7593).
-        // A line cut at a thinking pause keeps its answer back (#4449).
-        crate::second_provider::NAME_CARRIES_ENVIRONMENT,
-        // A short line's heard words journaled, test lamps only (#9784).
-        crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-        // A call's heard words past the name judged as words (#8073).
-        crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
         // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
         crate::second_provider::OWN_ECHO_ENVIRONMENT,
@@ -2891,9 +2885,6 @@ fn second_route_worker_environment(
         crate::make_core_offer::ENVIRONMENT,
         // A standing ask told a make, never a remember or a search (#10046).
         crate::skill_recurring::STANDING_ENVIRONMENT,
-        // An answer that may open the talk further (#5194).
-        crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-        crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
         // Read by the second worker, which tells the coordinator (#3026).
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
@@ -3147,12 +3138,7 @@ mod tests {
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::skill_recurring::STANDING_ENVIRONMENT,
-            crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-            crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
-            crate::second_provider::NAME_CARRIES_ENVIRONMENT,
-            crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-            crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
@@ -4087,12 +4073,7 @@ mod tests {
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::skill_recurring::STANDING_ENVIRONMENT
-                    || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
-                    || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
-                    || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
-                    || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
-                    || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
@@ -4208,12 +4189,9 @@ mod tests {
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_NO_FACE_HOLD=on",
                     "PAI_FACE_STICKY=on",
-                    "PAI_FIRST_SECONDS_QUIET=on",
                     "PAI_FOLLOW_UPS=on",
                     "PAI_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "PAI_FORGET_ASKED=off",
-                    "PAI_JOIN_CUT_WORDS=on",
-                    "PAI_JOIN_SAME_VOICE=on",
                     "PAI_KEEP_QUIETLY=on",
                     "PAI_KEEP_QUIETLY_ONE_FACE=on",
                     "PAI_KERNEL_CLOCK=on",
@@ -4280,7 +4258,6 @@ mod tests {
                     "PAI_SECOND_AGENT_URL=bus:voice/say",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_MEMORY_HITS=on",
-                    "PAI_SECOND_NAME_CARRIES=on",
                     "PAI_SECOND_OWN_ECHO=on",
                     "PAI_SECOND_SPEAKING_FACE=on",
                     "PAI_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
@@ -4298,7 +4275,6 @@ mod tests {
                     "PAI_SERVICE_RECORDS_TASKS=on",
                     "PAI_SERVICE_RECORDS_TOLD=on",
                     "PAI_SERVICE_REDO=on",
-                    "PAI_SHORT_LINE_TEXT=on",
                     "PAI_SIMPLE_CALL=on",
                     "PAI_SKILL_ASK_SPEECH=on",
                     "PAI_SKILL_KEYTERM=on",

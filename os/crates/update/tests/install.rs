@@ -3480,26 +3480,6 @@ fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking(
     }
 }
 
-/// A known person's keep on a line no face was seen speaking is theirs when
-/// their own known face was the one face in view and no other voice was
-/// heard (`PAI_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on
-/// #3997): on lamp-220c on 30 Oct the owner's face was in 17 looks, read
-/// speaking in none, and their own memory stayed empty. Its reads stay the
-/// room's: a guest off camera reads the same (reviewer-three's P1 on #4584).
-/// Beside the scope by sight it acts with, and the line rooms that record
-/// another voice.
-#[test]
-fn the_product_keeps_a_keep_theirs_with_one_known_face_in_view() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_JOIN_CUT_WORDS=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
 /// A one-face line's reminder reads are its person's own and the room's
 /// (`PAI_ONE_FACE_REMINDERS`): on lamp-29e7 on 3 Nov the person's face was
 /// alone in 17 of 17 looks, read speaking in 0, and "What reminders do I
@@ -4375,24 +4355,19 @@ fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
     }
 }
 
-/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions
-/// of 23 Nov): on in the voice's unit, which keeps the memory scope, and in
-/// the eyes', whose follow of a new id waits at most `FOLLOW_GAP` under it
-/// ("B with 5s"); in no other unit.
+/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions of 23 Nov): in the eyes'
+/// unit alone, whose follow of a new id waits at most `FOLLOW_GAP` under it ("B with 5s"). Who said a
+/// line is the brain's to keep.
 #[test]
-fn the_product_keeps_one_session_person_in_the_voice_and_the_eyes_alone() {
+fn the_product_keeps_one_session_person_in_the_eyes_alone() {
     for (name, text) in install::PRODUCT {
-        let has = text.contains("PAI_SESSION_PERSON");
-        if ["pai-voice.service", "pai-eyes.service"].contains(name) {
+        if *name == "pai-eyes.service" {
             assert!(
                 section(text, "Service").contains(&"Environment=PAI_SESSION_PERSON=on"),
                 "{name} lacks PAI_SESSION_PERSON=on"
             );
         } else {
-            assert!(
-                !has,
-                "{name} has PAI_SESSION_PERSON, the voice's and eyes' switch"
-            );
+            assert!(!text.contains("PAI_SESSION_PERSON"), "{name}");
         }
     }
 }
