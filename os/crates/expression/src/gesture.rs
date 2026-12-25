@@ -37,7 +37,7 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("laugh", Some(0.7), 1.0, 0.0),
     // Read as surprised, 5 of 7.
     ("listening", None, 0.0, -1.0),
-    // Read as happy, 6 of 7.
+    // Read as happy, 6 of 7, and as a machine by all three who watched it later: what a joy makes when it has just made a `delight`.
     ("playful", Some(0.9), 1.0, 1.0),
     // Read as sleepy, 6 of 7: the head tips back, sinks and jerks up, as in nodding off.
     ("sad", Some(0.0), 1.0, 0.0),
@@ -49,9 +49,14 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("stretching", None, 0.5, 0.0),
 ];
 
-/// The gestures drawn for a feeling none of v1's was mostly read as, by name on `body/move`: energy, warmth
-/// and direction, at that feeling.
-const OURS: [(&str, [f32; 3]); 2] = [("droop", [0.15, -1.0, 0.0]), ("startle", [0.9, 0.0, -1.0])];
+/// The gestures drawn for a feeling that none of v1's was mostly read as, or only as a machine's, by name on
+/// `body/move`: energy, warmth and direction, at that feeling. One comes before v1's that sits as near.
+const OURS: [(&str, [f32; 3]); 4] = [
+    ("droop", [0.15, -1.0, 0.0]),
+    ("startle", [0.9, 0.0, -1.0]),
+    ("delight", [0.9, 1.0, 1.0]),
+    ("cower", [0.9, -1.0, -1.0]),
+];
 
 /// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
 /// authored from the design's table, as no recording gives them. One that suits two feelings is here
@@ -118,7 +123,7 @@ pub fn nearest(felt: Dials) -> Vec<&'static str> {
         };
         (*name, dials)
     });
-    by_nearness(felt, all().iter().copied().chain(ours))
+    by_nearness(felt, ours.chain(all().iter().copied()))
 }
 
 /// The head's move for a feeling made of `felt`: the nearest, with any other that is as near. There
@@ -185,12 +190,12 @@ mod tests {
         use pai_msgs::FeltKind as Kind;
         for (kind, gesture) in [
             (Kind::Curious, "curious"),
-            (Kind::Happy, "playful"),
+            (Kind::Happy, "delight"),
             (Kind::Excited, "happy_wiggle"),
             (Kind::Amused, "laugh"),
             (Kind::Playful, "excited"),
             (Kind::Surprised, "startle"),
-            (Kind::Scared, "fear"),
+            (Kind::Scared, "cower"),
             (Kind::Shy, "shy"),
             (Kind::Sad, "droop"),
             (Kind::Sleepy, "sad"),
@@ -200,6 +205,9 @@ mod tests {
         }
         // A second sadness sinks too, and is no fright.
         assert_eq!(nearest(Kind::Sad.dials())[1], "sleepy");
+        // So do a second joy and a second fright, as v1's.
+        assert_eq!(nearest(Kind::Happy.dials())[1], "playful");
+        assert_eq!(nearest(Kind::Scared.dials())[1], "fear");
     }
 
     /// The design's table at medium, and that every one is the body's own name.
