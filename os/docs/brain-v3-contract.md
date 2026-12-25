@@ -119,7 +119,7 @@ Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949
 
 | Channel | Writer | Reader | What it says |
 |---|---|---|---|
-| `act/library` (kept) | `pai-act` | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`: from the same program, which answers a first line `{list: true}` with it, reads the files and runs none; told again when a folder changes |
+| `act/library` (kept; on change and each second) | `pai-act` alone (`pai_msgs::ActLibrary::WRITERS`) | `pai-mind`, `pai-thought` | `{acts: [{name, line}]}`, in the order of their names, each once: from the same program, which answers a first line `{list: true}` with it, reads the files and runs none. Each second, as a reader that checks the writer hears only what is said while it listens |
 | `act/request`, `act/ask` | as today | `pai-act` | `action: {kind: "act", what: NAME, args}`. A name the library lacks is refused, `unknown_act` |
 
 - **The script talks to `pai-act` alone,** as its child, `python3 -m pai_act FOLDER [FOLDER]`, the build's folder first; a name in both is the later one's. The first line in is `{act, args?}`. On its output, one JSON line an ask: `{id, action, drawn?}`; `pai-act` alone adds `from`, `cause`, `at_us` and whose act it is. On its input, one line for each ask's end: `{id, went: "did" | "cut" | "dropped" | "failed", why?}`. The last line out is `{done: true}` or `{failed: why}`; a script that ends without one has failed, and one whose input closes ends at once. It can't reach the bus, which `pai-act`'s own unit leaves open to a child: the bus knows a program by its service, so there it would count as `pai-act`. Without a fence, only files that came with the build or that root put there run.

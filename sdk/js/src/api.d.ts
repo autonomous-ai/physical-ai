@@ -11,6 +11,8 @@ export declare const topics: {
   readonly act_ask_reply: Topic<"act/ask/reply", ActAskReply>;
   /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
   readonly act_ask_request: Topic<"act/ask/request", unknown>;
+  /** Every act the lamp can do now, from `pai-act` alone (`WRITERS`; contract 0.197): `acts: [{name, line}]`, in the order of their names, each once; `line` is what the act shows. */
+  readonly act_library: Topic<"act/library", ActLibrary>;
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   readonly act_now: Topic<"act/now", ActNow>;
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
@@ -461,6 +463,9 @@ export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | 
 
 /** One act that holds a device, or waits for it. */
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
+
+/** Every act the lamp can do now (`act/library`). */
+export type ActLibrary = { acts: Array<NamedAct> };
 
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
@@ -1045,6 +1050,9 @@ export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 
 /** The lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else. */
 export type NameHeard = { score: number; ago_ms: number };
+
+/** One act of the library. */
+export type NamedAct = { name: string; line: string };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";

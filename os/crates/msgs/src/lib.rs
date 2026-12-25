@@ -111,6 +111,8 @@ mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
 pub use robot_tools::*;
+mod act_library;
+pub use act_library::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -3628,7 +3630,12 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
-        .chain(skills_topics().into_iter().chain(changed_topics()))
+        .chain(
+            skills_topics()
+                .into_iter()
+                .chain(changed_topics())
+                .chain(act_library_topics()),
+        )
         .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())

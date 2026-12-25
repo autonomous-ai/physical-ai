@@ -16,6 +16,8 @@ export const topics = Object.freeze({
   act_ask_reply: new Topic("act/ask/reply"),
   /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
   act_ask_request: new Topic("act/ask/request"),
+  /** Every act the lamp can do now, from `pai-act` alone (`WRITERS`; contract 0.197): `acts: [{name, line}]`, in the order of their names, each once; `line` is what the act shows. */
+  act_library: new Topic("act/library"),
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   act_now: new Topic("act/now"),
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
