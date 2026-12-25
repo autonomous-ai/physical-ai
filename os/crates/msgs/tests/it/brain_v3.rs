@@ -668,6 +668,57 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
     declared("hearing/line", HearingLine::declaration());
 }
 
+/// At a pause an open line's words say until when they are, and the answer names that pause.
+#[test]
+fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
+    let open = |value: Value| serde_json::from_value::<HearingLine>(value).unwrap();
+    let line = json!({"line": "l-7", "final": false, "called": {"open": false},
+        "start_us": 5, "words": "What time", "until_us": 9});
+    assert_eq!(open(line.clone()).check(), Ok(()));
+    assert_eq!(open(line.clone()).until_us, Some(9));
+    // A short line can be noticed after its last word.
+    let mut short = line.clone();
+    short["until_us"] = json!(4);
+    assert_eq!(open(short).check(), Ok(()));
+    for (key, value) in [
+        ("final", json!(true)),
+        ("words", Value::Null),
+        ("until_us", json!(0)),
+    ] {
+        let mut bad = line.clone();
+        bad[key] = value;
+        assert!(open(bad).check().is_err(), "{key}");
+    }
+    for (said, finished) in [
+        ("yes", Finished::Yes),
+        ("no", Finished::No),
+        ("not_known", Finished::NotKnown),
+    ] {
+        let read: CallPause = contract(
+            json!({"line": "l-7", "until_us": 9, "finished": said, "at_us": 12}),
+            &["line", "until_us", "finished", "at_us"],
+        );
+        assert_eq!((read.finished, read.check()), (finished, Ok(())));
+        assert!(
+            CallPause {
+                at_us: 8,
+                ..read.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            CallPause {
+                until_us: 0,
+                ..read
+            }
+            .check()
+            .is_err()
+        );
+    }
+    declared("call/pause", CallPause::declaration());
+}
+
 fn verdict() -> Value {
     json!({"line": "l-7", "called": {"open": true, "why": "name"}, "score": 0.9375,
            "waited_ms": 840, "at_us": 5})

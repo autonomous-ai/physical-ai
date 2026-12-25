@@ -114,7 +114,7 @@ impl Hand {
 /// The minds running now, as the bus lists them: each shows it is alive on
 /// `mind/decision` from its start, between decisions too. None when the bus
 /// can't be read, which tells nothing of them.
-fn minds(bus: &Bus) -> Option<Vec<(u32, String)>> {
+pub(crate) fn minds(bus: &Bus) -> Option<Vec<(u32, String)>> {
     let running = bus.publishers(MindDecision::TOPIC).ok()?;
     Some(running.into_iter().map(|one| (one.pid, one.boot)).collect())
 }

@@ -164,6 +164,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    CallPause::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
@@ -3873,6 +3874,7 @@ mod tests {
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::CallPause::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
@@ -3893,6 +3895,7 @@ mod tests {
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }

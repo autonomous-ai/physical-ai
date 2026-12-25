@@ -3,8 +3,11 @@
 //! answers nothing: a line for the lamp waits for the mind's answer, which has a
 //! turn of its own, and a stop is told once `pai-call` says it was one.
 use super::*;
-use crate::settled::{Settled, tests::verdict};
-use pai_msgs::{CallKind, CallVerdict, CalledWhy};
+use crate::{
+    pause_judged::{PauseAnswers, tests::judged},
+    settled::{Settled, tests::verdict},
+};
+use pai_msgs::{CallKind, CallVerdict, CalledWhy, Finished};
 
 /// A second reading that brought `words`, or that wasn't made.
 fn brought(words: &str) -> ReadAgain {
@@ -320,6 +323,7 @@ fn no_words_so_far_says_how_far_was_listened_to() {
         through,
         word_at: None,
         settled: None,
+        ..net::Listened::default()
     };
     // A second of the line before it, then its own, read every 10 ms from 5 s.
     own.carried(pai_audio::CAPTURE_RATE as usize);
@@ -337,6 +341,7 @@ fn no_words_so_far_says_how_far_was_listened_to() {
         through: 2.0,
         word_at: Some(1.7),
         settled: None,
+        ..net::Listened::default()
     });
     assert_eq!(own.none_through(), None);
 }
@@ -351,6 +356,7 @@ async fn an_open_lines_words_are_told_as_they_are_settled() {
         through,
         word_at,
         settled: settled.map(str::to_owned),
+        ..net::Listened::default()
     };
     for (at, (results, expected)) in [
         (
@@ -378,7 +384,7 @@ async fn an_open_lines_words_are_told_as_they_are_settled() {
         let told: Arc<Mutex<Vec<String>>> = Arc::default();
         let so_far = told.clone();
         let mut engine = engine
-            .telling_words_so_far(Arc::new(move |of, words| {
+            .telling_words_so_far(Arc::new(move |of, words, _| {
                 assert_eq!(of, request);
                 so_far.lock().unwrap().push(words.to_owned());
             }))
@@ -405,6 +411,7 @@ async fn an_answer_is_ready_over_a_sound_with_no_words_of_its_own() {
         through,
         word_at,
         settled: None,
+        ..net::Listened::default()
     };
     for (at, (results, newer, over)) in [
         (vec![listened(2.0, None)], "", true),
@@ -507,6 +514,7 @@ async fn a_noise_that_cut_a_story_and_does_not_stop_is_ended() {
                 through: 0.5,
                 word_at: None,
                 settled: None,
+                ..net::Listened::default()
             }]]
             .into(),
         ),
@@ -920,5 +928,114 @@ async fn under_the_split_a_call_with_no_words_is_read_again() {
             ..brought(found)
         };
         assert_eq!(*script.read_again.lock().unwrap(), [(request, read, false)]);
+    }
+}
+
+/// A pause asked about is always answered. With words, the open line says them
+/// with the pause's time, and the mind's answers come back as they change; with
+/// no words, no answer of speech to text, or no mind, nobody knows.
+#[tokio::test(start_paused = true)]
+async fn a_pause_in_an_open_line_is_always_answered() {
+    let result = |settled: Option<&str>| net::Listened {
+        through: 0.2,
+        word_at: settled.map(|_| 0.1),
+        settled: settled.map(str::to_owned),
+        r#final: true,
+        asked_for: true,
+    };
+    for (at, (results, runs, expected)) in [
+        (
+            vec![result(Some("Set a timer for"))],
+            true,
+            vec![Finished::No, Finished::Yes],
+        ),
+        // A mind that would say "not finished" is not asked of words of
+        // self-harm: the sound ends such a line, and it is answered at once.
+        (
+            vec![result(Some("I don't want to live anymore and"))],
+            true,
+            vec![Finished::NotKnown],
+        ),
+        (vec![result(None)], true, vec![Finished::NotKnown]),
+        (vec![], true, vec![Finished::NotKnown]),
+        (
+            vec![result(Some("Set a timer for"))],
+            false,
+            vec![Finished::NotKnown],
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _thread = thread_held();
+        let request = 9_971 + at as u64;
+        let line = format!("paused-line-{request}");
+        crate::hearing::opened_as(request, &line);
+        let asks = !results.is_empty() && runs && expected.len() == 2;
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Set a timer for".to_owned())].into()),
+            listened_to: Mutex::new([results].into()),
+            ..Script::default()
+        });
+        let (engine, _) = scripted(script.clone());
+        let answers = Arc::new(PauseAnswers::new(move || {
+            Some(runs.then(|| (1, "mind-1".to_owned())).into_iter().collect())
+        }));
+        type Told = Vec<(String, Option<u64>)>;
+        let told: Arc<Mutex<Told>> = Arc::default();
+        let (so_far, mind) = (told.clone(), answers.clone());
+        let mut engine = engine
+            .telling_words_so_far(Arc::new(move |_, words, until_us| {
+                so_far.lock().unwrap().push((words.to_owned(), until_us));
+                if let Some(until_us) = until_us {
+                    mind.take(judged(&line, until_us, Finished::No));
+                }
+            }))
+            .settling(Arc::new(Settled::default()))
+            .judging_pauses(answers.clone());
+        engine.submit(start(request));
+        for sequence in 1..=10 {
+            engine.submit(audio(request, sequence));
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        engine.submit(ProviderInput::Paused {
+            request,
+            privacy_generation: 1,
+            until_us: Some(77),
+        });
+        for sequence in 11..=40 {
+            engine.submit(audio(request, sequence));
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let mut said = Vec::new();
+        while said.len() < expected.len() {
+            let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+                .await
+                .unwrap_or_else(|_| panic!("case {at}: the pause is answered: {said:?}"));
+            if let ProviderOutput::PauseJudged {
+                request: of,
+                until_us,
+                finished,
+            } = event
+            {
+                assert_eq!((of, until_us), (request, 77));
+                said.push(finished);
+                // Still quiet, and now they have.
+                answers.take(judged(&format!("paused-line-{request}"), 77, Finished::Yes));
+            }
+        }
+        assert_eq!(said, expected, "case {at}");
+        if asks {
+            assert_eq!(
+                told.lock().unwrap().last(),
+                Some(&("Set a timer for".to_owned(), Some(77)))
+            );
+        } else {
+            let told = told.lock().unwrap();
+            assert!(
+                told.iter().all(|(_, until_us)| until_us.is_none() || !runs),
+                "{told:?}"
+            );
+        }
     }
 }

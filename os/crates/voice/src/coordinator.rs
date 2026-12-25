@@ -3240,7 +3240,9 @@ fn observe_provider_output(
         | ProviderOutput::Stages { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
-        ProviderOutput::WordsEnd { .. } | ProviderOutput::AnswerReady { .. } => {}
+        ProviderOutput::WordsEnd { .. }
+        | ProviderOutput::AnswerReady { .. }
+        | ProviderOutput::PauseJudged { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -6981,6 +6983,20 @@ fn conversation_with_gate_inner(
                         detector.words_end(unfinished);
                     }
                 }
+                // Whether the person had finished at the pause the line is in
+                // (`call/pause`).
+                ProviderOutput::PauseJudged {
+                    request,
+                    until_us,
+                    finished,
+                } => {
+                    if reply
+                        .as_ref()
+                        .is_some_and(|current| current.owner.turn() == request)
+                    {
+                        detector.pause_judged(until_us, finished);
+                    }
+                }
                 // A sound with no words so far is still heard, and the answer
                 // to the line before it can be said: the sound ends here, unless
                 // someone spoke in it after what was listened to.
@@ -7204,6 +7220,7 @@ fn conversation_with_gate_inner(
                     reason,
                 } => {
                     if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == request) {
+                        detector.nobody_judges();
                         discard_request_input(
                             current,
                             &mut provider_queue,
@@ -8316,6 +8333,13 @@ fn conversation_with_gate_inner(
                     };
                     let turn = current.owner.turn();
                     let mut resumed = None;
+                    // Its words went to a session that is gone, or its end was
+                    // sent already: nobody answers about its pause.
+                    let answers = cloud.ready_session() == Some(current.cloud.session)
+                        && !early.as_ref().is_some_and(|early| early.holds(turn));
+                    if !answers {
+                        detector.nobody_judges();
+                    }
                     if early.as_ref().is_some_and(|early| early.holds(turn)) {
                         // The end was sent early: nothing more goes to the
                         // provider for this request. Someone speaking again
@@ -8344,7 +8368,23 @@ fn conversation_with_gate_inner(
                                 current,
                                 snapshot.microphone_generation(),
                                 provider_queue_bound + lite_backlog,
+                                None,
                             );
+                        }
+                        // The words so far are judged at the pause itself, on
+                        // the route whose lines the mind judges.
+                        if answers
+                            && rig.provider.role == "second"
+                            && let Some(until_us) = detector.pause_to_ask()
+                            && queue_input_paused(
+                                &mut provider_queue,
+                                current,
+                                snapshot.microphone_generation(),
+                                provider_queue_bound + lite_backlog,
+                                Some(until_us),
+                            )
+                        {
+                            detector.ask_of_pause(until_us);
                         }
                         // The end sent early, after a short quiet. Not for
                         // what would be thrown out as a sound if the quiet
@@ -13661,22 +13701,25 @@ fn queue_input(
 }
 
 /// The request's line has gone quiet for a moment
-/// (`PAI_SECOND_EARLY_FINALIZE`): nothing for a local-only turn (#830),
-/// whose request never went out, nor with the queue at its bound, since it
-/// only saves time.
+/// (`PAI_SECOND_EARLY_FINALIZE`), or its pause after `until_us` is asked
+/// about: nothing for a local-only turn (#830), whose request never went out,
+/// nor with the queue at its bound. Whether it went.
 fn queue_input_paused(
     queue: &mut VecDeque<ProviderInput>,
     reply: &Reply,
     privacy_generation: u64,
     bound: usize,
-) {
+    until_us: Option<u64>,
+) -> bool {
     if reply.local_only.is_some() || queue.len() >= bound {
-        return;
+        return false;
     }
     queue.push_back(ProviderInput::Paused {
         request: reply.owner.turn(),
         privacy_generation,
+        until_us,
     });
+    true
 }
 
 /// What tells the model that the request ending now was only the lamp's
@@ -17967,10 +18010,12 @@ mod tests {
             ProviderInput::Paused {
                 request: 4,
                 privacy_generation: 1,
+                until_us: None,
             },
             ProviderInput::Paused {
                 request: 5,
                 privacy_generation: 1,
+                until_us: None,
             },
         ]);
         assert_eq!(drop_settled_input(&mut queue, 4), 1);

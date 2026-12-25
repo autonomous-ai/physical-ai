@@ -522,6 +522,7 @@ fn paused(request: u64) -> ProviderInput {
     ProviderInput::Paused {
         request,
         privacy_generation: 1,
+        until_us: None,
     }
 }
 fn written(request: u64, words: &str) -> ProviderInput {

@@ -882,6 +882,12 @@ pub struct HearingLine {
     /// was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// On a line not final yet, at a pause: `words` are all that whoever began the line had said by
+    /// this moment, and they have said nothing since. It can be before `start_us`, when the line of a
+    /// word or two was noticed late. Said once for each pause, and again with the same moment when
+    /// another voice has spoken in the line since. [`CallPause`] answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_us: Option<u64>,
     /// How it sounded, with
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -941,6 +947,11 @@ impl HearingLine {
         if !self.r#final && (self.sound.is_some() || self.faced) {
             return invalid("a line has its sound and faced only once it is final".into());
         }
+        if let Some(until_us) = self.until_us
+            && (self.r#final || self.words.is_none() || until_us == 0)
+        {
+            return invalid("until_us is a moment, of an open line's words".into());
+        }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
         }
@@ -996,6 +1007,53 @@ pub enum OverWhat {
     Words,
     /// Its body moved, or a skill ran.
     Move,
+}
+
+/// Whether somebody who paused in a line still open has finished (`call/pause`), by their words so
+/// far: the answer to `hearing/line`'s `until_us`. Written by `pai-mind`; read by `pai-voice`, which
+/// ends the line there or lets it stay open. A topic of its own, for `call/verdict` says of a line
+/// whether it was called, and here that may not be known yet. While they stay quiet, a `no` may be
+/// followed by another answer on the same pause.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallPause {
+    /// The line's id, as `hearing/line` carries it.
+    pub line: String,
+    /// The pause it is of, as it came. It says nothing of a later one.
+    pub until_us: u64,
+    pub finished: Finished,
+    pub at_us: u64,
+}
+
+impl CallPause {
+    pub const TYPE: &str = "pai_msgs/CallPause";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "call/pause";
+    /// Its one writer, as the kernel names it: it ends what a person is saying.
+    pub const WRITERS: &[pai_bus::Writer] = CallVerdict::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)?;
+        if self.until_us == 0 || self.at_us < self.until_us {
+            return invalid("a pause is answered after it began".into());
+        }
+        Ok(())
+    }
+}
+
+/// Whether they had finished at a pause ([`CallPause`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Finished {
+    /// What they wanted to say is said: the line ends there.
+    Yes,
+    /// They stopped in the middle of it: the line stays open.
+    No,
+    /// Nobody could be asked, or no answer came: how it sounded decides.
+    NotKnown,
 }
 
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
@@ -1666,6 +1724,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
+        (CallPause::TOPIC, CallPause::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (
             crate::VoiceSentence::TOPIC,

@@ -310,7 +310,7 @@ pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line>
 
 /// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
 /// "15"), but for an apostrophe, and any that says something is told: a question's, a "%".
-fn same_words(one: &str, other: &str) -> bool {
+pub(crate) fn same_words(one: &str, other: &str) -> bool {
     let words = |text: &str| {
         let mut plain = String::new();
         for char in text.chars() {
