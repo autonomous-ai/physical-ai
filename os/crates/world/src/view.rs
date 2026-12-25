@@ -91,10 +91,24 @@ pub const HAND_APART_US: u64 = 3_000_000;
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
 struct FaceSeen {
+    /// The eyes' passing id for it now.
+    id: String,
     track: String,
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
+}
+
+/// A face's passing id, as it is kept.
+#[derive(Clone, Debug)]
+struct FaceKept {
+    id: String,
+    /// Whose face it is, as the eyes tell it: its own id, or the first one of those it follows.
+    face: String,
+    /// The one it is told as: `face`'s, or a lost one's it was taken for.
+    track: String,
+    /// Since when that one is in view.
+    since: u64,
 }
 
 /// Music in the room: its times, and its likeliest styles.
@@ -145,9 +159,8 @@ pub(crate) struct Grown {
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
-    /// Each face's passing id, the track it is kept as, and since when it
-    /// is in view. One out of view is kept, for the id that follows it.
-    tracks: VecDeque<(String, String, u64)>,
+    /// Each face's passing id. One out of view is kept, for the id that follows it.
+    tracks: VecDeque<FaceKept>,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
     mood: Option<(u64, MoodSeen)>,
@@ -435,29 +448,36 @@ impl Grown {
             let Some(id) = to_code(&face.id) else {
                 continue;
             };
-            let held = self.track_of(&id);
-            let (track, since) = held
+            let held = self.kept(&id).cloned();
+            let followed = || {
+                let was = face.follows.as_deref().and_then(to_code)?;
+                self.kept(&was).cloned()
+            };
+            let (face_of, track, since) = held
                 .clone()
+                .or_else(followed)
+                .map(|kept| (kept.face, kept.track, kept.since))
                 .or_else(|| {
-                    face.follows
-                        .as_deref()
-                        .and_then(to_code)
-                        .and_then(|was| self.track_of(&was))
-                })
-                .or_else(|| {
+                    // Taken for the one lost: the same stay, and never whose face it is.
                     self.lone
                         .clone()
                         .filter(|(_, _, seen)| alone && at_us.saturating_sub(*seen) < STAY_US)
-                        .map(|(track, since, _)| (track, since))
+                        .map(|(track, since, _)| (id.clone(), track, since))
                 })
-                .unwrap_or_else(|| (id.clone(), at_us));
+                .unwrap_or_else(|| (id.clone(), id.clone(), at_us));
             if held.is_none() {
-                self.tracks.push_back((id, track.clone(), since));
+                self.tracks.push_back(FaceKept {
+                    id: id.clone(),
+                    face: face_of,
+                    track: track.clone(),
+                    since,
+                });
             }
             if alone {
                 self.lone = Some((track.clone(), since, at_us));
             }
             seen.push(FaceSeen {
+                id,
                 track,
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
                 facing: face.facing == Some(true),
@@ -474,7 +494,7 @@ impl Grown {
                 .any(|f| to_code(&f.id).as_ref() == Some(id))
         };
         while self.tracks.len() > TRACKS_KEPT
-            && let Some(gone) = self.tracks.iter().position(|(id, _, _)| !in_look(id))
+            && let Some(gone) = self.tracks.iter().position(|kept| !in_look(&kept.id))
         {
             self.tracks.remove(gone);
         }
@@ -496,12 +516,9 @@ impl Grown {
         self.faces = Some((at_us, seen));
     }
 
-    /// The track a passing id is kept as, and since when.
-    fn track_of(&self, id: &str) -> Option<(String, u64)> {
-        self.tracks
-            .iter()
-            .find(|(held, _, _)| held == id)
-            .map(|(_, track, since)| (track.clone(), *since))
+    /// What is kept of a passing id.
+    fn kept(&self, id: &str) -> Option<&FaceKept> {
+        self.tracks.iter().find(|kept| kept.id == id)
     }
 }
 
@@ -910,17 +927,14 @@ impl World {
     }
 
     /// Memory's id for the person whose face has had the passing id `face`, while the eyes know it.
+    /// By what the eyes say alone: one taken for a lost face keeps its `track`, and is nobody
+    /// until the eyes know their own face.
     fn person_of(&self, face: &str) -> Option<String> {
-        let track = |id: &str| {
-            let mut tracks = self.grown.tracks.iter();
-            tracks
-                .find(|(had, ..)| had == id)
-                .map(|(_, track, _)| track)
-        };
-        let theirs = track(face)?;
+        let whose = |id: &str| self.grown.kept(id).map(|kept| &kept.face);
+        let theirs = whose(face)?;
         let mut known = self.known_faces.iter();
         known
-            .find(|known| track(&known.face) == Some(theirs))
+            .find(|known| whose(&known.face) == Some(theirs))
             .map(|known| known.person.clone())
     }
 
@@ -1229,19 +1243,19 @@ impl World {
                     .grown
                     .tracks
                     .iter()
-                    .find(|(_, track, _)| *track == face.track)
-                    .map_or(now_us, |(_, _, since)| *since);
+                    .find(|kept| kept.track == face.track)
+                    .map_or(now_us, |kept| kept.since);
                 let ids: Vec<String> = self
                     .grown
                     .tracks
                     .iter()
-                    .filter(|(_, track, _)| *track == face.track)
-                    .map(|(id, ..)| id.clone())
+                    .filter(|kept| kept.track == face.track)
+                    .map(|kept| kept.id.clone())
                     .collect();
                 WorldPerson {
                     track: face.track.clone(),
                     // Theirs by the face the eyes matched, wherever they are in the picture.
-                    person: ids.first().and_then(|id| self.person_of(id)),
+                    person: self.person_of(&face.id),
                     ids,
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },

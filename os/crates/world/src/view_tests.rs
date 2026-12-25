@@ -1695,6 +1695,44 @@ fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
     assert_eq!(whose(Some("f99")), [false, false]);
 }
 
+/// Somebody known is lost, and the lone face that comes a moment later goes on with their stay. The
+/// eyes may still hold the name to the face that left, so it isn't the newcomer's, nor on what the
+/// newcomer says, until the eyes know the new face itself.
+#[test]
+fn who_comes_after_a_known_face_is_not_told_as_them() {
+    let mut run = Replay::new();
+    let person = "p-0123456789abcdef";
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: person.into(),
+        }]
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &[face_json("f1", 0.3, true, None)]);
+    run.world.known_faces(known("f1"));
+    let told = |run: &mut Replay, at: u64| {
+        let one = run.world.view(at, false).people.remove(0);
+        (one.track, one.person)
+    };
+    let owner = ("f1".to_owned(), Some(person.to_owned()));
+    assert_eq!(told(&mut run, T0 + S), owner);
+    desk_second(&mut run, T0 + 2 * S, 1, &[]);
+    desk_second(&mut run, T0 + 3 * S, 0, &[face_json("f2", 0.3, true, None)]);
+    assert_eq!(told(&mut run, T0 + 3 * S), ("f1".to_owned(), None));
+    for (n, face) in ["f1", "f2"].into_iter().enumerate() {
+        let mut line = over(&format!("l-{n}"), Some("What did I say?"), T0 + 3 * S);
+        (line["face"], line["who"]) = (json!(face), json!(1));
+        run.feed(Input::HearingLine, "voice", T0 + 3 * S, line);
+    }
+    let list = run.world.happened();
+    let heard = list.entries.iter().filter_map(|told| told.heard.as_ref());
+    let who: Vec<_> = heard.map(|heard| heard.person.as_deref()).collect();
+    assert_eq!(who, [Some(person), None]);
+    run.world.known_faces(known("f2"));
+    assert_eq!(told(&mut run, T0 + 3 * S), owner, "the eyes know this face");
+}
+
 /// The eyes count their ids from one again when they start again, so an id
 /// from before is nobody's.
 #[test]
