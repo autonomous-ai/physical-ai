@@ -1741,13 +1741,24 @@ fn the_kit_may(request: &ActRequest) -> bool {
         && request.said_us.is_none()
 }
 
+/// What a developer's program may ask in its own name: a move, a light, and its own act taken back,
+/// never as a person's ask or in answer to their line.
+fn the_kits_program_may(request: &ActRequest) -> bool {
+    request.from == pai_msgs::ActFrom::Computer
+        && matches!(
+            request.action.kind,
+            ActionKind::Act | ActionKind::Body | ActionKind::Light | ActionKind::Withdraw
+        )
+        && request.asked_by.is_none()
+        && request.action.answers.is_none()
+}
+
 /// Whether `unit` may ask `request`: the developer kit its few, and a program's whole line for the
 /// schedule from the developer kit alone. No unit is named off a lamp.
 fn its_asker_may(unit: Option<&str>, request: &ActRequest) -> bool {
     match unit {
         None => true,
-        // As a computer's program it asks what any computer may; as the app, the person's own things.
-        Some(KIT) => request.from != pai_msgs::ActFrom::App || the_kit_may(request),
+        Some(KIT) => the_kit_may(request) || the_kits_program_may(request),
         Some(_) => {
             request.action.kind != ActionKind::Call
                 || request.action.what != pai_msgs::Actor::SCHEDULE_CHANGE
@@ -2918,7 +2929,7 @@ mod tests {
 
     /// The developer kit's bridge asks the volume's and the timers' changes and `light {to}` as an app's
     /// own and nothing else: a talk, a skill, a move, another call, a light with more than `to`, or either
-    /// under another `from` is refused.
+    /// as the talker's or a computer's is refused. Its program asks moves and lights in its own name.
     #[test]
     fn the_developer_kit_asks_the_volume_the_timers_and_the_light_and_nothing_else() {
         let root = std::path::PathBuf::from(format!("/tmp/act-kit-{}", std::process::id()));
@@ -2959,6 +2970,13 @@ mod tests {
             ("app:line", json!({"kind": "call", "what": "volume_up"})),
             ("talk", json!({"kind": "call", "what": "volume_up"})),
             ("talk", json!({"kind": "call", "what": "set_timer"})),
+            ("computer", json!({"kind": "call", "what": "volume_up"})),
+            ("computer", json!({"kind": "call", "what": "set_timer"})),
+            ("computer", json!({"kind": "talk", "what": "say hello"})),
+            ("computer", json!({"kind": "skill", "what": "dance"})),
+            // A move in a person's name, which a program never has.
+            ("computer:line", json!({"kind": "body", "what": "nod"})),
+            ("computer", json!({"kind": "body", "what": "nod"})),
             ("app", json!({"kind": "call", "what": "set_timer"})),
             ("app", json!({"kind": "call", "what": "volume_up"})),
             (
@@ -2975,8 +2993,14 @@ mod tests {
                 .map(|(number, (from, action))| {
                     let id = format!("k{number}");
                     let (from, line) = from.split_once(':').unwrap_or((from, &id));
-                    let asked = json!({"id": id, "at_us": 1, "cause": id, "asked_by": line,
+                    let mut asked = json!({"id": id, "at_us": 1, "cause": id, "asked_by": line,
                         "from": from, "action": action});
+                    if from == "computer" {
+                        asked["action"]["args"] = json!({"source": "my-program"});
+                        if line == id {
+                            asked["asked_by"] = Value::Null;
+                        }
+                    }
                     client.call(&id, &asked, Duration::from_secs(20)).unwrap()
                 })
                 .collect::<Vec<_>>()
@@ -2991,7 +3015,7 @@ mod tests {
         }
         let replies = asker.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
-        let (others, parts) = replies.split_at(replies.len() - 3);
+        let (others, parts) = replies.split_at(replies.len() - 4);
         for reply in others {
             assert_eq!(reply["why"], "not_allowed", "{reply}");
         }
