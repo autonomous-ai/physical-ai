@@ -1676,6 +1676,7 @@ def act_dance_test():
     expect("act-dance: two ends fail", run(ends=("did", "did")), 1, "FAIL one-end")
     expect("act-dance: no light fails", run(lights=()), 1, "FAIL lit")
     expect("act-dance-stop: act, move and light end within 1 s passes", run(**cut), 0, "PASS act-stopped-within-1s: the act ended cut, 500 ms")
+    expect("act-dance-stop: ended on the stop's own step passes", run(stop=True, ends=("cut",), moves=((14, 18.9, "cut"),)), 0, "PASS act-stopped-within-1s: the act ended cut, 0 ms")
     expect("act-dance-stop: a move 3 s on fails", run(**{**cut, "moves": ((14, 19.4, "cut"), (19.4, 22, "did"))}), 1, "FAIL nothing-after")
     expect("act-dance-stop: a light 3 s on fails", run(**{**cut, "lights": (14, 15, 22)}), 1, "FAIL nothing-after")
     expect("act-dance-stop: danced to its end fails", run(**{**cut, "ends": ("did",)}), 1, "FAIL act-stopped-within-1s")

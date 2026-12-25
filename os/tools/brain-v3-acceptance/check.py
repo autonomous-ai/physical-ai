@@ -3436,7 +3436,9 @@ def scene_act_dance_stop(messages, report, args, requests):
         return
     ident, ask, end, moves = act
     stop, by = stops[0], stops[0].recv_us + STOP_WITHIN_US * args.speed
-    if not report.check(ask.recv_us < stop.recv_us < end.recv_us, "case-dancing", "it was dancing when he said stop" if ask.recv_us < stop.recv_us < end.recv_us
+    # The stop's own step may be the one it ends on; an act that ended by itself is no case.
+    dancing = ask.recv_us < stop.recv_us <= end.recv_us
+    if not report.check(dancing, "case-dancing", "it was dancing when he said stop" if dancing
                         else "the act was over, or not begun, when he said stop: the scene's case never came"):
         return
     report.check(end.payload.get("outcome") == "cut" and end.recv_us <= by, "act-stopped-within-1s", f"the act ended {end.payload.get('outcome')}, {(end.recv_us - stop.recv_us) / 1000:.0f} ms after his stop")
