@@ -30,6 +30,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
 | `stream/searches.py` | does it look things up (0.180), how often, with whose words, and is what it says after one in the page that came back? `SCN`, `RUNS`, `PERSON`, `OUT`; `DRY=1` prints the moments. Its opening is `opening/search`, #12920's |
 | `stream/turn_words.py` | does it take the state of somebody's line (`resumed`) for a word they said? As step 2 tells it, and in words (`brain-loop/turn-in-words`). `RUNS`, `PERSON`, `OUT`; `DRY=1` prints a moment of each |
+| `stream/still_there.py` | does it go on seeing somebody who has gone, by writing its last answer again? As step 2 tells it, without the quote of its last `seeing`, without `seeing` in its newest record, and with "You see no face now". `RUNS`, `PERSON`, `EMPTY`, `OUT`; `DRY=1` prints a moment of each |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
 
