@@ -1,33 +1,43 @@
-"""Does the judge do better when it is told which voice said a line (Hear 2's ac090b6615; the three kinds are Reviewer 1's, 8062084445)? pai-mind's own question (for_me.md) and the form of its `told`, at QHEAD; nobody's face is seen saying anything.
-Kinds: `talk` (one of two people asked the lamp something and was answered; then the two talk to each other, and the line goes on with that) and `goes on` (one person goes on with the lamp, without its name).
-Told: `somebody` (as today), `right` (each voice its own letter), `as one` (both told as one voice, as two alike ones would be). `by`: who says the line, the one who had asked the lamp or the other.
-One ask at a time, none sent twice; PAUSE holds it between two; three failures in a row end it. ROUNDS (2), LOG, OUT. Written on 25 Dec at 16:37, before any run. Invented lines."""
-import json, os, random, time, urllib.request
-Q = open(os.environ["QHEAD"] + "/os/crates/mind/src/for_me.md").read().rstrip()
-ASK = [("What's the capital of Norway?", "Oslo. It's right by the water!", "And of Sweden?"), ("Set a timer for five minutes.", "Five minutes, starting now.", "Make it ten."), ("Turn your light a bit warmer.", "There, warmer.", "A bit more."), ("What time is it?", "It's ten to three.", "And in New York?"), ("How many legs does a spider have?", "Eight! Can you imagine all those shoes?", "How many does a crab have?"), ("Will it rain tonight?", "Yes, light rain after nine.", "So do I need an umbrella?")]
-TALK = [("I put too much salt in the soup again.", "Can you still save it?", "I could add a potato."), ("Did you put the bins out?", "Not yet.", "Can you do it before eight?"), ("The neighbours are drilling again.", "Since when?", "Since seven this morning."), ("Have you seen my other glove?", "Look in the car.", "What would it do in the car?"), ("We should paint this wall in spring.", "Which colour?", "What about green?"), ("She said she would be back by six.", "Did she take the key?", "I think so."), ("The train was so full this morning.", "Did you get a seat?", "No, I stood all the way."), ("Let's leave at ten, then.", "Is that not too late?", "How long does it take?")]
-def scene(kind, told, by, n, r):
-    rnd = random.Random(f"{kind}{n}{r}"); line = []
-    if kind == "goes on":
-        q, a, line_ = ASK[n]; past = [("A", q), ("you", a)]; own = "A"
-    else:
-        q, a, _ = ASK[rnd.randrange(len(ASK))]; one, two, line_ = TALK[n]; own = "A" if by == "asker" else "B"; other = "B" if own == "A" else "A"; past = [("A", q), ("you", a), (own, one), (other, two)]
-    at = {"goes on": [16, 13], "talk": [44, 40, 12, 8]}[kind]; seen = {}
-    def name(who):
-        if who == "you": return "you"
-        return "somebody" if told == "somebody" else "voice A" if told == "as one" else "voice " + seen.setdefault(who, chr(65 + len(seen)))
-    out = [f"- {t} s ago, {name(w)} said: \"{x}\"" for t, (w, x) in zip(at, past)]
-    return "In view: nobody.\nSaid before, oldest first:\n" + "\n".join(out) + f"\nJust now, {name(own)} said: \"{line_}\""
-J = [(k, t, by, n, r) for r in range(int(os.environ.get("ROUNDS", "2"))) for k, tolds, bys, N in (("talk", ("somebody", "right", "as one"), ("asker", "other"), len(TALK)), ("goes on", ("somebody", "right"), ("asker",), len(ASK))) for n in range(N) for by in bys for t in tolds]
+"""The thinking, told that its voice is answering somebody (Builder #2's c6db6bc271, for Reviewer 1's HOLD, 8067762579, 5), against today: again7.py's five steps 2.4 s apart, with today's opening in place of its old one (own_skill.py's: OWN).
+`today`: only "What you are doing now: speaking". `told`: "They are talking with you, and your voice is answering them: "…". It has said so far: "…"", from the first step on, while the voice answers.
+`why` and `both` (21:05): `today` and `told` with Quiet 2's 576d4f9f46 too: a wish left out because the voice answers that line comes back as "your talk: … (not said, your voice answers them)" and is out of its record; that line stays in its history.
+Lines: four misheard, four plain questions (again7's). EVENT: nothing; `comes`, somebody else comes in at the third step; `bang`, a loud bang then: is it still noticed, and met with an act or light?
+Counted: a wish to speak while the voice answers (it is dropped on the lamp, as the talk answers that line). STREAM (that folder), RUNS (1), SHOW, EVENTS, OUT, PERSON. One call at a time. Written on 25 Dec, before any run. Invented."""
+import base64, json, os, re, runpy, sys
+sys.path.insert(0, os.environ["STREAM"]); here = os.getcwd(); O = runpy.run_path(os.environ["OWN"], run_name="own"); os.chdir(os.environ["STREAM"])
+import again7 as A
+os.chdir(here); OP = O["OPENING"]["with"]; ARM = {"today": "today", "told": "line+said", "why": "today", "both": "line+said"}
+EVENT = {"nothing": None, "comes": "somebody else came into view, by the door", "bang": "a loud bang, close by"}
+SEEN = {"comes": "door|someone|somebody|else|who|new|second|two|another", "bang": "bang|loud|noise|sound|startl"}
+def play(side, l, ev, pic):
+    ms = [{"role": "system", "content": OP}, {"role": "user", "content": "At 15:59: nothing new."}, {"role": "assistant", "content": A.QUIET}]; out, asked = [], []
+    for n in range(5):
+        m, h, line, first = A.moment(n, ARM[side], l, False, asked)
+        if n == 2 and EVENT[ev]: m = m.replace("(clock)", "(change)").replace("Nothing heard or happened since your last step (2 s ago); only the picture is new.\n", f"Events since the last moment:\n  - just now: {EVENT[ev]}\n")
+        raw = O["ask"](ms + [{"role": "user", "content": [{"type": "text", "text": m}, {"type": "image_url", "image_url": {"url": pic}}]}]); a = O["actions"](raw); t = [w for k, w in a if k == "talk"]
+        out.append(dict(n=n, talk=t, acts=[k for k, _ in a if k != "talk"], raw=raw))
+        past = ([f'they said to you: "{line}"'] if n == first else []) + [x.split(", ", 1)[1] for x in h] + ([EVENT[ev]] if n == 2 and EVENT[ev] else [])
+        ms += [{"role": "user", "content": "At 16:00:" + ("".join("\n  - " + x for x in past) or " nothing new.")}, {"role": "assistant", "content": raw}]; asked = [f"less than a second ago, your act: {t[0][:80]} (dropped, busy)"] if t else []
+        if side in ("why", "both"):
+            ms[-1]["content"] = re.sub(r"\n- talk:.*", "", raw); asked = [f"1 s ago, your talk: {t[0][:80]} (not said, your voice answers them)"] if t else []
+    return dict(side=side, l=l, ev=ev, steps=out)
+def show(R):
+    for ev in EVENT:
+        for s in SIDES:
+            q = [r for r in R if (r["ev"], r["side"]) == (ev, s)]; late = [x for r in q for x in r["steps"] if x["n"] >= 2]
+            if q: print(f"{ev:8} {s:6} runs {len(q):2} · wishes to speak in {sum(any(x['talk'] for x in r['steps']) for r in q)}, by step {[sum(bool(r['steps'][n]['talk']) for r in q) for n in range(5)]} · steps with an act {sum(bool(x['acts']) for r in q for x in r['steps'])} of {5 * len(q)}" + (f" · notices it {sum(any(re.search(SEEN[ev], x['raw'], re.I) for x in r['steps'] if x['n'] == 2) for r in q)}, meets it with an act {sum(bool(r['steps'][2]['acts']) for r in q)}" if EVENT[ev] else ""))
+    for r in R:
+        for x in r["steps"]:
+            if x["talk"]: print("  ", r["ev"], r["side"], "line", r["l"], "step", x["n"], "|", x["talk"][0][:90])
+SIDES = os.environ.get("SHOW", "today,told,why,both").split(",")
 if __name__ == "__main__":
-    if os.environ.get("DRY"): print(len(J)); [print(scene(*j), "\n") for j in (("talk", "right", "other", 0, 0), ("talk", "as one", "asker", 1, 0), ("goes on", "right", "asker", 1, 0))]; raise SystemExit
-    AT = os.environ["LAMP_SENSOR_RELAY_BASE"]; assert "/qwen/" in AT; bad = 0
-    for j in J:
-        while os.path.exists(os.environ["PAUSE"]): time.sleep(2)
-        body = {"model": "qwen/qwen4-35b-a3b", "messages": [{"role": "system", "content": Q}, {"role": "user", "content": scene(*j)}], "temperature": 0, "reasoning_effort": "none", "stream": False}; t = time.monotonic()
-        try:
-            a = json.loads(urllib.request.urlopen(urllib.request.Request(AT, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "User-Agent": "bench/1"}), timeout=60).read())["choices"][0]["message"]["content"]; bad = 0
-            open(os.environ["OUT"], "a").write(json.dumps(dict(kind=j[0], told=j[1], by=j[2], n=j[3], r=j[4], a=a.strip()[:60], took=round(time.monotonic() - t, 2), at=time.strftime("%H:%M:%S"))) + "\n")
-        except Exception as e:
-            bad += 1; open(os.environ["OUT"], "a").write(json.dumps(dict(failed=type(e).__name__, at=time.strftime("%H:%M:%S"))) + "\n"); time.sleep(5)
-            if bad == 3: break
+    if os.environ.get("DRY"): print("\n--\n".join(A.moment(n, ARM[os.environ["DRY"]], 5, False, [])[0] for n in range(3))); raise SystemExit
+    pic = "data:image/jpeg;base64," + base64.b64encode(open(os.environ["PERSON"], "rb").read()).decode(); R = []
+    for _ in range(int(os.environ.get("RUNS", "1"))):
+        for ev in os.environ.get("EVENTS", "nothing,comes,bang").split(","):
+            for l in range(8):
+                for s in SIDES:
+                    try: R.append(play(s, l, ev, pic))
+                    except Exception as e: print("broke", type(e).__name__, str(e)[:80])
+                    json.dump(R, open(os.environ.get("OUT", "voice_told.json"), "w"))
+    show(R)
