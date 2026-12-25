@@ -228,11 +228,67 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
+def internet(seed, folder):
+    """One outage per scene, 25 of each kind in 100 consecutive seeds. The talk and the stream have separate connections."""
+    draw = random.Random(f"internet-{seed}")
+    kind = ("unavailable", "silent", "cut", "two-asks")[(int(seed) - 1) % 4]
+    # A question carries its own answer so that a reply to the wrong one cannot earn a pass.
+    questions = [
+        ("what does a compass point to", "North."), ("what is the capital of Japan", "Tokyo."),
+        ("how many sides does a triangle have", "Three sides."), ("what is the largest ocean", "The Pacific Ocean."),
+        ("which planet has rings", "Saturn."), ("what colour is a lemon", "Yellow."),
+        ("what is the capital of Italy", "Rome."), ("what animal makes honey", "Bees."),
+        ("how many legs does a spider have", "Eight legs."), ("what does a caterpillar become", "A butterfly."),
+        ("what is the tallest mountain", "Mount Everest."), ("what comes after Wednesday", "Thursday."),
+    ]
+    selected = draw.sample(questions, 4 if kind == "two-asks" else 3)
+    now = draw.randint(13, 19)
+    events = [(4, "arrive"), (7, "sit")]
+    turns, asks = [], []
+    for i, (question, answer) in enumerate(selected):
+        offline = 0 < i < len(selected) - 1
+        events.append((now, f"say Hey Lamp, {question}?"))
+        turn = {"when": question, "again": True, "first_ms": draw.randrange(200, 700, 50)}
+        if not offline:
+            turn["say"] = answer
+        elif kind == "silent":
+            turn["silent"] = True
+        elif kind == "cut":
+            # A single incomplete word group arrives. No finish chunk and no [DONE].
+            turn.update(say=f"Well, the answer is {answer}", cut_after=1)
+        else:
+            turn["status"] = 502 if i == 2 else 503
+        turns.append(turn)
+        asks.append({"question": question.lower(), "answer": answer, "offline": offline, "turn": len(selected) - i - 1})
+        now += draw.randint(25, 32) if offline and kind != "two-asks" else draw.randint(13, 18)
+    # A newer question wins even when earlier ones are still in the request's last message.
+    turns.reverse()
+    turns.append({"again": True, "say": "Unmatched question."})
+    events.append((events[-1][0] + 60, "end"))
+
+    # Use the stream's ordinary desk answer from model-gone. Its connection is unavailable while it sees
+    # the failed question, and works again on seeing the new one, even if the old one is still in view.
+    with open(os.path.join(os.path.dirname(__file__), "../../crates/sim/scenes/model-gone.thought.json")) as handle:
+        script = json.load(handle)
+    address, normal = script["turns"][0], script["turns"][-1]
+    script["turns"] = [address, dict(normal, when=asks[-1]["question"])]
+    for ask in asks[1:-1]:
+        script["turns"].append({"when": ask["question"], "again": True, "status": 503})
+    script["turns"].append(normal)
+    with open(os.path.join(folder, "made.thought.json"), "w") as out:
+        json.dump(script, out, indent=1)
+    return events, turns, [{"kind": kind, "asks": asks}]
+
+
 KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    if kind == "internet":
+        events, turns, cases = internet(seed, folder)
+        yesterday = []
+    else:
+        events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
@@ -246,6 +302,6 @@ def make(kind, seed, folder):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in KINDS:
-        sys.exit("usage: made-scene.py " + "|".join(KINDS) + " SEED FOLDER")
+    if len(sys.argv) != 4 or sys.argv[1] not in (*KINDS, "internet"):
+        sys.exit("usage: made-scene.py " + "|".join((*KINDS, "internet")) + " SEED FOLDER")
     make(sys.argv[1], sys.argv[2], sys.argv[3])

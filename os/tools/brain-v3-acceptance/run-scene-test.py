@@ -283,6 +283,17 @@ class Runs(Bench):
         self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
         self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
 
+    def test_internet_fails_the_talk_and_the_stream(self):
+        code, said = self.go("made-internet", "--seed", "4")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        command = slurp(os.path.join(folder, "run-args"))
+        for script in ("made.model.json", "made.thought.json"):
+            self.assertIn(script, command)
+            self.assertTrue(json.loads(slurp(os.path.join(folder, script)))["turns"])
+        case = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"][0]
+        self.assertEqual([ask["offline"] for ask in case["asks"]], [False, True, True, False])
+
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2)

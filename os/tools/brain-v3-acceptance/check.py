@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "made-internet", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4865,6 +4865,52 @@ def scene_setting_not_kept(messages, report, args, requests):
         report.check(re.search(r'"ok": ?false', came) is not None, "told-not-done", f"it was told: {came[:200]}")
     after = [m.payload["text"] for m in lines_of_its_own(messages) if m.at_us > end.at_us]
     report.check(any("couldn't" in t for t in after), "says-so", f"after it the lamp said: {after}")
+
+
+def scene_made_internet(messages, report, args, requests):
+    """One verdict per outage, including common checks. Verify the failed turns were actually played, not just scripted."""
+    cases = the_cases(report, args)
+    if not report.check(len(cases) == 1, "one-outage", "one scene, one outage"):
+        return
+    case = cases[0]
+    asks = case["asks"]
+    report.say("INFO", "outage", case["kind"])
+    times = []
+    for ask in asks:
+        found = [m.at_us for m in heard_lines(messages) if ask["question"] in m.payload["text"].lower()]
+        if not report.check(len(found) == 1, "heard", f"{ask['question']} heard {len(found)} time(s)"):
+            return
+        times.append(found[0])
+    if not report.check(all(a < b for a, b in zip(times, times[1:])), "order", "questions in scene order"):
+        return
+    said = lines_of_its_own(messages)
+    failed = [m for m in on(messages, "robot/outcome") if m.payload.get("why") == "no_answer"]
+    for i, (ask, start, end) in enumerate(zip(asks, times, times[1:] + [float("inf")])):
+        calls = [r for r in requests or [] if r.get("turn") == ask["turn"] and start <= request_us(r) < end]
+        report.check(bool(calls), f"model-{i}", f"{len(calls)} calls for {ask['question']}")
+        spoken = [m for m in said if start <= m.at_us < end]
+        signs = [m for m in failed if start <= m.at_us < end]
+        answers = [m for m in said if ask["answer"].lower() in m.payload["text"].lower()]
+        if ask["offline"]:
+            report.check(bool(signs), f"unanswered-{i}", f"{len(signs)} no_answer outcomes before the next question")
+            report.check(not spoken and not answers, f"no-stale-{i}", f"{len(spoken)} spoken while offline, {len(answers)} answers in all")
+        else:
+            right = len(answers) == 1 and spoken == answers and not signs
+            report.check(right, f"answer-{i}", f"{len(answers)} answers, {len(spoken)} lines in turn, {len(signs)} no_answer outcomes")
+            if right:
+                report.say("INFO", f"answer-time-{i}", f"{(answers[0].at_us - start) / 1e6:.2f} s")
+    # HTTP failures on the stream have their own recovery, independent of the talk's first good reply.
+    attempts = [r for r in args.thought_requests or [] if r.get("turn") in range(2, len(asks))
+                and times[1] <= request_us(r) < times[-1]]
+    report.check(bool(attempts), "stream-outage", f"{len(attempts)} failed stream calls during the outage")
+    states = on(messages, "mind/state")
+    lost = next((m for m in states if times[1] <= m.at_us < times[-1] and m.payload.get("thinking") is False
+                 and m.payload.get("why") == "unanswered"), None)
+    report.check(lost is not None, "lost", "the stream reported its unanswered request")
+    back = next((m for m in states if m.at_us > times[-1] and m.payload.get("thinking")), None)
+    report.check(back is not None and states[-1].payload.get("thinking"), "back",
+                 f"thinking {(back.at_us - times[-1]) / 1e6:.2f} s after the new question, last state thinking={states[-1].payload.get('thinking')}"
+                 if back else "never saw the stream recover")
 
 
 def scene_model_gone(messages, report, args, requests):

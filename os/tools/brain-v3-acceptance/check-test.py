@@ -2741,6 +2741,36 @@ def setting_not_kept_test():
     expect("setting-not-kept: saying it was done fails", run(after="I've stopped watching."), 1, "FAIL says-so")
 
 
+def internet_test():
+    def run(sign=True, back=True, late=False, thought=True, turn=1):
+        r = Recording().world(4)
+        asks = [{"question": q, "answer": a, "offline": i == 1, "turn": 2 - i}
+                for i, (q, a) in enumerate((("first question", "Monday."), ("second question", "Tuesday."),
+                                           ("last question", "Wednesday.")))]
+        for at, q in zip((12, 30, 60), asks):
+            r.add(at, "voice/heard", {"text": q["question"], "finished": True})
+        r.add(14, "voice/line", {"text": "Monday.", "by": "lamp"})
+        if sign:
+            r.add(32, "robot/outcome", {"outcome": "dropped", "why": "no_answer"})
+        r.add(34, "mind/state", {"thinking": False, "why": "unanswered"})
+        r.add(62, "voice/line", {"text": "Wednesday.", "by": "lamp"})
+        if late:
+            r.add(63, "voice/line", {"text": "Tuesday.", "by": "lamp"})
+        if back:
+            r.add(68, "mind/state", {"thinking": True})
+        r.files = {"cases.json": json.dumps({"cases": [{"asks": asks, "kind": "unavailable"}]}),
+                   "talk": stream_asked([dict(ask(at, q["question"]), turn=t)
+                                         for q, at, t in zip(asks, (13, 31, 61), (2, turn, 0))]),
+                   "stream": stream_asked([dict(ask(33, "second question"), turn=2)] if thought else [])}
+        return r.world(90).run("made-internet", "--cases", "{dir}/cases.json", "--asked", "{dir}/talk", "--thought-asked", "{dir}/stream")
+    expect("internet: both halves come back", run(), 0, "PASS made-internet")
+    expect("internet: wrong script turn", run(turn=0), 1, "FAIL model-1")
+    expect("internet: no sign", run(sign=False), 1, "FAIL unanswered-1")
+    expect("internet: late words", run(late=True), 1, "FAIL no-stale-1")
+    expect("internet: outage not exercised", run(thought=False), 1, "FAIL stream-outage")
+    expect("internet: still down", run(back=False), 1, "FAIL back")
+
+
 def model_gone_test():
     def run(answers=("It's Friday.", "Eight legs."), sign="no_answer", lost=True, back=True):
         r = Recording().world(4.0)
@@ -3377,6 +3407,7 @@ def main():
     record_test()
     forget_test()
     seam_wish_left_test()
+    internet_test()
     model_gone_test()
     setting_not_kept_test()
     power_gone_test()

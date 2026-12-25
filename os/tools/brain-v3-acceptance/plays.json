@@ -1,1 +1,9 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 51812423405,
+  "build": "b045c657833f52bb0cf8fca1ace2a638bdbffaab",
+  "row": "The internet goes away, and comes back",
+  "scene": "made-internet",
+  "machines": 5,
+  "plays_each": 20,
+  "first_seed": 1
+}
