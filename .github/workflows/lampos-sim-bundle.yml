@@ -1,191 +1,40 @@
 name: PhysicalAI virtual lamp bundles
 
-# Build and test both platforms before publication. Only a manual main run
-# with an explicit draft tag can upload. The release owner publishes later.
+# For counts off the lamp: the virtual lamp's programs, built once, for a Mac with no build of its own.
 on:
-  push:
-    # Not after each merge into first/brain-v3 (21 Dec: GitHub runs about 55 of our jobs at once, and the four
-    # checks left out this way can take 12 of them). Run it by hand on that branch before it goes to main.
-    branches: [main]
-    paths:
-      - 'skills/**'
-      - 'sdk/bridge/**'
-      - 'sdk/apps/mirror/dist/**'
-      - 'sdk/product/**'
-      - 'sdk/python/**'
-      - '!sdk/python/tests/**'
-      - 'sdk/mcp/**'
-      - '!sdk/mcp/tests/**'
-      - 'models/**'
-      - 'os/crates/sim/**'
-      - 'os/crates/ears/**'
-      - 'os/crates/name/**'
-      - 'os/tools/native-sim*'
-      - 'os/tools/native-agent/**'
-      - 'robots/lamp/hardware/cad/glb/lamp.glb'
-      - 'os/tools/mujoco/**'
-      - '.github/workflows/lampos-sim-bundle.yml'
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: [main, core-loop-m2/rename-installed]
-    paths:
-      - 'skills/**'
-      - 'sdk/bridge/**'
-      - 'sdk/apps/mirror/dist/**'
-      - 'sdk/product/**'
-      - 'sdk/python/**'
-      - '!sdk/python/tests/**'
-      - 'sdk/mcp/**'
-      - '!sdk/mcp/tests/**'
-      - 'models/**'
-      - 'os/tools/native-sim*'
-      - 'os/tools/native-agent/**'
-      - 'robots/lamp/hardware/cad/glb/lamp.glb'
-      - 'os/tools/mujoco/**'
-      - '.github/workflows/lampos-sim-bundle.yml'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing draft physical-ai-sdk-VERSION targeting this SHA. Empty builds artifacts only.'
-        required: false
-        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: lampos-sim-bundle-${{ inputs.tag || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ !inputs.tag && github.ref != 'refs/heads/first/brain-v3' }}
-
 jobs:
-  bundle:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
-    name: PhysicalAI virtual lamp bundle — ${{ matrix.platform }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # 22.04, not newer: its glibc (2.35) is the oldest the Linux bundle then asks for.
-          - platform: linux-x64
-            runner: ubuntu-22.04
-          - platform: macos-arm64
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
+  programs:
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - name: system packages (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
-          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
-          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
-          for s in /etc/apt/sources.list.d/*; do
-            [ -f "$s" ] || continue
-            [ "${s##*/}" = ubuntu.sources ] && continue
-            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
-          done
-          sudo apt-get --error-on=any update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: match the draft tag to the checked out SDK
-        if: inputs.tag != ''
-        env:
-          TAG: ${{ inputs.tag }}
-        run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml", "rb"))["project"]["version"])')
-          test "$TAG" = "physical-ai-sdk-$version"
       - name: Rust 1.96.0
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: restore the registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-bundle-${{ matrix.platform }}-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-bundle-${{ matrix.platform }}-
-      - name: native-sim.sh takes only a kit release's bundle, checked
-        run: bash os/tools/native-sim-test.sh
-      - name: build (release)
+      - name: build
         working-directory: os
+        env:
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
         run: |
-          cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge \
-            -p pai-actions -p pai-phonon -p pai-ears -p pai-name -p pai-tasks \
-            -p pai-schedule -p pai-expression -p pai-controls -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act \
-            -p pai-voice -p pai-same-voice -p pai-memory --features pai-tasks/sim-paths,pai-voice/sim-paths,pai-bus/sim-paths
-          cargo build --release --locked -p pai-cloud --example forwarder
-          cargo build --release --locked -p pai-update --bin lamp-update
-      - name: pack, then run the unpacked bundle with the kit
-        working-directory: os
-        run: |
-          bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
-          cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
-      # `native-sim.sh --mujoco`'s download, the same for both platforms: built once, on Linux, and run there.
-      - name: pack the MuJoCo world, then one line starts it
-        if: matrix.platform == 'linux-x64'
-        run: |
-          git lfs pull --include robots/lamp/hardware/cad/glb/lamp.glb
-          python -m venv "$RUNNER_TEMP/mj" && "$RUNNER_TEMP/mj/bin/pip" install -q -r os/tools/mujoco/requirements-build.txt
-          "$RUNNER_TEMP/mj/bin/python" os/tools/mujoco/lamp/build_assets.py --out "$RUNNER_TEMP/model"
-          bash os/tools/native-sim-mujoco-pack.sh "$RUNNER_TEMP/model" "$RUNNER_TEMP/bundle"
-          bash os/tools/native-sim-mujoco-check.sh "$RUNNER_TEMP/bundle/lamp-sim-linux-x64.tar.gz"
-      - name: verify archive contents, commit and checksum filenames
-        run: python3 os/tools/native-sim-verify.py "$RUNNER_TEMP/bundle" "${{ matrix.platform }}" "$GITHUB_SHA"
+          cargo build --locked --features pai-bus/sim-paths -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills \
+            -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought \
+            -p pai-act -p pai-bus -p pai-actions -p pai-schedule -p pai-memory -p pai-learn -p lamp-bridge -p pai-tasks
+          cargo build --locked --features pai-bus/sim-paths -p pai-tasks -p pai-bus --example q2_ask_skill
+          mkdir programs
+          find target/debug -maxdepth 1 -type f -name 'pai-*' ! -name '*.d' -exec cp {} programs/ \;
+          cp target/debug/examples/q2_ask_skill programs/
+          git rev-parse HEAD > programs/COMMIT
+          tar -czf programs.tar.gz programs
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/first/brain-v3'
         with:
-          name: lamp-sim-${{ matrix.platform }}
-          path: ${{ runner.temp }}/bundle/
+          name: virtual-lamp-programs-macos-arm64
+          path: os/programs.tar.gz
           if-no-files-found: error
-          retention-days: 30
-
-  # The only job that may write: it runs no code of the checkout, it moves the built files.
-  attach:
-    name: PhysicalAI virtual lamp bundle — on the kit's release
-    needs: bundle
-    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ inputs.tag }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: lamp-sim-*
-          merge-multiple: true
-          path: bundles
-      - name: stage seven checked archives on the pinned draft only
-        working-directory: bundles
-        run: |
-          set -euo pipefail
-          [[ "$TAG" =~ ^physical-ai-sdk-[0-9]+[.][0-9]+[.][0-9]+(rc[0-9]+)?$ ]]
-          files=()
-          for part in linux-x64 macos-arm64 mujoco voice-linux-x64 voice-macos-arm64 full-linux-x64 full-macos-arm64; do
-            file="lamp-sim-$part.tar.gz"
-            test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
-            files+=("$file" "$file.sha256")
-          done
-          draft=$(gh release view "$TAG" --json isDraft,targetCommitish,tagName)
-          jq -e --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
-            '.isDraft and .tagName == $tag and .targetCommitish == $sha' <<<"$draft"
-          # A pre-existing tag can override targetCommitish. Refuse a different object.
-          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG")
-          jq -e --arg ref "refs/tags/$TAG" --arg sha "$GITHUB_SHA" \
-            'all(.[] | select(.ref == $ref); .object.sha == $sha)' <<<"$refs"
-          gh release upload "$TAG" "${files[@]}"
-          gh release view "$TAG" --json isDraft,assets > "$RUNNER_TEMP/staged.json"
-          for file in "${files[@]}"; do
-            jq -e --arg name "$file" --arg digest "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \
-              '.isDraft and any(.assets[]; .name == $name and .digest == $digest)' "$RUNNER_TEMP/staged.json"
-          done
-          echo "Staged 14 assets on draft $TAG from $GITHUB_SHA. Publication is manual." >> "$GITHUB_STEP_SUMMARY"
+          retention-days: 7
