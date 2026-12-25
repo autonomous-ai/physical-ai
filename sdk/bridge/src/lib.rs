@@ -37,6 +37,7 @@ mod client;
 mod feeds;
 mod http;
 mod light;
+mod names;
 pub mod origin;
 mod ring;
 pub mod services;

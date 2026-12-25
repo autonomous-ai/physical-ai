@@ -131,6 +131,9 @@ struct Told {
     sender: broadcast::Sender<Arc<Frame>>,
     /// Changed, and joined, under this lock alone.
     kept: Mutex<Option<Kept>>,
+    /// Whether its messages name light sources, told back as their programs chose them
+    /// ([`crate::names`]).
+    names: AtomicBool,
 }
 
 impl Told {
@@ -141,7 +144,11 @@ impl Told {
     /// A bus message to every client, and, of kind `latest`, the value a
     /// client that joins later is given first.
     fn tell(&self, message: &Message) {
-        let frame = Arc::new(Frame::of(message));
+        let mut frame = Frame::of(message);
+        if self.names.load(Ordering::Acquire) {
+            crate::names::told(&mut frame.payload);
+        }
+        let frame = Arc::new(frame);
         let mut kept = self.kept();
         if message.header.kind == Kind::Latest {
             *kept = Some(Kept {
@@ -274,6 +281,8 @@ impl Feeds {
     /// topic's file, and is never counted had unseen.
     pub fn topic(&self, bus: &Bus, topic: &str) -> io::Result<Arc<Feed>> {
         self.hold(Held::Topic(topic.to_owned()), |told| {
+            told.names
+                .store(crate::names::tells(topic), Ordering::Release);
             let mut subscriber = bus.subscribe(topic, NAME)?;
             if let Ok(Some(message)) = subscriber.latest()
                 && !message.expired
@@ -380,6 +389,7 @@ impl Feeds {
         let told = Arc::new(Told {
             sender: broadcast::channel(QUEUED).0,
             kept: Mutex::new(None),
+            names: AtomicBool::new(false),
         });
         let work = start(&told)?;
         let life = Arc::new(AtomicU8::new(RUNNING));

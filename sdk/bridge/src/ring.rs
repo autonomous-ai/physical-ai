@@ -7,7 +7,7 @@
 //! waits, so a program that draws faster than it is answered loses frames, never order. What waits
 //! when the connection ends is still asked: a light given back just before closing is given back.
 use pai_ipc::act_ask;
-use pai_msgs::{ActFrom, ActRequest, ActionKind, Drawn, LightRequest, StepAction};
+use pai_msgs::{ActFrom, ActRequest, ActionKind, Claim, Drawn, LightRequest, StepAction};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -58,6 +58,11 @@ impl Ring {
         let asked: LightRequest = serde_json::from_value(value).map_err(|why| why.to_string())?;
         asked.check().map_err(|why| why.0)?;
         let source = asked.claim.source.clone();
+        if crate::names::under(&source).len() > Claim::SOURCE_MOST {
+            return Err(format!(
+                "{source} is a name of the lamp's, too long to pass on"
+            ));
+        }
         let mut waiting = locked(&self.shared);
         if !waiting.newest.contains_key(&source) {
             if waiting.order.len() >= MOST_WAITING {
@@ -132,7 +137,7 @@ async fn asking(root: PathBuf, shared: Arc<Shared>) {
 /// claim whose time has passed. `None` for a claim that holds on no clock of this lamp.
 fn act(held: &mut Held, asked: &LightRequest, clock: &str, now_us: u64) -> Option<ActRequest> {
     let claim = &asked.claim;
-    let source = claim.source.clone();
+    let source = crate::names::under(&claim.source);
     let holds = claim.holds_at(clock, now_us);
     if !(holds || claim.clock_id == clock && claim.until_us <= now_us) {
         return None;
@@ -259,6 +264,20 @@ mod tests {
         )
         .unwrap();
         assert_ne!(after.id, first.id);
+    }
+
+    #[test]
+    fn a_source_that_names_the_lamp_is_asked_under_the_bridges_name() {
+        let mut held = Held::new();
+        let asked = act(
+            &mut held,
+            &light("agent:7", "red", 9_000_000),
+            CLOCK,
+            1_000_000,
+        )
+        .unwrap();
+        assert_eq!(asked.check(), Ok(()));
+        assert_eq!(asked.action.args["source"], "kit:agent:7");
     }
 
     #[test]
