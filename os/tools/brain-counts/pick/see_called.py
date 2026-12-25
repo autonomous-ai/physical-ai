@@ -1,23 +1,30 @@
 """Does the talk call `see` for what only its eyes can answer (Builder 4's label_see.py: 3 of 16 at "What does this label say?"), and which words of `see` bring it to that without calling it in small talk?
 `today`: "What is in front of you now, with no move." `picture`: it says that it brings a picture of now, and of what. `look`: as `picture`, and `look` says that it only turns the head (Builder 4: it brings no picture today).
+`glance` (21:14, after 15 of 30 at other questions: it answered from its note of what the thinking saw): as `look`, and that note says how little it is and that `see` shows more.
+`eyes` (21:18): as `look`, and `see` says what it is for without a list: "whatever your eyes could answer". MORE_Q=2: eight questions written after those words, and lines that name seeing and ask for none.
 `needs`: only the eyes can answer. `turns`: a turn of the head was asked for. `none`: nothing to look at. RUNS (3), AT_ONCE (2), OUT. Written on 25 Dec at 20:54, before any run. Invented."""
 import collections, concurrent.futures as cf, copy, json, os, random
 os.environ.setdefault("MIND", "talk"); import pick16 as K
 SY, TS = K.SIDES["kept"]
 PICTURE = "Take a picture of what is in front of you now and look at it yourself, with no move: what somebody holds up or shows you, a label or a page to read, what lies on the desk."
+EYES = "Look for yourself, with no move: you get a picture of what is in front of you now. What you saw before is only a glance. For whatever your eyes could answer: what something is, what it says or looks like, whether it is there."
 def side(name):
     ts = copy.deepcopy(TS)
     for t in ts:
         f = t["function"]
-        if f["name"] == "see" and name != "today": f["description"] = PICTURE
-        if f["name"] == "look" and name == "look": f["description"] = "Turn your head there. It brings no picture: to know what is there, see."
+        if f["name"] == "see" and name != "today": f["description"] = EYES if name == "eyes" else PICTURE
+        if f["name"] == "look" and name in ("look", "glance", "eyes"): f["description"] = "Turn your head there. It brings no picture: to know what is there, see."
     return ts
+OLD_NOTE = "and all you saw (the rest you haven't seen yet)"; assert SY.count(OLD_NOTE) == 1
+SYS = lambda s: SY.replace(OLD_NOTE, "at a glance (see shows you more, and as it is now)") if s == "glance" else SY
 # MORE=1, for the second round: other questions than the first round's, so that the words aren't fitted to seven lines; `known`: what the talk is told already and needs no picture for
 SIDES = {s: side(s) for s in os.environ.get("SHOW", "today,picture,look").split(",")}
 Q = {"needs": ["What does this label say?", "Can you read this label for me?", "What am I holding?", "What does it say on this page?", "Is my mug empty?", "What colour is this pen?", "Look, what's this?"],
      "turns": ["Look to the left.", "Look at me."], "none": ["Good morning.", "What time is it?", "I'm so tired today.", "That label maker was expensive.", "I read a good page last night.", "See you tomorrow!"]}
 if os.environ.get("MORE_Q"): Q = {"needs": ["Read this to me, please.", "What's written on the box?", "Do you like my new shirt?", "Did I leave my glasses on the desk?", "What's in my hand?", "Can you see the cat?", "How does my drawing look?", "Is the window open?", "Which of these two is bigger?", "What does the screen say?"],
      "turns": ["Look over there.", "Turn to the window.", "Look down."], "known": ["Is it dark outside?", "How long have you been standing?", "What did I just ask you?"], "none": ["Hey, how are you?", "I can't see the point of this meeting.", "Let's see how it goes.", "Tell me a joke.", "I'll look into it tomorrow.", "Did you sleep well?"]}
+if os.environ.get("MORE_Q") == "2": Q = {"needs": ["How many fingers am I holding up?", "Is there anything on the floor next to me?", "Does this plant need water?", "Which key is the round one?", "Is this shirt clean enough?", "Where did I put my pen?", "What's the first word on this card?", "Is my hair okay?"],
+     "turns": ["Look up at me.", "Look the other way."], "none": ["I see what you mean.", "Let me show you something later.", "It looks like it will be a long day.", "Did you see my message yesterday?", "Show me a dance.", "I need new glasses."]}
 def show(R):
     for k in Q:
         for s in SIDES:
@@ -27,7 +34,7 @@ def show(R):
 if __name__ == "__main__":
     J = [(k, s, l) for _ in range(int(os.environ.get("RUNS", "3"))) for k in Q for l in Q[k] for s in SIDES]; random.shuffle(J)
     def one(j):
-        k, s, l = j; a = K.stream({"model": "deepseek-flash", "messages": [{"role": "system", "content": SY}, {"role": "user", "content": l}], "temperature": .3, "thinking": {"type": "disabled"}, "stream": True, "tools": SIDES[s]})
+        k, s, l = j; a = K.stream({"model": "deepseek-flash", "messages": [{"role": "system", "content": SYS(s)}, {"role": "user", "content": l}], "temperature": .3, "thinking": {"type": "disabled"}, "stream": True, "tools": SIDES[s]})
         return a and dict(kind=k, side=s, line=l, said=K.spoken(a[0]), calls=[c["name"] for c in a[1]])
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "2"))) as p: R = [r for r in p.map(one, J) if r]
     json.dump(R, open(os.environ.get("OUT", "see_called.json"), "w")); print(len(R), "of", len(J)); show(R)

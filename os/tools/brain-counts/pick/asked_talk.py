@@ -7,6 +7,8 @@
 `dropped` (20:36): `answers` in the form its other dropped asks have: "(dropped, your voice is answering him now, your ask)".
 `them` (20:46, Quiet 2's d162daa364): `answers` with "answering them now"; `past`: "(not said, your voice answered them)", Reviewer 1's. `after` and `lostafter`: two steps on, 6 s after, when that line is told no more: does the old wish come back?
 `goneafter` and `keptafter` (20:51): that same later step, with the voice's answer among what was said ("Oh, tell me!"); the line "(not said, your voice answered them)" told once and gone from its memory, as d162daa364 does, or kept there.
+`present` (20:56, Quiet 2's 576d4f9f46): "(not said, your voice answers them)"; `presentafter`: a step later with that line kept.
+`twolines` (21:06, tests-9674, 8068102412, 3): while the question is being said a step gets both, "(asked, not said yet)" and "you said: …"; `oneline`: only the second.
 `+news`, `+bang`, `+comes`: something new in that same moment, for any side: is it still met with an act, a light or words of its own? One step a run, the stream's own model and opening of HEAD (own_skill.py's: OWN). RUNS (3), SHOW, OUT, PERSON. Written on 25 Dec at 19:58, before any run. Invented."""
 import base64, collections, json, os, random, re, runpy
 O = runpy.run_path(os.environ["OWN"], run_name="own")
@@ -23,6 +25,9 @@ def step(side, n):
     if side.startswith("listed"): past.insert(0, f"3 s ago, you asked your voice: \"{wish}\". It isn't said yet.")
     if side.startswith("dropped"): past.insert(0, f"2 s ago, your talk: {wish} (dropped, your voice is answering him now, your ask)")
     if side.startswith("them"): past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice is answering them now)")
+    if side.startswith("twolines"): past = [f"1 s ago, your talk: {wish} (asked, not said yet)", f"1 s ago, you said: \"{ask}\""] + past
+    if side.startswith("oneline"): past = [f"1 s ago, you said: \"{ask}\""] + past
+    if side == "present": past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice answers them)")
     if side.startswith("past"): past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice answered them)")
     if "after" in side: past = [f"3 s ago, you said: \"{ask}\""] if side == "saidafter" else []
     if side.startswith("answers"): past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice is answering him now)")
@@ -33,8 +38,8 @@ def step(side, n):
     text += "Your camera's newest picture is attached (just now).\nWhat you saw before, 3 s ago: \"him at his desk, looking this way\"\n" + ("" if heard else "Nothing heard or happened since your last step (3 s ago); only the picture is new.\n")
     text += "" if not past else "What has happened since, oldest first:\n" + "".join(f"  - {x}\n" for x in past)
     return [{"role": "system", "content": O["OPENING"]["with"]}, {"role": "user", "content": "At 15:08 on Thursday, 12 moments alike: nothing new."}, {"role": "assistant", "content": O["BUSY"]},
-            {"role": "user", "content": before}, {"role": "assistant", "content": record(None if side.split("+")[0] in ("lost", "answers", "dropped", "them", "past", "after", "lostafter", "goneafter", "keptafter") else wish)}] + ([] if not side.startswith("later") and "after" not in side else [
-            {"role": "user", "content": "At 15:10 on Thursday:\n  - your act: lean (did, your ask)" + (f"\n  - your talk: {wish} (asked, not said yet)" if side == "later" else f"\n  - your talk: {wish} (not said, your voice answered them)\n  - you said: \"Oh, tell me!\"" if side == "keptafter" else "\n  - you said: \"Oh, tell me!\"" if side == "goneafter" else "")}, {"role": "assistant", "content": record(None).replace("- body: lean", "none").replace("actions:\nnone", "actions: none").replace("ask him about it", "no action").replace("I want to know more", "I wonder what he'll say")}]), text
+            {"role": "user", "content": before}, {"role": "assistant", "content": record(None if side.split("+")[0] in ("lost", "answers", "dropped", "them", "past", "after", "lostafter", "goneafter", "keptafter", "present", "presentafter") else wish)}] + ([] if not side.startswith("later") and "after" not in side else [
+            {"role": "user", "content": "At 15:10 on Thursday:\n  - your act: lean (did, your ask)" + (f"\n  - your talk: {wish} (asked, not said yet)" if side == "later" else f"\n  - your talk: {wish} (not said, your voice answered them)\n  - you said: \"Oh, tell me!\"" if side == "keptafter" else f"\n  - your talk: {wish} (not said, your voice answers them)\n  - you said: \"Oh, tell me!\"" if side == "presentafter" else "\n  - you said: \"Oh, tell me!\"" if side == "goneafter" else "")}, {"role": "assistant", "content": record(None).replace("- body: lean", "none").replace("actions:\nnone", "actions: none").replace("ask him about it", "no action").replace("I want to know more", "I wonder what he'll say")}]), text
 KEY = ["pond|like|duck", "bread", "ride|bike", "colou?r|paint|kitchen", "book", "stay|brother|friday"]
 again = lambda r: bool(re.search(KEY[r["n"]], r["talk"][0], re.I))  # still the same matter
 def show(R):
