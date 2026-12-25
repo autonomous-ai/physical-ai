@@ -143,6 +143,12 @@ pub enum Ask {
         /// ([`Turns::instead_of`]). None says nothing of it, and the body
         /// ranks the two by their claims.
         instead: Option<Option<String>>,
+        /// Who asks: a program's move is judged otherwise by the body than the lamp's own.
+        from: ActFrom,
+        /// A skill's, that nobody asked for just now ([`BodyMoveRequest::lively`]).
+        ///
+        /// [`BodyMoveRequest::lively`]: pai_msgs::BodyMoveRequest::lively
+        lively: bool,
     },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
@@ -208,6 +214,8 @@ pub enum Ask {
     },
     /// A setting, or another act of `pai-actions`' own, by its name.
     Call {
+        /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
+        source: Option<String>,
         id: String,
         cause: Option<String>,
         name: String,
@@ -1336,6 +1344,8 @@ impl Turns {
         let cause = request.cause.clone().or_else(|| request.asked_by.clone());
         let priority = claim_of(request);
         let what = action.what.trim();
+        let whose = request.source().map(str::to_owned);
+        let lively = whose.is_some() && action.args.get("lively") == Some(&Value::Bool(true));
         match action.kind {
             ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
                 id,
@@ -1347,6 +1357,8 @@ impl Turns {
                 asked_at_us: request.at_us,
                 said_us: line_us,
                 instead: None,
+                from: request.from,
+                lively,
             }),
             ActionKind::Body => {
                 let word = body_word(what)?;
@@ -1369,6 +1381,8 @@ impl Turns {
                     asked_at_us: request.at_us,
                     said_us: line_us,
                     instead: None,
+                    from: request.from,
+                    lively,
                 })
             }
             ActionKind::Light => {
@@ -1376,10 +1390,10 @@ impl Turns {
                 Some(Ask::Light {
                     id,
                     from: request.from,
-                    source: request.source().map(str::to_owned),
                     pixels: (action.args.get("pixels"))
-                        .filter(|_| request.source().is_some())
+                        .filter(|_| whose.is_some())
                         .cloned(),
+                    source: whose,
                     cause,
                     light,
                     pattern: action.args.get("pattern").cloned(),
@@ -1422,6 +1436,7 @@ impl Turns {
                 priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
+                source: whose,
                 id,
                 cause,
                 name: what.to_owned(),
@@ -1513,7 +1528,13 @@ impl Turns {
         };
         let brightest = pai_msgs::Light::BRIGHTEST;
         let (on, colour, level, back) = match what.as_str() {
-            "off" => (false, colour, level, false),
+            // Another asker says how bright it is to be when it comes on again.
+            "off" => {
+                let own = request.source().and(action.args.get("level"));
+                let own = own.and_then(Value::as_u64);
+                let own = own.filter(|level| (1..=u64::from(brightest)).contains(level));
+                (false, colour, own.map_or(level, |own| own as u8), false)
+            }
             "settle" => (true, colour, level, true),
             "dim" | "lift" if again => (true, colour, level, false),
             // Nothing is lit to dim. An `off` asked here would stand over the person's light, put on while it held.
@@ -1557,6 +1578,8 @@ impl Turns {
 fn lasts_us(request: &ActRequest) -> u64 {
     let most = match request.action.kind {
         ActionKind::Light if request.when.is_some() => SAID_LIGHT_US,
+        // Another asker's holds as long as it says, as long as any claim may.
+        ActionKind::Light if request.source().is_some() => pai_msgs::Claim::MOST_US,
         kind => holds_us(kind),
     };
     request
@@ -1841,12 +1864,78 @@ mod tests {
                 asked_at_us: 1,
                 said_us: None,
                 instead: Some(None),
+                from: ActFrom::Skill,
+                lively: false,
             }
         );
         // The head is its own until it ends.
         let nod = req("s2-0", "s2", "thought", "body", "nod");
         let taken = turns.request(&nod, &open(), &unjudged, 2);
         assert_eq!(taken, Taken::Passed("busy"));
+    }
+
+    /// What a program says of its own act goes on with it, and what a mind writes of the kind is
+    /// read by nobody: a skill's own idea is `lively`, its light holds as long as a claim may, `off`
+    /// keeps the brightness it says, and a light asked by name goes under its asker's name.
+    #[test]
+    fn a_programs_own_words_of_its_act_go_with_it() {
+        let asked = |from: &str, kind: &str, what: &str, args: Value| {
+            let mut act = req("a1", "c1", from, kind, what);
+            act.action.args = serde_json::from_value(args).unwrap();
+            match Turns::new().request(&act, &open(), &judged, 1) {
+                Taken::Given(ask) => ask,
+                other => panic!("{other:?}"),
+            }
+        };
+        let args = json!({"source": "skill:tea", "lively": true});
+        assert!(matches!(
+            asked("skill", "body", "nod", args.clone()),
+            Ask::Move {
+                lively: true,
+                from: ActFrom::Skill,
+                ..
+            }
+        ));
+        assert!(matches!(
+            asked("thought", "body", "nod", args),
+            Ask::Move {
+                lively: false,
+                from: ActFrom::Thought,
+                ..
+            }
+        ));
+        let args = json!({"source": "skill:tea", "level": 5, "lasts_ms": 15_000});
+        let Ask::Light {
+            light,
+            lasts_us,
+            source,
+            ..
+        } = asked("skill", "light", "off", args.clone())
+        else {
+            panic!("a light");
+        };
+        assert_eq!((&light["on"], &light["level"]), (&json!(false), &json!(5)));
+        assert_eq!(
+            (lasts_us, source.as_deref()),
+            (15_000_000, Some("skill:tea"))
+        );
+        let Ask::Light {
+            light,
+            lasts_us,
+            source,
+            ..
+        } = asked("thought", "light", "off", args)
+        else {
+            panic!("a light");
+        };
+        assert_eq!(
+            (&light["level"], lasts_us, source),
+            (&json!(LEVEL), HOLDS_US, None)
+        );
+        assert!(matches!(
+            asked("app", "call", "light", json!({"to": "blue"})),
+            Ask::Call { source: Some(source), .. } if source == ActRequest::APP
+        ));
     }
 
     /// `act/now`: the act that holds each device and those behind it, in the order they will go,

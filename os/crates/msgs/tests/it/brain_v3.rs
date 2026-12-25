@@ -2939,7 +2939,10 @@ fn an_act_goes_under_its_askers_own_name() {
     let named = |source: &str| Some(Some(source.to_owned()));
     assert_eq!(ask("computer", "control:c_1".into()), named("control:c_1"));
     assert_eq!(ask("computer", ().into()), None);
-    assert_eq!(ask("computer", "skill:tea".into()), None);
+    let show = "skill:my-show#3fa9c1-2";
+    assert_eq!(ask("computer", show.into()), named(show));
+    assert_eq!(ask("computer", "act".into()), None);
+    assert_eq!(ask("computer", "control:".into()), None);
     assert_eq!(ask("skill", "skill:tea".into()), named("skill:tea"));
     assert_eq!(ask("skill", ().into()), Some(None));
     assert_eq!(ask("skill", "control:c_1".into()), None);
@@ -2979,6 +2982,8 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-control.service", ActFrom::App, false),
         ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Computer, false),
+        ("pai-bridge.service", ActFrom::Computer, true),
+        ("pai-bridge.service", ActFrom::Talk, false),
     ] {
         assert_eq!(may(Some(unit), from), asks, "{unit} {from:?}");
     }

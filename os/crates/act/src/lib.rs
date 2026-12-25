@@ -866,6 +866,15 @@ impl Act {
         id: &str,
         now_us: u64,
     ) -> Result<bool, &'static str> {
+        let its = |kept: &Lit| {
+            let whose = (kept.from, kept.source.as_deref());
+            kept.ask == id && whose == (request.from, request.source())
+        };
+        if let Some(at) = self.lit.iter().position(its) {
+            let light = self.lit.remove(at);
+            self.give_back(&request.id, vec![light]);
+            return Ok(false);
+        }
         let marked = self.phrases.withdraw(id, request.from);
         let timer = self.timers.withdraw(id, request.from);
         let waited = match marked.or(timer) {
@@ -959,11 +968,11 @@ impl Act {
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
-                // What a stop gives back: the mood's own light it leaves, the app's and a computer's.
-                use pai_msgs::ActFrom::{App, Computer};
-                if !mood && !matches!(from, App | Computer) {
+                // What a stop or its asker takes back: the mood's own light has an end of its own.
+                if !mood {
                     let asked = Lit {
                         ask: id.clone(),
+                        from,
                         source: source.clone(),
                         priority,
                         light: light.clone(),
@@ -1475,6 +1484,7 @@ fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
 struct Lit {
     /// The ask that lit it.
     ask: String,
+    from: pai_msgs::ActFrom,
     /// Whose it is at the ring; none, `pai-act`'s own ([`SOURCE`]).
     source: Option<String>,
     priority: Priority,
@@ -1494,9 +1504,13 @@ fn lit(lit: &mut Vec<Lit>, asked: Lit, back: bool) {
 }
 
 /// The lights whose claim still holds at `now_us`, each to be given back and none of them kept. One
-/// a person is known to have asked for no earlier than the stop at `said_us` stays.
+/// a person is known to have asked for no earlier than the stop at `said_us` stays, and so do the
+/// app's and a computer's, which are theirs to take back.
 fn still_lit(lit: &mut Vec<Lit>, said_us: u64, now_us: u64) -> Vec<Lit> {
-    let since = |kept: &Lit| kept.asked_us.is_some_and(|asked| asked >= said_us);
+    use pai_msgs::ActFrom::{App, Computer};
+    let since = |kept: &Lit| {
+        matches!(kept.from, App | Computer) || kept.asked_us.is_some_and(|asked| asked >= said_us)
+    };
     let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(lit).into_iter().partition(since);
     *lit = stay;
     over.into_iter()
@@ -1800,11 +1814,16 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             asked_at_us,
             said_us,
             instead,
+            from,
+            lively,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
-                "asked_at_us": asked_at_us});
+                "asked_at_us": asked_at_us, "from": from});
+            if lively {
+                asked["lively"] = Value::from(true);
+            }
             if let Some(said_us) = said_us {
                 asked["said_us"] = Value::from(said_us);
             }
@@ -1896,14 +1915,19 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             taken(reply, clients.actions)
         }
         Ask::Call {
+            source,
             id,
             cause,
             name,
             args,
             priority,
         } => {
+            let mut claim = claim(priority);
+            if let Some(source) = source {
+                claim.source = source;
+            }
             let asked = json!({"op": "call", "name": name, "args": args, "id": id,
-                "cause": cause, "claim": claim(priority)});
+                "cause": cause, "claim": claim});
             let (client, make): (_, fn(&Bus) -> io::Result<Client>) = if of_the_light(&name) {
                 (clients.light, light_client)
             } else {
@@ -3361,6 +3385,7 @@ mod tests {
         blue.insert("colour".into(), json!("blue"));
         let of = |source: Option<&str>, priority, light: &serde_json::Map<String, Value>| Lit {
             ask: "a1".into(),
+            from: pai_msgs::ActFrom::Thought,
             source: source.map(str::to_owned),
             priority,
             light: light.clone(),
@@ -3583,6 +3608,16 @@ mod tests {
             heard(),
             [named(SOURCE, false, None), named("skill:tea", false, None)]
         );
+        // The computer takes its own back; the app's isn't its to take.
+        for (of, gone) in [("a4", false), ("a3", true)] {
+            let back: ActRequest = serde_json::from_value(json!({"id": "w", "at_us": 2,
+                "from": "computer", "action": {"kind": "withdraw", "what": of,
+                    "args": {"source": "control:c_1"}}}))
+            .unwrap();
+            back.check().unwrap();
+            assert_eq!(act.withdraw(&back, 2).is_ok(), gone);
+        }
+        assert_eq!(heard(), [named("control:c_1", false, None)]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

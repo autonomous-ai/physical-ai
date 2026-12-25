@@ -668,7 +668,8 @@ impl ActRequest {
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>` or
-    /// `control:<client>` ([`Self::source`]). Its program says it, never a model.
+    /// `control:<client>` ([`Self::source`]). Its program says it, never a model. A program on the
+    /// developer's bridge names itself as a skill does.
     pub const SOURCE: &str = "source";
     /// The app's name at the ring, over a paired computer's light: the person's own preview.
     pub const APP: &str = "cloud";
@@ -706,17 +707,20 @@ impl ActRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
-        let own = match self.from {
-            ActFrom::Skill => Some("skill:"),
-            ActFrom::Computer => Some("control:"),
-            _ => None,
+        let own: &[&str] = match self.from {
+            ActFrom::Skill => &["skill:"],
+            ActFrom::Computer => &["control:", "skill:"],
+            _ => &[],
         };
-        if let Some(own) = own {
-            let said = self.action.args.contains_key(Self::SOURCE);
+        let said = !own.is_empty() && self.action.args.contains_key(Self::SOURCE);
+        if said || self.from == ActFrom::Computer {
             let named = |source: &str| {
-                source.len() > own.len() && source.starts_with(own) && crate::is_code(source)
+                let rest = own.iter().find_map(|own| source.strip_prefix(own));
+                rest.is_some_and(|rest| !rest.is_empty())
+                    && source.len() <= crate::Claim::SOURCE_MOST
+                    && !source.chars().any(char::is_control)
             };
-            if (said || self.from == ActFrom::Computer) && !self.source().is_some_and(named) {
+            if !self.source().is_some_and(named) {
                 return invalid("a skill or a computer names itself, and nobody else".into());
             }
         }

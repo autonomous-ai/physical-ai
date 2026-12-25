@@ -36,6 +36,8 @@ pub struct Claim {
 impl Claim {
     /// The longest a single request may hold: a skill renews what it keeps.
     pub const MOST_US: u64 = 30_000_000;
+    /// The longest a source's name may be.
+    pub const SOURCE_MOST: usize = 64;
     /// How much older than the request a reader's `now` may be: a ring reads
     /// its clock, then what has arrived, so a request for the whole
     /// [`Claim::MOST_US`] sent between the two ends further ahead than that.
@@ -44,7 +46,9 @@ impl Claim {
     /// Shape only; whether it still holds is [`Claim::holds_at`].
     pub fn check(&self) -> Result<(), Invalid> {
         let named = |text: &str| {
-            !text.is_empty() && text.len() <= 64 && !text.chars().any(char::is_control)
+            !text.is_empty()
+                && text.len() <= Self::SOURCE_MOST
+                && !text.chars().any(char::is_control)
         };
         if !named(&self.source) || !named(&self.clock_id) {
             return Err(Invalid(

@@ -263,22 +263,24 @@ impl ActAskReply {
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
     /// Its askers, as the kernel names them: the talker; a skill's run, whose step may be part of
     /// what a person asked for and has to know how it went; the door of computers and of agents;
-    /// `pai-tasks`, for an agent's work; and the app's. Each for itself alone ([`Self::may_ask`]).
+    /// `pai-tasks`, for an agent's work; the app's; and the developer's bridge. Each for itself alone ([`Self::may_ask`]).
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new(Self::TALKER, "pai"),
         pai_bus::Writer::new(Self::SKILLS, "pai"),
         pai_bus::Writer::new(Self::DOOR, "pai"),
         pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new(Self::APP, "pai"),
+        pai_bus::Writer::new(Self::BRIDGE, "pai"),
     ];
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
     const DOOR: &str = "pai-control.service";
     const APP: &str = "pai-cloud.service";
+    const BRIDGE: &str = "pai-bridge.service";
 
     /// Whether `unit` may ask as `from`: the talker for itself, `pai-skills` for a step of a run,
-    /// `pai-control` for a computer or an agent, the app's for the app, and `pai-tasks` for an agent.
-    /// No unit is named off a lamp, where one user runs them all.
+    /// `pai-control` for a computer or an agent, `pai-bridge` for a developer's program, the app's for
+    /// the app, and `pai-tasks` for an agent. No unit is named off a lamp, where one user runs them all.
     pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
         match unit {
             None => true,
@@ -286,6 +288,7 @@ impl ActAskReply {
             Some(Self::SKILLS) => from == ActFrom::Skill,
             Some(Self::DOOR) => matches!(from, ActFrom::Agent | ActFrom::Computer),
             Some(Self::APP) => from == ActFrom::App,
+            Some(Self::BRIDGE) => from == ActFrom::Computer,
             Some(_) => from == ActFrom::Agent,
         }
     }
