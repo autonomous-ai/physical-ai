@@ -45,7 +45,7 @@ pub fn pending_note(who: &str) -> String {
 }
 
 /// The work going, as a person who said "stop that" was asked which.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AskedWhich {
     /// `[{task, asked_by, work}]`, as the action layer gave it.
     pub going: Value,
