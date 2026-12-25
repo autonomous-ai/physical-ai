@@ -1232,8 +1232,9 @@ pub struct Asked {
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
     /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
-    /// safety's play on. The head eases back to its pose, where the lamp
-    /// stays alive: it breathes, and its eyes still follow.
+    /// safety's play on. What it ends stands still where it is while the gate
+    /// holds the motors (`Asked::held_still`). Then the head eases back to its
+    /// pose, where the lamp stays alive: it breathes, and its eyes still follow.
     /// One asked after it plays on (contract 0.122,
     /// `crate::claims::ended_by_stop`). When the person asked it.
     pub stopped: Option<u64>,
@@ -8155,6 +8156,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Such a gesture's ease back: steps since it ended, its offsets then and
     // how far they moved in the step before, counts a step.
     let mut easing_out: Option<EaseOut> = None;
+    // A move a person stopped stands still where it is while the gate holds the motors (`Asked::held_still`), and eases out
+    // after: whether the ease out under way is of one, and since when it stands, from where and how fast.
+    let mut told_to_stop = false;
+    let mut halted: Option<(Duration, [f32; 5], [f32; 5])> = None;
     let mut gesture_moved = [0.0f32; 5];
     // A gesture begun over one on its way home ([`crate::blend`]): the pose
     // it is laid over, from the ask until the gesture waiting begins, then
@@ -9214,6 +9219,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 playing = None;
                 yielding = true;
                 easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
+                told_to_stop = asked_now.stopped.is_some() && stopped;
             }
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
@@ -11260,10 +11266,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let before = gesture_now;
+        told_to_stop &= playing.is_none() && easing_out.is_some();
+        halted = halted.filter(|_| told_to_stop && asked_now.held_still);
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
             // it goes on from where the lamp is.
             Some(_) if blind => {}
+            // Told to stop, it stops: it comes to rest as a pause does, and goes home once the gate lets go.
+            Some(ease) if told_to_stop && asked_now.held_still => {
+                let (at, from, speed) = *halted.get_or_insert((now, gesture_now, gesture_moved));
+                gesture_now = held_at(now.saturating_sub(at), from, speed).0;
+                *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
+            }
             Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
                 if ease_out_step(&mut gesture_now, *steps, *from, *speed, *pace, *least) {

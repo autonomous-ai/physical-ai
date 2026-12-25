@@ -32048,6 +32048,81 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
     }
 }
 
+/// Told to stop, a move comes to rest where it is and stands there as long as the gate holds the motors: with the pause of
+/// a stop it wasn't sure of before it, or without. Then it goes home. It eased home under the hold, 5 to 23 degrees between
+/// one and three seconds after the word (Rebrand on #12964).
+#[test]
+fn a_move_told_to_stop_stands_still_while_the_gate_holds_and_then_goes_home() {
+    let ms = Duration::from_millis;
+    let (stop, lifts) = (ms(9_800), ms(12_800));
+    for heard in [ms(9_200), stop] {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut seen = Vec::new();
+        let mut played = false;
+        run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(8_000);
+                asked |= first;
+                let stopped = !told && now >= stop;
+                told |= stopped;
+                (
+                    Asked {
+                        gesture: first.then_some(&crate::clips::STRETCHING),
+                        held_still: (heard..lifts).contains(&now),
+                        maybe_stop: (heard..stop).contains(&now),
+                        stopped: stopped.then_some(u64::MAX),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                played |= glimpse.gesture.is_some();
+                let [a, b, c] = glimpse.goals;
+                let [d, e] = glimpse.arm_goals;
+                seen.push((seen_at.get(), [a, b, c, d, e]));
+            },
+        );
+        assert!(played, "it never played");
+        let at = |when: Duration| seen.iter().find(|step| step.0 >= when).expect("a step").1;
+        let far = |one: [u16; 5], two: [u16; 5]| {
+            std::iter::zip(one, two).map(|(a, b)| a.abs_diff(b)).max()
+        };
+        let (rest, stood) = (at(ms(7_900)), at(stop + ms(1_000)));
+        assert!(far(rest, stood) > Some(20), "it was in no move: {stood:?}");
+        for step in seen
+            .iter()
+            .filter(|s| (stop + ms(1_000)..lifts).contains(&s.0))
+        {
+            assert!(
+                far(step.1, stood) <= Some(1),
+                "{heard:?} {step:?} {stood:?}"
+            );
+        }
+        let after = at(lifts + ms(3_000));
+        assert!(
+            far(after, rest) <= Some(3),
+            "never went home: {after:?} {rest:?}"
+        );
+    }
+}
+
 /// While its moves are held, none of the lamp's own begins; a paired
 /// computer's, a person's and safety's do.
 #[test]
