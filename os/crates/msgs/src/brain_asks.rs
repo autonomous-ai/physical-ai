@@ -811,14 +811,14 @@ pub struct SkillListed {
     pub skill: String,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
-    /// An agent does it by its page (contract 0.200): it is started as work
-    /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub page: bool,
     /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
     /// The others start by themselves. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
+    /// An agent does it by its page (contract 0.200): it is started as work
+    /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub page: bool,
     /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -877,18 +877,25 @@ impl Watch {
         if shown {
             on.reached_us = Some(now_us);
         }
-        if on.hidden != shown {
+        if !shown {
+            return self.mark_out(&format!("outranked by {}", by.unwrap_or("something")));
+        }
+        if !on.hidden {
             return Vec::new();
         }
-        on.hidden = !shown;
-        vec![Out::Said(if shown {
-            "its mark shows: counting visits".into()
-        } else {
-            format!(
-                "its mark is not shown (outranked by {}): no visit counted until it is",
-                by.unwrap_or("something")
-            )
-        })]
+        on.hidden = false;
+        vec![Out::Said("its mark shows: counting visits".into())]
+    }
+
+    /// Its mark is not shown, for `why`: nothing about the desk is taken until the ring says it is.
+    pub fn mark_out(&mut self, why: &str) -> Vec<Out> {
+        let Some(on) = self.on.as_mut().filter(|on| !on.hidden) else {
+            return Vec::new();
+        };
+        on.hidden = true;
+        vec![Out::Said(format!(
+            "its mark is not shown ({why}): no visit counted until it is"
+        ))]
     }
 
     /// The person's own light is over its mark (`light/outranked` by the
@@ -1301,6 +1308,17 @@ impl Watches {
                 .map(|out| (skill.to_owned(), out))
                 .collect()
         })
+    }
+
+    /// `skill`'s mark is not shown, for `why`: it was refused, or it ended.
+    pub fn mark_out(&mut self, skill: &str, why: &str) -> Outs {
+        let Some(entry) = self.each.get_mut(skill) else {
+            return Vec::new();
+        };
+        let outs = entry.watch.mark_out(why);
+        outs.into_iter()
+            .map(|out| (skill.to_owned(), out))
+            .collect()
     }
 
     /// The ring says `skill`'s mark is shown (`light/reached`) or not

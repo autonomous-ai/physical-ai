@@ -34,9 +34,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
     back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
     `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). An act that only lights has the head too.
+    One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
     `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
     two lamps that agreed on one begin together. The act has its turn meanwhile, and a stop ends it.
+    One whose moment is past when its turn comes asks for nothing and ends `dropped`, `late`.
   With each goes a `digest`, a hash of the act's file and of each pose, rhythm, recording and light it
   names (as a text in its file, or in a pose it names), so two lamps can tell that theirs are the same.
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
@@ -101,8 +103,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   right.
 - **After a person's stop** an agent's act is refused as `stopped` when its work was asked for before the
   stop, also when the act is asked after it and however long ago the work was. Nothing here says which
-  work is "acting now": the time of the line decides, as for every other act. The work itself is
-  `pai-tasks`' to end.
+  work is "acting now": the time of the line decides, as for every other act.
+- **The stop ends the work too**, in its agent: the work whose move, light or act of the library it cut,
+  and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
+  a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
+  Other work, with nothing on the robot just then, goes on.
 - An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
   `unknown_work`: nobody could tell whether a stop has ended it.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
@@ -235,7 +240,9 @@ before that.
   it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry
   `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
-  10 s.
+  10 s. A skill's may say `owed: true`: the sign that the lamp keeps watch, a
+  warning's light, or that of news a person waits for (`pai_msgs::ActFor::Owed`).
+  No hold and no stop puts it out, and its asker takes it back.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every
@@ -394,7 +401,8 @@ turn: `pai-tasks` keeps its own queue.
   (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A
   start is tried once, under the ask's own id, which its `robot/outcome` names.
-- A person's stop ends the lamp's own acts, not work already with the agent.
+- A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
+  agent goes on, until somebody asks for that work to stop.
 
 ## What holds
 
@@ -471,7 +479,8 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
-reason (`ActTurn::check`). The Stream screen and the live watch read it.
+reason (`ActTurn::check`). The Stream screen and the live
+watch read it, and `pai-world`, to tell an act and not its pieces.
 
 ## A lamp nobody can think for
 

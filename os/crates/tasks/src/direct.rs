@@ -271,7 +271,7 @@ pub const DESK_GATEWAY_TOKEN: &str = "PAI_TASKS_DESK_GATEWAY_TOKEN";
 /// A virtual lamp's Hermes: `http://127.0.0.1:PORT` only, never another host.
 pub const DESK_HERMES_URL: &str = "PAI_TASKS_DESK_HERMES_URL";
 /// Its API key's file, in place of [`HERMES_KEY_PATH`].
-pub const DESK_HERMES_KEY: &str = "PAI_TASKS_DESK_HERMES_KEY";
+pub const DESK_HERMES_KEY: &str = "PAI_TASKS_DESK_HERMES_KEY_FILE";
 
 /// [`DESK_GATEWAY_URL`]'s value when it names a loopback gateway: `ws://127.0.0.1:` and a port.
 pub fn desk_gateway(value: Option<&str>) -> Option<String> {

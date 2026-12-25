@@ -804,6 +804,57 @@ mod tests {
         );
     }
 
+    /// A person's stop ends a skill in its agent, once, though it came before the skill had a number,
+    /// and the end of that ask names the stop.
+    #[test]
+    fn a_persons_stop_ends_a_skill_in_its_agent() {
+        let agent = Agent::new("person", |what, id| match what {
+            "run" => Ok(json!({"id": 7, "state": "working"})),
+            _ => works(what, id, ["working", "working", "working"]),
+        });
+        let mut act = crate::Act::open(&agent.bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
+        let mut ends = agent.bus.subscribe_typed(topic, "world", kind).unwrap();
+        let now = pai_ipc::monotonic_us();
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        act.turns.line_ended("l-1", now);
+        let start: pai_msgs::ActRequest = serde_json::from_value(json!({"id": "k-1", "at_us": now,
+            "cause": "l-1", "asked_by": "l-1", "from": "talk", "action": {"kind": "task",
+                "what": "Do your dance.", "args": {"skill": "a-dance"}}}))
+        .unwrap();
+        let gate = act.gate(now);
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        act.taken(&start, taken, now);
+        for (id, after) in [("l-2", 1), ("l-3", 2)] {
+            let stop = pai_msgs::GateStop {
+                id: id.to_owned(),
+                by: pai_msgs::StopBy::Said,
+                at_us: now + after,
+                said_us: Some(now + after),
+            };
+            act.stop(&stop, now + after);
+        }
+        let mut told = Vec::new();
+        let until = Instant::now() + Duration::from_secs(5);
+        while told.is_empty() && Instant::now() < until {
+            act.poll(pai_ipc::monotonic_us());
+            while let Some(end) = ends.recv(Duration::from_millis(5)).unwrap() {
+                let end: pai_msgs::RobotOutcome = end.parse().unwrap();
+                told.push((end.what, end.cause, end.outcome));
+            }
+        }
+        let seen: Vec<_> = agent.seen().into_iter().map(|(_, body)| body).collect();
+        assert_eq!(seen.len(), 2, "the skill, and one stop: {seen:?}");
+        assert_eq!(seen[0]["skill"], "a-dance");
+        assert_eq!(seen[1]["id"], 7);
+        let stop = (
+            "stop".to_owned(),
+            Some("l-3".to_owned()),
+            pai_msgs::Went::Did,
+        );
+        assert_eq!(told, [stop]);
+    }
+
     /// An offer pai-tasks no longer has waits for no yes: the lamp can only offer the work again.
     /// One whose owner refused before anything began waits on.
     #[test]

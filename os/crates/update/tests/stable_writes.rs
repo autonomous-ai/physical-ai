@@ -419,9 +419,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // refused already, so no lamp does anything else. Nor is reminders one:
         // the mind has a due reminder said. faq's knowledge no longer names
         // a search setting the voice had; a comment only.
+        // Nor is light-show: the shows are acts of pai-act's library, and faq's
+        // knowledge says "stop" ends one.
+        // #12831: act-it-out, a skill the agent does by its page, is new.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fcf1cc61356182cb5d747ee5060e0e09ef83586b9cc10ed0a96060b148bcd869",
+            "17782ba05cbd1acb785be58582050650383f1b1f6856bc6d2039ca08af608126",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -581,6 +584,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai/consent\n\
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
+    // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
+    // ring is gone.
+    (
+        "product/pai-skills.service",
+        "# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).\n\
+         Environment=PAI_LIGHT_REQUESTS=on\n",
+        "",
     ),
     // #10709, B1, B3, B4 and B7: pai-cloud asks pai-skills on `skills/state`
     // for its off file, the camera's and seen_more's yeses and the runs

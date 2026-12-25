@@ -25,6 +25,8 @@ pub(crate) struct Playing {
     /// Its light, asked again while the act goes on: the ring holds a claim no longer than
     /// [`pai_msgs::Claim::MOST_US`].
     light: Option<(ActRequest, u64)>,
+    /// It has lit the ring.
+    lit: bool,
     /// Its script is done: it ends with its last move.
     done: bool,
 }
@@ -134,6 +136,13 @@ impl Act {
             }
             return;
         }
+        // Two lamps begin at their moment or not at all.
+        if request.moment_us().is_some_and(|at_us| at_us < now_us) {
+            if let Some(ended) = Ended::of(&request) {
+                self.end(ended, Went::Dropped, "late", now_us);
+            }
+            return;
+        }
         if let Some(older) = self.playing.take() {
             self.act_over(older, Went::Cut, "instead", now_us);
         }
@@ -155,6 +164,7 @@ impl Act {
                     let_go: false,
                     with: Vec::new(),
                     light: None,
+                    lit: false,
                     done: false,
                 });
             }
@@ -272,6 +282,7 @@ impl Act {
             turns::Taken::Given(ask) => {
                 playing.seen_us.get_or_insert(now_us);
                 if kind == ActionKind::Light {
+                    playing.lit = true;
                     let holds = matches!(ask, turns::Ask::Light { back: false, .. })
                         && !request.action.args.contains_key("lasts_ms");
                     playing.light = holds.then(|| (request.clone(), now_us));
@@ -328,7 +339,11 @@ impl Act {
         let over = over.collect();
         self.give_back(&id, over);
         (self.note)(format!("act {id}: over ({went:?} {why})"));
-        if let Some(ended) = Ended::of(&playing.request) {
+        if let Some(mut ended) = Ended::of(&playing.request) {
+            // One that asked for no move and lit the ring was the light's: nobody saw the lamp move.
+            if playing.lit && playing.asked.is_empty() {
+                ended.who = pai_msgs::Actor::Light;
+            }
             let mut end = ended.outcome(went, why, now_us);
             let took_us = playing
                 .seen_us
@@ -574,8 +589,50 @@ mod tests {
             }
             lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
             let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
-            assert!((120..700).contains(&end.took_ms), "{}", end.took_ms);
+            // From its first ask, not from when it was asked for, 700 ms before.
+            let since_ms = (pai_ipc::monotonic_us() - at_us) / 1_000;
+            assert!(
+                (120..=since_ms).contains(&end.took_ms),
+                "{} of {since_ms}",
+                end.took_ms
+            );
         }
+    }
+
+    /// Two lamps begin at their moment or not at all: an act whose moment is past when it is asked asks for
+    /// nothing, and its end says why.
+    #[test]
+    fn an_act_whose_moment_is_past_does_not_begin_and_says_so() {
+        let mut lamp = Lamp::new("past", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let now = pai_ipc::monotonic_us();
+        let asked = json!({"id": "a1", "at_us": now, "cause": "a1", "asked_by": "a1", "from": "talk",
+            "action": {"kind": "act", "what": "sway"}, "when": {"at_us": now - 1}});
+        lamp.requests.publish_json(now, &asked).unwrap();
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Dropped, Some("late".into()))]);
+        assert!(lamp.act.playing.is_none());
+        assert_eq!((lamp.moves(), lamp.lit.len()), (0, 0));
+        // The next one has its turn.
+        lamp.ask("a2", "act", "sway");
+        lamp.until("its first move", |lamp| lamp.moves() == 1);
+    }
+
+    /// An act that lit the ring and asked for no move is told as the light's, with the time it shone: nobody
+    /// is told that the lamp moved.
+    #[test]
+    fn an_act_that_only_lights_is_the_lights() {
+        let shows = r#"
+            echo '{"id": "light", "action": {"kind": "light", "what": "blue", "args": {"level": 4}}}'
+            sleep 0.3; echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("lights", shows);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+        assert_eq!((end.who, end.outcome), (pai_msgs::Actor::Light, Went::Did));
+        assert!(end.took_ms >= 250, "{}", end.took_ms);
+        assert_eq!(lamp.moves(), 0);
     }
 
     /// A person's stop ends an act whole: its script is gone, its light is given back, and no other
