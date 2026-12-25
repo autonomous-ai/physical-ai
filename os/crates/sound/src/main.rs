@@ -38,7 +38,7 @@ mod lamp {
     use super::Args;
     use pai_audio::{RENDER_SAMPLES, device::AlsaCapture, pcm::open_queue};
     use pai_bus::Bus;
-    use pai_sound::{card::Card, serve::serve};
+    use pai_sound::{card::Card, serve::serve, volume::Volume};
     use std::{
         fs, io,
         sync::{Arc, atomic::AtomicBool},
@@ -77,6 +77,7 @@ mod lamp {
         signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
         signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
         let bus = Bus::new(args.root.clone())?;
+        let _volume = Volume::from_environment(&bus);
         let speaker = || open_speaker(&args.speaker);
         serve::<AlsaCapture>(&bus, &args.microphone, speaker, &stop)
     }

@@ -12,3 +12,4 @@ sound/reference.rs SINCE_US	plumbing	the most the card can take between two word
 sound/serve.rs LOOK	plumbing	the longest wait before it looks at the gate and the stop
 sound/serve.rs MESSAGE_US	plumbing	the length of one mic2/audio message, 20 ms, to count what is missing
 sound/serve.rs REPORT	plumbing	how often it reports on diagnostics
+sound/volume.rs AGAIN	plumbing	the wait before a failed volume begins again, as the old voice's

@@ -10,6 +10,7 @@ pub mod microphone;
 pub mod player;
 pub mod reference;
 pub mod serve;
+pub mod volume;
 
 /// A device that isn't there is tried again this often.
 const AGAIN: std::time::Duration = std::time::Duration::from_millis(250);

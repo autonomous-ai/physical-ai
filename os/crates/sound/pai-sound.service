@@ -30,6 +30,13 @@ SyslogIdentifier=pai-sound
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
+# The volume, as pai-voice's unit has it: its kept level and mute, the night's limits, and the speaker's control.
+StateDirectory=pai-output-caps
+StateDirectoryMode=0700
+Environment=PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps
+Environment=PAI_MIXER_CARD=allwinnerhdmi
+Environment=PAI_MIXER_CONTROL=Speaker
+Environment=PAI_OUTPUT_CAPS=on
 ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX

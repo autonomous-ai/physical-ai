@@ -15,10 +15,16 @@ path = "src/main.rs"
 pai-audio = { path = "../audio" }
 pai-bus = { path = "../bus" }
 pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 # How loud a stretch was, on the scale of the ring's face.
 pai-ring-loop = { path = "../ring-loop" }
+# The speaker's volume, on a thread of its own.
+pai-volume = { path = "../volume" }
 signal-hook = "0.4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+thread-priority = "=3.1.1"
 
 [dev-dependencies]
 # Until it is deleted: the canceller must be given the same sound as there (tests/as_today.rs).
