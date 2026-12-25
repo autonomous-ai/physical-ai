@@ -496,7 +496,7 @@ pub(crate) fn schedule_arguments(tools: Option<&str>) -> Vec<String> {
 /// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
 /// executive's catalog offers after the six.
 pub fn is_schedule_tool(name: &str) -> bool {
-    SCHEDULE_NAMES.contains(&name) || name == pai_actions::schedule::MOVE
+    SCHEDULE_NAMES.contains(&name) || name == pai_schedule::tools::MOVE
 }
 
 fn arguments(
@@ -1164,13 +1164,20 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     }
     if let Some(directory) = &settings.exec {
         let room = bound.saturating_sub(tools.len());
+        // Schedule's own functions, never another part's of their names.
+        let schedule = settings.schedule_tools.then(schedule_tools);
         tools.extend(
-            catalog(&directory.join(CATALOG_FILE))
-                .into_iter()
-                .filter(|tool| {
-                    !voices_own(&tool.name)
-                        && (settings.schedule_tools || !is_schedule_tool(&tool.name))
-                })
+            volume_tools()
+                .chain(
+                    catalog(&directory.join(CATALOG_FILE))
+                        .into_iter()
+                        .filter(|tool| {
+                            !voices_own(&tool.name)
+                                && !is_volume_tool(&tool.name)
+                                && !is_schedule_tool(&tool.name)
+                        }),
+                )
+                .chain(schedule.into_iter().flatten())
                 .take(room),
         );
     }
@@ -1178,6 +1185,34 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         crate::skill_recurring::tell_reminders(&mut tools, described);
     }
     tools
+}
+
+/// The volume's functions, the voice's own.
+fn volume_tools() -> impl Iterator<Item = Tool> {
+    pai_volume::catalog().into_iter().map(|function| Tool {
+        name: function.name.to_owned(),
+        description: function.description.to_owned(),
+        parameters: function.parameters,
+        silent: false,
+    })
+}
+
+/// Whether `name` is one of the volume's functions the model is given.
+fn is_volume_tool(name: &str) -> bool {
+    pai_volume::changes(name) && !APP_CALLS.contains(&name)
+}
+
+/// The timers' and reminders' functions, from Schedule's own catalog.
+fn schedule_tools() -> Vec<Tool> {
+    pai_schedule::tools::catalog()
+        .into_iter()
+        .map(|function| Tool {
+            name: function.name.to_owned(),
+            description: function.description.to_owned(),
+            parameters: function.parameters,
+            silent: false,
+        })
+        .collect()
 }
 
 /// Where the skills' functions are read and called, in order: their own
@@ -1344,6 +1379,8 @@ pub enum Route {
     Decline,
     /// Ask the executive in this directory.
     Executive(PathBuf),
+    /// The speaker's volume, asked of the action layer ([`ask_volume`]).
+    Volume,
     /// A Schedule-only Actions exchange with bounded connect/read/write.
     Schedule(PathBuf),
     /// Ask the memory on this socket; with the eyes on the bus and switches,
@@ -1416,10 +1453,8 @@ pub enum Route {
     Nobody,
 }
 
-/// The executive's calls for the Autonomous app alone,
-/// `pai_actions::APP_CALLS` (a test holds the two lists equal; the voice
-/// does not link `pai-actions`).
-pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
+/// The volume's calls for the Autonomous app and a paired computer alone.
+pub use pai_ipc::settled::VOLUME_NUMBERS as APP_CALLS;
 
 /// The face functions' switches.
 fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
@@ -1448,11 +1483,16 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
 }
 
 pub fn route(settings: &Settings, name: &str) -> Route {
-    // The Autonomous app's two volume calls on the executive's socket
-    // (`pai-cloud`, #1396) are never the model's: one it names anyway is
+    // The Autonomous app's volume calls (`pai-cloud`, #1396) are never the model's: one it names anyway is
     // run by nobody, so it never sets the volume (the reviewer on #1418).
     if APP_CALLS.contains(&name) {
         return Route::Nobody;
+    }
+    if is_volume_tool(name) {
+        return settings
+            .exec
+            .as_ref()
+            .map_or(Route::Nobody, |_| Route::Volume);
     }
     if settings.use_skill && name == crate::use_skill::NAME {
         return Route::UseSkill(Box::new(settings.clone()));
@@ -2823,6 +2863,13 @@ pub(crate) fn run_call_routed(
             );
             ("the executive", (answer.told, answered))
         }
+        Route::Volume => {
+            let line = heard.then(|| format!("voice-{request}"));
+            (
+                "the action layer",
+                ask_volume(call, line.as_deref(), deadline),
+            )
+        }
         // A session of theirs, named, only for the lamp's owner, heard, as
         // the services hold it (#6274); a look stops with the request.
         Route::Tasks(place) => (
@@ -2861,10 +2908,16 @@ pub(crate) fn run_call_routed(
             // A length or time the line did not give is asked for, never
             // set as the model chose it (#8182, `PAI_TIMER_ASKS_HOW_LONG`).
             if let Some(told) = crate::reminders::when_not_heard(&call.name, request, heard) {
-                return ("the schedule through the executive", (told, false));
+                return ("the schedule", (told, false));
             }
             let caller = schedule_whose::caller(lease, &call.name);
-            let (mut told, answered) = ask_schedule_for(directory, call, deadline, Some(&caller));
+            let (mut told, answered) = ask_schedule_for(
+                directory,
+                call,
+                deadline,
+                Some(&caller),
+                heard.then_some(request),
+            );
             // A reminder its known creator set, or cancelled, is their
             // linked record (`PAI_SERVICE_RECORDS_REMINDERS`). Read from
             // the schedule's own answer, before any skill line is added.
@@ -2883,7 +2936,7 @@ pub(crate) fn run_call_routed(
             crate::skill_about::with_reminders_here(
                 &call.name, &mut told, answered, request, heard, lease,
             );
-            ("the schedule through the executive", (told, answered))
+            ("the schedule", (told, answered))
         }
         // A face is the person's at the lamp: only words they said there
         // may keep or forget one, never a request the lamp wrote or a text
@@ -3287,6 +3340,41 @@ fn just_made_for(
     })
 }
 
+/// A change of the volume, asked of the action layer for the person who asked it on `line`: the
+/// volume's own answer, or that nobody knows whether it changed.
+fn ask_volume(call: &ToolCall, line: Option<&str>, within: Duration) -> (Value, bool) {
+    let Ok(bus) = pai_bus::Bus::from_environment() else {
+        return (unavailable(), false);
+    };
+    ask_volume_on(bus.root(), call, line, within)
+}
+
+fn ask_volume_on(
+    root: &Path,
+    call: &ToolCall,
+    line: Option<&str>,
+    within: Duration,
+) -> (Value, bool) {
+    use pai_ipc::act_ask::NotDone;
+    let asked = pai_ipc::act_ask::call(
+        root,
+        "voice",
+        pai_msgs::ActFrom::Talk,
+        line,
+        (&call.name, &call.args),
+        within,
+    );
+    match asked {
+        Ok(told) => (told, true),
+        Err(NotDone::Said(why)) => (json!({"error": why}), true),
+        Err(NotDone::NotAsked(_)) => (unavailable(), false),
+        Err(NotDone::Unknown) => (
+            json!({"error": "I could not confirm that my volume changed."}),
+            false,
+        ),
+    }
+}
+
 fn ask_with_context(
     directory: &Path,
     call: &ToolCall,
@@ -3359,33 +3447,61 @@ fn take_requested_audio(
     Some(offer)
 }
 
-/// Only the new Schedule tools use this exchange. A lost or malformed reply
-/// may follow a committed mutation; do not turn it into a claim of failure or
-/// silently repeat the call under a new identity.
-pub fn ask_schedule(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
-    ask_schedule_for(directory, call, deadline, None)
+/// Where the voice asks for timers and reminders: a change of the action
+/// layer, the list of Schedule itself ([`pai_schedule::door`]).
+#[cfg(not(test))]
+pub(crate) fn schedule_door(_: &Path) -> pai_schedule::door::Door {
+    let from = pai_msgs::ActFrom::Talk;
+    match pai_bus::Bus::from_environment() {
+        Ok(bus) => pai_schedule::door::Door::new(bus.root().to_path_buf(), "voice", from),
+        Err(_) => pai_schedule::door::Door::with("voice", from, |_, _, _| {
+            Err(std::io::ErrorKind::NotConnected.into())
+        }),
+    }
 }
 
-/// [`ask_schedule`] for a line's `caller` ([`schedule_whose::caller`]):
-/// whose reminders it hears and changes, and whose one it sets is. With
-/// none, the executive takes the call as nobody's.
+/// [`schedule_door`] in a test: its stand-in's socket in `directory`, which
+/// is sent each call as Schedule takes it.
+#[cfg(test)]
+pub(crate) fn schedule_door(directory: &Path) -> pai_schedule::door::Door {
+    let socket = directory.join(CALL_SOCKET);
+    let from = pai_msgs::ActFrom::Talk;
+    pai_schedule::door::Door::to_a_stand_in("voice", from, move |line, within| {
+        pai_schedule::client::exchange(&socket, line, Instant::now() + within).map_err(|error| {
+            std::io::Error::from(if error.may_have_sent {
+                std::io::ErrorKind::TimedOut
+            } else {
+                std::io::ErrorKind::NotConnected
+            })
+        })
+    })
+}
+
+/// One of Schedule's tools for a line's `caller` ([`schedule_whose::caller`]):
+/// whose reminders it hears and changes, and whose one it sets is; with
+/// none, nobody's. `line`: the request a person asked it in.
+/// A lost or malformed reply may follow a committed mutation; do not turn it
+/// into a claim of failure or silently repeat the call under a new identity.
 pub fn ask_schedule_for(
     directory: &Path,
     call: &ToolCall,
     deadline: Duration,
     caller: Option<&Value>,
+    line: Option<u64>,
 ) -> (Value, bool) {
     if !is_schedule_tool(&call.name) {
         return (unavailable(), false);
     }
-    let Some(until) = Instant::now().checked_add(deadline) else {
+    let Ok(caller) = caller.cloned().map(serde_json::from_value).transpose() else {
         return (unavailable(), false);
     };
-    let mut line = json!({"op":"call","name":call.name,"args":call.args});
-    if let Some(caller) = caller {
-        line["caller"] = caller.clone();
-    }
-    match pai_schedule::client::exchange(&directory.join(CALL_SOCKET), &line, until) {
+    let line = line.map(|request| format!("voice-{request}"));
+    let who = pai_schedule::door::For {
+        caller: caller.as_ref(),
+        asked_by: line.as_deref(),
+        cause: None,
+    };
+    match schedule_door(directory).call(&call.name, &call.args, who, deadline) {
         Ok(answer) => {
             let told = match answer.get("ok").and_then(Value::as_bool) {
                 Some(true) => answer.get("result").cloned(),
@@ -3400,8 +3516,8 @@ pub fn ask_schedule_for(
                 _ => (schedule_uncertain(), false),
             }
         }
-        Err(error) if error.may_have_sent => (schedule_uncertain(), false),
-        Err(_) => (unavailable(), false),
+        Err(pai_schedule::door::Lost::Unknown) => (schedule_uncertain(), false),
+        Err(pai_schedule::door::Lost::NotAsked) => (unavailable(), false),
     }
 }
 
@@ -4309,10 +4425,10 @@ mod tests {
 
     /// The Schedule's functions, whose calls a later turn's history keeps
     /// with their arguments (lamp-52e6 at 9928, 4 Nov), are the executive's
-    /// own, in its order (`pai_actions::schedule::NAMES`).
+    /// own, in its order (`pai_schedule::tools::NAMES`).
     #[test]
     fn the_schedule_functions_are_the_executives() {
-        assert_eq!(SCHEDULE_NAMES, pai_actions::schedule::NAMES);
+        assert_eq!(SCHEDULE_NAMES, pai_schedule::tools::NAMES);
     }
 
     #[test]
@@ -4418,9 +4534,12 @@ mod tests {
             crate::agent_tasks::CHECK,
             crate::known_faces::REMEMBER,
             crate::known_faces::FORGET,
-            "light_on",
         ];
+        expected.extend(VOLUME);
+        expected.push("light_on");
+        // Schedule's own, whatever the executive's catalog lists.
         expected.extend(SCHEDULE_NAMES);
+        expected.push(pai_schedule::tools::MOVE);
         assert_eq!(declared_names(&settings), expected);
         for tool in crate::agent_tasks::tools(&place) {
             let declared = declared(&settings)
@@ -4436,20 +4555,12 @@ mod tests {
         }
         assert_eq!(route(&settings, "light_on"), Route::Executive(dir.clone()));
         // The app's two volume calls are never the model's: run by nobody,
-        // with the executive there (the reviewer on #1418). They are the
-        // executive's own list, both ways (the reviewer on #1458).
-        assert_eq!(pai_actions::APP_CALLS.as_slice(), APP_CALLS.as_slice());
-        for name in APP_CALLS {
-            assert!(pai_actions::is_app_call(name), "{name}");
-        }
-        for offered in pai_actions::catalog(true, true) {
-            assert!(!pai_actions::is_app_call(offered.name), "{}", offered.name);
-        }
+        // with the volume there (the reviewer on #1418).
         for name in APP_CALLS {
             assert_eq!(route(&settings, name), Route::Nobody, "{name}");
             assert!(declared(&settings).iter().all(|tool| tool.name != name));
         }
-        assert_eq!(route(&settings, "volume_up"), Route::Executive(dir.clone()));
+        assert_eq!(route(&settings, "volume_up"), Route::Volume);
         let eyes = PathBuf::from("/run/pai-bus");
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             assert_eq!(
@@ -4467,7 +4578,7 @@ mod tests {
             schedule_tools: false,
             ..settings.clone()
         };
-        assert_eq!(declared_names(&schedule_off), expected[..11]);
+        assert_eq!(declared_names(&schedule_off), expected[..11 + VOLUME.len()]);
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&schedule_off, name), Route::Nobody);
         }
@@ -4516,7 +4627,7 @@ mod tests {
                 .iter()
                 .map(|tool| tool.name.as_str())
                 .collect::<Vec<_>>(),
-            ["light_on"]
+            [&VOLUME[..], &["light_on"]].concat()
         );
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&off, name), Route::Nobody);
@@ -4527,7 +4638,9 @@ mod tests {
             schedule_tools: true,
             ..off
         };
-        assert_eq!(declared(&on).len(), 7);
+        let offered = declared(&on);
+        assert_eq!(offered.len(), VOLUME.len() + 8);
+        assert!(offered.iter().all(|tool| tool.description != "Stale tool"));
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&on, name), Route::Schedule(dir.clone()));
             assert_eq!(
@@ -4558,7 +4671,7 @@ mod tests {
             args: json!({"text":"Tea","seconds":60}),
         };
         assert_eq!(
-            ask_schedule(&dir, &request, ASK_DEADLINE),
+            ask_schedule_for(&dir, &request, ASK_DEADLINE, None, None),
             (json!({"id":7,"state":"scheduled"}), true)
         );
         assert_eq!(
@@ -4729,7 +4842,7 @@ mod tests {
             let (whom, (told, answered)) =
                 run_call_routed(&Route::Schedule(dir.clone()), &call, 1, true, None, false);
             crate::skill_about::set_on_here(None);
-            assert_eq!(whom, "the schedule through the executive");
+            assert_eq!(whom, "the schedule");
             assert!(answered);
             assert_eq!(served.join().unwrap()["name"], "list_reminders");
             assert_eq!(told["reminders"], json!([]), "{told}");
@@ -4837,10 +4950,8 @@ mod tests {
         // The label questions below are the ones the catalog fixes with the
         // switch on (the Reviewer-lead's P2 on #8274), so the lamp asks them
         // in these words.
-        let on = pai_actions::schedule::asking_how_long(
-            pai_actions::schedule::catalog_with(false),
-            true,
-        );
+        let on =
+            pai_schedule::tools::asking_how_long(pai_schedule::tools::catalog_with(false), true);
         let said = |name: &str| on.iter().find(|f| f.name == name).unwrap().description;
         assert!(
             said("set_reminder").contains(label),
@@ -4982,7 +5093,7 @@ mod tests {
                 args: json!({"id":7}),
             };
             assert_eq!(
-                ask_schedule(&dir, &request, ASK_DEADLINE),
+                ask_schedule_for(&dir, &request, ASK_DEADLINE, None, None),
                 (schedule_uncertain(), false)
             );
             assert_eq!(served.join().unwrap()["name"], "cancel_reminder");
@@ -5001,7 +5112,7 @@ mod tests {
             writeln!(stream, "{answer}").unwrap();
         });
         assert_eq!(
-            ask_schedule(&dir, &call("list_reminders"), ASK_DEADLINE),
+            ask_schedule_for(&dir, &call("list_reminders"), ASK_DEADLINE, None, None),
             (schedule_uncertain(), false)
         );
         served.join().unwrap();
@@ -6039,7 +6150,12 @@ mod tests {
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
         assert_eq!(
             names,
-            [NOT_FOR_ME, "remember", "recall", "forget", "light_on"]
+            [
+                &[NOT_FOR_ME, "remember", "recall", "forget"],
+                &VOLUME[..],
+                &["light_on"]
+            ]
+            .concat()
         );
         for name in ["remember", "recall", "forget"] {
             assert_eq!(
@@ -6056,7 +6172,7 @@ mod tests {
             .into_iter()
             .map(|tool| tool.name)
             .collect();
-        assert_eq!(names, [NOT_FOR_ME, "light_on"]);
+        assert_eq!(names, [&[NOT_FOR_ME], &VOLUME[..], &["light_on"]].concat());
         // The executive is never asked to remember: it is not its work.
         assert_eq!(route(&without, "remember"), Route::Nobody);
         std::fs::remove_dir_all(dir).unwrap();
@@ -6199,8 +6315,8 @@ mod tests {
             clock: false,
             ..Default::default()
         };
-        // No file yet: the executive has not started.
-        assert_eq!(declared(&with).len(), 1);
+        // No file yet: the executive has not started, and the volume is the voice's own.
+        assert_eq!(declared(&with).len(), 1 + VOLUME.len());
         let write = |text: &str| std::fs::write(dir.join(CATALOG_FILE), text).unwrap();
         write(
             r#"{"tools":[{"name":"light_on","description":"Turn the light on."},
@@ -6208,8 +6324,11 @@ mod tests {
             {"name":"not_for_me","description":"A name the voice keeps."}]}"#,
         );
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
-        assert_eq!(names, [NOT_FOR_ME, "light_on", "light_colour"]);
-        // The executive's alone, when the voice's own is off.
+        assert_eq!(
+            names,
+            [&[NOT_FOR_ME], &VOLUME[..], &["light_on", "light_colour"]].concat()
+        );
+        // The lamp's parts' alone, when the voice's own is off.
         let alone = Settings {
             decline: false,
             exec: Some(dir.clone()),
@@ -6217,7 +6336,7 @@ mod tests {
             clock: false,
             ..Default::default()
         };
-        assert_eq!(declared(&alone).len(), 2);
+        assert_eq!(declared(&alone).len(), VOLUME.len() + 2);
         // One function the link would refuse, a name twice, a file that is
         // not the shape or not JSON, a file too large: none of it is told.
         for unsound in [
@@ -6228,7 +6347,7 @@ mod tests {
             "not json",
         ] {
             write(unsound);
-            assert_eq!(declared(&with).len(), 1, "{unsound}");
+            assert_eq!(declared(&with).len(), 1 + VOLUME.len(), "{unsound}");
         }
         // And each is said, with why (#799).
         let refused = |text: &str| {
@@ -6255,7 +6374,7 @@ mod tests {
             r#"{{"tools":[{{"name":"light_on","description":"a"}}],"pad":"{}"}}"#,
             "p".repeat(MAX_CATALOG_BYTES as usize)
         ));
-        assert_eq!(declared(&with).len(), 1);
+        assert_eq!(declared(&with).len(), 1 + VOLUME.len());
         assert_eq!(
             read_catalog(&dir.join(CATALOG_FILE)).unwrap_err(),
             format!("tools.json is over {MAX_CATALOG_BYTES} bytes")
@@ -6273,8 +6392,8 @@ mod tests {
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
         assert_eq!(names.len(), pai_gemini::MAX_TOOLS);
         assert_eq!(
-            [&names[0], &names[1], &names[31]],
-            [NOT_FOR_ME, "f0", "f30"]
+            [&names[0], &names[5], &names[31]],
+            [NOT_FOR_ME, "f0", "f26"]
         );
         // No file: no executive, nothing to say.
         std::fs::remove_file(dir.join(CATALOG_FILE)).unwrap();
@@ -6508,7 +6627,7 @@ mod tests {
             r#"{"tools":[{"name":"light_on","description":"Turn the light on."}]}"#,
         )
         .unwrap();
-        assert_eq!(declared(&settings).len(), 1);
+        assert_eq!(declared(&settings).len(), VOLUME.len() + 1);
         assert_eq!(
             route(&settings, "check_my_work"),
             Route::Executive(dir.clone())
@@ -6525,7 +6644,10 @@ mod tests {
             .into_iter()
             .map(|tool| tool.name)
             .collect();
-        assert_eq!(names, ["light_on", "check_my_work"]);
+        assert_eq!(
+            names,
+            [&VOLUME[..], &["light_on", "check_my_work"]].concat()
+        );
         assert_eq!(
             route(&settings, "check_my_work"),
             Route::Executive(dir.join(SKILLS_DIR))
@@ -6534,11 +6656,15 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The volume's functions, the voice's own wherever a part of the lamp's is there.
+    pub(super) const VOLUME: [&str; 4] =
+        ["volume_up", "volume_down", "volume_mute", "volume_unmute"];
+
     /// The executive's seventeen and three skills, as on a product lamp
     /// with Desk tutor installed (#1668).
     fn many_skills(name: &str) -> (PathBuf, Settings) {
         let dir = directory(name);
-        let executive: Vec<Value> = (0..25)
+        let executive: Vec<Value> = (0..21)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(
@@ -6562,7 +6688,7 @@ mod tests {
         )
         .unwrap();
         // Thirty before the skills, as on a product lamp: the voice's own
-        // five here, and the executive's twenty-five standing in for the rest.
+        // five here, and the volume's four, and the executive's twenty-one standing in for the rest.
         let settings = Settings {
             decline: true,
             exec: Some(dir.clone()),
@@ -6588,7 +6714,7 @@ mod tests {
         let names =
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         // Two more of the lamp's own: 32 before `use_skill`.
-        let lights: Vec<Value> = (0..27)
+        let lights: Vec<Value> = (0..23)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(dir.join(CATALOG_FILE), json!({"tools": lights}).to_string()).unwrap();
@@ -6599,15 +6725,15 @@ mod tests {
             told.iter().any(|name| name == crate::use_skill::NAME),
             "{told:?}"
         );
-        assert!(!told.iter().any(|name| name == "light_26"), "{told:?}");
+        assert!(!told.iter().any(|name| name == "light_22"), "{told:?}");
         assert_eq!(
             route(&settings, crate::use_skill::NAME),
             Route::UseSkill(Box::new(settings.clone()))
         );
-        // Reports on: the voice's seven and twenty-five actions are 32, and
+        // Reports on: the voice's seven, the volume's four and twenty-one actions are 32, and
         // three skills more; the cut is `reports_state`, then the two that
         // are not core, and every action and `dance` stay.
-        let lights: Vec<Value> = (0..25)
+        let lights: Vec<Value> = (0..21)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(dir.join(CATALOG_FILE), json!({"tools": lights}).to_string()).unwrap();
@@ -6615,7 +6741,7 @@ mod tests {
         settings.reports_stop = true;
         let told = names(declared(&settings));
         assert_eq!(told.len(), pai_gemini::MAX_TOOLS);
-        for kept in ["light_24", "dance", crate::reports_stop::NAME] {
+        for kept in ["light_20", "dance", crate::reports_stop::NAME] {
             assert!(told.iter().any(|name| name == kept), "{kept}: {told:?}");
         }
         for cut in [
@@ -6887,7 +7013,7 @@ mod tests {
     #[test]
     fn reports_add_two_functions_and_the_last_skills_are_cut_past_32() {
         let (dir, mut settings) = many_skills("reports-count");
-        // Off: the voice's own five and the executive's twenty-five, and two
+        // Off: the voice's own five, the volume's four and the executive's twenty-one, and two
         // of the three skills' functions; show_verdict is past 32.
         assert_eq!(core_tools(&settings).len(), 30);
         let off: Vec<String> = declared(&settings)
@@ -6906,7 +7032,7 @@ mod tests {
         let names: Vec<&str> = on.iter().map(|tool| tool.name.as_str()).collect();
         assert_eq!(names[5], crate::reports_stop::NAME);
         assert!(!names.contains(&crate::reports_stop::STATE_NAME));
-        assert!((0..25).all(|n| names.contains(&format!("light_{n}").as_str())));
+        assert!((0..21).all(|n| names.contains(&format!("light_{n}").as_str())));
         let cut: Vec<&str> = off
             .iter()
             .map(String::as_str)
@@ -7619,6 +7745,7 @@ mod tests {
         };
         let told: Vec<(String, String)> = declared(&settings)
             .into_iter()
+            .filter(|tool| !is_volume_tool(&tool.name))
             .map(|tool| (tool.name, tool.description))
             .collect();
         assert_eq!(
@@ -7645,6 +7772,7 @@ mod tests {
         let live = std::os::unix::net::UnixListener::bind(own.join(CALL_SOCKET)).unwrap();
         let names: Vec<String> = declared(&settings)
             .into_iter()
+            .filter(|tool| !is_volume_tool(&tool.name))
             .map(|tool| tool.name)
             .collect();
         assert_eq!(names, ["light_on", "dance"]);
@@ -9117,7 +9245,8 @@ mod tests {
             exec: Some(exec.clone()),
             ..Default::default()
         };
-        assert!(declared(&off).is_empty());
+        let named: Vec<String> = declared(&off).into_iter().map(|tool| tool.name).collect();
+        assert_eq!(named, VOLUME);
         for name in crate::services::NAMES {
             assert_eq!(route(&off, name), Route::Nobody, "{name}");
         }
@@ -9534,6 +9663,49 @@ mod tests {
         SKILLS_BUS_FOR.lock().unwrap().retain(|(at, _)| at != &dir);
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A change of the volume is asked of `pai-act` as the person's own ask on that line, once, and
+    /// the model hears the volume's own answer; when nobody confirmed it, it isn't said as done.
+    #[test]
+    fn a_volume_change_is_asked_of_the_action_layer_for_the_line_it_came_from() {
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let call = ToolCall {
+            id: "call_0".into(),
+            name: "volume_up".into(),
+            args: json!({}),
+        };
+        let ask = || ask_volume_on(&root, &call, Some("voice-7"), Duration::from_secs(5));
+        assert_eq!(ask(), (unavailable(), false));
+        let mut answers = [
+            json!({"turn": "given", "result": {"say": "Louder."}}),
+            json!({"turn": "refused", "why": "refused", "result": {"error": "No volume here."}}),
+            json!({"turn": "refused", "why": "no_answer"}),
+        ]
+        .into_iter();
+        let served = pai_ipc::private_call::fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            3,
+            move |_| answers.next(),
+        );
+        assert_eq!(ask(), (json!({"say": "Louder."}), true));
+        assert_eq!(ask(), (json!({"error": "No volume here."}), true));
+        let (told, answered) = ask();
+        assert!(!answered);
+        assert_eq!(
+            told,
+            json!({"error": "I could not confirm that my volume changed."})
+        );
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[0]["from"], "talk");
+        assert_eq!(asked[0]["asked_by"], "voice-7");
+        assert_eq!(asked[0]["action"]["what"], "volume_up");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// #10709 (RL's P2-A on #12219): a call on a skills route goes on

@@ -1043,7 +1043,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     })];
     // The voice and the volume. The bus first: the voice tells its lines on it.
     let bus = pai_bus::Bus::new(&bus_root)?;
-    let (say, act) = (dir.join("say.sock"), dir.join("act.sock"));
+    let say = dir.join("say.sock");
     // With the kit: pai-sim's own pai-phonon (phonon_run.rs), before the stand-in voice that speaks through it. With no page
     // as the speaker, this computer's plays what it puts on `speaker1/play`.
     if kit_port.is_some()
@@ -1088,11 +1088,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             }));
         }
-        let act = act.clone();
-        let actions_bus = bus.clone();
-        threads.push(spawn_named("volume socket", move || {
-            if let Err(error) = voice::serve_actions(&act, &actions_bus) {
-                eprintln!("pai-sim: the volume socket ended: {error}");
+        // Asked and read as the voice's own, beside a real voice too, which has no control here.
+        pai_sim::units::standing_in("pai-voice.service", "root");
+        let volume_bus = bus.clone();
+        threads.push(spawn_named("volume", move || {
+            let on = std::sync::atomic::AtomicBool::new(false);
+            if let Err(error) = voice::serve_volume(&volume_bus, &on) {
+                eprintln!("pai-sim: the volume ended: {error}");
             }
         }));
     }
@@ -1559,12 +1561,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 "--lease-socket",
                 &d("lease.sock"),
             ])
-            .args([
-                "--say-socket",
-                &d("say.sock"),
-                "--actions-socket",
-                &d("act.sock"),
-            ])
+            .args(["--say-socket", &d("say.sock")])
             // The camera is the stand-in eyes' `camera/image`, its file read only from their folder (eyes.rs).
             .arg("--camera-image-folder")
             .arg(pai_sim::eyes::image_folder(dir))
@@ -1848,12 +1845,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // think sockets (kit_stand_ins.rs). The picture with no camera asked for is the stand-in eyes' (`kit_card` above).
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::actions(&bin, &bus_root, dir)? {
-                Some((program, given)) => children.push(
-                    watched_group(program)
-                        .args(given)
-                        .envs(pai_sim::kit_parts::actions_environment(&bin, dir))
-                        .spawn_part()?,
-                ),
+                Some((program, given)) => {
+                    children.push(watched_group(program).args(given).spawn_part()?)
+                }
                 None => eprintln!(
                     "pai-sim: no pai-actions beside pai-sim: light_colour and the other actions are off"
                 ),

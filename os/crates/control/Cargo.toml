@@ -73,6 +73,7 @@ pai-services = { path = "../services" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # `npu/app`'s stand-in pai-npu, named in the kernel's place (tests only).
 pai-bus = { path = "../bus", features = ["test-seam"] }
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 
 [lints]
 workspace = true

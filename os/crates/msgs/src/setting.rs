@@ -14,8 +14,8 @@ pub const SET_SETTING: &str = "set_setting";
 /// Whose a setting is: the program that changes it and says what it is now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingOwner {
-    /// `pai-actions`, on `actions/call`.
-    Actions,
+    /// `pai-voice`, on `volume/call`: the speaker's volume.
+    Volume,
     /// `pai-cloud`, on `reports/request`; `reports/state` says what came of it.
     Cloud,
     /// `pai-voice`, on `voice/set` ([`VoiceSetRequest`]).
@@ -86,7 +86,7 @@ const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
 pub const SETTINGS: [Setting; 7] = [
     Setting {
         name: VOLUME,
-        owner: SettingOwner::Actions,
+        owner: SettingOwner::Volume,
         words: &["louder", "quieter", "mute", "unmute"],
         level: true,
         about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
@@ -340,9 +340,9 @@ mod tests {
                 .map(|(setting, value)| (setting.owner, value))
         };
         for (name, value, owner, word) in [
-            ("volume", json!("louder"), SettingOwner::Actions, "louder"),
-            ("volume", json!("40"), SettingOwner::Actions, "40"),
-            ("volume", json!(100), SettingOwner::Actions, "100"),
+            ("volume", json!("louder"), SettingOwner::Volume, "louder"),
+            ("volume", json!("40"), SettingOwner::Volume, "40"),
+            ("volume", json!(100), SettingOwner::Volume, "100"),
             ("usage_reports", json!("off"), SettingOwner::Cloud, "off"),
             ("watching_desk", json!("on"), SettingOwner::Voice, "on"),
             // A language by its code, or as a person says it.

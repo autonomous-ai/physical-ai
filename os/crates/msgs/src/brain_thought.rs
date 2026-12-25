@@ -100,12 +100,12 @@ pub enum ActionKind {
     /// A timer (0.51): `what` is its short label ("tea"), at most
     /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
     /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
-    /// asks `pai-actions`' `set_timer` with them, as the talker does.
+    /// asks `pai-schedule`'s `set_timer` with them, as the talker does.
     Timer,
-    /// A setting, or another act of `pai-actions`' own (stage 1, seam 1):
-    /// `actions/call`. `what` is its name (`set_volume`), `args` its
-    /// arguments. The talker's, never a step's own kind: a step's light with
-    /// its time is asked as one (0.195).
+    /// A setting, or a change of a timer or reminder (stage 1, seam 1), asked of the part that does
+    /// it ([`crate::Actor::of_ask`]). `what` is its name (`set_volume`), `args` its arguments. The
+    /// talker's, the app's or a skill's, never a step's own kind: a step's light with its time is
+    /// asked as one (0.195).
     Call,
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
@@ -207,11 +207,13 @@ impl StepAction {
             }
         }
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
-        if bytes > ThoughtStep::ARGS_BYTES_MOST {
-            return invalid(format!(
-                "args are {bytes} bytes: at most {}",
-                ThoughtStep::ARGS_BYTES_MOST
-            ));
+        let most = if self.kind == ActionKind::Call && self.what == crate::Actor::SCHEDULE_CHANGE {
+            crate::Actor::SCHEDULE_CHANGE_MOST
+        } else {
+            ThoughtStep::ARGS_BYTES_MOST
+        };
+        if bytes > most {
+            return invalid(format!("args are {bytes} bytes: at most {most}"));
         }
         Ok(())
     }
@@ -676,6 +678,10 @@ pub struct ActRequest {
     /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_us: Option<u64>,
+    /// Whose timers and reminders a change of one is for. None is the room's. It names a person, so
+    /// it comes on [`crate::ActAskReply::SERVICE`] alone, as `piece` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<crate::ScheduleCaller>,
     /// The work an agent's act is for: its number in `pai-tasks`. The door fills it in, never the
     /// model. It says whose act it is and gives no right (contract 0.188).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -831,8 +837,11 @@ impl ActRequest {
     /// Whose light an agent's is at `light/call`: its work's, so that it never takes the place of
     /// one a person asked for, and goes as the work does.
     pub fn agents(task: u64) -> String {
-        format!("agent:{task}")
+        format!("{}{task}", Self::AGENTS)
     }
+
+    /// How [`Self::agents`] begins: an act's claim that has it is some work's own.
+    pub const AGENTS: &str = "agent:";
 
     /// The priority a computer's program names for its act, if it names one.
     pub fn priority(&self) -> Option<crate::Priority> {
@@ -899,13 +908,21 @@ impl ActRequest {
                 ActionKind::Withdraw,
             ];
             // The `light` tool is a call, as the talk's is, with its end: without `seconds` it
-            // would be the person's own light. No other call is an agent's.
+            // would be the person's own light.
             let light = self.action.kind == ActionKind::Call
                 && crate::ActionServer::of_setting(&self.action.what)
                     == Some(crate::ActionServer::Light)
                 && self.action.args.contains_key("seconds");
-            if !light && !kinds.contains(&self.action.kind) {
-                return invalid("an agent moves, lights, and takes its own acts back".into());
+            // The `timer` tool, whose door says who asked for the work: what it sets is that person's.
+            let timer = self.action.kind == ActionKind::Call
+                && crate::Actor::SCHEDULE_CALLS.contains(&self.action.what.as_str())
+                && (self.caller.as_ref()).is_some_and(|caller| !caller.everyone);
+            if !light && !timer && !kinds.contains(&self.action.kind) {
+                return invalid(
+                    "an agent moves, lights, sets timers for whoever asked for its work, and takes \
+                     its own acts back"
+                        .into(),
+                );
             }
         }
         if let Some(cause) = &self.cause {
@@ -1009,6 +1026,20 @@ impl ActRequest {
                 return invalid("only a talk comes in pieces".into());
             }
             piece.check()?;
+        }
+        if let Some(caller) = &self.caller {
+            if self.action.kind != ActionKind::Call
+                || crate::Actor::of_call(&self.action.what) != crate::Actor::Schedule
+            {
+                return invalid("only a change of a timer or reminder has a caller".into());
+            }
+            caller.check()?;
+        }
+        if self.action.kind == ActionKind::Call
+            && self.action.what == crate::Actor::SCHEDULE_CHANGE
+            && (self.from != ActFrom::App || self.caller.is_some())
+        {
+            return invalid("the schedule's own request is an app's, and says itself whose".into());
         }
         self.action.check()
     }

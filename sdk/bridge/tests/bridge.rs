@@ -1262,9 +1262,56 @@ async fn the_bridge_fails_a_call_it_cannot_carry() {
             .await,
         Err("the request is not a JSON object".to_owned())
     );
+}
+
+/// A lamp without `pai-actions`: its list still tells what the bridge serves, and a name nobody
+/// knows is refused as `pai-actions` refused it, over the service and over its old socket.
+#[tokio::test]
+async fn a_lamp_without_pai_actions_lists_and_refuses() {
+    use pai_ipc::{private_call::fake_server, volume_call};
+    let lamp = Lamp::start(|bus, run| {
+        std::fs::create_dir_all(run.join("pai-schedule")).unwrap();
+        std::fs::write(run.join("pai-schedule/call.sock"), "").unwrap();
+        let declaration = pai_msgs::Light::declaration();
+        let mut light = bus
+            .publisher_declared(pai_msgs::Light::TOPICS[1], &declaration, "test")
+            .unwrap();
+        let shown = pai_msgs::Light::new(true, "warm", 3).unwrap();
+        light.publish_json(1, &shown).unwrap();
+    })
+    .await;
+    let _voice = fake_server(
+        &lamp.root.join("bus"),
+        (volume_call::VOLUME_CALL, volume_call::TYPE),
+        "pai-voice.service",
+        8,
+        |_| Some(json!({"ok": true, "result": {"level": {"volume": 70}}})),
+    );
+    let mut client = Client::connect(&lamp).await;
+    let listed = client.call("actions/tools", json!({})).await.unwrap();
+    let names: Vec<&str> = listed["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    for name in ["volume_up", "set_timer", "light_colour"] {
+        assert!(names.contains(&name), "{name}: {names:?}");
+    }
+    let refused = json!({"ok": false, "error": "I can't do that."});
     assert_eq!(
-        client.call("actions/tools", json!({})).await,
-        Err("no such file".to_owned())
+        client
+            .call("actions/call", json!({"name": "make_tea"}))
+            .await,
+        Ok(refused.clone())
+    );
+    let socket = lamp.run.join("pai-actions/call.sock");
+    let line = json!({"op": "call", "name": "make_tea", "args": {}});
+    assert_eq!(
+        client
+            .call("robot/socket", json!({"path": socket, "line": line}))
+            .await,
+        Ok(json!({"lines": [refused]}))
     );
 }
 

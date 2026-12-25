@@ -52,7 +52,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `onboarding/pending` | – | `pai-voice` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
@@ -83,7 +83,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `brain/calls` | – | no program |
 | `expression/rest_request` | – | `pai-expression` |
-| `light/request` | event | `pai-light` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
@@ -112,7 +111,9 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `cloud/day_used` | `pai-cloud` |
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
+| `schedule/call` | `pai-schedule` |
 | `voice/say` | `pai-voice` |
+| `volume/call` | – |
 
 ## Its code and tests
 

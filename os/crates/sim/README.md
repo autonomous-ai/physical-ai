@@ -277,8 +277,8 @@ pai-sim scene scenes/desk-10min.scene DIR
   scene stopped at that step with `pai-sim: scene: not allowed`. The ask goes on the host's clock.
 
   **`remind AT TEXT`** asks `pai-schedule` to set a reminder of `TEXT`
-  (`schedule/call`, as `pai-actions` sets one), due at the scene time `AT`.
-  **Today the real schedule refuses it:** its callers are `pai-actions`,
+  (`schedule/call`), due at the scene time `AT`.
+  **Today the real schedule refuses it:** its callers are `pai-act`,
   `pai-voice` and `pai-cloud` by unit, with no developer's own process
   (`Writer::same_user()`) even off Linux, and in the container pai-sim isn't
   one of those units. So `remind` fails the scene until the schedule lets

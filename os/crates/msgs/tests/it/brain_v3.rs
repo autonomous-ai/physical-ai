@@ -519,7 +519,7 @@ fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
 }
 
 #[test]
-fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
                "who": 1, "start_us": 2, "words": "good morning",
@@ -534,6 +534,11 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    // Its words so far, while it is still being said (contract 0.158).
+    let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "start_us": 1, "words": "good"}))
+    .unwrap();
+    assert_eq!(so_far.check(), Ok(()));
     for (opened, read_as) in [
         ("person", OpenedBy::Person),
         ("touch", OpenedBy::Touch),
@@ -615,6 +620,18 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some(" ".into()),
+            ..read.clone()
+        },
+        // Words not known are none, and known to be so once it is over.
+        HearingLine {
+            words_unknown: true,
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            words_unknown: true,
             ..read.clone()
         },
         HearingLine {
@@ -2774,6 +2791,32 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// A program's own line for the schedule is an app's to ask, without a caller beside it, and as long
+/// as the schedule takes one; any other call keeps the act's own limit.
+#[test]
+fn a_line_for_the_schedule_is_an_apps_and_as_long_as_the_schedule_takes() {
+    let ask = |what: &str, from: &str, text: usize, caller: serde_json::Value| {
+        let request: pai_msgs::ActRequest = serde_json::from_value(json!({
+            "id": "k1", "at_us": 1, "cause": "k1", "asked_by": "k1", "from": from,
+            "caller": caller,
+            "action": {"kind": "call", "what": what, "args": {"text": "x".repeat(text)}}}))
+        .unwrap();
+        request.check().is_ok()
+    };
+    let most = pai_msgs::Actor::SCHEDULE_CHANGE_MOST - r#"{"text":""}"#.len();
+    assert!(ask("schedule_change", "app", most, json!(null)));
+    assert!(!ask("schedule_change", "app", most + 1, json!(null)));
+    assert!(!ask("schedule_change", "talk", 1, json!(null)));
+    assert!(!ask("schedule_change", "app", 1, json!({})));
+    assert!(ask("set_timer", "app", 1, json!({})));
+    assert!(!ask(
+        "set_timer",
+        "app",
+        ThoughtStep::ARGS_BYTES_MOST,
+        json!(null)
+    ));
+}
+
 /// A paired computer's name comes from `pai-control` alone, a developer's program's from the bridge.
 #[test]
 fn a_computers_name_is_its_doors_to_give() {
@@ -2862,6 +2905,22 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         serde_json::json!({"text": "tea", "seconds": 5}),
         "set_timer"
     ));
+    // A timer says whose it is, one person's or the room's, and is one of the schedule's own functions.
+    let timer = |what: &str, caller: serde_json::Value| {
+        let request: ActRequest =
+            serde_json::from_value(serde_json::json!({"id": "t1", "at_us": 1,
+            "from": "agent", "task": 7, "caller": caller,
+            "action": {"kind": "call", "what": what, "args": {"text": "tea", "seconds": 5}}}))
+            .unwrap();
+        request.check().is_ok()
+    };
+    let person = "p-0123456789abcdef";
+    let theirs = serde_json::json!({"asker": {"person": person}, "setter": person});
+    assert!(timer("set_timer", theirs.clone()));
+    assert!(timer("cancel_reminder", serde_json::json!({})));
+    assert!(!timer("set_timer", serde_json::json!({"everyone": true})));
+    assert!(!timer("schedule_change", theirs.clone()));
+    assert!(!timer("volume_up", theirs));
     assert!(!ask("talk", 7.into(), "body", None));
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;
@@ -2870,12 +2929,18 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-mind.service", ActFrom::Agent, false),
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
+        ("pai-control.service", ActFrom::App, true),
+        ("pai-voice.service", ActFrom::Talk, true),
+        ("pai-voice.service", ActFrom::App, false),
+        ("pai-cloud.service", ActFrom::App, true),
+        ("pai-cloud.service", ActFrom::Talk, false),
+        ("pai-bridge.service", ActFrom::App, true),
+        ("pai-bridge.service", ActFrom::Agent, false),
+        ("pai-tasks.service", ActFrom::App, false),
         ("pai-tasks.service", ActFrom::Agent, true),
         ("pai-skills.service", ActFrom::Skill, true),
         ("pai-skills.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::Computer, true),
-        ("pai-control.service", ActFrom::App, false),
-        ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Computer, false),
         ("pai-bridge.service", ActFrom::Computer, true),
         ("pai-bridge.service", ActFrom::Talk, false),

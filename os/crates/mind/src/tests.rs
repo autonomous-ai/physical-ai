@@ -2009,7 +2009,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(
         decision.acts,
         [Act::new(
-            "actions",
+            "voice",
             "set_setting",
             Some("volume.quieter".into())
         )]
@@ -2172,7 +2172,7 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
     assert_eq!(
         decision.acts,
         [Act::new(
-            "actions",
+            "voice",
             "set_setting",
             Some("volume.quieter".into())
         )]
@@ -4520,7 +4520,7 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
 /// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
 /// `skill:remind ... not_runnable`).
 #[tokio::test]
-async fn a_timer_goes_by_actions_call_never_as_a_skill() {
+async fn a_timer_is_the_schedules_act_never_a_skill() {
     let names: Vec<String> = rules::settings(&acts::settings())
         .iter()
         .map(|setting| setting["name"].as_str().unwrap().to_owned())
@@ -4568,7 +4568,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
             json!({"label": "stretch", "seconds": 60})
         )
     );
-    assert_eq!(decision.acts[0].actor, "actions");
+    assert_eq!(decision.acts[0].actor, "schedule");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
     let skill = acts::tools(&library::todays(), &[], &[])
@@ -4812,7 +4812,7 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     );
 }
 
-/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`pai-actions`' `OUTCOME_READS`), so
+/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`has_outcome`), so
 /// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
 #[tokio::test]
 async fn a_read_is_told_at_once_with_no_state() {
@@ -4821,7 +4821,7 @@ async fn a_read_is_told_at_once_with_no_state() {
         ..Stage::default()
     }
     .answering(
-        ACTIONS_CALL,
+        acts::SCHEDULE_CALL,
         Ok(json!({"ok": true, "result": {"reminders": []}})),
     );
     let (mind, model, _, _) = acting(
@@ -4843,7 +4843,10 @@ async fn a_read_is_told_at_once_with_no_state() {
         "{took:?}: waited for an outcome a read never has"
     );
     // Still the act asked, as every setting is.
-    assert_eq!(decision.acts, [Act::new("actions", "list_reminders", None)]);
+    assert_eq!(
+        decision.acts,
+        [Act::new("schedule", "list_reminders", None)]
+    );
 }
 
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
@@ -9279,6 +9282,75 @@ impl Drop for OnABus {
     }
 }
 
+/// Called by its name or a touch, with no words come of it: the model is told so, with what is known
+/// of the sound, and its choice stands. It is given no functions, as nothing readable was asked.
+/// One only the stream took as the lamp's asks no model.
+#[tokio::test]
+async fn a_call_whose_words_did_not_come_is_the_models_to_answer() {
+    for (why, how) in [
+        ("name", "called you by your name"),
+        ("touch", "touched you to speak to you"),
+    ] {
+        let turns = vec![Turn::says(&["Sorry, what was that?"])];
+        let mut lamp = OnABus::new(says_all(), turns).await;
+        lamp.heard("h-1.2-3", json!({"sound": {"for_ms": 2_100}}));
+        lamp.settled("h-1.2-3", Some(why));
+        let asked = lamp.asked(1).await;
+        assert!(asked.contains(how), "{asked}");
+        assert!(asked.contains("lasted 2.1 s"), "{asked}");
+        assert!(lamp.model.asked()[0].tools.is_empty());
+        lamp.asks_after_a_while().await;
+        let answers = lamp.stage.said_answers.lock().unwrap().clone();
+        assert_eq!(answers, [Some("h-1.2-3".to_owned())]);
+        assert_eq!(
+            lamp.stage.said.lock().unwrap()[0].1,
+            "Sorry, what was that?"
+        );
+    }
+    let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["Hm?"])]).await;
+    lamp.heard("h-1.2-3", json!({"sound": {"for_ms": 200}}));
+    lamp.settled("h-1.2-3", Some("for_me"));
+    assert_eq!(lamp.asks_after_a_while().await, 0);
+}
+
+/// The model may leave a call with no words at a look: nothing is said, and the turn is ended.
+#[tokio::test]
+async fn a_call_whose_words_did_not_come_may_be_left_quiet() {
+    let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["[quiet]"])]).await;
+    lamp.heard("h-1.2-3", json!({"sound": {"for_ms": 500}}));
+    lamp.settled("h-1.2-3", Some("name"));
+    lamp.asked(1).await;
+    lamp.asks_after_a_while().await;
+    let pieces = lamp.stage.pieces.lock().unwrap();
+    assert!(pieces.iter().all(|(piece, _)| piece.text.trim().is_empty()));
+    let (last, answers) = pieces.last().expect("the turn is ended");
+    assert_eq!(last.ended, Some(pai_msgs::AnswerEnd::Whole));
+    assert_eq!(answers.as_deref(), Some("h-1.2-3"));
+}
+
+/// A call with no words that waits as a newer line begins is told beside it, as a call.
+#[test]
+fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
+    let mut newer = line("l-2", "what time is it?");
+    newer.earlier = vec![EarlierLine {
+        line: "l-1".into(),
+        words: String::new(),
+        who: None,
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(pai_msgs::CalledWhy::Name),
+        },
+        start_us: 1,
+        early: false,
+        face: None,
+    }];
+    let told = earlier_note(&newer, None, 3_000_001);
+    assert!(
+        told.ends_with("3 s ago, someone called you, and no words of it came to you"),
+        "{told}"
+    );
+}
+
 fn says_all() -> Stage {
     Stage {
         says_end: Some(Went::Did),
@@ -9357,6 +9429,14 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     lamp.read_again("h-1.2-7", "", false).await;
     lamp.settled("h-1.2-6", Some("for_me"));
     assert!(lamp.asked(4).await.contains("And tomorrow?"));
+
+    // One the better reader heard no words in, called by its name.
+    let none = json!({"sound": {"for_ms": 900, "heard_by": "nova"}});
+    lamp.heard("h-1.2-8", none);
+    lamp.settled("h-1.2-8", Some("name"));
+    assert_eq!(lamp.asks_after_a_while().await, 4);
+    lamp.read_again("h-1.2-8", "Set a timer.", false).await;
+    assert!(lamp.asked(5).await.contains("Set a timer."));
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the
@@ -9565,12 +9645,10 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    // With no words of its own, still being said: `so far` has been heard of it.
     let mut heard = |id: &str, words: Option<&str>, ago_s: u64| {
-        let mut line = json!({"line": id, "final": words.is_some(), "called": {"open": false},
-            "start_us": 1});
-        if let Some(words) = words {
-            line["words"] = words.into();
-        }
+        let line = json!({"line": id, "final": words.is_some(), "called": {"open": false},
+            "start_us": 1, "words": words.unwrap_or("so far")});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         voice.publish_json(at_us, &line).unwrap();
     };

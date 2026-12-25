@@ -292,7 +292,7 @@ mod tests {
         let settings = settings(&folder);
         assert_eq!(
             setup_line(&declared(&settings), &settings),
-            "pai-voice: session functions: 1 declared; the executive's catalog is not there"
+            "pai-voice: session functions: 5 declared; the executive's catalog is not there"
         );
         write(
             &folder,
@@ -301,12 +301,12 @@ mod tests {
         );
         assert_eq!(
             setup_line(&declared(&settings), &settings),
-            "pai-voice: session functions: 5 declared; the executive's 4 (light 1, volume 2, other 1)"
+            "pai-voice: session functions: 7 declared; the executive's 4 (light 1, volume 2, other 1)"
         );
         write(&folder, &SOUND, 1);
         assert_eq!(
             setup_line(&declared(&settings), &settings),
-            "pai-voice: session functions: 4 declared; the executive's 3 (light 0, volume 3, other 0); no light functions: the ring is not up"
+            "pai-voice: session functions: 5 declared; the executive's 3 (light 0, volume 3, other 0); no light functions: the ring is not up"
         );
         let plain = Settings::default();
         assert_eq!(

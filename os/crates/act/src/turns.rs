@@ -152,6 +152,8 @@ pub enum Ask {
         /// The move itself, when a skill drew it: passed on unread, `name`
         /// its own.
         drawn: Option<DrawnMove>,
+        /// Whose it is, for a paired computer's: the body knows the one that holds it by its name.
+        source: Option<String>,
         /// When it was asked: the body plays none asked before a stop.
         asked_at_us: u64,
         /// When a person asked for it, as [`Ask::Run`]'s.
@@ -230,7 +232,7 @@ pub enum Ask {
         by: AskedBy,
         priority: Priority,
     },
-    /// A setting, or another act of `pai-actions`' own, by its name.
+    /// A setting of `pai-actions`' own, or a change of `pai-schedule`'s, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
         source: Option<String>,
@@ -238,6 +240,8 @@ pub enum Ask {
         cause: Option<String>,
         name: String,
         args: Map<String, Value>,
+        /// Whose timers and reminders it changes, passed on unread.
+        caller: Option<pai_msgs::ScheduleCaller>,
         by: AskedBy,
         priority: Priority,
         /// When a person asked for this itself; none, nobody did, and a stop ends a light with a
@@ -803,8 +807,11 @@ impl Turns {
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.
             // A computer's newer move is what its program wants now: it takes the last one's place.
+            // A paired one's takes any other's too: another computer's, a skill's, the lamp's own. Not
+            // what a person asked for, nor a higher rank's.
             let next_step = same_plan && request.from == ActFrom::Skill
-                || request.from == ActFrom::Computer && turn.source.as_deref() == request.source();
+                || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
+                || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
             if same_plan && !next_step {
                 if request.from == ActFrom::Attention {
                     self.pass_older_looks();
@@ -1576,6 +1583,7 @@ impl Turns {
                 said_us: line_us,
                 instead: None,
                 from: request.from,
+                source: of_paired(request),
             }),
             ActionKind::Body => {
                 let word = body_word(what)?;
@@ -1599,6 +1607,7 @@ impl Turns {
                     said_us: line_us,
                     instead: None,
                     from: request.from,
+                    source: of_paired(request),
                 })
             }
             ActionKind::Light => {
@@ -1666,6 +1675,7 @@ impl Turns {
                 args: (action.args.clone().into_iter())
                     .filter(|(name, _)| name != ActRequest::SOURCE && name != ActRequest::PRIORITY)
                     .collect(),
+                caller: request.caller.clone(),
                 by: AskedBy {
                     line: heard_line(request),
                     person: None,
@@ -1922,6 +1932,19 @@ fn says_what_now(request: &ActRequest) -> bool {
     by_a_person(request) && !matches!(request.from, ActFrom::Skill | ActFrom::Agent)
 }
 
+/// Whether a paired computer asks it, which `pai-control` alone may say.
+fn paired(request: &ActRequest) -> bool {
+    of_paired(request).is_some()
+}
+
+/// The paired computer that asks it, by its name.
+fn of_paired(request: &ActRequest) -> Option<String> {
+    let named = (request.source()).filter(|name| name.starts_with("control:"));
+    named
+        .filter(|_| request.from == ActFrom::Computer)
+        .map(str::to_owned)
+}
+
 /// Whether a move gives way to a paired computer that holds the head: the lamp's own do. What a
 /// person asked for doesn't, nor does their app. Nor does a computer's own: which of them has the
 /// head is `pai-control`'s to know, and it asks for no other.
@@ -2009,7 +2032,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     };
     if not_theirs
         && request.action.kind == ActionKind::Call
-        && crate::of_the_light(&request.action.what)
+        && pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
         && !request.action.args.contains_key("seconds")
     {
         return Some("not_theirs");
@@ -2025,12 +2048,30 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     };
     let output = match request.action.kind {
         ActionKind::Light => Output::Light,
-        ActionKind::Call if crate::of_the_light(&request.action.what) => Output::Light,
+        ActionKind::Call
+            if pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light =>
+        {
+            Output::Light
+        }
         ActionKind::Talk => Output::Speak,
         _ => Output::Move,
     };
+    // A timer rings, so a hold on sound holds it as one on moves does. It is weighed here alone:
+    // `pai-schedule` does what it is asked. One a skill's step sets was weighed with its run.
+    let rings = match request.action.kind {
+        ActionKind::Timer => true,
+        ActionKind::Call => {
+            pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Schedule
+        }
+        _ => false,
+    };
+    if rings && request.from == ActFrom::Skill {
+        return None;
+    }
     let holds = match (&gate.hold, gate.senses_open) {
-        (Some(hold), Some(_)) => hold.holds(act, output),
+        (Some(hold), Some(_)) => {
+            hold.holds(act, output) || (rings && hold.holds(act, Output::Speak))
+        }
         // The gate unheard or stale holds everything the lamp starts by
         // itself.
         _ => true,
@@ -2151,6 +2192,7 @@ mod tests {
                 said_us: None,
                 instead: Some(None),
                 from: ActFrom::Skill,
+                source: None,
             }
         );
         // The head is its own until it ends.
@@ -2585,6 +2627,47 @@ mod tests {
         assert!(!turns.timer_waits("tea"));
     }
 
+    /// A person's change of a reminder goes on with whose it is; a hold on sound holds the lamp's
+    /// own, but not a person's nor a skill's step, whose run was weighed before it.
+    #[test]
+    fn a_reminder_is_asked_with_whose_it_is_and_held_as_what_it_does() {
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["speak".into()],
+                why: None,
+            }),
+            ..open()
+        };
+        for (from, asked_by, given) in [
+            ("talk", Some("line-1"), true),
+            ("app", Some("a1"), true),
+            ("skill", None, true),
+            ("talk", None, false),
+        ] {
+            let mut turns = Turns::new();
+            let mut set = req("a1", "line-1", from, "call", "set_timer");
+            set.asked_by = asked_by.map(str::to_owned);
+            set.caller = Some(pai_msgs::ScheduleCaller {
+                setter: Some("p-0123456789abcdef".into()),
+                ..Default::default()
+            });
+            assert_eq!(set.check(), Ok(()));
+            let taken = turns.request(&set, &quiet, &|_| None, 5);
+            if !given {
+                assert_eq!(taken, Taken::Passed("held"), "{from}");
+                continue;
+            }
+            let Taken::Given(Ask::Call { name, caller, .. }) = &taken else {
+                panic!("{from}: {taken:?}");
+            };
+            assert_eq!((name.as_str(), caller), ("set_timer", &set.caller));
+        }
+        // Only a timer's or a reminder's change has one.
+        let mut volume = req("a2", "line-1", "talk", "call", "volume_up");
+        volume.caller = Some(pai_msgs::ScheduleCaller::default());
+        assert!(volume.check().is_err());
+    }
+
     /// A note goes to memory at once, whatever holds the lamp and whatever else is asked, each of
     /// a step's own and once: its words as one line, about whom it says.
     #[test]
@@ -2624,7 +2707,7 @@ mod tests {
     }
 
     /// A computer's move goes while it has the head and whatever the lamp's own holds are, below a
-    /// talk. Its newer one takes the last one's place; another computer's doesn't.
+    /// talk. It takes the place of its own last one, another computer's and the lamp's own.
     #[test]
     fn a_computers_newer_move_takes_its_last_ones_place() {
         let moves = |id: &str, source: &str| {
@@ -2645,8 +2728,14 @@ mod tests {
             .request(nod, &leased, &judged, at)
         {
             Taken::Given(Ask::Move {
-                priority, instead, ..
-            }) => Ok((priority, instead)),
+                priority,
+                instead,
+                source,
+                ..
+            }) => {
+                assert_eq!(source.as_deref(), nod.source(), "under its own name");
+                Ok((priority, instead))
+            }
             other => Err(format!("{other:?}")),
         };
         let first = ask(&mut turns, &moves("m1", "control:c_1"), 10);
@@ -2654,7 +2743,21 @@ mod tests {
         let newer = ask(&mut turns, &moves("m2", "control:c_1"), 20);
         assert_eq!(newer, Ok((Priority::Skill, Some(Some("m1".into())))));
         let others = ask(&mut turns, &moves("m3", "control:c_2"), 30);
-        assert_eq!(others, Err("Passed(\"busy\")".into()));
+        assert_eq!(others, Ok((Priority::Skill, Some(Some("m2".into())))));
+        // A developer's program has no such hold of the head, and nobody takes it from a person.
+        let program = ask(&mut turns, &moves("m4", "bridge-demo"), 40);
+        assert_eq!(program, Err("Passed(\"busy\")".into()));
+        for (asked_by, taken) in [(None, true), (Some("line-7".to_owned()), false)] {
+            let mut turns = Turns::default();
+            let mut dance = req("d1", "s-1", "thought", "body", "nod");
+            dance.asked_by = asked_by;
+            assert!(matches!(
+                turns.request(&dance, &open(), &judged, 10),
+                Taken::Given(_)
+            ));
+            let over = ask(&mut turns, &moves("m5", "control:c_1"), 20);
+            assert_eq!(over.is_ok(), taken, "{over:?}");
+        }
         // A program names a priority of its own, never over a talk's.
         for (named, priority) in [
             ("idle", Priority::Idle),

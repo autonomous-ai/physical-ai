@@ -10,8 +10,9 @@
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function (contract 0.15): its `args` are the function's.
-//! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
-//!   timers).
+//! - the settings: each function the lamp's parts offer (`tools.json`'s shape: volume, light).
+//! - timers and reminders: a change is an act like any other, done by `pai-schedule`; the list is
+//!   asked of `schedule/call` itself, in the same turn, and is no act.
 //!
 //! Every act carries its id and the line that asked for it, so `pai-act` asks it as the person's.
 //! An actor that refuses, or is not there, is told to the model as a short code, and the model
@@ -24,7 +25,7 @@ use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Claim, Priority, RobotOutcome,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
     StepAction,
 };
 use serde_json::{Map, Value, json};
@@ -200,16 +201,13 @@ pub fn is_a_persons(name: &str) -> bool {
     ]
     .contains(&name)
 }
-/// The words of a reminder that is due, and that it was said (`crate::owed`).
+/// `pai-schedule`: the list of what is set, the words of a reminder that is due, and that it was
+/// said (`crate::owed`).
 pub const SCHEDULE_CALL: Service = Service {
-    name: "schedule/call",
-    stem: "pai_msgs/ScheduleCall",
+    name: pai_schedule::client::SERVICE,
+    stem: pai_schedule::client::TYPE,
     private: true,
 };
-/// `pai-schedule`, as the kernel names it.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) const SCHEDULE: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-schedule.service", "pai")];
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -223,8 +221,8 @@ pub trait Actors: Send + Sync + 'static {
     /// One act a person asked for, asked of the action layer (`act/ask`): what became of it, or a
     /// short code why nothing did.
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String>;
-    /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
-    /// (`{name, description, parameters}`); none when it offers none or is away.
+    /// The settings' and the reminders' functions the lamp offers now, in its `tools.json` shape
+    /// (`{name, description, parameters}`); none when it offers none.
     fn settings(&self) -> Vec<Value>;
     /// `pai-skills`' `tools.json` as it is now: null by default, or when it can't be read.
     fn skills(&self) -> Value {
@@ -611,6 +609,7 @@ pub fn act(
             work: None,
             piece: None,
             said_us: None,
+            caller: None,
             task: None,
         }))
     };
@@ -678,8 +677,11 @@ pub fn act(
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
-            let part = match pai_msgs::ActionServer::of_setting(name) {
-                Some(pai_msgs::ActionServer::Light) => "light",
+            let who = match Actor::of_ask(name, &call.args) {
+                Actor::Voice => "voice",
+                Actor::Light => "light",
+                Actor::Schedule => "schedule",
+                _ if pai_schedule::tools::is_tool(name) => "schedule",
                 _ => "actions",
             };
             let set = if pai_msgs::is_their_face(name) {
@@ -696,14 +698,18 @@ pub fn act(
             } else {
                 closed(&call.args)
             };
-            let act = Act::new(part, name, set);
+            let act = Act::new(who, name, set);
+            if name == pai_schedule::tools::LIST {
+                let body = json!({"op": "call", "name": name, "args": args});
+                return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));
+            }
             (Some(act), by_act(ActionKind::Call, name, args))
         }
         _ => refused("unknown_function"),
     }
 }
 
-/// The actors on the bus, and the settings `pai-actions` can offer.
+/// The actors on the bus, and the settings and reminders the lamp can offer.
 pub struct BusActors {
     bus: Bus,
     /// The voice's say action, kept between asks.
@@ -745,6 +751,7 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
         work: None,
         piece: None,
         said_us: None,
+        caller: None,
         task: None,
     }
 }
@@ -757,10 +764,10 @@ fn servers(service: Service) -> &'static [Writer] {
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
     if service == ACT_ASK {
         ACT
+    } else if service == SCHEDULE_CALL {
+        pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
-    } else if service == SCHEDULE_CALL {
-        SCHEDULE
     } else {
         MEMORY
     }
@@ -954,9 +961,9 @@ impl Actors for BusActors {
             .map_err(|error| code(&error))
     }
 
-    /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
+    /// Every setting and reminder function, from the parts' own catalogs as libraries: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
-    /// refused by `pai-actions`, and the model words that.
+    /// refused by its part, and the model words that.
     fn say(
         &self,
         call_id: &str,
@@ -1084,19 +1091,11 @@ fn skills_file(folder: &Path) -> Option<Value> {
 }
 
 /// Every setting the model may ask for, in the `tools.json` shape: the one tool for the lamp's own
-/// settings (`pai_msgs::SETTINGS`), a person's own face, the light's (`pai-light`), then the timers' and reminders'.
+/// settings (`pai_msgs::SETTINGS`), a person's own face, the light's (`pai-light`), then the timers'
+/// and reminders' (`pai-schedule`): a timer is a function of its own, never a skill (the main test
+/// lamp's A/B, 20 Dec).
 pub fn settings() -> Vec<Value> {
-    // The settings' and the light's, then the timers' and reminders', as a lamp's pai-actions
-    // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
-    // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
-    // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
-    let mut functions = pai_light::jobs::catalog();
-    functions.extend(pai_actions::schedule::catalog());
-    let catalog = pai_actions::catalog_file(&functions);
-    let offered = serde_json::from_str::<Value>(&catalog)
-        .ok()
-        .and_then(|catalog| catalog["tools"].as_array().cloned())
-        .unwrap_or_default();
+    let light = pai_actions::catalog_file(&pai_light::jobs::catalog());
     let mut settings = vec![json!({
         "name": SET_SETTING,
         "description": pai_msgs::Setting::description(),
@@ -1112,6 +1111,12 @@ pub fn settings() -> Vec<Value> {
                             "parameters": tool.inputs(talk)?}))
             }),
     );
-    settings.extend(offered);
+    settings.extend(
+        serde_json::from_str::<Value>(&light)
+            .ok()
+            .and_then(|catalog| catalog["tools"].as_array().cloned())
+            .unwrap_or_default(),
+    );
+    settings.extend(pai_schedule::tools::catalog().iter().map(|f| json!(f)));
     settings
 }

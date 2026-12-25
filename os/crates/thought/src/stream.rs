@@ -2250,6 +2250,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         work: None,
         piece: None,
         said_us: None,
+        caller: None,
         task: None,
     };
     let feels = crate::feeling::felt(&step.answers.mood).map(|felt| {

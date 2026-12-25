@@ -52,7 +52,7 @@ Environment=PAI_CONTROL_RUN_SOCKET_USER=pai
 # The door's pre-check lets a far move through only where the body takes the app's reach (#7513's switch-on; docs/switches.md).
 # The door looks for the lamp's own map as the body does, so both keep one gate (#7513's switch-on; the same line in pai-body).
 # Its certificate and paired computers in --state-dir, the owner's side on --admin-socket (0600),
-# the body's mood and lease sockets, the voice's say socket, pai-actions' call socket (`volume`),
+# the body's mood and lease sockets, the voice's say socket, pai-act's `act/ask` on the bus (`volume`),
 # root's skills manage helper (skill push) and the ring's light requests on the bus.
 # camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes,
 # pai-seen and the voice: a paired computer's fast camera stream is the frame camera/image names (#10152, the topic

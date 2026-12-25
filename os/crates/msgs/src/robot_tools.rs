@@ -58,7 +58,7 @@ const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 pub const ROBOT_TOOLS: [RobotTool; 16] = [
     RobotTool {
         name: "move",
-        line: |_| "Make one or more of your own moves, in order. stand, lower and sit set your height.",
+        line: |_| "Make one or more of your own moves, in order. stand and sit set your height.",
         parts: &["pai-body"],
         answers: ToolAnswers::Begins,
         callers: ALL,
@@ -299,21 +299,27 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "start_task",
-        line: |_| "Hand over a skill, or longer work: research, writing, code.",
+        line: |caller| match caller {
+            ToolCaller::Talk => "Hand over a skill, or longer work: research, writing, code.",
+            ToolCaller::Thinking | ToolCaller::Agent => {
+                "Offer the person longer work: research, writing, code."
+            }
+        },
         parts: &["pai-tasks"],
         answers: ToolAnswers::Begins,
         callers: MINDS,
         inputs: |caller| {
             let mut inputs = json!({
-                "skill": {"type": "string", "description": "A skill's name, from the list."},
-                "task": {"type": "string", "description": "Longer work, when no skill is meant for it. It is offered to the person first."},
+                "task": {"type": "string", "description": "The longer work. It is offered to the person first."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
                 "on": {"type": "string", "description": "Only when they said where this longer work is to be \
                        done: \"robot\" for yourself, or a computer as your status names it (\"office\", \
                        \"claude on computer 2\")."},
             });
-            // A yes, and more about work under way, are a person's, in a line of theirs.
+            // A skill's start, a yes, and more about work under way are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {
+                inputs["skill"] =
+                    json!({"type": "string", "description": "A skill's name, from the list."});
                 inputs["task"]["description"] = json!(
                     "Longer work, when no skill is meant for it. It is answered with an offer: read it back and ask."
                 );
@@ -433,7 +439,8 @@ impl RobotTool {
 /// The moves a model may name: all the contract's but a feeling's own (it names the feeling, and the move follows), the
 /// whole-arm looks (`look` makes those), and two. `perk_up`: where a standing lamp's head rests its bounds leave it no room
 /// (it was made in 3 of 11 asks, 24 Dec). `shift`: another way of sitting at rest, which a lamp that talks takes only once it
-/// is done. `lower` and `sit` are the two lower stands; the body's own word for the lowest is `fold`.
+/// is done. `sit` is the lowest stand; the body's own word for it is `fold`. One between the two is a share of the height
+/// (`stand` with `args.share`), which `pai-act` doesn't carry yet: `lower` was offered here, and refused each time.
 pub fn tool_moves() -> Vec<&'static str> {
     let not = [
         BodyMoveRequest::STAND,
@@ -444,7 +451,7 @@ pub fn tool_moves() -> Vec<&'static str> {
     let own = BodyMoveRequest::NAMED.into_iter().filter(|name| {
         !not.contains(name) && !BodyMoveRequest::FELT.contains(name) && !name.starts_with("aim_")
     });
-    [BodyMoveRequest::STAND, "lower", "sit"]
+    [BodyMoveRequest::STAND, "sit"]
         .into_iter()
         .chain(own)
         .collect()
@@ -573,7 +580,7 @@ mod tests {
         }
     }
 
-    /// Work begins on a person's yes, and only a talk hears one; a plain stop of everything is a person's too.
+    /// Work begins on a person's asking or yes, and only a talk hears one; a plain stop of everything is a person's too.
     #[test]
     fn a_yes_and_a_task_to_stop_are_the_talks_alone() {
         let more = json!({"about": 4, "words": "Make it shorter."});
@@ -589,6 +596,12 @@ mod tests {
         assert_eq!(
             may("start_task", json!({"offer": "o-1"}), ToolCaller::Thinking),
             Err("there is no offer".into())
+        );
+        let skill = json!({"skill": "act-it-out", "words": "Be a cat waking up."});
+        assert_eq!(may("start_task", skill.clone(), ToolCaller::Talk), Ok(()));
+        assert_eq!(
+            may("start_task", skill, ToolCaller::Thinking),
+            Err("there is no skill".into())
         );
         assert_eq!(may("stop", json!({"task": 4}), ToolCaller::Talk), Ok(()));
         assert_eq!(
@@ -612,7 +625,7 @@ mod tests {
         );
         assert!(
             talk("move", json!({"moves": [{"name": "aim_desk"}]}))
-                .starts_with("name is one of stand, lower, sit, nod")
+                .starts_with("name is one of stand, sit, nod")
         );
         assert_eq!(
             talk("move", json!({"moves": [{"name": "nod", "level": 9}]})),
@@ -651,23 +664,24 @@ mod tests {
         let hand_over = RobotTool::named("start_task")
             .unwrap()
             .declared(ToolCaller::Thinking);
-        assert!(!hand_over.unwrap().to_string().contains("read it back"));
+        let hand_over = hand_over.unwrap().to_string();
+        assert!(!hand_over.contains("read it back") && !hand_over.contains("skill"));
         assert_eq!(
             RobotTool::named("forget").unwrap().line(ToolCaller::Agent),
             None
         );
     }
 
-    /// Each move a model may name is one the body has, or one of the two stands with a name of its own.
+    /// Each move a model may name is one the body has, or the stand with a name of its own.
     #[test]
     fn the_moves_are_the_bodys() {
         let moves = tool_moves();
         assert!(
-            moves.iter().all(
-                |name| BodyMoveRequest::NAMED.contains(name) || ["lower", "sit"].contains(name)
-            )
+            moves
+                .iter()
+                .all(|name| BodyMoveRequest::NAMED.contains(name) || *name == "sit")
         );
-        for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
+        for not in ["lower", "shift", "fold", "perk_up", "aim_left", "cower"] {
             assert!(!moves.contains(&not), "{not}");
         }
     }

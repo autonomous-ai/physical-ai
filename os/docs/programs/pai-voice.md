@@ -8,6 +8,9 @@
   over the lamp's stops the lamp.
 - **The words, both ways.** Speech to text for every line, and text to speech
   for every answer. It says each line on `hearing/line`.
+- **The speaker's volume and mute** ([volume.md](../volume.md)), which `pai-act`
+  alone asks it to change. It keeps both when the power goes, and the night's
+  limits on volume and light with them.
 - **The microphone's lease and the camera's permit**, `voice/privacy` and
   `voice/camera_permit`. `pai-ears` and `pai-eyes` open nothing without them.
 - **No longer the answer.** On a lamp it hands each line to `pai-mind` and speaks
@@ -151,6 +154,7 @@ To the hardware: the speaker.
 | `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
+| `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |

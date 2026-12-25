@@ -3707,6 +3707,8 @@ impl<P: Persistence> Engine<P> {
             let end = newest.filter(|seen| settled(seen));
             let mut waits_for = None;
             let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
+                // It may be under way there: looked for, not failed.
+                _ if checking(task) => WorkStatus::Started,
                 (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
                 (
                     DispatchState::NotSent | DispatchState::Uncertain | DispatchState::Invalidated,
@@ -10857,6 +10859,16 @@ mod tests {
         let works = engine.works(&clock(170_000), None);
         let work = works.iter().find(|work| work.task_id == checked).unwrap();
         assert_eq!(work.state, Some(crate::works::State::Queued));
+        // The talk is told the same: it may be under way, so it has not failed.
+        let status = |engine: &Engine<Memory>, at, id, stops: &[u64]| {
+            let told = engine.progress(&clock(at), &stops.iter().copied().collect(), None);
+            told.tasks.iter().find(|work| work.id == id).unwrap().status
+        };
+        assert_eq!(status(&engine, 170_000, checked, &[]), WorkStatus::Started);
+        assert_eq!(
+            status(&engine, 170_000, checked, &[checked]),
+            WorkStatus::Stopped
+        );
         engine
             .settle_start(checked, StartSettled::Unsure, &clock(180_000))
             .unwrap();
@@ -10867,6 +10879,7 @@ mod tests {
             .unwrap();
         assert_eq!(dispatch(&engine, never), DispatchState::NotSent);
         assert_eq!(code_of(&engine, never).as_deref(), Some(NOT_STARTED));
+        assert_eq!(status(&engine, 330_000, never, &[]), WorkStatus::Failed);
 
         // An agent another task has is never shared: unsure.
         let shared = timed_out(&mut engine, 400_000);

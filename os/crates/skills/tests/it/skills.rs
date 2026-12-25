@@ -2444,8 +2444,8 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
     );
 }
 
-/// A skill's reminder (#6066): its run asks the actions part for what is set
-/// before it sets anything, and with a list it can't read sets nothing.
+/// A skill's reminder (#6066): its run asks the schedule for what is set before
+/// it sets anything, and with a list it can't read sets nothing.
 const REMINDS: &str = r#"
 [trigger]
 topic = "humans/faces/tracked"
@@ -2460,18 +2460,16 @@ actions = ["set_reminder"]
 "#;
 
 #[test]
-fn a_remind_step_is_made_through_the_actions_part() {
+fn a_remind_step_is_made_through_the_schedule() {
+    // No schedule here, and the actions part is never asked for one.
     let seen = the_program_with(REMINDS, true, &[], 3, 1, 4);
     assert_eq!(stages(&seen.events).last(), Some(&SkillStage::Done));
     let done = &seen.events[3].why;
     assert!(
-        done.contains("remind at 22:00: not set, what is set could not be read"),
+        done.contains("remind at 22:00: not set, what is set could not be read: the schedule"),
         "{done}"
     );
-    assert_eq!(seen.calls.len(), 1, "{:?}", seen.calls);
-    let asked: serde_json::Value = serde_json::from_str(&seen.calls[0]).unwrap();
-    assert_eq!(asked["name"], "list_reminders");
-    assert!(asked.get("caller").is_none());
+    assert_eq!(seen.calls.len(), 0, "{:?}", seen.calls);
     assert!(seen.asked.is_none(), "a remind says nothing itself");
 }
 

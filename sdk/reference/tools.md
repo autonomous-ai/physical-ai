@@ -27,9 +27,9 @@ An agent is always answered at the end.
 
 Done by `pai-body`.
 
-Make one or more of your own moves, in order. stand, lower and sit set your height.
+Make one or more of your own moves, in order. stand and sit set your height.
 
-- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+- `moves`: a list of `stand`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
 
 ## `look`
 
@@ -181,11 +181,10 @@ Hand over a skill, or longer work: research, writing, code.
 
 For thinking:
 
-Hand over a skill, or longer work: research, writing, code.
+Offer the person longer work: research, writing, code.
 
 - `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
-- `skill` (may be left out): string. A skill's name, from the list.
-- `task` (may be left out): string. Longer work, when no skill is meant for it. It is offered to the person first.
+- `task` (may be left out): string. The longer work. It is offered to the person first.
 - `words` (may be left out): string. What they said, and what the work needs to know.
 
 ## `status`

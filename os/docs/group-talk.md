@@ -94,7 +94,12 @@ it, what the microphone hears is not scored as speech: nothing over the
 lamp's voice stops it and nothing starts a new turn. The service records
 `answer_kept` once for the turn. Most answers are shorter than four
 seconds; a story can be stopped once they have passed. The cost is that the
-person who asked cannot stop it in those four seconds either.
+person who asked cannot stop it by speaking over it in those four seconds
+either, but by a word `pai-stop` knows by its sound ([call.md](call.md)): that
+cuts the answer at once. `pai-call`'s verdict then names no line, as the voice
+had none open, and the voice begins one with the word it has just heard. So the
+words are on `hearing/line` as any others, and say whether it was a stop. The
+same holds for such a word before the voice has decided on a line at all.
 
 **Speech before an answer starts**
 

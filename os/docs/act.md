@@ -159,8 +159,13 @@ before that.
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
+- **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
+  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
+  (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
+  makes of the seven light functions of `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
-  `pai-skills` for a step of a run, such as a light the person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, and `pai-cloud` for the app), with an `act/request` as its body, and is answered: `given` once its
+  person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
+  `pai-voice`, `pai-control` and `pai-bridge` for a volume, a light, a timer or a reminder a person changes another way), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
@@ -344,8 +349,9 @@ before that.
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
   leaves them.
-- **A `timer`** is `pai-actions`' `set_timer` on `actions/call`: its label and
-  its seconds. It takes no turn, so two in one step are both set. The stream
+- **A `timer`** is `pai-schedule`'s `set_timer` on `schedule/call`: its label and
+  its seconds. A `call` of any other change of a timer or reminder goes there too, with its `caller`
+  passed on unread (0.173); the list is no act and never comes here. It takes no turn, so two in one step are both set. The stream
   hears the talker's lines too, and the talker sets what they ask by itself:
   a timer within 15 s of a line said to the lamp, however it was called, is
   passed over as `not_ours`, so it's never set twice. The verdict on a line
@@ -355,10 +361,10 @@ before that.
   that is still running, or waits for its line's verdict, is passed over as
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
-  (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
-  `light/call`, any other to `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
+  (`pai_msgs::Actor::of_ask`): a light to `pai-light` on `light/call`, a
+  timer or a reminder to `pai-schedule` on `schedule/call`. `remember_face` and `forget_face` go to `pai-eyes` on
   `eyes/who`, the forget by memory's id of who said the line (contract 0.202). `set_setting {name, value}` goes to the program
-  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
+  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. It

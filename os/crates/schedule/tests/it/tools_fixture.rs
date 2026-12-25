@@ -69,7 +69,7 @@ fn snapshot_item(schedule: &Schedule) -> Value {
 
 fn without_request_id(mut item: Value) -> Value {
     // The only intentionally different per-item field: the fixture chooses its
-    // key before sending; Actions generates one while handling the call.
+    // key before sending; a tool makes one while handling the call.
     let key = item.as_object_mut().unwrap().remove("request_id").unwrap();
     let key = key.as_str().unwrap();
     assert_eq!(key.len(), 32);
@@ -100,7 +100,7 @@ fn guarded_fixture_matches_room_actions_timer_storage_visibility_and_delivery() 
     for caller in [json!({"everyone":true}), json!({})] {
         let direct = schedule();
         let spoken = schedule();
-        let actions = Actions::new(Some(spoken.adapter()));
+        let actions = spoken.actions();
         let reply = actions.call_as("set_timer", json!({"text":LABEL,"seconds":SECONDS}), caller);
         assert_eq!(reply["result"]["status"], "committed");
         let committed = send(&direct, &fixture(guard(&direct, KEY)));
@@ -173,7 +173,7 @@ fn guarded_fixture_matches_room_actions_timer_storage_visibility_and_delivery() 
 #[test]
 fn a_known_persons_timer_keeps_its_setter_instead_of_matching_the_room_fixture() {
     let schedule = schedule();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let person = "p-1111111111111111";
     let reply = actions.call_as(
         "set_timer",

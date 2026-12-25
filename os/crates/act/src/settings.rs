@@ -1,4 +1,4 @@
-//! A setting a person asked for that isn't `pai-actions`' own (`set_setting`, contract 0.167),
+//! A setting a person asked for that isn't the volume (`set_setting`, contract 0.167),
 //! asked of the program that keeps it, and what it is then, as that program says it:
 //!
 //! - `usage_reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
@@ -7,7 +7,7 @@
 //! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
 //! - `tell_others_i_was_here`: `pai-eyes`, for who said the line ([`crate::own_face`]).
 //!
-//! The volume goes to `pai-actions` as every other call of its own does.
+//! The volume goes to `pai-voice` on `volume/call`, as every other call for it does.
 use crate::Replied;
 use crate::tasks::Work;
 use pai_bus::Bus;
@@ -29,11 +29,11 @@ const KEPT_WITHIN: Duration = Duration::from_millis(2_500);
 /// How often `reports/state` is looked at meanwhile.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
-/// Whether the call `name` with `args` is asked of its program here, not of `pai-actions`: such a
+/// Whether the call `name` with `args` is asked of its program here, not on `volume/call`: such a
 /// setting, or what a person asks about their own face.
 pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
     let setting =
-        || Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Actions);
+        || Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Volume);
     pai_msgs::is_their_face(name) || (name == pai_msgs::SET_SETTING && setting())
 }
 

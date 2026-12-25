@@ -21,6 +21,7 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+pai-volume = { path = "../volume" }
 # The ring as the lamp draws it (`ring_film.rs`): the lamp's own face, no worker and no device.
 pai-ring = { path = "../ring" }
 pai-ring-loop = { path = "../ring-loop" }

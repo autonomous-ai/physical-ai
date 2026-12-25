@@ -265,7 +265,7 @@ pub trait Lamp {
 
     /// The lamp's timers and reminders (#2195, `crate::schedule`): none for
     /// a socket path that can't be used.
-    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_schedule::door::Door> {
         None
     }
 
@@ -948,11 +948,11 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // The lamp's timers and reminders, for the app's Lamp 2 page
         // (#2195): only with the schedule's client.
         "schedule.list" | "schedule.cancel" if on(lamp, kind) => {
-            let adapter = lamp.schedule().ok_or_else(|| not_here(kind))?;
+            let door = lamp.schedule().ok_or_else(|| not_here(kind))?;
             if kind == "schedule.list" {
-                crate::schedule::list(adapter, data)
+                crate::schedule::list(door, data)
             } else {
-                crate::schedule::cancel(adapter, data)
+                crate::schedule::cancel(door, data)
             }
         }
         // An installed or made-here skill taken off on the person's tap
@@ -1240,7 +1240,7 @@ pub mod tests {
         /// The other switches `can` reads (#2864).
         pub photos: Option<crate::photos::Place>,
         pub faces: Option<crate::faces::Eyes>,
-        pub schedule: Option<pai_actions::schedule::Adapter>,
+        pub schedule: Option<pai_schedule::door::Door>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
         /// pai-tasks' app socket for the default agent (#6492); none is a
         /// path where nothing listens.
@@ -1373,7 +1373,7 @@ pub mod tests {
         fn faces(&self) -> Option<crate::faces::Eyes> {
             self.faces.clone()
         }
-        fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+        fn schedule(&self) -> Option<&pai_schedule::door::Door> {
             self.schedule.as_ref()
         }
         fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
@@ -2739,12 +2739,11 @@ pub mod tests {
             (
                 "schedule",
                 |f| {
-                    f.schedule = Some(
-                        pai_actions::schedule::Adapter::new(std::path::PathBuf::from(
-                            "/run/pai-schedule/call.sock",
-                        ))
-                        .unwrap(),
-                    )
+                    f.schedule = Some(pai_schedule::door::Door::new(
+                        "/nowhere/bus".into(),
+                        "cloud",
+                        pai_msgs::ActFrom::App,
+                    ))
                 },
                 &["schedule.list", "schedule.cancel"],
             ),
