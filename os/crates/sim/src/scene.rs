@@ -1923,9 +1923,12 @@ mod tests {
         assert!(parse("0:05 face old").is_err());
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
-        let face = |bus: &Bus| -> Option<(String, f32)> {
+        // Its id, and where its middle is across the picture, in hundredths.
+        let face = |bus: &Bus| -> Option<(String, i32)> {
             let faces = bus.latest(Faces::TOPIC).ok()??.parse::<Faces>().ok()?;
-            faces.faces.first().map(|face| (face.id.clone(), face.xmin))
+            let face = faces.faces.first()?;
+            let middle = (face.xmin + face.xmax) * 50.0;
+            Some((face.id.clone(), middle.round() as i32))
         };
         let mut seen = Vec::new();
         play(&events, &clock, &bus, |at| {
@@ -1935,7 +1938,7 @@ mod tests {
             true
         })
         .unwrap();
-        let id = |n: u32| Some((format!("scene{n}"), 0.3));
+        let id = |n: u32| Some((format!("scene{n}"), 50));
         assert_eq!(seen, [(3, id(0)), (7, id(1)), (12, id(2))]);
         let _ = fs::remove_dir_all(&dir);
     }
