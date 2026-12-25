@@ -49,6 +49,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
@@ -68,9 +69,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/request` | event | `pai-act`, `pai-body`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
-| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
+| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
-| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
+| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
 
 ## Asks
 
@@ -89,6 +90,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
+| `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
