@@ -1,0 +1,9 @@
+# Look for things (#1685): an agent does it by the page, SKILL.md, with the robot's own tools
+# (`start_task {skill}`, contract 0.188). No step of its own.
+page = true
+needs = ["eyes", "body"]
+kind = "installable"
+version = "2.0.0"
+
+[permissions]
+camera = true
