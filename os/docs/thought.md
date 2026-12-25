@@ -307,7 +307,7 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.
 - **A quiet step leaves no record, and writes over none.** An entry to which nothing came and that did nothing
   is told in one line before what ended it, without what the model wrote. The one still going on is told in the
-  moment: `Nothing new has come since 16:58 on Thursday, and you did nothing in that time.`, with its newest
+  moment: `Up to your last step nothing new had come since 16:58 on Thursday, and you did nothing in that time.`, with its newest
   `my notes` (`Stream::quiet`). Quiet steps after a sound keep the record of the step that heard it. Read back,
   the model wrote its last quiet record again: 855 steps with one thought in 44 minutes alone, and after each
   new thought the old one was back within 3 steps, 11 times of 11 (25 Dec, #12964 c8068256594, c8068533702).

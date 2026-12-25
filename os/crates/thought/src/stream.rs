@@ -1534,7 +1534,10 @@ impl Stream {
             "" => String::new(),
             from => format!(" since {from}"),
         };
-        let mut text = format!("Nothing new has come{since}, and you did nothing in that time.\n");
+        // Up to the last step: what came since is told in this same moment (Reviewer 1).
+        let mut text = format!(
+            "Up to your last step nothing new had come{since}, and you did nothing in that time.\n"
+        );
         let notes = entry.notes.trim();
         if !notes.is_empty() {
             let words = notes.replace('"', "'").replace(['\n', '\r'], " ");

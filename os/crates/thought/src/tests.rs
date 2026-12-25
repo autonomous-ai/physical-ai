@@ -908,10 +908,18 @@ async fn a_quiet_step_leaves_no_record_and_writes_over_none() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
     // The second step, after one quiet one: no answer of its own to read, but its notes.
-    let since = "Nothing new has come since 09:32 on Tuesday, and you did nothing in that time.\n\
+    let since = "Up to your last step nothing new had come since 09:32 on Tuesday, and you did nothing \
+        in that time.\n\
         Your notes from it: \"the 'red' box\"\n";
     assert_eq!(asked[1].messages.len(), 2, "{:?}", asked[1].messages);
     assert!(asked[1].words.contains(since), "{}", asked[1].words);
+    // The third is told of the bang, and of the quiet only as it was up to then.
+    assert!(asked[2].words.contains(since), "{}", asked[2].words);
+    assert!(
+        asked[2].words.contains("sudden_sound"),
+        "{}",
+        asked[2].words
+    );
     // The fifth: the quiet before the bang is told with it, then what it made of the bang, once.
     let last = asked.last().unwrap();
     assert_eq!(last.messages.len(), 4, "{:?}", last.messages);
