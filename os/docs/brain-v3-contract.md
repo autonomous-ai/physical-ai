@@ -263,7 +263,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 | The stream | What people said | Told once. After that it stands only beside the stream's own old answers, with the age it had then | Cut to 300 characters there |
 | The stream | What happened (`world/events`) | Told by its kind, with no time, though the event has one | — |
 | The stream | What it saw before, and its notes from its last step | No age | — |
-| The stream | Its own feeling | Not told what it holds, or since when | A feeling ends 90 s after it was last named, can't change for 5 s, and `calm` can't end it for 20 s (`FELT_HOLD_US`, `FELT_STAYS_US`, `CALM_WAITS_US`) |
+| The stream | Its own feeling | Not told what it holds, or since when (told with what came as it began by 0.231, once it is counted) | A feeling ends 90 s after it was last named, can't change for 5 s, and `calm` can't end it for 20 s (`FELT_HOLD_US`, `FELT_STAYS_US`, `CALM_WAITS_US`) |
 | The stream | What its acts did | Every act once, with what came of it, why and by whom (since 24 Dec) | — |
 | The stream | The moments it chose to keep for good (`note: to keep:`) | Told only as a note it wrote. Whether the moment and its picture were kept goes to the journal, never to the stream | A picture is refused within 60 s of the last one kept (`moment.rs`, `EVERY`), and when none is newer than 15 s (`HOLDS`) |
 | The stream | That nobody has spoken for a while | — | Told only from 10 s on, and only with someone in view (`QUIET_TOLD_AFTER`) |

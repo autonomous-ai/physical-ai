@@ -918,6 +918,9 @@ pub struct Stream {
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
     felt: Option<pai_msgs::StepFelt>,
+    /// What came to the step that first named the feeling it holds, and to the newest that named one,
+    /// by the step's id: told with the feeling, so it knows what it began with.
+    began_with: Vec<(String, Vec<String>)>,
     /// What its steps attend to, from the step that named it, and which one in its own words
     /// (contract 0.143). None until a step names one.
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
@@ -1038,6 +1041,7 @@ impl Stream {
             last_whole_us: None,
             last_seeing: None,
             felt: None,
+            began_with: Vec::new(),
             attends: None,
             attended: std::collections::VecDeque::new(),
             finding: None,
@@ -1192,6 +1196,7 @@ impl Stream {
         self.last_seeing = None;
         // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
+        self.began_with.clear();
         // What it attended to was in the conversation that is gone.
         self.attends = None;
         self.attended.clear();
@@ -1225,6 +1230,49 @@ impl Stream {
             text.push_str(&format!(" Before that: {}.", before.join("; ")));
         }
         Some(text)
+    }
+
+    /// What it feels, how strongly and for how long, as `pai-expression` holds it, and what came as that
+    /// began, where anything did: `You feel a little sad, for 40 s now. It began as this came: left (f1).`
+    /// None while calm. What came as it began is all that is known: why it feels so is its own to say.
+    fn feels(&self, world: &Value, now_us: u64) -> Option<String> {
+        let mood: pai_msgs::Mood = serde_json::from_value(world["self"]["mood"].clone()).ok()?;
+        let felt = mood.felt_at(now_us)?;
+        let mut named = pai_msgs::FeltKind::NAMED.iter();
+        let (_, name) = named.find(|(kind, _)| *kind == felt.kind)?;
+        let much = match felt.strength {
+            pai_msgs::FeltStrength::Small => "a little ",
+            pai_msgs::FeltStrength::Medium => "",
+            pai_msgs::FeltStrength::Big => "very ",
+        };
+        let mut text = format!("You feel {much}{name}");
+        if let Some(since) = felt.since_us {
+            let long = for_how_long(now_us.saturating_sub(since));
+            text.push_str(&format!(", for {long} now"));
+        }
+        text.push('.');
+        let step = felt.step.as_ref();
+        let came = self.began_with.iter().find(|(id, _)| Some(id) == step);
+        if let Some((_, came)) = came.filter(|(_, came)| !came.is_empty()) {
+            text.push_str(&format!(" It began as this came: {}.", came.join("; ")));
+        }
+        Some(text)
+    }
+
+    /// Of what a step took, what can have moved it: the changes that start a step, or with none of them
+    /// that somebody spoke. Never the words, which it has among what happened.
+    fn came(&self, (events, lines): (usize, usize)) -> Vec<String> {
+        let change = |what: &&String| {
+            let kind = what.split(' ').next().unwrap_or_default();
+            serde_json::from_value::<pai_msgs::WorldEventKind>(kind.into())
+                .is_ok_and(pai_msgs::WorldEventKind::starts_a_step)
+        };
+        let events = self.events.iter().take(events).map(|(_, what)| what);
+        let mut came: Vec<String> = events.filter(change).cloned().collect();
+        if came.is_empty() && lines.min(self.lines.len()) > 0 {
+            came.push("something someone said".into());
+        }
+        came
     }
 
     /// Lets go of what the lamp said, after a forget: a reply may hold what was forgotten. A wake
@@ -1490,6 +1538,10 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        if let Some(feels) = self.feels(&view.world, now_us) {
+            text.push_str(&feels);
+            text.push('\n');
+        }
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -1921,6 +1973,7 @@ impl Stream {
             }
             match said {
                 Ok(text) => {
+                    let came = self.came(running.took);
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
@@ -1964,6 +2017,11 @@ impl Stream {
                         Ok(record) => {
                             if !record.dropped.is_empty() {
                                 out.push(Out::Dropped(running.id, record.dropped.len()));
+                            }
+                            if let Some(Some(_)) = crate::feeling::named(&record.answers.mood) {
+                                let held = view.world["self"]["mood"]["felt"]["step"].as_str();
+                                self.began_with.retain(|(id, _)| Some(id.as_str()) == held);
+                                self.began_with.push((step.clone(), came));
                             }
                             // The same feeling named again goes on; an answer that names none
                             // leaves it.
@@ -2539,8 +2597,8 @@ pub fn picture(world: &Value) -> String {
         }
     }
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
-        // Never the feeling's name, nor what goes with it: told its own word the stream names it again,
-        // and a small sadness no longer ends (contract 0.116). `breath` is for what breathes.
+        // The feeling itself is told in words, with since when and what came as it began
+        // ([`Stream::feels`]). `breath` is for what breathes.
         let told = ["energy", "warmth"].map(|field| (field.to_owned(), mood[field].clone()));
         let told = told.into_iter().filter(|(_, value)| !value.is_null());
         picture.insert("mood".to_owned(), Value::Object(told.collect()));

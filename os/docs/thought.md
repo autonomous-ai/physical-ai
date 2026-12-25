@@ -445,9 +445,14 @@ the names `record::parse` takes.
 
 **What it feels is said with since when** (`felt` on `thought/step`, contract 0.116): from the first of
 the steps that named it one after another. Another feeling takes its place, `calm` ends it, and an
-answer that names none leaves it. The talker is told it (`You feel happy, since 40 s ago.`), the stream
-isn't: told its own word it names it again, and a small sadness over a hard report held for all 200 s of
-quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
+answer that names none leaves it. The talker is told it (`You feel happy, since 40 s ago.`).
+
+**The stream is told what it feels as `pai-expression` holds it** (`Stream::feels`, contract 0.231), with how
+strong, for how long, and what came as it began: `You feel a little sad, for 40 s now. It began as this came:
+left (f1).` What came is the changes the naming step was told, or `something someone said`, never the
+words. With nothing known of its beginning that part is left out. Told its own word alone it named it again, and
+a small sadness over a hard report held for all 200 s of quiet in 4 of 15 talks, against 0 of 15 (24 Dec,
+off the lamp): whether the whole line does better is for the count with the real model to say.
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. They come back in its newest record, and
@@ -623,8 +628,8 @@ comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
 (`feeling.rs`, `stream::act_requests`): `<step>-feel`, kind `feel`, `what` the name and
 `args.strength`. It is not among the step's own `actions`. An empty answer and anything else ask nothing.
 
-A step is told `energy` and `warmth` alone of `self.mood` (`picture`), never the feeling by name: told its
-own word it names it again, and a small sadness no longer ends (contract 0.116).
+A step is told `energy` and `warmth` of `self.mood` in the picture (`picture`), and the feeling itself in
+words, with since when and what came as it began ([above](#the-record), contract 0.231).
 
 ## `mind/state`
 

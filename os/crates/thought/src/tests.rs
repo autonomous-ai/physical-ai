@@ -492,7 +492,7 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     });
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["people_in_view"], 1);
-    // Two numbers, and never what it feels by name: told it, it would name it again (0.116).
+    // Two numbers: what it feels by name is told in words, with since when.
     assert_eq!(told["mood"], json!({"energy": 0.3, "warmth": 0.6}));
     assert!(told.get("seq").is_none() && told.get("room").is_none());
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
@@ -2139,12 +2139,103 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     assert!(!words.contains("you said"), "{words}");
 }
 
+/// The line about what it feels, in the moment asked of the model last.
+async fn feels_told(model: &Scripted) -> Option<String> {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let words = model.asked().last().unwrap().words.clone();
+    let mut lines = words.lines().map(str::to_owned);
+    lines.find(|line| line.starts_with("You feel "))
+}
+
+/// What it feels is told with how strong it is, for how long, and what came as it began: told its own
+/// word alone it named it again, and a small sadness held for 200 s of quiet in 4 of 15 talks (#12831,
+/// 24 Dec 2026). What it began with is told only where that is known.
+#[tokio::test]
+async fn it_is_told_what_it_feels_and_what_came_as_that_began() {
+    let sad = RECORD.replace("calm", "sad, small");
+    let turns = (0..9).map(|_| Turn::says(&[&sad])).collect();
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let feels = |step: &str, strength: &str| View {
+        world: json!({"self": {"mood": {"energy": 0.3, "warmth": 0.6,
+            "breath": {"phase": 0.5, "pace": 1.0, "at_us": 7},
+            "felt": {"kind": "sad", "strength": strength, "until_us": 90_000_000,
+                "since_us": 1_000_000, "step": step}}}}),
+        ..awake()
+    };
+    // Somebody leaves, and says something as they go: a change says more than that a line came. That
+    // its own act ended moved nobody.
+    let left = Fresh {
+        events: vec!["left (f1)".into()],
+        own: vec!["conversation_over".into()],
+        lines: vec!["\"bye\"".into()],
+        line_ids: vec!["line-1".into()],
+        ..Fresh::default()
+    };
+    let ids: Vec<String> = {
+        let mut ids: Vec<String> = Vec::new();
+        stream.poll(1_000_000, &awake(), left);
+        assert_eq!(feels_told(&model).await, None, "calm: nothing is held yet");
+        for at in 2..=3 {
+            let first = ids.first().cloned().unwrap_or_default();
+            let out = until_said(&mut stream, at * 1_000_000, &feels(&first, "small")).await;
+            ids.extend(out.iter().filter_map(|out| match out {
+                Out::Step(step, _) => Some(step.id.clone()),
+                _ => None,
+            }));
+        }
+        ids
+    };
+    // Named again, it still began with that.
+    let held = feels(&ids[0], "small");
+    until_said(&mut stream, 41_000_000, &held).await;
+    let began = "You feel a little sad, for 40 s now. It began as this came: left (f1).";
+    assert_eq!(feels_told(&model).await.as_deref(), Some(began));
+    // One it doesn't know the beginning of, or whose step was told nothing new, names none.
+    until_said(&mut stream, 42_000_000, &feels("another", "big")).await;
+    let alone = "You feel very sad, for 41 s now.";
+    assert_eq!(feels_told(&model).await.as_deref(), Some(alone));
+    // Over, or not told by the world: nothing.
+    until_said(&mut stream, 91_000_000, &held).await;
+    assert_eq!(feels_told(&model).await, None);
+}
+
+/// Something said moves it too, and is named without the words. After a forget it isn't known any more.
+#[tokio::test]
+async fn a_feeling_that_began_with_words_never_repeats_them() {
+    let happy = RECORD.replace("calm", "happy, medium");
+    let turns = (0..9).map(|_| Turn::says(&[&happy])).collect();
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), heard("I baked you a cake"));
+    let out = until_said(&mut stream, 2_000_000, &awake()).await;
+    let step = out.iter().find_map(|out| match out {
+        Out::Step(step, _) => Some(step.id.clone()),
+        _ => None,
+    });
+    let view = View {
+        world: json!({"self": {"mood": {"energy": 0.3, "warmth": 0.6,
+            "breath": {"phase": 0.5, "pace": 1.0, "at_us": 7},
+            "felt": {"kind": "happy", "strength": "medium", "until_us": 90_000_000,
+                "since_us": 2_000_000, "step": step}}}}),
+        ..awake()
+    };
+    until_said(&mut stream, 12_000_000, &view).await;
+    let began = "You feel happy, for 10 s now. It began as this came: something someone said.";
+    assert_eq!(feels_told(&model).await.as_deref(), Some(began));
+    stream.afresh("opening".into());
+    stream.poll(13_000_000, &view, Fresh::default());
+    assert_eq!(
+        feels_told(&model).await.as_deref(),
+        Some("You feel happy, for 11 s now.")
+    );
+}
+
 /// The feeling its steps name is said with every step, since the first of them (seam 4): named
 /// again it goes on, an answer that names none leaves it, another takes its place, and calm ends
-/// it. The stream itself is never told it: it then named its own word again, and a small sadness
-/// held for 200 s of quiet in 4 of 15 talks, against 0 of 15 (#12831, 24 Dec).
+/// it. What it tells itself is what `pai-expression` holds, never its own word alone.
 #[tokio::test]
-async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
+async fn a_feeling_is_said_since_when_it_began() {
     let moods = [
         "happy", "Happy", "", "curious", "calm", "calm", "happy", "happy", "", "",
     ];

@@ -469,8 +469,8 @@ pub const OWN_CHARS: usize = 300;
 
 pub use pai_msgs::status::ago;
 
-/// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
-/// own word it names it again, and a small sadness no longer ends (contract 0.116).
+/// The feeling the lamp holds, and since when, as the talker is told it. The stream is told it with what
+/// came as it began too (`pai-thought`'s `Stream::feels`).
 pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
     let name = pai_msgs::FeltKind::NAMED
         .iter()
