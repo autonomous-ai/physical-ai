@@ -335,12 +335,21 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of ten `world/events` kinds came since the last
+A step is a **change** when one of eleven `world/events` kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
+`known`, the eyes know whose a face is (0.245), `touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
 (0.101), `sudden_sound`, a knock or something dropped (0.106), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
+
+**Who is with it** (contract 0.245, `src/who.rs`). Each moment has a line for every person in view: their
+name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face the eyes don't name (a visitor, one not matched yet, or a doubt: nobody has said which); how long they have been
+there; and how long it had not seen them before that (`people[].away_s`). For one alone in view also what the
+two said last before they came, with how long ago, and what memory has of them when they are not the owner,
+whose page is in the opening. Memory is asked for them once, as they first come into view, and then
+followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
+it, so it holds from the next step. Beside somebody else only the name, and how long they
+were away, is told. These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
