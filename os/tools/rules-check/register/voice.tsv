@@ -4,6 +4,7 @@ voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets 
 voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts
 voice/say/action/talk.rs STOP_WITHIN	plumbing	How long a stop's call inside the voice waits for its reply; decides nothing the lamp does
 voice/second_provider/agent_line.rs ask::WITHIN	plumbing	How long an ask of another program on the lamp waits for its reply before it counts as failed
+voice/second_provider/talks.rs LOOK_EVERY	plumbing	How often a waiting answer looks at which minds the bus lists; it ends by that fact, not by the time
 voice/second_provider/net/pcm_tts.rs HEYGEN_MINUTE	plumbing	the span of the service's own limit
 voice/second_provider/net/pcm_tts.rs HEYGEN_PER_MINUTE	plumbing	the service's own limit of requests
 voice/second_provider/net/pcm_tts.rs IN_FLIGHT	plumbing	the service's own limit of requests at once

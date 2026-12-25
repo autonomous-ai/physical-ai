@@ -100,6 +100,8 @@ pub fn serve(
             .is_some_and(|heard| is_read_again(heard, &verdict));
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
+            let id = id.to_owned();
+            runtime.spawn(async move { mind.has_no_words_for(&id).await });
             continue;
         };
         let line = match read_again {
@@ -189,10 +191,15 @@ pub(crate) fn take_notes(
         }
         let Some(note) = note else { continue };
         if note.again {
-            if let Some(line) = mind.read_again(note) {
-                let mind = Arc::clone(&mind);
-                runtime.spawn(async move { mind.hear_aloud(line).await });
-            }
+            let read = mind.read_again(note);
+            let mind = Arc::clone(&mind);
+            runtime.spawn(async move {
+                match read {
+                    Some(Ok(line)) => drop(mind.hear_aloud(line).await),
+                    Some(Err(forgotten)) => mind.has_no_words_for(&forgotten).await,
+                    None => {}
+                }
+            });
             continue;
         }
         let line = Line {
@@ -426,9 +433,9 @@ impl Mind {
         None
     }
 
-    /// The second reading of a line is over: the line, to be answered now, unless a forget came
-    /// since. None when the line isn't here, as one nobody answers.
-    fn read_again(&self, read: MindHearRequest) -> Option<Line> {
+    /// The second reading of a line is over: the line, to be answered now, or its id alone when a
+    /// forget came since. None when the line isn't here, as one nobody answers.
+    fn read_again(&self, read: MindHearRequest) -> Option<Result<Line, String>> {
         let mut readings = self.readings.lock().ok()?;
         let of = readings
             .lines
@@ -440,7 +447,10 @@ impl Mind {
         };
         let one = readings.lines.remove(of);
         drop(readings);
-        (one.at_us > self.senses.forgot_us()).then(|| read_better(one.line, read))
+        Some(match one.at_us > self.senses.forgot_us() {
+            true => Ok(read_better(one.line, read)),
+            false => Err(read.line),
+        })
     }
 
     fn wait_for_an_answer(&self, lines: impl IntoIterator<Item = Waiting>) {
@@ -714,8 +724,28 @@ impl Mind {
         }
     }
 
+    /// `line` was said to the lamp and its words aren't here, after a restart or a forget: if the
+    /// voice's turn waits for its answer (`voice/now`), that turn is told there will be none, and
+    /// tells the person. A line whose turn is over is nobody's to answer any more.
+    async fn has_no_words_for(&self, line: &str) {
+        // The voice names the line as it is settled, on another topic: maybe a little after.
+        let by = Instant::now() + crate::acts::ASK_LIMIT;
+        while !self.answers_still(Some(line)).await {
+            if Instant::now() >= by {
+                return;
+            }
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        self.ends_with(line, AnswerEnd::Failed).await;
+    }
+
     /// Ends the voice's turn for `line` with no words.
     async fn nothing_to_say(&self, line: &str) {
+        self.ends_with(line, AnswerEnd::Whole).await;
+    }
+
+    /// Ends the voice's turn for `line`, so, by a talk of one empty piece.
+    async fn ends_with(&self, line: &str, ended: AnswerEnd) {
         let id = new_id("d");
         let talk = Talk {
             id: &id,
@@ -729,7 +759,7 @@ impl Mind {
             n: 1,
             text: String::new(),
             marks: Vec::new(),
-            ended: Some(AnswerEnd::Whole),
+            ended: Some(ended),
             why: None,
             back_at: None,
         };

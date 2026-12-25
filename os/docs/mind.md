@@ -109,7 +109,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
-  third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left.
+  third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left. The voice
+  looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
+  answer has failed, and the person is told.
 
 ## A line, step by step
 

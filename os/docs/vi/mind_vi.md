@@ -168,7 +168,8 @@ giờ chào hai lần.
 
 Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prompt
 ([mười hai luật](../brain-v3-rules-in-code.md)):
-
+ Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
+  khi bộ óc nó đã hỏi không còn chạy, hoặc đã khởi động lại, câu trả lời coi như thất bại và người đó được báo ngay.
 - **Dừng là dừng cả hành động.** Khi câu trả lời bị cắt (giọng nói gác máy: người nói chen, bảo
   dừng, chạm vào đèn), không hành động nào được nhờ nữa. Khi có câu mới hơn cũng vậy, trừ khi lời
   của câu trả lời đã được nghe trước đó và câu mới hơn không rút lại nó: khi đó

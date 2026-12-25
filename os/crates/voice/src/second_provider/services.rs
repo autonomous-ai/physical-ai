@@ -6,7 +6,7 @@ use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, PcmTts, SttStream, Tts,
     routes::{self, Routes},
 };
-use super::talks::Talks;
+use super::talks::{Talks, while_its_mind_runs};
 use crate::second_config::{OwnChat, SecondConfig, Stt};
 use futures_util::{
     StreamExt, TryStreamExt,
@@ -1676,7 +1676,7 @@ impl Services for Net {
         match self.agent.clone() {
             Some(Agent(talks, Some(bus), notes)) => {
                 if let Some(heard) = line_heard(&bus, line.request) {
-                    return talks.answer(&heard);
+                    return while_its_mind_runs(bus, talks.answer(&heard));
                 }
                 // Nobody said a note of the lamp's own. A person's line is
                 // never handed over as one.
@@ -1684,9 +1684,10 @@ impl Services for Net {
                     return handed_on(Err(net::Error::Protocol("line on no topic")));
                 }
                 stream::once(async move {
-                    let given = tokio::task::spawn_blocking(move || notes.give(&bus, &line)).await;
+                    let on = bus.clone();
+                    let given = tokio::task::spawn_blocking(move || notes.give(&on, &line)).await;
                     match given {
-                        Ok(Ok(id)) => talks.answer(&id),
+                        Ok(Ok(id)) => while_its_mind_runs(bus, talks.answer(&id)),
                         _ => handed_on(Err(net::Error::Transport("mind ask"))),
                     }
                 })
