@@ -7717,8 +7717,7 @@ async fn spoken(
     let told = persons_words(&shared, request, words, &said, &marks);
     // Known before it is told, so that the mind says what comes now for the
     // sound this turn waits on, and for no other.
-    if agent
-        && told.trim().is_empty()
+    if told.trim().is_empty()
         && line_words.is_none()
         && kept_round::cut_in_part(&shared, request).is_some()
     {

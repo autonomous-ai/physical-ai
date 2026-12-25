@@ -5277,7 +5277,7 @@ async fn only_the_sound_that_cut_the_minds_answer_says_so() {
         ),
         ..Script::default()
     });
-    let (mut engine, _, _) = scripted(script.clone());
+    let (mut engine, _) = scripted(script.clone());
     // Numbers no other test here has: what a line is told is kept by them.
     let (story, cut, noise) = (78_110, 78_111, 78_112);
     engine.submit(start(story));
