@@ -46,7 +46,7 @@ def said(*lines):
 H, N = "HHHHHH", "------"
 OVER = {1: ["conversation_over"]}
 # --- right after a talk ------------------------------------------------------------------------------------------------
-T = lambda name, lines, why, here=H, then=OVER, at="15:20", **k: row("talk", name, at, here, said(*lines), then, why=why, **k)
+T = lambda name, lines, why, here=H, then=OVER, at="15:20", also=(), **k: row("talk", name, at, here, said(*lines) + list(also), then, why=why, **k)
 T("thanks", ["What's seven times eight?", "L: Fifty-six.", "Thanks."], "the talk is done")
 T("good night", ["I'm going to bed.", "L: Sleep well!", "Good night, Lamp."], "he has said good night", at="22:50", odd=ASLEEP)
 T("bye and gone", ["I'm off, see you tomorrow.", "L: See you tomorrow!"], "it looks after him; nobody is left to talk to", must=AFTER,
@@ -68,7 +68,7 @@ T("a call comes", ["Wait, my phone.", "L: Go ahead."], "he is on the phone", the
 T("told off", ["No, that's wrong. It's Wednesday.", "L: You're right, Wednesday. Sorry.", "It's fine."], "small; no more sorry")
 T("a compliment", ["You're a nice lamp, you know.", "L: Aw, thank you!"], "shy or glad, once", must="shy hide nod bob lean happy_wiggle tilt sway light:pink light:warm light:warmer feel:shy feel:happy")
 T("weather", ["What's the weather tomorrow?", "L: Sunny, eighteen degrees.", "Great."], "the talk is done")
-T("a skill ended", ["Do your dance.", "L: Here I go!"], "it has danced; now it rests", then={0: ["conversation_over"]}, most=1)
+T("a skill ended", ["Do your dance.", "L: Here I go!"], also=[(2, "your act: act.dance_529 (did)")], why="it has danced; now it rests", then={0: ["conversation_over"]}, most=1)
 T("a new thing told", ["This is my new pen, by the way.", "L: Ooh, what a blue!"], "it may look at the pen", talks=0)
 T("she says bye to him", ["Can you remind Milo to call?", "L: I'll tell him.", "Thanks, bye."], "she goes", here="HHH---", then={1: ["conversation_over"], 3: ["left"]})
 T("two talk on", ["What year was that bridge built?", "L: Nineteen thirty-two."], "they talk to each other now",
