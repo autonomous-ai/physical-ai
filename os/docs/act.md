@@ -112,8 +112,9 @@ light and a paired computer's moves go as before.
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
-  volume's changes as an app's own and nothing else (`not_allowed`): a laptop's program gains no talk,
-  move, skill or other call by it.
+  volume's changes and `light {to}` as an app's own and nothing else (`not_allowed`): a laptop's program gains no talk,
+  move, skill or other call by it. The light is what the bridge makes of the seven light functions of
+  `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
   `pai-skills` for a step of a run, such as a light the person keeps, `pai-control` and `pai-tasks` for an agent, and `pai-voice`, `pai-cloud`, `pai-control` and
   `pai-bridge` for a volume a person changes another way), with an `act/request` as its body, and is answered: `given` once its
