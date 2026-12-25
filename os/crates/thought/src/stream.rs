@@ -132,6 +132,8 @@ pub struct View {
     /// Awake ([`awake`]): only then does the stream step or keep what arrives.
     pub awake: bool,
     pub people: u8,
+    /// Somebody in view is turned to the lamp.
+    pub faced: bool,
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact), its times left out: they are told
     /// in words ([`Now`]).
@@ -202,6 +204,9 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     View {
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
+        faced: state["facing_lamp"]
+            .as_u64()
+            .is_some_and(|facing| facing > 0),
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
@@ -537,6 +542,9 @@ pub enum Out {
     /// A step asked this many things a person had said to the lamp asks for, a talk that answers
     /// them, or an act or work they asked for: the talker's, so left out.
     TheTalkers(u64, usize),
+    /// What a step kept to say until somebody turned to the lamp ([`Stream::kept_until_turned`]):
+    /// they have, so its voice is asked.
+    Say(Box<pai_msgs::ActRequest>),
 }
 
 /// The conversation: the opening, the day so far, and an entry for each thing that happened since.
@@ -958,6 +966,9 @@ pub struct Stream {
     starting: Vec<Starting>,
     /// What its steps asked its voice to say that isn't said yet ([`Stream::not_said_yet`]).
     saying: Vec<Saying>,
+    /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
+    /// newest: it is told it at every step, so a step that says another means that one.
+    to_say: Option<pai_msgs::ActRequest>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
@@ -1101,6 +1112,7 @@ impl Stream {
             asked: std::collections::VecDeque::new(),
             starting: Vec::new(),
             saying: Vec::new(),
+            to_say: None,
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1200,6 +1212,7 @@ impl Stream {
         self.lines.clear();
         self.line_ids.clear();
         self.recent.clear();
+        self.to_say = None;
         self.let_go = 0;
         self.cause_id = None;
         self.pending = false;
@@ -1242,6 +1255,7 @@ impl Stream {
         self.asked.clear();
         self.starting.clear();
         self.saying.clear();
+        self.to_say = None;
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
                 act.asked = None;
@@ -1523,6 +1537,35 @@ impl Stream {
         self.saying.iter().map(move |say| (say.at_us, told(say)))
     }
 
+    /// What it keeps to say until somebody turns to it, once that is settled: they turned to the lamp,
+    /// or spoke to it (`spoken_to`), and its voice is asked; or nobody is in view any more, and it is
+    /// let go and told so. One already turned to it as the step ends has it at once. Its voice then
+    /// weighs it as any talk of the stream's, knowing when it was chosen.
+    fn kept_until_turned(&mut self, view: &View, spoken_to: bool, now_us: u64) -> Option<Out> {
+        if view.faced || spoken_to {
+            let mut say = self.to_say.take()?;
+            say.at_us = now_us;
+            self.saying.push(Saying {
+                ask: say.id.clone(),
+                what: say.action.what.clone(),
+                at_us: now_us,
+            });
+            return Some(Out::Say(Box::new(say)));
+        }
+        if view.people == 0
+            && let Some(kept) = self.to_say.take()
+        {
+            let let_go = Did {
+                at_us: now_us,
+                ask: kept.id,
+                what: "say".to_owned(),
+                went: "let go, they went without turning to you".to_owned(),
+            };
+            self.keep_act(now_us, let_go);
+        }
+        None
+    }
+
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
     /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
@@ -1770,6 +1813,12 @@ impl Stream {
             let when = ago(now_us.saturating_sub(at_us));
             text.push_str(&format!("  - {when}, {what}\n"));
         }
+        if let Some(kept) = &self.to_say {
+            text.push_str(&format!(
+                "You keep this to say when they turn to you: \"{}\".\n",
+                quoted(&kept.action.what)
+            ));
+        }
         for holds in &view.asked {
             text.push_str(holds);
             text.push('\n');
@@ -1956,6 +2005,7 @@ impl Stream {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
+        let spoken_to = fresh.called.iter().any(|(_, called)| called.open);
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
             self.called.push((line, called));
@@ -2292,7 +2342,9 @@ impl Stream {
                                         at_us: now_us,
                                     });
                                 }
-                                if action.kind == ActionKind::Talk && step.check().is_ok() {
+                                if action.waits_for_a_turn() && step.check().is_ok() {
+                                    self.to_say = Some(request(&step, n, action, now_us));
+                                } else if action.kind == ActionKind::Talk && step.check().is_ok() {
                                     self.saying.push(Saying {
                                         ask: ask.clone(),
                                         what: action.what.clone(),
@@ -2359,6 +2411,7 @@ impl Stream {
             };
             self.due_us = Some(now_us + wait.as_micros() as u64);
         }
+        out.extend(self.kept_until_turned(view, spoken_to, now_us));
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
         self.summarise(changed, &mut out);
@@ -2458,24 +2511,9 @@ pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
 /// names it (`<step>-feel`), then one per action, in the record's order, each `<step>-<n>` (`n` its
 /// place), all with the step as their cause. A rest asks nothing more, an `intention` stays in the
 /// stream, and what it asks to know is no act ([`crate::lookup`]): the stream holds, rests and
-/// follows nothing itself, which is `pai-act`'s (the design's row 19).
+/// follows nothing itself, which is `pai-act`'s (the design's row 19). Nor is a talk that waits for
+/// somebody to turn to the lamp asked yet ([`Stream::kept_until_turned`]).
 pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
-    let ask = |id: String, action: record::Action, asked_by: Option<String>| pai_msgs::ActRequest {
-        id,
-        at_us,
-        cause: Some(step.id.clone()),
-        from: pai_msgs::ActFrom::Thought,
-        action,
-        when: None,
-        asked_by,
-        forgot_us: step.forgot_us,
-        drawn: None,
-        work: None,
-        piece: None,
-        said_us: None,
-        caller: None,
-        task: None,
-    };
     let feels = crate::feeling::felt(&step.answers.mood).map(|felt| {
         let (what, strength) = match felt {
             Some((kind, strength)) => (json!(kind), Some(strength)),
@@ -2490,7 +2528,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 .into_iter()
                 .collect(),
         };
-        ask(format!("{}-feel", step.id), action, None)
+        ask(step, format!("{}-feel", step.id), action, None, at_us)
     });
     let acts = step
         .actions
@@ -2500,33 +2538,72 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             !matches!(action.kind, ActionKind::Intention | ActionKind::Search)
                 && !kept_nowhere(step, action)
                 && skill_of(action).is_none()
+                && !action.waits_for_a_turn()
         })
-        .map(|(n, action)| {
-            let mut action = action.clone();
-            // The line in which a person asked for it: a talk's is the line it answers, which
-            // stays in the act too, as `pai-act` waits for that line's verdict.
-            let asked_by = action.answers.clone();
-            if action.kind != ActionKind::Talk {
-                action.answers = None;
-            } else {
-                // What the lamp says from here on, this step didn't know. Left out where the talk
-                // already carries all an action may.
-                let chosen = pai_msgs::MindTalk::CHOSEN_US;
-                action.args.insert(chosen.to_owned(), json!(step.at_us));
-                if action.check().is_err() {
-                    action.args.remove(chosen);
-                }
-            }
-            // A light with its time is the `light` tool's call, by its name (contract 0.195).
-            if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
-                let call = record::light_call(&action.what, &action.args);
-                action.kind = ActionKind::Call;
-                action.what = "light".to_owned();
-                action.args = serde_json::from_value(call).unwrap_or_default();
-            }
-            ask(format!("{}-{n}", step.id), action, asked_by)
-        });
+        .map(|(n, action)| request(step, n, action, at_us));
     feels.into_iter().chain(acts).collect()
+}
+
+/// One ask of `step`'s to `pai-act`.
+fn ask(
+    step: &ThoughtStep,
+    id: String,
+    action: record::Action,
+    asked_by: Option<String>,
+    at_us: u64,
+) -> pai_msgs::ActRequest {
+    pai_msgs::ActRequest {
+        id,
+        at_us,
+        cause: Some(step.id.clone()),
+        from: pai_msgs::ActFrom::Thought,
+        action,
+        when: None,
+        asked_by,
+        forgot_us: step.forgot_us,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        caller: None,
+        task: None,
+    }
+}
+
+/// What `step`'s action `action`, its `n`th, asks of `pai-act`.
+fn request(
+    step: &ThoughtStep,
+    n: usize,
+    action: &record::Action,
+    at_us: u64,
+) -> pai_msgs::ActRequest {
+    let mut action = action.clone();
+    // The line in which a person asked for it: a talk's is the line it answers, which
+    // stays in the act too, as `pai-act` waits for that line's verdict.
+    let asked_by = action.answers.clone();
+    // It has come: nothing more to wait for.
+    if action.waits_for_a_turn() {
+        action.args.remove(record::Action::WHEN);
+    }
+    if action.kind != ActionKind::Talk {
+        action.answers = None;
+    } else {
+        // What the lamp says from here on, this step didn't know. Left out where the talk
+        // already carries all an action may.
+        let chosen = pai_msgs::MindTalk::CHOSEN_US;
+        action.args.insert(chosen.to_owned(), json!(step.at_us));
+        if action.check().is_err() {
+            action.args.remove(chosen);
+        }
+    }
+    // A light with its time is the `light` tool's call, by its name (contract 0.195).
+    if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
+        let call = record::light_call(&action.what, &action.args);
+        action.kind = ActionKind::Call;
+        action.what = "light".to_owned();
+        action.args = serde_json::from_value(call).unwrap_or_default();
+    }
+    ask(step, format!("{}-{n}", step.id), action, asked_by, at_us)
 }
 
 /// The skill a step's task names: one the lamp starts at once, by itself or for a person.

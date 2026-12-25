@@ -212,6 +212,12 @@ with why, also when `pai-tasks` lost it in a restart (`since_us` is after the as
 before the ask is out, so without this it asked the same question in three steps in a row, and two were heard (Pipeline's
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
+
+**What it keeps to say until they turn to it** ([0.286](contract/0.286.md), `Stream::kept_until_turned`):
+`- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
+(`You keep this to say when they turn to you: "say hello".`) until somebody is turned to the lamp or a line was for it: then
+its voice is asked, with the time it was chosen. Once nobody is in view it is let go, and the stream is told so. Sleep and a
+forget let it go too. The step's moves don't wait with it. One is kept, the newest.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -403,7 +409,7 @@ whole steps; older ones are let go and counted in the next moment.
 published step, `pai-thought` sends one `act/request` for each action, in the record's order:
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, an `intention` stays in the
-stream, and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+stream, a `talk` that waits for them to turn goes later (above), and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
 by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
 **What it asks to know** (contract 0.180, `lookup.rs`): `- web_search: words` looks something up on the web

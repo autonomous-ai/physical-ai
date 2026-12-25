@@ -1230,6 +1230,17 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         alive_us = Some(now);
                     }
+                    Out::Say(act) => {
+                        if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
+                            acts.publish_json(now, &*act).map_err(|e| e.to_string())
+                        }) {
+                            eprintln!(
+                                "pai-thought: {} {} not sent: {error}",
+                                ActRequest::TOPIC,
+                                act.id
+                            );
+                        }
+                    }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
