@@ -5,7 +5,6 @@ mod ahead;
 mod care_turn;
 mod face_sticky;
 mod follow_up_verdicts;
-mod guest_words;
 mod name_near;
 mod person_scope_seen;
 mod settled_verdicts;

@@ -450,42 +450,6 @@ impl AnswerSound {
 /// not theirs seen speaking it does. `on` only; off, as before.
 pub const SESSION_PERSON_ENVIRONMENT: &str = "PAI_SESSION_PERSON";
 
-/// Requests whose carried line was journalled as their person's since the
-/// worker started ([`keep_out_scoped`]), for the journal's count.
-static CARRIED_JOURNALLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// The last request whose carried line was journalled as its person's
-/// ([`keep_out_scoped`]), so its journal line prints once per request, not
-/// once per output event (#7814: one carried answer printed it 49 times in
-/// 0.75 s). `u64::MAX` before the first.
-static CARRIED_JOURNALLED_LAST: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(u64::MAX);
-
-/// Whether `request` is a new one for `last`, the last request seen, which
-/// it then becomes: a request's events after its first give false.
-pub(crate) fn first_for_request(last: &std::sync::atomic::AtomicU64, request: u64) -> bool {
-    last.swap(request, std::sync::atomic::Ordering::Relaxed) != request
-}
-
-/// The journal's count for `request`'s carried line, bumped in `count`, on
-/// its first event only ([`first_for_request`] on `last`); `None` after.
-pub(crate) fn carried_journalled_once(
-    last: &std::sync::atomic::AtomicU64,
-    count: &std::sync::atomic::AtomicU64,
-    request: u64,
-) -> Option<u64> {
-    first_for_request(last, request)
-        .then(|| count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
-}
-
-/// The journal's line for a carried line journalled as its person's: the
-/// request and the count so far, no words and no name.
-pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
-    format!(
-        "pai-voice second: request {request}: a carried line read as its person's is journalled in their record ({count} so far)"
-    )
-}
-
 /// The worker's flag when this route is the lamp's only voice
 /// (`PAI_VOICE_ROUTE=second`): it says due reminders, and takes its input
 /// late as the Live worker does.
@@ -1727,14 +1691,9 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
-    // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
-    // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
-    // own thread, say whose a line is when another face spoke it. Only with
-    // the memory's known answer, the bus and the scoped context, which tells
-    // and files each turn for its lease (Second on #2008); the reader stops
-    // when this worker returns. Its faces are kept for a held forget's
-    // sight below, so one thread reads the topic.
-    let (engine_seeing, speaking_eyes, _speaking_reader) = see_who_speaks(
+    // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`): the eyes' faces,
+    // read every 100 ms on their own thread until this worker returns.
+    let (engine_seeing, _speaking_reader) = see_who_speaks(
         engine,
         scope_file.as_ref(),
         files.bus_root.as_deref(),
@@ -1746,67 +1705,6 @@ pub fn serve(
     engine = engine.keeping_session_person(
         pai_env::var(SESSION_PERSON_ENVIRONMENT).is_ok_and(|value| value == "on"),
     );
-    // A services write is the owner's only with their face seen saying its
-    // line (`crate::services`): that reading is kept for it.
-    engine = engine.keeping_sight_for_services(services_on);
-    {
-        // A known person's line no face was seen speaking, in their
-        // conversation going on with no other face in view, is told from
-        // that conversation, never memory's (#4339).
-        engine = engine.carrying_conversations(true);
-        // A carried line's keep is held for the carried person's yes, their
-        // face seen saying it (approved 30 Oct, the first builder's call on
-        // #4508): never a read, forget or yes of its own.
-        engine = engine.saving_carried(true);
-        // A line carried in full is read and kept as its person's, as a lone
-        // known face's line is, forgets refused (the memory owner's decision
-        // of 9 Nov): its keep written at once, not held for a yes.
-        engine = engine.reading_carried(true);
-    }
-    // Where the eyes read speaking (`PAI_EYES_SPEAKING=on`, #2377): a held
-    // forget's yes counts only from the held person's face seen saying it.
-    // The faces seeing who speaks reads, when it is on, or else its own
-    // reader, which reads the eyes' faces every 100 ms while this worker
-    // runs; the judging happens only at a held forget's yes. Without the
-    // memory's known answer and the bus, a held forget runs on a yes as before,
-    // and the journal says so once.
-    let _forget_sight_reader = match (&scope_file, files.bus_root.as_deref()) {
-        (Some(known), Some(root)) if crate::speaking_faces::eyes_from_environment() => {
-            let (eyes, reader) = match speaking_eyes {
-                Some(eyes) => (Some(eyes), None),
-                None => {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    let reader = crate::speaking_faces::read_from(eyes.clone(), root);
-                    (reader.is_some().then_some(eyes), reader)
-                }
-            };
-            match eyes {
-                Some(eyes) => {
-                    eprintln!(
-                        "pai-voice second: a held keep's yes counts only from their face seen saying it; a held forget's yes is the line's person's (PAI_EYES_SPEAKING)"
-                    );
-                    engine = engine.confirming_forgets_by_sight(eyes, known.clone());
-                }
-                None => eprintln!(
-                    "pai-voice second: held forgets: the speaking check is off (the bus can't be opened); a plain yes runs as before"
-                ),
-            }
-            reader
-        }
-        (known, root) => {
-            if crate::speaking_faces::eyes_from_environment() {
-                eprintln!(
-                    "pai-voice second: held forgets: the speaking check is off ({}); a plain yes runs as before",
-                    match (known.is_some(), root.is_some()) {
-                        (false, false) => "no bus, no known faces file",
-                        (false, true) => "no known faces file",
-                        _ => "no bus",
-                    }
-                );
-            }
-            None
-        }
-    };
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).
@@ -2409,40 +2307,22 @@ fn checking_the_voice(
 }
 
 /// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE`, `speaking`) for
-/// `engine`, each line scoped by sight (#3437): the policy is
-/// installed whether or not the eyes' reader starts, so with no reader no
-/// face is seen and every line is the room's (reviewer-two's P2 on #3437).
-/// The eyes and their reader, when it started.
+/// `engine`, and the eyes' reader, when it started.
 pub(super) fn see_who_speaks(
-    mut engine: Engine,
+    engine: Engine,
     known: Option<&std::path::PathBuf>,
     root: Option<&std::path::Path>,
     speaking: bool,
-) -> (
-    Engine,
-    Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    Option<crate::speaking_faces::Reader>,
-) {
-    // A line is a known person's only when their own face was seen
-    // speaking it, else the room's.
-    let seen = speaking;
-    engine = engine.scoping_by_sight(seen);
-    // A line narrowed for want of a face seen speaking it is still named for
-    // its reply when their own face was the one face in view, the mouth not
-    // read (the memory owner's call of 5 Nov), beside the scoping by sight.
-    engine = engine.naming_by_one_face(seen);
-    match (known, root) {
-        (Some(known), Some(root)) if speaking => {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let reader = crate::speaking_faces::read_from(eyes.clone(), root);
-            if reader.is_some() {
-                engine = engine.seeing_who_speaks(eyes.clone(), known.clone());
-                return (engine, Some(eyes), reader);
-            }
-            (engine, None, None)
-        }
-        _ => (engine, None, None),
+) -> (Engine, Option<crate::speaking_faces::Reader>) {
+    let (Some(known), Some(root), true) = (known, root, speaking) else {
+        return (engine, None);
+    };
+    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+    let reader = crate::speaking_faces::read_from(eyes.clone(), root);
+    if reader.is_none() {
+        return (engine, None);
     }
+    (engine.seeing_who_speaks(eyes, known.clone()), reader)
 }
 
 /// Each spoken line's sound, to the services' prints ([`Engine::hearing`]).
@@ -2789,33 +2669,17 @@ pub(crate) fn keep_admitted(event: &ProviderOutput, lease: &crate::memory_scope:
     keep_scoped(event, None, Some(lease), None)
 }
 
-/// Keeps a line's exchange out of the journal for its admitted scope
-/// (`lease`): a held one (the short face hold, `PAI_FACE_NO_FACE_HOLD`, a
-/// carry). A carried line read as its person's (the sticky plan's T9) is
-/// journalled in their record: it was carried only with their
-/// own face the one face in view through it and no other voice
-/// (`SpeakingFaces::one_face_in_view`, `PAI_CONVERSATION_CARRIED_MEMORY`),
-/// so a face was seen. Still no forget, correction, rule or yes runs on it,
-/// and it is never summarised. Whether it was kept out.
+/// Keeps a line's exchange out of the journal when its admitted scope
+/// (`lease`) is held (the short face hold, `PAI_FACE_NO_FACE_HOLD`).
+/// Whether it was kept out.
 pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
     let held = lease
         .scope()
         .is_some_and(crate::memory_scope::ScopeSnapshot::held);
-    let carried = lease.reads_carried();
     if held {
         crate::remember::held_by_gap(lease.key().request);
-        return true;
     }
-    if carried
-        && let Some(count) = carried_journalled_once(
-            &CARRIED_JOURNALLED_LAST,
-            &CARRIED_JOURNALLED,
-            lease.key().request,
-        )
-    {
-        eprintln!("{}", carried_journalled_line(lease.key().request, count));
-    }
-    false
+    held
 }
 
 /// [`keep`] for a request's admitted scope (`lease`). With `held`
@@ -2835,22 +2699,8 @@ fn keep_scoped(
     // out before its words reach the thread or its end hands anything on
     // (the reviewer's P2 on #2616). Its exchange stays in the spoken thread,
     // so the conversation as it stood carries on when they look back.
-    // A carried line that may save (`PAI_CONVERSATION_CARRIED_SAVES`) is
-    // kept out too: nothing said off camera is journalled as theirs; only a
-    // keep their own face is seen saying yes to is written (the first
-    // builder's call on #4508).
-    // A carried line read as its person's (`PAI_CONVERSATION_CARRIED_MEMORY`)
-    // has its exchange journalled in their record ([`keep_out_scoped`],
-    // the sticky plan's T9).
     if let Some(lease) = lease {
         keep_out_scoped(lease);
-    }
-    // A carried line keeps its person's memory conversation going, never
-    // journalled (lamp-06c1, 5 Nov).
-    if let Some(lease) = lease
-        && let Some(person) = lease.carried_for()
-    {
-        crate::remember::carried_line(lease.key().request, person);
     }
     let now = Instant::now();
     match event {
@@ -2904,9 +2754,9 @@ fn keep_scoped(
                             lease.named_for_conversation(),
                             true,
                         );
-                        // A held or carried line is told in the thread,
-                        // never folded into a summary or talk note.
-                        if scope.held() || lease.reads_carried() {
+                        // A held line is told in the thread, never folded
+                        // into a summary or talk note.
+                        if scope.held() {
                             thread.held_for(*request);
                         }
                     }
