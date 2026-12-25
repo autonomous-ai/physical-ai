@@ -1,58 +1,62 @@
 import random
 
-from pai_act.flow import Flow, breathe, burst, fill, glow, over, run
+from pai_act.flow import Flow, breathe, burst, glow, over, run
 
 
 async def woodpecker(robot, size=1.0, speed=1.0):
-    """Cocks its red crest, drums twice on a trunk, climbs and drums twice more higher up."""
+    """Listens with one ear cocked, taps three times on wood, listens again and taps faster higher up."""
     side = random.choice((-1, 1))
-    # Slide the shoulder forward as the elbow rises so both pairs strike the same trunk.
-    low = {"turn": side * 14, "shoulder": -13, "elbow": -13, "tilt": -side * 8, "nod": 3}
-    tap = {"turn": side * 17, "shoulder": 3, "elbow": -12, "tilt": -side * 3, "nod": 11}
-    high = dict(low, shoulder=-2, elbow=8, nod=1)
-    knock = dict(tap, shoulder=15, elbow=11, nod=10)
-    crest = over(breathe("red", 0.35, 0.9, 2), run("orange", 3, way=side))
+    ear = {"turn": side * 12, "shoulder": -9, "elbow": -11, "tilt": -side * 23, "nod": 10}
+    ready = {"turn": side * 16, "shoulder": -3, "elbow": -12, "tilt": -side * 4, "nod": 12}
+    peck = dict(ready, shoulder=4, elbow=-14, nod=5, tilt=0)
+    high = dict(ready, shoulder=9, elbow=8, nod=9)
+    knock = dict(peck, shoulder=15, elbow=6, nod=2)
+    bark = (0.54, 0.17, 0.025)
+    listening = over(breathe(bark, 0.3, 0.85, 3), run("warm", 3, width=6, way=side))
+    # A fleck of gold at the beak on contact, then back to the wood between taps.
+    hits = (3.5, 4.6, 5.7, 10.8, 11.8, 12.8)
     bird = Flow(
         body=[
-            (1.6, {"turn": side * 8, "shoulder": -6, "elbow": -6, "tilt": -side * 23, "nod": 9}),
-            (2.65, low),
-            (3.6, tap),
-            (4.5, low),
-            (5.4, tap),
-            (6.6, low),
-            (9, dict(high, tilt=side * 12, nod=9)),
-            (10, high),
-            (10.7, high),
-            (11.6, knock),
-            (12.7, high),
-            (13.8, knock),
-            (15, dict(high, tilt=-side * 18, nod=11)),
-            (17, {}),
+            (1.6, ear),
+            (2.5, ready),
+            (2.95, ready),
+            (3.5, peck),
+            (4.05, ready),
+            (4.6, peck),
+            (5.15, ready),
+            (5.7, peck),
+            (6.4, ready),
+            (8.2, dict(ear, tilt=side * 18, shoulder=3, elbow=5)),
+            (9.7, high),
+            (10.3, high),
+            (10.8, knock),
+            (11.3, high),
+            (11.8, knock),
+            (12.3, high),
+            (12.8, knock),
+            (13.6, dict(high, tilt=-side * 15)),
+            (15.5, {}),
         ],
         light=[
             (0, glow("warm", 0.4)),
-            (0.1, crest),
-            (3.6, burst("orange", start=8 * side), 0.15),
-            (4.35, crest, 0.4),
-            (5.4, burst("orange", start=8 * side), 0.15),
-            (6.4, fill("red", 2, back=0.2), 0.6),
-            (11.6, burst("white", start=8 * side), 0.2),
-            (12.4, crest, 0.5),
-            (13.8, burst("white", start=8 * side), 0.2),
-            (14.6, crest, 0.5),
-            (15, glow("warm", 0.4), 2),
+            (0.1, listening),
+            *((t - 0.12, burst("yellow", 0.65, low=0.13, start=16), 0.18) for t in hits[:3]),
+            (6.4, listening, 0.7),
+            *((t - 0.12, burst("yellow", 0.65, low=0.13, start=16), 0.18) for t in hits[3:]),
+            (13.6, glow("warm", 0.4), 1.9),
         ],
-        beat=random.uniform(0.41, 0.44) / speed,
-        size=size * random.uniform(0.94, 1.0),
-        follow=0.65,
+        # Leave at least a third of a second between sparks.
+        beat=random.uniform(0.425, 0.45) / min(speed, 1.24),
+        size=min(size, 1.3) * random.uniform(0.93, 1.0),
+        follow=0.45,
     )
-    going = bird.play(robot, "red")
+    going = bird.play(robot, "warm")
     if random.choice((True, False)):
-        await bird.at(3.35)
-        robot.say("[playful, quick] Tok tok!")
+        await bird.at(3.2)
+        robot.say("[playful, staccato] Tok, tok, tok!")
     else:
-        await bird.at(3.46)
-        robot.say("[curious, quick] Tuk tuk?")
-    await bird.at(11.35)
-    robot.say("[excited, quick] Tock-tock!")
+        await bird.at(3.3)
+        robot.say("[curious, quick] Tuk tuk tuk?")
+    await bird.at(10.55)
+    robot.say("[quick, excited] Tock-tock-tock!")
     await going

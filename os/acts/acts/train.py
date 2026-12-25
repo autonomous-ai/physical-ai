@@ -5,50 +5,52 @@ from pai_act.flow import Flow, burst, glow, over, run
 
 
 async def train(robot, size=1.0, speed=1.0):
-    """Waits for green, chugs faster round a bend with spinning wheels of light and whistles up high."""
+    """Chugs forward in five quickening strokes, a wheel spinning around a white headlight, then toots."""
     side = random.choice((-1, 1))
-    waiting = {"turn": -side * 14, "shoulder": -11, "elbow": -15, "tilt": side * 10, "nod": 9}
+    # Each stroke goes further down the track. The bright spoke passes the top on every push.
+    strokes = (1.6, 4.7, 7.5, 10, 12.25, 14.25)
+    pistons = []
+    for i, (start, end) in enumerate(zip(strokes, strokes[1:])):
+        back = -15 + 3 * i
+        pistons.append((start, {"turn": side * 10, "shoulder": back, "elbow": 8, "tilt": -side * 8, "nod": 5}))
+        pistons.append(((start + end) / 2, {"shoulder": back + 18, "elbow": -6, "tilt": -side * 2, "nod": -3}))
 
-    def spokes(t, i):
-        # Two opposite spokes gather speed with the pistons.
-        angle = math.pi * (i / 16 - side * (0.17 * t + 0.025 * t * t))
-        spoke = math.cos(angle) ** 6
-        return (0.48 + 0.52 * spoke, 0.14 + 0.7 * spoke, 0.45 * spoke)
+    def wheel(t, i):
+        for a, b in zip(strokes, strokes[1:]):
+            if t <= b:
+                break
+        phase = max(0, (t - a) / (b - a))
+        angle = math.tau * (i / 32 - side * (phase - 0.5))
+        spoke = (0.5 + 0.5 * math.cos(angle)) ** 6
+        lamp = (0.5 + 0.5 * math.cos(math.tau * i / 32)) ** 8
+        return (0.04 + lamp + spoke, 0.11 + lamp + 0.72 * spoke, 0.23 + lamp)
 
     engine = Flow(
         body=[
-            (1.7, waiting),
-            (2.5, waiting),
-            (4, {"shoulder": 7, "elbow": 1, "nod": -7, "tilt": side * 17}),
-            (5.6, {"turn": -side * 10, "shoulder": -9, "elbow": 17, "nod": 8}),
-            (7, {"turn": -side * 5, "shoulder": 8, "elbow": 1, "nod": -7, "tilt": side * 9}),
-            (8.3, {"turn": 0, "shoulder": -8, "elbow": 16, "nod": 7, "tilt": 0}),
-            (9.5, {"turn": side * 6, "shoulder": 7, "elbow": 1, "nod": -6, "tilt": -side * 10}),
-            (10.6, {"turn": side * 12, "shoulder": -7, "elbow": 15, "nod": 6, "tilt": -side * 16}),
-            (11.6, {"turn": side * 16, "shoulder": 6, "elbow": 2, "nod": -6, "tilt": -side * 19}),
-            (12.6, {"shoulder": -6, "elbow": 14, "nod": 5}),
-            (14.1, {"turn": side * 9, "shoulder": 2, "elbow": 29, "nod": 15, "tilt": -side * 11}),
-            (17, {}),
+            *pistons,
+            (14.25, {"shoulder": 0, "elbow": 8, "tilt": -side * 8, "nod": 5}),
+            (15.6, {"turn": side * 6, "shoulder": 6, "elbow": 26, "nod": 15, "tilt": -side * 15}),
+            (18, {}),
         ],
         light=[
             (0, glow("warm", 0.4)),
-            (0.05, glow("red", 0.9), 0.6),
-            (2.2, glow("green"), 0.35),
-            (3.6, spokes, 1.1),
-            (13.7, over(burst("white", 2.4), run("yellow", 1.5, way=side)), 0.4),
-            (15, glow("warm", 0.4), 2),
+            (0.05, wheel, 1.5),
+            (15.1, over(burst("white", 2.5), run("cyan", way=side)), 0.35),
+            (16, glow("warm", 0.4), 2),
         ],
-        beat=random.uniform(0.415, 0.45) / speed,
-        # Limit the backstroke so a larger gesture stays balanced even while looking up or down.
-        size=min(size, 1.65) * random.uniform(0.92, 1.0),
+        beat=random.uniform(0.408, 0.426) / speed,
+        size=min(size, 1.25) * random.uniform(0.93, 1.0),
+        follow=0.7,
     )
-    going = engine.play(robot, "yellow")
+    going = engine.play(robot, "white")
     if random.choice((True, False)):
-        await engine.at(3)
-        robot.say("[playful] Chugga chugga!")
+        await engine.at(2.5)
+        robot.say("[rhythmic] Chugga, chugga...")
     else:
-        await engine.at(2.8)
-        robot.say("[playful, rhythmic] Chuff, chuff, chuff!")
-    await engine.at(13)
+        await engine.at(2.75)
+        robot.say("[playful] Chuff, chuff...")
+    await engine.at(8.1)
+    robot.say("[faster] Chugga chugga chugga!")
+    await engine.at(14.6)
     robot.say("[excited, high pitch] Choo choo!")
     await going
