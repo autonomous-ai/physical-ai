@@ -70,5 +70,7 @@ until [ -d "$bus" ]; do kill -0 $sim || exit 1; sleep 0.2; done
 sleep 2
 for program in $after; do
     "$lamp/alone/$program" --bus-root "$bus" & also="$also $!"
+    # Its name on the bus, as pai-sim gives its own: without it no caller of a private service takes its answer.
+    "$lamp/alone/pai-sim" units started "$bus" $! "$program"
 done
 wait $sim

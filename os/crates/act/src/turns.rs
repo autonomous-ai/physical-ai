@@ -85,7 +85,8 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Call
         | ActionKind::Withdraw
         | ActionKind::Stop
-        | ActionKind::Intention => None,
+        | ActionKind::Intention
+        | ActionKind::Search => None,
     }
 }
 
@@ -223,8 +224,21 @@ pub enum Ask {
         line: Option<String>,
         work: String,
         start: Option<String>,
+        /// Work under way to stop, for the person: which, or the only one going.
+        stop: Option<Which>,
+        /// Memory's id of who asks, when the talk knows them.
+        person: Option<String>,
         priority: Priority,
     },
+}
+
+/// The work a stop is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    /// The only one going.
+    Only,
+    /// By pai-tasks' number.
+    Task(u64),
 }
 
 impl Ask {
@@ -415,7 +429,7 @@ impl Turns {
             request
         };
         let action = &request.action;
-        if action.kind == ActionKind::Intention {
+        if matches!(action.kind, ActionKind::Intention | ActionKind::Search) {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
@@ -1318,13 +1332,18 @@ impl Turns {
             | ActionKind::Call
             | ActionKind::Withdraw
             | ActionKind::Stop
-            | ActionKind::Intention => None,
+            | ActionKind::Intention
+            | ActionKind::Search => None,
             ActionKind::Note => {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)
             }
             ActionKind::Task => {
                 let start = action.args.get(ActRequest::START).and_then(Value::as_str);
+                let stop = action.args.get(ActRequest::STOP).map(|stop| {
+                    let task = stop.as_u64();
+                    task.map_or(Which::Only, Which::Task)
+                });
                 let work = request.work.as_deref().unwrap_or(what).trim();
                 (start.is_some() || !work.is_empty()).then(|| Ask::Task {
                     id,
@@ -1333,6 +1352,12 @@ impl Turns {
                     line: heard_line(request).or(cause),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
+                    stop,
+                    person: action
+                        .args
+                        .get(ActRequest::PERSON)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                     priority,
                 })
             }

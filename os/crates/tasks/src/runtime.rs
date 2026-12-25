@@ -9852,6 +9852,7 @@ mod tests {
                     engine: None,
                     cause: None,
                     claim: None,
+                    person: None,
                 },
                 &clock(0),
                 false,
@@ -9959,6 +9960,7 @@ mod tests {
                         engine: None,
                         cause: None,
                         claim: None,
+                        person: None,
                     },
                     &clock(at),
                     false,
@@ -10056,7 +10058,14 @@ mod tests {
             // The kit answer is kept, still readable as the bridge reads it
             // (an idle observation with its words), after that join.
             let kept = engine
-                .handle(&Request::GetTask { id: first }, &clock(10_004), false)
+                .handle(
+                    &Request::GetTask {
+                        id: first,
+                        person: None,
+                    },
+                    &clock(10_004),
+                    false,
+                )
                 .unwrap();
             let observation_id = kept["observations"][0]["id"].as_u64().unwrap();
             let read = engine
@@ -10557,6 +10566,7 @@ mod tests {
                         engine: None,
                         cause: None,
                         claim: None,
+                        person: None,
                     },
                     &boot(0),
                     false,
@@ -10587,7 +10597,7 @@ mod tests {
     /// The task's dispatch state and code, as the voice reads them.
     fn dispatch_of(engine: &mut Engine<Store>, id: u64, at: u64) -> (String, Option<String>) {
         let got = engine
-            .handle(&Request::GetTask { id }, &boot(at), true)
+            .handle(&Request::GetTask { id, person: None }, &boot(at), true)
             .unwrap();
         let dispatch = &got["task"]["dispatch"];
         (
@@ -10763,7 +10773,14 @@ mod tests {
             "the fourth passes its queued life"
         );
         let got = engine
-            .handle(&Request::GetTask { id: ids[3] }, &boot(end * 1000), true)
+            .handle(
+                &Request::GetTask {
+                    id: ids[3],
+                    person: None,
+                },
+                &boot(end * 1000),
+                true,
+            )
             .unwrap();
         assert!(
             !got["task"]["dispatch"]["confirmed"].is_null(),

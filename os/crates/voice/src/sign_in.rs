@@ -2139,7 +2139,6 @@ mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
-                stop: false,
                 sign_in: true,
                 sign_in_app: false,
             }
@@ -2627,7 +2626,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -2780,7 +2778,6 @@ mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: true,
             sign_in_app: false,
         };

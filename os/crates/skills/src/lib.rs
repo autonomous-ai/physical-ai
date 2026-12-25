@@ -198,7 +198,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
-pub const NEVER_READ: [&str; 27] = [
+/// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
+pub const NEVER_READ: [&str; 28] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -226,6 +227,7 @@ pub const NEVER_READ: [&str; 27] = [
     pai_msgs::MindTurn::TOPIC,
     pai_msgs::MemoryToday::TOPIC,
     pai_msgs::MemoryWeek::TOPIC,
+    pai_msgs::VoiceCare::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic

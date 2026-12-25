@@ -759,7 +759,7 @@ impl BodyMoveRequest {
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
     /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 51] = [
+    pub const NAMED: [&str; 53] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
@@ -818,11 +818,15 @@ impl BodyMoveRequest {
         Self::FELT[2],
         Self::FELT[3],
         Self::FELT[4],
+        Self::FELT[5],
+        Self::FELT[6],
     ];
-    /// What a surprise, a fright, shyness, a deep sadness and a great surprise each do by themselves (contract 0.164), drawn for one
+    /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
     /// feeling each and asked by `pai-expression`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
-    pub const FELT: [&str; 5] = ["recoil", "shrink", "hide", "droop", "startle"];
+    pub const FELT: [&str; 7] = [
+        "recoil", "shrink", "hide", "droop", "startle", "delight", "cower",
+    ];
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)

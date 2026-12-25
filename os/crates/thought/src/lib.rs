@@ -8,6 +8,7 @@ mod day_rows;
 pub mod describe;
 pub mod find;
 pub mod glimpse;
+pub mod lookup;
 pub mod moment;
 pub mod record;
 pub mod rest;

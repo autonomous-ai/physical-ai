@@ -53,6 +53,7 @@ impl WorldIn {
         };
         let looked = match &signals.faces {
             Some(look) if another(&mut self.look_at, look.at_us) => {
+                attention.people(&view.people, now_us);
                 attention.faces_aged(&look.it, now_us);
                 true
             }
@@ -450,5 +451,136 @@ mod tests {
         assert!(!asks(Some(true), true, T0 + 13 * S));
         assert!(!asks(Some(false), false, T0 + 80 * S));
         assert!(asks(Some(true), true, T0 + 81 * S));
+    }
+
+    /// Somebody too far off to be at the desk, who neither looks at the lamp nor
+    /// speaks, calls it, and calls again 20 s later: the head turns each time, by
+    /// the name as it is said and by the line it calls in. In between they are
+    /// nobody's focus: a call that is over is no reason (Reviewer 5 on #12831).
+    #[test]
+    fn somebody_far_off_who_calls_a_second_time_is_turned_to_again() {
+        for rising in [true, false] {
+            let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+            let mut asks = |call: Option<u64>, now_us: u64| {
+                let mut faces = someone(now_us);
+                faces["faces"][0]["looking"] = json!(false);
+                let mut signals = json!({ "faces": faces });
+                if let Some(at_us) = call {
+                    let line = format!("l{at_us}");
+                    if rising {
+                        signals["name"] =
+                            json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure": false });
+                        signals["turn"] =
+                            json!({ "line": line, "state": "speaking", "since_us": at_us });
+                    } else {
+                        signals["verdict"] = json!({
+                            "line": line, "called": { "open": true, "why": "name" },
+                            "waited_ms": 0, "at_us": at_us, "kind": "start", "settled": true });
+                    }
+                }
+                let mut view = picture(signals);
+                view.here = Some(pai_msgs::WorldHere {
+                    someone: true,
+                    since_us: 1,
+                });
+                view.people = serde_json::from_value(json!([{
+                    "track": "a", "ids": ["a"], "known": false, "near": false,
+                    "facing": false, "speaking": false, "here_s": 1 }]))
+                .unwrap();
+                world.feed(&mut attention, &view, now_us);
+                let asked = attention.ask(now_us, "boot").is_some();
+                (asked, attention.focus(now_us).why)
+            };
+            let called = Some(crate::Why::Called);
+            assert_eq!(asks(None, T0), (false, None));
+            assert_eq!(asks(Some(T0 + S), T0 + S), (true, called), "{rising}");
+            for second in 2..=16 {
+                assert!(!asks(None, T0 + second * S).0, "{rising} {second}");
+            }
+            for second in 17..=20 {
+                assert_eq!(asks(None, T0 + second * S), (false, None), "{rising}");
+            }
+            let again = T0 + 21 * S;
+            assert_eq!(asks(Some(again), again), (true, called), "{rising}");
+        }
+    }
+
+    /// Two people at the desk, neither looking at the lamp. One reads, their
+    /// face is lost, and the eyes find it under another id: the world says it is
+    /// the same person's, so nobody has come and the head isn't turned. Somebody
+    /// it says is new and near, beside them, has (Reviewer 5 on #12831). The faces
+    /// that pass far behind them, each new, haven't: 407 in half an hour of the test
+    /// lamp's office, 24 Dec.
+    #[test]
+    fn one_of_two_who_looks_up_again_has_not_come_and_a_third_person_has() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        // Each face in view: the eyes' id for it, whose it is, where, and since when.
+        let mut asks = |someone: bool, faces: &[(&str, &[&str], f64, u64)], now_us: u64| {
+            let seen: Vec<_> = faces
+                .iter()
+                .map(|(id, _, x, _)| {
+                    json!({ "id": id, "xmin": x - 0.1, "ymin": 0.3, "xmax": x + 0.1,
+                            "ymax": 0.5, "confidence": 0.9 })
+                })
+                .collect();
+            let mut view = picture(json!({ "faces": { "at_us": now_us, "faces": seen } }));
+            view.here = Some(pai_msgs::WorldHere {
+                someone,
+                since_us: 1,
+            });
+            view.people = serde_json::from_value(
+                faces
+                    .iter()
+                    .map(|(_, ids, _, since_us)| {
+                        let near = !ids[0].starts_with("far");
+                        json!({ "track": ids[0], "ids": ids, "known": false, "near": near,
+                                "facing": false, "speaking": false,
+                                "here_s": (now_us - since_us) / S })
+                    })
+                    .collect(),
+            )
+            .unwrap();
+            world.feed(&mut attention, &view, now_us);
+            let asked = attention.ask(now_us, "boot").is_some();
+            (asked, attention.focus(now_us).track)
+        };
+        let reads = ("f1", &["f1"][..], 0.3, T0 + S);
+        let stays = ("f2", &["f2"][..], 0.7, T0 + S);
+        assert!(!asks(false, &[], T0).0);
+        assert!(asks(true, &[reads, stays], T0 + S).0, "they came");
+        // One face is lost for 3 s, then for 20 s, each time back with a new id.
+        let mut at = T0 + S;
+        for (gone_s, back) in [
+            (3, ("f3", &["f1", "f3"][..], 0.3, T0 + S)),
+            (20, ("f4", &["f1", "f3", "f4"][..], 0.3, T0 + S)),
+        ] {
+            for _ in 0..gone_s {
+                at += S;
+                assert!(!asks(true, &[stays], at).0, "{gone_s}");
+            }
+            for _ in 0..4 {
+                at += S / 4;
+                let (asked, _) = asks(true, &[back, stays], at);
+                assert!(!asked, "{gone_s}: back, not come");
+            }
+        }
+        let passers: Vec<_> = (0..20).map(|n| format!("far{n}")).collect();
+        for far in &passers {
+            at += S / 2;
+            let ids = [far.as_str()];
+            let (asked, track) = asks(true, &[stays, (ids[0], &ids, 0.9, at)], at);
+            assert_eq!((asked, track.as_deref()), (false, Some("f2")), "{far}");
+        }
+        let third = ("f5", &["f5"][..], 0.5, at + S);
+        let (asked, track) = asks(true, &[stays, third], at + S);
+        assert!(asked, "somebody new");
+        assert_eq!(track.as_deref(), Some("f5"));
+        // The focus names them as the world does, whatever the eyes call the face now.
+        let (asked, track) = asks(
+            true,
+            &[stays, ("f6", &["f5", "f6"][..], 0.5, at + S)],
+            at + 2 * S,
+        );
+        assert_eq!((asked, track.as_deref()), (false, Some("f5")));
     }
 }

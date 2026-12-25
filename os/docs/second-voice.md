@@ -2167,7 +2167,9 @@ order is kept. A written turn is the same from the chat on.
   finalize at <P> ms, answered|unanswered at End[, sound after it],
   loudest after it <L> dBFS][, a pause finalize never answered][; closed by
   the service <C> ms after finalize, before its answer: settled=…, finals
-  cover … of … ms sent, …, <W> words][, finalize answered in <A> ms to <E>
+  cover … of … ms sent, …, <W> words][, <W> words before the wait, sound to
+  <S> ms][, close asked: last words <in Q ms|none>, last final <in Q ms to E
+  ms|none>, the close <came|not waited for> at <Q> ms][, finalize answered in <A> ms to <E>
   ms|, finalize unanswered], results <N> with words, <M> without, words
   from=<settled|flush|finalize|close_stream|closed_early>[+interim][, the
   rest quiet: sound to <S> ms], peak <X.X> dBFS, rms <Y.Y> dBFS, clipped
@@ -2203,6 +2205,11 @@ order is kept. A written turn is the same from the chat on.
   they cover all the audio sent, without waiting for the socket's close
   (#1712: on lamp-4ace on 19 Oct most lines took `close_stream`, 0.8 to
   1.0 s after the line, against 275 ms for the one that took `finalize`).
+  A request's words are taken too when they cover its sound and only its
+  quiet end is left, as `Finalize`'s are (#12831, 25 Dec). `close asked`
+  tells, from when `CloseStream` went, when the last final with words and the
+  last final at all came, where in the audio that one ends, and when the wait
+  was over: so a wait for the words is told from a wait for the close.
 
 - **The first words go early.** Until some of the answer is on its way, a
   clause of at least four words ending in a comma, semicolon or colon is
@@ -2828,6 +2835,8 @@ that follows their cut care turn, below), never on its own.
   line word for word, no other number, unless a note says the lamp says it
   itself. So a line the check misses, and the Live route, still get it from
   the model. Built when the worker starts.
+  `pai-mind` tells its model the same, with the line and whether the lamp says
+  it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese

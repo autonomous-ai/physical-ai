@@ -158,6 +158,9 @@ impl World {
 
     /// Whose faces the eyes know in view, by memory's id ([`known`]).
     pub fn known_faces(&mut self, known: Vec<known::KnownFace>) {
+        for one in &known {
+            self.grown.knows(&one.face, &one.person);
+        }
         self.known_faces = known;
     }
 
