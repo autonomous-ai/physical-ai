@@ -514,8 +514,8 @@ async fn actions_call(
     tool_call(&sockets.actions, request).await
 }
 
-/// The answer to a function `pai-actions` no longer does, from whoever does it now; `None` for
-/// one it still does.
+/// The answer to a function `pai-actions` no longer does, from whoever does it now, and on a
+/// lamp without it the refusal of any other; `None` for one it still does.
 async fn moved(
     root: &Path,
     sockets: &Sockets,
@@ -528,7 +528,12 @@ async fn moved(
     if let Some(reply) = crate::light::call(root, sockets, name, &args).await? {
         return Ok(Some(reply));
     }
-    timers(root, sockets, name, args).await
+    if let Some(reply) = timers(root, sockets, name, args).await? {
+        return Ok(Some(reply));
+    }
+    // Where `pai-actions` is gone, what nobody else does is answered as it answered it.
+    let gone = matches!(sockets.actions.join("call.sock").try_exists(), Ok(false));
+    Ok(gone.then(|| json!({"ok": false, "error": "I can't do that."})))
 }
 
 /// What a line of the schedule's can ask without changing anything.
@@ -620,7 +625,13 @@ async fn timers(
 /// `actions/tools`: `pai-actions`' functions, the volume's where the voice has it, and the
 /// light's where there is one, so a program that looks for `volume_up` still finds it.
 async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> {
-    let mut listed = tools(&sockets.actions).await?;
+    // A lamp without `pai-actions` has no list of its own: what the bridge serves is still told.
+    let without = matches!(sockets.actions.join("tools.json").try_exists(), Ok(false));
+    let mut listed = if without {
+        json!({"tools": []})
+    } else {
+        tools(&sockets.actions).await?
+    };
     let level = volume(root, pai_ipc::volume_call::LEVEL, json!({})).await;
     let none = || json!({"type": "object", "properties": {}});
     let listing = |name: &str, description: &str, parameters: Option<Value>| {
