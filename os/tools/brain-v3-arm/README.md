@@ -38,3 +38,7 @@ If one misses, post it as a CHECK with its numbers. The door then stays until th
 Units and drop-ins are written under `/run/systemd/system`, so a reboot also returns A.
 
 **Its tests:** `python3 -B -I os/tools/brain-v3-arm/arm-test.py`, run by the brain v3 tools workflow on each pull request that changes the tool.
+
+A lamp may have a program of its own by an added one's name: `main`'s `pai-mood` is another program than B's.
+Its unit in `/etc` would win over B's in `/run/systemd/system`, so B's goes in `/run/systemd/system.control`,
+which systemd reads first. `back` takes it away and starts the lamp's own again.

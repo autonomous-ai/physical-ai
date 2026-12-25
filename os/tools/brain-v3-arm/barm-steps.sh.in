@@ -16,6 +16,8 @@ BIN=/opt/pai-brain-trial/bin
 RUNS=/opt/pai-brain-trial/runs
 A=/opt/pai   # A's parts, each in A/<part>/current/
 U=/run/systemd/system
+E=/etc/systemd/system
+C=/run/systemd/system.control   # read before E (systemd.unit(5)): B's unit for a name the lamp has its own of
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 swapped() { among "$1" "$SWAP"; }
@@ -192,7 +194,7 @@ part_word() {
 }
 # What a B arm left on the lamp, whatever its lists were: the units it added, and the programs it
 # swapped or stopped. An earlier build's set can differ from this one's.
-on_lamp_units() { for f in "$U"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
+on_lamp_units() { for f in "$U"/*.service "$C"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
 on_lamp_added() { on_lamp_units | grep -v '@$' || true; }
 on_lamp_sockets() { on_lamp_units | sed -n 's/@$//p'; }
 on_lamp_held() {
@@ -282,6 +284,11 @@ SUMS
   done
   # 3. B's own units, as built, pointed at $BIN.
 @UNITS@
+  # The lamp may have a program of its own by an added one's name (main's pai-mood). Its unit in E would win
+  # over the one in U, and the old program would run: B's goes where it is read first.
+  for b in $NEW; do
+    if [ -e "$E/$b.service" ]; then install -d "$C"; mv -f "$U/$b.service" "$C/$b.service"; fi
+  done
   # 4. The voice's second line goes to the mind.
   install -d $U/pai-voice.service.d
   printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
@@ -311,7 +318,8 @@ back)
   for b in $STOP; do among "$b" "$held" || held="$held $b"; done
   among pai-voice "$held" || held="$held pai-voice"
   systemctl stop $added || true
-  for b in $added; do rm -f $U/$b.service; done
+  for b in $added; do rm -f $U/$b.service $C/$b.service; done
+  rmdir $C 2>/dev/null || true
   for b in $SOCKETS $(on_lamp_sockets); do
     systemctl stop "$b.socket" || true; rm -f "$U/$b.socket" "$U/$b@.service"
   done
@@ -321,6 +329,7 @@ back)
   for b in $held; do rmdir $U/$b.service.d 2>/dev/null || true; done
   systemctl daemon-reload
   up=""
+  for b in $added; do [ -e "$E/$b.service" ] && up="$up $b"; done   # the lamp's own of that name
   for b in $held; do
     if among "$b" "$up" || among "$b" "$(others | tr '\n' ' ')"; then :
     elif systemctl cat "$b" >/dev/null 2>&1; then up="$up $b"
