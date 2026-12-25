@@ -28,6 +28,8 @@ pub const TYPE: &str = "pai_msgs/LightCall";
 pub const CALLERS: &[Writer] = &[Writer::new("pai-act.service", "pai")];
 /// The only server its answers are taken from.
 pub const SERVERS: &[Writer] = &[Writer::new("pai-light.service", "pai")];
+/// The source of `pai-act`'s own claims.
+const ACT: &str = "pai-act";
 /// How long the ring has to show a light before its asker is told it could not
 /// be confirmed.
 pub const CONFIRM_WAIT: Duration = Duration::from_millis(600);
@@ -41,6 +43,8 @@ const DRAWN: &str = "light/drawn";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lit {
     pub id: String,
+    /// Who asked, as the call's claim names them: each has one such light at a time.
+    pub source: String,
     pub cause: Option<String>,
     pub light: Light,
     pub pattern: Option<LightPattern>,
@@ -213,8 +217,16 @@ impl Calls {
         let (id, cause) = self.names(&request, now_us);
         let mut line = Outcome::Done(jobs::for_a_while_line(&light, seconds)).line_for("light");
         self.with_light(&mut line);
+        // The lamp's own mind asks as `pai-act` itself, which has short lights of its own under
+        // that name: they and this one don't end each other.
+        let source = request.body["claim"]["source"]
+            .as_str()
+            .filter(|source| *source != ACT)
+            .unwrap_or(SOURCE)
+            .to_owned();
         self.lit = Some(Lit {
             id,
+            source,
             cause,
             light,
             pattern: pattern.flatten(),

@@ -60,7 +60,8 @@ pub struct Asks {
     outranked: Publisher,
     outcomes: Outcomes,
     requests: Requests,
-    for_a_while: Option<ForAWhile>,
+    /// One for each asker, as every request is.
+    for_a_while: Vec<ForAWhile>,
     /// A person's stop, from `pai-gate` alone, and when the newest was asked.
     stops: Subscriber,
     stopped_us: Option<u64>,
@@ -116,7 +117,7 @@ impl Asks {
             outranked,
             outcomes,
             requests: Requests::new(clock_id),
-            for_a_while: None,
+            for_a_while: Vec::new(),
             stops,
             stopped_us: None,
             clock_id: clock_id.to_owned(),
@@ -127,12 +128,12 @@ impl Asks {
     }
 
     /// Hold `light` for `seconds` from when the ring first shows it, for the ask `id`; a newer one
-    /// takes its place. It ends as every ask does: at its time, or as the person asks for their own
+    /// of the same asker's takes its place. It ends as every ask does: at its time, or as the person asks for their own
     /// light, and at a person's stop, like the rest they asked for. One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let request = LightRequest {
             claim: Claim {
-                source: SOURCE.to_owned(),
+                source: lit.source,
                 priority: lit.priority,
                 clock_id: self.clock_id.clone(),
                 until_us: now_us + Claim::MOST_US,
@@ -145,19 +146,22 @@ impl Asks {
             cause: lit.cause,
         };
         self.requests.take(request.clone(), now_us, false);
-        self.for_a_while = Some(ForAWhile {
+        let source = &request.claim.source;
+        self.for_a_while
+            .retain(|held| held.request.claim.source != *source);
+        self.for_a_while.push(ForAWhile {
             request,
             for_us: lit.seconds * 1_000_000,
             shown_us: None,
             said_us: lit.said_us,
         });
         // On its way as the stop came.
-        if (lit.said_us.zip(self.stopped_us)).is_some_and(|(said, stopped)| said < stopped) {
-            self.stop_for_a_while();
+        if let Some(stopped) = self.stopped_us.filter(|_| lit.said_us.is_some()) {
+            self.stop_asked_before(stopped, false);
         }
     }
 
-    /// A person's stop ends the light held for a while, if it was asked for before it.
+    /// A person's stop ends each light held for a while that was asked for before it.
     fn stops(&mut self) {
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
@@ -167,43 +171,47 @@ impl Asks {
                 continue;
             };
             self.stopped_us = self.stopped_us.max(Some(stop.said()));
-            let since = |held: &ForAWhile| held.said_us.is_some_and(|said| said >= stop.said());
-            if !self.for_a_while.as_ref().is_some_and(since) {
-                self.stop_for_a_while();
+            self.stop_asked_before(stop.said(), true);
+        }
+    }
+
+    /// End each light held for a while that a person asked for before `stopped`, and with `unsaid`
+    /// each that no person is known to have asked for.
+    fn stop_asked_before(&mut self, stopped: u64, unsaid: bool) {
+        let requests = &mut self.requests;
+        self.for_a_while.retain(|held| {
+            let goes_on = held.said_us.map_or(!unsaid, |said| said >= stopped);
+            if let Some(id) = held.request.id.as_deref().filter(|_| !goes_on) {
+                requests.stop(id);
             }
-        }
+            goes_on
+        });
     }
 
-    fn stop_for_a_while(&mut self) {
-        if let Some(id) = self.for_a_while.take().and_then(|held| held.request.id) {
-            self.requests.stop(&id);
-        }
-    }
-
-    /// Renew the claim of the light held for a while, until its time is up.
+    /// Renew the claim of each light held for a while, until its time is up.
     fn renew(&mut self, now_us: u64) {
-        let Some(held) = &mut self.for_a_while else {
-            return;
-        };
-        let id = held.request.id.as_deref().unwrap_or_default();
-        let Some(shown) = self.requests.goes_on(id) else {
-            self.for_a_while = None;
-            return;
-        };
-        let first_shown = shown && held.shown_us.is_none();
-        if first_shown {
-            held.shown_us = Some(now_us);
-        }
-        let Some(shown_us) = held.shown_us else {
-            return;
-        };
-        let ends_us = shown_us + held.for_us;
-        let claim = &mut held.request.claim;
-        let half_over = claim.until_us.saturating_sub(now_us) < Claim::MOST_US / 2;
-        if first_shown || (half_over && claim.until_us < ends_us) {
-            claim.until_us = ends_us.min(now_us + Claim::MOST_US);
-            self.requests.take(held.request.clone(), now_us, false);
-        }
+        let requests = &mut self.requests;
+        self.for_a_while.retain_mut(|held| {
+            let id = held.request.id.as_deref().unwrap_or_default();
+            let Some(shown) = requests.goes_on(id) else {
+                return false;
+            };
+            let first_shown = shown && held.shown_us.is_none();
+            if first_shown {
+                held.shown_us = Some(now_us);
+            }
+            let Some(shown_us) = held.shown_us else {
+                return true;
+            };
+            let ends_us = shown_us + held.for_us;
+            let claim = &mut held.request.claim;
+            let half_over = claim.until_us.saturating_sub(now_us) < Claim::MOST_US / 2;
+            if first_shown || (half_over && claim.until_us < ends_us) {
+                claim.until_us = ends_us.min(now_us + Claim::MOST_US);
+                requests.take(held.request.clone(), now_us, false);
+            }
+            true
+        });
     }
 
     /// The sockets to wait on for the next ask.
@@ -479,6 +487,7 @@ mod tests {
         let light = Light::new(true, "blue", 3).unwrap();
         let lit = Lit {
             id: "a-1".into(),
+            source: SOURCE.into(),
             cause: Some("l-1".into()),
             light: light.clone(),
             pattern: None,
@@ -570,6 +579,44 @@ mod tests {
         }
         let (last, _) = a_while("since", 70, 2, Then::Stop(said, 10, 9, Some(9)));
         assert_eq!(last, 71);
+    }
+
+    /// Two askers' lights with a time don't end each other: the one that ranks higher shows, and the
+    /// other after it. A newer one of the same asker's takes its place.
+    #[test]
+    fn each_asker_has_a_light_for_a_while_of_its_own() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-askers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut asks = Asks::on(&Bus::new(&root).unwrap(), "boot").unwrap();
+        let mut ask = |id: &str, source: &str, colour: &str, seconds, priority, at: u64| {
+            let lit = Lit {
+                id: id.into(),
+                source: source.into(),
+                cause: None,
+                light: Light::new(true, colour, 3).unwrap(),
+                pattern: None,
+                seconds,
+                priority,
+                said_us: None,
+            };
+            asks.light_for(lit, at * S);
+            let light = Light::new(true, colour, 3).unwrap();
+            asks.requests.reached(source, &light);
+            asks.look(at * S);
+        };
+        ask("a-1", SOURCE, "green", 60, Priority::Conversation, 1);
+        ask("a-2", "skill:focus", "blue", 60, Priority::Skill, 2);
+        ask("a-3", SOURCE, "pink", 10, Priority::Conversation, 3);
+        let shown = |asks: &Asks, at: u64| {
+            let shown = asks.requests.shown(at * S);
+            shown.map(|request| request.light.colour.clone())
+        };
+        assert_eq!(asks.for_a_while.len(), 2);
+        assert_eq!(shown(&asks, 4).as_deref(), Some("pink"));
+        asks.look(14 * S);
+        assert_eq!(shown(&asks, 14).as_deref(), Some("blue"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// One the ring never shows is not held on to: it ends with its first claim, as not shown.
