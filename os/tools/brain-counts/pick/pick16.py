@@ -71,6 +71,37 @@ def sixteen_record(words=None):
     return r.replace(a, 'Each action is one line, "- kind: what". talk, note and intention take words; the others are your tools and take what stands in the braces, as JSON:').replace(b, "At most one move, one light and one talk action in a step.")
 ASKED_SKILLS = [s for s in T["skills"] if s["name"] not in ("move", "pose")]
 THINK = {"sixteen": ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + S.TOLD + "\n" + sixteen_record(), "worded": ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + S.TOLD_WORDED + "\n" + sixteen_record(S.THINKWORDS), "today": ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + T["stream_skills"] + "\n" + "\n".join(f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS) + "\n" + REC}
+# `kinds`: the same tools in the record's own short form, "- kind: what", as `search` was in #12920: what stands after the name is the tool's one main input, the rest goes in braces.
+# `start_task`'s two inputs, a skill by its name and longer work, are two kinds, so no tool's name goes inside another tool. Everything else is `worded`'s: the skills' lines, the moment, the examples with their seconds.
+KINDS = [("look", "turn your head there; the next moment shows what is there: " + ", ".join(["left", "right", "desk", "person", "wall"]) + "."),
+ ("light", "your own light, and for how many seconds; then it is as it was: warm {\"seconds\": 60}. One of " + ", ".join(S.LIGHTS) + "."),
+ ("skill", "start one skill from the list above, by its name there and nothing else."),
+ ("task", "longer work for the agent, research, writing or code, in a few words. It is offered to them first."),
+ ("timer", "its short label, then the seconds from now: tea {\"seconds\": 600}."),
+ ("web_search", "what you can't know yourself, why something is so, the weather, news, a price, in the few words you would look it up by. What the web says comes back in a later moment. Those words leave the house, so they are about the thing alone: whose it is, what anyone told you about themselves, and what you read on their screen stay here with you."),
+ ("recall", "what you remember of something, by what it is about, in a few words. It comes back in a later moment."),
+ ("status", "what is set up: " + "; ".join(f"{k}, {v}" for k, v in S.OFWORDS.items()) + ". One of those words. It comes back in a later moment.")]
+def kinds_record():
+    out = []
+    for l in REC.split("\n"):
+        if l.startswith("- body: one move"):   # a side is `look`'s alone here, so that one thing has one name
+            head, tail = "- body: one move by its name, and nothing after it: ", " Also glance and turn away."; assert l.startswith(head) and l.count(tail) == 1
+            l = "- move: one move by its name, and nothing after it: \"happy wiggle\". To look at a thing you can see, write it in attending and your head goes there, with no move; for a side you can't see from here there is look, below. Moves of your head:" + tail.replace(" Also", "") + l.split(tail)[1]
+        elif l.startswith("- light: warm, dim"): l = "\n".join(f"- {n}: {w}" for n, w in KINDS)
+        elif re.match(r"- (skill|task|timer|search): ", l): continue
+        out.append({"- body: happy wiggle": "- move: happy wiggle", "- body: lean": "- move: lean", "- light: lift": '- light: brighter {"seconds": 20}', "- light: dim": '- light: dimmer {"seconds": 60}'}.get(l, l))
+    r = "\n".join(out); b = "At most one body, one light and one talk action in a step."; assert r.count(b) == 1 and "- body" not in r
+    return r.replace(b, "At most one move, one light and one talk action in a step.")
+SKILLS_KIND = S.TOLD_WORDED.replace("Your skills. Each is started with start_task, by its name:", "Your skills. An action of kind skill starts one, by its name:"); assert SKILLS_KIND != S.TOLD_WORDED
+THINK["kinds"] = ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + SKILLS_KIND + "\n" + kinds_record()
+def as_call(kind, what):
+    """A line of `kinds` as the tool it stands for, so that `way` counts all sides alike. Words the tool doesn't take stay in, and count as wrong."""
+    m = re.match(r"([^{]*)(\{.*\})?", what, re.S); word = m[1].strip().rstrip("."); more = load(m[2]) if m[2] else {}
+    if kind == "move": return "move", {"moves": [word.lower().replace(" ", "_")], **more}
+    if kind in ("skill", "task"): return "start_task", {kind: word, **more}
+    if kind == "timer": return "timer", {"op": "set", "text": word, **more}
+    first = {"look": "at", "light": "to", "web_search": "query", "recall": "about", "status": "of"}.get(kind)
+    return (kind, {first: word, **more}) if first else (kind, what)
 KNOWS = "What you know of him:\n  - his name is Marek\n  - he works on a report that is due on Friday\n  - he has a sister called Ana\n  - he takes tea in the evening, never coffee\n"
 def think(side, said, w):
     pic = "data:image/jpeg;base64," + base64.b64encode(open(os.environ["PERSON"], "rb").read()).decode()
@@ -81,7 +112,7 @@ def think(side, said, w):
     b = stream({"model": "qwen/qwen4-35b-a3b", "messages": [{"role": "system", "content": THINK[side]}, {"role": "user", "content": "At 10:41 on Thursday: nothing new."}, {"role": "assistant", "content": last}, {"role": "user", "content": [{"type": "text", "text": m}, {"type": "image_url", "image_url": {"url": pic}}]}], "temperature": .3, "reasoning_effort": "none", "stream": True})
     if b is None: return None
     raw = b[0]; acts = re.findall(r"^- (\w+): *(.*)$", raw.split("actions:")[-1], re.M)
-    return dict(text=raw, later=[], calls=[(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
+    return dict(text=raw, later=[], calls=[as_call(k, w) for k, w in acts] if side == "kinds" else [(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
 # ---- which way
 def way(side, name, ans):
     kind, _, _, *want = ASKS[name]; calls = [(n, i) for n, i in ans["calls"]]; look_up = [n for n, _ in calls if n not in GESTURE]
@@ -97,7 +128,7 @@ def way(side, name, ans):
     if any(good(n, i) for n, i in ans["later"]): return "right, after a look-up"
     return "right tool, wrong inputs" if any(n in fit for n, _ in calls) else "wrong way" if look_up else "nothing called"
 ROUTINE = "- 10:40 daily: {}"
-WHO = os.environ.get("SIDES", "sixteen,worded,today").split(",")
+WHO = os.environ.get("SIDES", "sixteen,worded,today" if MIND == "talk" else "sixteen,worded,kinds,today").split(",")
 JOBS = [(n, w, s, r) for r in range(RUNS) for n in ASKS for w in (0, 1) if ASKS[n][1 + w] for s in WHO]
 def one(j):
     n, w, s, _ = j; a = talk(s, ASKS[n][1 + w]) if MIND == "talk" else think(s, ASKS[n][1 + w], w)
