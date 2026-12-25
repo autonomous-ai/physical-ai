@@ -6,12 +6,12 @@ use std::{
     thread,
 };
 
-/// The callers with the mind as root: these tests name their caller by uid 0,
+/// The callers with the mind and the agents' door as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted() -> Vec<Writer> {
     assert!(CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
     let root = |writer: &Writer| match writer.unit {
-        "pai-mind.service" => Writer::new(writer.unit, "root"),
+        "pai-mind.service" | "pai-control.service" => Writer::new(writer.unit, "root"),
         _ => *writer,
     };
     CALLERS.iter().map(root).collect()
@@ -109,6 +109,11 @@ async fn the_thinkings_own_call_uses_the_same_proxy() {
     private_lookup("pai-thought.service", "thought").await;
 }
 
+#[tokio::test]
+async fn an_agents_call_uses_the_same_proxy_and_waits_for_the_talks() {
+    private_lookup("pai-control.service", "control").await;
+}
+
 async fn private_lookup(unit: &str, source: &'static str) {
     let (proxy, listener) = fake();
     let cloud =
@@ -122,10 +127,10 @@ async fn private_lookup(unit: &str, source: &'static str) {
                     .to_lowercase()
                     .contains("authorization: bearer local-test-only\r\n")
             );
-            // Only the thinking's own says so to pai-cloud.
+            // Only the thinking's own and an agent's say so to pai-cloud.
             assert_eq!(
                 headers.to_lowercase().contains("x-lamp-own: 1\r\n"),
-                source == "thought"
+                ["thought", "control"].contains(&source)
             );
             let text =
                 r#"{"results":[{"title":"Today","url":"https://example.org","content":"Clear"}]}"#;

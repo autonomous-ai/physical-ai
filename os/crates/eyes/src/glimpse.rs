@@ -18,12 +18,14 @@
 //! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
 //!   thinking's pictures too. No yes heard is no, as for every reader of it.
-//! - **Only `pai-thought` may ask** ([`camera_glimpse::CALLERS`], the kernel
-//!   naming each caller), and the picture goes to it alone, attached to the
-//!   reply: never on a topic, never in the journal, which says counts only.
+//! - **Only `pai-thought`, and `pai-control` for an agent that asks to see, may
+//!   ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
+//!   the picture goes to who asked alone, attached to the reply: never on a
+//!   topic, never in the journal, which says counts only. All of the above
+//!   holds for both alike.
 use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
-use pai_msgs::camera_glimpse::{self, Glimpse};
+use pai_msgs::camera_glimpse::{self, Glimpse, STREAM};
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -172,7 +174,8 @@ struct Told {
 pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>) {
     let mut told = Told::default();
     let mut told_at = Instant::now();
-    // The picture given last, in cells, and when it was captured: never the picture itself.
+    // The picture the stream was given last, in cells, and when it was captured: never the
+    // picture itself.
     let mut before: Option<(u64, Cells)> = None;
     loop {
         let call = match server.recv(Duration::from_secs(1)) {
@@ -199,6 +202,8 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
         }
         let Some(call) = call else { continue };
         let began = Instant::now();
+        // No unit is named off a lamp, where one user runs every part.
+        let stream = (call.caller.unit.as_deref()).is_none_or(|unit| unit == STREAM.unit);
         let answer = camera_glimpse::longest_asked(&call.body)
             .ok_or_else(|| "a size from 160 to 1280, or none".to_owned())
             .and_then(|longest| {
@@ -211,12 +216,14 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                     .map_or(0, |since| since.as_micros() as u64);
                 let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
                 let (mut said, picture, now) = glimpse(&jpeg, longest, at_us, at_unix_ms)?;
-                let fresh = camera_glimpse::FRESH.as_micros() as u64;
-                said.changed_pct = before
-                    .as_ref()
-                    .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= fresh)
-                    .map(|(_, was)| changed_pct(was, &now));
-                before = Some((at_us, now));
+                if stream {
+                    let fresh = camera_glimpse::FRESH.as_micros() as u64;
+                    said.changed_pct = before
+                        .as_ref()
+                        .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= fresh)
+                        .map(|(_, was)| changed_pct(was, &now));
+                    before = Some((at_us, now));
+                }
                 Ok((said, picture))
             });
         match answer {
@@ -471,10 +478,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_stream_may_ask_and_only_the_eyes_answer() {
+    fn only_the_stream_and_the_agents_door_may_ask_and_only_the_eyes_answer() {
         assert_eq!(
             camera_glimpse::CALLERS,
-            &[pai_bus::Writer::new("pai-thought.service", "root")]
+            &[
+                pai_bus::Writer::new("pai-thought.service", "root"),
+                pai_bus::Writer::new("pai-control.service", "pai"),
+            ]
         );
         assert_eq!(
             camera_glimpse::SERVER,
