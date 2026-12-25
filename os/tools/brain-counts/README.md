@@ -31,6 +31,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/searches.py` | does it look things up (0.180), how often, with whose words, and is what it says after one in the page that came back? `SCN`, `RUNS`, `PERSON`, `OUT`; `DRY=1` prints the moments. Its opening is `opening/search`, #12920's |
 | `stream/turn_words.py` | does it take the state of somebody's line (`resumed`) for a word they said? As step 2 tells it, and in words (`brain-loop/turn-in-words`). `RUNS`, `PERSON`, `OUT`; `DRY=1` prints a moment of each |
 | `stream/still_there.py` | does it go on seeing somebody who has gone, by writing its last answer again? As step 2 tells it, without the quote of its last `seeing`, without `seeing` in its newest record, and with "You see no face now". `RUNS`, `PERSON`, `EMPTY`, `OUT`; `DRY=1` prints a moment of each |
+| `stream/right_way.py` | the thinking's half of "does the model pick the right way": 10 moments a told fact answers, 10 for a tool, 10 for a skill, 10 for nothing, 4 open ones. The record's own kinds, and the robot's one list (contract 0.188). `REPO` (a checkout of the set to count), `RUNS`, `OUT`; `DRY=1` prints every moment |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
 
