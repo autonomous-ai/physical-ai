@@ -3,22 +3,56 @@
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service
-`schedule/call` (`pai_msgs/ScheduleCall`). Actions and cloud (pai) and
-voice (root) send the same JSON object on either path. The reply body keeps
+`schedule/call` (`pai_msgs/ScheduleCall`), with the same JSON object on either path. The reply body keeps
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
 Off Linux (the simulator on a developer's machine) the bus service also
 takes the developer's own processes, as `pai-mind`'s `mind/hear` does, since
 no kernel names a caller there: `pai-sim scene`'s `remind` sets its reminder
-that way. On a lamp it takes the three units only.
+that way. On a lamp it takes the units named in the next section only.
 On a bus retry keep the same `call_id` and the original guarded request.
 A queued change must start before both the call and store deadlines.
-Only the receipt on `schedule/call/done` is public. Actions' reminder tools
-call `schedule/call` whenever pai-actions has `--bus-root`, the app's timers
-page in pai-cloud whenever pai-cloud has a bus, and Voice's reminder consumer
-always (it needs the bus for `schedule/due` anyway), each taking answers only
-from `pai-schedule.service` (#10152). With those, no part dials the socket;
-it goes one build after them.
+Only the receipt on `schedule/call/done` is public. Every asker takes answers
+only from `pai-schedule.service` (#10152), and no part dials the socket.
+
+## Who asks, and how
+
+`pai-schedule` does the timer and reminder tools itself (`schedule/src/tools.rs`; contract 0.173).
+Until 25 December 2026 `pai-actions` did.
+
+| Asked | Way | Answered |
+|---|---|---|
+| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A developer's program's own line of a change (`set`, `cancel`, `snooze`, …), through `pai-bridge` | `act/ask` as `schedule_change`, the line whole | the same, with the schedule's own reply |
+| A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
+| A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
+| The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
+| A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
+
+- **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
+  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud`, `pai-skills` and
+  `pai-control` (as `pai`) and `pai-voice` (root).
+- **An agent's work** (contract 0.207) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
+  claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
+  which the store already keeps with each item, so an older build reads the same store. It changes only those: any other
+  is `not_yours`, also one the person it works for set. In the list its own have `yours: true`.
+- **The voice, the app and a skill's step** ask through `pai_schedule::door`, which picks the way. It
+  asks once: when no answer comes, the change may have been made, and it says so.
+- **`schedule_change`** is for such programs alone: `pai-act` takes it from `pai-bridge` and nobody else, it is
+  never a model's, and it comes without a `caller`
+  beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
+  (`status`, `list`, `list_set`, `get`, `list_reminders`) is refused with `bad_request`.
+- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
+  reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
+  The app, and the voice in the private room, say `everyone`.
+- **How it ended:** `did`; `dropped` when nothing was changed, with the tool's code (`not_found`,
+  `conflict`, `bad_arguments`, …), or `no_one_match` and `not_moved`; `failed` with `unavailable`, `uncertain`, or
+  `old_kept` when a move set the new one and couldn't take the old one away.
+- **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
+  `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
+  the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
+- **A hold on sound** holds the lamp's own timer in `pai-act`, never a person's. A skill's step was
+  weighed with its run.
 
 ## Evaluation request observation
 
@@ -248,9 +282,8 @@ required integration limit, not a measured device result.
 
 `pai-schedule` owns a private, durable list of timers and reminders. It resolves
 times, retains due occurrences, and serves guarded local requests. The executable
-does nothing unless started with `--enable`. Actions exposes its seven tools only
-with `PAI_SCHEDULE_TOOLS=on`; Voice declares/routes them with the same exact
-switch (the product's units set it in both). `pai-mind` has a due one said
+does nothing unless started with `--enable`. It does its seven tools itself; Voice declares and
+routes them only with `PAI_SCHEDULE_TOOLS=on` (the product's unit sets it). `pai-mind` has a due one said
 ([below](#how-a-due-one-is-said)).
 
 The product references were reviewed on 2026-10-14. Apple's
@@ -980,10 +1013,9 @@ is no bus acknowledgement topic: completion is a guarded private `ack` request.
 
 ## Proposed model tools
 
-The six proposals, and `move_reminder` (#8840), are now implemented in Actions' optional adapter and Voice's
-declaration/routing gate. Enable `PAI_SCHEDULE_TOOLS=on` in both processes and
-provide Voice's existing `PAI_ACTIONS_DIR`. The executable provider declarations
-are in [`actions/src/schedule.rs`](../crates/actions/src/schedule.rs):
+The six proposals, and `move_reminder` (#8840), are `pai-schedule`'s own tools, behind Voice's
+declaration/routing gate (`PAI_SCHEDULE_TOOLS=on`, with its `PAI_ACTIONS_DIR`). The provider
+declarations are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
@@ -993,7 +1025,7 @@ are in [`actions/src/schedule.rs`](../crates/actions/src/schedule.rs):
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (#8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
+| `move_reminder` (#8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
 
 Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
@@ -1021,7 +1053,7 @@ schedule call ends its request with no reply of the model's: in silence
 when nothing changed, or with "I cancelled the old one, but didn't set
 the new one." when a set was held after its cancel ran and nothing
 replaced it (#9003). A move that moved is its own replacement, so a set
-held after one ends the request in silence. `move_reminder` does both halves in pai-actions, in
+held after one ends the request in silence. `move_reminder` does both halves in pai-schedule, in
 that order, so a move never depends on the model chaining a cancel and a
 set. (The old Policy's hold on the lamp's actions, `PAI_POLICY_HOLDS_ACTIONS`,
 which held a move as a set, went with the old Policy.) With `PAI_TIMER_ASKS_HOW_LONG`, a move whose words give no time is
@@ -1357,11 +1389,9 @@ delivery. The owner resolves the date and returns the
 actual local deadline. If Schedule cannot commit, the lamp must say it cannot
 set the reminder just now; it must not give a success confirmation anyway.
 
-Actions calls `schedule/call` on the bus when it has `--bus-root`, else
-`PAI_SCHEDULE_SOCKET` (default `/run/pai-schedule/call.sock` when enabled).
-On the bus a call that cannot have reached Schedule (no service, a caller it
+A call that cannot have reached Schedule (no service, a caller it
 refuses) is unavailable; one that may have gone out and gets no answer is
-uncertain, as on the socket. One tool call has one absolute
+uncertain. One tool call has one absolute
 1,250 ms deadline across every Status/Get/mutation hop. Voice gives its new
 Schedule-only call 1,500 ms; ordinary tool transport keeps its old behavior.
 The healthy local target is 250 ms, measured separately from model/audio delay.
@@ -1444,7 +1474,7 @@ said to a person ("Hey, Anna, remind me …") is read as said.
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. pai-actions' descriptions always ask. The voice's refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's pai-voice unit):
+ring. pai-schedule's descriptions always ask. The voice's refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's pai-voice unit):
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it
@@ -1502,7 +1532,7 @@ Test: `a_timer_whose_length_was_not_heard_asks_and_sets_nothing`
 (pai-voice `tools.rs`),
 `the_lines_the_lamps_questions_answered_are_the_run_back_within_its_bound`
 (pai-voice `thread.rs`) and
-`set_timer_and_set_reminder_say_to_ask_only_with_the_switch` (pai-actions).
+`set_timer_and_set_reminder_say_to_ask_only_with_the_switch` (pai-schedule).
 Lamp check owed: 10 timer lines with the length cut from the clip all ask,
 10 whole ones set what was said, and a reply to the lamp's own question
 (its label, or morning or evening) is set, from the journal.
@@ -1604,8 +1634,11 @@ and the person's text), from a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 The mind sends `ack` once it was heard to its end, or the person stopped it.
-Cut or never begun, it is still due and is asked again; begun and cut, the
-model is told so, and its quiet then means that they have had it. While the lamp is
+Cut or never begun, it is still due and is asked again. Begun and cut, the
+model is told so with the very words that were heard, and its quiet then means that they
+have had it. Words nobody heard any of are said at the next ask as they were written. A newer
+line doesn't drop it: the voice says it in its first pause
+([0.209](contract/0.209.md)). While the lamp is
 muted or its slide is shut it isn't asked, and stays due. The contract:
 [0.177](contract/0.177.md). Tests:
 `cargo test -p pai-mind --lib owed`.

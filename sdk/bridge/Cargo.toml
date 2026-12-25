@@ -25,6 +25,10 @@ pai-bus = { path = "../../os/crates/bus" }
 pai-ipc = { path = "../../os/crates/ipc" }
 # `Audio::ENCODING` and `ImageRef` (`camera/image`), one definition.
 pai-msgs = { path = "../../os/crates/msgs" }
+# The timers' and reminders' functions and how they are asked (contract 0.173).
+pai-schedule = { path = "../../os/crates/schedule" }
+# The names and words of the volume's functions, the voice's (contract 0.174).
+pai-volume = { path = "../../os/crates/volume" }
 serde.workspace = true
 serde_json.workspace = true
 # The camera's JPEG and a block of sound in JSON, as pai-control encodes them.
@@ -44,6 +48,8 @@ libc = "0.2"
 rustix = { version = "1.1", features = ["process"] }
 
 [dev-dependencies]
+# A test's own server on the bus (`pai_ipc::private_call::fake_server`).
+pai-bus = { path = "../../os/crates/bus", features = ["test-seam"] }
 # The camera's test frames (`camera_topic::test_frame`, `tests/bridge.rs`),
 # pure Rust, as pai-control, the voice and pai-eyes pin it.
 jpeg-encoder = "=0.7.1"

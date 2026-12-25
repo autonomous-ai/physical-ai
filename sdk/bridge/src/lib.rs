@@ -36,6 +36,7 @@ mod channels;
 mod client;
 mod feeds;
 mod http;
+mod light;
 pub mod origin;
 pub mod services;
 pub mod skills;

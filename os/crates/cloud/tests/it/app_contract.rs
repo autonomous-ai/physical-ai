@@ -3,7 +3,7 @@
 //! leniently, so a renamed or retyped field would go blank on its page with
 //! nothing failing there: it fails here instead. Each reply is `pai-cloud`'s
 //! own answer from the real lamp (`Real`, on a lamp of files, a stand-in
-//! `pai-actions` and a bus with the ring's light on it), in V1's envelope,
+//! volume and a bus with the ring's light on it), in V1's envelope,
 //! through JSON as the broker carries it.
 use pai_bus::Bus;
 use pai_cloud::answer::answer;
@@ -11,6 +11,7 @@ use pai_cloud::lamp::{Places, Real, Ring, Shutdown, Texts, Wifi};
 use pai_cloud::wire::Identity;
 use pai_msgs::{ActAskReply, Light};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -120,7 +121,6 @@ fn lamp(root: &PathBuf) -> Places {
     )
     .unwrap();
     Places {
-        actions: named_actions,
         act: named_act,
         proc: root.join("proc"),
         sys: root.join("sys"),
@@ -129,19 +129,8 @@ fn lamp(root: &PathBuf) -> Places {
     }
 }
 
-/// The caller on `actions/call` with each answer named as pai-actions' own
-/// in the kernel's place, pai-actions as root here (`pai` is no user on a
-/// test machine).
-fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
-    const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
-    let (service, stem) = (
-        pai_cloud::lamp::ACTIONS_SERVICE,
-        pai_cloud::lamp::ACTIONS_TYPE,
-    );
-    named(bus, service, stem, SERVER)
-}
-
-/// [`named_actions`], for `pai-act`'s `act/ask`.
+/// The caller on `act/ask` with each answer named as `pai-act`'s own in the kernel's place,
+/// `pai-act` as root here (`pai` is no user on a test machine).
 pub(crate) fn named_act(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
     const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "root")];
     named(bus, ActAskReply::SERVICE, ActAskReply::STEM, SERVER)
@@ -169,38 +158,34 @@ fn named(
     )
 }
 
-/// A stand-in for the part that serves `(service, stem)` as `name` on `bus_root`'s bus, giving
-/// `calls` calls from `pai-cloud.service` the one `answer`.
-fn serving(
+/// The voice's volume and the action layer, played on `bus_root`'s bus: `reads` reads of the level
+/// and `changes` acts (a change of it, or the light), each from `pai-cloud.service` and answered with the level.
+fn volume(
     bus_root: &std::path::Path,
-    (service, stem, name): (&str, &str, &str),
-    calls: usize,
-    answer: Value,
-) -> std::thread::JoinHandle<()> {
-    use pai_bus::service::{Caller, Server, Writer};
-    let bus = Bus::new(bus_root).unwrap();
-    let mut part = Server::bind_private_for_test(
-        &bus,
-        service,
-        stem,
-        name,
-        &[Writer::new("pai-cloud.service", "root")],
-        Caller {
-            pid: 1,
-            uid: 0,
-            unit: Some("pai-cloud.service".into()),
-        },
-    )
-    .unwrap();
-    std::thread::spawn(move || {
-        for _ in 0..calls {
-            let call = part
-                .recv(std::time::Duration::from_secs(20))
-                .unwrap()
-                .expect("a call within 20 s");
-            part.reply(call, Ok(answer.clone())).unwrap();
-        }
-    })
+    reads: usize,
+    changes: usize,
+) -> [std::thread::JoinHandle<Vec<Value>>; 2] {
+    use pai_ipc::{private_call::fake_server, volume_call};
+    let level = json!({"level": {"volume": 44, "raw": 35, "max_volume": 80}});
+    let read = json!({"ok": true, "result": level});
+    let given = json!({"turn": "given", "result": level});
+    let cloud = "pai-cloud.service";
+    [
+        fake_server(
+            bus_root,
+            (volume_call::VOLUME_CALL, volume_call::TYPE),
+            cloud,
+            reads,
+            move |_| Some(read.clone()),
+        ),
+        fake_server(
+            bus_root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            cloud,
+            changes,
+            move |_| Some(given.clone()),
+        ),
+    ]
 }
 
 #[test]
@@ -213,11 +198,9 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     // are asked of.
     let bus_root = root.join("bus");
     std::fs::create_dir_all(&bus_root).unwrap();
-    let level = json!({"ok": true, "level": {"volume": 44, "raw": 35, "max_volume": 80}});
-    let actions = ("actions/call", "pai_msgs/ActionsCall", "actions");
-    let actions = serving(&bus_root, actions, 2, level);
-    let act = (ActAskReply::SERVICE, ActAskReply::STEM, "act");
-    let act = serving(&bus_root, act, 2, json!({"turn": "given"}));
+    let served = volume(&bus_root, 1, 3);
+    std::fs::create_dir_all(places.proc.join("sys/kernel/random")).unwrap();
+    std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot\n").unwrap();
     let ring = Bus::new(&bus_root).unwrap();
     let mut shows = ring
         .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
@@ -305,8 +288,9 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         assert_eq!(reply["device"], "lamp", "{kind}: {reply}");
         replies.insert(kind, reply["data"].clone());
     }
-    actions.join().unwrap();
-    act.join().unwrap();
+    for (part, calls) in served.into_iter().zip([1, 3]) {
+        assert_eq!(part.join().unwrap().len(), calls);
+    }
 
     for (kind, path, kind_of_value) in READ {
         let value = field(&replies[kind], path);
@@ -455,25 +439,31 @@ fn the_faces_page_reads_names_and_removes_one() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// A stand-in pai-schedule answering each request with `replies[op]`, in
-/// its own one-line protocol, for as many requests as `replies` holds.
-fn schedule(socket: &PathBuf, replies: Vec<(&'static str, Value)>) -> std::thread::JoinHandle<()> {
-    let listener = UnixListener::bind(socket).unwrap();
-    std::thread::spawn(move || {
-        for (op, reply) in replies {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            let asked: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(asked["op"], op, "{asked}");
-            stream.write_all(format!("{reply}\n").as_bytes()).unwrap();
+type Replies = std::sync::Arc<std::sync::Mutex<VecDeque<(&'static str, Value)>>>;
+
+/// The app's door to a stand-in store that answers each request with the next of `replies`, and
+/// those not asked for yet.
+fn schedule(replies: Vec<(&'static str, Value)>) -> (pai_schedule::door::Door, Replies) {
+    use pai_schedule::tools::Ask;
+    let left = Replies::new(VecDeque::from(replies).into());
+    let replies = left.clone();
+    let from = pai_msgs::ActFrom::App;
+    let door = pai_schedule::door::Door::to_a_stand_in("cloud", from, move |line, _| {
+        // A forget names whose it is, and has no caller.
+        if line["op"] == "call" {
+            assert_eq!(line["caller"]["everyone"], true, "{line}");
         }
-    })
+        let ask = Ask::of(line).expect("a tool's ask");
+        Ok(ask.answer(&|request| {
+            let (op, reply) = replies.lock().unwrap().pop_front().expect("a reply");
+            assert_eq!(serde_json::to_value(request).unwrap()["op"], op);
+            reply
+        }))
+    });
+    (door, left)
 }
 
-/// #2195 (Mobile on #1396): with the schedule's socket, the app's Lamp 2
+/// #2195 (Mobile on #1396): with the schedule, the app's Lamp 2
 /// page reads the lamp's timers and reminders, each as the lamp keeps it,
 /// and cancels one, through pai-schedule (a stand-in here) and the client
 /// the voice's own reminder functions use. Its refusals are its fixed
@@ -483,7 +473,6 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
     const STORE: &str = "0123456789abcdef0123456789abcdef";
     let root = PathBuf::from(format!("/tmp/lcs-{}", std::process::id()));
     let places = lamp(&root);
-    let socket = root.join("schedule.sock");
     let sample = pai_schedule::time::ClockSample {
         unix_ms: 1_791_964_800_000,
         boot_ms: 0,
@@ -498,32 +487,35 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
     .unwrap();
     let item = json!({"id": 1, "delivery": 1, "text": "stretch", "kind": "reminder",
         "state": "scheduled", "due_unix_ms": resolved.unix_ms, "local": resolved.local,
-        "repeat": null, "snoozed": false, "late": false});
-    let serving = schedule(
-        &socket,
-        vec![
-            (
-                "list",
-                json!({"ok": true, "store_id": STORE, "revision": 0, "items": [item], "next_after_id": null}),
-            ),
-            (
-                "status",
-                json!({"ok": true, "store_id": STORE, "revision": 0}),
-            ),
-            (
-                "cancel",
-                json!({"ok": true, "store_id": STORE, "revision": 1, "id": 1, "delivery": 1, "cancelled": true}),
-            ),
-            (
-                "status",
-                json!({"ok": true, "store_id": STORE, "revision": 1}),
-            ),
-            (
-                "cancel",
-                json!({"ok": false, "error": "not_found", "message": "no such item"}),
-            ),
-        ],
-    );
+        "repeat": null, "snoozed": false, "late": false,
+        "set_day": "today", "set_local": resolved.local, "set_by_room": true});
+    let (door, left) = schedule(vec![
+        (
+            "list_set",
+            json!({"ok": true, "store_id": STORE, "revision": 0, "items": [item], "next_after_id": null}),
+        ),
+        (
+            "status",
+            json!({"ok": true, "store_id": STORE, "revision": 0}),
+        ),
+        (
+            "cancel",
+            json!({"ok": true, "store_id": STORE, "revision": 1, "id": 1, "delivery": 1, "cancelled": true}),
+        ),
+        (
+            "status",
+            json!({"ok": true, "store_id": STORE, "revision": 1}),
+        ),
+        (
+            "cancel",
+            json!({"ok": false, "error": "not_found", "message": "no such item"}),
+        ),
+        // Whether it was just said: not that either.
+        (
+            "list_set",
+            json!({"ok": true, "store_id": STORE, "revision": 1, "items": [], "next_after_id": null}),
+        ),
+    ]);
     let mut real = Real {
         places,
         bus: None,
@@ -537,7 +529,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         changes: None,
         photos: None,
         faces: None,
-        schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
+        schedule: Some(door),
         update_page: false,
         update_checks: Default::default(),
         restart: None,
@@ -590,6 +582,9 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         );
     }
     assert_eq!(page["items"][0]["text"], "stretch");
+    // The app's own fields, no more.
+    let fields: Vec<_> = first.as_object().unwrap().keys().collect();
+    assert_eq!(fields.len(), 10, "{fields:?}");
     assert!(page["next_after_id"].is_null(), "{page}");
     let cancelled = replied(&mut real, "schedule.cancel", json!({"id": 1}));
     assert_eq!(cancelled["status"], "success", "{cancelled}");
@@ -602,7 +597,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
             .contains("That reminder or timer is no longer active."),
         "{refused}"
     );
-    serving.join().unwrap();
+    assert!(left.lock().unwrap().is_empty());
     // A bad id is refused before pai-schedule is asked.
     assert!(answer(&mut real, "schedule.cancel", &json!({"id": 0})).is_err());
     assert!(answer(&mut real, "schedule.list", &json!({"after_id": "x"})).is_err());
@@ -630,20 +625,16 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
     let who = pai_ipc::eyes_who::test_root();
     let eyes =
         pai_ipc::eyes_who::fake_eyes(&who, "pai-cloud.service", vec![json!({"forgot": true}); 3]);
-    let socket = root.join("schedule.sock");
-    let serving = schedule(
-        &socket,
-        vec![
-            (
-                "status",
-                json!({"ok": true, "store_id": STORE, "revision": 4}),
-            ),
-            (
-                "forget",
-                json!({"ok": true, "store_id": STORE, "revision": 5, "forgotten": 2}),
-            ),
-        ],
-    );
+    let (door, left) = schedule(vec![
+        (
+            "status",
+            json!({"ok": true, "store_id": STORE, "revision": 4}),
+        ),
+        (
+            "forget",
+            json!({"ok": true, "store_id": STORE, "revision": 5, "forgotten": 2}),
+        ),
+    ]);
     let mut real = Real {
         places,
         bus: None,
@@ -661,7 +652,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
             memory: None,
             memory_on_bus: false,
         }),
-        schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
+        schedule: Some(door),
         update_page: false,
         update_checks: Default::default(),
         restart: None,
@@ -684,7 +675,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         .unwrap()
         .unwrap();
     assert_eq!(removed["reminders"], json!({"cancelled": 2}), "{removed}");
-    serving.join().unwrap();
+    assert!(left.lock().unwrap().is_empty());
     let face_only = answer(
         &mut real,
         "face.remove",

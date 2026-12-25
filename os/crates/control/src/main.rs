@@ -19,8 +19,8 @@
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
 //! (`/run/pai-control/admin.sock`, 0600). Actions go to the
-//! voice's `--say-socket`, and to the speaker's volume (pai-actions'
-//! `actions/call`) and the body and the ring (pai-act's `act/ask`)
+//! voice's `--say-socket`, and to the speaker's volume, the body and the
+//! ring by the action layer (pai-act's `act/ask`)
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -290,13 +290,12 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::ActAskReply::SERVICE
         );
     }
-    // The speaker's volume, asked of pai-actions on the bus's
-    // `actions/call`; a unit from before it still passes `--actions-socket`,
+    // The speaker's volume, asked on the bus's `act/ask`; a unit from before it still passes `--actions-socket`,
     // taken and ignored.
     if option(arguments, "--actions-socket").is_some() {
         eprintln!(
             "pai-control: --actions-socket is no longer used: the volume is asked on the bus's {}",
-            pai_control::parts::ACTIONS_SERVICE
+            pai_msgs::ActAskReply::SERVICE
         );
     }
     let bus = match option(arguments, "--bus-root") {
@@ -498,8 +497,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .map(pai_control::tools::Tools::new)
         .transpose()
         .map_err(|error| format!("the work on the bus: {error}"))?;
-    // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
-    let volume = bus.as_ref().map(pai_control::parts::actions_calls);
+    // The `volume` op, asked on the bus's act/ask, only with a bus.
+    let volume = bus.as_ref().map(|bus| bus.root().to_owned());
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
     let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {

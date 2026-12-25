@@ -85,6 +85,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
         topics_clock,
     };
+    // How each change a person asked of the timers and reminders ended (`robot/outcome`), on the
+    // clock of the other topics.
+    let told = match &config.topics_clock {
+        Some(clock) => clock.bus(&config.bus_root).and_then(|bus| {
+            pai_ipc::robot_outcome::start_on_bus_clock(&bus, pai_msgs::Actor::Schedule, "schedule")
+        }),
+        None => pai_bus::Bus::new(&config.bus_root).and_then(|bus| {
+            pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Schedule, "schedule")
+        }),
+    };
+    if let Err(error) = told {
+        eprintln!("schedule: robot/outcome is not said: {error}");
+    }
     let clock = SystemClock::new(boot_id.as_deref(), trust_clock)?.with_kernel_clock(kernel_clock);
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, stop.clone())?;

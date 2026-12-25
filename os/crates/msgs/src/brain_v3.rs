@@ -387,6 +387,67 @@ pub enum Actor {
     Actions,
     Skills,
     Tasks,
+    /// `pai-schedule`: timers and reminders set, moved, snoozed or cancelled, never one said.
+    Schedule,
+}
+
+impl Actor {
+    /// The changes of a timer or reminder, each asked by its name (an ask's `call`) and done by
+    /// `pai-schedule`. Reading the list is no act: it is asked of `schedule/call`.
+    pub const SCHEDULE_CALLS: [&str; 6] = [
+        "set_timer",
+        "set_reminder",
+        "repeat_reminder",
+        "cancel_reminder",
+        "snooze_reminder",
+        "move_reminder",
+    ];
+
+    /// A line of the schedule's own door that isn't a read, whole in the ask's `args`: for a program
+    /// written for the developer kit's `schedule/call`. Only an app asks it, and no model is
+    /// offered it.
+    pub const SCHEDULE_CHANGE: &str = "schedule_change";
+    /// The longest line the schedule takes, in bytes, and so the most a [`Self::SCHEDULE_CHANGE`]
+    /// carries.
+    pub const SCHEDULE_CHANGE_MOST: usize = 8192;
+
+    /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
+    /// `pai-voice`: the talker's, then the app's and a paired computer's.
+    pub const VOLUME_CALLS: [&str; 7] = [
+        "volume_up",
+        "volume_down",
+        "volume_mute",
+        "volume_unmute",
+        "volume_to",
+        "volume_step",
+        "volume_muted",
+    ];
+
+    /// The part that does the function an ask's `call` names.
+    pub fn of_call(name: &str) -> Self {
+        if Self::VOLUME_CALLS.contains(&name) {
+            Self::Voice
+        } else if Self::SCHEDULE_CALLS.contains(&name) || name == Self::SCHEDULE_CHANGE {
+            Self::Schedule
+        } else if crate::ActionServer::of_setting(name) == Some(crate::ActionServer::Light) {
+            Self::Light
+        } else {
+            Self::Actions
+        }
+    }
+
+    /// [`Self::of_call`], with the arguments: the volume asked as one of the lamp's settings is the
+    /// voice's too.
+    pub fn of_ask(name: &str, args: &serde_json::Value) -> Self {
+        let volume = name == crate::SET_SETTING
+            && crate::Setting::asked(args)
+                .is_some_and(|(setting, _)| setting.owner == crate::SettingOwner::Volume);
+        if volume {
+            Self::Voice
+        } else {
+            Self::of_call(name)
+        }
+    }
 }
 
 /// How an act ended.

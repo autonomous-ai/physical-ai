@@ -58,6 +58,7 @@ pub fn request(
         work: None,
         piece: None,
         said_us: None,
+        caller: None,
         task: None,
     }
 }
@@ -81,17 +82,28 @@ impl Acts {
         Self { bus, calls }
     }
 
+    /// The bus it asks on.
+    pub fn bus(&self) -> &Bus {
+        &self.bus
+    }
+
     /// What `pai-act` says becomes of `request`, or why it said nothing.
     pub fn ask(&self, request: &ActRequest) -> Result<ActAskReply, String> {
+        self.send(request)
+            .map_err(|error| unsaid(&error).to_owned())
+    }
+
+    /// [`Self::ask`], with why it said nothing as the bus tells it: only an
+    /// ask that timed out may have been done all the same.
+    pub fn send(&self, request: &ActRequest) -> io::Result<ActAskReply> {
         let asked = json!(request);
         // A call of its own each time: a light is asked again under its one
         // id, and the bus answers a call id it has seen by itself.
-        let answer = (self.calls).call_attached(&new_id(), &asked, None, 0, ASK_WAIT);
-        let (answer, _) = answer.map_err(|_| "away".to_owned())?;
+        let (answer, _) = (self.calls).call_attached(&new_id(), &asked, None, 0, ASK_WAIT)?;
         serde_json::from_value::<ActAskReply>(answer)
             .ok()
             .filter(|reply| reply.check().is_ok())
-            .ok_or_else(|| "unreadable".to_owned())
+            .ok_or_else(|| io::ErrorKind::InvalidData.into())
     }
 
     /// The ends of acts from here on: taken before an ask, no quick end is
@@ -102,6 +114,14 @@ impl Acts {
             outcomes: bus.subscribe_typed(RobotOutcome::TOPIC, SOURCE, RobotOutcome::TYPE)?,
             alive: bus.subscribe_typed(ActNow::TOPIC, SOURCE, ActNow::TYPE)?,
         })
+    }
+}
+
+/// The code for an ask `pai-act` said nothing readable of.
+pub fn unsaid(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::InvalidData => "unreadable",
+        _ => "away",
     }
 }
 

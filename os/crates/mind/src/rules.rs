@@ -13,9 +13,9 @@
 //!   and contract 0.9 and 0.10 say no scope, `all` included, holds what a person asked. A person's
 //!   turn is never held in part, so the lamp never answers and then won't do what it said. The
 //!   body and the voice keep their own reflexes (a hand on the head) whatever the mind asks.
-//! - **Only the lamp's own settings reach the model** (R11, R12). Of `pai-actions`' catalog,
+//! - **Only the lamp's own settings reach the model** (R11, R12). Of the settings' catalogs,
 //!   the model is given only the lamp's volume, its light and the six timer and reminder
-//!   functions. Those go through `pai-actions`, which keeps the night's limits. Anything else
+//!   functions. Those go through `pai-act` to their part; the voice's volume keeps the night's limits. Anything else
 //!   offered there (a send, a forget, a rename, an install) is neither given
 //!   nor asked: an act in a person's name needs that person's own yes at its tool, and a new one
 //!   reaches the mind only by a change to this list.
@@ -41,7 +41,7 @@ pub mod why {
     pub const HELD: &str = "held";
 }
 
-/// The timer and reminder functions `pai-actions` offers (`actions/src/schedule.rs`, `NAMES`).
+/// The timer and reminder functions `pai-schedule` offers (`pai_schedule::tools::NAMES`).
 pub const SCHEDULE: [&str; 6] = [
     "set_timer",
     "set_reminder",
@@ -55,10 +55,11 @@ pub const SCHEDULE: [&str; 6] = [
 /// and reminders.
 pub fn lamps_own(name: &str) -> bool {
     name == crate::acts::SET_SETTING
+        || pai_msgs::is_their_face(name)
         || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)
-        // Moving one of the lamp's own reminders to another time: pai-actions' seventh schedule
-        // function (`schedule::MOVE`), as Schedule keeps the night's limits for it too.
+        // Moving one of the lamp's own reminders to another time: pai-schedule's seventh
+        // function (`tools::MOVE`), as Schedule keeps the night's limits for it too.
         || name == "move_reminder"
 }
 

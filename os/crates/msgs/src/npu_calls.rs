@@ -65,22 +65,11 @@ impl NpuBody {
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-eyes.service", "pai")];
 }
 
-/// `npu/expression`: the seems read's expression model, `expression` (#1671;
-/// the near face attached, its eight scores back attached), asked by
-/// pai-eyes alone, on a thread of its own whose run waits for the NPU (behind
-/// a Light-ASD or activity run), so a look never waits behind it.
-pub struct NpuExpression;
-
-impl NpuExpression {
-    pub const NAME: &'static str = "npu/expression";
-    pub const STEM: &'static str = "pai_msgs/NpuExpression";
-    pub const CALLERS: &'static [Writer] = &[Writer::new("pai-eyes.service", "pai")];
-}
-
 /// `npu/activity`: the activity read's Perception Encoder, `activity`
 /// (#10529; the picture attached, its embedding back attached), asked by
-/// pai-eyes alone, on a thread of its own as the expression read's, its
-/// model loaded at the first ask.
+/// pai-eyes alone, on a thread of its own whose run waits for the NPU
+/// (behind a Light-ASD run), so a look never waits behind it, its model
+/// loaded at the first ask.
 pub struct NpuActivity;
 
 impl NpuActivity {

@@ -20,14 +20,12 @@
 //!   no memory and writes nothing beyond the schedule's entry.
 //! - Only in a skill a trigger starts: a person who asks for a reminder asks
 //!   the voice, which sets it and says its time back.
-use crate::{Permissions, actions::Actions};
+use crate::Permissions;
 use pai_msgs::Went;
+use pai_schedule::door::{Door, For, Lost, WITHIN};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
-use std::time::Duration;
 
 /// The most a skill's reminders are set in any 24 hours.
 pub const MOST_A_DAY: usize = 3;
@@ -53,13 +51,9 @@ pub const MOST_EVERY_MINUTES: u32 = 1440;
 pub const LEAST_IN_SECS: u64 = 60;
 /// The longest `in`: a day.
 pub const MOST_IN_SECS: u64 = 86_400;
-/// How long each call to the actions part may take, each way.
-const ACTIONS_TIMEOUT: Duration = Duration::from_secs(2);
 /// The most pages of the schedule's list read for the same words: 8 items
 /// a page. Past them, nothing is set (a duplicate can't be ruled out).
 const MOST_PAGES: usize = 4;
-/// The longest answer read from the actions part, as a light's.
-const MOST_ANSWER_BYTES: u64 = 8_193;
 
 /// `remind = { ... }`, as the skill's folder writes it.
 #[derive(Deserialize)]
@@ -297,33 +291,26 @@ impl Tally {
     }
 }
 
-/// One call on the actions part ([`Actions`]): its answer, whole.
-fn call(actions: &Actions, name: &str, args: Value) -> io::Result<Value> {
-    let call = json!({"op": "call", "name": name, "args": args});
-    if let Some(answer) = actions.on_bus(&call, ACTIONS_TIMEOUT) {
-        return answer;
-    }
-    let mut stream = UnixStream::connect(&actions.socket)?;
-    stream.set_read_timeout(Some(ACTIONS_TIMEOUT))?;
-    stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
-    writeln!(stream, "{call}")?;
-    let mut line = String::new();
-    BufReader::new(stream.take(MOST_ANSWER_BYTES)).read_line(&mut line)?;
-    serde_json::from_str(&line).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+/// The door a skill's reminders are set at, on `bus`: a skill's step asks for the room, never
+/// for a person.
+pub fn door(bus: &pai_bus::Bus) -> Door {
+    Door::new(bus.root().to_path_buf(), "skills", pai_msgs::ActFrom::Skill)
 }
 
-/// The actions part's refusal, its own fixed sentence.
+/// The schedule's refusal, its own fixed sentence.
 fn refusal(answer: &Value) -> &str {
     answer["error"].as_str().unwrap_or("refused")
 }
 
 /// What is set and not yet said with these words, as the schedule lists it
 /// for the room: its `clock`, if any is; or why that can't be known.
-fn already_set(actions: &Actions, words: &str) -> Result<Option<String>, String> {
+fn already_set(door: &Door, words: &str) -> Result<Option<String>, String> {
     let mut after_id = 0;
     for _ in 0..MOST_PAGES {
-        let answer = call(actions, "list_reminders", json!({ "after_id": after_id }))
-            .map_err(|error| format!("the actions part was not reached ({error})"))?;
+        let page = json!({ "after_id": after_id });
+        let answer = door
+            .call("list_reminders", &page, For::default(), WITHIN)
+            .map_err(|_| "the schedule was not reached")?;
         if answer["ok"] != true {
             return Err(refusal(&answer).to_owned());
         }
@@ -356,7 +343,7 @@ fn already_set(actions: &Actions, words: &str) -> Result<Option<String>, String>
 /// [`MOST_A_DAY`] (in `tally`, at `now_us`) and the schedule's list of
 /// what is set; the journal's words for how it went, never its words.
 pub fn set(
-    actions: &Actions,
+    door: &Door,
     skill: &str,
     permissions: &Permissions,
     remind: &Remind,
@@ -376,7 +363,7 @@ pub fn set(
             "too_many",
         );
     }
-    match already_set(actions, &remind.words) {
+    match already_set(door, &remind.words) {
         Ok(Some(clock)) => {
             return not(
                 format!("{what}: not set, the same words are set already, due {clock}"),
@@ -396,7 +383,7 @@ pub fn set(
     // Counted once asked, whatever the answer: an answer lost on the way
     // may still have set it.
     tally.mark(skill, now_us);
-    match call(actions, name, remind.args()) {
+    match door.call(name, &remind.args(), For::default(), WITHIN) {
         Ok(answer) if answer["ok"] == true => match answer["result"]["status"].as_str() {
             Some("committed") => (
                 format!(
@@ -419,8 +406,13 @@ pub fn set(
             Went::Dropped,
             "refused",
         ),
-        Err(error) => not(
-            format!("{what}: not known to be set, the actions part was not reached ({error})"),
+        Err(Lost::NotAsked) => not(
+            format!("{what}: not set, the schedule was not asked"),
+            Went::Failed,
+            "not_reached",
+        ),
+        Err(Lost::Unknown) => not(
+            format!("{what}: not known to be set, the schedule did not answer"),
             Went::Failed,
             "not_known",
         ),

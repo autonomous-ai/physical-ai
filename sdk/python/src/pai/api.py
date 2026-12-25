@@ -302,7 +302,7 @@ class topics:
     services_linked_reply = Topic("services/linked/reply")
     """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
     services_linked_request = Topic("services/linked/request")
-    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` alone asks, `{line}`"""
+    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}`"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     setup_voice = Topic("setup/voice")
@@ -334,7 +334,7 @@ class topics:
     speaker_audio = Topic("speaker/audio")
     """A computer's sound for the lamp's speaker (`speaker.stream`, control.md 'The speaker'): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms."""
     speaker_state = Topic("speaker/state")
-    """The mixer's owning Actions process reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants n…"""
+    """The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran…"""
     speaker_volume = Topic("speaker/volume")
     """The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0."""
     speaker1_play = Topic("speaker1/play")
@@ -415,7 +415,7 @@ class topics:
 
 class services:
     actions_call = Service("actions/call")
-    """Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes."""
+    """Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes."""
     actions_tools = Service("actions/tools")
     """The executive's functions now, from its `tools.json`."""
     apps_deploy = Service("apps/deploy")

@@ -107,14 +107,13 @@ impl CameraRingRequest {
     /// pictures.
     pub const PRIVATE: bool = true;
     /// The programs that may call it, as `docs/vision-split.md` names them.
-    pub const CALLERS: [&str; 8] = [
+    pub const CALLERS: [&str; 7] = [
         "pai-eyes",
         "pai-eyes-speaking",
         "pai-eyes-gaze",
         "pai-eyes-who",
         "pai-eyes-hands",
         "pai-eyes-bodies",
-        "pai-eyes-seems",
         "pai-eyes-activity",
     ];
 

@@ -257,7 +257,7 @@ pub fn went(op: &Op) -> &'static str {
         // a0ae's tour build, where it read "to the door").
         Op::Look { .. } => "the body, by lease.sock",
         Op::Light { .. } => "the ring, by act/ask",
-        Op::Volume { .. } => "the speaker, by actions/call",
+        Op::Volume { .. } => "the speaker, by act/ask",
         Op::Gesture { .. } | Op::Move { .. } => "the body, by act/ask",
         Op::Express { .. } => "the body and the ring, by act/ask",
         Op::Say { .. }
