@@ -8602,7 +8602,7 @@ How a line sounded, as numbers: never the sound.
 | `over_room_db` | integer (may be absent) | dB | The loudest 100 ms of it over the room's own quiet, in whole dB (`ears/level`); absent when the ears said no level through it. |
 | `heard_by` | one of `nova`, `parakeet` (may be absent) | — | Under the speech split (`stt_model: "split"`), which model heard the line from its start; absent otherwise. |
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
-| `voice` | integer (may be absent) | — | Whose voice it was, among those heard lately (contract 0.215): the number of the likest of them, or a new one for a voice plainly another than all. |
+| `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the number of the likest of them, or a new one for a voice plainly another than all. |
 
 <a id="type-impulse"></a>
 

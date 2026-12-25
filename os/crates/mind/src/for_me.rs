@@ -98,6 +98,8 @@ impl Heard {
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
         let turned = || {
+            // Of the face seen saying this very line: a voice alone can be another's, much alike.
+            line.face.as_ref()?;
             let Who::Voice(track) = &who else { return None };
             let last = entries().rev().find(|entry| {
                 matches!(
@@ -146,7 +148,7 @@ impl Heard {
 ///
 /// With no face seen saying it, whose voice it was: the face that voice was seen with on another
 /// line, so one person is never told as two, or else its number.
-fn who_said(face: Option<&str>, voice: Option<u32>, world: &WorldView) -> Who {
+fn who_said(face: Option<&str>, voice: Option<u64>, world: &WorldView) -> Who {
     let Some(face) = face.or_else(|| face_of(voice?, world)) else {
         return voice.map_or(Who::Somebody, |voice| Who::Voice(format!("voice {voice}")));
     };
@@ -158,7 +160,7 @@ fn who_said(face: Option<&str>, voice: Option<u32>, world: &WorldView) -> Who {
 }
 
 /// The face the voice of that number was last seen with.
-fn face_of(voice: u32, world: &WorldView) -> Option<&str> {
+fn face_of(voice: u64, world: &WorldView) -> Option<&str> {
     let mut entries = world.happened.iter().flat_map(|list| &list.entries).rev();
     entries.find_map(|entry| {
         let heard = entry.heard.as_ref()?;
@@ -419,7 +421,7 @@ mod tests {
 
     #[test]
     fn voices_are_told_apart_with_no_face_and_one_person_is_never_told_as_two() {
-        let heard = |at: u64, id: &str, words: &str, face: Option<&str>, voice: Option<u32>| {
+        let heard = |at: u64, id: &str, words: &str, face: Option<&str>, voice: Option<u64>| {
             serde_json::json!({"kind": "heard", "at_us": at * S, "ref": id,
                 "heard": {"words": words, "face": face, "faced": false,
                     "sound": {"for_ms": 2_000, "voice": voice}}})
@@ -472,6 +474,17 @@ mod tests {
                 (None, voice("f7"))
             );
         }
+        // Known by the voice alone, it may be another's, much alike: nothing is told of how that
+        // face stood.
+        let heard = serde_json::json!({"kind": "heard", "at_us": 60 * S, "ref": "l-1",
+            "heard": {"words": "Hello.", "face": "f1", "faced": true,
+                "sound": {"for_ms": 2_000, "voice": 4}}});
+        let world = world(look(1), serde_json::json!([turn("facing", 50), heard]));
+        let mut line = line(None);
+        line.sound =
+            serde_json::from_value(serde_json::json!({"for_ms": 900, "voice": 4})).unwrap();
+        let heard = Heard::of(&line, 102 * S, &world).unwrap();
+        assert_eq!((heard.turned, heard.who), (None, voice("f1")));
     }
 
     #[test]

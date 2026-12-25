@@ -10,9 +10,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 const KEPT: usize = pai_msgs::WorldHappened::ENTRIES_MOST;
 
 struct Lately {
-    prints: VecDeque<(u32, Vec<f32>)>,
-    /// The number the next new voice gets. Never used twice.
-    next: u32,
+    prints: VecDeque<(u64, Vec<f32>)>,
+    /// The number the newest voice got. None is used twice, also not by the next run of this
+    /// program, for `world/state` keeps its lines past a restart: a number is when its voice was
+    /// first heard, on the host's clock.
+    newest: u64,
     /// How often everything here was forgotten ([`forget`]).
     forgotten: u64,
 }
@@ -21,7 +23,7 @@ impl Lately {
     const fn new() -> Self {
         Self {
             prints: VecDeque::new(),
-            next: 1,
+            newest: 0,
             forgotten: 0,
         }
     }
@@ -29,7 +31,7 @@ impl Lately {
     /// Whose voice `print` is: the likest of those heard lately, or, plainly another than all of
     /// them, a new one. A stricter bar for the same voice left 4 of 5 lines in a room without a
     /// number (`os/docs/same-voice.md`). None for a print that can't be held against them.
-    fn number(&mut self, print: Vec<f32>) -> Option<u32> {
+    fn number(&mut self, print: Vec<f32>, now_us: u64) -> Option<u64> {
         let likest = self
             .prints
             .iter()
@@ -39,9 +41,8 @@ impl Lately {
             Some((voice, like)) if like >= DIFFERENT_BELOW => voice,
             None if !self.prints.is_empty() => return None,
             _ => {
-                let new = self.next;
-                self.next = self.next.saturating_add(1);
-                new
+                self.newest = now_us.max(self.newest.saturating_add(1));
+                self.newest
             }
         };
         if self.prints.len() == KEPT {
@@ -68,12 +69,12 @@ pub fn asked() -> Asked {
 
 /// The number of the voice `print` is of, of a line `asked` for. None too for a line heard before a
 /// [`forget`].
-pub fn number(asked: Asked, print: &[f32]) -> Option<u32> {
+pub fn number(asked: Asked, print: &[f32]) -> Option<u64> {
     let mut lately = lately();
     if lately.forgotten != asked.0 {
         return None;
     }
-    lately.number(print.to_vec())
+    lately.number(print.to_vec(), pai_ipc::monotonic_us())
 }
 
 /// Every voice heard so far is let go (a mute, the camera shut): nobody heard after it is told to
@@ -97,28 +98,31 @@ mod tests {
     #[test]
     fn a_voice_heard_again_has_its_number_and_another_gets_its_own() {
         let mut lately = Lately::new();
-        assert_eq!(lately.number(at(0.0)), Some(1));
-        assert_eq!(lately.number(at(90.0)), Some(2));
-        assert_eq!(lately.number(at(10.0)), Some(1));
-        assert_eq!(lately.number(at(95.0)), Some(2));
+        assert_eq!(lately.number(at(0.0), 100), Some(100));
+        assert_eq!(lately.number(at(90.0), 200), Some(200));
+        assert_eq!(lately.number(at(10.0), 300), Some(100));
+        assert_eq!(lately.number(at(95.0), 400), Some(200));
     }
 
     #[test]
     fn a_print_like_two_voices_is_the_likest_ones() {
         let mut lately = Lately::new();
-        assert_eq!(lately.number(at(0.0)), Some(1));
-        assert_eq!(lately.number(at(80.0)), Some(2));
-        assert_eq!(lately.number(at(35.0)), Some(1));
-        assert_eq!(lately.number(at(65.0)), Some(2));
-        assert_eq!(lately.number(vec![0.0, 0.0]), None);
+        assert_eq!(lately.number(at(0.0), 100), Some(100));
+        assert_eq!(lately.number(at(80.0), 200), Some(200));
+        assert_eq!(lately.number(at(35.0), 300), Some(100));
+        assert_eq!(lately.number(at(65.0), 400), Some(200));
+        assert_eq!(lately.number(vec![0.0, 0.0], 500), None);
     }
 
     #[test]
-    fn a_number_is_never_used_again_after_a_forget() {
+    fn a_number_is_never_used_again_after_a_forget_or_a_restart() {
         let mut lately = Lately::new();
-        assert_eq!(lately.number(at(0.0)), Some(1));
+        assert_eq!(lately.number(at(0.0), 100), Some(100));
         lately.prints.clear();
-        assert_eq!(lately.number(at(0.0)), Some(2));
+        // In the same microsecond, too.
+        assert_eq!(lately.number(at(0.0), 100), Some(101));
+        let mut restarted = Lately::new();
+        assert_eq!(restarted.number(at(90.0), 200), Some(200));
     }
 
     #[test]

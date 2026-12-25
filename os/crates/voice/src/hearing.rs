@@ -957,10 +957,10 @@ fn take_early(request: u64) -> bool {
 
 /// The number of the voice of each request's line ([`crate::voices_lately`]), until it is said
 /// final. Memory only.
-static VOICES: std::sync::Mutex<VecDeque<(u64, u32)>> = std::sync::Mutex::new(VecDeque::new());
+static VOICES: std::sync::Mutex<VecDeque<(u64, u64)>> = std::sync::Mutex::new(VecDeque::new());
 
 /// `request`'s line was said by the voice of that number: its final line says so in `sound.voice`.
-pub fn voice(request: u64, number: u32) {
+pub fn voice(request: u64, number: u64) {
     let mut kept = VOICES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -971,7 +971,7 @@ pub fn voice(request: u64, number: u32) {
     }
 }
 
-fn take_voice(request: u64) -> Option<u32> {
+fn take_voice(request: u64) -> Option<u64> {
     let mut kept = VOICES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
