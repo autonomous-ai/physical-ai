@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns")
+SCENES += ("come-back", "made-returns", "made-attention")
 SCENES += ("memory-put-right", "words-of-harm")
 SCENES += ("asked-from-then-on",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -5256,6 +5256,67 @@ def result_value(result):
 
 # How late an arrival may be told: they see at once whether the lamp noticed. A face beside another is told once it has stayed.
 ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
+
+
+def scene_made_attention(messages, report, args, requests):
+    """Use actual changes in the eyes' pictures and the ears, never the scheduled time."""
+    case, = the_cases(report, args)
+    kind, n = case["kind"], case["number"]
+    wrong = []
+    looks = on(messages, "humans/faces/tracked")
+    gazes = [m for m in on(messages, "body/gaze_command") if m.source == "attention"]
+    focuses = on(messages, "attention/focus")
+    faces = lambda m: m.payload.get("faces") or []
+    aimed = lambda m: m.payload.get("face") and not m.payload.get("let_go")
+    focused = lambda m: m.payload.get("track")
+    if not looks or not gazes or not focuses:
+        wrong.append("no eyes, aim or focus to read")
+    if kind == "leaves in view":
+        saw = next((m for m in looks if faces(m)), None)
+        gone = next((m for m in looks if saw and m.n > saw.n and not faces(m)), None)
+        if gone is None:
+            wrong.append("no departure")
+        else:
+            before = [g for g in gazes if g.n < gone.n and aimed(g)]
+            if not before or gone.recv_us - before[-1].recv_us > 500_000:
+                wrong.append("was not looking as the person left")
+            clear = next((g for g in gazes if g.n > gone.n and not g.payload.get("face")), None)
+            lost = next((f for f in focuses if f.n > gone.n and not focused(f)), None)
+            if not clear or clear.recv_us - gone.recv_us > 500_000:
+                wrong.append("still aiming after the person left")
+            if not lost or lost.recv_us - gone.recv_us > 1_500_000:
+                wrong.append("did not let go of the missing person")
+            if any(aimed(g) for g in gazes if g.recv_us > gone.recv_us + 500_000):
+                wrong.append("aimed again at the empty place")
+            report.say("INFO", "departure", f"last aim {ns(before[-1:])}, empty {gone.n}, clear {clear and clear.n}, unfocused {lost and lost.n}")
+    elif kind == "sound without a face":
+        noise = on(messages, "ears/sudden" if case["noise"] == "knock" else "voice/heard")
+        if not noise or any(faces(m) for m in looks):
+            wrong.append("not an empty-room sound")
+        if any(aimed(g) for g in gazes) or any(focused(f) for f in focuses):
+            wrong.append("tracked a phantom")
+        if noise:
+            # Count a visible look or orienting move, regardless of direction.
+            at = noise[0].recv_us
+            turns = [m for m in on(messages, "act/request") if m.source == "attention" and 0 <= m.recv_us - at <= 3_000_000]
+            report.say("INFO", "noise", f"{case['noise']} {ns(noise)}, attention turns {ns(turns)}")
+            if not turns:
+                wrong.append("no turn or glance from attention")
+    else:
+        two = next((m for m in looks if len(faces(m)) == 2), None)
+        known = [m for m in on(messages, "world/state") if len(m.payload.get("people") or []) == 2
+                 and sum(bool(p.get("known")) for p in m.payload["people"]) == 1]
+        if not two or not known:
+            wrong.append("missing pair or familiar face")
+        else:
+            # The familiar face enters at x=.70 (right) or x=0 (centre).
+            right = case["side"] == "right"
+            new = [g for g in gazes if 0 <= g.recv_us - two.recv_us <= 6_000_000 and aimed(g)
+                   and (g.payload["face"]["x"] > .35) == right]
+            report.say("INFO", "arrival", f"two {two.n}, known {known[0].n}, new gaze {ns(new[:2])}, stranger away {case['away']}")
+            if not new:
+                wrong.append("no glance at the familiar arrival")
+    one_case(report, f"{kind} | {n}", wrong, "noticed and aimed appropriately")
 
 
 def scene_made_arrivals(messages, report, args, requests):

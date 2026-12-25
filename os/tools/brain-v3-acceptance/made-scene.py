@@ -639,13 +639,52 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def attention(seed):
+    """Isolate the attention program. No talk, look or gesture supplied by a model."""
+    n = int(seed)
+    i, which = divmod(n - 1, 3)
+    when = 11 + i * .6
+    kind = ("leaves in view", "sound without a face", "familiar arrival")[which]
+    case = dict(kind=kind, number=n)
+    events = []
+    if which == 0:
+        side = ("left there", "right there", "", "left", "right", "left stays", "right stays", "", "left there", "right there")[i]
+        events.append((3, ("arrive " + side).strip()))
+        if i % 2:
+            events.append((5, "sit"))
+        events.append((when, "leave"))
+        case["side"] = side or "centre"
+    elif which == 1:
+        # The ears give no bearing. Five knocks, five voices with no words.
+        case["noise"] = "voice" if i % 2 else "knock"
+        if i % 2:
+            events.append((when, "sound " + at(when + .6 + i * .2)))
+        else:
+            events.append((when, "knock"))
+            if i in (2, 6):
+                events.append((when + .6, "knock"))
+    else:
+        # No one talking. Either face can be the newcomer. Recognition follows the picture.
+        big = i in (1, 3, 5)
+        case.update(side="centre" if big else "right", away=i >= 6)
+        if big:
+            events += [(3, "another arrives"), (when, "arrive"), (when + .6, "known " + ANA)]
+        else:
+            events += [(3, "arrive"), (when, "another arrives"), (when + .6, "another known " + ANA)]
+            if case["away"]:
+                events.append((when - 1, "look away"))
+    events.append((when + 10, "end"))
+    return events, [{"again": True, "say": "Okay."}], [case], None, [
+        {"again": True, "first_ms": 500, "every_ms": 5, "say": "thought: paying attention\nactions: nothing"}]
+
+
+KINDS = {"attention": attention, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](seed if kind == "attention" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
