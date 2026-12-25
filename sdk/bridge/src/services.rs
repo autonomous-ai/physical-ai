@@ -55,7 +55,7 @@ const CONNECT_WITHIN: Duration = Duration::from_secs(2);
 const DATAGRAM_WITHIN: Duration = Duration::from_secs(1);
 /// How long a one-line call may take to answer: an eyes' remember takes up
 /// to about 6 s, a tool's call about 1.5 s.
-const LINE_WITHIN: Duration = Duration::from_secs(30);
+pub(crate) const LINE_WITHIN: Duration = Duration::from_secs(30);
 /// How long `think/fast` may take: the model answers in about a second.
 const THINK_FAST_WITHIN: Duration = Duration::from_secs(30);
 /// `robot/socket`'s wait for reply lines unless the caller says, and its most.
@@ -498,8 +498,8 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, 
 const VOLUME_SOURCE: &str = "bridge";
 
 /// `actions/call`: the speaker's volume is the voice's where the lamp has it so ([`volume`]),
-/// timers and reminders the schedule's ([`timers`]); any other, and every one on an older lamp,
-/// is `pai-actions`'.
+/// timers and reminders the schedule's ([`timers`]), the light's seven the light's one tool
+/// ([`crate::light`]); any other, and every one on an older lamp, is `pai-actions`'.
 async fn actions_call(
     root: &Path,
     sockets: &Sockets,
@@ -523,6 +523,9 @@ async fn moved(
     args: Value,
 ) -> Result<Option<Value>, String> {
     if let Some(reply) = volume(root, name, args.clone()).await? {
+        return Ok(Some(reply));
+    }
+    if let Some(reply) = crate::light::call(root, sockets, name, &args).await? {
         return Ok(Some(reply));
     }
     timers(root, sockets, name, args).await
@@ -575,7 +578,7 @@ fn change_of_the_schedule(root: &Path, line: Value) -> Result<Value, String> {
 
 /// Whether `pai-actions` lists `name` among its functions: on a lamp from before the timers and
 /// reminders became `pai-schedule`'s own (contract 0.173) it does.
-async fn actions_has(folder: &Path, name: &str) -> bool {
+pub(crate) async fn actions_has(folder: &Path, name: &str) -> bool {
     tools(folder).await.is_ok_and(|listed| {
         listed["tools"]
             .as_array()
@@ -614,8 +617,8 @@ async fn timers(
     .map_err(|_| "the ask for the timer was lost".to_owned())
 }
 
-/// `actions/tools`: `pai-actions`' functions, and the volume's where the voice has it, so a
-/// program that looks for `volume_up` still finds it.
+/// `actions/tools`: `pai-actions`' functions, the volume's where the voice has it, and the
+/// light's where there is one, so a program that looks for `volume_up` still finds it.
 async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> {
     let mut listed = tools(&sockets.actions).await?;
     let level = volume(root, pai_ipc::volume_call::LEVEL, json!({})).await;
@@ -633,6 +636,7 @@ async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> 
         let schedule = pai_schedule::tools::catalog().into_iter();
         moved.extend(schedule.map(|f| listing(f.name, f.description, f.parameters)));
     }
+    moved.extend(crate::light::listed(root));
     if let Some(list) = listed["tools"].as_array_mut() {
         for function in moved {
             if list.iter().all(|tool| tool["name"] != function["name"]) {
