@@ -2865,6 +2865,47 @@ def made_reminders_test():
     expect("made-reminders: a wrong time left is bad", run(left="5 min 0 s"), 1, "CASE bad how long is left: told 300 s left of 240")
 
 
+def spoken_stop_test():
+    def run(mode="short", heard=True, verdict=True, elapsed=S, resumes=False, late=False):
+        act = "act." + mode if mode in ("dance", "light") else ""
+        case = dict(act=act, mode=mode, word={"samples": 8000})
+        events = []
+
+        def log(ms, topic, **data):
+            events.append(dict(us=int(ms*1000), t=topic, p=data))
+
+        log(1, "ask/end")
+        log(2, "voice/heard")
+        topic, on, off = {
+            "dance": ("body/now", dict(ask="a-1"), dict(ask=None)),
+            "light": ("light/show", dict(request=dict(cause="a")), {}),
+        }.get(mode, ("voice/state", dict(state="speaking"), dict(state="resting")))
+        if act:
+            log(100, "act/progress", what=act, status="started", id="a")
+        log(200 if late else 1000, topic, **on)
+        events.extend([dict(us=2020000, t="word/start", samples=8000), dict(us=2520000, t="word/end")])
+        if heard:
+            log(2550, "stop/heard")
+        if verdict:
+            log(2570, "call/verdict", kind="pause")
+        if act:
+            log(2600, "robot/outcome", ask="a", outcome="cut")
+        log(2500 + elapsed / 1000, topic, **off)
+        if resumes:
+            log(8000, topic, **on)
+        log(15500, "gate/hold")
+        wrong, details = check.microphone_result(case, events)
+        return int(bool(wrong)), str(wrong) + details
+
+    for mode in ("short", "dance", "light", "soft", "other"):
+        expect(f"spoken stop: {mode} quiet on the bound", run(mode), 0)
+        expect(f"spoken stop: {mode} late", run(mode, elapsed=S+1), 1, "within one second")
+        expect(f"spoken stop: {mode} comes back", run(mode, resumes=True), 1, "resumed")
+    expect("spoken stop: no word", run(heard=False), 1, "pai-stop")
+    expect("spoken stop: heard but no verdict", run(verdict=False), 1, "pai-mind")
+    expect("spoken stop: not the opening", run(late=True), 1, "first two seconds")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -3767,6 +3808,7 @@ def main():
     made_settings_test()
     made_new_lamp_test()
     made_stops_test()
+    spoken_stop_test()
     made_forgets_test()
     made_arrivals_test()
     made_forgets_more_test()
