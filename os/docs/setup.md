@@ -1043,6 +1043,11 @@ publishes it again at each start of the lamp, because `/run/pai-bus` starts
 empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
 --enable`; without `--enable` it only prints the value).
 
+The time zone a person gave goes the same way, as `setup/zone`
+(`pai_msgs::SetupZone`, contract 0.189): at the same times, and after each new
+zone. It is `null` for the zone install wrote from the image's, which `zone.env`
+tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
+
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the
 turn-off's spoken yes, which is heard in English words only, `pai-control`

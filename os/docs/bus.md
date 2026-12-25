@@ -850,7 +850,8 @@ publishes it after each new language and again at each start of the lamp
 (`pai-setup-language.service`), because the bus starts empty at boot.
 `pai-skills`, `pai-control` and `pai-cloud` read it. Its readers take the kept value with `latest`, with no
 writer list, since a one-shot writer is never alive to be named
-([setup.md](setup.md), "The owner's language on the bus"). The voice and
+([setup.md](setup.md), "The owner's language on the bus"). `setup/zone`, the
+time zone a person gave, goes with it, for `pai-world`. The voice and
 the first stand still read the file.
 
 A caller may give a call up while it waits (`Client::call_while`, which

@@ -178,6 +178,7 @@ World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half
 | `heard.spoke_ms_ago` | as today |
 | `touch.ms_ago` | as today, but kept past 60 s |
 | `watching_s` | for how long `pai-world` has been watching, so an age that is absent soon after a start isn't read as "never" |
+| `zone` | the time zone the lamp is in, once a person has given one (0.189); absent before |
 
 With these a model can read "you see nobody; you last saw someone 12 min ago; someone called you 2 s ago", and judge for itself.
 

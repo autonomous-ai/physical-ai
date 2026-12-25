@@ -120,6 +120,8 @@ pub(crate) struct Grown {
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
+    /// The time zone a person gave the lamp.
+    zone: Option<String>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -749,6 +751,11 @@ impl World {
         self.grown.doing_now = Some((at_us, doing.doing, doing.confidence));
     }
 
+    /// `setup/zone`: kept, and said again only when a person gives another.
+    pub fn zone(&mut self, said: pai_msgs::SetupZone) {
+        self.grown.zone = said.zone;
+    }
+
     /// `consent/state`, from the voice: a seen-activity yes no longer said
     /// drops what the person is doing at once.
     pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
@@ -1188,6 +1195,7 @@ impl World {
             seen,
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            zone: self.grown.zone.clone(),
             signals: Some(self.signals.at(now_us, begun_at)),
             happened: None,
         };
