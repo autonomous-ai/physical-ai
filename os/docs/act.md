@@ -26,7 +26,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     when a person asks for a long one.
   - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
     corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
-    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too. `listening` is the example.
+    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
