@@ -33,7 +33,7 @@ pub const STAY_US: u64 = 60_000_000;
 /// long.
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `schedule/next`'s own life on the bus.
-pub const TIMERS_US: u64 = 3_000_000;
+pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand

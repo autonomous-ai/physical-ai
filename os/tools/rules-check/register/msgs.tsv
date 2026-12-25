@@ -30,3 +30,6 @@ msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lis
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
+msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
+msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
+msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest

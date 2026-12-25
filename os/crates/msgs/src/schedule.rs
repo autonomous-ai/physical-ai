@@ -156,11 +156,14 @@ impl ScheduleNext {
     pub const TOPIC: &str = "schedule/next";
     /// As many as any list of the view holds.
     pub const MOST: usize = crate::WorldSelf::LIST_MOST;
+    /// How often it is said, and how long each is good for, as [`ScheduleDue`]'s.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    pub const LASTS: Duration = Duration::from_secs(3);
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Duration::from_secs(1))
-            .lasting(Duration::from_secs(3))
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
