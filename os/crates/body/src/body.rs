@@ -6028,13 +6028,16 @@ fn in_hand_after(steps: &mut u16, is: Sample, bound: u16, from: u16, goal: u16) 
 enum Grip {
     #[default]
     Free,
-    Caught(u16),
+    Caught {
+        at: u16,
+        recent: [u16; FOLLOW_STEPS],
+    },
     Returning,
 }
 
 impl Grip {
     fn caught(self) -> bool {
-        matches!(self, Self::Caught(_))
+        matches!(self, Self::Caught { .. })
     }
 
     /// Only the three commanded axes use this rule. The shoulder and
@@ -6065,7 +6068,7 @@ impl Grip {
             });
             if let Some(i) = blocked {
                 for axis in part {
-                    grips[axis] = Self::Caught(samples[COMMANDED[axis].index()].position);
+                    grips[axis] = Self::caught_at(samples[COMMANDED[axis].index()].position);
                 }
                 stopped[i] = true;
             }
@@ -6073,24 +6076,54 @@ impl Grip {
         stopped
     }
 
-    fn goal(&mut self, asked: u16, written: u16, read: Sample) -> u16 {
-        if let Self::Caught(at) = *self {
-            // Keep the next goal within a following step of the point of
-            // contact, even across a reversal or a change of clip. Never
-            // accumulate steps from the last goal while the encoder is still.
-            let free = read.position.abs_diff(at) > STOOD_JITTER
+    fn caught_at(at: u16) -> Self {
+        Self::Caught {
+            at,
+            recent: [at; FOLLOW_STEPS],
+        }
+    }
+
+    fn goal(&mut self, asked: u16, written: u16, read: Sample, bound: u16, tracking: u16) -> u16 {
+        if let Self::Caught { at, mut recent } = *self {
+            // A guard after this rule may have shortened the last request.
+            recent[0] = recent[0].clamp(at.min(written), at.max(written));
+            let moved = read.position.abs_diff(at) > STOOD_JITTER;
+            let followed = moved
                 && read.load <= STALL_LOAD
-                && read.position.abs_diff(written) <= STALL_SLACK;
-            if !free {
-                // A hand carrying the head beyond the small demand takes
-                // the point of contact with it. Do not pull it back.
-                if read.position.abs_diff(written) > STALL_SLACK
-                    && read.position.abs_diff(at) > STOOD_JITTER
-                {
-                    *self = Self::Caught(read.position);
-                    return read.position;
-                }
-                return asked.clamp(at.saturating_sub(FOLLOW_NET), at.saturating_add(FOLLOW_NET));
+                && read.position.abs_diff(recent[0]) < at.abs_diff(recent[0])
+                && read.position.abs_diff(at)
+                    <= recent[0].abs_diff(at).saturating_add(STOOD_JITTER);
+            if read.load > bound || (moved && !followed) {
+                // Resistance, or a hand carrying the joint. Unload here.
+                *self = Self::caught_at(read.position);
+                return read.position;
+            }
+            if !followed {
+                // Load trails the write. Pair it with the smallest demand in
+                // this direction over the encoder's following window. A
+                // reversal starts again at the first small step.
+                let gap = recent
+                    .into_iter()
+                    .map(|goal| {
+                        if asked > at {
+                            goal.saturating_sub(at)
+                        } else {
+                            at.saturating_sub(goal)
+                        }
+                    })
+                    .min()
+                    .unwrap_or(0);
+                // At rest the servo is proportional. Project the distance
+                // that still gives a resting load, and try at most one more
+                // encoder count. Never wind up past the tracking allowance.
+                let budget = u32::from(gap) * u32::from(STALL_LOAD) / u32::from(read.load.max(1));
+                let reach = budget.min(u32::from(tracking)) as u16;
+                let reach = reach.min(gap.saturating_add(1)).max(FOLLOW_NET);
+                let next = asked.clamp(at.saturating_sub(reach), at.saturating_add(reach));
+                recent.rotate_right(1);
+                recent[0] = next;
+                *self = Self::Caught { at, recent };
+                return next;
             }
             *self = Self::Returning;
         }
@@ -12392,13 +12425,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // Keep contact through a changing pose, before anti-tip, reach and
         // the wire's range guards. A safety fold always owns the joints.
+        let before_grip = goals;
         let can_yield = in_a_hand && !arm_rests && stand_velocity == 0.0 && !slumped;
         if !can_yield {
             grips.fill(Grip::Free);
         } else if !blind && let Some(last) = report.last {
             for (i, joint) in COMMANDED.into_iter().enumerate() {
-                goals[i] = grips[i].goal(goals[i], written[i], last[joint.index()]);
+                goals[i] = grips[i].goal(
+                    goals[i],
+                    written[i],
+                    last[joint.index()],
+                    limits.load[i],
+                    limits.tracking,
+                );
             }
+        }
+        // Resting on an intermediate step would erase the move still owed.
+        let grip_limited: [bool; 3] = std::array::from_fn(|i| goals[i] != before_grip[i]);
+        if grip_limited.contains(&true) {
+            resting_steps = 0;
         }
         // The pose a move is laid over, before the arm's own bounds: what the
         // move did is told against it (`crate::travel`).
@@ -12811,7 +12856,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut rested = written;
         let mut arrived: [Option<f32>; 3] = [None; 3];
         for index in 0..3 {
-            let there = !asleep[index]
+            let there = !grip_limited[index]
+                && !asleep[index]
                 && !wander_awake[index]
                 && !held[index]
                 && !relaxed

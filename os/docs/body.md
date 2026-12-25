@@ -4528,11 +4528,24 @@ behind its goal. A light touch below the bound still goes through the
 existing stall and hand checks. The shoulder and elbow use those checks
 alone because the weight of the lamp can look like contact.
 
-The encoder position at contact survives reversals and the end of
-ordinary easing. A quiet motor alone cannot tell whether the hand has
-gone. The next move asks for at most `FOLLOW_NET` from that position
-until the encoder follows beyond its jitter under light load. Each
-axis then returns to the path from the last goal in following steps.
+A quiet motor at the point of contact cannot tell us the hand has
+gone. The first step from there is at most `FOLLOW_NET` (4 counts).
+That alone can leave a released joint stuck. In the measurements
+below, yaw settled 10 counts short and roll 16 to 19 short.
+
+While the encoder stays still, the body uses the smallest step asked
+in this direction over the existing following window. This accounts
+for load feedback arriving after the write. For a proportional servo,
+the distance that would give a resting load is the measured distance
+times `STALL_LOAD` divided by the load. The next step can grow by one
+encoder count toward that estimate, within the tracking allowance.
+A reversal starts small again. Load above the joint's own bound
+returns the goal to the measured position. A hand carrying the joint
+moves the point of contact with it.
+
+Once the encoder follows beyond its jitter under light load, the joint
+returns to the path in following steps from the last write. A step
+limited by the grip cannot count as arrival at the requested pose.
 A fold, slump or shutdown takes priority. Torque stays on during the
 catch. Range, tip, load and temperature checks still apply.
 

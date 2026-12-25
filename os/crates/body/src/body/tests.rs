@@ -22294,6 +22294,14 @@ fn held_lift_run(
     clip: Option<&'static Clip>,
     prepare: impl FnOnce(&mut Lamp),
 ) -> (BodyReport, Vec<LiftStep>) {
+    held_lift_with_limits(clip, prepare, gesture_limits())
+}
+
+fn held_lift_with_limits(
+    clip: Option<&'static Clip>,
+    prepare: impl FnOnce(&mut Lamp),
+    limits: Limits,
+) -> (BodyReport, Vec<LiftStep>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -22301,7 +22309,7 @@ fn held_lift_run(
     prepare(&mut lamp);
     let limits = Limits {
         give_way: Some(GiveWay::Return),
-        ..gesture_limits()
+        ..limits
     };
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
@@ -32809,30 +32817,72 @@ fn a_quiet_grip_survives_reversals_and_lets_go_on_measured_travel() {
     // Roll on dance_twist, #12964. The encoder is outside the resting
     // pose. Quiet at the point of contact is no proof of release.
     let at = 2_242_u16;
-    let mut grip = Grip::Caught(at);
+    let mut grip = Grip::caught_at(at);
     let mut written = 2_058;
     let mut read = Sample {
         position: at,
         ..Sample::default()
     };
+    let limits = Limits::FOLDED;
+    let step = |grip: &mut Grip, goal, last, sample| {
+        grip.goal(goal, last, sample, limits.load[1], limits.tracking)
+    };
     for goal in [2_058, 2_450, 2_058] {
         for _ in 0..=EASE_STEPS {
-            written = grip.goal(goal, written, read);
+            written = step(&mut grip, goal, written, read);
             assert!(written.abs_diff(at) <= STALL_SLACK);
             assert!(grip.caught());
             read.position = at + STOOD_JITTER;
+            // The grip resists each small demand, even on a reversal.
+            read.load = STALL_LOAD;
         }
     }
     // Now the servo follows. Catch up from what was written, never
     // by all the travel the dance demanded during the grip at once.
     read.position = written;
-    let mut next = grip.goal(2_058, written, read);
-    assert!(!grip.caught());
+    read.load = 0;
     while written != 2_058 {
+        let next = step(&mut grip, 2_058, written, read);
+        assert!(!grip.caught());
         assert!(next < written && written - next <= FOLLOW_NET);
         written = next;
         read.position = written;
-        next = grip.goal(2_058, written, read);
+    }
+}
+
+#[test]
+fn a_quiet_grip_probes_from_contact_and_yields_to_pressure_or_a_carried_joint() {
+    let at = 2_000;
+    let limits = Limits::FOLDED;
+    for bound in limits.load {
+        let mut grip = Grip::caught_at(at);
+        let mut written = at;
+        let mut read = Sample {
+            position: at,
+            load: 80,
+            ..Sample::default()
+        };
+        for _ in 0..=EASE_STEPS {
+            let next = grip.goal(HOME[1], written, read, bound, limits.tracking);
+            assert!(next >= written && next - written <= FOLLOW_NET);
+            assert!(grip.caught());
+            written = next;
+        }
+        assert!(written - at > 16);
+        assert!(written - at <= limits.tracking);
+        read.load = bound + 1;
+        assert_eq!(
+            grip.goal(HOME[1], written, read, bound, limits.tracking),
+            at
+        );
+        assert!(grip.caught());
+        read.load = 0;
+        read.position = at - HAND_MOVED;
+        assert_eq!(
+            grip.goal(HOME[1], at, read, bound, limits.tracking),
+            read.position
+        );
+        assert!(grip.caught());
     }
 }
 
@@ -32851,7 +32901,11 @@ fn a_base_stopped_mid_turn_is_not_driven_again_when_the_load_falls() {
     assert!(held.abs_diff(HOME[2]) > HAND_MOVED);
     let (report, seen) = held_lift_run(Some(&HELD_LIFT_TURN), |lamp| {
         lamp.hand = Some((from, until, YAW, f32::from(held)));
-        lamp.strains = vec![(from, from + ms(200), YAW, 400)];
+        // The initial catch subsides to the pressure of the held step.
+        lamp.strains = vec![
+            (from, from + ms(200), YAW, 400),
+            (from + ms(200), until, YAW, STALL_LOAD),
+        ];
     });
     assert_eq!(report.stop, Stop::Cancelled);
     assert!(
@@ -32908,4 +32962,73 @@ fn an_arms_own_load_cannot_catch_a_gesture() {
         [false; 3]
     );
     assert!(grips.iter().all(|g| !g.caught()));
+}
+
+/// A brief grip on a joint whose position servo has no integral gain.
+/// Once released it can still sit short of any small change in goal.
+fn short_joint_after_a_grip(clip: &'static Clip, axis: usize, short: u16, duration: Duration) {
+    let joint = COMMANDED[axis].index();
+    let ms = Duration::from_millis;
+    let run = |hold: Option<(Duration, Duration, u16)>| {
+        let limits = gesture_limits().at(3);
+        held_lift_with_limits(
+            Some(clip),
+            |lamp| {
+                lamp.short = Some((joint, f32::from(short)));
+                if let Some((from, until, held)) = hold {
+                    lamp.hand = Some((from, until, joint, f32::from(held)));
+                    lamp.strains = vec![(from, until, joint, 400)];
+                }
+            },
+            limits,
+        )
+    };
+    let (_, free) = run(None);
+    let start = free.iter().find(|s| s.4 == Some(clip.name)).unwrap().0;
+    let from = free
+        .iter()
+        .find(|s| s.0 >= start && s.2[axis].abs_diff(HOME[axis]) > short + HAND_MOVED)
+        .unwrap()
+        .0;
+    let until = from + duration;
+    let held = free.iter().find(|s| s.0 >= from).unwrap().2[axis];
+    assert!(held.abs_diff(HOME[axis]) > short + HAND_MOVED, "{held}");
+    let (report, seen) = run(Some((from, until, held)));
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert!(seen.iter().any(|s| s.0 >= from && s.0 < until && s.3));
+    // Look while the session is still running. Shutdown itself homes the head.
+    let last = seen.iter().find(|s| s.0 > until + ms(8_000)).unwrap();
+    assert!(
+        last.2[axis].abs_diff(HOME[axis]) <= short,
+        "held {held}, last {last:?}"
+    );
+}
+
+#[test]
+fn a_base_that_stops_eight_short_comes_home_after_a_grip() {
+    short_joint_after_a_grip(&HELD_LIFT_TURN, 2, 8, Duration::from_millis(200));
+}
+
+#[test]
+fn a_base_that_stops_short_comes_home_after_a_second_in_a_hand() {
+    for short in [8, 12, 20] {
+        short_joint_after_a_grip(&HELD_LIFT_TURN, 2, short, Duration::from_secs(1));
+    }
+}
+
+#[test]
+fn a_roll_that_stops_sixteen_short_comes_home_after_a_grip() {
+    static TURN: Clip = Clip {
+        name: "held-roll",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    short_joint_after_a_grip(&TURN, 1, 16, Duration::from_millis(200));
 }
