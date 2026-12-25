@@ -6,6 +6,10 @@ const T = 1766460000000, LESS = 1766000000000, us = t => (t - LESS) * 1000;
 const answers = { seeing: "someone writes", thought: "I stay quiet" };
 function made(items) { const m = new Moments(); m.add(["o", null, T, { unix_less_mono_ms: LESS }]); for (const i of items) m.add(i); return m; }
 const msg = (topic, at, body) => ["m", topic, at, body, 1];
+// An act's end as the lamp tells it: the same one on both topics (ActProgress::of)
+const KIND = { voice: "speech", body: "move", light: "light", schedule: "timer", actions: "setting" }, STATUS = { did: "done", failed: "failed", cut: "stopped", dropped: "stopped" };
+const over = (at, o) => { const { ask, who, outcome, ...rest } = o; return [msg("robot/outcome", at, o),
+  ...(KIND[who] ? [msg("act/progress", at + 1, Object.assign(rest, { id: ask, kind: KIND[who], status: STATUS[outcome] }, outcome === "dropped" ? { began: false } : {}))] : [])]; };
 const step = (n, at, more) => msg("thought/step", at, Object.assign({ id: "e8-" + n, at_us: us(at - 1500), cause: "clock", answers, actions: [] }, more));
 
 test("a step holds what it had, made and did, each act tied by its id", () => {
@@ -17,7 +21,7 @@ test("a step holds what it had, made and did, each act tied by its id", () => {
     step(2, T, { seen_at_us: us(T - 1700), answers: { seeing: "they came close", thought: "I stay quiet" }, felt: { kind: "curious", since_us: us(T - 60000) },
       actions: [{ kind: "body", what: "lean", args: { to: "t7" } }, { kind: "talk", what: "ask about the drawing" }] }),
     msg("act/turns", T + 10, { id: "e8-2-0", turn: "waits" }), msg("act/turns", T + 20, { id: "e8-2-0", turn: "given" }),
-    msg("robot/outcome", T + 800, { ask: "e8-2-0", who: "body", what: "lean", outcome: "did", took_ms: 700 }),
+    ...over(T + 800, { ask: "e8-2-0", who: "body", what: "lean", outcome: "did", took_ms: 700 }),
     msg("voice/line", T + 900, { ask: "e8-2-1", text: "What are you drawing?" }),
   ]);
   const o = m.open("step", "e8-2");
@@ -34,7 +38,7 @@ test("a step holds what it had, made and did, each act tied by its id", () => {
 });
 
 test("a step's result is the worst of its acts, and a held one is no move", () => {
-  const act = [{ kind: "body", what: "nod" }], one = (turn, went) => made([step(1, T, { actions: act }), msg("act/turns", T + 1, { id: "e8-1-0", turn }), ...(went ? [msg("robot/outcome", T + 2, { ask: "e8-1-0", who: "body", outcome: went })] : [])]).steps()[0].result;
+  const act = [{ kind: "body", what: "nod" }], one = (turn, went) => made([step(1, T, { actions: act }), msg("act/turns", T + 1, { id: "e8-1-0", turn }), ...(went ? over(T + 2, { ask: "e8-1-0", who: "body", outcome: went }) : [])]).steps()[0].result;
   assert.equal(one("given", "did"), "moved"); assert.equal(one("passed"), "held"); assert.equal(one("given", "failed"), "failed"); assert.equal(one("given", "dropped"), "held");
   assert.equal(made([step(1, T)]).steps()[0].result, "nothing");
   assert.equal(one("given"), "asked");                   // it moved only once the body says so
@@ -57,7 +61,7 @@ const LINE = [
   msg("call/verdict", T + 50, { line: "h-9", called: { open: true, why: "name" }, score: 0.9, waited_ms: 40 }),
   msg("mind/decision", T + 900, { id: "d-4", cause_id: "h-9", acts: [{ actor: "body", verb: "nod" }] }),
   msg("voice/line", T + 1000, { text: "I do.", by: "lamp", answers: "h-9" }),
-  msg("robot/outcome", T + 1500, { ask: "d-4-a1", who: "body", what: "nod", outcome: "did", cause: "h-9" }),
+  ...over(T + 1500, { ask: "d-4-a1", who: "body", what: "nod", outcome: "did", cause: "h-9" }),
 ];
 test("a line someone said opens with its answer and the acts that came of it", () => {
   const o = made(LINE).open("line", "h-9");
@@ -72,7 +76,7 @@ test("a talk shows the words of every ask that carried them, and never an ask's 
   assert.deepEqual(o.came[0].said.map(s => [s.text, s.cut]), [["It grew.", false], ["A new leaf.", true]]);
 });
 test("the voice's own word on an answer is that answer's, not a second act", () => {
-  const o = made([...LINE, msg("robot/outcome", T + 3000, { ask: "d-4-v", who: "voice", what: "line", outcome: "did", cause: "h-9" })]).open("line", "h-9");
+  const o = made([...LINE, ...over(T + 3000, { ask: "d-4-v", who: "voice", what: "line", outcome: "did", cause: "h-9" })]).open("line", "h-9");
   assert.deepEqual(o.came.filter(a => a.said.length).map(a => [a.kind, a.said[0].text]), [["voice", "I do."]]); assert.equal(o.came.length, 2);
 });
 test("an act opens the moment it came of, and a reflex opens alone", () => {
@@ -130,7 +134,7 @@ test("a turn of the mind: an answer is one moment from its yes to its end", () =
   const all = [turn(1, T, { half: "think", end: "done" }), msg("hearing/line", T, { line: "h-9", words: "What is that?", called: { open: false }, start_us: us(T - 900) }),
     turn(2, T + 300, { half: "talk", began_us: us(T + 10), lines: YES }), ask,
     turn(2, T + 2300, { half: "talk", began_us: us(T + 10), lines: YES, end: "done", asked: ["t-2-a1"] }),
-    msg("voice/line", T + 900, { text: "A plant.", answers: "h-9", ask: "a-7" }), msg("robot/outcome", T + 1500, { ask: "t-2-a1", who: "body", what: "nod", outcome: "did" })];
+    msg("voice/line", T + 900, { text: "A plant.", answers: "h-9", ask: "a-7" }), ...over(T + 1500, { ask: "t-2-a1", who: "body", what: "nod", outcome: "did" })];
   const going = made(all.slice(0, 4)), m = made(all);
   assert.deepEqual([going.steps().length, going.steps()[1].took, going.heard("h-9").called], [2, null, true]);   // the yes is there before the answer
   assert.equal(m.steps().length, 2); assert.equal(m.lines.get("h-9").verdicts.length, 1);
@@ -201,4 +205,18 @@ test("no word from before a forget comes back with a late answer", () => {
 test("a field of the world nobody told this page about still shows", () => {
   const rows = table({ state: { muted: true }, garden: { roses: 3, seen_ms_ago: 2000 }, hold: [] }, T, LESS);
   assert.deepEqual(rows, [{ name: "the room", values: [{ name: "muted", text: "yes" }], ages: [] }, { name: "garden", values: [{ name: "roses", text: "3" }], ages: [{ name: "seen", ms: 2000 }] }]);
+});
+
+test("an act's end is taken once, a started act is under way, and a skill's run ends as before", () => {
+  const act = [{ kind: "body", what: "nod" }], begun = msg("act/progress", T + 5, { id: "e8-1-0", kind: "move", status: "started", what: "nod" });
+  const m = made([step(1, T, { actions: act }), msg("act/progress", T + 2, { id: "e8-1-0", kind: "move", status: "waits", what: "nod", began: false }), begun]);
+  let came = m.open("step", "e8-1").came[0];
+  assert.equal(came.outcome, null); assert.equal(came.started, T + 5); assert.equal(m.over.length, 0);
+  for (const i of over(T + 900, { ask: "e8-1-0", who: "body", what: "nod", outcome: "cut", by: "voice" })) m.add(i);
+  came = m.open("step", "e8-1").came[0];
+  assert.equal(came.outcome.outcome, "cut"); assert.equal(came.outcome.by, "voice"); assert.equal(m.over.length, 1);
+  for (const [went, ends] of [["did", "did"], ["failed", "failed"], ["dropped", "dropped"]]) assert.equal(made(over(T, { ask: "a", who: "light", what: "glow", outcome: went })).over[0][1].outcome, ends);
+  assert.equal(made(over(T, { ask: "s", who: "skills", what: "light-out", outcome: "did" })).over.length, 1);
+  m.add(["m", "memory/forgot", T + 1000, {}, 1]);
+  assert.equal(m.over.length + m.started.size, 0);
 });

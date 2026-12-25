@@ -57,6 +57,17 @@
     return { by: "room", quote: null, open: null, words: [plain(e.kind), e.ref || null, ...rest.map(([k, v]) => plain(k) + " " + (typeof v === "object" ? JSON.stringify(v) : plain(v)))].filter(Boolean) };
   }
 
+  // An act's end, by the part that did it: from act/progress for the five sorts of act it tells, and from robot/outcome for a
+  // skill's run, a work and an app's tool, which are no act there. The same end is on both for now, so each is taken from one.
+  const PART = { speech: "voice", move: "body", light: "light", timer: "schedule", setting: "actions" }, NO_ACT = new Set(["skills", "tasks", "apps"]);
+  function ending(topic, b) {
+    if (topic === "robot/outcome") return NO_ACT.has(b.who) ? b : null;
+    const outcome = b.status === "done" ? "did" : b.status === "failed" ? "failed" : b.status === "stopped" ? b.began === false ? "dropped" : "cut" : null;
+    if (!outcome || !PART[b.kind]) return null;
+    const { id, status, kind, began, ...rest } = b;
+    return Object.assign(rest, { ask: id, who: PART[kind], outcome });
+  }
+
   class Moments {
     constructor() { this.clear(); this.offset = null; }
 
@@ -66,7 +77,9 @@
       this.journal = [];
       this.turns = new Map();                  // act id -> [[at, act/turns], ...]
       this.requests = new Map();               // act id -> [[at, act/request]]
-      this.outcomes = new Map();               // act id -> [[at, robot/outcome], ...]
+      this.outcomes = new Map();               // act id -> [[at, its end], ...]
+      this.over = [];                          // every act's end, [[at, end], ...]
+      this.started = new Map();                // act id -> when a person could first notice it
       this.ends = new Map();                   // step id -> {tstep, tend} from the journal
       this.choices = new Map();                // act id -> pai-choice's journal line
       this.lines = new Map();                  // heard line id -> {line, verdicts, listening, model}
@@ -96,7 +109,11 @@
         insert(arr, [at, body]);
         if (topic === "act/turns") push(this.turns, body.id, [at, body]);
         else if (topic === "act/request") push(this.requests, body.id, [at, body]);
-        else if (topic === "robot/outcome") push(this.outcomes, body.ask, [at, body]);
+        else if (topic === "robot/outcome" || topic === "act/progress") {
+          const end = ending(topic, body);
+          if (end) { push(this.outcomes, end.ask, [at, end]); insert(this.over, [at, end]); }
+          else if (body.status === "started") this.started.set(body.id, at);
+        }
         else if (topic === "hearing/line") this.line(body.line).line = [at, body];
         else if (topic === "call/verdict") this.line(body.line).verdicts.push([at, body]);
         else if (topic === "mind/turn") {
@@ -125,6 +142,8 @@
       const old = list => list.length && list[list.length - 1][0] < floor;
       for (const arr of this.topics.values()) { let n = 0; while (n < arr.length - 1 && arr[n][0] < floor) n++; if (n) arr.splice(0, n); }
       while (this.journal.length && this.journal[0][0] < floor) this.journal.shift();
+      while (this.over.length && this.over[0][0] < floor) this.over.shift();
+      for (const [k, at] of this.started) if (at < floor) this.started.delete(k);
       while (this.happened.length && Math.max(this.happened[0].at, this.happened[0].came) < floor) this.happened.shift();
       for (const map of [this.turns, this.requests, this.outcomes]) for (const [k, v] of map) if (old(v)) map.delete(k);
       for (const [k, v] of this.ends) if (v.at < floor) { this.ends.delete(k); }
@@ -151,7 +170,7 @@
       const worded = this.all("mind/decision").filter(([, b]) => b.cause_id === id);
       const asks = new Set([id, ...worded.flatMap(([, b]) => b.says || [])]);
       const said = this.all("voice/line").filter(([, b]) => asks.has(b.ask)).map(([at, b]) => ({ at, text: b.text, cut: !!b.cut }));
-      return { id, turns, outcome: last ? Object.assign({ at: last[0] }, last[1]) : null, choice, said, by: worded.map(([, b]) => b.id) };
+      return { id, turns, started: this.started.get(id) || null, outcome: last ? Object.assign({ at: last[0] }, last[1]) : null, choice, said, by: worded.map(([, b]) => b.id) };
     }
     result(acts) {
       const one = a => {
@@ -228,8 +247,8 @@
       const within = (topic, f) => this.between(topic, from, to).map(f).filter(Boolean);
       const lines = new Map();
       for (const [at, b] of this.between("hearing/line", from, to)) if (b.line) lines.set(b.line, { at: lines.has(b.line) ? lines.get(b.line).at : at, id: b.line, open: "line", good: this.isCalled(b.line), text: b.line });
-      const span = (who, open) => within("robot/outcome", ([at, b]) => b.who !== who ? null
-        : { at: at - (b.took_ms || 0), end: at, id: b.ask, open, good: b.outcome === "did", text: b.what + ": " + b.outcome + (b.why ? ", " + b.why : "") });
+      const span = (who, open) => this.over.filter(([at]) => at > from && at <= to).map(([at, b]) => b.who !== who ? null
+        : { at: at - (b.took_ms || 0), end: at, id: b.ask, open, good: b.outcome === "did", text: b.what + ": " + b.outcome + (b.why ? ", " + b.why : "") }).filter(Boolean);
       return [
         { name: "heard", marks: [...lines.values()] },
         { name: "calls", marks: this.between("mind/turn", from, to).filter(([, b]) => !b.half || !b.end).flatMap(([at, b]) => (b.lines || []).map(l => (

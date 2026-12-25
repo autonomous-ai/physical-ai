@@ -251,7 +251,7 @@ const DEG = 180 / Math.PI;
 const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
 function renderBody(t){
   const from10 = t - WINDOW_MS, from1 = t - 60000;
-  const moves = (M.topics.get("robot/outcome") || []).filter(x => x[0] <= t && x[0] > from10 && x[1].who === "body");
+  const moves = M.over.filter(x => x[0] <= t && x[0] > from10 && x[1].who === "body");
   const kinds = {};
   for (const [at, b] of moves){
     const k = kinds[b.what] = kinds[b.what] || {n10: 0, n1: 0, did: 0, ms: []};
@@ -345,7 +345,7 @@ function chk(name, value, detail, good){
 function answerAfter(t0, until){
   const c = [];
   for (const [at, b] of M.topics.get("act/turns") || []) if (at > t0 && at <= until && b.from === "talk" && b.turn === "given"){ c.push(at); break; }
-  for (const [at, b] of M.topics.get("robot/outcome") || []) if (at > t0 && at <= until && b.who === "voice"){ c.push(at - (b.took_ms || 0)); break; }
+  for (const [at, b] of M.over) if (at > t0 && at <= until && b.who === "voice"){ c.push(at - (b.took_ms || 0)); break; }
   for (const [at, ev] of M.journal) if (at > t0 && at <= until && ev.k === "first"){ c.push(at); break; }
   const ok = c.filter(x => x > t0);
   return ok.length ? Math.min(...ok) : null;
@@ -353,7 +353,7 @@ function answerAfter(t0, until){
 function stopAfter(t0, until){
   const c = [];
   for (const [at, b] of M.topics.get("gate/hold") || []) if (at >= t0 && at <= until && (b.scopes || []).length){ c.push(at); break; }
-  for (const [at, b] of M.topics.get("robot/outcome") || []) if (at >= t0 && at <= until && b.outcome === "cut"){ c.push(at); break; }
+  for (const [at, b] of M.over) if (at >= t0 && at <= until && b.outcome === "cut"){ c.push(at); break; }
   return c.length ? Math.min(...c) : null;
 }
 function renderBar(t){
