@@ -249,6 +249,8 @@ struct Open {
     /// newer one takes its place, so a stalled computer holds one, never a
     /// queue of 12.5 a second (the Reviewer-lead's P2 on #4564).
     body_state: watch::Sender<Option<Value>>,
+    /// It came by the network's door, so it ends when that is shut.
+    network: bool,
 }
 
 /// What every connection shares.
@@ -321,6 +323,11 @@ pub struct Shared {
     /// and skill runs (`PAI_CONTROL` not on, #6059). What `{"clients": true}` says as `listening`, so
     /// the app does not show "On" for a socket with no door behind it (#5299, the App Only E2E).
     listening: std::sync::atomic::AtomicBool,
+    /// The network's door, once it is given ([`Shared::open_network`]).
+    network: OnceLock<Network>,
+    /// The owner turned the network's door off: a connection still shaking
+    /// hands then is not let in either.
+    network_shut: std::sync::atomic::AtomicBool,
     /// Why the lamp ended a connection (a revoke, a change of grants), by connection:
     /// said in the close frame, so the computer's SDK can log why it was cut off.
     close_reasons: Mutex<HashMap<u64, &'static str>>,
@@ -605,6 +612,8 @@ impl Shared {
             remote: std::sync::atomic::AtomicBool::new(false),
             cue_busy: std::sync::atomic::AtomicBool::new(false),
             listening: std::sync::atomic::AtomicBool::new(false),
+            network: OnceLock::new(),
+            network_shut: std::sync::atomic::AtomicBool::new(false),
             close_reasons: Mutex::new(HashMap::new()),
             features: Mutex::new(Features::default()),
         })
@@ -632,6 +641,36 @@ impl Shared {
     }
 
     /// That the door listens on the network (said once at start, when it is bound).
+    /// Opens the network's door if the owner's setting is on, and lets root's
+    /// switch have it read again. True when it is open.
+    pub async fn open_network(self: &Arc<Self>, network: Network) -> Result<bool, String> {
+        if self.network.set(network).is_err() {
+            return Err("the network's door is already given".to_owned());
+        }
+        self.reread_network().await
+    }
+
+    async fn reread_network(self: &Arc<Self>) -> Result<bool, String> {
+        match self.network.get() {
+            Some(network) => network.reread(self).await,
+            None => Err("no network's door here".to_owned()),
+        }
+    }
+
+    /// Ends every connection that came by the network, as a revoke ends one.
+    fn shut_network(&self) {
+        self.set_listening(false);
+        let mut open = self.open.lock().expect("open");
+        self.network_shut.store(true, Ordering::SeqCst);
+        let mut reasons = self.close_reasons.lock().expect("close reasons");
+        open.retain(|id, each| {
+            if each.network {
+                reasons.insert(*id, NETWORK_SHUT);
+            }
+            !each.network
+        });
+    }
+
     pub fn set_listening(&self, listening: bool) {
         self.listening.store(listening, Ordering::Relaxed);
     }
@@ -1013,6 +1052,8 @@ impl Shared {
                 remote: std::sync::atomic::AtomicBool::new(false),
                 cue_busy: std::sync::atomic::AtomicBool::new(false),
                 listening: std::sync::atomic::AtomicBool::new(false),
+                network: OnceLock::new(),
+                network_shut: std::sync::atomic::AtomicBool::new(false),
                 close_reasons: Mutex::new(HashMap::new()),
                 features: Mutex::new(Features::default()),
             }
@@ -1085,12 +1126,12 @@ impl Shared {
 
     fn send_to(&self, client: &str, mut event: Value) {
         // An action's end for one connection (`motion_done`'s
-        // [`crate::motion_done::CONNECTION`]): to that connection alone,
+        // [`crate::parts::CONNECTION`]): to that connection alone,
         // the tag taken off, so another program of the same computer, with
         // its own request numbers, never takes it as its own.
         let only = event
             .as_object_mut()
-            .and_then(|fields| fields.remove(crate::motion_done::CONNECTION))
+            .and_then(|fields| fields.remove(crate::parts::CONNECTION))
             .and_then(|connection| connection.as_u64());
         // A task's news (`task.progress`, `task.done`) is its owner's alone
         // and, as every event from the bus, only to a connection that holds
@@ -1682,6 +1723,9 @@ impl Shared {
     }
 }
 
+/// What a computer is told when the owner turns the network's door off.
+const NETWORK_SHUT: &str = "connect_sdk_off";
+
 /// The TLS side of the door, from its certificate.
 pub fn acceptor(identity: &Identity) -> std::io::Result<tokio_rustls::TlsAcceptor> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -1699,14 +1743,65 @@ pub fn acceptor(identity: &Identity) -> std::io::Result<tokio_rustls::TlsAccepto
     Ok(tokio_rustls::TlsAcceptor::from(Arc::new(config)))
 }
 
-/// Serves the door on `listener` until the task is dropped, and checks the
-/// leases every [`LEASE_TICK`].
+/// The door on the network, open while the owner's Connect SDK setting is on.
+/// The setting is read when `pai-control` starts and each time root's switch
+/// asks for it to be read again ([`Network::reread`]); only this door goes by
+/// it. The sockets of the robot's own agent, of a skill's run and of an app
+/// stay as they are.
+pub struct Network {
+    listen: String,
+    tls: tokio_rustls::TlsAcceptor,
+    on: Box<dyn Fn() -> bool + Send + Sync>,
+    accepting: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Network {
+    pub fn new(
+        listen: String,
+        tls: tokio_rustls::TlsAcceptor,
+        on: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            listen,
+            tls,
+            on: Box::new(on),
+            accepting: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    /// Reads the setting again. Once this has answered, the door is as the
+    /// setting says: open, or shut with no computer left connected.
+    async fn reread(&self, shared: &Arc<Shared>) -> Result<bool, String> {
+        let mut accepting = self.accepting.lock().await;
+        let on = (self.on)();
+        if !on {
+            shared.shut_network();
+            if let Some(task) = accepting.take() {
+                task.abort();
+                // The port is given back before this answers.
+                let _ = task.await;
+            }
+        } else if accepting.is_none() {
+            let listener = TcpListener::bind(&self.listen)
+                .await
+                .map_err(|e| format!("{}: {e}", self.listen))?;
+            shared.network_shut.store(false, Ordering::SeqCst);
+            shared.set_listening(true);
+            *accepting = Some(tokio::spawn(accept(
+                listener,
+                self.tls.clone(),
+                shared.clone(),
+            )));
+        }
+        Ok(on)
+    }
+}
+
 pub use pai_msgs::lan::{OnLink, iface_named, is_local, is_local_peer, is_physical};
 
 /// The door's own clock, every [`LEASE_TICK`]: the journal's tick and the
-/// leases that lapsed, told. Started by [`serve`], or by `serve` with only
-/// the skills' runs (no door), where a run's leases
-/// lapse the same way.
+/// leases that lapsed, told. A run's leases lapse the same way, whether the
+/// network's door is open or not.
 pub fn keep_ticking(ticking: Arc<Shared>) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(LEASE_TICK);
@@ -1723,8 +1818,14 @@ pub fn keep_ticking(ticking: Arc<Shared>) {
     });
 }
 
+/// Serves the door on `listener` until the task is dropped, and checks the
+/// leases every [`LEASE_TICK`].
 pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared: Arc<Shared>) {
     keep_ticking(shared.clone());
+    accept(listener, tls, shared).await;
+}
+
+async fn accept(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared: Arc<Shared>) {
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -1769,7 +1870,7 @@ pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared
             })
             .await;
             if let Ok(Some(socket)) = opened {
-                connection(socket, shared, remote, None, false, None).await;
+                connection(socket, shared, remote, None, None, None).await;
             }
         });
     }
@@ -1844,7 +1945,7 @@ pub async fn serve_agent(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, Some(client), false, None).await;
+                connection(socket, shared, false, Some(client), None, None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -1857,11 +1958,33 @@ pub async fn serve_agent(
 /// with a live one-run token. The kernel names the peer (`SO_PEERCRED`); any
 /// other uid is closed before a byte is read. Runs whose time is past end here
 /// too, once a second.
+///
+/// The robot's own agent, known by its unit, needs no token
+/// ([`crate::robot_agent`]).
 pub async fn serve_run(
     listener: tokio::net::UnixListener,
     named_uid: u32,
     user: String,
     shared: Arc<Shared>,
+) {
+    serve_run_as(
+        listener,
+        named_uid,
+        user,
+        shared,
+        crate::robot_agent::peer_is_agent,
+    )
+    .await;
+}
+
+/// [`serve_run`] with whether a peer is the agent given, so a test can say it
+/// without a cgroup.
+pub async fn serve_run_as(
+    listener: tokio::net::UnixListener,
+    named_uid: u32,
+    user: String,
+    shared: Arc<Shared>,
+    who: fn(Option<i32>) -> bool,
 ) {
     shared.action_reporter();
     let sweeper = shared.clone();
@@ -1895,6 +2018,8 @@ pub async fn serve_run(
             );
             continue;
         }
+        // Read straight after the accept, before anything waits.
+        let agent = who(cred.pid());
         if held.fetch_add(1, Ordering::AcqRel) >= AGENT_MAX {
             held.fetch_sub(1, Ordering::AcqRel);
             continue;
@@ -1911,7 +2036,7 @@ pub async fn serve_run(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, None, true, None).await;
+                connection(socket, shared, false, None, Some(RunPeer { agent }), None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -1999,7 +2124,7 @@ pub async fn serve_app_as(
             .await;
             if let Ok(Ok(socket)) = opened {
                 shared.apps.lock().expect("apps").1.connection(&name, true);
-                connection(socket, shared.clone(), false, None, false, Some(peer)).await;
+                connection(socket, shared.clone(), false, None, None, Some(peer)).await;
                 let called = {
                     let mut apps = shared.apps.lock().expect("apps");
                     apps.1.connection(&name, false);
@@ -2034,16 +2159,23 @@ fn only_v1(request: &Request, response: Response) -> Result<Response, ErrorRespo
     }
 }
 
+/// Who came by the run socket: the robot's own agent, or a skill's run.
+struct RunPeer {
+    agent: bool,
+}
+
 async fn connection<S>(
     mut socket: tokio_tungstenite::WebSocketStream<S>,
     shared: Arc<Shared>,
     remote: bool,
     local: Option<String>,
-    run: bool,
+    run: Option<RunPeer>,
     app: Option<crate::app_socket::AppPeer>,
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    let robot_agent = run.as_ref().is_some_and(|peer| peer.agent);
+    let run = run.is_some();
     let reporter = run.then(|| shared.action_reporter());
     let id = shared.next.fetch_add(1, Ordering::Relaxed);
     let (outbox, mut inbox) = mpsc::unbounded_channel::<Outgoing>();
@@ -2060,6 +2192,7 @@ async fn connection<S>(
         let mut door = shared.door.lock().expect("door");
         match &local {
             Some(client) => door.open_local(client),
+            None if robot_agent => door.open_robot_agent(),
             None if run => door.open_run(),
             None if app.is_some() => door.open_app(app.clone().expect("app")),
             None => door.open(),
@@ -2069,22 +2202,35 @@ async fn connection<S>(
     if remote {
         session.set_remote();
     }
+    let network = local.is_none() && !run && app.is_none();
     // The doors that take a pose's larger frame: the lamp's own network's,
     // and an app's on the lamp; never the remote door, the local agent's or
     // a run's.
     let takes_pose = !remote && local.is_none() && !run;
-    shared.open.lock().expect("open").insert(
-        id,
-        Open {
-            client: None,
-            outbox,
-            frames,
-            events: BTreeSet::new(),
-            phrases: Vec::new(),
-            grants: BTreeSet::new(),
-            body_state,
-        },
-    );
+    {
+        let mut open = shared.open.lock().expect("open");
+        // Shut while it was shaking hands: with no entry, it ends as one the
+        // switch closed.
+        if network && shared.network_shut.load(Ordering::SeqCst) {
+            let mut reasons = shared.close_reasons.lock().expect("close reasons");
+            reasons.insert(id, NETWORK_SHUT);
+            drop((outbox, frames, body_state));
+        } else {
+            open.insert(
+                id,
+                Open {
+                    client: None,
+                    outbox,
+                    frames,
+                    events: BTreeSet::new(),
+                    phrases: Vec::new(),
+                    grants: BTreeSet::new(),
+                    body_state,
+                    network,
+                },
+            );
+        }
+    }
     let (quiet, hello) = {
         let limits = shared.limits.lock().expect("limits");
         (limits.quiet, limits.hello)
@@ -2543,6 +2689,8 @@ async fn connection<S>(
 ///   that doesn't match), and whether there was one;
 /// - `{"revoke": "c_…"}` → `{"revoked": true, "saved": true}`, or `"saved":
 ///   false` with an `error` when the file couldn't take it yet;
+/// - `{"reread": true}` → `{"listening"}`: the owner's Connect SDK setting read again, the network's
+///   door as it says ([`Network`]; the unit's reload).
 /// - `{"clients": true}` → `{"clients": [{id, name, grants, paired_at,
 ///   paired_at_unix_ms}]}`, `paired_at` in Unix seconds as the file keeps it
 ///   (for older readers) and `paired_at_unix_ms` the same in milliseconds; and
@@ -2574,7 +2722,15 @@ pub async fn admin(listener: UnixListener, shared: Arc<Shared>) {
             let (read, mut write) = stream.into_split();
             let mut lines = BufReader::new(read).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                let answer = admin_answer(&shared, &line, from_the_voice, peer);
+                let answer = match serde_json::from_str::<Value>(&line) {
+                    Ok(asked) if asked.get("reread") == Some(&json!(true)) => {
+                        match shared.reread_network().await {
+                            Ok(on) => json!({"listening": on}),
+                            Err(why) => json!({"error": why}),
+                        }
+                    }
+                    _ => admin_answer(&shared, &line, from_the_voice, peer),
+                };
                 if write
                     .write_all(format!("{answer}\n").as_bytes())
                     .await
@@ -3345,6 +3501,7 @@ mod tests {
                 phrases: Vec::new(),
                 grants: [Grant::Body].into(),
                 body_state,
+                network: false,
             },
         );
         (shared, lines, inbox, newest)
@@ -3376,6 +3533,7 @@ mod tests {
                 phrases: Vec::new(),
                 grants: Default::default(),
                 body_state,
+                network: false,
             },
         );
         let call = |n: u64| pai_msgs::AppCall {
@@ -3474,6 +3632,7 @@ mod tests {
                 phrases: Vec::new(),
                 grants: Default::default(),
                 body_state,
+                network: false,
             },
         );
         shared.apps.lock().unwrap().1.connection("gym-coach", true);
@@ -3566,6 +3725,7 @@ mod tests {
                     phrases: Vec::new(),
                     grants: Default::default(),
                     body_state,
+                    network: false,
                 },
             );
             inboxes.push(inbox);
@@ -3656,6 +3816,7 @@ mod tests {
                 phrases: Vec::new(),
                 grants: Default::default(),
                 body_state,
+                network: false,
             },
         );
         let said = |app: &str, trigger: &str, turn: u64| pai_msgs::AppTrigger {
@@ -3857,6 +4018,7 @@ mod tests {
                 phrases: Vec::new(),
                 grants: Default::default(),
                 body_state,
+                network: false,
             },
         );
         shared.apps.lock().unwrap().1.connection("demo", true);
@@ -4027,6 +4189,7 @@ mod tests {
                     phrases: phrases.iter().map(|p| (*p).to_owned()).collect(),
                     grants: [Grant::Hear].into(),
                     body_state,
+                    network: false,
                 },
             );
         };
@@ -4065,6 +4228,7 @@ mod tests {
                     phrases: Vec::new(),
                     grants: Default::default(),
                     body_state,
+                    network: false,
                 },
             );
         };

@@ -47,12 +47,17 @@ pub struct Asker {
     /// The lamp's height waits for its end ([`crate::body::Asked::app`]): any computer's, as
     /// `pai-act` tells a paired one's and a developer's program by one word.
     pub app: bool,
+    /// A paired computer's, by its name: it plays while that computer holds the body, and not while
+    /// someone talks with the lamp and none does ([`crate::body::Asked::replace`]).
+    pub replace: bool,
 }
 
 /// Who asked the move of `source`.
 pub fn asker(source: Option<Source>) -> Asker {
     use pai_msgs::ActFrom::{Agent, Computer};
+    let paired = source.is_some_and(|source| moves::from_control(source.as_str()));
     tag(source).map_or_else(Asker::default, |tag| Asker {
+        replace: paired && tag.from == Some(Computer),
         program: matches!(tag.from, Some(Computer | Agent)),
         app: tag.from == Some(Computer),
     })
@@ -340,6 +345,7 @@ fn admitted(
     if !permitted
         // Who asked comes from the one part that knows its own caller by the kernel's word.
         || (ask.from.is_some() && unit != Some("pai-act.service"))
+        || (moves::from_control(&c.source) && ask.from != Some(pai_msgs::ActFrom::Computer))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))

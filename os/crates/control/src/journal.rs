@@ -228,6 +228,7 @@ pub fn op_name(op: &Op) -> &'static str {
         Op::NotesList { .. } => "notes.list",
         Op::TurnStart { .. } => "turn.start",
         Op::AgentTask { .. } => "agent.task",
+        Op::ToolCall { .. } => "tool.call",
         Op::TurnEnd {} => "turn.end",
         Op::ListenSet { .. } => "listen.set",
         Op::Stop {} => "stop",
@@ -255,10 +256,10 @@ pub fn went(op: &Op) -> &'static str {
         // until then it's refused, and a refusal names no place (the P3 from
         // a0ae's tour build, where it read "to the door").
         Op::Look { .. } => "the body, by lease.sock",
-        Op::Light { .. } => "the ring, by light/request",
+        Op::Light { .. } => "the ring, by act/ask",
         Op::Volume { .. } => "the speaker, by actions/call",
-        Op::Gesture { .. } | Op::Move { .. } => "the body, by mood.sock",
-        Op::Express { .. } => "the body, by mood.sock, and the ring, by light/request",
+        Op::Gesture { .. } | Op::Move { .. } => "the body, by act/ask",
+        Op::Express { .. } => "the body and the ring, by act/ask",
         Op::Say { .. }
         | Op::Sound { .. }
         | Op::TurnStart { .. }
@@ -269,6 +270,7 @@ pub fn went(op: &Op) -> &'static str {
         }
         Op::SkillPush { .. } | Op::SkillList {} | Op::SkillRemove { .. } => "the skill helper",
         Op::AgentTask { .. } => "the lamp's agent, by pai-tasks' app.sock",
+        Op::ToolCall { .. } => "the robot's tools, by pai-act's act/ask",
         Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } => "the apps' helper",
         Op::CameraSnapshot {} => "the eyes' newest frame, by camera/image",
         Op::CameraStream { .. } => "the eyes, by camera/image",

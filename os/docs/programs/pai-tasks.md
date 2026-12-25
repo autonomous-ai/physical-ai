@@ -38,7 +38,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/reply` | – | no program |
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |
-| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |

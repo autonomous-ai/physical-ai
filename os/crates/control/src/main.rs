@@ -2,8 +2,7 @@
 //!
 //! ```text
 //! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
-//!                    [--mood-socket PATH] [--say-socket PATH]
-//!                    [--bus-root DIR] [--boot-id ID]
+//!                    [--say-socket PATH] [--bus-root DIR]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
 //!                    [--microphone on|off] [--speaker on|off]
@@ -19,9 +18,9 @@
 //! The service keeps its certificate and paired computers in
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
-//! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
-//! `--mood-socket`, the voice's `--say-socket`, and the speaker's volume
-//! (pai-actions' `actions/call`) and the ring's light requests
+//! (`/run/pai-control/admin.sock`, 0600). Actions go to the
+//! voice's `--say-socket`, and to the speaker's volume (pai-actions'
+//! `actions/call`) and the body and the ring (pai-act's `act/ask`)
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -42,7 +41,6 @@
 use std::path::{Path, PathBuf};
 
 use pai_control::{cert, pairing::Clients, parts, server, session};
-use pai_msgs::LightRequest;
 use std::sync::{Arc, Mutex};
 
 const STATE_DIR: &str = "/var/lib/pai-control";
@@ -109,12 +107,27 @@ fn run(arguments: &[String]) -> Result<(), String> {
             let client = arguments.get(1).ok_or("revoke CLIENT")?;
             ask(&admin, &serde_json::json!({"revoke": client}))
         }
+        // The unit's reload: the owner's Connect SDK setting is read again,
+        // and this ends well only once the network's door is as it says.
+        Some("reread") => {
+            let answer = answer(&admin, &serde_json::json!({"reread": true}))?;
+            print!("{answer}");
+            serde_json::from_str::<serde_json::Value>(&answer)
+                .is_ok_and(|answer| answer["listening"].is_boolean())
+                .then_some(())
+                .ok_or_else(|| "the setting was not read again".to_owned())
+        }
         Some("clients") => ask(&admin, &serde_json::json!({"clients": true})),
-        _ => Err("serve, code, grants, revoke or clients (see docs/control.md)".to_owned()),
+        _ => Err("serve, reread, code, grants, revoke or clients (see docs/control.md)".to_owned()),
     }
 }
 
 fn ask(admin: &PathBuf, asked: &serde_json::Value) -> Result<(), String> {
+    print!("{}", answer(admin, asked)?);
+    Ok(())
+}
+
+fn answer(admin: &PathBuf, asked: &serde_json::Value) -> Result<String, String> {
     use std::io::{BufRead as _, Write as _};
     let mut stream = std::os::unix::net::UnixStream::connect(admin)
         .map_err(|e| format!("{}: {e}", admin.display()))?;
@@ -123,8 +136,7 @@ fn ask(admin: &PathBuf, asked: &serde_json::Value) -> Result<(), String> {
     std::io::BufReader::new(stream)
         .read_line(&mut line)
         .map_err(|e| e.to_string())?;
-    print!("{line}");
-    Ok(())
+    Ok(line)
 }
 
 /// The journal's start line: the certificate pin only by its first 8 characters (what the lamp says aloud),
@@ -139,17 +151,20 @@ fn started_line(door: &str, paired: usize, identity: &cert::Identity) -> String 
 fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The product uses only the owner's validated Connect SDK setting.
     // A simulator with its own state directory reads the same file format.
-    let door_on = match (
+    let kit_flag = match (
         option(arguments, "--state-dir"),
         option(arguments, "--kit-flag"),
     ) {
-        (Some(state), Some(flag)) if state != STATE_DIR => pai_msgs::kit::read(
-            std::path::Path::new(&flag),
-            rustix::process::geteuid().as_raw(),
-        )
-        .unwrap_or(false),
-        _ => pai_msgs::kit::on(),
+        (Some(state), Some(flag)) if state != STATE_DIR => Some(PathBuf::from(flag)),
+        _ => None,
     };
+    let owner_has_it_on = move || match &kit_flag {
+        Some(flag) => {
+            pai_msgs::kit::read(flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
+        }
+        None => pai_msgs::kit::on(),
+    };
+    let door_on = owner_has_it_on();
     // `--kit-flag` with a state directory of its own is a simulator's run,
     // as above: no service runs its voice.
     let simulator = option(arguments, "--kit-flag").is_some()
@@ -239,7 +254,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             // kept until answered, so a restart re-tells it (Heron's P1 on #8358).
             .with_apps_owed(state.join(pai_control::apps_owed::OWED));
     }
-    let body = option(arguments, "--mood-socket").map(PathBuf::from);
     let say = option(arguments, "--say-socket").map(PathBuf::from);
     // `agent.task`'s way to pai-tasks: its sockets' folder (docs/control.md, "A task for the lamp's agent").
     let tasks_dir = PathBuf::from(
@@ -268,6 +282,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::NpuApp::NAME
         );
     }
+    // Motions are asked of pai-act on the bus; a unit from before it still
+    // passes `--mood-socket`, taken and ignored.
+    if option(arguments, "--mood-socket").is_some() {
+        eprintln!(
+            "pai-control: --mood-socket is no longer used: motions are asked on the bus's {}",
+            pai_msgs::ActAskReply::SERVICE
+        );
+    }
     // The speaker's volume, asked of pai-actions on the bus's
     // `actions/call`; a unit from before it still passes `--actions-socket`,
     // taken and ignored.
@@ -290,22 +312,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         door = door.with_push_bus(bus.clone());
     }
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
-    let light: Option<Box<dyn parts::LightOut>> = match &bus {
-        Some(bus) => {
-            let out = bus
-                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "control")
-                .map_err(|e| format!("light/request: {e}"))?;
-            Some(Box::new(out))
-        }
-        None => None,
-    };
-    let clock_id = option(arguments, "--boot-id")
-        .or_else(|| {
-            std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
-                .ok()
-                .map(|id| id.trim().to_owned())
-        })
-        .unwrap_or_default();
     let watching = watch.clone();
     // The camera from `camera/image` (#10152), only where the bus can say
     // the lamp is private and this process can see the eyes' folder for its
@@ -465,9 +471,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         _ => None,
     };
     let speaker_for_door = speaker.clone();
-    // The body's word on each motion (`body/gesture`), for a gesture's,
-    // move's and feeling's move's `done` (#4209); without it they end at
-    // their answer, as hello's limits then say.
     // A computer's tasks' steps and ends, read off the bus for `task.progress` and `task.done`.
     let task_news: Vec<(&'static str, pai_bus::Subscriber)> = bus
         .as_ref()
@@ -478,16 +481,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 .collect()
         })
         .unwrap_or_default();
-    let gestures = match (&bus, &body) {
-        (Some(bus), Some(_)) => match bus.subscribe(pai_msgs::BodyGesture::TOPIC, "control") {
-            Ok(subscriber) => Some(subscriber),
-            Err(error) => {
-                eprintln!("pai-control: no motion done, since body/gesture can't be read: {error}");
-                None
-            }
-        },
-        _ => None,
-    };
     // What the app's grants screen may offer: wired streams (and the microphone's
     // and the speaker's switches).
     let features = server::Features {
@@ -497,12 +490,16 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // A computer's motions and lights, asked of pai-act, only with a bus.
+    let acts = bus.as_ref().map(pai_control::acts::Acts::new);
+    // `tool.call`, asked of the robot's own programs, only with a bus.
+    let tools = bus.as_ref().map(pai_control::tools::Tools::new);
     // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
     let volume = bus.as_ref().map(pai_control::parts::actions_calls);
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
     let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
-        let lamp = parts::Lamp::new(body, light, say, clock_id, events)
+        let lamp = parts::Lamp::new(say, events)
             .watching(watching)
             .with_clips(clips);
         let mut lamp = match hearing {
@@ -512,8 +509,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(speaker) = speaker {
             lamp = lamp.speaking(speaker);
         }
-        if let Some(gestures) = gestures {
-            lamp = lamp.telling_motions(gestures);
+        if let Some(acts) = acts {
+            lamp = lamp.acting(&acts);
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
         if let Some(bus) = &tasks_bus {
@@ -528,6 +525,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 pai_msgs::NpuApp::NAME
             );
             lamp = lamp.posing(npu);
+        }
+        if let Some(tools) = tools {
+            lamp = lamp.with_tools(tools);
         }
         let on_demand = arguments.iter().any(|a| a == "--camera-opens-on-demand");
         let lamp = match camera {
@@ -566,7 +566,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(_) => return Err("--remote is on or off".to_owned()),
     };
     shared.set_remote(remote);
-    shared.set_listening(door_on);
     shared.set_features(features);
     eprintln!(
         "pai-control: {}",
@@ -603,15 +602,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async move {
-        let listener = if door_on {
-            Some(
-                tokio::net::TcpListener::bind(&listen)
-                    .await
-                    .map_err(|e| format!("{listen}: {e}"))?,
-            )
-        } else {
-            None
-        };
+        server::keep_ticking(shared.clone());
+        let network = server::Network::new(listen, tls, owner_has_it_on);
+        shared.open_network(network).await?;
         let _ = std::fs::remove_file(&admin);
         // The owner's side: its folder 0700 before the socket is bound, so
         // nobody else can reach it even before its own 0600 (the
@@ -719,16 +712,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 looked,
             ));
         }
-        match listener {
-            Some(listener) => tokio::select! {
-                () = server::serve(listener, tls, shared) => {}
-                _ = tokio::signal::ctrl_c() => {}
-            },
-            None => {
-                server::keep_ticking(shared);
-                let _ = tokio::signal::ctrl_c().await;
-            }
-        }
+        let _ = tokio::signal::ctrl_c().await;
         Ok::<(), String>(())
     })
 }
