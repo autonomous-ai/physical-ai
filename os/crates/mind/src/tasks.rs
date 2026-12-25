@@ -164,7 +164,7 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
         .map(|page| {
             let waits = if page.camera_waits {
                 " It can't start yet: it looks with your camera, and your owner hasn't said yes to \
-                 that for this skill."
+                 that for this skill. They can in your app, under Skills."
             } else {
                 ""
             };
