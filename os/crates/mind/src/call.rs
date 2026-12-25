@@ -649,18 +649,27 @@ impl Call {
     }
 
     /// The model took the line at `index` for the stop or the "wait" its sound was like: a stop is
-    /// said as any other, and a "wait" is the pause that stands already.
+    /// said as any other, and a "wait" is the pause that stands already. Where it gave no answer,
+    /// what was heard stands, as where no word came.
     fn asks_by_the_model(&mut self, index: usize, now_us: u64) {
         let line = &mut self.lines[index];
-        let Some(Answer::Asks(kind)) = line.answer.filter(|_| line.heard && !line.judged) else {
+        if !line.heard || line.judged {
             return;
-        };
-        if kind == CallKind::Stop {
-            let of_words = line.over_words || line.in_a_pause;
-            self.ask(index, kind, of_words, now_us);
-        } else {
-            line.asked = Some(kind);
-            line.judged = true;
+        }
+        match line.answer {
+            Some(Answer::Asks(CallKind::Stop)) => {
+                let of_words = line.over_words || line.in_a_pause;
+                self.ask(index, CallKind::Stop, of_words, now_us);
+            }
+            Some(Answer::Asks(kind)) => {
+                line.asked = Some(kind);
+                line.judged = true;
+            }
+            Some(Answer::NobodyKnows) if line.stop_at_us.is_some() => {
+                line.asked = Some(CallKind::Pause);
+                line.judged = true;
+            }
+            _ => {}
         }
     }
 

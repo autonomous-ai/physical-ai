@@ -218,6 +218,8 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     let quiet = json!({"state": "listening"});
     voice.publish_json(monotonic_us(), &quiet).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
+    // Said again, as the first may have run out by now.
+    lamp.room();
     lamp.says("l-2", "Can you pass me that?");
     assert_eq!(lamp.settled("l-2").await.kind, None);
     let told: Vec<bool> = (model.asked().iter())

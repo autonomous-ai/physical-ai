@@ -987,7 +987,8 @@ fn a_stop_written_as_another_word_is_what_the_model_says_it_was() {
             (Answer::Asks(CallKind::Pause), vec![], (pause, false)),
             (Answer::ForTheLamp, vec![None], (None, true)),
             (Answer::NotForIt, vec![None], (None, false)),
-            (Answer::NobodyKnows, vec![None], (None, false)),
+            // Nobody could say: what was heard stands, as where no word came.
+            (Answer::NobodyKnows, vec![], (pause, false)),
         ] {
             let mut call = over();
             assert!(!call.sounds("l-1").stop);

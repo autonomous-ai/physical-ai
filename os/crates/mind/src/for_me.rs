@@ -651,7 +651,13 @@ mod tests {
     /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
     #[test]
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
-        let line = |nearly| Heard { nearly, ..logo() };
+        let line = |nearly| Heard {
+            sounds: Sounds {
+                nearly,
+                stop: false,
+            },
+            ..logo()
+        };
         let (without, with) = (told(&line(None)), told(&line(Some(0.59))));
         let near = "The start of what was just said sounded much like your name: 59 of 100, and from \
                     90 you are sure. So a name at the start of its words may be yours, written down \
