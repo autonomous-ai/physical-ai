@@ -428,9 +428,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
         // #12831: act-it-out, a skill the agent does by its page, is new.
+        // #12831: look-for-things is done by the agent too, by its page: its
+        // steps and their tests are gone from the skill. startle's SKILL.md
+        // names who asks for the glance: text only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "37f3438258ed55e261d0ede3869d980141e6124e2058922ea3e49af2bef2d05d",
+            "680c54ddb5f4170396cef869b56df7cf2d31e656b2f64f454359555d4888b997",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
