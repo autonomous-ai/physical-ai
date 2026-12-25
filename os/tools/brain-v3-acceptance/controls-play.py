@@ -203,7 +203,9 @@ def judge(rows, case):
             if not 3000 <= metrics["sleep_ms"] <= 3200:
                 bad.append("pai-controls: sleep request timing")
     controls = get("controls/state", first-1000)
-    gate = get("gate/senses", first-1400)
+    # GateSenses is renewed once a second and valid for three. The last
+    # open state may be just over one second old when the slide closes.
+    gate = get("gate/senses", first-3000)
     if source == "primary":
         field = "latest_stop" if kind == "button" else "latest_mute"
         if not any(t >= last and state.get(field) for t, state in controls):
@@ -211,7 +213,7 @@ def judge(rows, case):
         elif kind == "button" and not any("all" in p["scopes"] for _, p in get("gate/hold", last)):
             bad.append("pai-gate: no stop hold after button")
     if kind == "slide":
-        for start, end, closed in [(first-1000, first, False), (first, last, True), (last, last+2500, False)]:
+        for start, end, closed in [(first-3000, first, False), (first, last, True), (last, last+2500, False)]:
             # Bus headers have whole milliseconds. The sample sharing the
             # transition millisecond may already see the new position.
             switch = [(p.get("privacy") or {}).get("muted") for t, p in controls if start <= t < int(end)]

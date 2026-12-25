@@ -1,0 +1,31 @@
+seed,machine,kind,controls,reaction,raw_reaction,events,behaviours,head_ms,ring_ms,sleep_ms,max_state_gap_ms,max_logged_pause_ms,max_player_gap_ms,max_reader_wait_ms,source_faults,controls_state_gap_ms,joints_gap_ms,input_deviation_ms,findings
+4,1,rest,0,0,0,touch stroke,breathing / leaning into a hand / looking up at a tap,287,73,,130,130,,,overflow stale,140,85,0.1,pai-controls: head not continuously armed
+6,1,hold,0,0,0,touch,breathing / looking up at a tap,287,89,,365,324,,,overflow stale,325,89,0.1,pai-controls: touch_state gap over 300 ms / pai-controls: head not continuously armed / pai-controls: wrong contact sequence / pai-expression: wrong look or lean
+7,1,button,1,1,1,tap,breathing,,,,109,71,,,,64,82,0.1,
+8,1,button-hold,0,0,0,hold,breathing,,,,243,161,,3.3,overflow stale,162,113,0.1,pai-controls: primary not continuously armed
+10,1,quiet,0,0,0,,breathing,,,,240,219,,,overflow stale,221,88,0.1,pai-controls: head not continuously armed
+15,1,both,0,0,0,touch stroke,breathing / looking up at a tap,249,63,,134,111,115,,overflow stale,255,144,0.1,pai-controls: head not continuously armed / pai-expression: wrong look or lean / pai-expression: no lean before release
+16,1,hold,0,0,0,touch stroke hold,breathing / leaning into a hand / looking up at a tap,289,98,3003,212,86,114,1.3,overflow stale,184,152,0.2,pai-controls: head not continuously armed
+17,1,button,1,1,1,tap,breathing,,,,101,75,,,,21,85,0.1,
+18,1,button-hold,1,1,1,hold,breathing,,,,101,,,,,50,85,0.2,
+20,1,quiet,0,0,0,,breathing,,,,191,126,,1.9,overflow stale,188,173,0.2,pai-controls: head not continuously armed
+25,1,both,0,0,0,,breathing,,,,248,162,,2.2,overflow stale,163,80,0.3,pai-controls: head not continuously armed / pai-controls: wrong contact sequence / pai-expression: wrong look or lean / pai-expression: no lean before release / pai-body: no head movement / ring: no warmth within 200 ms / ring: warmth ended early
+26,1,hold,1,1,1,touch stroke hold,breathing / leaning into a hand / looking up at a tap,286,112,3004,101,61,,,,74,83,0.2,
+28,1,button-hold,0,0,0,,breathing,,,,160,127,,,overflow stale,108,86,0.1,pai-controls: primary not continuously armed / pai-controls: wrong contact sequence / pai-controls: no latest_mute
+29,1,slide,0,0,0,,breathing,,,,263,239,,1.8,overflow stale,262,246,0.1,pai-controls: head not continuously armed
+30,1,quiet,1,1,1,,breathing,,,,128,181,,3.0,overflow stale,95,86,0.3,
+4,2,rest,1,1,1,touch stroke,breathing / leaning into a hand / looking up at a tap,295,26,,102,,,4.7,,21,84,0.0,
+6,2,hold,1,1,1,touch stroke hold,breathing / leaning into a hand / looking up at a tap,294,115,3001,101,,,2.6,,21,81,0.0,
+7,2,button,1,1,1,tap,breathing,,,,101,,,2.5,,21,87,0.1,
+8,2,button-hold,1,1,1,hold,breathing,,,,101,,,3.8,,21,81,0.1,
+10,2,quiet,1,1,1,,breathing,,,,102,,,1.2,,21,84,0.0,
+15,2,both,1,1,1,touch stroke,breathing / leaning into a hand / looking up at a tap,216,31,,101,,,4.6,,21,81,0.1,
+16,2,hold,1,1,1,touch stroke hold,breathing / leaning into a hand / looking up at a tap,218,41,3005,102,,,,,21,83,0.1,
+17,2,button,1,1,1,tap,breathing,,,,101,,,2.7,,21,85,0.1,
+18,2,button-hold,1,1,1,hold,breathing,,,,101,,,4.5,,21,84,0.1,
+20,2,quiet,1,1,1,,breathing,,,,101,,,2.7,,21,87,0.6,
+25,2,both,1,1,1,touch stroke,breathing / leaning into a hand / looking up at a tap,294,119,,102,,,3.2,,23,84,0.1,
+26,2,hold,1,1,1,touch stroke hold,breathing / leaning into a hand / looking up at a tap,294,117,3002,101,,,1.2,,21,84,0.1,
+28,2,button-hold,1,1,1,hold,breathing,,,,101,,,3.6,,24,87,0.1,
+29,2,slide,1,1,1,,breathing,,,,102,,,2.4,,21,81,0.1,
+30,2,quiet,1,1,1,,breathing,,,,101,,,4.1,,21,84,0.1,
