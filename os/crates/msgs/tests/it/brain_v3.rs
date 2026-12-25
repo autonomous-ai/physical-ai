@@ -1625,6 +1625,7 @@ fn ids_and_lists_are_bounded() {
             args: Default::default(),
             // Work it offers (contract 0.109).
             task: Some("compare small sofas".into()),
+            forgot_us: None,
         }),
         ..moment.clone()
     };

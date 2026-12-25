@@ -302,6 +302,10 @@ pub struct ThoughtStep {
     /// again, so no record keeps their words (0.124). Absent when not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// The newest forget that all it was told from knows of (contract 0.238), by the time on memory's
+    /// own message: its words may be from before a later one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -661,6 +665,9 @@ pub struct ActRequest {
     /// marks in its words, or at a moment, for an act. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
+    /// [`ThoughtStep::forgot_us`] of the step that asks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
     /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
     /// `pai-act` passes it on unread, and what a joint may do is the body's to judge. Or, with a
     /// light, one over time, as `light/request` takes it.
@@ -915,6 +922,7 @@ impl ActRequest {
                 answers: None,
                 args: BTreeMap::new(),
             },
+            forgot_us: None,
             drawn: None,
             when: None,
             said_us: None,
