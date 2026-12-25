@@ -693,13 +693,11 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
     "PAI_CALL_TAKES_NEXT_LINE",
-    "PAI_CALL_WORDS_OVER_WAIT",
     "PAI_NAME_SECOND_SIGN",
     "PAI_NAME_SIGN_TIED",
     "PAI_NAME_HEY_ONLY",
     "PAI_SIMPLE_CALL",
     "PAI_NAME_GREETED_STAND_IN",
-    "PAI_NAME_SAID_TO_A_PERSON",
     "PAI_NAME_SURE_OVER_A_PERSON_WORD",
     "PAI_NAMED_ALWAYS",
     "PAI_NAME_STAYS_IN_ITS_LINE",

@@ -84,7 +84,7 @@ pub fn take_root(flags: &[String]) -> io::Result<(Option<PathBuf>, &[String])> {
 /// How the room is, from the process that judges it.
 pub struct RoomOut {
     room: Publisher,
-    last: Option<(crate::room_told::Room, Option<bool>, u64)>,
+    last: Option<(crate::room_told::Room, u64)>,
 }
 
 impl RoomOut {
@@ -102,23 +102,13 @@ impl RoomOut {
     /// a few seconds old as no judgement, and the room is judged all the
     /// time whether or not it changes.
     pub fn tell(&mut self, room: crate::room_told::Room, now_us: u64) {
-        self.tell_with(room, None, now_us);
-    }
-
-    /// [`Self::tell`] with the one-face rule's record of another voice in the
-    /// conversation, when something tracks it (`None`: nothing does).
-    pub fn tell_with(
-        &mut self,
-        room: crate::room_told::Room,
-        another_voice: Option<bool>,
-        now_us: u64,
-    ) {
-        if self.last.is_some_and(|(told, voice, at)| {
-            told == room && voice == another_voice && now_us.saturating_sub(at) < REPEAT_US
-        }) {
+        if self
+            .last
+            .is_some_and(|(told, at)| told == room && now_us.saturating_sub(at) < REPEAT_US)
+        {
             return;
         }
-        self.last = Some((room, another_voice, now_us));
+        self.last = Some((room, now_us));
         let state = match room {
             crate::room_told::Room::Unknown => Room::Unknown,
             crate::room_told::Room::Quiet => Room::Quiet,
@@ -129,7 +119,8 @@ impl RoomOut {
                 now_us,
                 &RoomState {
                     state,
-                    another_voice,
+                    // Nothing in the voice tells one voice from another.
+                    another_voice: None,
                 },
             ),
             self.room.topic(),

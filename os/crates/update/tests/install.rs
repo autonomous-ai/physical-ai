@@ -4325,10 +4325,9 @@ fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
     }
 }
 
-/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions
-/// of 23 Nov): on in the eyes' unit, whose follow of a new id waits at most
-/// `FOLLOW_GAP` under it ("B with 5s"); in no other unit, the voice's among
-/// them, which gives no line a memory scope.
+/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions of 23 Nov): in the eyes'
+/// unit alone, whose follow of a new id waits at most `FOLLOW_GAP` under it ("B with 5s"). Who said a
+/// line is the brain's to keep.
 #[test]
 fn the_product_keeps_one_session_person_in_the_eyes_alone() {
     for (name, text) in install::PRODUCT {
@@ -4338,10 +4337,7 @@ fn the_product_keeps_one_session_person_in_the_eyes_alone() {
                 "{name} lacks PAI_SESSION_PERSON=on"
             );
         } else {
-            assert!(
-                !text.contains("PAI_SESSION_PERSON"),
-                "{name} has PAI_SESSION_PERSON, the eyes' switch"
-            );
+            assert!(!text.contains("PAI_SESSION_PERSON"), "{name}");
         }
     }
 }

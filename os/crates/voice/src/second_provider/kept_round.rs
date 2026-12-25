@@ -187,9 +187,6 @@ pub(super) fn let_go(shared: &Shared) {
     if let Ok(mut slot) = shared.kept_answer.lock() {
         slot.take();
     }
-    if let Ok(mut said) = shared.kept_said.lock() {
-        said.take();
-    }
 }
 
 pub(super) struct KeptAnswer {
@@ -203,9 +200,6 @@ pub(super) struct KeptAnswer {
     task: Option<JoinHandle<()>>,
     /// Set when a newer line began ([`answer_cut`]).
     cut: Arc<AtomicBool>,
-    /// The turn saying it: its own line's, or the line's it was said in the
-    /// place of ([`SaidInPlace`]).
-    playing: u64,
     /// Set once any of its sound was handed on. Handed on is not heard: cut,
     /// it waits for the count of what was played ([`answer_counted`]).
     sounded: Arc<AtomicBool>,
@@ -222,15 +216,6 @@ pub(super) struct KeptAnswer {
     /// ended for it ([`answer_ready`]), or it is for a line before its own too
     /// ([`start_answer`]).
     goes_on: bool,
-}
-
-/// A kept answer being said in a later line's place ([`take_answer`]), and
-/// that line. Kept here, not in the reader, so a newer line that cuts that
-/// saying before a word of it was heard hands the answer on
-/// ([`answer_cut`]); let go once the saying ends ([`said_done`]).
-pub(super) struct SaidInPlace {
-    by: u64,
-    answer: KeptAnswer,
 }
 
 impl KeptAnswer {
@@ -269,7 +254,6 @@ pub(super) fn start_answer(
     let kept = KeptAnswer {
         request,
         sayer: request + 1,
-        playing: request,
         at: Instant::now(),
         log: Arc::clone(&log),
         task: Some(task),
@@ -340,35 +324,10 @@ const COUNT_WITHIN: Duration = Duration::from_secs(1);
 /// heard ([`answer_counted`]); with none coming (a turn that ended with no
 /// line after it), it is let go, and the agent hears its answer cut.
 pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
-    // A kept answer said in a line's place, cut by a newer line, is kept
-    // again for that newer line under the same rule (the main test lamp,
-    // 22 Dec 08:29: request 1005's answer, said in request 1006's place, was
-    // cut before a sound by request 1007, of no words, and nothing more was
-    // said).
-    if let Some(said) = shared
-        .kept_said
-        .lock()
-        .ok()
-        .and_then(|mut said| said.take_if(|said| said.by <= through))
-    {
-        let sent = shared.said.lock().is_ok_and(|record| {
-            record.0 == said.by && record.1.iter().any(|piece| piece.samples > 0)
-        });
-        let SaidInPlace { by, mut answer } = said;
-        if let Ok(mut slot) = shared.kept_answer.lock()
-            && slot.is_none()
-        {
-            answer.sayer = through + 1;
-            answer.playing = by;
-            answer.sounded = Arc::new(AtomicBool::new(sent));
-            answer.from = None;
-            *slot = Some(answer);
-        }
-    }
     let Ok(mut slot) = shared.kept_answer.lock() else {
         return;
     };
-    let Some(kept) = slot.as_mut().filter(|kept| kept.playing <= through) else {
+    let Some(kept) = slot.as_mut().filter(|kept| kept.request <= through) else {
         return;
     };
     if kept.goes_on && kept.sayer <= through {
@@ -382,12 +341,12 @@ pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
         slot.take();
         return;
     };
-    let (shared, playing) = (Arc::clone(shared), kept.playing);
+    let (shared, request) = (Arc::clone(shared), kept.request);
     runtime.spawn(async move {
         tokio::time::sleep(COUNT_WITHIN).await;
         if let Ok(mut slot) = shared.kept_answer.lock() {
             slot.take_if(|kept| {
-                kept.playing == playing
+                kept.request == request
                     && kept.sounded.load(Ordering::Acquire)
                     && kept.from.is_none()
             });
@@ -427,7 +386,7 @@ pub(super) fn answer_counted(
         return;
     }
     let unheard = cut.is_some_and(|cut| {
-        cut.request == kept.playing
+        cut.request == kept.request
             && (cut.samples == 0
                 || shared.said.lock().is_ok_and(|said| {
                     said.0 == cut.request
@@ -443,7 +402,7 @@ pub(super) fn answer_counted(
         return;
     }
     let heard = cut
-        .filter(|cut| over_the_voice && cut.request == kept.playing)
+        .filter(|cut| over_the_voice && cut.request == kept.request)
         .and_then(|cut| {
             let said = shared.said.lock().ok()?;
             (said.0 == cut.request)
@@ -457,16 +416,6 @@ pub(super) fn answer_counted(
             slot.take();
         }
     }
-}
-
-/// Whose answer request `cut` was saying: the agent knows its answer by the
-/// line it answered, not by a line it was said in the place of
-/// ([`Shared::kept_in_place`]).
-pub(super) fn answer_of(shared: &Shared, cut: u64) -> u64 {
-    let in_place = shared.kept_in_place.lock().ok().and_then(|at| *at);
-    in_place
-        .filter(|(by, _)| *by == cut)
-        .map_or(cut, |(_, of)| of)
 }
 
 /// A newer line, `to`, began going on from the line `from` (with its sound,

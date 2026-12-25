@@ -165,7 +165,6 @@ impl CloudRequest {
             }
             ProviderInput::Audio { .. }
             | ProviderInput::Called { .. }
-            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::LampSaid { .. }
@@ -197,7 +196,6 @@ impl CloudRequest {
             ProviderInput::End { .. } => self.input_end_submitted = true,
             ProviderInput::Audio { .. }
             | ProviderInput::Called { .. }
-            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::LampSaid { .. }

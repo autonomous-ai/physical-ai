@@ -105,7 +105,6 @@ pub mod link;
 pub mod net;
 mod own_echo;
 pub mod probe;
-pub mod same_caller;
 mod services;
 pub(crate) mod sounds;
 mod stage_clocks;
@@ -125,7 +124,7 @@ pub(crate) use talks::{Hand, Handed};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(crate) use tests::{failed_by_the_mind, whole_turn_engine};
+pub(crate) use tests::failed_by_the_mind;
 
 /// A turn's first chat round that has not begun (no word, no call) this
 /// long after it was asked, which is as soon as speech to text gave the
@@ -281,13 +280,6 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
 
-#[derive(Clone, Copy)]
-struct SpokenTurn {
-    request: u64,
-    session: u64,
-    privacy_generation: u64,
-}
-
 /// The system message for a turn, built when the turn's chat begins.
 pub type System = Arc<dyn Fn() -> Told + Send + Sync>;
 
@@ -372,24 +364,6 @@ pub(crate) fn unless_simple(value: Option<String>) -> Option<String> {
 pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<String> {
     value.filter(|_| !simple)
 }
-
-/// Where the worker reads whether a line that cut the one before it short
-/// is asked with that one's words when the same person said both: `on`,
-/// and nothing else ([`Engine::joining_cut_words`]). On lamp-4ace on 21 Oct
-/// a line's words were let go when the next one cut them short 31 times,
-/// most in two-person scenes, where that is right (the first builder on
-/// Queue #2602 at 17:22); a person who paused mid-request lost its first
-/// half the same way (Eighth's long request).
-pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "PAI_JOIN_CUT_WORDS";
-
-/// Where the worker reads whether the join of cut words reads the voice
-/// prints made for the linked services (`PAI_SAME_VOICE_FOR=services`), or,
-/// where none are made (the private room, no services), prints of its own:
-/// `on`, and nothing else (#8003: on lamp-9adf on 19 Nov one person's 21 s
-/// request said in the dark was heard as five lines, and only the last was
-/// asked). Only with [`JOIN_CUT_WORDS_ENVIRONMENT`] or
-/// [`NAME_CARRIES_ENVIRONMENT`].
-pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "PAI_JOIN_SAME_VOICE";
 
 /// Talks dropped by a refused forget they asked for
 /// ([`refused_forget_drops`]), for the journal's count and tests.
@@ -893,9 +867,6 @@ struct Shared {
     exchanges: Option<Exchanges>,
     measure_stages: bool,
     hearing: Option<Hearing>,
-    /// The newest line's speech by the detector, its request first
-    /// ([`Self::voiced_ms`]).
-    voiced: Mutex<Option<(u64, same_caller::Voiced)>>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
@@ -955,11 +926,6 @@ struct Shared {
     /// ([`Self::read_once_called`]), newest last.
     may_be_called: Mutex<VecDeque<Ends>>,
 
-    /// When the lamp last asked about a face added from a photo
-    /// ([`crate::photo_faces::is_ask`]): a yes is held for it
-    /// ([`a_yes_held`]) within [`crate::photo_faces::ANSWER_WITHIN`].
-    photo_asked_at: Mutex<Option<Instant>>,
-
     /// A line of nothing but the lamp's own words heard back is held, and
     /// its own words at a line's start or end are taken out
     /// ([`Engine::holding_own_echo`]).
@@ -986,13 +952,6 @@ struct Shared {
     /// start, so a line with no words that cut it before it was heard says
     /// it in its place ([`kept_round::KeptAnswer`]).
     kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
-    /// The kept answer being said in a later line's place
-    /// ([`kept_round::SaidInPlace`]).
-    kept_said: Mutex<Option<kept_round::SaidInPlace>>,
-    /// The newest line a kept answer was said in the place of, and the line
-    /// that answer is to: numbers only, kept past the answer itself, so a
-    /// stop over it is told as that answer's ([`kept_round::answer_of`]).
-    kept_in_place: Mutex<Option<(u64, u64)>>,
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
@@ -1909,7 +1868,6 @@ impl Engine {
                 exchanges: None,
                 measure_stages: false,
                 hearing: None,
-                voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
                 so_far: None,
@@ -1931,7 +1889,6 @@ impl Engine {
                 unfinished_words: false,
                 keep_listener: false,
                 may_be_called: Mutex::default(),
-                photo_asked_at: Mutex::new(None),
                 own_echo: false,
                 care: None,
                 spare: Arc::default(),
@@ -1941,8 +1898,6 @@ impl Engine {
                 warmed: Mutex::new(None),
                 begun: Mutex::new(None),
                 kept_answer: Mutex::new(None),
-                kept_said: Mutex::new(None),
-                kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
                 marked: AtomicU64::new(u64::MAX),
                 answered_request: Mutex::new(None),
@@ -2658,10 +2613,7 @@ impl Engine {
                     })
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
-                    // An answer said in another line's place is told as its
-                    // own line's.
-                    let of = kept_round::answer_of(&self.shared, cut.request);
-                    *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
+                    *told = Some((cut.request, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -2748,11 +2700,7 @@ impl Engine {
                 let task = tokio::spawn(spoken(
                     self.shared.clone(),
                     (
-                        SpokenTurn {
-                            request,
-                            session,
-                            privacy_generation,
-                        },
+                        request,
                         marks.clone(),
                         WordsOwed {
                             request,
@@ -2848,26 +2796,6 @@ impl Engine {
                     turn.marks.called.store(true, Ordering::Release);
                 }
             }
-            // The line's speech (the same caller), before its End and
-            // so before the rule judges it.
-            ProviderInput::Voiced {
-                request,
-                blocks,
-                span_ms,
-                median,
-                upper_tenth,
-                ..
-            } => {
-                let line = same_caller::Voiced {
-                    blocks,
-                    span_ms,
-                    median,
-                    upper_tenth,
-                };
-                if let Ok(mut voiced) = self.shared.voiced.lock() {
-                    *voiced = Some((request, line));
-                }
-            }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
             // Said by the coordinator, so no answer's words told the rule:
@@ -2936,15 +2864,6 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let begun = Instant::now();
-                // The photo face's ask (`photo_faces::turn`), the coordinator's:
-                // a yes is held for it from now ([`a_yes_held`]), known from the
-                // turn alone.
-                if !quoted
-                    && crate::photo_faces::is_ask(&text)
-                    && let Ok(mut asked) = shared.photo_asked_at.lock()
-                {
-                    *asked = Some(Instant::now());
-                }
                 let task = tokio::spawn(async move {
                     // Quoted data is said as written and never reaches the mind.
                     // Keep it out of look enrichment and resumable speech too.
@@ -3681,15 +3600,11 @@ impl TakesOver {
 /// What the line was is `pai-call`'s to say.
 async fn spoken(
     shared: Arc<Shared>,
-    context: (SpokenTurn, Arc<Marks>, WordsOwed),
+    context: (u64, Arc<Marks>, WordsOwed),
     mut heard: mpsc::Receiver<LinePart>,
     said: Arc<Mutex<(u64, u64)>>,
 ) {
-    let (turn, marks, mut owed) = context;
-    // Captured at Start-arm entry, before begin or any other callbacks:
-    // neither a delayed callback nor a task first polled after forgetting
-    // may adopt the new generation for this already-processing line.
-    let request = turn.request;
+    let (request, marks, mut owed) = context;
     let begun = Instant::now();
     let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
     // The listener kept ready for this line, if one is, of this privacy
@@ -4383,20 +4298,6 @@ struct Kept {
     setting: u64,
     opening: JoinHandle<net::Result<Box<dyn Listener>>>,
 }
-
-/// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
-/// else.
-pub const NAME_CARRIES_ENVIRONMENT: &str = "PAI_SECOND_NAME_CARRIES";
-
-/// Where the worker reads [`Engine::journaling_short_lines`]: `on`, and
-/// nothing else.
-pub const SHORT_LINE_TEXT_ENVIRONMENT: &str = "PAI_SHORT_LINE_TEXT";
-
-/// Where the worker reads whether, right after a start, a line's room not
-/// yet known only for want of history is taken as quiet for a join when the
-/// ears show it is ([`worker::Heeding::showing_the_first_seconds_quiet`]):
-/// `on`, and nothing else.
-pub const FIRST_SECONDS_QUIET_ENVIRONMENT: &str = "PAI_FIRST_SECONDS_QUIET";
 
 /// Where the worker reads [`Engine::holding_own_echo`] (#2997): `on`, and
 /// nothing else.

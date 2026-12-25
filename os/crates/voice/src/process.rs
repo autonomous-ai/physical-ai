@@ -2820,8 +2820,6 @@ fn second_route_worker_environment(
         // The name at a line's start dated from its usual start (#4226).
         // The conversation's windows measured to a line's start (#4594).
         // The weather's second lookup of a name that won't open (#7593).
-        // A line cut at a thinking pause keeps its answer back (#4449).
-        // A call's heard words past the name judged as words (#8073).
         // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
         crate::second_provider::OWN_ECHO_ENVIRONMENT,
@@ -2885,7 +2883,6 @@ fn second_route_worker_environment(
         crate::make_core_offer::ENVIRONMENT,
         // A standing ask told a make, never a remember or a search (#10046).
         crate::skill_recurring::STANDING_ENVIRONMENT,
-        // An answer that may open the talk further (#5194).
         // Read by the second worker, which tells the coordinator (#3026).
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).

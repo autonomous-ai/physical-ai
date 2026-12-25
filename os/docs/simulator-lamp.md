@@ -311,9 +311,8 @@ spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
 Same voice (with `--real-voice=second`, so in the container): the real voice's same-voice check, set as the product's pai-voice.service sets it
-(`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`). The voice starts `pai-same-voice` beside itself, which
-prints each line for the linked services' judging alone (CAM++, 3D-Speaker, pure Rust). It shows only with a service linked and two voices in
-the room: with one speaker the lamp answers as without it. The model (about 30 MB) is
+(`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`). The voice starts `pai-same-voice` beside itself for the linked services only: it
+prints a heard line while a service is linked (CAM++, 3D-Speaker, pure Rust), and decides no line. The model (about 30 MB) is
 not in the image or the repository: it is fetched once, on first use, from the product's pinned release (`deploy/product/models.json`: size and
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.

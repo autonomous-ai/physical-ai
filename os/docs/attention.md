@@ -1267,17 +1267,8 @@ lamp while facing someone else is still calling it.
 2 s for the old Policy's attention decision about the turn, on both routes. No
 unit ever switched it on, and the coordinator had long stopped passing the flag,
 so it went with the old Policy (the PM's "the voice only shrinks"). Brain v3's
-gate (`gate/hold`) and the mind's decisions take its place.
-
-What stays is the second route's own hearing rule for the schedule
-(`crate::schedule_holds`, `Heeding::holds_call`): on a line let out only as the
-conversation going on, a set is held; never a cancel or a move (#8840). A
-request's change runs whole or not at all across its chat rounds
-(`schedule_holds::Change`): a set the rule holds runs once a cancel or a move
-of the same request took its one away, and a cancel or a move after a held set
-of the same request is held too (lamp-52e6 at 16714, Fifth's gate, 29 Nov). A
-schedule call the rule holds ends its request once the round's calls are
-answered: the model is asked nothing more, and the lamp says nothing.
+gate (`gate/hold`) and the mind's decisions take its place. The voice holds no
+schedule call.
 
 ## The lamp speaks when spoken to (#829, step 2)
 
@@ -1862,22 +1853,7 @@ line's start is the one at its own start
 (`Attention::start_said_to_a_person`). In a cut line of two words or
 fewer the word may be bare ("Ma'am could"), but only for the line after
 it: the cut line itself, a longer one and a whole line still need the
-comma. A line joined with the one it cut short is read on the
-joined words. Words cut short are also never answered in a held line's
-place (second-voice.md, "Words cut short by the next line") when they
-open with a word said to a person ("Ma'am could", bare in two words or
-fewer, as above) or the held line does ("Sir, what time is this?") and
-they don't call the lamp
-(`attention::called`: "Lamp, what time is it in London?" cut by "Sir, …"
-is still answered): they are let go, and the journal says
-`request N's words, cut short, are let go: they or request M open with
-"ma'am", said to a person; their unplayed answers are not kept as the
-lamp's words (1 requests, PAI_NAME_SAID_TO_A_PERSON)`, and those answers
-leave the thread (`Engine::unsaying_joined`), so they open no conversation
-(`second_provider::cut_said_to_a_person`, #3945's c0a4 run 2 on 29 Oct: a
-cut "Ma'am, could … you pass me the salt", let out as a conversation going
-on, was answered in place of a held "Sir, what time is this?"). Words cut
-short and joined into a line let out are left as they were. Lamp
+comma. Lamp
 check on c0a4 (28 Oct, a person speaking, turned away): the one "Ma'am, …"
 pai-name heard as the name (1.00, begun 0.9 s in) was held, the other
 "Ma'am, …" lines had no hearing and were left alone; "Lamp, what time is it in

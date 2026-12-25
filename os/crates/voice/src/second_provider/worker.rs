@@ -247,11 +247,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::Voiced {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
@@ -1549,7 +1544,6 @@ pub fn serve(
     // Cold from the voice's start (#2807): a room's line looks later for
     // its keeper until a face is named or `COLD_FOR` passes.
     face_cache.went_cold(Instant::now());
-    let days = crate::remember::days_from_environment();
     // What the texts' task is built from (`texts_task`).
     let texts_from = {
         let provider = provider.clone();
@@ -2346,11 +2340,6 @@ impl LineVoices {
         }
         crate::voices_lately::forget();
     }
-}
-
-fn unix_ms(at: SystemTime) -> u64 {
-    at.duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis().try_into().unwrap_or(u64::MAX))
 }
 
 /// Whether the body can move now, as pai-skills judges it before a move

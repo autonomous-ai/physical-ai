@@ -222,6 +222,19 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         inputs: nothing,
     },
     RobotTool {
+        name: "keep_photo_face",
+        line: |_| "Their yes or no, after you asked whether you should remember a face that someone added from a photo.",
+        parts: &["pai-eyes"],
+        answers: ToolAnswers::Result,
+        callers: ASKED,
+        inputs: |_| {
+            object(
+                json!({"keep": {"type": "boolean", "description": "true if they said yes, false if they said no."}}),
+                &["keep"],
+            )
+        },
+    },
+    RobotTool {
         name: "recall",
         line: |_| "Look up what you remember, by subject or day.",
         parts: &["pai-memory"],

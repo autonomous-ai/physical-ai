@@ -3538,7 +3538,6 @@ fn flush_provider_input_with(
             | ProviderInput::Audio { request, .. }
             | ProviderInput::End { request, .. }
             | ProviderInput::Called { request, .. }
-            | ProviderInput::Voiced { request, .. }
             | ProviderInput::Paused { request, .. }
             | ProviderInput::StopWords { request, .. }
             | ProviderInput::LampSaid { request, .. }
@@ -5058,9 +5057,6 @@ fn conversation_with_gate_inner(
     let simple_call = crate::second_provider::simple_call_on();
     #[cfg(test)]
     let simple_call = simple_call || TEST_SIMPLE_CALL.with(std::cell::Cell::get);
-    // The same caller (#9697 goal 2): with the one simple rule, each line's
-    // speech goes to the second route before its End ([`voiced_note`]).
-    let same_caller = simple_call;
     leases.keep(rig, owner, &mut stalls)?;
     // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
@@ -8237,7 +8233,6 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
-                    keep_rest_of_line(&phrases, reply.as_ref());
                     let stopped_its_voice = stopped_by.take().is_some_and(|last| {
                         let first = accepted.audio.first();
                         first.is_some_and(|block| block.sequence <= last)
@@ -8618,17 +8613,6 @@ fn conversation_with_gate_inner(
                             provider_queue_bound + lite_backlog,
                         ) {
                             provider_queue.push_back(called);
-                        }
-                        if let Some(voiced) = voiced_note(
-                            same_caller,
-                            &speech_levels,
-                            input_end_us,
-                            current.owner.turn(),
-                            current.local_only.is_some(),
-                            snapshot.microphone_generation(),
-                            (provider_queue.len(), provider_queue_bound + lite_backlog),
-                        ) {
-                            provider_queue.push_back(voiced);
                         }
                         queue_input_end(
                             &mut provider_queue,
@@ -12806,25 +12790,6 @@ fn asker_cut(reply: Option<&Reply>, phrases: &crate::phrases::Phrases) -> Option
         })
 }
 
-/// What was not said whole of the mind's own line `reply`, as a newer line
-/// cuts it, kept for that line: with no words, it says the rest (#11514).
-fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
-    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
-    else {
-        return;
-    };
-    let words = current
-        .say
-        .as_ref()
-        .and_then(crate::say::Ticket::minds_words);
-    if let Some(words) = words {
-        let (ends, put) = current.notice.laid();
-        let handed = current.notice.handed();
-        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
-        phrases.line_cut(current.owner.turn(), rest);
-    }
-}
-
 /// With `on` (`PAI_SAID_AS_HEARD`), what a Stop that cut `cancelled` keeps
 /// for the next line on its session: how much of it was played, and that
 /// session.
@@ -13731,37 +13696,6 @@ fn call_note(
             request,
             privacy_generation,
         })
-}
-
-/// With the one simple rule (the same caller, #9697): the line's speech by the
-/// detector, to go just before its end ([`ProviderInput::Voiced`]): its
-/// blocks scored 0.5 or more (`speech_levels`, kept 8 s), the span from the
-/// first of them to the line's last block read at `ended_us`, and their
-/// levels' middle and upper tenth. None without the simple rule, for a local-only
-/// turn, or a queue at its bound, whose last slot is the End's.
-fn voiced_note(
-    on: bool,
-    speech_levels: &VecDeque<(u64, u8)>,
-    ended_us: u64,
-    request: u64,
-    local_only: bool,
-    privacy_generation: u64,
-    (queued, pcm_bound): (usize, usize),
-) -> Option<ProviderInput> {
-    if !on || local_only || queued >= pcm_bound {
-        return None;
-    }
-    let began_us = speech_levels.front().map_or(ended_us, |(at, _)| *at);
-    let mut levels: Vec<u8> = speech_levels.iter().map(|(_, level)| *level).collect();
-    levels.sort_unstable();
-    Some(ProviderInput::Voiced {
-        request,
-        privacy_generation,
-        blocks: u32::try_from(levels.len()).unwrap_or(u32::MAX),
-        span_ms: u32::try_from(ended_us.saturating_sub(began_us) / 1_000).unwrap_or(u32::MAX),
-        median: levels.get(levels.len() / 2).copied().unwrap_or(0),
-        upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
-    })
 }
 
 /// The endpoint has one explicit slot after the PCM threshold. It cannot
