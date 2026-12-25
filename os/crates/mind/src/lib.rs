@@ -728,26 +728,34 @@ my desk. Is it raining?\"\n\
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count), with no face in view
+/// how long someone has been here (`here.since_us` is a clock's count) and has sat at the desk
+/// (`signals.desk`), with no face in view
 /// how long ago a face was last seen and someone last heard, and how the lamp stands now
 /// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
 /// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let mut text = String::new();
+    let since = |since_us: &Value| {
+        let (since_us, at_ms) = since_us.as_u64().zip(world["at_ms"].as_u64())?;
+        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
+        Some(match minutes {
+            0 => "less than a minute".to_owned(),
+            1..60 => format!("{minutes} min"),
+            _ => format!("{} h {} min", minutes / 60, minutes % 60),
+        })
+    };
     let here = &world["here"];
     if here["someone"] == true
-        && let Some((since_us, at_ms)) = here["since_us"].as_u64().zip(world["at_ms"].as_u64())
+        && let Some(long) = since(&here["since_us"])
     {
-        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
-        text.push_str(&match minutes {
-            0 => "\nSomeone has been here with you for less than a minute.".to_owned(),
-            1..60 => format!("\nSomeone has been here with you for {minutes} min."),
-            _ => format!(
-                "\nSomeone has been here with you for {} h {} min.",
-                minutes / 60,
-                minutes % 60
-            ),
-        });
+        text.push_str(&format!("\nSomeone has been here with you for {long}."));
+    }
+    // How long they sit, which the lamp is asked for: a short look away is forgiven by the eyes.
+    // Never whose sitting it is, as `signals` doesn't say (contract 0.170).
+    if let Some(long) = since(&world["signals"]["desk"]["sitting_since_us"]) {
+        text.push_str(&format!(
+            "\nSomeone has been sitting at the desk for {long}."
+        ));
     }
     if let Some(unseen) = unseen(world) {
         text.push_str(&format!("\n{unseen}"));
