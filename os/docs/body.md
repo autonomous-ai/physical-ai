@@ -3054,7 +3054,12 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. The lamp's own thinking can ask for another too:
+never the one it left, in 4 s. Asked for another height, or to fold, it goes
+there straight from where it sits: the posture and the breath go with the way
+to that height, so a lamp asked lower never rises first, and never quicker than
+in their own 2 s, so one asked only a little lower comes up out of a low posture
+slowly (`breath::Come`, `asked_lower_from_its_posture_it_never_rises_first`). The
+lamp's own thinking can ask for another too:
 `shift` on `body/move` (contract 0.148) takes it out the same way. Asked in a
 talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
 dropped as `not_standing`

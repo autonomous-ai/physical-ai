@@ -5097,17 +5097,17 @@ fn breathing_run(
     found_up: bool,
     share: Option<f32>,
 ) -> (BodyReport, Vec<(Duration, u16)>) {
-    let (report, seen, _) = shifting_run(told, seconds, found_up, share, None);
+    let (report, seen, _) = shifting_run(told, seconds, found_up, move |_| share, None);
     (report, seen)
 }
 
-/// The same, asked for a `shift` once, at `shift` seconds; and whether it
+/// The same, its height asked over time, asked for a `shift` once, at `shift` seconds; and whether it
 /// sat in a posture of its own at each step.
 fn shifting_run(
     told: impl Fn(Duration) -> Breathing + 'static,
     seconds: u64,
     found_up: bool,
-    share: Option<f32>,
+    share: impl Fn(Duration) -> Option<f32> + 'static,
     shift: Option<u64>,
 ) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
@@ -5157,7 +5157,7 @@ fn shifting_run(
                 still: false,
                 paused: false,
                 seen: None,
-                stand_share: share,
+                stand_share: share(asked_at.get()),
                 breath: breath.filter(|_| !held),
                 held,
                 ..Asked::PAUSED
@@ -5211,6 +5211,77 @@ fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
     assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
 }
 
+/// Asked lower from the posture it sits in, the lamp goes down from there, and is at that height as
+/// soon as without a posture. It rose first: the posture was gone before the height had begun to come
+/// down. Asked for a height above its seat, it goes up to that and no higher.
+#[test]
+fn asked_lower_from_its_posture_it_never_rises_first() {
+    let calm = || {
+        breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        })
+    };
+    let quiet = move |_| (Mood::Resting, calm(), false);
+    let plain = |_| (Mood::Resting, None, false);
+    // The first is under the lowest it sits, the others above it. Up, it goes hardly
+    // quicker than out of its posture and its breath by itself, however short the way is.
+    for lower in [0.3, 0.9, 0.95, 0.99] {
+        let height = move |at: Duration| Some(if at.as_secs() < 30 { 1.0 } else { lower });
+        let (report, seen, sits) = shifting_run(quiet, 45, true, height, None);
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.stalls, [0; 5], "{report:?}");
+        assert!(sits.iter().any(|(at, sits)| at.as_secs() == 29 && *sits));
+        let after = |seen: &At<u16>| -> Vec<u16> {
+            // As the run ends, the lamp folds.
+            let asked = seen
+                .iter()
+                .filter(|(at, _)| (30..44).contains(&at.as_secs()));
+            asked.map(|(_, shoulder)| *shoulder).collect()
+        };
+        let went = after(&seen);
+        let (from, to) = (went[0], *went.last().unwrap());
+        let (_, tall, _) = shifting_run(plain, 45, true, height, None);
+        let tall = after(&tall);
+        assert_eq!(to, *tall.last().unwrap(), "the height asked for");
+        assert_eq!(from > to, lower < 0.5, "from {from} to {to}");
+        let (least, most) = (from.min(to), from.max(to));
+        for shoulder in &went {
+            let within = (least - 1..=most + 1).contains(shoulder);
+            assert!(within, "from {from} to {to} by {shoulder}: {went:?}");
+        }
+        let quickest = |went: &[u16]| {
+            went.windows(2)
+                .map(|two| two[1].saturating_sub(two[0]))
+                .max()
+        };
+        let own = {
+            let (_, taken_out, _) = shifting_run(
+                move |at: Duration| match at.as_secs() {
+                    0..30 => (Mood::Resting, calm(), false),
+                    _ => (Mood::Resting, None, false),
+                },
+                45,
+                true,
+                |_| None,
+                None,
+            );
+            quickest(&after(&taken_out))
+        };
+        assert!(
+            quickest(&went) <= own.map(|own| own + own / 2),
+            "to {lower} it comes up by {:?} a step, by itself {own:?}",
+            quickest(&went)
+        );
+        let there = |went: &[u16]| went.iter().position(|at| at.abs_diff(to) <= 2).unwrap();
+        let sooner = there(&went) <= there(&tall);
+        assert!(
+            from < to || sooner,
+            "it took longer than from its full height"
+        );
+    }
+}
+
 /// #12872: the lamp's own thinking can have it sit another way (`shift`,
 /// contract 0.148). It leaves its posture, settles into another and keeps
 /// that one. Asked as it listens to someone, it waits until that is over, so
@@ -5225,7 +5296,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         })
     };
     let quiet = move |_| (Mood::Resting, calm(), false);
-    let (report, seen, sits) = shifting_run(quiet, 110, true, None, Some(40));
+    let (report, seen, sits) = shifting_run(quiet, 110, true, |_| None, Some(40));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.stalls, [0; 5], "{report:?}");
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 75));
@@ -5252,7 +5323,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         };
         (mood, calm(), false)
     };
-    let (report, seen, _) = shifting_run(talk, 110, true, None, Some(45));
+    let (report, seen, _) = shifting_run(talk, 110, true, |_| None, Some(45));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let (lowest, highest) = arm_between(&seen, 44, 59);
     assert!(
@@ -5262,7 +5333,7 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
     assert!(!same(before, after), "it forgot the shift: {before:?}");
 
-    let (_, seen, sits) = shifting_run(quiet, 60, false, None, Some(30));
+    let (_, seen, sits) = shifting_run(quiet, 60, false, |_| None, Some(30));
     let (lowest, highest) = arm_between(&seen, 20, 59);
     assert_eq!(lowest, highest, "folded, it stood up for a shift");
     assert!(
