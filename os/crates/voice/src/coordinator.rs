@@ -3249,7 +3249,8 @@ fn observe_provider_output(
         // About the line still heard, for the detector, taken by the loop.
         ProviderOutput::WordsEnd { .. }
         | ProviderOutput::AnswerReady { .. }
-        | ProviderOutput::PauseJudged { .. } => {}
+        | ProviderOutput::PauseJudged { .. }
+        | ProviderOutput::AskerFinished { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -7001,6 +7002,14 @@ fn conversation_with_gate_inner(
                         .is_some_and(|current| current.owner.turn() == request)
                     {
                         detector.pause_judged(until_us, finished);
+                    }
+                }
+                ProviderOutput::AskerFinished { request } => {
+                    if reply
+                        .as_ref()
+                        .is_some_and(|current| current.owner.turn() == request)
+                    {
+                        detector.asker_finished();
                     }
                 }
                 // A sound with no words so far is still heard, and the answer

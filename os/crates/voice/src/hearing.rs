@@ -1731,7 +1731,15 @@ pub fn run(
                             hearing.voice_state(&value, now);
                         }
                     }
-                    NameHeard::TOPIC => hearing.name_heard(now),
+                    NameHeard::TOPIC => {
+                        hearing.name_heard(now);
+                        // Whose voice said it is the one that asks.
+                        if !shut && let Ok(name) = message.parse::<NameHeard>() {
+                            crate::asker_gone::name_began(
+                                now.saturating_sub(u64::from(name.ago_ms) * 1_000),
+                            );
+                        }
+                    }
                     // As pai-world took it: one with touch controls off is
                     // not a call.
                     TouchEvent::TOPIC
