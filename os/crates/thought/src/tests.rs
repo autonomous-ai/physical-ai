@@ -1440,8 +1440,7 @@ async fn what_was_left_to_the_talker_is_told_once_with_why() {
     }
     tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
-    let why =
-        "  - 0 s ago, your talk: tell him the time (not said, your voice is answering them now)\n";
+    let why = "  - 0 s ago, your talk: tell him the time (not said, your voice answers them)\n";
     assert!(asked[1].words.contains(why), "{}", asked[1].words);
     // The moment after says nothing of it, nor does the history.
     let after = json!(asked[2].messages[1..]).to_string();

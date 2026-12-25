@@ -1627,7 +1627,7 @@ impl Stream {
         happened.extend(self.not_said_yet());
         happened.extend(self.left.iter().map(|(at_us, what)| {
             let what = quoted(what);
-            let told = format!("your talk: {what} (not said, your voice is answering them now)");
+            let told = format!("your talk: {what} (not said, your voice answers them)");
             (*at_us, told)
         }));
         happened.sort_by_key(|(at_us, _)| *at_us);
@@ -2002,7 +2002,7 @@ impl Stream {
                         };
                         let (record, left_out, talks) = its_own(record, said.as_ref(), called);
                         // Taken out with nothing said of it, it was asked again in 22 of 24 steps;
-                        // told why, in 5 (core-loop-m2, #12831 c8066931281).
+                        // told "your voice is answering him now", in 5 (core-loop-m2, #12831 c8066931281).
                         self.left = talks.into_iter().map(|what| (now_us, what)).collect();
                         if !left_out.is_empty() {
                             out.push(Out::TheTalkers(running.id, left_out.len()));
