@@ -1,0 +1,276 @@
+//! A program's dance. The lamp's own `dance` skill is gone, and a released program still calls it:
+//! `skills/call` with that name is asked of `pai-act` as the act for its style, and `skills/tools`
+//! still lists it. The call is answered as the dance starts; `skills/events` tells the clients it
+//! began and, once `act/now` no longer holds the act, that it is done. A stop takes the act as it
+//! takes any other.
+use crate::Shared;
+use pai_bus::Subscriber;
+use pai_ipc::act_ask;
+use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, SkillEvent, SkillStage, StepAction};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant},
+};
+
+/// The name programs call, as the skill was named.
+pub(crate) const NAME: &str = "dance";
+/// The act for a dance of no style.
+const PLAIN: &str = "dance_529";
+/// The act for a long one, whatever its style.
+const LONG: &str = "dance_long";
+/// The bridge's name as it asks, and as it reads `act/now`.
+const SOURCE: &str = "bridge";
+const WATCHER: &str = "bridge-dance";
+/// The longest the ask is waited for.
+const WITHIN: Duration = Duration::from_secs(2);
+
+/// The one dance that plays now, by its act's id.
+#[derive(Default)]
+pub(crate) struct Dancing(Mutex<Option<String>>);
+
+impl Dancing {
+    fn playing(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes the floor for the act `id`, if nobody dances.
+    fn begin(&self, id: &str) -> bool {
+        let mut playing = self.playing();
+        let free = playing.is_none();
+        if free {
+            *playing = Some(id.to_owned());
+        }
+        free
+    }
+
+    fn end(&self) {
+        *self.playing() = None;
+    }
+}
+
+/// The act for `args` (`style`, `long`, as the skill took them); `turn` picks between two.
+fn act_of(args: &Value, turn: u64) -> Result<&'static str, String> {
+    let pair = |one, other| if turn.is_multiple_of(2) { one } else { other };
+    let style = match &args["style"] {
+        Value::Null => None,
+        Value::String(style) => Some(style.as_str()),
+        _ => return Err("style is calm, upbeat or jazz".into()),
+    };
+    let act = match style {
+        None => PLAIN,
+        Some("calm") => pair("music_chill", "music_waltz"),
+        Some("upbeat") => pair("music_groove", "music_hype"),
+        Some("jazz") => "music_jazz",
+        Some(_) => return Err("style is calm, upbeat or jazz".into()),
+    };
+    Ok(if args["long"] == true { LONG } else { act })
+}
+
+fn request(id: String, what: &str, now_us: u64) -> ActRequest {
+    let args = BTreeMap::from([
+        (ActRequest::SOURCE.to_owned(), json!("skill:dance")),
+        (ActRequest::PRIORITY.to_owned(), json!("skill")),
+    ]);
+    ActRequest {
+        id,
+        at_us: now_us.max(1),
+        cause: None,
+        asked_by: None,
+        from: ActFrom::Computer,
+        action: StepAction {
+            kind: ActionKind::Act,
+            what: what.to_owned(),
+            answers: None,
+            args,
+        },
+        when: None,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        caller: None,
+        task: None,
+    }
+}
+
+/// `skills/call` of [`NAME`]: the skill's own shape of answer.
+pub(crate) async fn call(
+    shared: &Arc<Shared>,
+    request_of: &Map<String, Value>,
+) -> Result<Value, String> {
+    let args = request_of.get("args").cloned().unwrap_or(Value::Null);
+    let what = match act_of(&args, pai_ipc::monotonic_us() / 1_000) {
+        Ok(what) => what,
+        Err(why) => return Ok(json!({"ok": false, "error": why})),
+    };
+    let id = pai_ipc::actions_call::call_id(SOURCE);
+    if !shared.dancing.begin(&id) {
+        return Ok(json!({"ok": true, "result": {"next": "I'm still dancing."}}));
+    }
+    let shared = shared.clone();
+    let asked = tokio::task::spawn_blocking(move || {
+        let root = shared.config.bus.root();
+        // Listening from before the ask, so that no word of the act is missed.
+        let listening = shared.config.bus.subscribe(ActNow::TOPIC, WATCHER);
+        let request = request(id.clone(), what, pai_ipc::monotonic_us());
+        if let Err(why) = act_ask::request(root, SOURCE, &request, WITHIN) {
+            shared.dancing.end();
+            return Err(why);
+        }
+        tell(
+            &shared,
+            SkillStage::Triggered,
+            format!("a program's dance: {what}"),
+        );
+        std::thread::spawn(move || {
+            if let Ok(listening) = listening {
+                until_over(listening, &id);
+            }
+            shared.dancing.end();
+            tell(&shared, SkillStage::Done, "the dance is over".into());
+        });
+        Ok(())
+    })
+    .await
+    .map_err(|why| format!("the dance was not asked: {why}"))?;
+    Ok(match asked {
+        Ok(()) => json!({"ok": true, "result": {"next": "The dance is starting."}}),
+        Err(why) => json!({"ok": false, "error": format!("I can't dance just now: {why:?}")}),
+    })
+}
+
+fn tell(shared: &Shared, stage: SkillStage, why: String) {
+    let event = SkillEvent {
+        skill: NAME.to_owned(),
+        stage,
+        why,
+        allowed: None,
+    };
+    if let Ok(payload) = serde_json::to_vec(&event) {
+        shared.feeds.say(SkillEvent::TOPIC, payload);
+    }
+}
+
+/// Returns once `act/now` held the act `id` and holds it no longer. An act it never names, or a
+/// silent `act/now`, is over after as long as one word of it is good for.
+fn until_over(mut listening: Subscriber, id: &str) {
+    let mut seen = false;
+    let mut since = Instant::now();
+    while since.elapsed() < ActNow::LASTS {
+        let Ok(Some(message)) = listening.recv(Duration::from_millis(200)) else {
+            continue;
+        };
+        let Ok(now) = serde_json::from_slice::<ActNow>(&message.payload) else {
+            continue;
+        };
+        match holds(&now, id) {
+            true => seen = true,
+            false if seen => return,
+            false => continue,
+        }
+        since = Instant::now();
+    }
+}
+
+fn holds(now: &ActNow, id: &str) -> bool {
+    [&now.head, &now.voice, &now.skills]
+        .into_iter()
+        .any(|queue| {
+            queue
+                .now
+                .iter()
+                .chain(&queue.waiting)
+                .any(|held| held.id == id)
+        })
+}
+
+/// The lamp's skills' tools with the dance among them, as they were listed.
+pub(crate) fn listed(mut tools: Value) -> Value {
+    if let Some(list) = tools["tools"].as_array_mut()
+        && !list.iter().any(|tool| tool["name"] == NAME)
+    {
+        list.push(json!({
+            "name": NAME,
+            "description": "Dance: calm, upbeat or jazz; a long one if asked for.",
+            "parameters": {"type": "object", "properties": {
+                "style": {"type": "string", "enum": ["calm", "upbeat", "jazz"]},
+                "long": {"type": "boolean"},
+            }},
+        }));
+    }
+    tools
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_style_is_its_act() {
+        let act = |args: Value, turn| act_of(&args, turn);
+        assert_eq!(act(json!({}), 0), Ok("dance_529"));
+        assert_eq!(act(Value::Null, 1), Ok("dance_529"));
+        assert_eq!(act(json!({"style": "calm"}), 0), Ok("music_chill"));
+        assert_eq!(act(json!({"style": "calm"}), 1), Ok("music_waltz"));
+        assert_eq!(act(json!({"style": "upbeat"}), 0), Ok("music_groove"));
+        assert_eq!(act(json!({"style": "upbeat"}), 1), Ok("music_hype"));
+        assert_eq!(act(json!({"style": "jazz"}), 1), Ok("music_jazz"));
+        assert_eq!(
+            act(json!({"style": "jazz", "long": true}), 0),
+            Ok("dance_long")
+        );
+        assert!(act(json!({"style": "tango"}), 0).is_err());
+    }
+
+    #[test]
+    fn the_ask_is_one_a_programs_act_may_be() {
+        let asked = request("d1".into(), PLAIN, 5);
+        assert_eq!(asked.check(), Ok(()));
+        assert_eq!(asked.from, ActFrom::Computer);
+        assert_eq!(asked.action.kind, ActionKind::Act);
+    }
+
+    #[test]
+    fn the_dance_is_over_once_act_now_holds_it_no_longer() {
+        let root = std::env::temp_dir().join(format!("dance-{}", std::process::id()));
+        let bus = pai_bus::Bus::new(root.clone()).unwrap();
+        let listening = bus.subscribe(ActNow::TOPIC, "t").unwrap();
+        let mut says = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let mut say = |held: Value| {
+            let queue = |now: Value| json!({"now": now, "waiting": []});
+            let now: ActNow = serde_json::from_value(json!({"head": queue(held),
+                "voice": queue(Value::Null), "skills": queue(Value::Null), "posture": null}))
+            .unwrap();
+            says.publish_json(
+                pai_ipc::monotonic_us(),
+                &serde_json::to_value(&now).unwrap(),
+            )
+            .unwrap();
+        };
+        // Another's word, the act, and the head free again.
+        say(Value::Null);
+        say(json!({"id": "d1", "from": "computer", "what": "dance_529", "since_us": 1}));
+        say(Value::Null);
+        let began = Instant::now();
+        until_over(listening, "d1");
+        assert!(began.elapsed() < ActNow::LASTS, "it ended by the word");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn one_dances_at_a_time_and_is_listed_once() {
+        let dancing = Dancing::default();
+        assert!(dancing.begin("a"));
+        assert!(!dancing.begin("b"));
+        dancing.end();
+        assert!(dancing.begin("b"));
+
+        let once = listed(json!({"tools": [{"name": "other"}]}));
+        assert_eq!(once["tools"].as_array().unwrap().len(), 2);
+        assert_eq!(listed(once.clone()), once);
+    }
+}

@@ -344,6 +344,19 @@ impl Feeds {
         })
     }
 
+    /// A message of the bridge's own to the clients subscribed to `topic` now, beside what the
+    /// bus says there; with none, nothing is kept.
+    pub fn say(&self, topic: &str, payload: Vec<u8>) {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = held.get(&Held::Topic(topic.to_owned())) {
+            let _ = entry.told.sender.send(Arc::new(Frame {
+                at_ns: now_ns(),
+                payload,
+                key: None,
+            }));
+        }
+    }
+
     /// Feed threads alive now.
     #[cfg(test)]
     fn running(&self) -> usize {

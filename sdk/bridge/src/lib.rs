@@ -34,6 +34,7 @@ mod apps;
 pub mod camera_topic;
 mod channels;
 mod client;
+mod dance;
 mod feeds;
 mod http;
 mod light;
@@ -155,6 +156,8 @@ pub(crate) struct Shared {
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
     pub slow: slow::Jobs,
+    /// A program's dance under way.
+    pub dancing: dance::Dancing,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     /// The deployed apps.
@@ -176,6 +179,7 @@ impl Shared {
             changed: watch::Sender::new(0),
             feeds: feeds::Feeds::default(),
             slow: slow::Jobs::default(),
+            dancing: dance::Dancing::default(),
             session,
             apps: apps::Apps::default(),
             lamp,
