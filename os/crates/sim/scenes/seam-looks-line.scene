@@ -1,8 +1,8 @@
 # The head goes to someone and stays there, whatever their face's id does (the test lamp, 24 Dec 16:05 to 16:34, c8028589169
 # on #12831: 882 looks, half of them over 45 s late, the head swinging out and back each 1.7 s). He sits at the right, at a
 # place in the room, and looks at his work, not at the lamp (someone who faces it is asked no turn). From 0:20 the eyes lose
-# and find his face every second, each time under a new id, so the lamp's attention asks for one turn after another, faster
-# than a turn plays. Each turn played must be the newest asked for, and the base mustn't swing: it is on him already. Run it
+# and find his face every second, each time under a new id. The world knows him for one person all the while (`people`'s `ids`), so
+# attention has no reason to turn to him again. Whatever it asks, each turn played must be the newest, and the base mustn't swing: it is on him already. Run it
 # with `pai-sim run DIR --kit --full --brain --thought-script seam-looks-line.thought.json`.
 0:05 arrive right there
 0:08 sit

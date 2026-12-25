@@ -374,6 +374,16 @@ def step_test():
             if clock and row.get("header", {}).get("clock") == "pai-sim-scene":
                 row["header"]["clock"] = clock
         return r
+    def new_ids(ids):
+        r = aimed_scene()
+        r.add(0.55, "world/state", {"people": [{"track": "p1", "ids": ids}]})
+        for row in r.rows:
+            if row.get("header", {}).get("topic") == "attention/focus":
+                said = json.loads(base64.b64decode(row["payload_b64"]))
+                row["payload_b64"] = base64.b64encode(json.dumps({**said, "track": "p1"}).encode()).decode()
+        return r.run("line")
+    expect("aim: at the face the focused person has now, under another id, passes", new_ids(["f0", "f1"]), 0, "PASS aims-the-focus")
+    expect("aim: at somebody else's face fails", new_ids(["f0", "f2"]), 1, "FAIL aims-the-focus")
     expect("step: the focus said a step after the first aim passes", focus_at(0.8).run("line"), 0,
            "PASS aims-the-focus")
     expect("step: the focus said a step and a half after it fails", focus_at(0.95).run("line"), 1,
@@ -2394,8 +2404,9 @@ def happened_test():
 
 
 def looks_line_test():
-    def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380):
+    def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380, ids=30):
         r = Recording().world(4.0)
+        r.add(13.0, "world/state", {"people": [{"track": "scene0", "ids": [f"scene{i}" for i in range(ids)]}]})
         rows = [(14.0 + i, "ask", i) for i in range(asks)] + [(at + look_s, "end", i) for i, at in begins]
         rows += [(5.0, "yaw", 0)] + [(14.0 + k / 5, "yaw", k) for k in range(100)]
         for at, what, i in sorted(rows, key=lambda row: row[0]):
@@ -2416,7 +2427,8 @@ def looks_line_test():
            "FAIL no-swing")
     expect("seam-looks-line: a base that settles by a few counts passes", run(newest, yaw=lambda s: 380 + 12 * math.sin(s)), 0, "PASS no-swing")
     expect("seam-looks-line: a base that never turned to him is no case", run(newest, yaw=lambda s: 5), 1, "FAIL case-turned")
-    expect("seam-looks-line: too few asked is no case", run([(0, 14.1)], asks=2), 1, "FAIL case-asked")
+    expect("seam-looks-line: one turn to one person, whatever ids his face has, passes", run([(0, 14.1)], asks=1), 0, "PASS no-swing")
+    expect("seam-looks-line: a face that keeps its id is no case", run(newest, ids=1), 1, "FAIL case-new-ids")
     expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
 
 
