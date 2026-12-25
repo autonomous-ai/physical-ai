@@ -715,7 +715,7 @@ def write_topics(recording, path):
 # The internet gone and the power gone, counted: a player of its own (gone-play.py), which cuts them while the lamp runs. `gone-mixed` is the one
 # or the other, by the number. Not in SCENES: it brings its own answers and its own checks.
 GONE = {"gone-net": "net", "gone-net-long": "net-long", "gone-power": "power", "gone-mixed": None}
-GONE_MINUTES = {"net": 9, "net-long": 15, "power": 9}
+GONE_MINUTES = {"net": 10, "net-long": 15, "power": 9}
 
 
 def play_gone(argv):
