@@ -28,7 +28,7 @@ class AgentTools(Server):
 
     def tools(self) -> list[dict[str, Any]]:
         return [
-            {"name": name, "description": tool["line"], "inputSchema": tool["inputs"]["agent"]}
+            {"name": name, "description": tool["lines"]["agent"], "inputSchema": tool["inputs"]["agent"]}
             for name, tool in self._tools.items()
         ]
 
