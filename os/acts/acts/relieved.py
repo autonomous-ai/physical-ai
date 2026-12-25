@@ -1,38 +1,41 @@
 import random
 
-from pai_act.flow import Flow, breathe, burst, fill, glow, over, run
+from pai_act.flow import COIL, TALL, Flow, breathe, fill, glow, run
 
 
 async def relieved(robot, size=1.0, speed=1.0):
     """Glances both ways and holds its breath, then lets out a long sigh of relief as its shoulders drop."""
     side = random.choice((-1, 1))
-    tense = {"turn": -3 * side, "tilt": 4 * side, "shoulder": 17, "elbow": 26, "nod": 13}
+    tense = TALL | {"turn": 0, "tilt": 0, "nod": 13, "sway": 3 * side, "side": 0.52, "throw": 0.5}
+    slump = COIL | {"turn": 10 * side, "tilt": -18 * side, "nod": -9}
     exhale = Flow(
         body=[
-            (1.4, {"turn": 14 * side, "tilt": -11 * side, "shoulder": -12, "elbow": -6, "nod": -8}),
-            (3.1, {"turn": -14 * side, "tilt": 10 * side, "shoulder": -5, "elbow": 1, "nod": 2}),
-            (5, tense),
-            (6, tense),
-            (7.9, {"turn": 4 * side, "tilt": -12 * side, "shoulder": 3, "elbow": -1, "nod": -8}),
-            (9.5, {"turn": 8 * side, "tilt": -16 * side, "shoulder": -14, "elbow": -19, "nod": -7}),
-            (11.5, {"turn": 4 * side, "tilt": -7 * side, "shoulder": -5, "elbow": -3, "nod": 6}),
-            (13.5, {}),
+            (1.3, {"turn": 15 * side, "tilt": -10 * side, "shoulder": -9, "elbow": -7, "nod": -6}),
+            (2.8, {"turn": -15 * side, "tilt": 11 * side, "shoulder": -2, "elbow": 3, "nod": 3}),
+            (4.6, tense),
+            (6.5, tense),
+            (8, {"sway": 0, "turn": 5 * side, "tilt": -11 * side, "shoulder": -1, "elbow": 0, "nod": -6}),
+            (9.9, slump),
+            (10.8, slump),
+            (12.9, {"turn": 5 * side, "tilt": -7 * side, "shoulder": -6, "elbow": -6, "nod": 6}),
+            (14.4, {}),
         ],
         light=[
-            (0, run("orange", 1.8, width=12, back=0.19, way=side)),
-            (3, fill("orange", 2.3, level=0.83), 0.5),
-            (6, over(burst("cyan", 3.1), fill("cyan", 3.3, down=True)), 0.4),
-            (8, breathe("warm", 0.2, 0.68, 5), 1.8),
-            (11.3, glow("warm", 0.27), 2),
+            (0, run("orange", 1.6, width=14, back=0.27, way=side)),
+            (2.8, fill("orange", 1.6, level=1), 0.4),
+            (4.6, breathe("orange", 0.8, 1, 0.55), 0.3),
+            (6.5, fill((0, 0.48, 1), 4.6, level=1, back=0.11, down=True), 0.4),
+            (10.8, breathe("warm", 0.22, 0.76, 4.2), 1.6),
+            (13.2, glow("warm", 0.35), 1.1),
         ],
-        beat=random.uniform(0.46, 0.51) / speed,
-        size=size * random.uniform(0.92, 1.05),
+        beat=random.uniform(0.49, 0.525) / speed,
+        size=size * random.uniform(0.94, 1),
     )
     move = exhale.play(robot, "warm")
-    await exhale.at(6.1)
+    await exhale.at(6.65)
     if hasattr(robot, "say"):
         if random.choice((True, False)):
             robot.say("[relieved, long exhale] Phewww...")
         else:
-            robot.say("[sighs with relief] Whew!")
+            robot.say("[sighs with relief] Whewww...")
     await move
