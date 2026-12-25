@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Counts, from what play.py kept, whether every message reached every reader: count.py FOLDER [--json OUT] | count.py --sum OUT... --build SHA
+
+A message is right when each reader that listened as it was sent took it whole: once, in order, and within 200 ms (bus.md asks a reader to look
+at least that often) or its own lifespan when that is shorter. A question to a service is right when its asker took its answer before
+the limit the asker gave. What a program that was being ended had not taken yet is no loss of the bus's, and is said apart."""
+
+import argparse
+import bisect
+import collections
+import json
+import os
+import re
+import sys
+
+# The page's rows, in its order. A row that ends in `/` is each topic below it.
+TOPICS = ("camera/image", "mic1/audio", "mic2/audio", "touch", "air", "humans/faces/tracked", "ears/classes", "hearing/line", "name/heard",
+          "stop/heard", "controls/touch", "air/state", "body/posture", "schedule/due", "world/state", "memory/today", "memory/week",
+          "memory/people/", "tasks/progress", "act/request", "act/progress")
+SERVICES = ("memory/recall", "search/ask", "tasks/request")
+LOOKS_WITHIN_S = 0.2
+FRESH_S = 60.0
+KINDS = ("quiet", "talks", "dances", "writer anew", "reader anew")
+# A program of the test's own, never a reader of the lamp's.
+OWN = ("record", "lamp_bus_cli")
+
+LINE = re.compile(r'^(\d+\.\d+) (\w+)\((.*)\) += (-?\d+)(?: (E\w+))?[^<]*(?:<([\d.]+)>)?\s*$')
+OVER = re.compile(r"^(\d+\.\d+) \+\+\+ (?:exited|killed)")
+HEADER = re.compile(r'\{\\"topic\\":\\"([a-z0-9_/]+)\\",\\"kind\\":\\"(\w+)\\"(.*)')
+FIELD = {name: re.compile(r'\\"' + name + r'\\":\\?"?([^\\",}]+)') for name in ("source", "boot", "seq", "expires_ms")}
+TO = re.compile(r'\\"to\\":\{\\"source\\":\\"(\w+)\\",\\"boot\\":\\"(\w+)\\",\\"seq\\":(\d+)\}(?:,\\"ok\\":(\w+))?')
+PATH = re.compile(r'sun_path="([^"]+)"')
+SOCKET = re.compile(r'(\w+)\.(\d+)\.(\d+)\.sock$')
+
+
+def row_of(topic):
+    for name in TOPICS:
+        if topic == name or (name.endswith("/") and topic.startswith(name)):
+            return name
+    return topic if topic in SERVICES else None
+
+
+def service_of(topic):
+    name, _, end = topic.rpartition("/")
+    return (name, end) if name in SERVICES and end in ("request", "reply") else None
+
+
+Message = collections.namedtuple("Message", "topic boot seq")
+
+
+def read_trace(folder):
+    """Every thread's calls, as (time, thread, call, rest): connections, sends and receives of the rows, starts and ends."""
+    events, parents, starts = [], {}, {}
+    for name in os.listdir(folder):
+        thread = int(name.rsplit(".", 1)[1])
+        with open(os.path.join(folder, name), errors="replace") as lines:
+            for line in lines:
+                found = LINE.match(line)
+                if not found:
+                    if over := OVER.match(line):
+                        events.append((float(over[1]), thread, "exit", None))
+                    continue
+                at, call, given, result, error, took = found.groups()
+                at, result = float(at), int(result)
+                if call.startswith("recv"):
+                    if result <= 0:
+                        continue
+                    header = HEADER.search(given)
+                    if header and (row_of(header[1]) or service_of(header[1])):
+                        events.append((at + float(took or 0), thread, "took", (int(given.split(",", 1)[0]), header)))
+                elif call.startswith("send"):
+                    header = HEADER.search(given)
+                    if header and (row_of(header[1]) or service_of(header[1])):
+                        path = PATH.search(given)
+                        events.append((at, thread, "sent", (int(given.split(",", 1)[0]), header, path and path[1], error)))
+                elif call == "connect":
+                    path = PATH.search(given)
+                    if path:
+                        events.append((at, thread, "connect", (int(given.split(",", 1)[0]), path[1], error)))
+                elif call == "close":
+                    events.append((at, thread, "close", int(given or -1)))
+                elif call == "execve" and result == 0:
+                    words = re.findall(r'"((?:[^"\\]|\\.)*)"', given)
+                    events.append((at, thread, "program", words))
+                elif call in ("clone", "clone3", "fork", "vfork") and result > 0:
+                    parents[result] = (thread, "CLONE_THREAD" in given)
+                    starts[result] = at
+    events.sort(key=lambda event: event[0])
+    return events, parents
+
+
+class Play:
+    """One play's record, put together."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        events, parents = read_trace(os.path.join(folder, "trace"))
+        self.process = {}
+
+        def process(thread):
+            if thread not in self.process:
+                parent, same = parents.get(thread, (None, False))
+                self.process[thread] = process(parent) if same else thread
+            return self.process[thread]
+
+        self.program, self.born, self.ended = {}, {}, {}
+        self.sent = {}                                     # message -> {at, source, kind, lifespan, by}
+        self.to = collections.defaultdict(dict)            # message -> {socket: error or None}
+        self.took = collections.defaultdict(list)          # (process, message) -> [(time, descriptor)]
+        self.order = collections.defaultdict(list)         # (process, descriptor, topic, boot) -> [seq]
+        self.answers = collections.defaultdict(list)       # (source, boot, seq) of a question -> [(time, process, ok)]
+        self.away = collections.Counter()                  # a service's socket nobody was at, by who asked
+        link = {}
+        for at, thread, call, rest in events:
+            its = process(thread)
+            if call == "program":
+                names = [os.path.basename(word) for word in rest]
+                name = names[0] if names else "?"
+                if name == "pai-sim" and len(names) > 2:
+                    name = {"hear-lines": "pai-voice (stand-in)", "scene": "senses (stand-in)", "run": "pai-sim"}.get(names[2], "pai-sim")
+                self.program[its] = name
+                self.born[its] = at
+            elif call == "exit":
+                if thread == its:
+                    self.ended[its] = at
+            elif call == "connect":
+                descriptor, path, error = rest
+                link[its, descriptor] = os.path.basename(path)
+                if path.endswith("/service.sock") and error:
+                    self.away[self.program.get(its, "?")] += 1
+            elif call == "close":
+                link.pop((its, rest), None)
+            else:
+                header = rest[1]
+                fields = {name: found[1] for name, pattern in FIELD.items() if (found := pattern.search(header[3]))}
+                if "seq" not in fields or "boot" not in fields:
+                    continue
+                message = Message(header[1], fields["boot"], int(fields["seq"]))
+                if call == "sent":
+                    socket = os.path.basename(rest[2]) if rest[2] else link.get((its, rest[0]), "?")
+                    if message not in self.sent:
+                        to = TO.search(header[3])
+                        self.sent[message] = {"at": at, "source": fields.get("source", "?"), "kind": header[2], "by": its,
+                                              "lifespan": int(fields["expires_ms"]) / 1000 if "expires_ms" in fields else None,
+                                              "answers": (to[1], to[2], int(to[3])) if to else None}
+                    self.to[message][socket] = rest[3]
+                else:
+                    self.took[its, message].append((at, rest[0]))
+                    self.order[its, rest[0], message.topic, message.boot].append(message.seq)
+                    to = TO.search(header[3])
+                    if to:
+                        self.answers[to[1], to[2], int(to[3])].append((at, its, to[4]))
+        self.last = events[-1][0] if events else 0.0
+        self.sockets()
+        self.situations()
+
+    def sockets(self):
+        """Each reader's socket on each row: when it was there, and when it was gone."""
+        self.listens = collections.defaultdict(dict)       # topic -> socket name -> [from, to]
+        with open(os.path.join(self.folder, "sockets.tsv")) as lines:
+            for line in lines:
+                at, what, topic, name = line.rstrip("\n").split("\t")
+                if what == "there":
+                    self.listens[topic][name] = [float(at), float("inf")]
+                elif name in self.listens[topic]:
+                    self.listens[topic][name][1] = float(at)
+
+    def situations(self):
+        """When it talked and when it danced, by the ends and starts its own parts told on `act/progress`, and when each program started anew."""
+        when = {(message.boot, message.seq): said["at"] for message, said in self.sent.items() if message.topic == "act/progress"}
+        self.spans, open_acts = [], {}
+        import base64
+        with open(os.path.join(self.folder, "rec.jsonl")) as lines:
+            for line in lines:
+                if '"act/progress"' not in line:
+                    continue
+                try:
+                    row = json.loads(line)
+                    said = json.loads(base64.b64decode(row["payload_b64"]))
+                except (ValueError, KeyError):
+                    continue
+                at = when.get((row["header"]["boot"], row["header"]["seq"]))
+                if at is None:
+                    continue
+                kind = "talks" if said["kind"] == "speech" else "dances" if "dance" in said["what"] or "music" in said["what"] else None
+                if said["status"] == "started":
+                    open_acts[said["id"]] = (at, kind)
+                elif said["status"] in ("done", "failed", "stopped") and said["id"] in open_acts:
+                    began, kind = open_acts.pop(said["id"])
+                    if kind:
+                        self.spans.append((began, at, kind))
+        self.anew = {}
+        with open(os.path.join(self.folder, "marks.jsonl")) as lines:
+            marks = [json.loads(line) for line in lines]
+        self.begins = next((mark["began"] for mark in marks if mark.get("scene") == 0), 0.0)
+        # A program that had an earlier process: the same one, started again (the second scene's senses are one too).
+        first = {}
+        for its, at in sorted(self.born.items(), key=lambda item: item[1]):
+            name = self.program[its]
+            if name in first:
+                self.anew[its] = at
+            elif name.startswith(("pai-", "senses")):
+                first[name] = its
+
+    def situation(self, message, readers):
+        at, by = self.sent[message]["at"], self.sent[message]["by"]
+        if at - self.anew.get(by, float("-inf")) < FRESH_S:
+            return "writer anew"
+        if any(at - self.anew.get(reader, float("-inf")) < FRESH_S for reader in readers):
+            return "reader anew"
+        for kind in ("dances", "talks"):
+            if any(began <= at <= ended and its == kind for began, ended, its in self.spans):
+                return kind
+        return "quiet"
+
+    def ends(self, its):
+        return self.ended.get(its, float("inf"))
+
+    def count(self):
+        """Every row's count: {row: {situation: [right, all]}}, its readers' losses, and the ages."""
+        rows = {}
+        for message in sorted(self.sent, key=lambda message: self.sent[message]["at"]):
+            said = self.sent[message]
+            if said["at"] < self.begins:
+                continue
+            service = service_of(message.topic)
+            name = service[0] if service else row_of(message.topic)
+            row = rows.setdefault(name, {"by": {}, "readers": {}, "ages_ms": [], "writers": [], "faults": []})
+            if service:
+                if service[1] == "request":
+                    self.question(message, said, row)
+                continue
+            self.told(message, said, row)
+        for key, seqs in self.order.items():
+            name = row_of(key[2])
+            if name in rows and any(b <= a for a, b in zip(seqs, seqs[1:])):
+                rows[name]["faults"].append(f"out of order or twice: {self.program.get(key[0])} on {key[2]}")
+        return rows
+
+    def told(self, message, said, row):
+        writer = self.program.get(said["by"], "?")
+        if writer not in row["writers"]:
+            row["writers"].append(writer)
+        whole, readers, any_reader = True, [], False
+        sent_to = self.to[message]
+        there = {name for name, (began, ended) in self.listens[message.topic].items() if began <= said["at"] < ended}
+        for socket in sorted(there | set(sent_to)):
+            found = SOCKET.search(socket)
+            if not found or found[1] in OWN:
+                continue
+            its = int(found[2])
+            program = self.program.get(its, "?")
+            reader = row["readers"].setdefault(f"{program} as {found[1]}", collections.Counter())
+            taken = self.took.get((its, message), [])
+            limit = min(LOOKS_WITHIN_S, said["lifespan"] or LOOKS_WITHIN_S)
+            if socket not in sent_to:
+                # It was there, and its writer didn't know of it yet. A kept value it finds in the topic's file.
+                fault = "kept value left to the file" if said["kind"] == "latest" else "not sent: the writer hadn't found it yet"
+            elif sent_to[socket] in ("EAGAIN", "ENOBUFS"):
+                fault = "lost: its queue was full"
+            elif sent_to[socket]:
+                fault = "ended"
+            elif taken:
+                age = min(at for at, _ in taken) - said["at"]
+                row["ages_ms"].append(round(age * 1000, 2))
+                fault = None if age <= limit else "late"
+            elif self.ends(its) - said["at"] < LOOKS_WITHIN_S or self.last - said["at"] < 1.0:
+                fault = "ended"
+            else:
+                fault = "sent, and never taken"
+            if fault == "ended":
+                reader["ended before it could"] += 1
+                continue
+            any_reader = True
+            readers.append(its)
+            reader["all"] += 1
+            if fault is None or fault.startswith("kept"):
+                reader["right"] += 1
+                if fault:
+                    reader[fault] += 1
+                continue
+            whole = False
+            reader[fault] += 1
+            if len(row["faults"]) < 40:
+                row["faults"].append(f"{fault}: {program}, {message.topic} {message.seq} of {writer}, {said['at'] - self.begins:.1f} s"
+                                     + (f", {age * 1000:.0f} ms" if fault == "late" else ""))
+        kind = self.situation(message, readers)
+        tally = row["by"].setdefault(kind if any_reader else "no reader", [0, 0])
+        tally[0] += whole
+        tally[1] += 1
+
+    def question(self, message, said, row):
+        asker = self.program.get(said["by"], "?")
+        served = [its for its, other in self.took if other == message]
+        row["writers"] = sorted({*row["writers"], *(self.program.get(its, "?") for its in served)})
+        reader = row["readers"].setdefault(asker, collections.Counter())
+        if self.last - said["at"] < 1.0 or self.ends(said["by"]) - said["at"] < LOOKS_WITHIN_S:
+            reader["ended before it could"] += 1
+            return
+        answers = [(at, ok) for at, its, ok in self.answers.get((said["source"], message.boot, message.seq), []) if its == said["by"]]
+        reader["all"] += 1
+        limit = said["lifespan"] or float("inf")
+        right = bool(answers) and answers[0][0] - said["at"] <= limit
+        if right:
+            reader["right"] += 1
+            reader["an error for an answer"] += answers[0][1] == "false"
+            row["ages_ms"].append(round((answers[0][0] - said["at"]) * 1000, 2))
+        else:
+            fault = "no answer" if not answers else "answered too late"
+            if not served:
+                fault = "nobody took the question"
+            reader[fault] += 1
+            row["faults"].append(f"{fault}: {asker}, {message.topic} {message.seq}, {said['at'] - self.begins:.1f} s, its limit {limit:g} s")
+        # For a service the writer is who answers, and the reader is who asked.
+        at = said["at"]
+        if any(at - self.anew.get(its, float("-inf")) < FRESH_S for its in served):
+            kind = "writer anew"
+        elif at - self.anew.get(said["by"], float("-inf")) < FRESH_S:
+            kind = "reader anew"
+        else:
+            kind = next((its for its in ("dances", "talks") for began, ended, of in self.spans if of == its and began <= at <= ended), "quiet")
+        tally = row["by"].setdefault(kind, [0, 0])
+        tally[0] += right
+        tally[1] += 1
+
+
+def add(files):
+    whole = {}
+    for path in files:
+        with open(path) as handle:
+            for name, row in json.load(handle)["rows"].items():
+                to = whole.setdefault(name, {"by": {}, "readers": {}, "ages_ms": [], "writers": [], "faults": []})
+                for kind, (right, all_) in row["by"].items():
+                    tally = to["by"].setdefault(kind, [0, 0])
+                    tally[0] += right
+                    tally[1] += all_
+                for reader, counts in row["readers"].items():
+                    to["readers"].setdefault(reader, collections.Counter()).update(counts)
+                to["ages_ms"] += row["ages_ms"]
+                to["writers"] = sorted({*to["writers"], *row["writers"]})
+                to["faults"] += [f"{os.path.basename(path)}: {fault}" for fault in row["faults"]]
+    return whole
+
+
+def report(rows, build, plays):
+    for name in (*TOPICS, *SERVICES):
+        row = rows.get(name)
+        if not row:
+            print(f"ROW | {name} | 0 of 0 | virtual 0, lamp 0 | kinds: none, nothing said it here | build {build}")
+            continue
+        read = {kind: tally for kind, tally in row["by"].items() if kind != "no reader"}
+        right, all_ = (sum(tally[place] for tally in read.values()) for place in (0, 1))
+        kinds = ", ".join(f"{kind} {read[kind][0]}/{read[kind][1]}" for kind in KINDS if kind in read) or "none"
+        unread = row["by"].get("no reader", [0, 0])[1]
+        print(f"ROW | {name} | {right} of {all_} | virtual {all_}, lamp 0 | kinds: {kinds}" + (f"; {unread} more with no reader" if unread else "")
+              + f" | build {build}")
+        ages = sorted(row["ages_ms"])
+        if ages:
+            at = lambda share: ages[min(len(ages) - 1, int(share * len(ages)))]
+            print(f"    taken after {at(0.5):g} ms in the middle, {at(0.99):g} at 99 in 100, {ages[-1]:g} at most; written by {', '.join(row['writers'])}")
+        for reader, counts in sorted(row["readers"].items()):
+            faults = ", ".join(f"{what} {number}" for what, number in sorted(counts.items()) if what not in ("all", "right") and number)
+            print(f"    {reader}: {counts.get('right', 0)} of {counts.get('all', 0)}" + (f" ({faults})" if faults else ""))
+        kinds_of_fault = collections.Counter(re.sub(r"^[^:]*\.json: ", "", fault).split(":")[0] for fault in row["faults"])
+        for fault in kinds_of_fault:
+            shown = [line for line in row["faults"] if re.sub(r"^[^:]*\.json: ", "", line).startswith(fault)][:4]
+            print("".join(f"    FAULT {line}\n" for line in shown), end="")
+    print(f"{plays} plays")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("folders", nargs="+")
+    parser.add_argument("--json")
+    parser.add_argument("--sum", action="store_true", help="add up what `--json` wrote for each play")
+    parser.add_argument("--build", default="?")
+    arguments = parser.parse_args()
+    if arguments.sum:
+        report(add(arguments.folders), arguments.build, len(arguments.folders))
+        return
+    play = Play(arguments.folders[0])
+    rows = play.count()
+    if arguments.json:
+        with open(arguments.json, "w") as out:
+            json.dump({"rows": rows, "away": play.away, "spans": play.spans}, out)
+    report(rows, arguments.build, 1)
+    if play.away:
+        print("asked while a service was away:", ", ".join(f"{name} {number}" for name, number in play.away.items()))
+
+
+if __name__ == "__main__":
+    main()
