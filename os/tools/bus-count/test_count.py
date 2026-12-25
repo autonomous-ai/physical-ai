@@ -2,10 +2,14 @@
 """count.py on a small record of its own, written as strace writes it: one message taken, one never taken, one its queue had no room for, one
 late, one out of order, a question answered and one not."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import subprocess
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -126,6 +130,54 @@ class Count(unittest.TestCase):
             self.take(thread, 111.001, words("schedule/due", 2))
         row = self.play([("schedule/due", "act.20.0.sock"), ("schedule/due", "body.30.0.sock")], named={20: 110.5})["schedule/due"]
         self.assertEqual(row["readers"], {"pai-act as act": {"all": 1, "right": 1}, "pai-body as body": {"all": 2, "right": 2}})
+
+    def test_a_kept_value_nobody_sent_the_reader_is_not_right(self):
+        self.program(10, 91, "pai-act")
+        self.program(20, 91, "pai-mind")
+        self.program(30, 91, "pai-body")
+        for seq, at in enumerate((110, 111, 112), 1):
+            self.send(10, at, "body.30.0.sock", words("tasks/progress", seq, kind="latest"))
+            self.send(10, at + 0.0001, "the file", words("tasks/progress", seq, kind="latest"))
+            self.take(30, at + 0.001, words("tasks/progress", seq, kind="latest"))
+        row = self.play([("tasks/progress", "mind.20.0.sock"), ("tasks/progress", "body.30.0.sock")])["tasks/progress"]
+        self.assertEqual(row["readers"]["pai-mind as mind"], {"all": 3, "not sent: the writer hadn't found it yet": 3})
+        self.assertEqual(row["by"], {"quiet": [0, 3]})
+
+
+class OnALamp(unittest.TestCase):
+    """lamp.sh for a few seconds with a `pai-bus` of this test's, and what is made of it."""
+
+    def said(self, pai_bus):
+        with tempfile.TemporaryDirectory() as folder:
+            program, found = os.path.join(folder, "pai-bus"), os.path.join(folder, "found.tsv")
+            with open(program, "w") as out:
+                out.write("#!/bin/bash\n" + pai_bus)
+            os.chmod(program, 0o755)
+            with open(found, "w") as out:
+                subprocess.run(["bash", os.path.join(HERE, "lamp.sh"), str(int(time.time()) + 8), program], stdout=out, check=True, timeout=60)
+            rows, printed = {}, io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                count.lamp(found, rows)
+            with open(found) as lines:
+                return rows, printed.getvalue(), lines.read()
+
+    def test_a_count_that_never_ran_is_no_clean_one(self):
+        rows, printed, raw = self.said('echo "pai-bus: $2: refused" >&2; exit 1\n')
+        self.assertEqual(rows, {})
+        self.assertIn("and answered 0; nothing is known of its publishers' losses", printed)
+        self.assertIn("world/state: pai-bus: world/state: refused", printed)
+        self.assertNotIn("HZ", raw)
+
+    def test_what_came_and_what_was_lost_and_no_ones_name(self):
+        rows, printed, raw = self.said(
+            'case $1 in\nhz) sleep 1; echo "$2 messages=50 seconds=1.00 rate_hz=50.00 gap_mean_ms=20.0 gap_max_ms=31.0 age_mean_ms=0.4 missed=1 '
+            'expired=0";;\ntopics) echo "memory/people/p_12 subscribers=0 latest=yes";;\n'
+            'drops) echo "memory/people/p_12 x.1.0 dropped=2"; echo "world/state act.1.0 dropped=0";;\nesac\n')
+        right, all_ = rows["world/state"]["by"][count.LAMP]
+        self.assertEqual(all_ - right, right / 50)
+        self.assertIn("its publishers lost for their readers: memory/people/ x.1.0 2", printed)
+        self.assertIn("memory/people/", rows)
+        self.assertNotIn("p_12", raw)
 
 
 if __name__ == "__main__":

@@ -11,15 +11,25 @@ air/state body/posture schedule/due world/state memory/today memory/week tasks/r
 listen() {  # TOPIC NAME: a person's own topic is told by the row's name, never by theirs
   while now=$(date +%s); [ "$now" -lt "$END" ]; do
     left=$((END - now)); [ "$left" -gt "$STEP" ] && left=$STEP
-    said=$("$B" hz "$1" --seconds "$left" 2>/dev/null | sed -n 's/^[^ ]* messages=\([0-9]*\) .* gap_max_ms=\([^ ]*\) age_mean_ms=\([^ ]*\) missed=\([0-9]*\) .*/\1\t\4\t\3\t\2/p')
-    printf 'HZ\t%s\t%s\t%s\t%s\n' "$now" "$(date +%s)" "$2" "${said:-0	0	-	-}"
-    [ $(($(date +%s) - now)) -lt 1 ] && sleep 10  # refused at once: asked again later
+    answer=$("$B" hz "$1" --seconds "$left" 2>&1)
+    said=$(sed -n 's/^[^ ]* messages=\([0-9]*\) .* gap_max_ms=\([^ ]*\) age_mean_ms=\([^ ]*\) missed=\([0-9]*\) .*/\1\t\4\t\3\t\2/p' <<< "$answer")
+    if [ -n "$said" ]; then
+      printf 'HZ\t%s\t%s\t%s\t%s\n' "$now" "$(date +%s)" "$2" "$said"
+    else  # It never listened: said as that, never as "nothing came", and asked again a little later.
+      answer=${answer##*$'\n'}; answer=${answer//"$1"/$2}
+      sleep $((left < 10 ? left : 10))
+      printf 'NO ANSWER\t%s\t%s\t%s\t%s\n' "$now" "$(date +%s)" "$2" "${answer//$'\t'/ }"
+    fi
   done
 }
 for topic in $TOPICS; do listen "$topic" "$topic" & done
-for topic in $("$B" topics 2>/dev/null | awk '$1 ~ /^memory\/people\// {print $1}'); do listen "$topic" memory/people/ & done
-while now=$(date +%s); [ "$now" -lt "$END" ]; do
-  "$B" drops 2>/dev/null | awk -v at="$now" '{n = $1; sub(/^memory\/people\/.*/, "memory/people/", n); sub(/^dropped=/, "", $3); if ($3 > 0) printf "DROPS\t%s\t%s\t%s\t%s\n", at, n, $2, $3}'
-  left=$((END - now)); sleep $((left < STEP ? left : STEP))
+people=$("$B" topics 2>/dev/null | awk '$1 ~ /^memory\/people\// {print $1}')
+[ -z "$people" ] && printf 'NO ANSWER\t%s\t%s\tmemory/people/\tno person had a topic when this began\n' "$(date +%s)" "$END"
+for topic in $people; do listen "$topic" memory/people/ & done
+while :; do  # As it begins, every ten minutes, and as it ends.
+  now=$(date +%s); lost=$("$B" drops 2>/dev/null); printf 'LOOKED\t%s\t%s\n' "$now" $?
+  awk -v at="$now" '{n = $1; sub(/^memory\/people\/.*/, "memory/people/", n); sub(/^dropped=/, "", $3); if ($3 > 0) printf "DROPS\t%s\t%s\t%s\t%s\n", at, n, $2, $3}' <<< "$lost"
+  left=$((END - now)); [ "$left" -le 0 ] && break
+  sleep $((left < STEP ? left : STEP))
 done
 wait

@@ -318,8 +318,9 @@ class Play:
             elif left > 0:
                 fault, left = "sent, and never taken", left - 1
             else:
-                # It was there, and its writer didn't know of it yet. A kept value it finds in the topic's file.
-                fault = "kept value left to the file" if said["kind"] == "latest" else "not sent: the writer hadn't found it yet"
+                # It was there, and its writer didn't know of it yet. (A kept value is in the topic's file too, but whether this reader looked
+                # there isn't seen here, and one that takes a topic from its writer alone never does.)
+                fault = "not sent: the writer hadn't found it yet"
             if fault == "ended":
                 reader["ended before it could"] += 1
                 continue
@@ -328,10 +329,8 @@ class Play:
             began = self.listens[message.topic].get(socket, [float("-inf")])[0]
             just_came |= began > self.begins and said["at"] - began < FRESH_SOCKET_S
             reader["all"] += 1
-            if fault is None or fault.startswith("kept"):
+            if fault is None:
                 reader["right"] += 1
-                if fault:
-                    reader[fault] += 1
                 continue
             whole = False
             reader[fault] += 1
@@ -398,22 +397,34 @@ def add(files):
 
 def lamp(path, rows):
     """What lamp.sh wrote, added to the rows: what came to its own reader and what it missed, and what a publisher said it couldn't give one."""
-    since, until, dropped = None, None, {}
+    since, until, dropped, looks, answered, silent = None, None, {}, 0, 0, {}
     with open(path) as lines:
         for line in lines:
             what, at, *rest = line.rstrip("\n").split("\t")
-            if what == "HZ":
+            if what in ("HZ", "NO ANSWER"):
+                since, until = min(int(at), since or int(at)), max(int(rest[0]), until or 0)
+            if what == "NO ANSWER":
+                ended, topic, why = rest
+                lost = silent.setdefault(topic, [0, why])
+                lost[0] += int(ended) - int(at)
+            elif what == "HZ":
                 ended, topic, came, missed, age, gap = rest
                 row = rows.setdefault(topic, {"by": {}, "readers": {}, "ages_ms": [], "writers": [], "faults": []})
                 tally = row["by"].setdefault(LAMP, [0, 0])
                 tally[0] += int(came)
                 tally[1] += int(came) + int(missed)
-                since, until = min(int(at), since or int(at)), max(int(ended), until or 0)
+            elif what == "LOOKED":
+                looks += 1
+                answered += rest[0] == "0"
             elif what == "DROPS":
                 topic, reader, number = rest
                 dropped[topic, reader] = max(int(number), dropped.get((topic, reader), 0))
-    print(f"on a lamp: {((until or 0) - (since or 0)) / 3600:.1f} h; " + ("its publishers lost for their readers: "
-          + ", ".join(f"{topic} {reader} {number}" for (topic, reader), number in sorted(dropped.items())) if dropped else "its publishers lost nothing"))
+    lost = "its publishers named no loss" if answered else "nothing is known of its publishers' losses"
+    if dropped:
+        lost = "its publishers lost for their readers: " + ", ".join(f"{topic} {reader} {number}" for (topic, reader), number in sorted(dropped.items()))
+    print(f"on a lamp: {((until or 0) - (since or 0)) / 3600:.2f} h; asked what was lost {looks} times, and answered {answered}; {lost}")
+    for topic, (seconds, why) in sorted(silent.items()):
+        print(f"    NOT COUNTED for {seconds / 3600:.2f} h: {topic}: {why}")
 
 
 def report(rows, build, plays):
