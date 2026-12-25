@@ -5,7 +5,7 @@
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
-no key. COUNTS gets one JSON object a call: when, how long, the tokens, the state it ended in, never a word of it."""
+no key. COUNTS gets one JSON object a call: when, how long, the shape of reply asked for, the tokens, how it ended, never a word of it."""
 import json, os, re, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -16,16 +16,38 @@ KEY = "" if STAND_IN else open(os.environ["BENCH_MODEL_KEY_FILE"], encoding="utf
 TRIES, LOCK = 3, threading.Lock()
 
 
+def fill(shape, rules, said):
+    """The least a schema takes: a list of words gets every line said, a list of things one thing, words all the lines."""
+    if "$ref" in shape:
+        shape = rules.get(shape["$ref"].split("/")[-1], {})
+    for either in ("anyOf", "oneOf", "allOf"):
+        if either in shape:
+            return fill(shape[either][0], rules, said)
+    if "const" in shape or "enum" in shape:
+        return shape.get("const", (shape.get("enum") or [None])[0])
+    kind = shape.get("type")
+    kind = kind[0] if isinstance(kind, list) else kind
+    if kind == "object":
+        return {name: fill(of, rules, said) for name, of in shape.get("properties", {}).items()}
+    if kind == "array":
+        of = shape.get("items", {})
+        return said if of.get("type") == "string" else [] if of.get("type") in ("integer", "number") else [fill(of, rules, said)]
+    return {"boolean": False, "integer": 0, "number": 0, "null": None}.get(kind, " ".join(said) or "nothing said")
+
+
 def made_up_reply(asked):
-    """Each line said in the last message as a fact of its own, in Hindsight's shape; an empty answer for any other ask."""
-    last = asked["messages"][-1]["content"]
-    last = last if isinstance(last, str) else " ".join(part.get("text", "") for part in last)
-    shape = json.dumps(asked.get("response_format") or {}) + " ".join(str(m["content"]) for m in asked["messages"][:1])
-    if '"facts"' not in shape:
-        return "{}"
-    said = re.findall(r"^\[[^\]]+\] ([\w-]+): (.+)$", last, re.M)
-    return json.dumps({"facts": [{"what": f"{who} said: {words}", "when": "N/A", "where": "N/A", "who": who, "why": "N/A",
-                                  "fact_type": "world", "fact_kind": "conversation", "entities": [{"text": who}]} for who, words in said]})
+    """What was said in the last message, line for line, in the shape asked for. It shows that an arm runs, never how good
+    it is. With no shape: Hindsight's facts, and names that others ask for in words."""
+    words = asked["messages"][-1]["content"]
+    words = words if isinstance(words, str) else " ".join(part.get("text", "") for part in words)
+    said = [f"{who} said: {what}" for who, what in re.findall(r"^\W*(?:\[[^\]]+\]\s*)+([\w-]+)[^:\n]{0,40}: (.+)$", words, re.M)]
+    schema = ((asked.get("response_format") or {}).get("json_schema") or {}).get("schema")
+    if schema and "facts" not in schema.get("properties", {}):
+        return json.dumps(fill(schema, schema.get("$defs", {}), said))
+    facts = [{"what": line, "when": "N/A", "where": "N/A", "who": line.split(" ")[0], "why": "N/A", "fact_type": "world",
+              "fact_kind": "conversation", "entities": [{"text": line.split(" ")[0]}]} for line in said]
+    return json.dumps({"facts": facts, "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
+                       "atomic_facts": {"time": "", "atomic_fact": said}})
 
 
 class Door(BaseHTTPRequestHandler):
@@ -59,7 +81,7 @@ class Door(BaseHTTPRequestHandler):
         used = answer.get("usage") or {}
         with LOCK, open(COUNTS, "a", encoding="utf-8") as rows:
             rows.write(json.dumps({"at": round(begun, 3), "s": round(time.time() - begun, 3), "status": status, "for": self.path.split("/")[1],
-                                   "in": used.get("prompt_tokens"), "out": used.get("completion_tokens"),
+                                   "shape": (asked.get("response_format") or {}).get("type"), "in": used.get("prompt_tokens"), "out": used.get("completion_tokens"),
                                    "ended": [choice.get("finish_reason") for choice in answer.get("choices", [])]}) + "\n")
         if streamed and status == 200:
             return self.as_a_stream(answer)

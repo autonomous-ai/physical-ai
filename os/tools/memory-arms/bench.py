@@ -141,6 +141,7 @@ def main():
         def keep(row):
             kept.append(row)
             rows.write(json.dumps(row, ensure_ascii=False) + "\n")
+            rows.flush()
         loading, unable = play(arm, lines, questions, forgets, keep)
     arm.program.stdin.close()
     counts = {"arm": about, "exit": arm.program.wait(), **count(kept, forgets, loading, unable, lines)}
