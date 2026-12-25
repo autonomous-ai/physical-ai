@@ -2234,9 +2234,8 @@ struct Shared {
     /// with [`crate::spoken_stop::LINE`], not asked of the model
     /// (`PAI_SPOKEN_STOP_ENDS`, #3985).
     spoken_stop_ends: bool,
-    /// The model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
-    /// `PAI_TASKS_NOW`, the tasks part's `place.stops()`,
-    /// [`Engine::offering_task_stops`]): only then may
+    /// The talk may stop the agent's work: there is a tasks part
+    /// ([`Engine::offering_task_stops`]). Only then may
     /// a stop that names the agent's work skip [`Self::spoken_stop_ends`]'s
     /// line, and only while work handed over may be going.
     task_stops: bool,
@@ -7822,8 +7821,7 @@ impl Engine {
         self
     }
 
-    /// The model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
-    /// `PAI_TASKS_NOW`): a stop that names the agent's work ([`crate::spoken_stop::names_agent_work`])
+    /// The talk may stop the agent's work (`stop_agent_task`, `pai-mind`): a stop that names the agent's work ([`crate::spoken_stop::names_agent_work`])
     /// said while work handed over may be going is asked of the model, not
     /// answered with [`crate::spoken_stop::LINE`]. Before any turn only.
     pub fn offering_task_stops(mut self, on: bool) -> Self {
@@ -13707,8 +13705,7 @@ async fn spoken(
     // Or just after the answer ended (Sixth's item 6 on #4710): a stop
     // always gets the same short line.
     // Never a stop that names the agent's work ("Stop that task.") while
-    // the model can stop it: with `stop_agent_task` offered
-    // (`PAI_TASKS_STOP` or `PAI_TASKS_NOW`) and work handed over that may be going
+    // the talk can stop it: with a tasks part and work handed over that may be going
     // (`agent_tasks::work_handed`, memory only, no I/O), the model hears it
     // and stops it (`spoken_stop::names_agent_work`). Otherwise it is a
     // stop as any (the Reviewer-lead's P2 on #8996): the line, the close,

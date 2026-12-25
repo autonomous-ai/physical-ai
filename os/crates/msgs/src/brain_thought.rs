@@ -638,6 +638,11 @@ impl ActRequest {
     pub const TOPIC: &str = "act/request";
     /// A task's arg that starts work: the id of the ask that offered it.
     pub const START: &str = "start";
+    /// A task's arg that stops work under way: its number, or `true` for the only one going.
+    pub const STOP: &str = "stop";
+    /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
+    /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
+    pub const PERSON: &str = "person";
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
@@ -693,6 +698,21 @@ impl ActRequest {
                 Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
                 Some(_) => return invalid("args.start is an ask's id".into()),
                 None => {}
+            }
+            let stop = self.action.args.get(Self::STOP);
+            if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {
+                return invalid("args.stop is a work's number, or true".into());
+            }
+            if stop.is_some() && self.action.args.contains_key(Self::START) {
+                return invalid("a task starts work or stops it".into());
+            }
+            let person = self.action.args.get(Self::PERSON);
+            if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
+                return invalid("args.person is memory's id of a person".into());
+            }
+            // Both are a person's line's: the thinking has neither.
+            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
+                return invalid("only the talk stops work, or says who asks".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());
