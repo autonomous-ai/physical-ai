@@ -412,7 +412,7 @@ fn it_says_the_stand_a_person_asked_as_the_bus_keeps_it() {
         .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
         .unwrap();
     body_limits.publish_json(monotonic_us(), &limits()).unwrap();
-    asks.publish_json(monotonic_us(), &StandAsked { share: 30 })
+    asks.publish_json(monotonic_us(), &StandAsked::theirs(30))
         .unwrap();
     let kept = bus.latest(StandAsked::TOPIC).unwrap().unwrap();
     let asked_at = kept.header.at_unix_ms;
@@ -461,7 +461,7 @@ fn it_says_the_stand_a_person_asked_as_the_bus_keeps_it() {
         first.since_us > 0 && first.since_us <= first.at_us,
         "{first:?}"
     );
-    asks.publish_json(monotonic_us(), &StandAsked { share: 60 })
+    asks.publish_json(monotonic_us(), &StandAsked::theirs(60))
         .unwrap();
     let again = until(60, Duration::from_secs(3));
     assert!(again.asked.unwrap().at_unix_ms >= asked_at);

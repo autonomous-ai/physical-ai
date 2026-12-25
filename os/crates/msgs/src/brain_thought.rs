@@ -857,7 +857,7 @@ impl ActRequest {
     }
 
     /// The height a `stand` is asked at, in percent of the lamp's own, kept until the next (contract
-    /// 0.194). None leaves the height as it is.
+    /// 0.194). None is the height a person asked for last, else the lamp's own (0.222).
     pub fn share(&self) -> Option<u8> {
         let share = self
             .action
@@ -865,7 +865,10 @@ impl ActRequest {
             .get(Self::SHARE)
             .filter(|_| self.is_body(crate::BodyMoveRequest::STAND))?;
         let share = u8::try_from(share.as_u64()?).ok()?;
-        crate::StandAsked { share }.check().ok().map(|()| share)
+        crate::StandAsked::theirs(share)
+            .check()
+            .ok()
+            .map(|()| share)
     }
 
     /// Whether it is a light that is owed ([`crate::ActFor::Owed`]): the sign that the lamp keeps

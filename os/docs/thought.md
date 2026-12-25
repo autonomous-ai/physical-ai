@@ -176,7 +176,7 @@ greeted them, in 7 of 16 made talks against none. While somebody sits there, `So
 for a word they had said, nor "to you", which isn't known until the line is over), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
-for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
+for 3 h 5 min (a person asked you to stand at 30%).`, its `since_us` and `asked` once `pai-body`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. Where a hand left it (`by_hand`),

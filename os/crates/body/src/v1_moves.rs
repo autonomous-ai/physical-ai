@@ -176,10 +176,9 @@ mod tests {
             assert_eq!(file.frames, clip.frames, "{name}");
             let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
                 .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
-            assert!(
-                act.starts_with(&format!("async def {name}(robot")),
-                "{name}"
-            );
+            // Its sound, if it has one, stands above it (`VOICE`, contract 0.221).
+            let begins = format!("async def {name}(robot");
+            assert!(act.lines().any(|line| line.starts_with(&begins)), "{name}");
             assert!(act.contains(&format!("robot.play({name:?}")), "{name}");
             let line = act.split("\"\"\"").nth(1).unwrap().trim().to_owned();
             assert!((10..=120).contains(&line.len()), "{name}: {line:?}");

@@ -151,6 +151,8 @@ pub enum Ask {
         level: Option<u8>,
         /// The height a `stand` is asked at ([`ActRequest::share`]).
         share: Option<u8>,
+        /// Whether a person asks it, and no agent in its work for them: a height so asked is theirs.
+        theirs: bool,
         priority: Priority,
         /// The move itself, when a skill drew it: passed on unread, `name`
         /// its own.
@@ -1692,6 +1694,7 @@ impl Turns {
                 name: what.to_owned(),
                 level: None,
                 share: None,
+                theirs: false,
                 priority,
                 drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
@@ -1717,6 +1720,7 @@ impl Turns {
                     name: self.move_of(&word),
                     level,
                     share: request.share(),
+                    theirs: by_a_person(request) && request.from != ActFrom::Agent,
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
@@ -2283,6 +2287,7 @@ mod tests {
                 name: "wave-to-you".into(),
                 level: None,
                 share: None,
+                theirs: false,
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,
@@ -4207,7 +4212,7 @@ mod tests {
     }
 
     /// A `stand` says how high, for whoever asks it, and no other move does. One without a height
-    /// leaves the last one as it is, and one that isn't a height is no ask.
+    /// says none, and one that isn't a height is no ask.
     #[test]
     fn a_stand_is_asked_at_its_height() {
         let share = |what: &str, args: Value| {

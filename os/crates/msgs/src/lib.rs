@@ -2310,6 +2310,11 @@ impl Pause {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StandAsked {
     pub share: u8,
+    /// The height a person asked for, theirs until they ask for another: 100, the stand as made,
+    /// while nobody did (contract 0.222). `share` is under it after a lower `stand` of the lamp's own.
+    /// Absent, `share` is a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<u8>,
 }
 
 impl StandAsked {
@@ -2325,9 +2330,23 @@ impl StandAsked {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
     }
 
+    /// One a person asked for.
+    pub fn theirs(share: u8) -> Self {
+        Self {
+            share,
+            person: Some(share),
+        }
+    }
+
+    /// The height a person asked for.
+    pub fn persons(&self) -> u8 {
+        self.person.unwrap_or(self.share)
+    }
+
     /// A share outside [`Self::LEAST`]..=[`Self::MOST`] is no stand asked.
     pub fn check(&self) -> Result<(), &'static str> {
-        if !(Self::LEAST..=Self::MOST).contains(&self.share) {
+        let all = Self::LEAST..=Self::MOST;
+        if !all.contains(&self.share) || !all.contains(&self.persons()) {
             return Err("share not 1 to 100");
         }
         Ok(())
