@@ -73,7 +73,8 @@ looks nor speaks has none, so nobody is the focus then; while the lamp speaks,
 they are held until it is done. Each face is known by whose it is: the `track` of the one
 of `people` whose `ids` have it, and since when they have been here. Where the world
 lists none, a face that follows an earlier one (`follows`, the eyes' refound face) keeps
-that one's focus and call.
+that one's focus and call. So does a face whose `track` changes: somebody who comes back
+has a new one until the eyes know who it is, a look or more later, and then the one they had before.
 
 **While the lamp speaks, only a call moves the focus from a face still in
 view.** The lamp makes no move of its own over its own words (#11876, finding
