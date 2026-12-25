@@ -1716,7 +1716,9 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   put-back. If anything in its folder is not as a build wrote it (a file
   changed or added, or a Store skill by the same name), the folder stays whole.
   The first move to the renamed product does the same with the old product's
-  records, which it carries over to the folder's new name.
+  records, which it carries over to the folder's new name. A lamp that moved before it did so still has
+  records by the old folder's name (`/var/lib/lampOS/skills/`): each is read as the same file under today's
+  (`by_todays_names`), and goes with the file.
 - **When:** judged staged before the quiet moment (step 6), written at the
   switch after the units and links and before any restart (step 8), put
   back with the units (step 10), and recorded in `settings` only once the
