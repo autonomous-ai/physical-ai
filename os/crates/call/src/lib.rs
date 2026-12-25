@@ -191,7 +191,7 @@ pub struct Call {
     hearings: VecDeque<(u64, f32)>,
     /// When each tap that calls was let go.
     taps: VecDeque<u64>,
-    /// Where the lamp's words last ended, played to their end or cut.
+    /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
     words_ended_us: Option<u64>,
     /// The lamp speaks now (`voice/state`).
     speaking: bool,
@@ -245,7 +245,7 @@ impl Call {
             start_us: since_us,
             // Its sound is gone: nothing waits on its verdict.
             judged: state == TurnState::Ended,
-            over_words: self.speaking || asked.is_some_and(|heard| heard.of_words),
+            over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             a_call: false,
             ended_us: None,
@@ -576,17 +576,28 @@ impl Call {
         true
     }
 
-    /// What the voice is doing (`voice/state`), read at `now_us`.
-    pub fn voice(&mut self, state: Voice, now_us: u64) {
+    /// What the voice is doing (`voice/state`), said at `at_us` by its own clock, as a line's start
+    /// is: the voice cuts its words for a line a few milliseconds before that line begins, and this
+    /// may be read after both. Played to their end or cut, the window runs from where they ended.
+    pub fn voice(&mut self, state: Voice, at_us: u64) {
         let spoke = self.speaking;
         self.speaking = state == Voice::Speaking;
         if self.speaking && !spoke {
-            self.speech_began_us = Some(now_us);
+            self.speech_began_us = Some(at_us);
             self.paused_us = None;
         }
         if self.speaking {
-            self.speaking_seen_us = Some(now_us);
+            self.speaking_seen_us = Some(at_us);
+        } else if spoke {
+            self.words_ended_us = Some(at_us);
         }
+    }
+
+    /// Whether the lamp was speaking at `at_us`: now, or in its last words.
+    fn spoke_at(&self, at_us: u64) -> bool {
+        self.speaking
+            || (self.speech_began_us.is_some_and(|began| began <= at_us)
+                && self.words_ended_us.is_some_and(|ended| at_us < ended))
     }
 
     /// It does what somebody or something set going, at `now_us`: a move, a
@@ -605,17 +616,11 @@ impl Call {
             .is_some_and(|acted_us| at_us <= acted_us.saturating_add(ACTED_US))
     }
 
-    /// How the lamp's words ended (the voice's acts on `robot/outcome`),
-    /// at `at_us`. Played to their end or cut, the window runs from there:
-    /// a stop keeps it. A stop ends the call's carry.
-    pub fn said(&mut self, went: Went, at_us: u64) {
-        match went {
-            Went::Did => self.words_ended_us = Some(at_us),
-            Went::Cut => {
-                self.words_ended_us = Some(at_us);
-                self.called_us = None;
-            }
-            Went::Dropped | Went::Failed => {}
+    /// How an act of the voice's went (`robot/outcome`): a stop ends the call's carry. Where its
+    /// words ended is `voice/state`'s to tell ([`Self::voice`]): this comes seconds after a cut.
+    pub fn said(&mut self, went: Went) {
+        if went == Went::Cut {
+            self.called_us = None;
         }
     }
 

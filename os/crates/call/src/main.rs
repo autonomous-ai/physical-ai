@@ -226,7 +226,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
-                    call.voice(state.state, clock_now());
+                    call.voice(state.state, message.header.at_us);
                     true
                 }
                 Err(_) => false,
@@ -386,7 +386,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     // The voice's acts are its words: answers, fixed lines
                     // and asked lines alike.
                     if outcome.who == Actor::Voice {
-                        call.said(outcome.outcome, outcome.at_us);
+                        call.said(outcome.outcome);
                     }
                     true
                 }
