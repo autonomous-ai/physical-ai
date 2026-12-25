@@ -9,6 +9,7 @@ use crate::{
 use std::time::Duration;
 use tokio::{
     sync::mpsc,
+    task::JoinSet,
     time::{Instant, sleep_until, timeout_at},
 };
 
@@ -20,8 +21,12 @@ const LAST_WORDS: Duration = Duration::from_secs(1);
 #[derive(Debug)]
 pub enum Sound {
     Heard(Vec<i16>),
-    /// The person pauses since then: what has been said so far is asked for.
-    Pause(u64),
+    /// The person pauses since `since_us`: what has been said so far is asked for. A line that was `called` will be
+    /// read again whole, and that begins here: if nobody speaks after the pause, this is all of it.
+    Pause {
+        since_us: u64,
+        called: bool,
+    },
     /// They went on.
     Speaks,
     Over,
@@ -41,6 +46,9 @@ pub enum Told {
     Broke(String),
 }
 
+/// A second reading begun at a pause; empty when there is none. Let go of, it ends.
+pub type Ahead = JoinSet<(Read, Option<String>)>;
+
 /// A pause whose words are asked for.
 #[derive(Clone, Copy)]
 struct Pause {
@@ -50,14 +58,15 @@ struct Pause {
     by: Instant,
 }
 
-/// Reads one line, and gives its sound back: it may be read again. None when the senses shut. `live` is a connection opened before it began; none when there was none in time.
+/// Reads one line, and gives its sound back: it may be read again, and that may have begun. None when the senses shut. `live` is a connection opened before it began; none when there was none in time.
 pub async fn read(
     mut live: Option<Stream>,
     whole: &Whole,
     mut sounds: mpsc::UnboundedReceiver<Sound>,
     mut told: impl FnMut(Told),
-) -> Option<Vec<i16>> {
+) -> Option<(Vec<i16>, Ahead)> {
     let (mut sound, mut words) = (Vec::new(), Words::default());
+    let mut ahead = Ahead::new();
     if live.is_none() {
         told(Told::Broke("no live connection as it began".into()));
     }
@@ -85,9 +94,14 @@ pub async fn read(
                     Some(Sound::Over) => break,
                     Some(Sound::Speaks) => {
                         (pause, said_all) = (None, false);
+                        ahead = Ahead::new();
                         true
                     }
-                    Some(Sound::Pause(since_us)) => {
+                    Some(Sound::Pause { since_us, called }) => {
+                        if called {
+                            let (whole, sound) = (whole.clone(), sound.clone());
+                            ahead.spawn(async move { whole_read(&whole, &sound).await });
+                        }
                         let asked = live.as_mut().is_none_or(Stream::ask);
                         let sent = live.as_ref().map_or(0.0, Stream::sent);
                         let by = Instant::now() + LAST_WORDS;
@@ -138,7 +152,7 @@ pub async fn read(
                 stream.close();
                 let words = words.settled().map(str::to_owned);
                 told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
-                return Some(sound);
+                return Some((sound, ahead));
             }
             Some(why) => told(Told::Broke(why)),
         }
@@ -148,7 +162,7 @@ pub async fn read(
         told(Told::Broke(why));
     }
     told(Told::Whole(read));
-    Some(sound)
+    Some((sound, ahead))
 }
 
 /// Reads a whole line in one request, and says why when it couldn't.
@@ -270,7 +284,11 @@ mod tests {
                     says.send(Sound::Heard(vec![9; 320])).unwrap();
                 }
                 if part == 0 {
-                    says.send(Sound::Pause(7)).unwrap();
+                    says.send(Sound::Pause {
+                        since_us: 7,
+                        called: false,
+                    })
+                    .unwrap();
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }
             }
@@ -313,7 +331,11 @@ mod tests {
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
         says.send(Sound::Heard(vec![9; 16_000])).unwrap();
-        says.send(Sound::Pause(7)).unwrap();
+        says.send(Sound::Pause {
+            since_us: 7,
+            called: false,
+        })
+        .unwrap();
         let reads = read(Some(live), &whole, sounds, |one| tells.send(one).unwrap());
         let ends = async {
             while !matches!(told.recv().await, Some(Told::Paused(7, Some(_)))) {}
